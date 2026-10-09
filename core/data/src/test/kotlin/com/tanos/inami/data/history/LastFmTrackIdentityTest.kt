@@ -1,7 +1,10 @@
 package com.tanos.inami.data.history
 
 import org.junit.Assert.assertEquals
+import com.tanos.inami.database.LastFmTrackIdentityRow
+import com.tanos.inami.database.SongIdentityRow
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class LastFmTrackIdentityTest {
@@ -24,6 +27,41 @@ class LastFmTrackIdentityTest {
             LastFmTrackIdentity.trackKey(null, "Artist", "Song (Remix)"),
             LastFmTrackIdentity.trackKey(null, "Artist", "Song (Acoustic)"),
         )
+    }
+
+    @Test
+    fun looseKeyIgnoresFeaturesRemasterTagsAndPunctuation() {
+        val plain = LastFmTrackIdentity.looseKey("Daft Punk", "Get Lucky")
+        assertEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk feat. Pharrell Williams", "Get Lucky (feat. Nile Rodgers)"))
+        assertEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk, Pharrell Williams", "Get Lucky - Radio Edit"))
+        assertEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk", "Get Lucky [2013 Remaster]"))
+        assertEquals(
+            LastFmTrackIdentity.looseKey("AC/DC", "Don’t Stop"),
+            LastFmTrackIdentity.looseKey("AC", "Don't Stop!"),
+        )
+        assertNotEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk", "Get Lucky (Live)"))
+        assertNull(LastFmTrackIdentity.looseKey("!!!", "..."))
+    }
+
+    @Test
+    fun matcherPrefersExactSongsAndFallsBackToLooseOnes() {
+        val songs = listOf(
+            SongIdentityRow(1, "Get Lucky", "Daft Punk"),
+            SongIdentityRow(2, "Get Lucky (feat. Pharrell Williams)", "Daft Punk"),
+            SongIdentityRow(3, "Instant Crush - 2013 Remaster", "Daft Punk"),
+            SongIdentityRow(4, "Unrelated", "Someone"),
+        )
+        val tracks = listOf(
+            LastFmTrackIdentityRow("a", "Get Lucky", "Daft Punk"),
+            LastFmTrackIdentityRow("b", "Instant Crush", "Daft Punk feat. Julian Casablancas"),
+            LastFmTrackIdentityRow("c", "Missing", "Nobody"),
+        )
+
+        val matches = LastFmLibraryMatcher.match(songs, tracks)
+
+        assertEquals(listOf(1L), matches["a"])
+        assertEquals(listOf(3L), matches["b"])
+        assertNull(matches["c"])
     }
 
     @Test

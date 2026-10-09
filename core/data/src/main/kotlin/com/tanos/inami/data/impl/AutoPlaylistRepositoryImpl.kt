@@ -17,11 +17,13 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.history.LastFmSongLinker
 import com.tanos.inami.data.work.AutoPlaylistWorker
 import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.LastFmSongLinkEntity
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.model.AutoPlaylistKind
+import com.tanos.inami.model.LastFmSurface
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
@@ -132,7 +134,8 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         val nowSec = System.currentTimeMillis() / 1_000L
         val ranked = when (kind) {
             AutoPlaylistKind.ON_REPEAT -> onRepeat(nowSec, skipAware)
-            AutoPlaylistKind.FORGOTTEN_FAVOURITES -> memories.rediscoveries(nowSec).map { it.songId }
+            AutoPlaylistKind.FORGOTTEN_FAVOURITES ->
+                memories.rediscoveries(nowSec, LastFmSurface.LISTENING_HABITS, PLAYLIST_SIZE * 2).map { it.songId }
             AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> thisWeekInPastYears(nowSec)
         }.distinct()
         return if (skipAware) withoutUsuallySkipped(ranked) else ranked.take(PLAYLIST_SIZE)
@@ -142,15 +145,50 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         val recentSince = nowSec - RECENT_DAYS * SECONDS_PER_DAY
         val baselineSince = nowSec - BASELINE_DAYS * SECONDS_PER_DAY
         val baselineDays = (BASELINE_DAYS - RECENT_DAYS).toDouble()
-        return habitsDao.repeatCandidates(recentSince, baselineSince, MIN_REPEAT_PLAYS)
-            .filterNot { skipAware && it.recentSkips * 2 > it.recentPlays }
-            .sortedByDescending { row ->
-                val recentRate = row.recentPlays / RECENT_DAYS.toDouble()
-                val baselineRate = row.baselinePlays / baselineDays
-                row.recentPlays * ln1p(recentRate / (baselineRate + BASELINE_FLOOR_RATE))
-            }
-            .map { it.songId }
+        val local = habitsDao.repeatCandidates(recentSince, baselineSince, 0).associateBy { it.songId }
+        val lastFm = lastFmPlaysBySong(
+            sinceDay = Math.floorDiv(baselineSince, SECONDS_PER_DAY),
+            recentFromDay = Math.floorDiv(recentSince, SECONDS_PER_DAY),
+        )
+        // Plays here are scrobbled too, so each source is a full count on its own: take the larger, never the sum.
+        return (local.keys + lastFm.keys).mapNotNull { songId ->
+            val row = local[songId]
+            val scrobbled = lastFm[songId]
+            val recentPlays = maxOf(row?.recentPlays ?: 0, scrobbled?.recent ?: 0)
+            val baselinePlays = maxOf(row?.baselinePlays ?: 0, scrobbled?.baseline ?: 0)
+            if (recentPlays < MIN_REPEAT_PLAYS) return@mapNotNull null
+            if (skipAware && row != null && row.recentSkips * 2 > row.recentPlays) return@mapNotNull null
+            val recentRate = recentPlays / RECENT_DAYS.toDouble()
+            val baselineRate = baselinePlays / baselineDays
+            songId to recentPlays * ln1p(recentRate / (baselineRate + BASELINE_FLOOR_RATE))
+        }
+            .sortedByDescending { it.second }
+            .map { it.first }
     }
+
+    /** Scrobbles per library song since [sinceDay], split at [recentFromDay]. Empty without Last.fm history. */
+    private suspend fun lastFmPlaysBySong(sinceDay: Long, recentFromDay: Long): Map<Long, ScrobbledPlays> {
+        val username = linker.activeAccount() ?: return emptyMap()
+        val byTrack = HashMap<String, ScrobbledPlays>()
+        historyDao.dayBucketsSince(username, sinceDay).forEach { bucket ->
+            val plays = byTrack.getOrPut(bucket.trackKey) { ScrobbledPlays() }
+            if (bucket.bucketStart >= recentFromDay) plays.recent += bucket.playCount else plays.baseline += bucket.playCount
+        }
+        if (byTrack.isEmpty()) return emptyMap()
+        val bySong = HashMap<Long, ScrobbledPlays>()
+        linksFor(byTrack.keys).forEach { link ->
+            val track = byTrack[link.trackKey] ?: return@forEach
+            val song = bySong.getOrPut(link.songId) { ScrobbledPlays() }
+            song.recent += track.recent
+            song.baseline += track.baseline
+        }
+        return bySong
+    }
+
+    private suspend fun linksFor(trackKeys: Collection<String>): List<LastFmSongLinkEntity> =
+        trackKeys.chunked(MAX_SQL_ARGS).flatMap { habitsDao.linksForTracks(it) }
+
+    private class ScrobbledPlays(var recent: Int = 0, var baseline: Int = 0)
 
     private suspend fun thisWeekInPastYears(nowSec: Long): List<Long> {
         val zone = ZoneId.systemDefault()
@@ -172,10 +210,9 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             days.chunked(MAX_SQL_ARGS).forEach { batch ->
                 historyDao.dayBucketsOn(username, batch).forEach { playsByTrack.merge(it.trackKey, it.playCount, Int::plus) }
             }
-            playsByTrack.entries.sortedByDescending { it.value }.take(MAX_LAST_FM_TRACKS).forEach { (trackKey, plays) ->
-                habitsDao.songIdsForTracks(listOf(trackKey)).forEach { songId ->
-                    scores.merge(songId, plays * LAST_FM_PLAY_WEIGHT, Double::plus)
-                }
+            linksFor(playsByTrack.keys).forEach { link ->
+                val plays = playsByTrack[link.trackKey] ?: return@forEach
+                scores.merge(link.songId, plays * LAST_FM_PLAY_WEIGHT, Double::plus)
             }
         }
         return scores.entries.sortedByDescending { it.value }.map { it.key }
@@ -245,7 +282,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         const val RECENT_EXCLUSION_DAYS = 300L
         const val WEEK_HALF_WINDOW = 3L
         const val MAX_YEARS_BACK = 20L
-        const val MAX_LAST_FM_TRACKS = 120
         const val LAST_FM_PLAY_WEIGHT = 0.6
         const val MAX_SQL_ARGS = 900
         const val MIN_PLAYS_FOR_SKIP_RATE = 3

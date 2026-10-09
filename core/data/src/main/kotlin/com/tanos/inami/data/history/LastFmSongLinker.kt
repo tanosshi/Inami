@@ -53,18 +53,13 @@ internal class LastFmSongLinker @Inject constructor(
                 dao.maxSongId(),
                 dao.aggregateCount(username),
                 LastFmHistoryAggregator.AGGREGATE_VERSION,
+                MATCH_VERSION,
             ).joinToString("|")
             if (!force && prefs.getString(KEY_SIGNATURE, null) == signature) return@withLock
 
-            val songsByKey = HashMap<String, MutableList<Long>>()
-            dao.songIdentities().forEach { song ->
-                if (song.title.isBlank() || song.artist.isBlank()) return@forEach
-                songsByKey.getOrPut(LastFmTrackIdentity.trackKey(null, song.artist, song.title)) { ArrayList(1) } += song.id
-            }
             val links = ArrayList<LastFmSongLinkEntity>()
-            dao.trackIdentities(username).forEach { track ->
-                val textKey = LastFmTrackIdentity.trackKey(null, track.displayArtist, track.displayTitle)
-                songsByKey[textKey]?.forEach { songId -> links += LastFmSongLinkEntity(username, track.trackKey, songId) }
+            LastFmLibraryMatcher.match(dao.songIdentities(), dao.trackIdentities(username)).forEach { (trackKey, songIds) ->
+                songIds.forEach { songId -> links += LastFmSongLinkEntity(username, trackKey, songId) }
             }
             dao.replaceLinks(links)
             prefs.edit { putString(KEY_SIGNATURE, signature) }
@@ -82,5 +77,8 @@ internal class LastFmSongLinker @Inject constructor(
     private companion object {
         const val PREFS_NAME = "lastfm_song_links"
         const val KEY_SIGNATURE = "signature"
+
+        /** 2 added loose title matching; bumping it relinks the library once. */
+        const val MATCH_VERSION = 2
     }
 }
