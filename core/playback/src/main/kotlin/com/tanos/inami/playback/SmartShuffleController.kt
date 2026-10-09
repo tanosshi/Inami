@@ -9,6 +9,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
 import com.tanos.inami.data.SmartShuffleExtendRequest
 import com.tanos.inami.data.SmartShuffleHistoryItem
+import com.tanos.inami.data.SmartShuffleLoudness
 import com.tanos.inami.data.SmartShufflePlanRequest
 import com.tanos.inami.data.SmartShuffleQueueItem
 import com.tanos.inami.data.SmartShuffleReason
@@ -18,6 +19,7 @@ import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.SmartShuffleTransitionEvent
 import com.tanos.inami.data.SmartShuffleTransitionType
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.playback.analysis.LoudnessProbe
 import com.tanos.inami.playback.queue.MediaItemMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,11 +37,14 @@ internal class SmartShuffleController(
     private val defaultDispatcher: CoroutineDispatcher,
     private val now: () -> Long = System::currentTimeMillis,
     private val nextSeed: () -> Long = { Random.nextLong() },
+    private val loudnessProbe: LoudnessProbe? = null,
 ) {
     private var enabled = false
     private var queueGeneration = 0L
     private var sessionSeed = nextSeed()
     private var planningJob: Job? = null
+    private var probeJob: Job? = null
+    private var probeReplans = 0
     private var snapshot = emptyList<SmartShuffleQueueSnapshot>()
     private val playedStableIds = mutableListOf<String>()
     private val pinnedStableIds = linkedSetOf<String>()
@@ -115,6 +120,7 @@ internal class SmartShuffleController(
 
     fun release() {
         cancelPlan()
+        cancelProbe()
         player.removeListener(listener)
     }
 
@@ -128,7 +134,10 @@ internal class SmartShuffleController(
     private fun reconcileQueue() {
         val old = snapshot
         val updated = SmartShuffleQueuePolicy.snapshots(mediaIds())
-        if (old == updated) return
+        if (old == updated) {
+            restoreDriftedOrder()
+            return
+        }
 
         val oldCurrent = currentStableId
         val newCurrent = updated.getOrNull(player.currentMediaItemIndex)?.stableId
@@ -171,6 +180,8 @@ internal class SmartShuffleController(
         smartPrefixEndExclusive = 0
         sessionSeed = nextSeed()
         queueGeneration++
+        probeReplans = 0
+        cancelProbe()
     }
 
     private fun handleTransition(mediaItem: MediaItem?, reason: Int) {
@@ -181,6 +192,7 @@ internal class SmartShuffleController(
             recordHistory(previousId)
             recordTransition(previousId, nextId, reason)
             pinnedStableIds.remove(nextId)
+            probeReplans = 0
         }
         currentStableId = nextId
 
@@ -302,6 +314,7 @@ internal class SmartShuffleController(
                     ),
                 )
                 applyOrder(result)
+                probeUpcoming(result.order)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (_: IllegalArgumentException) {
@@ -334,6 +347,7 @@ internal class SmartShuffleController(
                 isPlayable = metadata.isPlayable != false,
                 isUnavailable = false,
                 wasManuallyPinned = snapshotItem.stableId in pinnedStableIds,
+                loudnessLufs = loudnessOf(item),
             )
         }
         val indexByStableId = snapshot.associate { it.stableId to it.queueIndex }
@@ -424,6 +438,65 @@ internal class SmartShuffleController(
         planningJob = null
     }
 
+    /**
+     * Replacing a media item with a new uri (an online song getting its stream) makes ExoPlayer remove
+     * and re-insert it, and the shuffle order drops the item at a random slot. The queue itself is
+     * unchanged, so put the planned order back.
+     */
+    private fun restoreDriftedOrder() {
+        val order = currentOrder ?: return
+        if (applyingOrder || !enabled || !player.shuffleModeEnabled) return
+        if (!SmartShuffleQueuePolicy.isPermutation(order, player.mediaItemCount)) return
+        if (playerTraversalOrder().contentEquals(order)) return
+        applyingOrder = true
+        try {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order.copyOf(), sessionSeed))
+        } finally {
+            applyingOrder = false
+        }
+    }
+
+    private fun loudnessOf(item: MediaItem): Double? {
+        val extras = item.mediaMetadata.extras
+        if (extras != null && extras.containsKey(MediaItemMapper.EXTRA_TRACK_GAIN_DB)) {
+            return SmartShuffleLoudness.fromReplayGain(extras.getFloat(MediaItemMapper.EXTRA_TRACK_GAIN_DB).toDouble())
+        }
+        val songId = localSongId(item) ?: return null
+        val uri = item.localConfiguration?.uri ?: return null
+        return loudnessProbe?.cached(songId, uri)
+    }
+
+    /**
+     * Measures the next few songs that have no loudness yet, then replans once with what was
+     * learned so a quiet song doesn't follow a loud one just because nothing was known about it.
+     */
+    private fun probeUpcoming(order: IntArray) {
+        val probe = loudnessProbe ?: return
+        if (probeReplans >= MAX_PROBE_REPLANS || probeJob?.isActive == true) return
+        val start = order.indexOf(player.currentMediaItemIndex)
+        if (start < 0) return
+        val targets = (start until minOf(order.size, start + 1 + PROBE_AHEAD)).mapNotNull { position ->
+            val item = player.getMediaItemAt(order[position])
+            val songId = localSongId(item) ?: return@mapNotNull null
+            val uri = item.localConfiguration?.uri ?: return@mapNotNull null
+            if (loudnessOf(item) != null) null else LoudnessProbe.Target(songId, uri)
+        }
+        if (targets.isEmpty()) return
+        val generation = queueGeneration
+        probeJob = scope.launch {
+            val learned = probe.measure(targets)
+            if (learned && generation == queueGeneration && probeReplans < MAX_PROBE_REPLANS) {
+                probeReplans++
+                requestPlan(force = true)
+            }
+        }
+    }
+
+    private fun cancelProbe() {
+        probeJob?.cancel()
+        probeJob = null
+    }
+
     private fun mediaIds(): List<String> =
         List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
 
@@ -441,6 +514,8 @@ internal class SmartShuffleController(
         const val LOW_WATER_MARK = 15
         const val MAX_HISTORY_SIZE = 100
         const val EARLY_SKIP_THRESHOLD_MS = 30_000L
+        const val PROBE_AHEAD = 6
+        const val MAX_PROBE_REPLANS = 2
         val ARTIST_SEPARATORS = Regex("[,;&/]")
     }
 }

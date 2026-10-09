@@ -49,6 +49,14 @@ internal class SmartShuffleSignalStore @Inject constructor(
         }
     }
 
+    suspend fun candidatesFor(songIds: Collection<Long>): List<SmartShuffleSignalCandidate> {
+        if (songIds.isEmpty()) return emptyList()
+        val favoriteIds = favoritesRepository.observeFavorites().first()
+        return songIds.chunked(MAX_CANDIDATE_COUNT).flatMap { chunk ->
+            dao.candidateProjections(chunk).map { it.toSignalCandidate(it.songId in favoriteIds) }
+        }
+    }
+
     suspend fun candidate(songId: Long): SmartShuffleSignalCandidate? {
         val projection = dao.candidateProjections(listOf(songId)).singleOrNull() ?: return null
         return projection.toSignalCandidate(favoritesRepository.isFavorite(songId))
@@ -124,6 +132,8 @@ internal data class SmartShuffleSignalCandidate(
     val earlySkipCount: Int,
     val genreIds: Set<Long>,
     val playlistIds: Set<Long>,
+    val trackGainDb: Double? = null,
+    val genreNames: Set<String> = emptySet(),
 )
 
 private fun SmartShuffleCandidateProjection.toSignalCandidate(
@@ -143,7 +153,14 @@ private fun SmartShuffleCandidateProjection.toSignalCandidate(
     earlySkipCount = earlySkipCount,
     genreIds = genreIdsCsv.toLongSet(),
     playlistIds = playlistIdsCsv.toLongSet(),
+    trackGainDb = trackGainDb,
+    genreNames = genreNamesCsv.splitToSequence(GENRE_NAME_SEPARATOR)
+        .map(String::trim)
+        .filter(String::isNotEmpty)
+        .toSet(),
 )
+
+private const val GENRE_NAME_SEPARATOR = '\u001F'
 
 private fun String.toLongSet(): Set<Long> =
     splitToSequence(',')

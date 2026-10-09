@@ -34,6 +34,7 @@ import com.tanos.inami.playback.audio.LoudnessEnhancerController
 import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
+import com.tanos.inami.playback.analysis.LoudnessProbe
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
@@ -64,6 +65,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var sleepTimer: SleepTimerControllerImpl
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
+    @Inject lateinit var loudnessProbe: LoudnessProbe
     @Inject lateinit var externalAudioManager: ExternalAudioManager
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
@@ -112,6 +114,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             repository = smartShuffleRepository,
             scope = serviceScope,
             defaultDispatcher = defaultDispatcher,
+            loudnessProbe = loudnessProbe,
         ).also(SmartShuffleController::start)
 
         val callback = InamiLibrarySessionCallback(handler = this)

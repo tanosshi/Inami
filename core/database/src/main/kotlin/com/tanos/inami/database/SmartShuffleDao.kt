@@ -197,6 +197,7 @@ interface SmartShuffleDao {
             NULLIF(song.album, '') AS album,
             song.year AS year,
             song.durationMs AS durationMs,
+            song.trackGainDb AS trackGainDb,
             replace(song.mediaUri, song.displayName, '') AS folderKey,
             0 AS isFavourite,
             (SELECT COUNT(*) FROM play_events completed
@@ -209,6 +210,9 @@ interface SmartShuffleDao {
                   AND skipped.msPlayed < 30000) AS earlySkipCount,
             COALESCE((SELECT group_concat(link.genreId, ',') FROM song_genres link
                 WHERE link.songId = song.id), '') AS genreIdsCsv,
+            COALESCE((SELECT group_concat(genre.name, char(31)) FROM song_genres named
+                JOIN genres genre ON genre.id = named.genreId
+                WHERE named.songId = song.id), '') AS genreNamesCsv,
             COALESCE((SELECT group_concat(member.playlistId, ',') FROM playlist_songs member
                 WHERE member.songId = song.id), '') AS playlistIdsCsv
         FROM songs song
@@ -251,4 +255,6 @@ data class SmartShuffleCandidateProjection(
     val earlySkipCount: Int,
     val genreIdsCsv: String,
     val playlistIdsCsv: String,
+    val trackGainDb: Double? = null,
+    val genreNamesCsv: String = "",
 )

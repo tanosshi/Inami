@@ -194,6 +194,50 @@ class SmartShufflePlannerTest {
         assertTrue(picksOfSkippedSong(ignored) > 120)
     }
 
+    @Test
+    fun loudnessJumpIsDeferredWhileSmootherSongsExist() {
+        val queue = listOf(
+            item(0, loudness = -8.0),
+            item(1, loudness = -27.0),
+            item(2, loudness = -10.0),
+            item(3, loudness = -11.0),
+        )
+
+        val quietNext = (1L..200L).count { seed ->
+            SmartShufflePlanner.plan(request(queue, seed = seed), emptyMap(), emptyMap(), NOW)
+                .orderedQueueIndices[1] == 1
+        }
+
+        assertEquals(0, quietNext)
+    }
+
+    @Test
+    fun intenseGenreNeverFallsStraightIntoAmbient() {
+        val queue = listOf(
+            item(0, genres = setOf("Metal")),
+            item(1, genres = setOf("Ambient")),
+            item(2, genres = setOf("Hard Rock")),
+            item(3, genres = setOf("Alternative")),
+        )
+
+        val ambientNext = (1L..200L).count { seed ->
+            SmartShufflePlanner.plan(request(queue, seed = seed), emptyMap(), emptyMap(), NOW)
+                .orderedQueueIndices[1] == 1
+        }
+
+        assertEquals(0, ambientNext)
+    }
+
+    @Test
+    fun genreNamesMapToEnergyTiers() {
+        assertEquals(3.0, SmartShuffleIntensityRules.energyTier(listOf("Drum & Bass"))!!, 0.0)
+        assertEquals(1.0, SmartShuffleIntensityRules.energyTier(listOf("Soft Rock"))!!, 0.0)
+        assertEquals(1.0, SmartShuffleIntensityRules.energyTier(listOf("Trip-Hop"))!!, 0.0)
+        assertEquals(0.0, SmartShuffleIntensityRules.energyTier(listOf("Dark Ambient"))!!, 0.0)
+        assertEquals(1.5, SmartShuffleIntensityRules.energyTier(listOf("Ambient", "Techno"))!!, 0.0)
+        assertEquals(null, SmartShuffleIntensityRules.energyTier(listOf("Unknown", "")))
+    }
+
     private fun request(
         queue: List<SmartShuffleQueueItem>,
         current: Int = 0,
@@ -221,6 +265,7 @@ class SmartShufflePlannerTest {
         genres: Set<String> = emptySet(),
         playable: Boolean = true,
         unavailable: Boolean = false,
+        loudness: Double? = null,
     ) = SmartShuffleQueueItem(
         queueIndex = index,
         stableQueueId = "local:" + songId,
@@ -237,6 +282,7 @@ class SmartShufflePlannerTest {
         isPlayable = playable,
         isUnavailable = unavailable,
         wasManuallyPinned = false,
+        loudnessLufs = loudness,
     )
 
     private fun signal(songId: Long, artist: String) = SmartShuffleSignalCandidate(
