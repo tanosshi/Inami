@@ -1,388 +1,681 @@
 package com.tanos.inami.feature.library.picker
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.FolderOff
+import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.LinkOff
+import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.ListItem
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ScanState
-import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.feature.library.browse.LibraryViewModel
-import com.tanos.inami.feature.library.browse.ScanUiState
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.ScanSource
+
+private val ContentMaxWidth = 720.dp
+private val HeroShape = RoundedCornerShape(32.dp)
+private val IconTileShape = RoundedCornerShape(16.dp)
 
 @Composable
 fun FolderPickerScreen(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: LibraryViewModel = hiltViewModel(),
+    viewModel: LibrarySourcesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
-    val scanState by viewModel.scanUiState.collectAsStateWithLifecycle()
-    val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    val autoRescanOnGrant by viewModel.autoRescanOnPermissionGrant.collectAsStateWithLifecycle()
-
-    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    val treePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { uri: Uri? ->
-        if (uri != null) {
-            // Persist the grant so the SAF scanner + tag writer keep access across reboots.
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            viewModel.addSafTree(uri.toString())
-        }
-    }
-    val ignoredTreePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocumentTree(),
-    ) { uri: Uri? ->
-        uri?.let { viewModel.addIgnoredSafTree(it.toString()) }
-    }
-
-    FolderPickerScreen(
-        scanState = scanState,
-        userMessage = userMessage,
-        onNavigateUp = onNavigateUp,
-        onPickFolder = { treePicker.launch(null) },
-        onIgnoreFolder = { ignoredTreePicker.launch(null) },
-        onRemoveTree = viewModel::removeSafTree,
-        onRestoreTree = viewModel::removeIgnoredSafTree,
-        onRescan = { viewModel.rescan(null) },
-        onRescanMediaStore = { viewModel.rescan(ScanSource.MEDIA_STORE) },
-        onSchedulePeriodic = viewModel::schedulePeriodicScan,
-        autoRescanOnGrant = autoRescanOnGrant,
-        onAutoRescanOnGrantChange = viewModel::setAutoRescanOnPermissionGrant,
-        onConsumeMessage = viewModel::consumeUserMessage,
-        modifier = modifier,
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FolderPickerScreen(
-    scanState: ScanUiState,
-    userMessage: String?,
-    onNavigateUp: () -> Unit,
-    onPickFolder: () -> Unit,
-    onIgnoreFolder: () -> Unit,
-    onRemoveTree: (String) -> Unit,
-    onRestoreTree: (String) -> Unit,
-    onRescan: () -> Unit,
-    onRescanMediaStore: () -> Unit,
-    onSchedulePeriodic: () -> Unit,
-    autoRescanOnGrant: Boolean,
-    onAutoRescanOnGrantChange: (Boolean) -> Unit,
-    onConsumeMessage: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+    val haptic = LocalHapticController.current
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val message by viewModel.message.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val audioPermission = remember { audioLibraryPermission() }
+    var audioGranted by remember { mutableStateOf(context.hasPermission(audioPermission)) }
+    var audioDenied by rememberSaveable { mutableStateOf(false) }
+    var pendingRemoval by remember { mutableStateOf<SourceFolder?>(null) }
 
-    LaunchedEffect(userMessage) {
-        userMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            onConsumeMessage()
+    LifecycleResumeEffect(audioPermission) {
+        audioGranted = context.hasPermission(audioPermission)
+        viewModel.refreshAccess()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(message) {
+        val text = message ?: return@LaunchedEffect
+        viewModel.consumeMessage()
+        snackbarHostState.showSnackbar(text)
+    }
+
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::addFolder)
+    }
+    val excludePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        uri?.let(viewModel::excludeFolder)
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        audioGranted = granted
+        audioDenied = !granted
+        viewModel.onAudioPermissionResult(granted)
+    }
+    val onAllowDeviceLibrary = {
+        haptic.quickClick()
+        if (audioDenied) {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        } else {
+            permissionLauncher.launch(audioPermission)
         }
     }
 
     Scaffold(
-        modifier = modifier,
-        topBar = { InamiTopBar(title = "Library sources", onNavigateUp = onNavigateUp) },
+        modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text("Music folders", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = {
+                    Text(
+                        text = sourcesSubtitle(state, audioGranted),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) { innerPadding ->
-        FolderPickerContent(
-            state = scanState,
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            onPickFolder = onPickFolder,
-            onIgnoreFolder = onIgnoreFolder,
-            onRemoveTree = onRemoveTree,
-            onRestoreTree = onRestoreTree,
-            onRescan = onRescan,
-            onRescanMediaStore = onRescanMediaStore,
-            onSchedulePeriodic = onSchedulePeriodic,
-            autoRescanOnGrant = autoRescanOnGrant,
-            onAutoRescanOnGrantChange = onAutoRescanOnGrantChange,
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                state = rememberLazyListState(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = ContentMaxWidth),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+            ) {
+                item(key = "hero", contentType = "hero") {
+                    LibraryScanHero(
+                        state = state,
+                        onRescan = {
+                            haptic.quickClick()
+                            viewModel.rescan(null)
+                        },
+                        onRescanDevice = {
+                            haptic.quickClick()
+                            viewModel.rescan(ScanSource.MEDIA_STORE)
+                        },
+                        deviceAllowed = audioGranted,
+                    )
+                }
+                sourcesSection(
+                    state = state,
+                    audioGranted = audioGranted,
+                    audioDenied = audioDenied,
+                    onAllowDeviceLibrary = onAllowDeviceLibrary,
+                    onAddFolder = {
+                        haptic.quickClick()
+                        folderPicker.launch(null)
+                    },
+                    onReconnect = { folder ->
+                        haptic.quickClick()
+                        folderPicker.launch(Uri.parse(folder.treeUri))
+                    },
+                    onRemove = { folder ->
+                        haptic.quickClick()
+                        pendingRemoval = folder
+                    },
+                )
+                excludedSection(
+                    ignored = state.ignored,
+                    busy = state.scanning,
+                    onExclude = {
+                        haptic.quickClick()
+                        excludePicker.launch(null)
+                    },
+                    onInclude = { folder ->
+                        haptic.quickClick()
+                        viewModel.includeFolder(folder.treeUri)
+                    },
+                )
+                automationSection(
+                    periodicScan = state.periodicScan,
+                    autoRescanOnGrant = state.autoRescanOnGrant,
+                    onPeriodicScanChange = {
+                        haptic.toggleSwitch()
+                        viewModel.setPeriodicScan(it)
+                    },
+                    onAutoRescanChange = {
+                        haptic.toggleSwitch()
+                        viewModel.setAutoRescanOnGrant(it)
+                    },
+                )
+            }
+        }
+    }
+
+    pendingRemoval?.let { folder ->
+        RemoveFolderDialog(
+            folder = folder,
+            onConfirm = {
+                haptic.quickClick()
+                pendingRemoval = null
+                viewModel.removeFolder(folder.treeUri)
+            },
+            onDismiss = { pendingRemoval = null },
         )
     }
 }
 
 @Composable
-private fun FolderPickerContent(
-    state: ScanUiState,
-    onPickFolder: () -> Unit,
-    onIgnoreFolder: () -> Unit,
-    onRemoveTree: (String) -> Unit,
-    onRestoreTree: (String) -> Unit,
+private fun LibraryScanHero(
+    state: LibrarySourcesUiState,
     onRescan: () -> Unit,
-    onRescanMediaStore: () -> Unit,
-    onSchedulePeriodic: () -> Unit,
-    autoRescanOnGrant: Boolean,
-    onAutoRescanOnGrantChange: (Boolean) -> Unit,
-    modifier: Modifier = Modifier,
+    onRescanDevice: () -> Unit,
+    deviceAllowed: Boolean,
 ) {
-    LazyColumn(
-        modifier = modifier.padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val motion = InamiMotion.current
+    val scan = state.scan
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = HeroShape,
+        color = if (scan is ScanState.Error) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.primaryContainer
+        },
+        contentColor = if (scan is ScanState.Error) {
+            MaterialTheme.colorScheme.onErrorContainer
+        } else {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        },
     ) {
-        item {
-            ScanStatusRow(state.scan)
-        }
-
-        item {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                val badgeShape = MaterialShapes.Cookie9Sided.toShape()
+                Box(
+                    modifier = Modifier
+                        .size(72.dp)
+                        .background(MaterialTheme.colorScheme.primary, badgeShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.LibraryMusic,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(32.dp),
+                    )
+                }
+                Column {
+                    Text(
+                        text = if (state.loading) "—" else "%,d".format(state.totalSongs),
+                        style = MaterialTheme.typography.displayMediumEmphasized.tabularFigures(),
+                    )
+                    Text(
+                        text = if (state.totalSongs == 1) "song in your library" else "songs in your library",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                }
+            }
+            AnimatedContent(
+                targetState = scan.statusKey(),
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "scanStatus",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) { key ->
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(scan.statusText(key), style = MaterialTheme.typography.bodyMedium)
+                    if (key == ScanStatusKey.DISCOVERING) {
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            if (scan is ScanState.Scanning && scan.total > 0) {
+                LinearWavyProgressIndicator(
+                    progress = { (scan.scanned.toFloat() / scan.total).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onRescan, enabled = state.scan !is ScanState.Scanning, shapes = ButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
+                Button(onClick = onRescan, enabled = !state.scanning, shapes = ButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
                     Text("Rescan all")
                 }
-                OutlinedButton(onClick = onRescanMediaStore, enabled = state.scan !is ScanState.Scanning, shapes = ButtonDefaults.shapes()) {
-                    Text("MediaStore only")
-                }
-            }
-        }
-
-        item {
-            OutlinedButton(onClick = onSchedulePeriodic, shapes = ButtonDefaults.shapes()) {
-                Text("Schedule periodic background scan (12h)")
-            }
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Auto-rescan on permission grant", style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        "Scan the device library automatically when music access is granted in system settings.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(checked = autoRescanOnGrant, onCheckedChange = onAutoRescanOnGrantChange)
-            }
-        }
-
-        item {
-            HorizontalDivider()
-        }
-
-        item {
-            Text("Folders (SAF)", style = MaterialTheme.typography.titleMedium)
-        }
-
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                OutlinedButton(
-                    onClick = onPickFolder,
-                    modifier = Modifier.weight(1f),
+                FilledTonalButton(
+                    onClick = onRescanDevice,
+                    enabled = !state.scanning && deviceAllowed,
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Icon(Icons.Filled.CreateNewFolder, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Add folder")
+                    Text("Device only")
                 }
-                OutlinedButton(
-                    onClick = onIgnoreFolder,
-                    modifier = Modifier.weight(1f),
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.Filled.FolderOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Ignore folder")
-                }
-            }
-        }
-
-        if (state.safTrees.isEmpty()) {
-            item {
-                Text(
-                    "No folders added. MediaStore is scanned by default; add a folder for write access " +
-                        "(needed by the tag editor) or to index music MediaStore misses.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            items(state.safTrees, key = { "source:$it" }) { treeUri ->
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = prettyTreeUri(treeUri),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    leadingContent = { Icon(Icons.Filled.Folder, contentDescription = null) },
-                    trailingContent = {
-                        IconButton(onClick = { onRemoveTree(treeUri) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Remove folder")
-                        }
-                    },
-                )
-            }
-        }
-
-        item {
-            HorizontalDivider()
-        }
-
-        item {
-            Text("Ignored folders", style = MaterialTheme.typography.titleMedium)
-        }
-
-        if (state.ignoredSafTrees.isEmpty()) {
-            item {
-                Text(
-                    "Songs in ignored folders and their subfolders are left out of library scans.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        } else {
-            items(state.ignoredSafTrees, key = { "ignored:$it" }) { treeUri ->
-                ListItem(
-                    headlineContent = {
-                        Text(
-                            text = prettyTreeUri(treeUri),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    supportingContent = { Text("Songs excluded from scans") },
-                    leadingContent = { Icon(Icons.Filled.FolderOff, contentDescription = null) },
-                    trailingContent = {
-                        IconButton(onClick = { onRestoreTree(treeUri) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Restore, contentDescription = "Include folder again")
-                        }
-                    },
-                )
             }
         }
     }
 }
 
-@Composable
-private fun ScanStatusRow(scan: ScanState) {
-    when (scan) {
-        ScanState.Idle ->
-            Text("Idle", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private enum class ScanStatusKey { IDLE, DISCOVERING, SCANNING, DONE, ERROR }
 
-        is ScanState.Scanning -> {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = if (scan.total > 0) {
-                        "Scanning ${scan.scanned} / ${scan.total}"
-                    } else {
-                        "Discovering files… this can take a moment for large folders"
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (scan.total > 0) {
-                    LinearProgressIndicator(
-                        progress = { scan.scanned.toFloat() / scan.total.toFloat() },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+private fun ScanState.statusKey(): ScanStatusKey = when (this) {
+    ScanState.Idle -> ScanStatusKey.IDLE
+    is ScanState.Scanning -> if (total > 0) ScanStatusKey.SCANNING else ScanStatusKey.DISCOVERING
+    is ScanState.Done -> ScanStatusKey.DONE
+    is ScanState.Error -> ScanStatusKey.ERROR
+}
+
+private fun ScanState.statusText(key: ScanStatusKey): String = when (val scan = this) {
+    ScanState.Idle -> "Up to date. New music is picked up automatically."
+    is ScanState.Scanning -> if (key == ScanStatusKey.SCANNING) {
+        "Scanning ${scan.scanned} of ${scan.total} files…"
+    } else {
+        "Looking for music files…"
+    }
+    is ScanState.Done -> if (scan.added == 0 && scan.updated == 0 && scan.removed == 0) {
+        "Scan finished. Nothing changed."
+    } else {
+        "Scan finished · ${scan.added} added · ${scan.updated} updated · ${scan.removed} removed"
+    }
+    is ScanState.Error -> "Scan failed: ${scan.message}"
+}
+
+private fun LazyListScope.sourcesSection(
+    state: LibrarySourcesUiState,
+    audioGranted: Boolean,
+    audioDenied: Boolean,
+    onAllowDeviceLibrary: () -> Unit,
+    onAddFolder: () -> Unit,
+    onReconnect: (SourceFolder) -> Unit,
+    onRemove: (SourceFolder) -> Unit,
+) {
+    val count = state.folders.size + 2
+    item(key = "sources-header", contentType = "header") {
+        SegmentedListHeader("Sources", Modifier.animateItem())
+    }
+    item(key = "device-library", contentType = "row") {
+        SegmentedListItem(index = 0, count = count, modifier = Modifier.animateItem()) {
+            IconTile(Icons.Filled.PhoneAndroid, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+            RowText(
+                title = "Device library",
+                subtitle = if (audioGranted) {
+                    "Music Android already knows about · ${songCount(state.deviceSongs)}"
                 } else {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    "Allow audio access to include music Android already indexes"
+                },
+                modifier = Modifier.weight(1f),
+            )
+            if (audioGranted) {
+                Icon(
+                    Icons.Filled.Verified,
+                    contentDescription = "Allowed",
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(end = 12.dp),
+                )
+            } else {
+                FilledTonalButton(onClick = onAllowDeviceLibrary, shapes = ButtonDefaults.shapes()) {
+                    Text(if (audioDenied) "Settings" else "Allow")
                 }
             }
         }
-
-        is ScanState.Done ->
-            Text(
-                "Done: +${scan.added} added, ${scan.updated} updated, ${scan.removed} removed",
-                style = MaterialTheme.typography.bodyMedium,
+    }
+    itemsIndexed(state.folders, key = { _, folder -> "folder:${folder.treeUri}" }, contentType = { _, _ -> "row" }) { index, folder ->
+        val context = LocalContext.current
+        SegmentedListItem(index = index + 1, count = count, modifier = Modifier.animateItem()) {
+            if (folder.accessible) {
+                IconTile(Icons.Filled.Folder, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
+            } else {
+                IconTile(Icons.Filled.LinkOff, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
+            }
+            RowText(
+                title = folder.name,
+                subtitle = folder.location,
+                detail = if (folder.accessible) {
+                    buildString {
+                        append(songCount(folder.songCount))
+                        if (folder.sizeBytes > 0L) append(" · ").append(Formatter.formatShortFileSize(context, folder.sizeBytes))
+                    }
+                } else {
+                    "Access lost. Reconnect to keep scanning it."
+                },
+                detailColor = if (folder.accessible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                modifier = Modifier.weight(1f),
             )
-
-        is ScanState.Error ->
-            Text(
-                "Scan error: ${scan.message}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error,
+            if (!folder.accessible) {
+                FilledTonalButton(onClick = { onReconnect(folder) }, shapes = ButtonDefaults.shapes()) {
+                    Text("Reconnect")
+                }
+            }
+            IconButton(onClick = { onRemove(folder) }, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.DeleteOutline, contentDescription = "Remove ${folder.name}")
+            }
+        }
+    }
+    item(key = "add-folder", contentType = "row") {
+        SegmentedListItem(
+            index = count - 1,
+            count = count,
+            onClick = onAddFolder,
+            onClickLabel = "Add a music folder",
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.animateItem(),
+        ) {
+            IconTile(Icons.Filled.CreateNewFolder, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
+            RowText(
+                title = "Add folder",
+                subtitle = if (state.folders.isEmpty()) {
+                    "Index music Android misses and let the tag editor save changes"
+                } else {
+                    "Pick another folder to scan"
+                },
+                modifier = Modifier.weight(1f),
             )
+        }
     }
 }
 
-/** Render a SAF tree URI as the trailing path-ish segment for readability. */
-private fun prettyTreeUri(treeUri: String): String {
-    val decoded = Uri.decode(treeUri)
-    return decoded.substringAfterLast(':').ifBlank { decoded }
+private fun LazyListScope.excludedSection(
+    ignored: List<SourceFolder>,
+    busy: Boolean,
+    onExclude: () -> Unit,
+    onInclude: (SourceFolder) -> Unit,
+) {
+    val count = ignored.size + 1
+    item(key = "excluded-header", contentType = "header") {
+        SegmentedListHeader("Excluded", Modifier.animateItem())
+    }
+    itemsIndexed(ignored, key = { _, folder -> "ignored:${folder.treeUri}" }, contentType = { _, _ -> "row" }) { index, folder ->
+        SegmentedListItem(index = index, count = count, modifier = Modifier.animateItem()) {
+            IconTile(Icons.Filled.FolderOff, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
+            RowText(
+                title = folder.name,
+                subtitle = folder.location,
+                detail = "Skipped with all its subfolders",
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(onClick = { onInclude(folder) }, enabled = !busy, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.Restore, contentDescription = "Include ${folder.name} again")
+            }
+        }
+    }
+    item(key = "exclude-folder", contentType = "row") {
+        SegmentedListItem(
+            index = count - 1,
+            count = count,
+            onClick = onExclude,
+            onClickLabel = "Exclude a folder",
+            modifier = Modifier.animateItem(),
+        ) {
+            IconTile(Icons.Filled.Security, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
+            RowText(
+                title = "Exclude a folder",
+                subtitle = if (ignored.isEmpty()) {
+                    "Keep ringtones, voice notes or podcasts out of your library"
+                } else {
+                    "Skip another folder"
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun FolderPickerScreenPreview() {
-    InamiTheme {
-        FolderPickerScreen(
-            scanState = ScanUiState(
-                scan = ScanState.Scanning(scanned = 42, total = 100),
-                safTrees = listOf("content://com.android.externalstorage.documents/tree/primary%3AMusic"),
-                ignoredSafTrees = listOf(
-                    "content://com.android.externalstorage.documents/tree/primary%3AMusic%2FPodcasts",
-                ),
-            ),
-            userMessage = null,
-            onNavigateUp = {},
-            onPickFolder = {},
-            onIgnoreFolder = {},
-            onRemoveTree = {},
-            onRestoreTree = {},
-            onRescan = {},
-            onRescanMediaStore = {},
-            onSchedulePeriodic = {},
-            autoRescanOnGrant = true,
-            onAutoRescanOnGrantChange = {},
-            onConsumeMessage = {},
+private fun LazyListScope.automationSection(
+    periodicScan: Boolean,
+    autoRescanOnGrant: Boolean,
+    onPeriodicScanChange: (Boolean) -> Unit,
+    onAutoRescanChange: (Boolean) -> Unit,
+) {
+    item(key = "automation-header", contentType = "header") {
+        SegmentedListHeader("Automatic scanning", Modifier.animateItem())
+    }
+    item(key = "periodic", contentType = "row") {
+        SwitchRow(
+            index = 0,
+            count = 2,
+            icon = Icons.Filled.Schedule,
+            title = "Rescan every 12 hours",
+            subtitle = "Runs in the background when the battery isn't low",
+            checked = periodicScan,
+            onCheckedChange = onPeriodicScanChange,
+        )
+    }
+    item(key = "auto-rescan", contentType = "row") {
+        SwitchRow(
+            index = 1,
+            count = 2,
+            icon = Icons.Filled.Sync,
+            title = "Rescan when access is granted",
+            subtitle = "Scan the device library as soon as audio access is allowed in system settings",
+            checked = autoRescanOnGrant,
+            onCheckedChange = onAutoRescanChange,
         )
     }
 }
+
+@Composable
+private fun SwitchRow(
+    index: Int,
+    count: Int,
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SegmentedListItem(
+        index = index,
+        count = count,
+        onClick = { onCheckedChange(!checked) },
+        onClickLabel = if (checked) "Turn off" else "Turn on",
+        modifier = Modifier.semantics(mergeDescendants = true) {},
+    ) {
+        IconTile(icon, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
+        RowText(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = null)
+    }
+}
+
+@Composable
+private fun IconTile(icon: ImageVector, container: Color, tint: Color) {
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .background(container, IconTileShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun RowText(
+    title: String,
+    subtitle: String,
+    modifier: Modifier = Modifier,
+    detail: String? = null,
+    detailColor: Color = MaterialTheme.colorScheme.primary,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        AnimatedVisibility(
+            visible = detail != null,
+            enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+            exit = fadeOut(InamiMotion.current.fastEffects()) + shrinkVertically(InamiMotion.current.fastSpatial()),
+        ) {
+            Text(
+                detail.orEmpty(),
+                style = MaterialTheme.typography.labelLarge,
+                color = detailColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun RemoveFolderDialog(
+    folder: SourceFolder,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.DeleteOutline, contentDescription = null) },
+        title = { Text("Remove ${folder.name}?") },
+        text = {
+            Text(
+                buildString {
+                    if (folder.songCount > 0) {
+                        append(songCount(folder.songCount).replaceFirstChar(Char::uppercase))
+                        append(" from this folder will leave your library. ")
+                    }
+                    append("Files stay on your device, and you can add the folder again any time.")
+                },
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+                shapes = ButtonDefaults.shapes(),
+            ) {
+                Text("Remove")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+        },
+    )
+}
+
+private fun sourcesSubtitle(state: LibrarySourcesUiState, audioGranted: Boolean): String {
+    val sources = state.folders.size + if (audioGranted) 1 else 0
+    return when (sources) {
+        0 -> "No sources yet"
+        1 -> "1 source"
+        else -> "$sources sources"
+    } + if (state.ignored.isNotEmpty()) " · ${state.ignored.size} excluded" else ""
+}
+
+private fun songCount(count: Int): String = if (count == 1) "1 song" else "%,d songs".format(count)
+
+private fun audioLibraryPermission(): String =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        Manifest.permission.READ_MEDIA_AUDIO
+    } else {
+        Manifest.permission.READ_EXTERNAL_STORAGE
+    }
+
+private fun android.content.Context.hasPermission(permission: String): Boolean =
+    checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
