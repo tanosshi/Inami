@@ -178,6 +178,7 @@ import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.TranslationProvider
@@ -366,6 +367,7 @@ fun SettingsScreen(
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
+    onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit = {},
     onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
     onReduceMotionChange: (com.tanos.inami.model.ReduceMotion) -> Unit = {},
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
@@ -697,12 +699,14 @@ fun SettingsScreen(
                 allowAutomaticFont = allowAutomaticFont,
                 cornerRadiusDp = settings.cornerRadiusDp,
                 tabIndicatorStyle = settings.tabIndicatorStyle,
+                activityIndicatorStyle = settings.activityIndicatorStyle,
                 expressiveVibrations = settings.expressiveVibrationsEnabled,
                 reduceMotion = settings.reduceMotion,
                 onOpenUiPresets = onOpenUiPresets,
                 onAppFontChange = onAppFontChange,
                 onCornerRadiusChange = onCornerRadiusChange,
                 onTabIndicatorStyleChange = onTabIndicatorStyleChange,
+                onActivityIndicatorStyleChange = onActivityIndicatorStyleChange,
                 onManageTabs = { showManageTabs = true },
                 onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
                 onReduceMotionChange = onReduceMotionChange,
@@ -1629,6 +1633,7 @@ fun SettingsScreen(
                 subtitle = "Internal state and developer tools.",
                 onClick = onOpenDebug,
             )
+            ActivityDemoSettings()
         }
                     }
                         }

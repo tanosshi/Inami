@@ -53,6 +53,7 @@ import com.tanos.inami.model.normalizeNotificationPlayerActions
 import com.tanos.inami.model.normalizeMaxConcurrentDownloads
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -138,6 +139,9 @@ internal class SettingsDataStore(
         }
         fun setTabIndicatorStyle(style: TabIndicatorStyle) {
             prefs[Keys.TAB_INDICATOR_STYLE] = style.name
+        }
+        fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) {
+            prefs[Keys.ACTIVITY_INDICATOR_STYLE] = style.name
         }
         fun setExpressiveVibrationsEnabled(enabled: Boolean) {
             prefs[Keys.EXPRESSIVE_VIBRATIONS] = enabled
@@ -598,6 +602,7 @@ internal class SettingsDataStore(
         val REDUCE_MOTION = stringPreferencesKey("reduce_motion")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
+        val ACTIVITY_INDICATOR_STYLE = stringPreferencesKey("activity_indicator_style")
         val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
     }
@@ -648,6 +653,10 @@ internal class SettingsDataStore(
             tabIndicatorStyle = enumOrDefault(
                 this[Keys.TAB_INDICATOR_STYLE],
                 defaults.tabIndicatorStyle,
+            ),
+            activityIndicatorStyle = enumOrDefault(
+                this[Keys.ACTIVITY_INDICATOR_STYLE],
+                defaults.activityIndicatorStyle,
             ),
             expressiveVibrationsEnabled = this[Keys.EXPRESSIVE_VIBRATIONS]
                 ?: defaults.expressiveVibrationsEnabled,

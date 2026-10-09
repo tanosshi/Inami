@@ -45,6 +45,7 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -125,6 +126,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
     override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         store.edit { it.setTabIndicatorStyle(style) }
+
+    override suspend fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
+        store.edit { it.setActivityIndicatorStyle(style) }
     override suspend fun setExpressiveVibrationsEnabled(enabled: Boolean) =
         store.edit { it.setExpressiveVibrationsEnabled(enabled) }
     override suspend fun setEnabledTabs(tabs: List<LibraryTab>) = store.edit { it.setEnabledTabs(tabs) }

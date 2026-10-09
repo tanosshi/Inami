@@ -323,6 +323,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setReduceMotion(s.reduceMotion)
                 settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
+                settingsRepository.setActivityIndicatorStyle(s.activityIndicatorStyle)
                 settingsRepository.setEnabledTabs(s.enabledTabs)
             }
             BackupSettingsGroup.PLAYER -> {
@@ -432,7 +433,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "navMode", "themeMode", "themePresetId", "useDynamicColor", "amoledDark",
             "customSeedColor", "colorSource", "launcherIconId", "appDisplayNameOverride",
             "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "reduceMotion", "cornerRadiusDp",
-            "tabIndicatorStyle", "enabledTabs",
+            "tabIndicatorStyle", "activityIndicatorStyle", "enabledTabs",
         )
         BackupSettingsGroup.PLAYER -> setOf(
             "progressBarStyle", "defaultPlayerLayout", "fluidProgressEnabled", "normalizationMode",
