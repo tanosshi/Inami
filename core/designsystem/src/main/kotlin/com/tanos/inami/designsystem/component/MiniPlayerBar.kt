@@ -53,6 +53,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.util.fontScaledHeight
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
@@ -61,6 +63,9 @@ import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.designsystem.LocalHapticController
 
 private val MiniPlayerContentHeight = 83.dp
+
+/** Title line plus subtitle line. */
+private val MiniPlayerText = 40.sp
 private val SwipeOpenDistance = 56.dp
 private val SwipeOpenVelocity = 900.dp
 private const val SwipeResistance = 0.5f
@@ -111,7 +116,7 @@ fun MiniPlayerBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(MiniPlayerContentHeight + navigationBarHeight)
+            .height(fontScaledHeight(MiniPlayerContentHeight, MiniPlayerText) + navigationBarHeight)
             // Like Surface: swallow taps on empty areas so they never reach the list underneath.
             .pointerInput(Unit) {}
             .drawBehind {
@@ -283,7 +288,7 @@ fun MiniPlayerBar(
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
     playbackNotice != null -> playbackNotice.orEmpty()
-    playbackError != null -> "Playback failed: $playbackError"
+    playbackError != null -> com.tanos.inami.model.PlaybackErrorSummary.from(playbackError.orEmpty()).title
     isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist
 }

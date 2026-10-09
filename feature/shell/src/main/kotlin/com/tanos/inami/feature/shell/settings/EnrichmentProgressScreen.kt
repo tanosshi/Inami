@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -853,7 +854,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                 }
             }
             if (onSkip != null) {
-                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).height(38.dp), shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).heightIn(min = 38.dp), shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Skip this song")

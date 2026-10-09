@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -147,7 +148,7 @@ fun SpotifyLibraryScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
                 LibraryFilter.entries.forEach { f ->
                     FilterChip(
-                        modifier = Modifier.height(34.dp),
+                        modifier = Modifier.heightIn(min = 34.dp),
                         selected = filter == f,
                         onClick = { filter = f },
                         label = { Text(f.label, style = MaterialTheme.typography.labelMedium) },
@@ -422,7 +423,7 @@ private fun SpotifyBrowseTile(
     modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier.height(88.dp),
+        modifier = modifier.heightIn(min = 88.dp),
         shape = RoundedCornerShape(8.dp),
         color = color,
     ) {

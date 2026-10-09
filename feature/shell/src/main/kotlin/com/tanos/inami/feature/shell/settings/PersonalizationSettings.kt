@@ -371,7 +371,7 @@ private fun TabIndicatorTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(Modifier.height(32.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.heightIn(min = 32.dp), contentAlignment = Alignment.Center) {
             TabIndicatorSample(style = style, color = content)
         }
         Text(

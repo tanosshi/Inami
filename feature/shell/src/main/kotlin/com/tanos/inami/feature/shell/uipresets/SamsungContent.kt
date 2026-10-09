@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.lazy.LazyColumn
@@ -451,7 +452,7 @@ fun SamsungAlbumDetailContent(
     ) {
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconButton(onClick = onNavigateUp) {
@@ -587,7 +588,7 @@ private fun SamsungSortRow(
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(58.dp).padding(start = 18.dp, end = 14.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(start = 18.dp, end = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -673,7 +674,7 @@ private fun SamsungPlaylistRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(53.dp)
+                .heightIn(min = 53.dp)
                 .clickable(onClick = onClick)
                 .padding(start = 17.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -724,7 +725,7 @@ private fun SamsungListRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(70.dp)
+                .heightIn(min = 70.dp)
                 .clickable(onClick = onClick)
                 .padding(start = 18.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -806,7 +807,7 @@ fun SamsungArtistDetailContent(
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
     Column(Modifier.fillMaxSize()) {
         Row(
-            modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onNavigateUp) {
@@ -909,7 +910,7 @@ private fun SamsungSegmentedControl(
         labels.forEachIndexed { index, label ->
             val active = index == selected
             Surface(
-                modifier = Modifier.weight(1f).height(44.dp).clickable { onSelect(index) },
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).clickable { onSelect(index) },
                 shape = RoundedCornerShape(22.dp),
                 color = if (active) Color(0xFF26262A) else Color.Transparent,
             ) {

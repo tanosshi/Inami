@@ -244,7 +244,7 @@ fun CustomProviderEditorScreen(
                             contentColor = testContentColor,
                         ),
                         border = BorderStroke(1.dp, testBorderColor),
-                        modifier = Modifier.weight(1f).widthIn(max = 350.dp).height(48.dp),
+                        modifier = Modifier.weight(1f).widthIn(max = 350.dp).heightIn(min = 48.dp),
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         AnimatedContent(
@@ -275,7 +275,7 @@ fun CustomProviderEditorScreen(
                                     .takeIf { lastVerifiedProvider != provider }
                             if (validationMessage == null) onSave(provider)
                         },
-                        modifier = Modifier.weight(1f).widthIn(max = 350.dp).height(48.dp),
+                        modifier = Modifier.weight(1f).widthIn(max = 350.dp).heightIn(min = 48.dp),
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)

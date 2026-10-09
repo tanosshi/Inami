@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -323,14 +326,15 @@ internal fun QuickPlaylistGrid(playlists: List<Playlist>, onPlaylistClick: (Play
     )
     Column(modifier.padding(horizontal = HomeEdgePadding), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         playlists.chunked(2).forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEachIndexed { columnIndex, playlist ->
                     val (container, content) = containers[(rowIndex * 2 + columnIndex) % containers.size]
                     val interaction = remember { MutableInteractionSource() }
                     Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .height(64.dp)
+                            .fillMaxHeight()
+                            .heightIn(min = 64.dp)
                             .pressScale(interaction, pressedScale = 0.96f)
                             .clip(RoundedCornerShape(20.dp))
                             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {

@@ -29,6 +29,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.util.fontScaledHeight
 import com.tanos.inami.model.TabIndicatorStyle
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,7 +51,7 @@ fun InamiSwipeLinkedTabRow(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .height(if (indicatorStyle == TabIndicatorStyle.PILL) 52.dp else 48.dp)
+            .height(fontScaledHeight(if (indicatorStyle == TabIndicatorStyle.PILL) 52.dp else 48.dp, TabLabelText))
             .background(MaterialTheme.colorScheme.surface),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -118,7 +120,7 @@ fun InamiSwipeLinkedTabRow(
                                 IntOffset(x = (tabsStartOffset + tabWidth * pagerPosition() + indicatorInset).roundToPx(), y = 0)
                             }
                             .width(tabWidth - indicatorInset * 2)
-                            .height(36.dp)
+                            .height(fontScaledHeight(36.dp, TabLabelText))
                             .background(
                                 color = MaterialTheme.colorScheme.secondaryContainer,
                                 shape = RoundedCornerShape(50),
@@ -183,5 +185,6 @@ internal fun topNavigationScrollTarget(
 }
 
 private val MinimumTopNavigationTabWidth = 88.dp
+private val TabLabelText = 20.sp
 private val MaximumTopNavigationTabWidth = 144.dp
 private const val PreferredVisibleTopNavigationTabs = 4

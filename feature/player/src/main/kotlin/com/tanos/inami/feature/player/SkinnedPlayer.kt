@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -208,7 +209,7 @@ private fun GlassPortrait(
         modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 20.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp)) {
             model.navigateUp?.let { up ->
                 Box(Modifier.align(Alignment.CenterStart)) {
                     GlassCircleButton(Icons.Filled.ExpandMore, if (model.showLyrics) "Back to player" else "Minimize player", up, iconSize = 26.dp)
@@ -434,7 +435,7 @@ private fun PlainPortrait(
         modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.fillMaxWidth().height(40.dp).padding(horizontal = 18.dp)) {
+        Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 18.dp)) {
             model.navigateUp?.let { up ->
                 Box(Modifier.align(Alignment.CenterStart)) {
                     BottomGlyph(Icons.Rounded.KeyboardArrowDown, "Minimize player", up)
