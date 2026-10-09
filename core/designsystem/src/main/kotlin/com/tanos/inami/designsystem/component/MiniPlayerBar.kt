@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import com.tanos.inami.model.PlaybackPositionState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -85,6 +87,7 @@ fun MiniPlayerBar(
     onSkipPrevious: () -> Unit = {},
     selectionActive: Boolean = false,
     playbackEnabled: Boolean = true,
+    livePosition: State<PlaybackPositionState>? = null,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -240,11 +243,7 @@ fun MiniPlayerBar(
                         )
                     }
                 }
-                val progress = if (state.durationMs > 0L) {
-                    (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
+                val progress by rememberLivePlaybackFraction(state, livePosition)
                 val progressColor = MaterialTheme.colorScheme.primary
                 val trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
                 Canvas(

@@ -1098,6 +1098,7 @@ private fun ShellMiniPlayer(
     selectionActive: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
     Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerTop(LocalMiniPlayerAnchor.current)) {
         when (preset) {
             UiPreset.DEFAULT -> MiniPlayerBar(
@@ -1107,6 +1108,7 @@ private fun ShellMiniPlayer(
                 onSkipPrevious = viewModel::skipPrevious,
                 onClick = onClick,
                 selectionActive = selectionActive,
+                livePosition = livePosition,
             )
             UiPreset.SPOTIFY -> SpotifyMiniPlayer(
                 state = state,
@@ -1114,6 +1116,7 @@ private fun ShellMiniPlayer(
                 onSkipNext = viewModel::skipNext,
                 onSkipPrevious = viewModel::skipPrevious,
                 onClick = onClick,
+                livePosition = livePosition,
             )
             UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
                 state = state,
