@@ -19,8 +19,10 @@ class PlayStatsHomeStats(
         playStats.observeTopSongs(limit),
         playStats.observeTopArtists(limit),
         playStats.observeGenreHistogram(),
-    ) { songs, artists, genres ->
+        playStats.observeRecentPlays(startSec = null, endSec = null, limit = RECENT_PLAY_LIMIT),
+    ) { songs, artists, genres, recent ->
         HomeStats(
+            recentSongIds = recent.map { it.songId }.distinct(),
             topSongIds = songs.map { it.songId },
             artistPlayCounts = artists.associate { it.artistId to it.playCount },
             genrePlayCounts = genres.associate { it.genre to it.playCount },
@@ -31,6 +33,7 @@ class PlayStatsHomeStats(
 
     private companion object {
         const val DEFAULT_LIMIT = 50
+        const val RECENT_PLAY_LIMIT = 120
         const val STOP_TIMEOUT_MS = 5_000L
     }
 }

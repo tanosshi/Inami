@@ -20,6 +20,7 @@ class SettingsCategoryTest {
             listOf(
                 "Theme",
                 "Personalization",
+                "Home",
                 "Playback",
                 "External Audio",
                 "Player",

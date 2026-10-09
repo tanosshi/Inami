@@ -15,6 +15,10 @@ enum class SettingsCategory(
         title = "Personalization",
         description = "App layout, fonts, motion, shapes and library tabs",
     ),
+    HOME(
+        title = "Home",
+        description = "Choose, order and preview the sections on Home",
+    ),
     PLAYBACK(
         title = "Playback",
         description = "Equalizer, timers, transitions and volume",

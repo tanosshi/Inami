@@ -393,6 +393,17 @@ internal class SettingsDataStore(
         }
         fun setSoulseekUsername(username: String) { prefs[Keys.SOULSEEK_USERNAME] = username }
         fun setScrobblingEnabled(enabled: Boolean) { prefs[Keys.SCROBBLING] = enabled }
+        fun setLastFmPreferences(preferences: com.tanos.inami.model.LastFmPreferences) {
+            prefs[Keys.LASTFM_PREFERENCES] = settingsJson.encodeToString(preferences)
+        }
+        fun updateLastFmPreferences(transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences) {
+            val current = prefs[Keys.LASTFM_PREFERENCES]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.LastFmPreferences>(encoded) }.getOrNull() }
+            setLastFmPreferences(transform(current ?: AppSettings().lastFm))
+        }
+        fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) {
+            prefs[Keys.HOME_LAYOUT] = settingsJson.encodeToString(layout)
+        }
         fun setReplaceSettingsWithProfile(enabled: Boolean) {
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
@@ -543,6 +554,8 @@ internal class SettingsDataStore(
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
+        val LASTFM_PREFERENCES = stringPreferencesKey("lastfm_preferences")
+        val HOME_LAYOUT = stringPreferencesKey("home_layout")
         val REPLACE_SETTINGS_WITH_PROFILE = booleanPreferencesKey("replace_settings_with_profile")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
@@ -835,6 +848,12 @@ internal class SettingsDataStore(
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,
             scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,
+            lastFm = this[Keys.LASTFM_PREFERENCES]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.LastFmPreferences>(encoded) }.getOrNull() }
+                ?: defaults.lastFm,
+            homeLayout = this[Keys.HOME_LAYOUT]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.HomeLayout>(encoded) }.getOrNull() }
+                ?: defaults.homeLayout,
             replaceSettingsWithProfile = this[Keys.REPLACE_SETTINGS_WITH_PROFILE]
                 ?: defaults.replaceSettingsWithProfile,
         )

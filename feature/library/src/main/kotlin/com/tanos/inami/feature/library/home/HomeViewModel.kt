@@ -68,15 +68,41 @@ class HomeViewModel @Inject constructor(
     private val lastFmRepository: Deferred<LastFmRepository> =
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
 
-    private val suggestedSongs =
-        homeStats.state.map { it.topSongIds.take(CANDIDATE_SONG_LIMIT) }.distinctUntilChanged()
-            .flatMapLatest { songIds ->
-                if (songIds.isEmpty()) {
-                    flowOf(emptyList())
-                } else {
-                    musicRepository.observeSongs(songIds).map { songs ->
-                        val songsById = songs.associateBy(Song::id)
-                        songIds.mapNotNull(songsById::get)
+    private val settings = settingsRepository.observeSettings()
+
+    val layout: StateFlow<HomeLayout> = settings.map { it.homeLayout }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLayout())
+
+    private val surfaces: Flow<LastFmHomeSurfaces> = settings.map {
+        LastFmHomeSurfaces(
+            madeForYou = it.lastFm.shows(LastFmSurface.MADE_FOR_YOU),
+            topArtists = it.lastFm.shows(LastFmSurface.TOP_ARTISTS),
+            taste = it.lastFm.shows(LastFmSurface.YOUR_TASTE),
+        )
+    }.distinctUntilChanged()
+
+    private val lastFmActive: Flow<Boolean> = combine(
+        flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
+        settings.map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode },
+        surfaces.map { it.any },
+    ) { connected, enabled, wanted -> connected && enabled && wanted }
+        .distinctUntilChanged()
+
+    private val lastFmTaste: Flow<LastFmTasteProfile?> = combine(lastFmActive, tasteVersion, ::Pair)
+        .mapLatest { (active, _) -> if (active) loadTaste(force = false) else null }
+        .distinctUntilChanged()
+
+    private val lastFmLibrary: StateFlow<LastFmLibraryMatch> = combine(
+        lastFmTaste.flatMapLatest { taste ->
+            if (taste == null || taste.isEmpty) {
+                flowOf(LastFmLibraryMatch())
+            } else {
+                musicRepository.observeArtists()
+                    .map(::libraryArtistIndex)
+                    .distinctUntilChanged()
+                    .mapLatest { index ->
+                        matchTasteToLibrary(taste, index) { artistId -> musicRepository.observeArtistTracks(artistId).first() }
                     }
             }
         },

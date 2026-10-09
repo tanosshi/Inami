@@ -319,12 +319,12 @@ internal fun SuggestionCarousel(songs: List<Song>, onSongClick: (Long) -> Unit, 
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun TopArtistsRow(artists: List<HomeDashboardArtist>, onArtistClick: (Long) -> Unit) {
+internal fun TopArtistsRow(artists: List<HomeArtist>, onArtistClick: (Long) -> Unit) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        items(artists, key = HomeDashboardArtist::id) { artist ->
+        items(artists, key = HomeArtist::id) { artist ->
             MediaTile(
                 width = 104.dp,
                 description = artist.name,

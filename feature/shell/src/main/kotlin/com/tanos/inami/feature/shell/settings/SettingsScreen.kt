@@ -702,6 +702,10 @@ fun SettingsScreen(
             )
         }
 
+        settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Home") {
+            HomeSettingsContent()
+        }
+
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
             Row(
                 modifier = Modifier.fillMaxWidth(),
