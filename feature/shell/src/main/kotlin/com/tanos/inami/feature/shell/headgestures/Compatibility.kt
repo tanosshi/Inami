@@ -18,9 +18,10 @@ sealed interface Compatibility {
     data class NoData(val device: BudsDevice, val wearing: Boolean?) : Compatibility
     data class SensorStuck(val device: BudsDevice) : Compatibility
     data class Patchy(val device: BudsDevice, val rateHz: Float, val dropRatio: Float) : Compatibility
+    data class OneBud(val device: BudsDevice, val rateHz: Float) : Compatibility
     data class Live(val device: BudsDevice, val rateHz: Float) : Compatibility
 
-    val isLive: Boolean get() = this is Live || this is Patchy
+    val isLive: Boolean get() = this is Live || this is Patchy || this is OneBud
 
     /** States where "Fix it for me" has automatic steps to try. */
     val canAutoFix: Boolean
@@ -62,7 +63,7 @@ sealed interface Compatibility {
                     val stuckAt = diagnostics.sensorStuckAtMs
                     when {
                         stuckAt != null && nowMs - stuckAt < SENSOR_STUCK_WINDOW_MS -> SensorStuck(device)
-                        diagnostics.wearing == false -> NoData(device, wearing = false)
+                        diagnostics.wearing == false -> OneBud(device, tracker.rateHz)
                         diagnostics.recentDropRatio > PATCHY_DROP_RATIO ||
                             (moving && tracker.rateHz < PATCHY_MOVING_RATE_HZ) ->
                             Patchy(device, tracker.rateHz, diagnostics.recentDropRatio)
