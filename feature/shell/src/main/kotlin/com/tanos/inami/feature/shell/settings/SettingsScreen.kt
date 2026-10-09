@@ -779,6 +779,7 @@ fun SettingsScreen(
                 checked = settings.smartShuffleEnabled,
                 onCheckedChange = onSmartShuffleEnabledChange,
             )
+            SmartShuffleOnlineMixSettings()
             SwitchRow(
                 title = "Crossfade",
                 subtitle = "Overlap tracks: the ending song fades out as the next fades in.",
@@ -1008,6 +1009,7 @@ fun SettingsScreen(
                 checked = settings.hideDuplicatesEnabled,
                 onCheckedChange = onHideDuplicatesChange,
             )
+            SkipAwareRankingRow()
             SettingsSubheader("Lyrics")
             LyricsSourceSelector(
                 selected = settings.lyricsSource,
@@ -1204,6 +1206,7 @@ fun SettingsScreen(
                 checked = settings.playlistShowCovers,
                 onCheckedChange = onPlaylistShowCoversChange,
             )
+            AutoPlaylistsSettings()
         }
 
         settingsSection(
