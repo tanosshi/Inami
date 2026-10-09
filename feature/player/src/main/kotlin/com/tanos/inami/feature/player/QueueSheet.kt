@@ -1,7 +1,7 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +13,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
-import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -32,14 +31,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,16 +44,17 @@ import androidx.compose.ui.semantics.contentDescription
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.NowPlayingBars
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.ReorderHandle
+import com.tanos.inami.designsystem.component.rememberReorderState
+import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.model.Song
 
 private val QUEUE_ROW_HEIGHT = 64.dp
+private const val PLAYED_ALPHA = 0.6f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,9 +70,11 @@ fun QueueSheet(
     onCycleRepeat: (() -> Unit)? = null,
 ) {
     val queue = state.queue
+    val reorder = rememberReorderState()
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetGesturesEnabled = reorder.draggingIndex == null,
         containerColor = MaterialTheme.colorScheme.surface,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
@@ -149,64 +149,36 @@ fun QueueSheet(
             }
 
             val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
-            var dragIndex by remember { mutableIntStateOf(-1) }
-            var dragOffset by remember { mutableFloatStateOf(0f) }
             val shuffleOn = state.playback.shuffleEnabled
-            // Upcoming songs in the order they will actually play (shuffle-aware),
-            // starting at the current song — already-played entries stay hidden.
-            val order = remember(state.playback.playOrder, queue.size, state.currentIndex, shuffleOn) {
-                val walked = state.playback.playOrder.filter { it in queue.indices }
-                when {
-                    walked.isNotEmpty() -> walked
-                    state.currentIndex in queue.indices -> (state.currentIndex..queue.lastIndex).toList()
-                    else -> queue.indices.toList()
+            // Whole queue in the order it plays (shuffle-aware), so already-played songs stay visible.
+            val order = remember(state.playback.playOrder, queue.size) {
+                state.playback.playOrder
+                    .takeIf { it.size == queue.size && it.all { index -> index in queue.indices } }
+                    ?: queue.indices.toList()
+            }
+            val currentPosition = order.indexOf(state.currentIndex)
+            val listState = rememberLazyListState(
+                initialFirstVisibleItemIndex = (currentPosition - 1).coerceAtLeast(0),
+            )
+            LaunchedEffect(currentPosition) {
+                if (currentPosition >= 0 && listState.layoutInfo.visibleItemsInfo.none { it.index == currentPosition }) {
+                    listState.animateScrollToItem((currentPosition - 1).coerceAtLeast(0))
                 }
             }
 
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp)) {
                 itemsIndexed(order, key = { _, actual -> actual }) { pos, actual ->
-                    val song = queue[actual]
-                    val dragging = pos == dragIndex
                     QueueSheetRow(
-                        song = song,
+                        song = queue[actual],
                         isCurrent = actual == state.currentIndex,
+                        isPlayed = currentPosition >= 0 && pos < currentPosition,
                         isPlaying = state.isPlaying,
                         onClick = { onPlayIndex(actual) },
                         onRemove = { onRemove(actual) },
-                        modifier = Modifier
-                            .then(if (dragging) Modifier.zIndex(1f) else Modifier)
-                            .graphicsLayer { translationY = if (dragging) dragOffset else 0f },
+                        modifier = Modifier.reorderableRow(reorder, actual),
                         dragHandle = {
                             if (!shuffleOn) {
-                                Icon(
-                                    imageVector = Icons.Filled.DragHandle,
-                                    contentDescription = "Reorder",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier
-                                        .size(24.dp)
-                                        .pointerInput(Unit) {
-                                            detectDragGesturesAfterLongPress(
-                                                onDragStart = { dragIndex = pos; dragOffset = 0f },
-                                                onDragEnd = { dragIndex = -1; dragOffset = 0f },
-                                                onDragCancel = { dragIndex = -1; dragOffset = 0f },
-                                                onDrag = { change, delta ->
-                                                    change.consume()
-                                                    dragOffset += delta.y
-                                                    val cur = dragIndex
-                                                    if (cur < 0) return@detectDragGesturesAfterLongPress
-                                                    if (dragOffset > rowHeightPx / 2 && cur < order.lastIndex) {
-                                                        onMove(order[cur], order[cur + 1])
-                                                        dragIndex = cur + 1
-                                                        dragOffset -= rowHeightPx
-                                                    } else if (dragOffset < -rowHeightPx / 2 && cur > 0) {
-                                                        onMove(order[cur], order[cur - 1])
-                                                        dragIndex = cur - 1
-                                                        dragOffset += rowHeightPx
-                                                    }
-                                                },
-                                            )
-                                        },
-                                )
+                                ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)
                             }
                         },
                     )
@@ -225,10 +197,17 @@ internal fun QueueSheetRow(
     onRemove: () -> Unit,
     dragHandle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    isPlayed: Boolean = false,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
+    val artistColor by animateColorAsState(
+        if (isCurrent) colors.primary.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+        label = "queueArtist",
+    )
     Surface(
-        color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-        contentColor = if (isCurrent) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+        color = colors.surface,
+        contentColor = colors.onSurface,
         modifier = modifier
             .fillMaxWidth()
             .semantics {
@@ -245,10 +224,10 @@ internal fun QueueSheetRow(
             ArtworkImage(
                 model = song.artworkUri,
                 contentDescription = null,
-                modifier = Modifier.size(44.dp),
+                modifier = Modifier.size(44.dp).alpha(if (isPlayed) PLAYED_ALPHA else 1f),
                 shape = InamiArtworkShapes.thumbnail,
             )
-            Column(Modifier.weight(1f)) {
+            Column(Modifier.weight(1f).alpha(if (isPlayed) PLAYED_ALPHA else 1f)) {
                 Text(
                     text = song.title,
                     style = if (isCurrent) {
@@ -256,13 +235,14 @@ internal fun QueueSheetRow(
                     } else {
                         MaterialTheme.typography.titleSmall
                     },
+                    color = titleColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = song.artist,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = artistColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
