@@ -28,7 +28,10 @@ internal fun trackFastScrollLabel(
     LibrarySortField.DURATION -> formatDuration(song.durationMs)
     LibrarySortField.TRACK_NUMBER -> song.trackNumber.takeIf { it > 0 }?.toString() ?: "?"
     LibrarySortField.FILE_SIZE -> formatFileSize(song.sizeBytes, locale)
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED,
+    LibrarySortField.USUALLY_PLAYED_NOW,
+    LibrarySortField.SKIP_RATE,
+    -> positionLabel(index, totalCount, locale)
     LibrarySortField.TITLE -> unicodeBucket(song.title, locale)
     LibrarySortField.ARTIST -> unicodeBucket(song.artist, locale)
     LibrarySortField.ALBUM -> unicodeBucket(song.album, locale)
@@ -51,7 +54,10 @@ internal fun trackFastScrollLabel(
     LibrarySortField.DURATION -> formatDuration(song.durationMs)
     LibrarySortField.TRACK_NUMBER -> song.trackNumber.takeIf { it > 0 }?.toString() ?: "?"
     LibrarySortField.FILE_SIZE -> formatFileSize(song.sizeBytes, locale)
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED,
+    LibrarySortField.USUALLY_PLAYED_NOW,
+    LibrarySortField.SKIP_RATE,
+    -> positionLabel(index, totalCount, locale)
     LibrarySortField.TITLE -> unicodeBucket(song.title, locale)
     LibrarySortField.ARTIST -> unicodeBucket(song.artist, locale)
     LibrarySortField.ALBUM -> unicodeBucket(song.album, locale)
@@ -72,7 +78,7 @@ internal fun albumFastScrollLabel(
     LibrarySortField.ARTIST -> unicodeBucket(album.artistName, locale)
     LibrarySortField.YEAR -> album.year?.takeIf { it > 0 }?.toString() ?: "?"
     LibrarySortField.TRACK_NUMBER -> pluralCount(album.trackCount, "track", locale)
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> positionLabel(index, totalCount, locale)
     else -> unicodeBucket(album.name, locale)
 }
 
@@ -85,7 +91,7 @@ internal fun artistFastScrollLabel(
 ): String = when (field) {
     LibrarySortField.ALBUM -> pluralCount(artist.albumCount, "album", locale)
     LibrarySortField.TRACK_NUMBER -> pluralCount(artist.trackCount, "track", locale)
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> positionLabel(index, totalCount, locale)
     else -> unicodeBucket(artist.name, locale)
 }
 
@@ -122,7 +128,7 @@ internal fun playlistFastScrollLabel(
 ): String = when (field) {
     LibrarySortField.DATE_ADDED -> localizedDate(playlist.createdAtSec, locale)
     LibrarySortField.TRACK_NUMBER -> pluralCount(playlist.trackCount, "track", locale)
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> positionLabel(index, totalCount, locale)
     else -> unicodeBucket(playlist.name, locale)
 }
 
@@ -135,7 +141,7 @@ internal fun playlistListFastScrollLabel(
     locale: Locale,
 ): String = when (field) {
     LibrarySortField.DATE_ADDED -> createdAtSec?.let { localizedDate(it, locale) } ?: "?"
-    LibrarySortField.SHUFFLED -> positionLabel(index, totalCount, locale)
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> positionLabel(index, totalCount, locale)
     else -> unicodeBucket(title, locale)
 }
 

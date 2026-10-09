@@ -1,6 +1,7 @@
 package com.tanos.inami.remote.android
 
 import androidx.room.RoomRawQuery
+import com.tanos.inami.database.ListeningHabitsSql
 import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.RuleCombine
 import com.tanos.inami.model.RuleField
@@ -142,5 +143,9 @@ internal object AndroidRemoteSmartQuery {
         SortOrder.DATE_ADDED_DESC -> "songs.dateAddedSec DESC"
         SortOrder.DATE_ADDED_ASC -> "songs.dateAddedSec ASC"
         SortOrder.SHUFFLED -> "RANDOM()"
+        SortOrder.USUALLY_PLAYED_NOW ->
+            "${ListeningHabitsSql.timeAffinity("songs.id", ListeningHabitsSql.Moment.live, skipAware = false)} DESC"
+        SortOrder.SKIP_RATE_ASC -> ListeningHabitsSql.orderBySkipRate("songs.id", ascending = true)
+        SortOrder.SKIP_RATE_DESC -> ListeningHabitsSql.orderBySkipRate("songs.id", ascending = false)
     }
 }

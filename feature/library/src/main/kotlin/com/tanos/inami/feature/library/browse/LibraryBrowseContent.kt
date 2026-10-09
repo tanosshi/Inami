@@ -726,7 +726,7 @@ private fun albumScrollLabel(
     LibrarySortField.ARTIST -> bucket(album.artistName)
     LibrarySortField.YEAR -> album.year?.takeIf { it > 0 }?.toString() ?: "?"
     LibrarySortField.TRACK_NUMBER -> "${album.trackCount} tracks"
-    LibrarySortField.SHUFFLED -> "${index + 1} / $totalCount"
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> "${index + 1} / $totalCount"
     else -> bucket(album.name)
 }
 
@@ -738,7 +738,7 @@ private fun artistScrollLabel(
 ): String = when (field) {
     LibrarySortField.ALBUM -> "${artist.albumCount} albums"
     LibrarySortField.TRACK_NUMBER -> "${artist.trackCount} tracks"
-    LibrarySortField.SHUFFLED -> "${index + 1} / $totalCount"
+    LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> "${index + 1} / $totalCount"
     else -> bucket(artist.name)
 }
 

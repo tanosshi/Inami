@@ -340,6 +340,9 @@ internal class MusicRepositoryImpl @Inject constructor(
         SortOrder.LAST_PLAYED_ASC,
         SortOrder.LAST_PLAYED_DESC,
         SortOrder.SHUFFLED,
+        SortOrder.USUALLY_PLAYED_NOW,
+        SortOrder.SKIP_RATE_ASC,
+        SortOrder.SKIP_RATE_DESC,
         -> compareBy { it.title.lowercase() }
     }
 }

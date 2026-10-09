@@ -213,6 +213,10 @@ class RoomRemoteCacheStore(override val dao: RemoteCacheDao) : RemoteCacheStore 
             // File size is deliberately absent from the wire; these options retain stable ID order.
             SortOrder.FILE_SIZE_ASC -> "s.cacheId ASC"
             SortOrder.FILE_SIZE_DESC -> "s.cacheId DESC"
+            // Another device's listening history never reaches this cache; its play counts are the closest signal.
+            SortOrder.USUALLY_PLAYED_NOW -> "s.playCount DESC, s.lastPlayedMs DESC"
+            SortOrder.SKIP_RATE_ASC -> "s.cacheId ASC"
+            SortOrder.SKIP_RATE_DESC -> "s.cacheId DESC"
             SortOrder.SHUFFLED -> {
                 args += (query.shuffleSeed and 0x7fffffff)
                 "((s.cacheId * 1103515245 + ?) % 2147483647)"
