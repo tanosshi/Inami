@@ -39,6 +39,7 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -74,6 +75,7 @@ interface SettingsRepository {
     suspend fun setReduceMotion(mode: ReduceMotion)
     suspend fun setCornerRadiusDp(dp: Int?)
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
+    suspend fun setActivityIndicatorStyle(style: ActivityIndicatorStyle)
     suspend fun setExpressiveVibrationsEnabled(enabled: Boolean)
     suspend fun setEnabledTabs(tabs: List<LibraryTab>)
 

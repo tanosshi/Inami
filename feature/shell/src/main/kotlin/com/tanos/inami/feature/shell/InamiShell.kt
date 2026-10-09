@@ -107,8 +107,12 @@ import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
-import com.tanos.inami.feature.shell.settings.EnrichmentIndicator
-import com.tanos.inami.feature.shell.settings.ResolveIndicator
+import com.tanos.inami.feature.shell.activity.ActivityKind
+import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
+import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
+import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
+import com.tanos.inami.feature.shell.activity.reportMiniPlayerTop
+import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
@@ -160,7 +164,8 @@ fun InamiShell(
     libraryHandoffViewModel: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     val nowPlaying by playerBarViewModel.nowPlaying.collectAsStateWithLifecycle()
-    CompositionLocalProvider(LocalNowPlaying provides nowPlaying) {
+    val miniPlayerAnchor = remember { MiniPlayerAnchor() }
+    CompositionLocalProvider(LocalNowPlaying provides nowPlaying, LocalMiniPlayerAnchor provides miniPlayerAnchor) {
         InamiShellContent(
             settings = settings,
             modifier = modifier,
@@ -1000,58 +1005,49 @@ private fun InamiShellContent(
 
     SoulseekPickerHost()
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        EnrichmentIndicator(
-            onClick = {
-                showSettings = false
-                showLibrarySources = false
-                showSearch = false
-                showUiPresets = false
-                showProgressStyles = false
-                showPlayerLook = false
-                showLogs = false
-                showDebug = false
-                showBpmPredictor = false
-                showRecommendationAnalysis = false
-                showTelemetry = false
-                cancelAndCloseLastFm()
-                showMetadataInspector = false
-                showMetadataEnricherSettings = false
-                haptic.screenTransition()
-                backStack.add(EnrichmentProgress)
-            },
-            onScanClick = {
-                showSettings = false
-                showSearch = false
-                showLibrarySources = true
-            },
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .windowInsetsPadding(WindowInsets.navigationBars)
-                .padding(bottom = if (miniPlayerActive) 80.dp else 0.dp)
-        )
-        ResolveIndicator(
-            onClick = {
-                showSettings = false
-                showLibrarySources = false
-                showSearch = false
-                showUiPresets = false
-                showProgressStyles = false
-                showPlayerLook = false
-                showLogs = false
-                showDebug = false
-                showBpmPredictor = false
-                showRecommendationAnalysis = false
-                showTelemetry = false
-                cancelAndCloseLastFm()
-                showMetadataInspector = false
-                showMetadataEnricherSettings = false
-                haptic.screenTransition()
-                backStack.add(ResolveProgress)
-            },
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
+    val closeOverlays = {
+        showSettings = false
+        showLibrarySources = false
+        showSearch = false
+        showUiPresets = false
+        showProgressStyles = false
+        showPlayerLook = false
+        showLogs = false
+        showDebug = false
+        showBpmPredictor = false
+        showRecommendationAnalysis = false
+        showTelemetry = false
+        cancelAndCloseLastFm()
+        showMetadataInspector = false
+        showMetadataEnricherSettings = false
     }
+    BackgroundActivityHost(
+        style = settings.activityIndicatorStyle,
+        miniPlayerActive = miniPlayerActive,
+        hidden = showFullPlayer,
+        onOpen = { kind ->
+            haptic.screenTransition()
+            when (kind) {
+                ActivityKind.DOWNLOADS, ActivityKind.SOULSEEK -> openDownloads()
+                ActivityKind.LIBRARY_SCAN -> {
+                    closeOverlays()
+                    showLibrarySources = true
+                }
+                else -> {
+                    closeOverlays()
+                    backStack.add(
+                        when (kind) {
+                            ActivityKind.PLAYLIST_RESOLVE -> ResolveProgress
+                            ActivityKind.TRANSLATION -> TranslationProgress
+                            ActivityKind.QUALITY_UPGRADE -> HigherQualitySongs
+                            ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.SEARCH)
+                            else -> EnrichmentProgress
+                        },
+                    )
+                }
+            }
+        },
+    )
 
     ResolvePickerHost()
 }
@@ -1087,7 +1083,7 @@ private fun ShellMiniPlayer(
     selectionActive: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG)) {
+    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerTop(LocalMiniPlayerAnchor.current)) {
         when (preset) {
             UiPreset.DEFAULT -> MiniPlayerBar(
                 state = state,

@@ -67,6 +67,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -402,6 +403,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
+
+    fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
+        launchUpdate { settingsRepository.setActivityIndicatorStyle(style) }
 
     fun setExpressiveVibrationsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setExpressiveVibrationsEnabled(enabled) }

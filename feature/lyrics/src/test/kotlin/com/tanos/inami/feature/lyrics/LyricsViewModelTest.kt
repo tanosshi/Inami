@@ -229,6 +229,9 @@ class LyricsViewModelTest {
         override suspend fun setTabIndicatorStyle(
             style: com.tanos.inami.model.TabIndicatorStyle,
         ) = Unit
+        override suspend fun setActivityIndicatorStyle(
+            style: com.tanos.inami.model.ActivityIndicatorStyle,
+        ) = Unit
         override suspend fun setEnabledTabs(tabs: List<com.tanos.inami.model.LibraryTab>) = Unit
         override suspend fun setNormalizationMode(mode: com.tanos.inami.model.NormalizationMode) = Unit
         override suspend fun setPreAmpDb(db: Float) = Unit

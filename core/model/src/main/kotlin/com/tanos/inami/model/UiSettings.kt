@@ -17,6 +17,14 @@ enum class ReduceMotion {
     OFF,
 }
 
+/** How running background work (downloads, scans, enrichment, upgrades…) is surfaced in the app. */
+@Serializable
+enum class ActivityIndicatorStyle {
+    FLOATING_BUTTON,
+    PILL_AND_SHEET,
+    MINI_PLAYER_STRIP,
+}
+
 @Serializable
 enum class TabIndicatorStyle {
     UNDERLINE,

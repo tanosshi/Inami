@@ -468,6 +468,7 @@ fun SettingsRoute(
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
+            onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
             onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
             onReduceMotionChange = viewModel::setReduceMotion,

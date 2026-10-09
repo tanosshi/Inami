@@ -70,6 +70,7 @@ data class AppSettings(
     val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    val activityIndicatorStyle: ActivityIndicatorStyle = ActivityIndicatorStyle.FLOATING_BUTTON,
     val expressiveVibrationsEnabled: Boolean = false,
     val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
 
