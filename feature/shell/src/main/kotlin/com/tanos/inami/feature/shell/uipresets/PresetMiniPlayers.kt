@@ -44,6 +44,9 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.feature.shell.R
+import androidx.compose.runtime.State
+import com.tanos.inami.designsystem.component.rememberLivePlaybackFraction
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -68,6 +71,7 @@ fun SpotifyMiniPlayer(
     modifier: Modifier = Modifier,
     onSkipNext: () -> Unit = {},
     onSkipPrevious: () -> Unit = {},
+    livePosition: State<PlaybackPositionState>? = null,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
@@ -135,13 +139,9 @@ fun SpotifyMiniPlayer(
                     MiniPlayerPlayIcon(state)
                 }
             }
-            val fraction = if (state.durationMs > 0L) {
-                (state.positionMs.toFloat() / state.durationMs.toFloat()).coerceIn(0f, 1f)
-            } else {
-                0f
-            }
+            val fraction = rememberLivePlaybackFraction(state, livePosition)
             LinearProgressIndicator(
-                progress = { fraction },
+                progress = { fraction.floatValue },
                 modifier = Modifier.fillMaxWidth().height(2.dp).padding(horizontal = 8.dp),
             )
         }

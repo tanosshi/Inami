@@ -6,6 +6,7 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -32,6 +33,8 @@ class PlayerBarViewModel @Inject constructor(
 ) : ViewModel() {
 
     val state: StateFlow<PlaybackState> = playerController.state
+
+    val positionState: StateFlow<PlaybackPositionState> = playerController.positionState
 
     val nowPlaying: StateFlow<NowPlayingInfo> = state
         .map { NowPlayingInfo(songId = it.currentSong?.id, isPlaying = it.isPlaying) }
