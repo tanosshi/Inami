@@ -259,7 +259,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
             if (settings.autoTranslateComments && songId != null) {
                 val cachedTranslation = dao.get(songId)
                 if (cachedTranslation?.translatedCommentsLang == targetLanguage) {
-                    cachedTranslation.translatedCommentsJson?.decodeComments()?.let { return@withContext it }
+                    cachedTranslation.translatedCommentsJson?.decodeComments()
+                        ?.takeUnless { it.missingYouTubeAvatars() }
+                        ?.let { return@withContext it }
                 }
             }
 
@@ -444,8 +446,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
         }
         return enabledProviders
             .firstNotNullOfOrNull { provider ->
-                groups[provider]?.takeIf { it.isNotEmpty() }
+                groups[provider]?.takeIf { it.isNotEmpty() && !it.missingYouTubeAvatars() }
             }
+    }
+
+    /** Cached before avatars were read from `author.avatarThumbnailUrl`; refetch once to fill them. */
+    private fun List<EnrichedComment>.missingYouTubeAvatars(): Boolean {
+        val youtube = filter { it.provider == YOUTUBE_COMMENT_PROVIDER }
+        return youtube.isNotEmpty() && youtube.all { it.profile.isBlank() }
     }
 
     private fun providerCommentGroups(
@@ -753,6 +761,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         const val INSPECTOR_PAGE_SIZE = 50
         const val INSPECTOR_PREFETCH_DISTANCE = 15
         const val COMMENT_TRANSLATION_BATCH_SIZE = 20
+        const val YOUTUBE_COMMENT_PROVIDER = "YouTube"
         const val MAX_PARALLEL_FILE_NAME_QUERIES = 8
         const val MAX_ENRICHMENT_LOGS = 100
         const val DIAGNOSTICS_PREFS = "enrichment_diagnostics"

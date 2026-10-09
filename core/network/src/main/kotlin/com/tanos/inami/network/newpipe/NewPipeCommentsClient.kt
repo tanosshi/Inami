@@ -94,7 +94,8 @@ private fun CommentsInfoItem.toExtractedComment(): NewPipeExtractedComment? {
     val positionMs = streamPosition
         .takeIf { it != CommentsInfoItem.NO_STREAM_POSITION && it >= 0 }
         ?.times(1_000L)
-    val avatarUrl = uploaderAvatars.maxByOrNull { it.width }?.url.orEmpty()
+    val avatarUrl = uploaderAvatars.maxByOrNull { it.width }?.url?.takeIf(String::isNotBlank)
+        ?: YouTubeCommentAvatars.forChannelUrl(uploaderUrl).orEmpty()
     val upscaledAvatarUrl = YouTubeMusicParser.upscaleThumbnailUrl(avatarUrl).orEmpty()
     val fullAvatarUrl = when {
         upscaledAvatarUrl.isBlank() -> ""
