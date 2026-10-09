@@ -121,6 +121,9 @@ object MediaItemMapper {
             )
             .build()
 
+    /** The [Song.id] a queue item maps to; online items have no numeric id, so their media id hashes. */
+    fun songIdOf(mediaId: String): Long = mediaId.toLongOrNull() ?: mediaId.hashCode().toLong()
+
     fun sourceOf(item: MediaItem): SongSource =
         item.mediaMetadata.extras?.getString(EXTRA_SOURCE)
             ?.let { runCatching { SongSource.valueOf(it) }.getOrNull() }

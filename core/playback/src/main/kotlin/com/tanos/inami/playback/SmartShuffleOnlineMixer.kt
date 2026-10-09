@@ -37,6 +37,10 @@ internal class SmartShuffleOnlineMixer(
     private var pickJob: Job? = null
     private var preloadJob: Job? = null
 
+    /** Queue song ids of the online picks, for marking them in the queue. Rebuilt only when picks change. */
+    var mixedInSongIds: Set<Long> = emptySet()
+        private set
+
     fun isMixSong(mediaId: String?): Boolean = mediaId != null && mediaId in picksByMediaId
 
     fun onTransition(player: Player, item: MediaItem?, settings: OnlineMixSettings, active: Boolean): String? {
@@ -70,6 +74,7 @@ internal class SmartShuffleOnlineMixer(
         reset()
         picksByMediaId.clear()
         pickedKeys.clear()
+        mixedInSongIds = emptySet()
     }
 
     private fun startPick(player: Player, seed: MediaItem, settings: OnlineMixSettings) {
@@ -97,10 +102,11 @@ internal class SmartShuffleOnlineMixer(
                 if (player.currentMediaItem?.mediaId != seedMediaId) return@launch
                 val spec = resolved.data
                 if (player.indexOf(spec.id) != null) return@launch onPickFailed()
-                player.addMediaItem(player.currentMediaItemIndex + 1, MediaItemMapper.fromSpec(spec))
+                // Registered before inserting: the controller publishes the new queue synchronously.
                 picksByMediaId[spec.id] = pick
                 pickedKeys += pick.identityKey
                 trimHistory()
+                player.addMediaItem(player.currentMediaItemIndex + 1, MediaItemMapper.fromSpec(spec))
                 pendingMediaId = spec.id
                 failedAttempts = 0
                 preloadJob?.cancel()
@@ -138,6 +144,7 @@ internal class SmartShuffleOnlineMixer(
         if (picksByMediaId.size > MAX_REMEMBERED_PICKS) {
             picksByMediaId.keys.take(picksByMediaId.size - MAX_REMEMBERED_PICKS).forEach(picksByMediaId::remove)
         }
+        mixedInSongIds = picksByMediaId.keys.mapTo(HashSet(picksByMediaId.size), MediaItemMapper::songIdOf)
     }
 
     private fun Player.indexOf(mediaId: String): Int? =

@@ -127,6 +127,7 @@ fun QueueScreen(
                     song = song,
                     isCurrent = index == state.currentIndex,
                     isPlaying = state.isPlaying,
+                    mixedIn = song.id in state.playback.mixedInSongIds,
                     onClick = { onPlayIndex(index) },
                     modifier = Modifier.reorderableRow(reorder, index),
                     handle = onMove?.let { move ->
@@ -146,6 +147,7 @@ internal fun QueueRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     handle: (@Composable () -> Unit)? = null,
+    mixedIn: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
@@ -178,16 +180,15 @@ internal fun QueueRow(
                 shape = InamiArtworkShapes.thumbnail,
             )
             Column(Modifier.weight(1f)) {
-                Text(
-                    text = song.title,
+                QueueSongTitle(
+                    title = song.title,
                     style = if (isCurrent) {
                         MaterialTheme.typography.titleSmallEmphasized
                     } else {
                         MaterialTheme.typography.titleSmall
                     },
                     color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    mixedIn = mixedIn,
                 )
                 Text(
                     text = song.artist,
