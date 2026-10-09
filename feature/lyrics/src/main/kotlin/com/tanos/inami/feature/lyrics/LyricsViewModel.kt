@@ -8,7 +8,7 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
+import com.tanos.inami.data.metadata.translation.detectLyricsSourceLanguage
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.activeTranslationProviders
@@ -46,7 +46,8 @@ class LyricsViewModel @Inject constructor(
 
     private val transient = MutableStateFlow(TransientState())
     private val syncUpgradeAttempts = BoundedSet<Long>(5)
-    private val autoTranslateAttempts = BoundedSet<Long>(5)
+    // Keyed by lyrics too: a synced upgrade drops the cached translation and deserves a fresh attempt.
+    private val autoTranslateAttempts = BoundedSet<Pair<Long, Int>>(5)
 
     val positionMs: StateFlow<Long> =
         playerController.positionState
@@ -146,13 +147,20 @@ class LyricsViewModel @Inject constructor(
                 state to settings.autoTranslateLyrics
             }.collectLatest { (state, autoTranslate) ->
                 val songId = state.songId ?: return@collectLatest
+                if (!autoTranslate) return@collectLatest
+                if (state.translated != null) {
+                    // Covers cached, background auto-saved and late-finishing translations alike.
+                    if (!state.showTranslated && transient.value.translationHiddenSongId != songId) {
+                        transient.update { it.copy(showTranslatedSongId = songId) }
+                    }
+                    return@collectLatest
+                }
                 if (
-                    autoTranslate &&
                     state.canAutoTranslate &&
                     state.translated == null &&
                     !state.isTranslating &&
                     (state.lyrics is Lyrics.Synced || state.lyrics is Lyrics.Plain) &&
-                    autoTranslateAttempts.add(songId)
+                    autoTranslateAttempts.add(songId to state.lyrics.hashCode())
                 ) {
                     startTranslate(songId, state.title, state.artist, showWhenDone = true)
                 }
@@ -196,8 +204,12 @@ class LyricsViewModel @Inject constructor(
         val songId = state.songId ?: return
         when {
             state.isTranslating -> Unit
-            state.showTranslated -> transient.update { it.copy(showTranslatedSongId = null) }
-            state.translated != null -> transient.update { it.copy(showTranslatedSongId = songId) }
+            state.showTranslated -> transient.update {
+                it.copy(showTranslatedSongId = null, translationHiddenSongId = songId)
+            }
+            state.translated != null -> transient.update {
+                it.copy(showTranslatedSongId = songId, translationHiddenSongId = null)
+            }
             else -> startTranslate(songId, state.title, state.artist, showWhenDone = true)
         }
     }
@@ -217,15 +229,16 @@ class LyricsViewModel @Inject constructor(
                     val original = lyricsRepository.observeLyrics(songId).first()
                     val proper = translated != null && cachedTranslationUsable(translated) && translationDiffers(original, translated)
                     transient.update {
+                        val translatingSongId = it.translatingSongId.takeIf { id -> id != songId }
                         if (proper) {
                             it.copy(
-                                translatingSongId = null,
-                                showTranslatedSongId = if (showWhenDone) songId else it.showTranslatedSongId,
+                                translatingSongId = translatingSongId,
+                                showTranslatedSongId = if (showWhenDone && isCurrentSong(songId)) songId else it.showTranslatedSongId,
                             )
                         } else {
                             // Nothing worth showing came back: hide the button for this song instead of offering it again.
                             it.copy(
-                                translatingSongId = null,
+                                translatingSongId = translatingSongId,
                                 untranslatableSongIds = it.untranslatableSongIds + songId,
                                 translationError = if (showWhenDone) "These lyrics are already in your language" else null,
                                 translationErrorSongId = songId.takeIf { showWhenDone },
@@ -235,7 +248,7 @@ class LyricsViewModel @Inject constructor(
                 }
                 is InamiResult.Error -> transient.update {
                     it.copy(
-                        translatingSongId = null,
+                        translatingSongId = it.translatingSongId.takeIf { id -> id != songId },
                         untranslatableSongIds = it.untranslatableSongIds + songId,
                         translationError = result.throwable.userMessage ?: "No translation is available for these lyrics",
                         translationErrorSongId = songId,
@@ -245,6 +258,8 @@ class LyricsViewModel @Inject constructor(
             }
         }
     }
+
+    private fun isCurrentSong(songId: Long): Boolean = playerController.state.value.currentSong?.id == songId
 
     fun onSeek(positionMs: Long) {
         playerController.seekTo(positionMs)
@@ -264,6 +279,7 @@ class LyricsViewModel @Inject constructor(
         val errorSongId: Long? = null,
         val translatingSongId: Long? = null,
         val showTranslatedSongId: Long? = null,
+        val translationHiddenSongId: Long? = null,
         val translationError: String? = null,
         val translationErrorSongId: Long? = null,
         val untranslatableSongIds: Set<Long> = emptySet(),
@@ -283,8 +299,8 @@ class LyricsViewModel @Inject constructor(
 
 /** Which language the currently shown lyrics are in, by Unicode script (null = undetected/Latin). */
 internal fun lyricsLanguageOf(lyrics: Lyrics): String? = when (lyrics) {
-    is Lyrics.Synced -> detectLyricsLanguage(lyrics.lines.joinToString("\n") { it.text })
-    is Lyrics.Plain -> detectLyricsLanguage(lyrics.text)
+    is Lyrics.Synced -> detectLyricsSourceLanguage(lyrics.lines.joinToString("\n") { it.text })
+    is Lyrics.Plain -> detectLyricsSourceLanguage(lyrics.text)
     else -> null
 }
 
@@ -336,7 +352,7 @@ internal fun canAutoTranslate(
 
     if (detectedLang != null && detectedLang.equals(targetLang, ignoreCase = true)) return false
 
-    if (targetLang.equals("en", ignoreCase = true) && lyricsIsLikelyEnglish(lyrics)) return false
+    if (detectedLang == null && targetLang.equals("en", ignoreCase = true) && lyricsIsLikelyEnglish(lyrics)) return false
 
     return true
 }

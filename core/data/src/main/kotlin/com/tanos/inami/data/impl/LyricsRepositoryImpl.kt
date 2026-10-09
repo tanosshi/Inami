@@ -14,6 +14,8 @@ import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.resolveTargetLanguage
 import com.tanos.inami.data.metadata.translation.LyricsTranslator
 import com.tanos.inami.data.metadata.translation.detectLyricsLanguage
+import com.tanos.inami.data.metadata.translation.isLikelyRomanizedKorean
+import com.tanos.inami.data.metadata.translation.romanizedKoreanToHangul
 import com.tanos.inami.data.metadata.translation.rebuildLrc
 import com.tanos.inami.model.TranslatedLyrics
 import com.tanos.inami.model.TranslationProvider
@@ -89,8 +91,17 @@ internal class LyricsRepositoryImpl @Inject constructor(
     }
 
     override fun observeLyrics(songId: Long): Flow<Lyrics> =
-        combine(dao.observe(songId), settingsRepository.observeSettings()) { entity, settings ->
-            LrcParser.parse(entity?.lyrics, process = settings.processLyrics)
+        combine(
+            dao.observe(songId),
+            settingsRepository.observeSettings(),
+            musicRepository.observeSong(songId),
+        ) { entity, settings, song ->
+            LrcParser.parse(
+                entity?.lyrics,
+                process = settings.processLyrics,
+                title = song?.title ?: entity?.title,
+                artist = song?.artist ?: entity?.artist,
+            )
         }
 
     override fun observeTranslation(songId: Long): Flow<TranslatedLyrics?> =
@@ -116,6 +127,19 @@ internal class LyricsRepositoryImpl @Inject constructor(
         title: String,
         artist: String,
     ): InamiResult<TranslatedLyrics> = withContext(ioDispatcher) {
+        val first = translateOnce(songId, title, artist)
+        if ((first as? InamiResult.Error)?.throwable is LyricsReplacedException) {
+            translateOnce(songId, title, artist)
+        } else {
+            first
+        }
+    }
+
+    private suspend fun translateOnce(
+        songId: Long,
+        title: String,
+        artist: String,
+    ): InamiResult<TranslatedLyrics> = withContext(ioDispatcher) {
         runCatching {
             val entity = dao.get(songId)
             val raw = entity?.lyrics?.takeIf { it.isNotBlank() }
@@ -126,7 +150,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
             if (providers.isEmpty()) error("Enable a translation provider in Settings")
 
             // Cached hit for the same target language.
-            if (entity.translatedLang == target && !entity.translatedLyrics.isNullOrBlank()) {
+            if (
+                entity.translatedLang == target &&
+                !entity.translatedLyrics.isNullOrBlank() &&
+                !isEcho(raw, entity.translatedLyrics.orEmpty())
+            ) {
                 val cachedProvider = entity.translationProvider
                     ?.let { name -> runCatching { TranslationProvider.valueOf(name) }.getOrNull() }
                 if (cachedProvider != null) {
@@ -138,30 +166,39 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 }
             }
 
-            val parsed = LrcParser.parse(raw, process = settings.processLyrics)
-            val detected = detectLyricsLanguage(raw)
+            val parsed = LrcParser.parse(raw, process = settings.processLyrics, title = title, artist = artist)
+            val scriptLanguage = detectLyricsLanguage(raw)
+            val detected = scriptLanguage ?: "ko".takeIf { isLikelyRomanizedKorean(raw) }
             if (detected != null && detected == target) error("Lyrics are already in $target")
             val lines = when (parsed) {
                 is Lyrics.Synced -> parsed.lines.map { it.text }
                 is Lyrics.Plain -> parsed.text.split('\n')
                 else -> error("Nothing to translate")
             }
+            val romanized = scriptLanguage == null && detected == "ko"
+            val requestLines = if (romanized) lines.map(::romanizedKoreanToHangul) else lines
             val result = fetcher.translateLyrics(
-                lines = lines,
+                lines = requestLines,
                 targetLang = target,
                 sourceLangHint = detected,
                 providers = providers,
                 track = LyricsTranslator.TrackContext(artist, title)
                     .takeIf { TranslationProvider.MUSIXMATCH in providers },
             ) ?: error("No translation provider succeeded")
+            if (isEcho(requestLines.joinToString("\n"), result.lines.joinToString("\n"))) {
+                error("No translation is available for these lyrics")
+            }
 
             val rebuilt = when (parsed) {
                 is Lyrics.Synced -> rebuildLrc(parsed.lines, result.lines)
                     ?: error("Translated line count mismatch")
                 else -> result.lines.joinToString("\n")
             }
+            val latest = dao.get(songId) ?: entity
+            // A synced upgrade landed mid-request; these lines no longer match what's on screen.
+            if (latest.lyrics != raw) throw LyricsReplacedException()
             dao.upsert(
-                (dao.get(songId) ?: entity).copy(
+                latest.copy(
                     translatedLyrics = rebuilt,
                     translatedLang = target,
                     translationProvider = result.provider.name,
@@ -373,6 +410,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Providers that misread the source language hand the original back unchanged. */
+    private fun isEcho(original: String, translated: String): Boolean {
+        fun letters(text: String) = text.replace(LRC_TAG, "").lowercase().filter(Char::isLetterOrDigit)
+        return letters(original) == letters(translated)
+    }
+
     private fun publishReport(songId: Long, attempts: List<LyricsSourceAttempt>, chosen: String?) {
         _lastSourceReport.value = LyricsSourceReport(attempts = attempts, chosen = chosen, songId = songId)
     }
@@ -399,6 +442,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
 
     private enum class LyricsOrigin { LOCAL, ONLINE }
 
+    private class LyricsReplacedException : IllegalStateException("Lyrics changed while translating")
+
     private companion object {
         const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
         const val SOURCE_EMBEDDED = "Embedded tags"
@@ -407,5 +452,6 @@ internal class LyricsRepositoryImpl @Inject constructor(
         const val KEY_MATCHER_VERSION = "online_lyrics_matcher_version"
 
         const val LYRICS_MATCHER_VERSION = 2
+        val LRC_TAG = Regex("\\[[^]]*]")
     }
 }
