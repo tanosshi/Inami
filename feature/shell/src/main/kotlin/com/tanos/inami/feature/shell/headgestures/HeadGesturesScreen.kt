@@ -1,0 +1,416 @@
+package com.tanos.inami.feature.shell.headgestures
+
+import android.Manifest
+import android.app.Activity
+import android.bluetooth.BluetoothAdapter
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.res.Configuration
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.BluetoothDisabled
+import androidx.compose.material.icons.filled.Earbuds
+import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.toShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
+import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
+import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
+import com.tanos.inami.feature.shell.settings.SettingsSubheader
+import com.tanos.inami.playback.headgesture.HeadSync
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun HeadGesturesRoute(
+    onNavigateUp: () -> Unit,
+    targetSettingId: String? = null,
+    viewModel: HeadGesturesViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val haptic = LocalHapticController.current
+    val scope = rememberCoroutineScope()
+    val compatibility by viewModel.compatibility.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val sync by viewModel.sync.collectAsStateWithLifecycle()
+    val fixRun by viewModel.fixRun.collectAsStateWithLifecycle()
+    val hasSamples by viewModel.hasSamples.collectAsStateWithLifecycle()
+    val device by viewModel.device.collectAsStateWithLifecycle()
+    val candidates by viewModel.candidates.collectAsStateWithLifecycle()
+    var view by rememberSaveable { mutableStateOf(StageView.LIVE) }
+    var showModels by rememberSaveable { mutableStateOf(false) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var budsHighlighted by remember(targetSettingId) { mutableStateOf(targetSettingId in BUDS_GROUP_TARGETS) }
+    val highlightAlpha by animateFloatAsState(
+        if (budsHighlighted) 1f else 0f,
+        InamiMotion.current.effects(),
+        label = "headGestureSearchTarget",
+    )
+
+    LifecycleStartEffect(viewModel) {
+        viewModel.onScreenStarted()
+        onStopOrDispose { viewModel.onScreenStopped() }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { haptic.successPulse() }
+    }
+    val waitingForNod = (sync as? SyncUi.Active)?.phase is HeadSync.Phase.WaitingForNod
+    LaunchedEffect(waitingForNod) {
+        if (waitingForNod) haptic.quickClick()
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val activity = context.findActivity()
+        val canAskAgain = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && activity != null &&
+            activity.shouldShowRequestPermissionRationale(Manifest.permission.BLUETOOTH_CONNECT)
+        viewModel.onPermissionResult(granted, canAskAgain)
+    }
+    val enableLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        viewModel.refresh()
+    }
+    val actions = remember(viewModel, context) {
+        CompatibilityActions(
+            requestPermission = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                } else {
+                    viewModel.refresh()
+                }
+            },
+            openAppSettings = {
+                context.startSafely(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                )
+            },
+            enableBluetooth = {
+                try {
+                    enableLauncher.launch(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+                } catch (e: ActivityNotFoundException) {
+                    context.startSafely(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                } catch (e: SecurityException) {
+                    context.startSafely(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                }
+            },
+            openBluetoothSettings = { context.startSafely(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+            retry = viewModel::restartTracking,
+            refreshDeviceInfo = viewModel::refreshDeviceInfo,
+            showCompatibleModels = { showModels = true },
+            fixIt = viewModel::fixItForMe,
+            dismissFix = viewModel::dismissFixRun,
+        )
+    }
+
+    val synced = settings.budToHead != null
+    val mood = when {
+        compatibility is Compatibility.Connecting || compatibility is Compatibility.NoBuds -> StageMood.SEARCHING
+        !compatibility.isLive -> StageMood.ERROR
+        !synced -> StageMood.NEEDS_SYNC
+        else -> StageMood.LIVE
+    }
+    val demonstrateNod = when (val state = sync) {
+        is SyncUi.Active -> state.phase is HeadSync.Phase.Settling ||
+            (state.phase as? HeadSync.Phase.WaitingForNod)?.let { it.degrees < 4f } == true
+        else -> compatibility.isLive && !synced && !hasSamples
+    }
+    val fit = remember(settings.budToHead) { settings.budToHead?.toQuaternion() }
+
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val twoPane = supportsTwoPane() || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        topBar = {
+            LargeFlexibleTopAppBar(
+                title = { Text("Head gestures", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                subtitle = { Text(compatibility.subtitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                scrollBehavior = scrollBehavior,
+            )
+        },
+    ) { padding ->
+        if (compatibility == Compatibility.NoHardware) {
+            Unavailable(Modifier.padding(padding))
+            return@Scaffold
+        }
+        val stage: @Composable (Modifier) -> Unit = { stageModifier ->
+            Column(stageModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StageViewToggle(view, onSelect = { view = it })
+                HeadStage(
+                    pose = viewModel.pose,
+                    angles = viewModel.angles,
+                    mood = mood,
+                    view = view,
+                    demonstrateNod = demonstrateNod,
+                    fit = fit,
+                    onRecenter = viewModel::recenter,
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                )
+                if (view == StageView.FIT) {
+                    Text(
+                        if (synced) "Fit saved. I'll tell you if it changes." else "Sync once so I learn how your buds sit.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        val details: LazyListScope.() -> Unit = {
+            item(key = "compatibility") {
+                HeadCompatibilityCard(compatibility, fixRun, viewModel.pose, actions)
+            }
+            item(key = "sync") {
+                HeadSyncCard(
+                    sync = sync,
+                    synced = synced,
+                    live = compatibility.isLive,
+                    onStart = viewModel::startSync,
+                    onCancel = viewModel::cancelSync,
+                    onDismissDone = viewModel::dismissSyncDone,
+                )
+            }
+            item(key = "buds") {
+                SettingsGroupedColumn(
+                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = highlightAlpha), RoundedCornerShape(28.dp)),
+                ) {
+                    SettingsSubheader("Your buds")
+                    SettingsNavigationRow(
+                        icon = Icons.Filled.Earbuds,
+                        title = device?.name ?: settings.budsName ?: "No buds found",
+                        subtitle = when {
+                            device == null -> "Pair Galaxy Buds in Bluetooth settings first."
+                            candidates.size > 1 -> "Tap to choose other buds."
+                            device?.advertisesService == true -> "Shares head tracking."
+                            else -> "Head tracking not confirmed yet."
+                        },
+                        enabled = candidates.size > 1,
+                        onClick = { showPicker = true },
+                    )
+                    SettingsNavigationRow(
+                        icon = Icons.Filled.SwapVert,
+                        title = "Re-sync now",
+                        subtitle = if (compatibility.isLive) "Look ahead, nod once." else "Available once head tracking is live.",
+                        enabled = compatibility.isLive,
+                        onClick = viewModel::startSync,
+                    )
+                    SettingsNavigationRow(
+                        icon = Icons.Filled.IosShare,
+                        title = "Share diagnostics",
+                        subtitle = "The last 2,000 raw frames from your buds, for bug reports.",
+                        onClick = {
+                            scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) }
+                        },
+                    )
+                }
+            }
+        }
+
+        val listState = rememberLazyListState()
+        LaunchedEffect(targetSettingId) {
+            if (budsHighlighted) {
+                listState.animateScrollToItem(if (twoPane) 2 else 3)
+                delay(SEARCH_HIGHLIGHT_MS)
+                budsHighlighted = false
+            }
+        }
+        if (twoPane) {
+            Row(Modifier.fillMaxSize().padding(padding)) {
+                stage(Modifier.weight(1f).fillMaxHeight().padding(16.dp))
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    content = details,
+                )
+            }
+        } else {
+            Box(Modifier.fillMaxSize().padding(padding)) {
+                val stageHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    item(key = "stage") { stage(Modifier.fillMaxWidth().height(stageHeight.coerceAtLeast(280.dp))) }
+                    details()
+                }
+            }
+        }
+    }
+
+    if (showModels) CompatibleModelsSheet(onDismiss = { showModels = false })
+    if (showPicker) {
+        BudsPickerDialog(
+            candidates = candidates,
+            selected = device,
+            onSelect = { picked ->
+                haptic.quickClick()
+                viewModel.selectDevice(picked)
+                showPicker = false
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+private val BUDS_GROUP_TARGETS = setOf("HEAD_GESTURE_RESYNC", "HEAD_GESTURE_DIAGNOSTICS")
+private const val SEARCH_HIGHLIGHT_MS = 2_400L
+
+private fun Compatibility.subtitle(): String = when (this) {
+    is Compatibility.Live -> "Listening to ${device.name}"
+    is Compatibility.Patchy -> "Listening to ${device.name}, signal patchy"
+    is Compatibility.Connecting -> if (reconnecting) "Reconnecting…" else "Connecting to ${device.name}…"
+    Compatibility.NoBuds -> "Buds not connected"
+    Compatibility.BluetoothOff -> "Bluetooth is off"
+    is Compatibility.PermissionMissing -> "Needs Nearby devices"
+    is Compatibility.Unsupported -> "No head tracking from ${device.name}"
+    is Compatibility.Busy -> "Buds busy"
+    is Compatibility.NoData -> "Waiting for movement"
+    is Compatibility.SensorStuck -> "Motion sensor stuck"
+    Compatibility.NoHardware -> "Not available on this device"
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StageViewToggle(selected: StageView, onSelect: (StageView) -> Unit) {
+    val haptic = LocalHapticController.current
+    val options = StageView.entries
+    Row(
+        modifier = Modifier.fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.forEachIndexed { index, option ->
+            ToggleButton(
+                checked = option == selected,
+                onCheckedChange = {
+                    if (option != selected) {
+                        haptic.quickClick()
+                        onSelect(option)
+                    }
+                },
+                shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+            ) {
+                Text(
+                    if (option == StageView.LIVE) "Live" else "How you're wearing them",
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun Unavailable(modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            Modifier.size(96.dp).background(colors.surfaceContainerHighest, MaterialShapes.Puffy.toShape()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Filled.BluetoothDisabled, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
+        }
+        Text("This device can't talk to earbuds.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text(
+            "Head gestures read motion from Galaxy Buds over Bluetooth, which this device doesn't have.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private fun Context.startSafely(intent: Intent) {
+    try {
+        startActivity(intent)
+    } catch (e: ActivityNotFoundException) {
+        startActivity(Intent(Settings.ACTION_SETTINGS))
+    }
+}
+
+private fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SpatialTracking
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
@@ -64,7 +65,12 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     PLAYBACK(
         "Playback & audio",
-        listOf(SettingsCategory.PLAYBACK, SettingsCategory.EXTERNAL_AUDIO, SettingsCategory.PLAYER),
+        listOf(
+            SettingsCategory.PLAYBACK,
+            SettingsCategory.EXTERNAL_AUDIO,
+            SettingsCategory.HEAD_GESTURES,
+            SettingsCategory.PLAYER,
+        ),
     ),
     LIBRARY(
         "Library",
@@ -255,6 +261,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.HOME -> Icons.Filled.Home
     SettingsCategory.PLAYBACK -> Icons.Filled.Bedtime
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
+    SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh

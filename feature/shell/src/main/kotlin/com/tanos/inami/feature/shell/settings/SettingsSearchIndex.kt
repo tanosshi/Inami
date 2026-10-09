@@ -71,6 +71,9 @@ internal enum class SettingsSearchId {
     YT_DLP_NIGHTLY,
     YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
     SKIP_UNPLAYABLE,
+    HEAD_GESTURES,
+    HEAD_GESTURE_RESYNC,
+    HEAD_GESTURE_DIAGNOSTICS,
 }
 
 internal data class SettingsSearchEntry(
@@ -158,6 +161,24 @@ internal val settingsSearchEntries = listOf(
         "External Audio",
         "USB DAC",
         "Bit-perfect USB DAC output, Bluetooth and speaker sample-rate matching, Dolby Atmos, FFmpeg decoding and diagnostics.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HEAD_GESTURES,
+        "Head gestures",
+        "Head gestures",
+        "Nod or tilt your head with Galaxy Buds to skip songs and control music.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HEAD_GESTURE_RESYNC,
+        "Head gestures",
+        "Re-sync now",
+        "Look ahead and nod once so Inami relearns how your Galaxy Buds sit.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HEAD_GESTURE_DIAGNOSTICS,
+        "Head gestures",
+        "Share diagnostics",
+        "Share the raw head-tracking frames from your Galaxy Buds for bug reports.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.GAPLESS_PLAYBACK,
