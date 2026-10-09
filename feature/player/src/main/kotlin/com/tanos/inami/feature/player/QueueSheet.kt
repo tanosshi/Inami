@@ -173,6 +173,7 @@ fun QueueSheet(
                         isCurrent = actual == state.currentIndex,
                         isPlayed = currentPosition >= 0 && pos < currentPosition,
                         isPlaying = state.isPlaying,
+                        mixedIn = queue[actual].id in state.playback.mixedInSongIds,
                         onClick = { onPlayIndex(actual) },
                         onRemove = { onRemove(actual) },
                         modifier = Modifier.reorderableRow(reorder, actual),
@@ -198,6 +199,7 @@ internal fun QueueSheetRow(
     dragHandle: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     isPlayed: Boolean = false,
+    mixedIn: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
@@ -228,16 +230,15 @@ internal fun QueueSheetRow(
                 shape = InamiArtworkShapes.thumbnail,
             )
             Column(Modifier.weight(1f).alpha(if (isPlayed) PLAYED_ALPHA else 1f)) {
-                Text(
-                    text = song.title,
+                QueueSongTitle(
+                    title = song.title,
                     style = if (isCurrent) {
                         MaterialTheme.typography.titleSmallEmphasized
                     } else {
                         MaterialTheme.typography.titleSmall
                     },
                     color = titleColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    mixedIn = mixedIn,
                 )
                 Text(
                     text = song.artist,

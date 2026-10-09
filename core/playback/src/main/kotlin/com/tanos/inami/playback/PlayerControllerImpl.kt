@@ -914,6 +914,7 @@ class PlayerControllerImpl @Inject constructor(
             queue = items,
             currentIndex = displayedIndex,
             playOrder = playOrder,
+            mixedInSongIds = onlineMixer.mixedInSongIds,
             isPlaying = player.isPlaying,
             isBuffering = isBufferingNow,
             isBufferingIndicatorVisible = publishedBuffering,
@@ -991,13 +992,13 @@ class PlayerControllerImpl @Inject constructor(
         bufferingIndicatorVisible = false
     }
 
-    private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
     /** Index of the crossfade's incoming song while it plays on the service's overlap player, not this one. */
     private fun Player.audibleCrossfadeTargetIndex(): Int? {
         val target = crossfadeTarget?.takeIf { currentMediaItem?.mediaId != it.mediaId } ?: return null
         return displayedMediaItemIndex(target.mediaId).takeIf { it != currentMediaItemIndex }
     }
 
+    private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
         return resolveDisplayedMediaItemIndex(
             currentIndex = currentMediaItemIndex,
             mediaIds = (0 until mediaItemCount).map { getMediaItemAt(it).mediaId },
@@ -1022,10 +1023,10 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
-        _positionState.value = PlaybackPositionState(
         val nowMs = SystemClock.elapsedRealtime()
         val fadeTarget = crossfadeTarget?.takeIf { explicitPositionMs == null && player.audibleCrossfadeTargetIndex() != null }
         val positionMs = (explicitPositionMs ?: fadeTarget?.positionAt(nowMs) ?: player.currentPosition).coerceAtLeast(0L)
+        _positionState.value = PlaybackPositionState(
             positionMs = positionMs,
             bufferedPositionMs = if (fadeTarget != null) positionMs else player.bufferedPosition.coerceAtLeast(0L),
             sampledAtElapsedRealtimeMs = nowMs,
@@ -1571,7 +1572,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun MediaItem.toSong(): Song {
         val md = mediaMetadata
         return Song(
-            id = mediaId.toLongOrNull() ?: mediaId.hashCode().toLong(),
+            id = MediaItemMapper.songIdOf(mediaId),
             title = md.title?.toString().orEmpty(),
             artist = md.artist?.toString().orEmpty(),
             album = md.albumTitle?.toString().orEmpty(),

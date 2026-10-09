@@ -13,6 +13,8 @@ data class PlaybackState(
     val shuffleEnabled: Boolean = false,
     val smartShuffleEnabled: Boolean = false,
     val playOrder: List<Int> = emptyList(),
+    /** Queue songs Smart Shuffle mixed in from online. */
+    val mixedInSongIds: Set<Long> = emptySet(),
     val favoriteSongIds: Set<Long> = emptySet(),
     val playbackError: String? = null,
     val playbackNotice: String? = null,
