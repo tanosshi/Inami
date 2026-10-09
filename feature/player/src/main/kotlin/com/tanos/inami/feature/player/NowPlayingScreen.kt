@@ -148,6 +148,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
 import com.tanos.inami.designsystem.component.tabularFigures
@@ -659,6 +660,7 @@ fun NowPlayingScreen(
                                         },
                                     shape = heroArtworkShape,
                                     crossfade = false,
+                                    requestSizePx = HERO_ARTWORK_REQUEST_PX,
                                 )
                             }
                         }
@@ -918,6 +920,7 @@ fun NowPlayingScreen(
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                                 shape = heroArtworkShape,
                                 crossfade = false,
+                                requestSizePx = HERO_ARTWORK_REQUEST_PX,
                             )
                         }
                     }
