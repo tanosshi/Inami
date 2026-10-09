@@ -38,11 +38,13 @@ import androidx.room.TypeConverters
         MusicMercyStateEntity::class,
         EqualizerPresetEntity::class,
         EqualizerAssignmentEntity::class,
+        LastFmSongLinkEntity::class,
     ],
-    version = 27,
+    version = 28,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
+        AutoMigration(from = 27, to = 28),
     ],
     exportSchema = true,
 )
@@ -56,6 +58,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun smartPlaylistDao(): SmartPlaylistDao
     abstract fun playStatsDao(): PlayStatsDao
     abstract fun smartShuffleDao(): SmartShuffleDao
+    abstract fun listeningHabitsDao(): ListeningHabitsDao
     abstract fun commentDao(): CommentDao
     abstract fun metadataCacheDao(): MetadataCacheDao
     abstract fun providerCommentsDao(): ProviderCommentsDao

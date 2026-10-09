@@ -22,6 +22,7 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
@@ -168,6 +169,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     ) = store.edit { it.updateStreamingFallbacks(transform) }
     override suspend fun setRecycleBinRetentionDays(days: Int) =
         store.edit { it.setRecycleBinRetentionDays(days) }
+    override suspend fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings) =
+        store.edit { it.updateListeningHabits(transform) }
 
     override suspend fun setPlaylistShowCovers(enabled: Boolean) =
         store.edit { it.setPlaylistShowCovers(enabled) }

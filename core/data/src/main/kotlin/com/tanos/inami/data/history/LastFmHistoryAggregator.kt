@@ -6,9 +6,12 @@ import com.tanos.inami.database.LastFmHistoryChunkEntity
 import com.tanos.inami.database.LastFmHistoryDao
 import com.tanos.inami.database.LastFmTrackAggregateEntity
 import com.tanos.inami.database.LastFmTrackBucketEntity
+import com.tanos.inami.database.ListeningHabitsSql
 import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 @Singleton
 class LastFmHistoryAggregator @Inject constructor(
@@ -16,16 +19,46 @@ class LastFmHistoryAggregator @Inject constructor(
     private val dao: LastFmHistoryDao,
     private val archive: LastFmHistoryArchive,
 ) {
-    suspend fun applyPending(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) {
-        dao.chunksNeedingAggregation(username, AGGREGATE_VERSION).forEach { chunk ->
-            applyChunk(username, chunk, nowEpochSec)
+    private val mutex = Mutex()
+
+    suspend fun applyPending(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) =
+        mutex.withLock {
+            if (dao.hasOutdatedAggregates(username, AGGREGATE_VERSION)) {
+                rebuildLocked(username, nowEpochSec)
+            } else {
+                applyPendingLocked(username, nowEpochSec)
+            }
         }
-    }
 
     suspend fun applyChunk(
         username: String,
         chunk: LastFmHistoryChunkEntity,
         nowEpochSec: Long = System.currentTimeMillis() / 1_000L,
+    ) = mutex.withLock { applyChunkLocked(username, chunk, nowEpochSec) }
+
+    suspend fun rebuild(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) =
+        mutex.withLock { rebuildLocked(username, nowEpochSec) }
+
+    private suspend fun applyPendingLocked(username: String, nowEpochSec: Long) {
+        dao.chunksNeedingAggregation(username, AGGREGATE_VERSION).forEach { chunk ->
+            applyChunkLocked(username, chunk, nowEpochSec)
+        }
+    }
+
+    private suspend fun rebuildLocked(username: String, nowEpochSec: Long) {
+        database.withTransaction {
+            dao.deleteMercyState(username)
+            dao.deleteBuckets(username)
+            dao.deleteAggregates(username)
+            dao.resetChunkAggregateVersions(username)
+        }
+        applyPendingLocked(username, nowEpochSec)
+    }
+
+    private suspend fun applyChunkLocked(
+        username: String,
+        chunk: LastFmHistoryChunkEntity,
+        nowEpochSec: Long,
     ) {
         if (chunk.aggregateVersion >= AGGREGATE_VERSION) return
         val contributions = linkedMapOf<String, TrackContribution>()
@@ -51,6 +84,8 @@ class LastFmHistoryAggregator @Inject constructor(
             val date = LocalDate.ofEpochDay(day)
             val month = date.year.toLong() * 12L + date.monthValue - 1L
             buckets.merge(BucketKey(trackKey, PERIOD_MONTH, month), 1, Int::plus)
+            val utcHour = Math.floorMod(record.timestampEpochSec, SECONDS_PER_DAY) / SECONDS_PER_HOUR
+            buckets.merge(BucketKey(trackKey, PERIOD_HOUR, utcHour), 1, Int::plus)
         }
         if (contributions.isEmpty()) {
             dao.markChunkAggregated(username, chunk.generation, chunk.chunkIndex, AGGREGATE_VERSION)
@@ -71,16 +106,6 @@ class LastFmHistoryAggregator @Inject constructor(
             dao.markChunkAggregated(username, chunk.generation, chunk.chunkIndex, AGGREGATE_VERSION)
         }
         refreshDerived(username, contributions.keys.toList(), nowEpochSec)
-    }
-
-    suspend fun rebuild(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) {
-        database.withTransaction {
-            dao.deleteMercyState(username)
-            dao.deleteBuckets(username)
-            dao.deleteAggregates(username)
-            dao.resetChunkAggregateVersions(username)
-        }
-        applyPending(username, nowEpochSec)
     }
 
     private suspend fun refreshDerived(username: String, trackKeys: List<String>, nowEpochSec: Long) {
@@ -194,11 +219,14 @@ class LastFmHistoryAggregator @Inject constructor(
     }
 
     companion object {
-        const val AGGREGATE_VERSION = 1
+        /** 2 added UTC hour-of-day buckets; older aggregates are rebuilt once from the archive. */
+        const val AGGREGATE_VERSION = 2
         const val PERIOD_DAY = "DAY"
         const val PERIOD_WEEK = "WEEK"
         const val PERIOD_MONTH = "MONTH"
+        const val PERIOD_HOUR = ListeningHabitsSql.PERIOD_HOUR
         private const val SECONDS_PER_DAY = 86_400L
+        private const val SECONDS_PER_HOUR = 3_600L
         private const val SQL_BIND_BATCH_SIZE = 500
         private const val DERIVED_BATCH_SIZE = 100
     }

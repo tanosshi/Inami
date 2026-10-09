@@ -1,0 +1,54 @@
+package com.tanos.inami.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class ListeningHabitsSettings(
+    val skipAwareRanking: Boolean = false,
+    val autoPlaylists: Set<AutoPlaylistKind> = emptySet(),
+    val onlineMix: OnlineMixSettings = OnlineMixSettings(),
+)
+
+@Serializable
+data class OnlineMixSettings(
+    val enabled: Boolean = false,
+    val includeUnderplayed: Boolean = false,
+    val includeForgotten: Boolean = false,
+    val interval: Int = DEFAULT_ONLINE_MIX_INTERVAL,
+) {
+    val kinds: Set<OnlineMixKind>
+        get() = buildSet {
+            add(OnlineMixKind.SIMILAR)
+            if (includeUnderplayed) add(OnlineMixKind.UNDERPLAYED)
+            if (includeForgotten) add(OnlineMixKind.FORGOTTEN)
+        }
+}
+
+@Serializable
+enum class OnlineMixKind(val label: String) {
+    SIMILAR("Similar"),
+    UNDERPLAYED("Underplayed"),
+    FORGOTTEN("Forgotten"),
+}
+
+@Serializable
+enum class AutoPlaylistKind(val playlistName: String, val title: String, val description: String) {
+    ON_REPEAT(
+        playlistName = "On repeat lately",
+        title = "On repeat lately",
+        description = "Songs you suddenly play far more than usual",
+    ),
+    FORGOTTEN_FAVOURITES(
+        playlistName = "Forgotten favourites",
+        title = "Forgotten favourites",
+        description = "Songs you loved that have gone quiet for months",
+    ),
+    THIS_WEEK_PAST_YEARS(
+        playlistName = "This week, years ago",
+        title = "This week, years ago",
+        description = "What you played this same week in earlier years",
+    ),
+}
+
+val ONLINE_MIX_INTERVALS: List<Int> = listOf(2, 3, 4, 5)
+const val DEFAULT_ONLINE_MIX_INTERVAL = 2
