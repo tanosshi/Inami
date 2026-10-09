@@ -84,6 +84,9 @@ class LyricsViewModelTranslationTest {
         override val lastSourceReport = MutableStateFlow<LyricsSourceReport?>(null)
         private val lyricsFlow = MutableStateFlow(lyrics)
         override fun observeLyrics(songId: Long): Flow<Lyrics> = lyricsFlow
+        fun replaceLyrics(lyrics: Lyrics) {
+            lyricsFlow.value = lyrics
+        }
         override suspend fun load(songId: Long, title: String, artist: String, album: String): InamiResult<Lyrics> =
             InamiResult.Success(lyricsFlow.value)
         override fun observeTranslation(songId: Long): Flow<TranslatedLyrics?> = translationFlow
@@ -195,6 +198,52 @@ class LyricsViewModelTranslationTest {
             advanceUntilIdle()
             assertEquals(1, repo.translateCount)
             assertEquals(englishTranslation.lyrics, state.displayedLyrics)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `auto translate shows an already available translation and respects a manual hide`() = runTest(dispatcher) {
+        val repo = FakeRepo(japaneseSynced) { InamiResult.Success(englishTranslation) }
+        repo.translationFlow.value = englishTranslation
+        val vm = LyricsViewModel(
+            repo,
+            controller(),
+            settings(translationSettings.copy(autoTranslateLyrics = true)),
+        )
+
+        vm.uiState.test {
+            var state = awaitItem()
+            while (!state.showTranslated) state = awaitItem()
+            assertEquals(0, repo.translateCount)
+
+            vm.onToggleTranslate()
+            while (state.showTranslated) state = awaitItem()
+            advanceUntilIdle()
+            assertFalse(vm.uiState.value.showTranslated)
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `auto translate retries once lyrics are replaced`() = runTest(dispatcher) {
+        val repo = FakeRepo(japaneseSynced) { InamiResult.Success(englishTranslation) }
+        val vm = LyricsViewModel(
+            repo,
+            controller(),
+            settings(translationSettings.copy(autoTranslateLyrics = true)),
+        )
+
+        vm.uiState.test {
+            var state = awaitItem()
+            while (!state.showTranslated) state = awaitItem()
+
+            repo.translationFlow.value = null
+            repo.replaceLyrics(Lyrics.Synced(japaneseSynced.lines + LyricLine(8_000L, "夢を見ていた")))
+            while (state.translated != null) state = awaitItem()
+            while (!state.showTranslated) state = awaitItem()
+
+            assertEquals(2, repo.translateCount)
             cancelAndIgnoreRemainingEvents()
         }
     }
