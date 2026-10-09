@@ -9,7 +9,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,28 +25,22 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -62,7 +55,6 @@ import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
-import java.text.NumberFormat
 
 class LastFmHomeActions(
     val onPlay: (title: String, artist: String, durationMs: Long) -> Unit,
@@ -71,66 +63,6 @@ class LastFmHomeActions(
     val onRetrySending: () -> Unit,
     val onConnect: () -> Unit,
 )
-
-@Composable
-internal fun LastFmSummaryCard(state: LastFmHomeUiState, actions: LastFmHomeActions, modifier: Modifier = Modifier) {
-    val feed = state.feed
-    val numbers = remember { NumberFormat.getIntegerInstance() }
-    Surface(
-        modifier = modifier.padding(horizontal = HomeEdgePadding),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                LastFmMark()
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Text("Your Last.fm", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Text(
-                        buildString {
-                            append(feed.username.ifBlank { "Connected" })
-                            if (feed.totalScrobbles > 0) append(" · ${numbers.format(feed.totalScrobbles)} scrobbles")
-                            if (feed.scrobblesToday > 0) append(" · ${feed.scrobblesToday} today")
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (feed.isLoading) {
-                    LoadingIndicator(Modifier.size(32.dp))
-                } else {
-                    androidx.compose.material3.IconButton(onClick = actions.onRefresh) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Refresh Last.fm")
-                    }
-                }
-            }
-            if (!state.scrobbling || feed.pendingScrobbles > 0 || feed.error != null) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!state.scrobbling) {
-                        AssistChip(
-                            onClick = actions.onConnect,
-                            label = { Text("Scrobbling is off") },
-                            leadingIcon = { Icon(Icons.Filled.GraphicEq, null, Modifier.size(AssistChipDefaults.IconSize)) },
-                        )
-                    }
-                    if (feed.pendingScrobbles > 0) {
-                        AssistChip(
-                            onClick = actions.onRetrySending,
-                            label = { Text("${feed.pendingScrobbles} waiting to send") },
-                            leadingIcon = { Icon(Icons.Filled.CloudUpload, null, Modifier.size(AssistChipDefaults.IconSize)) },
-                        )
-                    }
-                    feed.error?.let { error ->
-                        AssistChip(onClick = actions.onRefresh, label = { Text("$error · Retry") })
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 internal fun LastFmConnectCard(onConnect: () -> Unit, modifier: Modifier = Modifier) {
@@ -167,46 +99,7 @@ private fun LastFmMark() {
 }
 
 @Composable
-internal fun LastFmNowScrobbling(
-    track: LastFmRecentTrack,
-    actions: LastFmHomeActions,
-    modifier: Modifier = Modifier,
-    covers: Map<String, String> = emptyMap(),
-) {
-    val haptic = LocalHapticController.current
-    Surface(
-        modifier = modifier
-            .padding(horizontal = HomeEdgePadding)
-            .clip(RoundedCornerShape(24.dp))
-            .clickable {
-                haptic.quickClick()
-                actions.onPlay(track.name, track.artist, 0L)
-            },
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-    ) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArtworkImage(
-                model = track.artworkUrl,
-                contentDescription = null,
-                modifier = Modifier.size(56.dp),
-                shape = RoundedCornerShape(14.dp),
-                fallbackModel = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
-            )
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Scrobbling now", style = MaterialTheme.typography.labelLarge)
-                Text(track.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(track.artist, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            EqualiserBars()
-        }
-    }
-}
-
-@Composable
-private fun EqualiserBars() {
+private fun EqualiserBars(color: Color, modifier: Modifier = Modifier) {
     val phases: List<State<Float>> = if (InamiMotion.current.decorative) {
         val transition = rememberInfiniteTransition(label = "lastFmEq")
         (0 until 3).map { index ->
@@ -220,11 +113,18 @@ private fun EqualiserBars() {
     } else {
         remember { CalmEqualiserLevels.map(::mutableFloatStateOf) }
     }
-    val color = MaterialTheme.colorScheme.onPrimaryContainer
-    Row(Modifier.height(22.dp).padding(end = 6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+    Row(modifier.height(16.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
         phases.forEach { phase ->
-            val value by phase
-            Box(Modifier.width(4.dp).height(22.dp).graphicsLayer { scaleY = value; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }.background(color, RoundedCornerShape(2.dp)))
+            Box(
+                Modifier
+                    .width(3.dp)
+                    .height(16.dp)
+                    .graphicsLayer {
+                        scaleY = phase.value
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    }
+                    .background(color, RoundedCornerShape(2.dp)),
+            )
         }
     }
 }
@@ -237,8 +137,23 @@ internal fun LastFmRecentRow(
     actions: LastFmHomeActions,
     resolving: Set<String>,
     covers: Map<String, String> = emptyMap(),
+    nowPlaying: LastFmRecentTrack? = null,
 ) {
     LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (nowPlaying != null) {
+            item(key = "now-${nowPlaying.artist}-${nowPlaying.name}") {
+                TrackTile(
+                    title = nowPlaying.name,
+                    artist = nowPlaying.artist,
+                    artwork = nowPlaying.artworkUrl,
+                    fallback = covers[LastFmLibraryBridge.coverKey(nowPlaying.artist, nowPlaying.name)],
+                    caption = "Scrobbling now",
+                    loading = "${nowPlaying.artist}|${nowPlaying.name}" in resolving,
+                    scrobbling = true,
+                    onClick = { actions.onPlay(nowPlaying.name, nowPlaying.artist, 0L) },
+                )
+            }
+        }
         itemsIndexed(tracks, key = { index, track -> "recent-$index-${track.artist}-${track.name}" }) { _, track ->
             TrackTile(
                 title = track.name,
@@ -327,10 +242,11 @@ private fun TrackTile(
     onClick: () -> Unit,
     rank: Int? = null,
     fallback: String? = null,
+    scrobbling: Boolean = false,
 ) {
     MediaTile(
         width = 140.dp,
-        description = "$title by $artist",
+        description = if (scrobbling) "Scrobbling now: $title by $artist" else "$title by $artist",
         onClick = onClick,
         artwork = { press ->
             Box(press.fillMaxWidth().aspectRatio(1f)) {
@@ -349,6 +265,19 @@ private fun TrackTile(
                         contentColor = MaterialTheme.colorScheme.onPrimary,
                     ) {
                         Text("$rank", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp))
+                    }
+                }
+                if (scrobbling) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ) {
+                        EqualiserBars(
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
+                        )
                     }
                 }
                 AnimatedVisibility(visible = loading, modifier = Modifier.align(Alignment.Center)) {
