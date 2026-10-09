@@ -108,6 +108,37 @@ class HeadFrameTest {
         assertTrue(peakTilt("tilt_left_x2").all { it < -15.0 })
     }
 
+    @Test
+    fun `fixture turns spin about up while nods stay level`() {
+        fun elevation(axis: Vec3) = 90.0 - angleBetween(axis, BudsWorldFrame.UP).toDegrees().let { minOf(it, 180.0 - it) }
+        fun biggestMove(take: HeadTrackingFixture.Take): Vec3 = take.samples.indices.mapNotNull { i ->
+            val start = take.samples[i]
+            val end = take.samples.firstOrNull { it.timeMs >= start.timeMs + 600 } ?: return@mapNotNull null
+            (end.world * start.world.conjugate()).rotationVector()
+        }.maxBy { it.length }
+
+        assertTrue(elevation(biggestMove(HeadTrackingFixture.labelled("idle").single())) > 60.0)
+        HeadTrackingFixture.labelled("nod_x2").forEach { take ->
+            val neutral = take.samples.first().world
+            val peak = take.samples.maxBy { angleBetween(neutral, it.world) }.world
+            assertTrue(elevation((peak * neutral.conjugate()).rotationVector()) < 15.0)
+        }
+    }
+
+    @Test
+    fun `typical fit reads the fixture gestures before any sync`() {
+        fun angles(label: String): List<List<HeadAngles>> = HeadTrackingFixture.labelled(label).map { take ->
+            val fit = HeadFrame.TYPICAL_BUD_TO_HEAD
+            val heading = HeadFrame.heading(HeadFrame.headOrientation(take.samples.first().world, fit))
+            take.samples.map { HeadFrame.decompose(HeadFrame.relativeToHeading(HeadFrame.headOrientation(it.world, fit), heading)) }
+        }
+        angles("tilt_right_x2").forEach { take -> assertTrue(take.maxOf { it.tilt } > 20.0 && take.minOf { it.tilt } > -15.0) }
+        angles("tilt_left_x2").forEach { take -> assertTrue(take.minOf { it.tilt } < -20.0 && take.maxOf { it.tilt } < 15.0) }
+        angles("nod_x2").forEach { take ->
+            assertTrue(take.maxOf { it.nod } > 20.0 && take.maxOf { kotlin.math.abs(it.tilt) } < 10.0)
+        }
+    }
+
     private fun assertSynced(result: Quaternion?): Quaternion {
         assertNotNull(result)
         return result!!
