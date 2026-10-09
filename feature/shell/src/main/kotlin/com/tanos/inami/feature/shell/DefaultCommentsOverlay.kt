@@ -253,7 +253,7 @@ private fun MaterialCommentCard(
                         text = buildString {
                             if (comment.provider.isNotBlank()) append(comment.provider)
                             if (comment.provider.isNotBlank() && comment.date.isNotBlank()) append(" • ")
-                            if (comment.date.isNotBlank()) append(comment.date)
+                            if (comment.date.isNotBlank()) append(com.tanos.inami.common.CommentDates.display(comment.date))
                         },
                         style = if (compact) {
                             MaterialTheme.typography.labelSmall

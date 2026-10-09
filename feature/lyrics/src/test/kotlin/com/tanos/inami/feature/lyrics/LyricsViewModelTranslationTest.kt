@@ -172,7 +172,7 @@ class LyricsViewModelTranslationTest {
 
             assertFalse(state.isTranslating)
             assertFalse(state.showTranslated)
-            assertEquals("Translation failed", state.translationError)
+            assertEquals("No translation is available for these lyrics", state.translationError)
 
             vm.onTranslationErrorShown()
             while (state.translationError != null) state = awaitItem()

@@ -160,7 +160,7 @@ internal class SkinModel(
     fun at(position: PlayerActionPosition): List<PlayerCustomAction> =
         actions.filter { it.second == position }.map { it.first }
 
-    val lyricsInRegion: Boolean get() = showLyrics && lyricsLook != LyricsLook.FULLSCREEN
+    val lyricsInRegion: Boolean get() = showLyrics
 }
 
 internal class SkinCallbacks(

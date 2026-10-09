@@ -366,7 +366,6 @@ enum class DefaultPlayerLayout {
 enum class LyricsLook(val label: String) {
     DEFAULT("Default"),
     FADED("Faded"),
-    FULLSCREEN("Fullscreen"),
     CIRCLE("Circle"),
 }
 
