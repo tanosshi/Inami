@@ -89,7 +89,6 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
-import com.tanos.inami.feature.player.style.AppleQualityLabel
 import com.tanos.inami.feature.player.style.playerInk
 import com.tanos.inami.feature.player.style.AppleScrubber
 import com.tanos.inami.feature.player.style.AppleTransportRow
@@ -100,7 +99,7 @@ import com.tanos.inami.feature.player.style.ControlPill
 import com.tanos.inami.feature.player.style.GlassCircleButton
 import com.tanos.inami.feature.player.style.GlassMainControls
 import com.tanos.inami.feature.player.style.GlassModeButton
-import com.tanos.inami.feature.player.style.GlassQualityPill
+import com.tanos.inami.feature.player.style.QualityTag
 import com.tanos.inami.feature.player.style.StyledSeekBar
 import com.tanos.inami.feature.player.style.MarqueeText
 import com.tanos.inami.feature.player.style.OutputCaption
@@ -308,7 +307,7 @@ private fun GlassPortrait(
                 }
                 if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.TRACK_INFO) {
                     Spacer(Modifier.height(8.dp))
-                    GlassQualityPill(model.audioQuality, style.qualityBadge, Modifier.width(170.dp))
+                    QualityTag(model.audioQuality, style, QualityBadgePosition.TRACK_INFO, Modifier.width(170.dp), widePill = true, alignment = Alignment.CenterStart)
                 }
                 if (style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS) {
                     OneLineLyric(model, playerInk.copy(alpha = 0.82f), Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp))
@@ -329,7 +328,7 @@ private fun GlassPortrait(
                     tertiary = model.accentColors.third,
                 ) {
                     if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.UNDER_PROGRESS) {
-                        AppleQualityLabel(model.audioQuality, style.qualityBadge)
+                        QualityTag(model.audioQuality, style, QualityBadgePosition.UNDER_PROGRESS)
                     }
                 }
                 Spacer(Modifier.height(14.dp))
@@ -364,7 +363,7 @@ private fun GlassPortrait(
                 val half = (bottom.size + 1) / 2
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     bottom.take(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
-                    if (badge) GlassQualityPill(model.audioQuality, style.qualityBadge, Modifier.weight(1.8f))
+                    if (badge) QualityTag(model.audioQuality, style, QualityBadgePosition.BOTTOM, Modifier.weight(1.8f), widePill = true)
                     if (route != null) {
                         GlassModeButton(route.icon(), "Audio output: ${route.name}", active = false, onClick = { context.openOutputSwitcher() }, modifier = Modifier.weight(1f))
                     }
@@ -515,6 +514,9 @@ private fun PlainPortrait(
                             color = playerInk.copy(alpha = 0.55f),
                             startDelayMillis = if (titleOverflowing) 3_000L else 0L,
                         )
+                        if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.TRACK_INFO) {
+                            QualityTag(model.audioQuality, style, QualityBadgePosition.TRACK_INFO, Modifier.padding(top = 6.dp))
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     model.at(PlayerActionPosition.TRACK_INFO).forEach {
@@ -532,7 +534,7 @@ private fun PlainPortrait(
             SectionSeparator(model, Modifier.padding(top = 6.dp, bottom = 8.dp))
             val underProgress: @Composable () -> Unit = {
                 if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.UNDER_PROGRESS) {
-                    AppleQualityLabel(model.audioQuality, style.qualityBadge)
+                    QualityTag(model.audioQuality, style, QualityBadgePosition.UNDER_PROGRESS)
                 }
             }
             if (model.progressBarStyle == ProgressBarStyle.SLIM) {
@@ -627,7 +629,7 @@ private fun PlainActionRow(model: SkinModel, callbacks: SkinCallbacks) {
             }
         }
         if (badge) {
-            AppleQualityLabel(model.audioQuality, model.style.qualityBadge)
+            QualityTag(model.audioQuality, model.style, QualityBadgePosition.BOTTOM)
         }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {

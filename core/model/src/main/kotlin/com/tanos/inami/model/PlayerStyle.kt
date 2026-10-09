@@ -20,6 +20,7 @@ data class PlayerStyle(
     val showVolumeSlider: Boolean = false,
     val qualityBadge: QualityBadgeStyle = QualityBadgeStyle.HIDDEN,
     val qualityBadgePosition: QualityBadgePosition = QualityBadgePosition.UNDER_PROGRESS,
+    val qualityBadgeLook: QualityBadgeLook = QualityBadgeLook.MATCH_BUTTONS,
     val remainingTime: Boolean = false,
     val showOutputDevice: Boolean = false,
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
@@ -27,6 +28,19 @@ data class PlayerStyle(
     val immersive: Boolean get() = backdrop != PlayerBackdrop.THEME
 
     val needsPalette: Boolean get() = backdrop != PlayerBackdrop.THEME
+
+    /** The tag's look at [position]; [QualityBadgeLook.MATCH_BUTTONS] follows the buttons the way skins always have. */
+    fun resolvedQualityBadgeLook(position: QualityBadgePosition = qualityBadgePosition): QualityBadgeLook =
+        if (qualityBadgeLook != QualityBadgeLook.MATCH_BUTTONS) {
+            qualityBadgeLook
+        } else {
+            when (controlStyle) {
+                PlayerControlStyle.MATERIAL -> QualityBadgeLook.CHIP
+                PlayerControlStyle.GLASS ->
+                    if (position == QualityBadgePosition.UNDER_PROGRESS) QualityBadgeLook.TEXT else QualityBadgeLook.GLASS
+                PlayerControlStyle.PLAIN -> QualityBadgeLook.TEXT
+            }
+        }
 }
 
 @Serializable
@@ -109,6 +123,17 @@ enum class QualityBadgeStyle {
     LOSSLESS,
 
     DETAILED,
+}
+
+@Serializable
+enum class QualityBadgeLook {
+    MATCH_BUTTONS,
+
+    CHIP,
+
+    GLASS,
+
+    TEXT,
 }
 
 @Serializable

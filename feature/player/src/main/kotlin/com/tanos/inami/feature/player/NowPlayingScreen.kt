@@ -35,7 +35,7 @@ import com.tanos.inami.feature.player.style.LocalPlayerStyle
 import com.tanos.inami.feature.player.style.OutputDeviceCaption
 import com.tanos.inami.feature.player.style.PlayerBackdropLayer
 import com.tanos.inami.feature.player.style.PlayerHeaderTitle
-import com.tanos.inami.feature.player.style.PlayerQualityBadge
+import com.tanos.inami.feature.player.style.QualityTag
 import com.tanos.inami.feature.player.style.PlayerStyleTheme
 import com.tanos.inami.feature.player.style.PlayerVolumeBar
 import com.tanos.inami.feature.player.style.SplitRow
@@ -341,7 +341,7 @@ fun NowPlayingScreen(
     val context = LocalContext.current
     val qualityBadge: @Composable (QualityBadgePosition) -> Unit = { position ->
         if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == position) {
-            PlayerQualityBadge(quality = audioQuality, badgeStyle = style.qualityBadge)
+            QualityTag(quality = audioQuality, style = style, position = position)
         }
     }
     val trackInfoTrailing: @Composable () -> Unit = {
@@ -853,7 +853,7 @@ fun NowPlayingScreen(
                                 .padding(
                                     top = when {
                                         fullBleed -> innerPadding.calculateTopPadding()
-                                        bottomPrefLayout -> 0.dp
+                                        bottomPrefLayout -> 14.dp
                                         else -> 12.dp
                                     },
                                     bottom = 16.dp,
@@ -1354,6 +1354,6 @@ internal fun PlayerActionButton(
 
 private const val PausedArtworkScale = 0.88f
 private const val ActiveActionCornerPercent = 30
-private const val ArtworkRegionTopPaddingDp = 16f
+private const val ArtworkRegionTopPaddingDp = 28f
 private const val LyricSlotTopPaddingDp = 5f
 private const val MinLyricSlotHeightDp = 25f
