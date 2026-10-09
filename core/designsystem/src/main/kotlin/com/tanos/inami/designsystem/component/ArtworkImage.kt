@@ -36,10 +36,14 @@ fun ArtworkImage(
     crossfade: Boolean = true,
     requestSizePx: Int? = null,
     fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
+    fallbackModel: Any? = null,
 ) {
-    val remoteUri = (model as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
+    var primaryFailed by remember(model) { mutableStateOf(false) }
+    val usable = if (model == null || primaryFailed) fallbackModel else model
+    val remoteUri = (usable as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
     val allowArtwork = com.tanos.inami.app.LocalBackendUiPolicy.current.artworkAllowed
     Box(modifier = modifier.clip(shape), contentAlignment = Alignment.Center) {
+        val model = usable
         if (model == null || (remoteUri && !allowArtwork)) {
             fallbackIcon()
         } else {
@@ -60,7 +64,13 @@ fun ArtworkImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
-                onState = { loaded = it is AsyncImagePainter.State.Success },
+                onState = { state ->
+                    loaded = state is AsyncImagePainter.State.Success
+                    // A broken or expired cover URL falls back to the second source once.
+                    if (state is AsyncImagePainter.State.Error && fallbackModel != null && model !== fallbackModel) {
+                        primaryFailed = true
+                    }
+                },
                 modifier = Modifier.fillMaxSize(),
             )
         }

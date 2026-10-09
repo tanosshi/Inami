@@ -145,11 +145,13 @@ open class ArtistDetailStateModel(
                     InamiResult.Loading -> _state.update { it.copy(isLoading = true, message = null) }
                     is InamiResult.Success -> {
                         val expected = name.normalizedArtist()
-                        val songs = result.data
+                        val matched = result.data
                             .filter { track -> track.matchesArtist(expected) }
                             .dedupeArtistTracks()
+                        // Providers may return more than asked for; a page never grows past what was requested.
+                        val songs = matched.take(normalizedLimit)
                         val previousSize = state.value.songs.size
-                        val hasMore = artistHasMoreSongs(
+                        val hasMore = (matched.size > normalizedLimit && normalizedLimit < MAX_ONLINE_SONG_LIMIT) || artistHasMoreSongs(
                             previousSize = previousSize,
                             resultSize = songs.size,
                             requestedLimit = normalizedLimit,
@@ -330,7 +332,7 @@ open class ArtistDetailStateModel(
         .trim()
 
     private companion object {
-        const val ONLINE_SONG_LIMIT = ARTIST_PAGE_SIZE
+        const val ONLINE_SONG_LIMIT = 10
         const val MAX_ONLINE_SONG_LIMIT = 50
         const val PRERESOLVE_COUNT = 1
         val METADATA_DISPATCHER = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2)
