@@ -133,6 +133,7 @@ fun TopNavShell(
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
+    val skipAwareRanking = libraryViewModel.skipAwareRanking.collectAsStateWithLifecycle().value
     val showLibrarySortFilterIndicator = librarySortFilter.hasActiveSortOrFilter()
     val showLibrarySortFilter = remember { mutableStateOf(false) }
     val visibleTabs = topNavRoutesWithTransientSelection(tabs, backStack.topLevelRoute)
@@ -433,6 +434,7 @@ fun TopNavShell(
             entityType = libraryEntityType,
             current = librarySortFilter,
             onApply = libraryViewModel::applySortFilter,
+            skipAwareRanking = skipAwareRanking,
             onDismiss = { showLibrarySortFilter.value = false },
         )
     }

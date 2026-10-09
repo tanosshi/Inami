@@ -121,6 +121,7 @@ fun PlaylistsScreen(
 ) {
     val rawState by viewModel.playlists.collectAsStateWithLifecycle()
     val sortFilter by libraryViewModel.sortFilterState.collectAsStateWithLifecycle()
+    val habitScores by libraryViewModel.playlistHabitScores.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
@@ -169,6 +170,7 @@ fun PlaylistsScreen(
             links = crossSyncLinks,
             favoriteLocalIds = favoriteIds,
             state = sortFilter,
+            habitScores = habitScores,
         )
     }
     val filteredEmpty = sortFilter.filters.isNotEmpty() &&

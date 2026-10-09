@@ -22,6 +22,9 @@ enum class SortOrder {
     LAST_PLAYED_ASC,
     LAST_PLAYED_DESC,
     SHUFFLED,
+    USUALLY_PLAYED_NOW,
+    SKIP_RATE_ASC,
+    SKIP_RATE_DESC,
 }
 
 enum class LibraryFilter {

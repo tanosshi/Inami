@@ -33,6 +33,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,10 +70,13 @@ fun LibrarySortFilterSheet(
     onApply: (LibrarySortFilterState) -> Unit,
     onDismiss: () -> Unit,
     initialSection: LibrarySortFilterSection = LibrarySortFilterSection.SORT,
+    skipAwareRanking: Boolean = false,
 ) {
     val motion = InamiMotion.current
     val haptics = LocalHapticController.current
-    var staged by remember(current, entityType) { mutableStateOf(current.validFor(entityType)) }
+    var staged by remember(current, entityType, skipAwareRanking) {
+        mutableStateOf(current.validFor(entityType, skipAwareRanking))
+    }
     var showingFilters by remember(initialSection) {
         mutableStateOf(initialSection == LibrarySortFilterSection.FILTER)
     }
@@ -148,7 +154,7 @@ fun LibrarySortFilterSheet(
                     )
                 } else {
                     SortChoices(
-                        choices = entityType.availableSortFields(),
+                        choices = entityType.availableSortFields(skipAwareRanking),
                         state = staged,
                         onStateChange = { staged = it },
                     )
@@ -217,6 +223,15 @@ private fun SortChoices(
                     val selected = state.field == field
                     ListItem(
                         headlineContent = { Text(field.label) },
+                        supportingContent = sortFieldHint(field)?.let { hint ->
+                            @Composable {
+                                Text(
+                                    text = hint,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
                         leadingContent = {
                             RadioButton(
                                 selected = selected,
@@ -268,7 +283,7 @@ private fun SortChoices(
             }
         }
 
-        if (state.field != LibrarySortField.SHUFFLED) {
+        if (state.field.hasDirection) {
             InamiConnectedChoiceGroup(
                 options = LibrarySortDirection.entries,
                 selected = state.direction,
@@ -291,6 +306,18 @@ private fun SortChoices(
 }
 
 private const val PrimarySortChoiceCount = 5
+
+@Composable
+private fun sortFieldHint(field: LibrarySortField): String? = when (field) {
+    LibrarySortField.USUALLY_PLAYED_NOW -> {
+        val time = remember {
+            LocalTime.now().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
+        }
+        "What you usually play around $time"
+    }
+    LibrarySortField.SKIP_RATE -> "How often you skip a song in its first 30 seconds"
+    else -> null
+}
 
 internal fun sortChoicesPage(
     choices: List<LibrarySortField>,
@@ -349,22 +376,39 @@ private fun FilterChoices(
     }
 }
 
-private fun LibraryEntityType.availableSortFields(): List<LibrarySortField> = when (this) {
-    LibraryEntityType.TRACKS -> LibrarySortField.entries
+internal fun LibraryEntityType.availableSortFields(skipAwareRanking: Boolean): List<LibrarySortField> = when (this) {
+    LibraryEntityType.TRACKS -> listOfNotNull(
+        LibrarySortField.TITLE,
+        LibrarySortField.ARTIST,
+        LibrarySortField.ALBUM,
+        LibrarySortField.DATE_ADDED,
+        LibrarySortField.USUALLY_PLAYED_NOW,
+        LibrarySortField.LAST_PLAYED,
+        LibrarySortField.MOST_PLAYED,
+        LibrarySortField.SKIP_RATE.takeIf { skipAwareRanking },
+        LibrarySortField.YEAR,
+        LibrarySortField.DURATION,
+        LibrarySortField.TRACK_NUMBER,
+        LibrarySortField.FILE_SIZE,
+        LibrarySortField.SHUFFLED,
+    )
     LibraryEntityType.ALBUMS -> listOf(
         LibrarySortField.TITLE,
         LibrarySortField.ARTIST,
         LibrarySortField.DATE_ADDED,
         LibrarySortField.YEAR,
+        LibrarySortField.USUALLY_PLAYED_NOW,
         LibrarySortField.SHUFFLED,
     )
     LibraryEntityType.ARTISTS -> listOf(
         LibrarySortField.TITLE,
+        LibrarySortField.USUALLY_PLAYED_NOW,
         LibrarySortField.SHUFFLED,
     )
     LibraryEntityType.PLAYLISTS -> listOf(
         LibrarySortField.TITLE,
         LibrarySortField.DATE_ADDED,
+        LibrarySortField.USUALLY_PLAYED_NOW,
         LibrarySortField.SHUFFLED,
     )
     LibraryEntityType.RECENT_HISTORY -> listOf(
@@ -393,8 +437,11 @@ private fun LibraryEntityType.availableFilters(): List<LibraryFilterOption> = wh
     -> emptyList()
 }
 
-private fun LibrarySortFilterState.validFor(entityType: LibraryEntityType): LibrarySortFilterState {
-    val fields = entityType.availableSortFields()
+internal fun LibrarySortFilterState.validFor(
+    entityType: LibraryEntityType,
+    skipAwareRanking: Boolean,
+): LibrarySortFilterState {
+    val fields = entityType.availableSortFields(skipAwareRanking)
     val filters = entityType.availableFilters().toSet()
     return copy(
         field = field.takeIf(fields::contains) ?: fields.first(),

@@ -19,6 +19,8 @@ data class SongPagingRequest(
     val favoriteSongIds: Set<Long> = emptySet(),
     val excludeUnknownArtist: Boolean = false,
     val nowEpochSeconds: Long = currentEpochSeconds(),
+    val utcOffsetSeconds: Int = 0,
+    val skipAware: Boolean = false,
     val shuffleSeed: Long = nowEpochSeconds,
     val query: String? = null,
     val albumId: Long? = null,

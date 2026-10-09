@@ -15,6 +15,11 @@ enum class LibrarySortField(val label: String) {
     TRACK_NUMBER("Track number"),
     FILE_SIZE("File size"),
     SHUFFLED("Shuffled"),
+    USUALLY_PLAYED_NOW("Usually played now"),
+    SKIP_RATE("Skip rate"),
+    ;
+
+    val hasDirection: Boolean get() = this != SHUFFLED && this != USUALLY_PLAYED_NOW
 }
 
 enum class LibrarySortDirection {
@@ -54,6 +59,8 @@ data class LibrarySortFilterState(
         LibrarySortField.TRACK_NUMBER -> direction.choose(SortOrder.TRACK_NUMBER_ASC, SortOrder.TRACK_NUMBER_DESC)
         LibrarySortField.FILE_SIZE -> direction.choose(SortOrder.FILE_SIZE_ASC, SortOrder.FILE_SIZE_DESC)
         LibrarySortField.SHUFFLED -> SortOrder.SHUFFLED
+        LibrarySortField.USUALLY_PLAYED_NOW -> SortOrder.USUALLY_PLAYED_NOW
+        LibrarySortField.SKIP_RATE -> direction.choose(SortOrder.SKIP_RATE_ASC, SortOrder.SKIP_RATE_DESC)
     }
 }
 

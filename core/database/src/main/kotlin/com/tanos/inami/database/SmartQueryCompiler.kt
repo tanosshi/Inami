@@ -190,6 +190,10 @@ object SmartQueryCompiler {
         SortOrder.LAST_PLAYED_ASC -> "($LAST_PLAYED_SUBQUERY) ASC"
         SortOrder.LAST_PLAYED_DESC -> "($LAST_PLAYED_SUBQUERY) DESC"
         SortOrder.SHUFFLED -> "RANDOM()"
+        SortOrder.USUALLY_PLAYED_NOW ->
+            "${ListeningHabitsSql.timeAffinity("songs.id", ListeningHabitsSql.Moment.live, skipAware = false)} DESC"
+        SortOrder.SKIP_RATE_ASC -> ListeningHabitsSql.orderBySkipRate("songs.id", ascending = true)
+        SortOrder.SKIP_RATE_DESC -> ListeningHabitsSql.orderBySkipRate("songs.id", ascending = false)
     }
 
     private const val SECONDS_PER_DAY = 86_400L

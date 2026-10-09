@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import androidx.room.RoomRawQuery
+import com.tanos.inami.database.ListeningHabitsSql
 import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.SortOrder
 
@@ -101,12 +102,28 @@ private fun SongPagingRequest.orderByClause(): String = when (sortOrder) {
     SortOrder.TRACK_NUMBER_DESC -> "songs.trackNumber DESC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.FILE_SIZE_ASC -> "songs.sizeBytes ASC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.FILE_SIZE_DESC -> "songs.sizeBytes DESC, songs.sortTitle ASC, songs.id ASC"
-    SortOrder.PLAY_COUNT_ASC -> "playCount ASC, songs.sortTitle ASC, songs.id ASC"
-    SortOrder.PLAY_COUNT_DESC -> "playCount DESC, songs.sortTitle ASC, songs.id ASC"
+    SortOrder.PLAY_COUNT_ASC -> if (skipAware) {
+        "${ListeningHabitsSql.skipAwarePlayCount("songs.id")} ASC, playCount ASC, songs.sortTitle ASC, songs.id ASC"
+    } else {
+        "playCount ASC, songs.sortTitle ASC, songs.id ASC"
+    }
+    SortOrder.PLAY_COUNT_DESC -> if (skipAware) {
+        "${ListeningHabitsSql.skipAwarePlayCount("songs.id")} DESC, playCount DESC, songs.sortTitle ASC, songs.id ASC"
+    } else {
+        "playCount DESC, songs.sortTitle ASC, songs.id ASC"
+    }
     SortOrder.LAST_PLAYED_ASC -> "lastPlayedSec ASC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.LAST_PLAYED_DESC -> "lastPlayedSec DESC, songs.sortTitle ASC, songs.id ASC"
     SortOrder.SHUFFLED ->
         "((songs.id * 1103515245 + ${shuffleSeed and Int.MAX_VALUE.toLong()}) & 2147483647) ASC, songs.id ASC"
+    SortOrder.USUALLY_PLAYED_NOW -> {
+        val moment = ListeningHabitsSql.Moment.fixed(nowEpochSeconds, utcOffsetSeconds)
+        "${ListeningHabitsSql.timeAffinity("songs.id", moment, skipAware)} DESC, playCount DESC, songs.sortTitle ASC, songs.id ASC"
+    }
+    SortOrder.SKIP_RATE_ASC ->
+        "${ListeningHabitsSql.orderBySkipRate("songs.id", ascending = true)}, playCount DESC, songs.sortTitle ASC, songs.id ASC"
+    SortOrder.SKIP_RATE_DESC ->
+        "${ListeningHabitsSql.orderBySkipRate("songs.id", ascending = false)}, playCount DESC, songs.sortTitle ASC, songs.id ASC"
 }
 
 /**

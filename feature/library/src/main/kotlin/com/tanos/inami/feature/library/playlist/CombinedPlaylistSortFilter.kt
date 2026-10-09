@@ -37,6 +37,7 @@ internal fun combinedPlaylistItems(
     links: List<CrossSyncPlaylistLink>,
     favoriteLocalIds: Set<Long>,
     state: LibrarySortFilterState,
+    habitScores: Map<Long, Double> = emptyMap(),
     shuffle: (List<PlaylistListItem>) -> List<PlaylistListItem> = { it.shuffled() },
 ): List<PlaylistListItem> {
     val linksByRemoteId = links.associateBy { it.remotePlaylistId.normalizedRemoteId() }
@@ -70,12 +71,17 @@ internal fun combinedPlaylistItems(
                 .then(byTitle),
         )
         LibrarySortField.SHUFFLED -> shuffle(filtered)
+        LibrarySortField.USUALLY_PLAYED_NOW -> filtered.sortedWith(
+            compareByDescending<PlaylistListItem> { item ->
+                when (item) {
+                    is PlaylistListItem.Local -> habitScores[item.playlist.id]
+                    is PlaylistListItem.Online -> item.linkedLocalId?.let(habitScores::get)
+                } ?: 0.0
+            }.then(byTitle),
+        )
         else -> filtered.sortedWith(byTitle)
     }
-    val ordered = if (
-        state.direction == LibrarySortDirection.DESCENDING &&
-        state.field != LibrarySortField.SHUFFLED
-    ) {
+    val ordered = if (state.direction == LibrarySortDirection.DESCENDING && state.field.hasDirection) {
         sorted.asReversed()
     } else {
         sorted
