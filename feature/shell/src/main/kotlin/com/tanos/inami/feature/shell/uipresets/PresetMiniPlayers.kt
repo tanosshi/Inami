@@ -51,10 +51,14 @@ import com.tanos.inami.model.ThemePresetId
 
 
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.util.fontScaledHeight
 
 private val SpotifyMiniPlayerHeight = 58.dp
 private val YtmMiniPlayerHeight = 60.dp
 private val SamsungMiniPlayerHeight = 68.dp
+
+/** Title plus subtitle, the text every preset mini player stacks. */
+private val TwoLineText = 36.sp
 
 @Composable
 fun SpotifyMiniPlayer(
@@ -70,7 +74,7 @@ fun SpotifyMiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(SpotifyMiniPlayerHeight)
+            .height(fontScaledHeight(SpotifyMiniPlayerHeight, TwoLineText))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(8.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -158,7 +162,7 @@ fun YtmMiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(YtmMiniPlayerHeight)
+            .height(fontScaledHeight(YtmMiniPlayerHeight, TwoLineText))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(0.dp),
         color = MaterialTheme.colorScheme.background,
@@ -223,7 +227,7 @@ fun SamsungMiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .height(SamsungMiniPlayerHeight)
+            .height(fontScaledHeight(SamsungMiniPlayerHeight, TwoLineText))
             .clickable(onClick = onClick),
         shape = RoundedCornerShape(34.dp),
         color = Color(0xFF1A3341),
@@ -315,7 +319,7 @@ private fun RowScope.MiniSwipeRegion(
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
     playbackNotice != null -> playbackNotice.orEmpty()
-    playbackError != null -> "Playback failed: $playbackError"
+    playbackError != null -> com.tanos.inami.model.PlaybackErrorSummary.from(playbackError.orEmpty()).title
     isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist
 }

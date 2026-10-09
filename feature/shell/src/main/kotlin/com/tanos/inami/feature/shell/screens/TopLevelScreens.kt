@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -883,7 +884,7 @@ private fun AlbumDetailContent(
                     Button(
                         onClick = onPlay,
                         enabled = playEnabled && songs.isNotEmpty(),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                         shape = RoundedCornerShape(21.dp),
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
@@ -893,7 +894,7 @@ private fun AlbumDetailContent(
                     OutlinedButton(
                         onClick = onShuffle,
                         enabled = playEnabled && songs.isNotEmpty(),
-                        modifier = Modifier.weight(1f).height(42.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
                         shape = RoundedCornerShape(21.dp),
                         colors = ButtonDefaults.outlinedButtonColors(),
                     ) {
@@ -1330,7 +1331,7 @@ private fun ArtistHero(
                 Button(
                     onClick = onPlay,
                     enabled = playEnabled,
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                     shape = RoundedCornerShape(23.dp),
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
@@ -1340,7 +1341,7 @@ private fun ArtistHero(
                 OutlinedButton(
                     onClick = onRadio,
                     enabled = playEnabled,
-                    modifier = Modifier.weight(1f).height(46.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 46.dp),
                     shape = RoundedCornerShape(23.dp),
                 ) {
                     Icon(Icons.Filled.Radio, contentDescription = null, modifier = Modifier.size(20.dp))

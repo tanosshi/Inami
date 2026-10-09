@@ -13,6 +13,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -334,12 +337,13 @@ private fun SpotifyHomeScreen(
         val playlistData = playlists.take(8)
         if (playlistData.size > 1) {
             playlistData.chunked(2).forEach { rowItems ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     rowItems.forEach { playlist ->
                         Surface(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(64.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = 64.dp)
                                 .clickable {
                                     if (playlist.isSmart) {
                                         onOpenSmartPlaylist(playlist.id)
@@ -372,7 +376,7 @@ private fun SpotifyHomeScreen(
                     }
                     if (rowItems.size == 1) {
                         Surface(
-                            modifier = Modifier.weight(1f).height(64.dp),
+                            modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 64.dp),
                             shape = RoundedCornerShape(6.dp),
                             color = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {

@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -260,7 +261,7 @@ internal fun PlayerQualityBadge(
         ) { (text, lossless) ->
             Row(
                 modifier = Modifier
-                    .then(if (pill) Modifier.fillMaxWidth().height(52.dp) else Modifier)
+                    .then(if (pill) Modifier.fillMaxWidth().heightIn(min = 52.dp) else Modifier)
                     .then(
                         if (glass) {
                             Modifier.glass(shape)

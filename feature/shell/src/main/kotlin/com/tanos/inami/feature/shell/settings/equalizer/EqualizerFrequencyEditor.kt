@@ -630,7 +630,7 @@ private fun EqualizerBandFader(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TextButton(onClick = { onSelect(); onFrequencyClick() }, modifier = Modifier.height(48.dp), shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = { onSelect(); onFrequencyClick() }, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
             AnimatedContent(formatFrequency(band.frequencyHz), label = "frequency") { Text(it, style = MaterialTheme.typography.labelSmall) }
         }
         Box(
@@ -697,7 +697,7 @@ private fun EqualizerBandFader(
                 }
             }
         }
-        TextButton(onClick = { onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.height(48.dp), shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = { onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
             Text(if (supportsGain) formatGain(band.gainDb) else band.type.shortName(), style = MaterialTheme.typography.labelSmall)
         }
     }
