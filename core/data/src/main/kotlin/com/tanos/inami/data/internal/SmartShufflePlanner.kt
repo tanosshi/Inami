@@ -22,6 +22,7 @@ internal object SmartShufflePlanner {
         signalsBySongId: Map<Long, SmartShuffleSignalCandidate>,
         transitionsFromSeed: Map<Long, SmartShuffleTransitionEntity>,
         generatedAtEpochMs: Long,
+        habits: SmartShuffleHabits = SmartShuffleHabits.NONE,
     ): SmartShufflePlan {
         require(request.queue.map { it.queueIndex }.distinct().size == request.queue.size) {
             "Queue indices must be unique"
@@ -69,6 +70,7 @@ internal object SmartShufflePlanner {
                 recent = recent,
                 random = random,
                 nowEpochMs = generatedAtEpochMs,
+                habits = habits,
             ) ?: break
             selected += choice.item.queueIndex
             reasons[choice.item.queueIndex] = choice.reason
@@ -105,12 +107,13 @@ internal object SmartShufflePlanner {
         recentHistory: List<SmartShuffleHistoryItem>,
         randomSeed: Long,
         nowEpochMs: Long,
+        habits: SmartShuffleHabits = SmartShuffleHabits.NONE,
     ): SmartShuffleSignalCandidate? {
         if (candidates.isEmpty()) return null
         val queueCandidates = candidates.mapIndexed { index, candidate -> candidate.toQueueItem(index) }
         val signals = candidates.associateBy(SmartShuffleSignalCandidate::songId)
         val recent = RecentContext(recentHistory).apply { add(seed) }
-        return choose(seed, queueCandidates, signals, transitions, recent, Random(randomSeed), nowEpochMs)
+        return choose(seed, queueCandidates, signals, transitions, recent, Random(randomSeed), nowEpochMs, habits)
             ?.item
             ?.localSongId
             ?.let(signals::get)
@@ -147,9 +150,11 @@ internal object SmartShufflePlanner {
         recent: RecentContext,
         random: Random,
         nowEpochMs: Long,
+        habits: SmartShuffleHabits,
     ): ScoredChoice? {
         val scored = candidates.map { candidate ->
             score(
+                habits = habits,
                 seed = seed,
                 candidate = candidate,
                 seedSignals = seed.localSongId?.let(signalsBySongId::get),
@@ -177,6 +182,7 @@ internal object SmartShufflePlanner {
     }
 
     private fun score(
+        habits: SmartShuffleHabits,
         seed: SmartShuffleQueueItem,
         candidate: SmartShuffleQueueItem,
         seedSignals: SmartShuffleSignalCandidate?,
@@ -201,6 +207,9 @@ internal object SmartShufflePlanner {
             yearProximity(seed.year, candidate.year)?.let { add(Signal(YEAR_WEIGHT, it, SmartShuffleReason.YEAR)) }
             durationProximity(seed.durationMs, candidate.durationMs)
                 ?.let { add(Signal(DURATION_WEIGHT, it, SmartShuffleReason.DURATION)) }
+            candidate.localSongId?.let(habits.timeAffinity::get)?.let {
+                add(Signal(TIME_OF_DAY_WEIGHT, it, SmartShuffleReason.TIME_OF_DAY))
+            }
             candidateSignals?.let {
                 val discovery = if (it.playCount == 0) 1.0 else 1.0 / (1.0 + ln1p(it.playCount.toDouble()))
                 add(Signal(DISCOVERY_WEIGHT, discovery, SmartShuffleReason.DISCOVERY))
@@ -226,13 +235,18 @@ internal object SmartShufflePlanner {
         val skipPenalty = candidateSignals?.earlySkipCount?.let {
             (ln1p(it.toDouble()) * EARLY_SKIP_PENALTY_SCALE).coerceAtMost(MAX_EARLY_SKIP_PENALTY)
         } ?: 0.0
+        val skipRatePenalty = if (habits.skipAware) {
+            candidate.localSongId?.let(habits.skipRates::get)?.let { it * SKIP_RATE_PENALTY } ?: 0.0
+        } else {
+            0.0
+        }
         val repetitionPenalty =
             (if (sameArtistRecent) SAME_ARTIST_PENALTY else 0.0) +
                 (if (artistTwiceInFive) ARTIST_FREQUENCY_PENALTY else 0.0) +
                 (if (sameAlbumPrevious) SAME_ALBUM_PENALTY else 0.0)
         return ScoredChoice(
             item = candidate,
-            score = (positive - repetitionPenalty - recencyPenalty - skipPenalty).coerceIn(0.0, 1.0),
+            score = (positive - repetitionPenalty - recencyPenalty - skipPenalty - skipRatePenalty).coerceIn(0.0, 1.0),
             reason = primaryReason,
             recentTrack = recent.containsSong(candidate.localSongId),
             sameArtistRecent = sameArtistRecent,
@@ -389,6 +403,8 @@ internal object SmartShufflePlanner {
     private const val YEAR_WEIGHT = 0.04
     private const val DURATION_WEIGHT = 0.02
     private const val DISCOVERY_WEIGHT = 0.05
+    private const val TIME_OF_DAY_WEIGHT = 0.12
+    private const val SKIP_RATE_PENALTY = 0.35
     private const val SAME_ARTIST_PENALTY = 0.35
     private const val ARTIST_FREQUENCY_PENALTY = 0.20
     private const val SAME_ALBUM_PENALTY = 0.15
@@ -401,4 +417,14 @@ internal object SmartShufflePlanner {
     private const val SOFTMAX_TEMPERATURE = 0.18
     private const val EXPLORATION_CHANCE = 0.05
     private val GENERIC_GENRES = setOf("music", "other", "unknown")
+}
+
+internal data class SmartShuffleHabits(
+    val timeAffinity: Map<Long, Double>,
+    val skipRates: Map<Long, Double>,
+    val skipAware: Boolean,
+) {
+    companion object {
+        val NONE = SmartShuffleHabits(emptyMap(), emptyMap(), skipAware = false)
+    }
 }
