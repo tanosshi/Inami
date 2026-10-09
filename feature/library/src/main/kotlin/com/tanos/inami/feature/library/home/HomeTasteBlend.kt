@@ -1,0 +1,146 @@
+package com.tanos.inami.feature.library.home
+
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.model.Artist
+import com.tanos.inami.model.Genre
+import com.tanos.inami.model.GenrePlayCount
+import com.tanos.inami.model.LastFmTasteArtist
+import com.tanos.inami.model.LastFmTasteProfile
+import com.tanos.inami.model.LastFmTasteTag
+import com.tanos.inami.model.Song
+import java.util.Locale
+import kotlin.math.roundToInt
+
+/** Last.fm listening mapped onto this library: only what can be opened or played here survives. */
+internal data class LastFmLibraryMatch(
+    val songWeights: Map<Long, Float> = emptyMap(),
+    val artists: Map<Long, LastFmTasteArtist> = emptyMap(),
+    val tags: List<LastFmTasteTag> = emptyList(),
+) {
+    val isEmpty: Boolean get() = songWeights.isEmpty() && artists.isEmpty() && tags.isEmpty()
+}
+
+internal fun libraryArtistIndex(artists: List<Artist>): Map<String, Long> {
+    val index = HashMap<String, Artist>(artists.size * 2)
+    artists.forEach { artist ->
+        listOf(artist.name, TrackMatching.scrobbleArtist(artist.name)).forEach { name ->
+            val key = name.matchKey()
+            if (key.isNotEmpty()) index.merge(key, artist) { old, new -> if (new.trackCount > old.trackCount) new else old }
+        }
+    }
+    return index.mapValues { it.value.id }
+}
+
+internal suspend fun matchTasteToLibrary(
+    taste: LastFmTasteProfile,
+    artistIndex: Map<String, Long>,
+    tracksOf: suspend (Long) -> List<Song>,
+): LastFmLibraryMatch {
+    fun artistId(name: String): Long? =
+        artistIndex[name.matchKey()] ?: artistIndex[TrackMatching.scrobbleArtist(name).matchKey()]
+
+    val artists = LinkedHashMap<Long, LastFmTasteArtist>()
+    taste.artists.forEach { artist -> artistId(artist.name)?.let { id -> artists.putIfAbsent(id, artist) } }
+
+    val songWeights = HashMap<Long, Float>()
+    taste.tracks.take(MAX_MATCHED_TRACKS)
+        .groupBy { artistId(it.artist) }
+        .forEach { (id, tracks) ->
+            if (id == null) return@forEach
+            val candidates = tracksOf(id)
+            if (candidates.isEmpty()) return@forEach
+            tracks.forEach { track ->
+                TrackMatching.best(
+                    targetTitle = track.title,
+                    targetArtist = track.artist,
+                    targetDurationMs = 0L,
+                    candidates = candidates,
+                    title = Song::title,
+                    artist = Song::artist,
+                    durationMs = Song::durationMs,
+                    minimum = TRACK_MATCH_MINIMUM,
+                )?.let { song -> songWeights.merge(song.id, track.weight, ::maxOf) }
+            }
+        }
+    return LastFmLibraryMatch(songWeights = songWeights, artists = artists, tags = taste.tags)
+}
+
+/** Local ranks and Last.fm weights share the score evenly; an item both agree on rises to the top. */
+internal fun blendRankedSongs(localRanked: List<Long>, lastFmWeights: Map<Long, Float>): List<Long> {
+    if (lastFmWeights.isEmpty()) return localRanked
+    val scores = LinkedHashMap<Long, Float>()
+    val size = localRanked.size.coerceAtLeast(1)
+    localRanked.forEachIndexed { rank, id -> scores[id] = LOCAL_SHARE * (1f - rank.toFloat() / size) }
+    lastFmWeights.entries.sortedByDescending { it.value }.forEach { (id, weight) ->
+        scores.merge(id, LAST_FM_SHARE * weight, Float::plus)
+    }
+    return scores.entries.sortedByDescending { it.value }.map { it.key }
+}
+
+/**
+ * Artists ranked by plays. Scrobbles usually include this device's plays, so the larger of the two counts is the
+ * artist's real total; the biggest listener count always comes first, whichever source it came from.
+ */
+internal fun blendArtistPlays(
+    localPlays: Map<Long, Int>,
+    lastFm: Map<Long, LastFmTasteArtist>,
+    limit: Int,
+): List<Pair<Long, Int>> = (localPlays.keys + lastFm.keys)
+    .map { id ->
+        val plays = maxOf((localPlays[id] ?: 0).toLong(), lastFm[id]?.plays ?: 0L)
+        id to plays.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    }
+    .sortedWith(compareByDescending<Pair<Long, Int>> { it.second }.thenByDescending { lastFm[it.first]?.weight ?: 0f })
+    .take(limit)
+
+internal data class LastFmGenreWeights(
+    /** Plays credited to genres already in the library, by their library name. */
+    val library: List<GenrePlayCount> = emptyList(),
+    /** Last.fm genres with no library match; shown in the cloud and opened as Last.fm genres. */
+    val external: List<GenrePlayCount> = emptyList(),
+)
+
+/** Last.fm tags scaled so the strongest weighs as much as the strongest local signal. */
+internal fun lastFmGenrePlays(
+    tags: List<LastFmTasteTag>,
+    genres: List<Genre>,
+    localPlays: List<GenrePlayCount>,
+): LastFmGenreWeights {
+    if (tags.isEmpty()) return LastFmGenreWeights()
+    val genreByKey = HashMap<String, Genre>(genres.size)
+    genres.forEach { genre ->
+        val key = genre.name.matchKey()
+        if (key.isNotEmpty()) genreByKey.merge(key, genre) { old, new -> if (new.trackCount > old.trackCount) new else old }
+    }
+    val scale = maxOf(
+        localPlays.maxOfOrNull { it.playCount } ?: 0,
+        genres.maxOfOrNull { it.trackCount } ?: 0,
+        MIN_EXTERNAL_SCALE,
+    )
+    val library = ArrayList<GenrePlayCount>()
+    val external = ArrayList<GenrePlayCount>()
+    tags.forEach { tag ->
+        val plays = (tag.weight * scale).roundToInt()
+        if (plays <= 0) return@forEach
+        val genre = genreByKey[tag.name.matchKey()]
+        if (genre != null) {
+            library += GenrePlayCount(genre.name, plays)
+        } else if (external.size < MAX_EXTERNAL_GENRES) {
+            external += GenrePlayCount(tag.name.toGenreTitle(), plays)
+        }
+    }
+    return LastFmGenreWeights(library, external)
+}
+
+private fun String.toGenreTitle(): String = trim().split(' ').joinToString(" ") { word ->
+    word.replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale.ROOT) else it.toString() }
+}
+
+private fun String.matchKey(): String = lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+
+private const val LOCAL_SHARE = 0.5f
+private const val LAST_FM_SHARE = 0.5f
+private const val MAX_MATCHED_TRACKS = 50
+private const val TRACK_MATCH_MINIMUM = 0.7f
+private const val MAX_EXTERNAL_GENRES = 16
+private const val MIN_EXTERNAL_SCALE = 20

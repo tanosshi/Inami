@@ -100,6 +100,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                 .associateWithTo(mutableMapOf()) { Long.MAX_VALUE }
             var pageSequence = checkpoint.downloadedCount
             var reachedEnd = false
+            var exhausted = false
 
             while (!reachedEnd && cursor >= lowerBoundary) {
                 checkpoint = requireActiveCheckpoint(normalizedUsername, checkpoint)
@@ -114,7 +115,10 @@ class LastFmHistoryImportEngine @Inject constructor(
                     checkpoint = checkpoint.copy(expectedTotal = page.total)
                 }
                 if (page.tracks.isEmpty()) {
+                    // Rows that exist but can't be read are a format problem, never the end of the history.
+                    if (page.unreadableCount > 0) throw LastFmImportException(LastFmImportFailure.CORRUPT_RESPONSE, true)
                     reachedEnd = true
+                    exhausted = true
                     continue
                 }
 
@@ -145,6 +149,8 @@ class LastFmHistoryImportEngine @Inject constructor(
                     lastProviderError = null,
                     lastSuccessfulRequestAtEpochMs = System.currentTimeMillis(),
                 )
+                // Pause or cancel may have landed while the page downloaded; never write over it.
+                requireActiveCheckpoint(normalizedUsername, checkpoint)
                 val inserted = dao.checkpointPage(pageCheckpoint, staging)
                 checkpoint = pageCheckpoint.copy(
                     downloadedCount = pageCheckpoint.downloadedCount + inserted,
@@ -173,7 +179,7 @@ class LastFmHistoryImportEngine @Inject constructor(
             aggregator.applyPending(normalizedUsername)
             val verification = archive.verify(normalizedUsername)
             val complete = verification.valid &&
-                (incremental || checkpoint.expectedTotal == null || checkpoint.downloadedCount == checkpoint.expectedTotal)
+                (incremental || exhausted || checkpoint.expectedTotal.let { it == null || checkpoint.downloadedCount >= it })
             val finalState = if (complete) STATE_COMPLETED else STATE_PARTIAL
             checkpoint = checkpoint.copy(
                 state = finalState,
@@ -354,6 +360,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                 attempt++
                 val backoff = classified.retryAfterMs ?: retryDelayMs(attempt)
                 val retryAt = System.currentTimeMillis() + backoff
+                requireActiveCheckpoint(username, checkpoint)
                 dao.upsertImport(
                     checkpoint.copy(
                         state = STATE_RETRYING,

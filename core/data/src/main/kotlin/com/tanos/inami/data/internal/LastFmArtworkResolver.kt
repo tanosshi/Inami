@@ -1,0 +1,298 @@
+package com.tanos.inami.data.internal
+
+import android.content.Context
+import android.content.SharedPreferences
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.LastFmAlbumPlayCount
+import com.tanos.inami.model.LastFmArtistPlayCount
+import com.tanos.inami.model.LastFmHomeFeed
+import com.tanos.inami.model.LastFmRecentTrack
+import com.tanos.inami.model.LastFmSimilarArtist
+import com.tanos.inami.model.LastFmSimilarTrack
+import com.tanos.inami.model.LastFmTrackPlayCount
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.network.lastfm.LastFmDebugLog
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** One image Last.fm left blank: a track (title set), an album (album set) or an artist photo ([artistPhoto]). */
+internal data class CoverTarget(
+    val artist: String,
+    val title: String?,
+    val album: String?,
+    val durationMs: Long = 0L,
+    val artistPhoto: Boolean = false,
+) {
+    val key: String = when {
+        artistPhoto -> "r|${norm(artist)}"
+        title != null -> "t|${norm(artist)}|${norm(title)}"
+        else -> "a|${norm(artist)}|${norm(album.orEmpty())}"
+    }
+
+    private companion object {
+        fun norm(value: String) = value.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+    }
+}
+
+/**
+ * Covers for Last.fm tracks and albums, found through the metadata enrichers the user has enabled (iTunes,
+ * Bandcamp, MusicBrainz / Cover Art Archive, custom cover providers), with Last.fm's own album art as the last
+ * resort. Hits persist across launches; misses are retried after a while or as soon as the enabled sources change.
+ */
+@Singleton
+internal class LastFmArtworkResolver @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    private val metadataFetcher: MetadataFetcher,
+    private val catalog: LastFmCatalogSource,
+    private val settingsRepository: SettingsRepository,
+    @param:ApplicationScope private val appScope: CoroutineScope,
+    @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+) {
+    private val loadMutex = Mutex()
+    private val permits = Semaphore(MAX_PARALLEL_LOOKUPS)
+    private val inFlight = ConcurrentHashMap<String, Deferred<String?>>()
+
+    @Volatile
+    private var entries: ConcurrentHashMap<String, String>? = null
+
+    @Volatile
+    private var preferences: SharedPreferences? = null
+
+    suspend fun cached(targets: Collection<CoverTarget>): Map<String, String> {
+        if (targets.isEmpty()) return emptyMap()
+        val store = store()
+        return buildMap {
+            targets.forEach { target -> store[target.key]?.takeUnless { it.startsWith(MISS) }?.let { put(target.key, it) } }
+        }
+    }
+
+    /** Resolves [targets] in display order, reporting each finished wave so screens fill in progressively. */
+    suspend fun resolveAll(targets: List<CoverTarget>, onWave: suspend (Map<String, String>) -> Unit) {
+        targets.distinctBy(CoverTarget::key).chunked(WAVE_SIZE).forEach { wave ->
+            val found = coroutineScope {
+                wave.map { target -> async { target.key to resolve(target) } }.awaitAll()
+            }.mapNotNull { (key, url) -> url?.let { key to it } }.toMap()
+            if (found.isNotEmpty()) onWave(found)
+        }
+    }
+
+    suspend fun resolve(target: CoverTarget): String? {
+        if (target.artist.isBlank() || (!target.artistPhoto && target.title.isNullOrBlank() && target.album.isNullOrBlank())) return null
+        val store = store()
+        store[target.key]?.takeUnless { it.startsWith(MISS) }?.let { return it }
+        val settings = settingsRepository.observeSettings().first()
+        if (settings.networking.offlineMode) return null
+        val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
+        val providers = settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
+        val signature = signatureOf(options, providers)
+        if (store[target.key]?.let { isFreshMiss(it, signature) } == true) return null
+
+        val request = inFlight.computeIfAbsent(target.key) {
+            appScope.async(ioDispatcher) {
+                permits.withPermit {
+                    withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { find(target, options, providers) }
+                }
+            }
+        }
+        val url = try {
+            request.await()
+        } finally {
+            inFlight.remove(target.key, request)
+        }
+        remember(target.key, url ?: "$MISS|$signature|${System.currentTimeMillis()}")
+        return url
+    }
+
+    private suspend fun find(
+        target: CoverTarget,
+        options: Set<MetadataEnricherOption>,
+        providers: List<CustomMetadataProvider>,
+    ): String? = try {
+        val title = target.title
+        val album = target.album?.takeIf(String::isNotBlank)
+        val enriched = if (target.artistPhoto) {
+            metadataFetcher.fetchArtistImage(target.artist, options)
+        } else if (title != null) {
+            metadataFetcher.fetchCover(
+                input = MetadataInput(
+                    title = title,
+                    artist = target.artist,
+                    album = album.orEmpty(),
+                    durationMs = target.durationMs.takeIf { it > 0L },
+                ),
+                options = options,
+                customProviders = providers,
+            )?.takeIf { sameArtist(target.artist, it.artist) }?.artworkUrl
+        } else {
+            metadataFetcher.fetchAlbumCover(target.artist, album.orEmpty(), options, providers)
+        }
+        enriched?.takeIf(String::isNotBlank)
+            ?: album?.let { catalog.albumInfo(target.artist, it, null)?.artworkUrl }
+            ?: title?.let { catalog.trackInfo(target.artist, it, null)?.artworkUrl }
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        LastFmDebugLog.w("artwork", "Cover lookup failed for ${target.key.take(120)}", error)
+        null
+    }
+
+    private suspend fun store(): ConcurrentHashMap<String, String> {
+        entries?.let { return it }
+        return loadMutex.withLock {
+            entries ?: withContext(ioDispatcher) {
+                val prefs = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                preferences = prefs
+                ConcurrentHashMap<String, String>().apply {
+                    prefs.all.forEach { (key, value) -> (value as? String)?.let { put(key, it) } }
+                }
+            }.also { entries = it }
+        }
+    }
+
+    private suspend fun remember(key: String, value: String) {
+        val store = store()
+        store[key] = value
+        val prefs = preferences ?: return
+        withContext(ioDispatcher) {
+            val editor = prefs.edit()
+            if (store.size > MAX_ENTRIES) {
+                val misses = store.filterValues { it.startsWith(MISS) }.keys
+                val evicted = if (store.size - misses.size > MAX_ENTRIES) store.keys.take(store.size / 2) else misses
+                evicted.filter { it != key }.forEach { evictedKey ->
+                    store.remove(evictedKey)
+                    editor.remove(evictedKey)
+                }
+            }
+            editor.putString(key, value).apply()
+        }
+    }
+
+    private fun isFreshMiss(value: String, signature: String): Boolean {
+        if (!value.startsWith(MISS)) return false
+        val parts = value.split('|')
+        val missedAt = parts.getOrNull(2)?.toLongOrNull() ?: return false
+        return parts.getOrNull(1) == signature && System.currentTimeMillis() - missedAt < MISS_RETRY_MS
+    }
+
+    private fun signatureOf(options: Set<MetadataEnricherOption>, providers: List<CustomMetadataProvider>): String =
+        (options.map { it.name }.sorted() + providers.map { it.id }.sorted()).joinToString(",").hashCode().toString(36)
+
+    private fun sameArtist(expected: String, found: String): Boolean {
+        val wanted = SoulseekMatching.tokenize(expected)
+        if (wanted.isEmpty()) return false
+        val actual = SoulseekMatching.tokenize(found).toSet()
+        return wanted.count { it in actual }.toDouble() / wanted.size >= ARTIST_MATCH_RATIO
+    }
+
+    private companion object {
+        const val PREFERENCES = "lastfm_artwork_cache"
+        const val MISS = "miss"
+        const val MAX_ENTRIES = 2_000
+        const val MAX_PARALLEL_LOOKUPS = 3
+        const val WAVE_SIZE = 6
+        const val LOOKUP_TIMEOUT_MS = 12_000L
+        const val MISS_RETRY_MS = 6 * 60 * 60 * 1_000L
+        const val ARTIST_MATCH_RATIO = 0.5
+    }
+}
+
+internal fun LastFmRecentTrack.coverTarget() = CoverTarget(artist, name, album)
+
+internal fun LastFmTrackPlayCount.coverTarget() = CoverTarget(artist, name, null)
+
+internal fun LastFmSimilarTrack.coverTarget() = CoverTarget(artist, title, null, durationMs)
+
+internal fun LastFmAlbumPlayCount.coverTarget() = CoverTarget(artist, null, name)
+
+internal fun LastFmSimilarArtist.photoTarget() = CoverTarget(name, null, null, artistPhoto = true)
+
+internal fun LastFmArtistPlayCount.photoTarget() = CoverTarget(name, null, null, artistPhoto = true)
+
+private fun List<LastFmArtistPlayCount>.withArtistPhotos(photos: Map<String, String>): List<LastFmArtistPlayCount> =
+    map { artist ->
+        if (artist.artworkUrl.isNullOrBlank()) photos[artist.photoTarget().key]?.let { artist.copy(artworkUrl = it) } ?: artist else artist
+    }
+
+internal fun List<LastFmSimilarArtist>.withPhotos(photos: Map<String, String>): List<LastFmSimilarArtist> =
+    if (photos.isEmpty()) this else map { artist ->
+        if (artist.imageUrl.isNullOrBlank()) photos[artist.photoTarget().key]?.let { artist.copy(imageUrl = it) } ?: artist else artist
+    }
+
+internal fun LastFmHomeFeed.missingCovers(): List<CoverTarget> = buildList {
+    nowPlaying?.takeIf { it.artworkUrl.isNullOrBlank() }?.let { add(it.coverTarget()) }
+    recentTracks.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    weeklyTracks.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    discover.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    lovedTracks.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    weeklyArtists.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.photoTarget()) }
+}
+
+internal fun LastFmHomeFeed.withCovers(covers: Map<String, String>): LastFmHomeFeed {
+    if (covers.isEmpty()) return this
+    return copy(
+        nowPlaying = nowPlaying?.withCover(covers),
+        recentTracks = recentTracks.map { it.withCover(covers) },
+        weeklyTracks = weeklyTracks.map { it.withCover(covers) },
+        discover = discover.map { track ->
+            if (track.artworkUrl.isNullOrBlank()) covers[track.coverTarget().key]?.let { track.copy(artworkUrl = it) } ?: track else track
+        },
+        lovedTracks = lovedTracks.map { it.withCover(covers) },
+        weeklyArtists = weeklyArtists.withArtistPhotos(covers),
+    )
+}
+
+internal fun ProfileUiState.missingCovers(): List<CoverTarget> = buildList {
+    recentTracks.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    topAlbums.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    topTracks.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.coverTarget()) }
+    topArtists.filter { it.artworkUrl.isNullOrBlank() }.forEach { add(it.photoTarget()) }
+}
+
+internal fun ProfileUiState.withCovers(covers: Map<String, String>): ProfileUiState {
+    if (covers.isEmpty()) return this
+    return copy(
+        recentTracks = recentTracks.map { it.withCover(covers) },
+        topTracks = topTracks.map { it.withCover(covers) },
+        topArtists = topArtists.withArtistPhotos(covers),
+        topAlbums = topAlbums.map { album ->
+            if (album.artworkUrl.isNullOrBlank()) covers[album.coverTarget().key]?.let { album.copy(artworkUrl = it) } ?: album else album
+        },
+    )
+}
+
+internal fun List<LastFmTrackPlayCount>.withCovers(covers: Map<String, String>): List<LastFmTrackPlayCount> =
+    if (covers.isEmpty()) this else map { it.withCover(covers) }
+
+internal fun List<LastFmRecentTrack>.withRecentCovers(covers: Map<String, String>): List<LastFmRecentTrack> =
+    if (covers.isEmpty()) this else map { it.withCover(covers) }
+
+private fun LastFmRecentTrack.withCover(covers: Map<String, String>): LastFmRecentTrack =
+    if (artworkUrl.isNullOrBlank()) covers[coverTarget().key]?.let { copy(artworkUrl = it) } ?: this else this
+
+private fun LastFmTrackPlayCount.withCover(covers: Map<String, String>): LastFmTrackPlayCount =
+    if (artworkUrl.isNullOrBlank()) covers[coverTarget().key]?.let { copy(artworkUrl = it) } ?: this else this

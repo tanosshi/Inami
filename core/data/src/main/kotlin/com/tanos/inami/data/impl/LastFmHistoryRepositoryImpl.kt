@@ -20,6 +20,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.ceil
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,9 +91,19 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
 
     override suspend fun pauseImport(username: String) {
         select(username)
+        // Stop the running job first so it can't write its in-memory progress back over the paused state.
+        scheduler.cancel(username)
+        notifications.dismiss(username)
         dao.importFor(username)?.let { entity ->
             dao.upsertImport(entity.copy(state = LastFmHistoryImportEngine.STATE_PAUSED, updatedAtEpochMs = now()))
             _importState.value = entity.copy(state = LastFmHistoryImportEngine.STATE_PAUSED).toImportState()
+        }
+        // A page that was already mid-write can still land; restate the pause once the job has wound down.
+        delay(PAUSE_SETTLE_MS)
+        dao.importFor(username)?.takeIf { it.state != LastFmHistoryImportEngine.STATE_PAUSED && it.state in ACTIVE_STATES }?.let { entity ->
+            val paused = entity.copy(state = LastFmHistoryImportEngine.STATE_PAUSED, updatedAtEpochMs = now())
+            dao.upsertImport(paused)
+            _importState.value = paused.toImportState()
         }
     }
 
@@ -244,6 +255,12 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
     private fun now(): Long = System.currentTimeMillis()
 
     private companion object {
+        const val PAUSE_SETTLE_MS = 750L
+        val ACTIVE_STATES = setOf(
+            LastFmHistoryImportEngine.STATE_DOWNLOADING,
+            LastFmHistoryImportEngine.STATE_RETRYING,
+            LastFmHistoryImportEngine.STATE_BUILDING,
+        )
         val RESUMABLE_FAILURES = setOf(
             LastFmImportFailure.OFFLINE,
             LastFmImportFailure.TIMEOUT,

@@ -4,7 +4,26 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.model.LastFmPeriod
+import com.tanos.inami.model.LastFmRecentTrack
+import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.LastFmTrackPlayCount
+import dagger.Lazy
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.feature.library.browse.LibrarySortDirection
@@ -43,6 +62,12 @@ enum class ListeningHistoryMode {
     MOST_PLAYED,
 }
 
+enum class HistorySource(val label: String) {
+    ALL("All"),
+    DEVICE("This device"),
+    LAST_FM("Last.fm"),
+}
+
 data class HistoryEntryUi(
     val stableKey: String,
     val songId: Long,
@@ -55,6 +80,7 @@ data class HistoryEntryUi(
     val isPlayingNow: Boolean = false,
     val playCount: Int? = null,
     val playedAtMillis: Long? = null,
+    val fromLastFm: Boolean = false,
 )
 
 data class ListeningHistoryUiState(
@@ -66,6 +92,9 @@ data class ListeningHistoryUiState(
     val activeSort: LibrarySortFilterState = defaultHistorySort(ListeningHistoryMode.RECENTLY_PLAYED),
     val highlightedKey: String? = null,
     val userMessage: String? = null,
+    val lastFmAvailable: Boolean = false,
+    val source: HistorySource = HistorySource.ALL,
+    val resolvingKey: String? = null,
 )
 
 data class EpochRange(
@@ -116,6 +145,8 @@ private data class HistoryQuery(
     val selectedDate: LocalDate?,
     val sort: LibrarySortFilterState,
     val refreshToken: Int,
+    val source: HistorySource = HistorySource.ALL,
+    val lastFm: Boolean = false,
 )
 
 private data class HistoryLoadResult(
@@ -133,19 +164,50 @@ class ListeningHistoryViewModel @Inject constructor(
     private val playStatsRepository: PlayStatsRepository,
     private val musicRepository: MusicRepository,
     playerController: PlayerController,
+    lastFmRepositoryProvider: Lazy<LastFmRepository>,
+    settingsRepository: SettingsRepository,
+    private val bridge: LastFmLibraryBridge,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val mode = MutableStateFlow(ListeningHistoryMode.RECENTLY_PLAYED)
     private val selectedDate = MutableStateFlow<LocalDate?>(null)
     private val sort = MutableStateFlow(defaultHistorySort(ListeningHistoryMode.RECENTLY_PLAYED))
+    private val source = MutableStateFlow(HistorySource.ALL)
     private val refreshToken = MutableStateFlow(0)
     private val highlightedKey = MutableStateFlow<String?>(null)
     private val userMessage = MutableStateFlow<String?>(null)
+    private val resolvingKey = MutableStateFlow<String?>(null)
     private val cachedItems = mutableMapOf<ListeningHistoryMode, List<HistoryEntryUi>>()
+    private val playEvents = Channel<Long>(Channel.BUFFERED)
+    val localPlayRequests: Flow<Long> = playEvents.receiveAsFlow()
 
-    private val query = combine(mode, selectedDate, sort, refreshToken) { mode, date, sort, token ->
-        HistoryQuery(mode, date, sort, token)
-    }
+    // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
+    private val lastFmRepository: Deferred<LastFmRepository> =
+        viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
+
+    /** Which history screens may show Last.fm data right now. */
+    private val lastFmModes: Flow<Set<ListeningHistoryMode>> = combine(
+        flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
+        settingsRepository.observeSettings(),
+    ) { connected, settings ->
+        if (!connected || !settings.networking.lastFmTrackingEnabled || settings.networking.offlineMode) {
+            emptySet()
+        } else {
+            buildSet {
+                if (settings.lastFm.shows(LastFmSurface.RECENTLY_PLAYED)) add(ListeningHistoryMode.RECENTLY_PLAYED)
+                if (settings.lastFm.shows(LastFmSurface.MOST_PLAYED)) add(ListeningHistoryMode.MOST_PLAYED)
+            }
+        }
+    }.distinctUntilChanged()
+
+    private val query = combine(
+        combine(mode, selectedDate, sort, refreshToken, ::QueryBase),
+        source,
+        lastFmModes,
+    ) { base, source, lastFmModes ->
+        val lastFm = base.mode in lastFmModes
+        HistoryQuery(base.mode, base.date, base.sort, base.token, if (lastFm) source else HistorySource.DEVICE, lastFm)
+    }.distinctUntilChanged()
 
     private val loadResult = query.flatMapLatest(::observeQuery)
     private val playback = playerController.state
@@ -154,14 +216,13 @@ class ListeningHistoryViewModel @Inject constructor(
 
     val state: StateFlow<ListeningHistoryUiState> = combine(
         loadResult,
-        highlightedKey,
-        userMessage,
+        combine(highlightedKey, userMessage, resolvingKey, ::Triple),
         playback,
-    ) { loaded, highlighted, message, playback ->
+    ) { loaded, (highlighted, message, resolving), playback ->
         ListeningHistoryUiState(
             mode = loaded.query.mode,
             items = loaded.items.map { entry ->
-                val isCurrentItem = playback.songId == entry.songId
+                val isCurrentItem = !entry.fromLastFm && playback.songId == entry.songId
                 entry.copy(
                     isCurrentItem = isCurrentItem,
                     isPlayingNow = playback.isPlaying && isCurrentItem,
@@ -173,6 +234,9 @@ class ListeningHistoryViewModel @Inject constructor(
             activeSort = loaded.query.sort,
             highlightedKey = highlighted,
             userMessage = message,
+            lastFmAvailable = loaded.query.lastFm,
+            source = loaded.query.source,
+            resolvingKey = resolving,
         )
     }.flowOn(defaultDispatcher).stateIn(
         scope = viewModelScope,
@@ -185,6 +249,11 @@ class ListeningHistoryViewModel @Inject constructor(
         mode.value = newMode
         selectedDate.value = null
         sort.value = defaultHistorySort(newMode)
+        highlightedKey.value = null
+    }
+
+    fun setSource(newSource: HistorySource) {
+        source.value = newSource
         highlightedKey.value = null
     }
 
@@ -224,25 +293,54 @@ class ListeningHistoryViewModel @Inject constructor(
         userMessage.value = null
     }
 
-    suspend fun getSong(songId: Long): Song? = musicRepository.getSong(songId)
+    /** Plays a scrobble: the library copy when there is one, otherwise an online stream. */
+    fun playLastFm(entry: HistoryEntryUi) {
+        if (resolvingKey.value != null) return
+        resolvingKey.value = entry.stableKey
+        viewModelScope.launch {
+            try {
+                when (val result = bridge.launch(entry.title, entry.artist)) {
+                    is LastFmLaunchResult.Local -> playEvents.send(result.songId)
+                    LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotFound -> userMessage.value = "Couldn't find \"${entry.title}\" to play"
+                    LastFmLaunchResult.Failed -> userMessage.value = "Couldn't start \"${entry.title}\""
+                }
+            } finally {
+                resolvingKey.value = null
+            }
+        }
+    }
+
+    suspend fun getSong(entry: HistoryEntryUi): Song? =
+        if (entry.fromLastFm) bridge.findLocal(entry.title, entry.artist, LIBRARY_MATCH_MINIMUM) else musicRepository.getSong(entry.songId)
 
     private fun observeQuery(query: HistoryQuery): Flow<HistoryLoadResult> {
         val range = query.selectedDate?.let(::localDateEpochRange)
-        val source: Flow<List<HistoryEntryUi>> = when (query.mode) {
-            ListeningHistoryMode.RECENTLY_PLAYED -> playStatsRepository.observeRecentPlays(
-                startSec = range?.startInclusiveSec,
-                endSec = range?.endExclusiveSec,
-                limit = HISTORY_LIMIT,
-            ).map { plays -> plays.map(::recentPlayToUi) }
+        val local: Flow<List<HistoryEntryUi>> = if (query.source == HistorySource.LAST_FM) {
+            flowOf(emptyList())
+        } else {
+            when (query.mode) {
+                ListeningHistoryMode.RECENTLY_PLAYED -> playStatsRepository.observeRecentPlays(
+                    startSec = range?.startInclusiveSec,
+                    endSec = range?.endExclusiveSec,
+                    limit = HISTORY_LIMIT,
+                ).map { plays -> plays.map(::recentPlayToUi) }
 
-            ListeningHistoryMode.MOST_PLAYED -> playStatsRepository.observeTopSongsInRange(
-                startSec = range?.startInclusiveSec,
-                endSec = range?.endExclusiveSec,
-                limit = HISTORY_LIMIT,
-            ).map { songs -> songs.map(::mostPlayedToUi) }
+                ListeningHistoryMode.MOST_PLAYED -> playStatsRepository.observeTopSongsInRange(
+                    startSec = range?.startInclusiveSec,
+                    endSec = range?.endExclusiveSec,
+                    limit = HISTORY_LIMIT,
+                ).map { songs -> songs.map(::mostPlayedToUi) }
+            }
         }
-        val results: Flow<HistoryLoadResult> = source.map { entries ->
-            val sorted = sortedHistoryEntries(entries, query.sort)
+        val remote: Flow<List<HistoryEntryUi>> =
+            if (!query.lastFm || query.source == HistorySource.DEVICE) flowOf(emptyList()) else lastFmEntries(query, range)
+        val results: Flow<HistoryLoadResult> = combine(local, remote) { device, scrobbles ->
+            val merged = when (query.mode) {
+                ListeningHistoryMode.RECENTLY_PLAYED -> mergeRecentHistory(device, scrobbles)
+                ListeningHistoryMode.MOST_PLAYED -> mergeMostPlayedHistory(device, scrobbles)
+            }
+            val sorted = sortedHistoryEntries(merged, query.sort)
             cachedItems[query.mode] = sorted
             HistoryLoadResult(query, sorted, isLoading = false, errorMessage = null)
         }
@@ -268,7 +366,93 @@ class ListeningHistoryViewModel @Inject constructor(
                 )
             }
     }
+
+    private fun lastFmEntries(query: HistoryQuery, range: EpochRange?): Flow<List<HistoryEntryUi>> = flow {
+        emit(emptyList())
+        val repository = lastFmRepository.await()
+        when (query.mode) {
+            ListeningHistoryMode.RECENTLY_PLAYED -> {
+                val scrobbles = repository.recentScrobbles(LAST_FM_RECENT_LIMIT).filter { track ->
+                    val at = track.playedAtEpochSec ?: return@filter false
+                    !track.isNowPlaying && (range == null || at >= range.startInclusiveSec && at < range.endExclusiveSec)
+                }
+                emitAll(repository.coveredRecent(scrobbles).map { tracks -> tracks.map(::scrobbleToUi) })
+            }
+            // Last.fm keeps no per-day charts, so a picked date shows this device's plays only.
+            ListeningHistoryMode.MOST_PLAYED -> if (range == null) {
+                val top = repository.topTracks(LastFmPeriod.OVERALL, LAST_FM_TOP_LIMIT)
+                emitAll(repository.coveredTracks(top).map { tracks -> tracks.map(::lastFmTopToUi) })
+            }
+        }
+    }.catch { emit(emptyList()) }
 }
+
+private data class QueryBase(
+    val mode: ListeningHistoryMode,
+    val date: LocalDate?,
+    val sort: LibrarySortFilterState,
+    val token: Int,
+)
+
+internal fun scrobbleToUi(track: LastFmRecentTrack): HistoryEntryUi {
+    val playedAt = track.playedAtEpochSec ?: 0L
+    return HistoryEntryUi(
+        stableKey = "lastfm:$playedAt:${track.artist}:${track.name}",
+        songId = LAST_FM_SONG_ID,
+        title = track.name,
+        artist = track.artist,
+        album = track.album?.takeIf(String::isNotBlank),
+        artwork = track.artworkUrl,
+        trailingInfo = "${formatPlayedAt(playedAt)} · Last.fm",
+        playedAtMillis = playedAt * 1_000,
+        fromLastFm = true,
+    )
+}
+
+internal fun lastFmTopToUi(track: LastFmTrackPlayCount): HistoryEntryUi {
+    val plays = track.playCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return HistoryEntryUi(
+        stableKey = "lastfm-top:${track.artist}|${track.name}",
+        songId = LAST_FM_SONG_ID,
+        title = track.name,
+        artist = track.artist,
+        album = null,
+        artwork = track.artworkUrl,
+        trailingInfo = "${formatPlayCount(plays)} · Last.fm",
+        playCount = plays,
+        fromLastFm = true,
+    )
+}
+
+/** Device plays plus scrobbles that are not the same listen (a device play is usually scrobbled too). */
+internal fun mergeRecentHistory(device: List<HistoryEntryUi>, scrobbles: List<HistoryEntryUi>): List<HistoryEntryUi> {
+    if (scrobbles.isEmpty()) return device
+    val devicePlays = device.groupBy { it.matchKey() }
+    val kept = scrobbles.filter { scrobble ->
+        val at = scrobble.playedAtMillis ?: return@filter true
+        devicePlays[scrobble.matchKey()].orEmpty().none { play ->
+            val playedAt = play.playedAtMillis ?: return@none false
+            kotlin.math.abs(playedAt - at) <= SAME_LISTEN_WINDOW_MS
+        }
+    }
+    return device + kept
+}
+
+/** One row per song: the larger play count wins, so the most listened track leads whichever side counted it. */
+internal fun mergeMostPlayedHistory(device: List<HistoryEntryUi>, lastFm: List<HistoryEntryUi>): List<HistoryEntryUi> {
+    if (lastFm.isEmpty()) return device
+    val remote = lastFm.associateBy { it.matchKey() }
+    val merged = device.map { entry ->
+        val scrobbled = remote[entry.matchKey()]?.playCount ?: return@map entry
+        val local = entry.playCount ?: 0
+        if (scrobbled <= local) entry else entry.copy(playCount = scrobbled, trailingInfo = "${formatPlayCount(scrobbled)} · with Last.fm")
+    }
+    val deviceKeys = device.mapTo(HashSet()) { it.matchKey() }
+    return merged + lastFm.filter { it.matchKey() !in deviceKeys }
+}
+
+private fun HistoryEntryUi.matchKey(): String =
+    LastFmLibraryBridge.coverKey(TrackMatching.scrobbleArtist(artist), TrackMatching.scrobbleTitle(title))
 
 internal fun recentPlayToUi(play: RecentPlay): HistoryEntryUi = HistoryEntryUi(
     stableKey = "event:${play.eventId}",
@@ -304,3 +488,8 @@ private fun formatPlayCount(count: Int): String {
 }
 
 private const val HISTORY_LIMIT = 1_000
+private const val LAST_FM_RECENT_LIMIT = 200
+private const val LAST_FM_TOP_LIMIT = 200
+private const val LIBRARY_MATCH_MINIMUM = 0.85f
+private const val SAME_LISTEN_WINDOW_MS = 10 * 60 * 1_000L
+const val LAST_FM_SONG_ID = -1L

@@ -59,6 +59,19 @@ class LastFmHistoryModelsTest {
         assertNull(response.tracks.single().albumName)
     }
 
+    @Test
+    fun realExtendedResponseNamesArtistsByName() {
+        val response = LastFmApiFactory.json.decodeFromString<LastFmHistoryResponseDto>(
+            """
+            {"recenttracks":{"track":[{"name":"Song","loved":"0","artist":{"url":"https://www.last.fm/music/Band","name":"Band","image":[{"size":"small","#text":""}],"mbid":""},"album":{"mbid":"","#text":"Record"},"date":{"uts":"1700000000","#text":"14 Nov 2023, 22:13"}}],"@attr":{"user":"u","page":"1","perPage":"200","totalPages":"1","total":"1"}}}
+            """.trimIndent(),
+        ).toRecentTracksPage("u")
+
+        assertEquals("Band", response.tracks.single().artistName)
+        assertEquals("Record", response.tracks.single().albumName)
+        assertEquals(0, response.unreadableCount)
+    }
+
     @Test(expected = LastFmProviderException::class)
     fun providerErrorIsTyped() {
         LastFmApiFactory.json.decodeFromString<LastFmHistoryResponseDto>(

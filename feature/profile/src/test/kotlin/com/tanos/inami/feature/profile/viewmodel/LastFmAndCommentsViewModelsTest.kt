@@ -6,6 +6,7 @@ import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.model.LastFmVerification
+import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProfileUiState
 import io.mockk.coEvery
@@ -96,12 +97,52 @@ class LastFmAndCommentsViewModelsTest {
         viewModel.completeAuth()
         completionStarted.await()
 
-        assertEquals(LastFmAuthState.Completing, viewModel.authState.value)
+        assertEquals(LastFmAuthState.AwaitingApproval(request, isChecking = true), viewModel.authState.value)
         viewModel.cancelConnection()
         advanceUntilIdle()
 
         assertEquals(LastFmAuthState.Idle, viewModel.authState.value)
         verify(exactly = 1) { repository.cancelAuth() }
+    }
+
+    @Test
+    fun `unapproved token keeps waiting and only manual checks explain why`() = runTest {
+        val repository = mockk<LastFmRepository>(relaxed = true) {
+            every { observeProfile() } returns flowOf(ProfileUiState())
+        }
+        val request = AuthRequest("token", "https://authorize")
+        coEvery { repository.requestAuthToken() } returns InamiResult.Success(request)
+        coEvery { repository.completeAuth("token") } returns
+            InamiResult.Error(LastFmApiException(14, "auth.getSession", "Unauthorized Token"))
+        val viewModel = LastFmConnectViewModel(repository)
+
+        viewModel.requestAuth()
+        advanceUntilIdle()
+        viewModel.completeAuth(automatic = true)
+        advanceUntilIdle()
+        assertEquals(LastFmAuthState.AwaitingApproval(request), viewModel.authState.value)
+
+        viewModel.completeAuth()
+        advanceUntilIdle()
+        assertEquals(LastFmAuthState.AwaitingApproval(request, notApprovedYet = true), viewModel.authState.value)
+    }
+
+    @Test
+    fun `expired token ends the attempt with an error`() = runTest {
+        val repository = mockk<LastFmRepository>(relaxed = true) {
+            every { observeProfile() } returns flowOf(ProfileUiState())
+        }
+        coEvery { repository.requestAuthToken() } returns InamiResult.Success(AuthRequest("token", "https://authorize"))
+        coEvery { repository.completeAuth("token") } returns
+            InamiResult.Error(LastFmApiException(15, "auth.getSession", "Token expired"))
+        val viewModel = LastFmConnectViewModel(repository)
+
+        viewModel.requestAuth()
+        advanceUntilIdle()
+        viewModel.completeAuth(automatic = true)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.authState.value is LastFmAuthState.Error)
     }
 
     @Test

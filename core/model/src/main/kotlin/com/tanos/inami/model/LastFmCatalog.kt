@@ -67,6 +67,21 @@ enum class LastFmPeriod(val apiValue: String, val label: String) {
     OVERALL("overall", "All time"),
 }
 
+/** What the connected account listens to, each item weighted 0..1 across recent and all-time charts. */
+data class LastFmTasteProfile(
+    val tracks: List<LastFmTasteTrack> = emptyList(),
+    val artists: List<LastFmTasteArtist> = emptyList(),
+    val tags: List<LastFmTasteTag> = emptyList(),
+) {
+    val isEmpty: Boolean get() = tracks.isEmpty() && artists.isEmpty() && tags.isEmpty()
+}
+
+data class LastFmTasteTrack(val title: String, val artist: String, val plays: Long, val weight: Float)
+
+data class LastFmTasteArtist(val name: String, val plays: Long, val weight: Float)
+
+data class LastFmTasteTag(val name: String, val weight: Float)
+
 data class LastFmHomeFeed(
     val username: String = "",
     val nowPlaying: LastFmRecentTrack? = null,

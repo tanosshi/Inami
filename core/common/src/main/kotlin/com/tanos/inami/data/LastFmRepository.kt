@@ -7,9 +7,12 @@ import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmSimilarArtist
 import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackInfo
+import com.tanos.inami.model.LastFmPeriod
+import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.LastFmSignalBundle
+import com.tanos.inami.model.LastFmTasteProfile
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.Scrobble
@@ -58,6 +61,24 @@ interface LastFmRepository {
     fun observeHomeFeed(): Flow<LastFmHomeFeed> = flowOf(LastFmHomeFeed())
 
     suspend fun refreshHomeFeed(force: Boolean = false) = Unit
+
+    suspend fun tasteProfile(force: Boolean = false): LastFmTasteProfile? = null
+
+    suspend fun lovedTracks(limit: Int = 200): List<LastFmTrackPlayCount> = emptyList()
+
+    suspend fun topTracks(period: LastFmPeriod, limit: Int = 100): List<LastFmTrackPlayCount> = emptyList()
+
+    suspend fun recentScrobbles(limit: Int = 100): List<LastFmRecentTrack> = emptyList()
+
+    suspend fun tagTopTracks(tag: String, limit: Int = 50): List<LastFmTrackPlayCount> = emptyList()
+
+    /** Emits [tracks] at once, then again each time missing covers are found through the enabled enrichers. */
+    fun coveredTracks(tracks: List<LastFmTrackPlayCount>): Flow<List<LastFmTrackPlayCount>> = flowOf(tracks)
+
+    fun coveredRecent(tracks: List<LastFmRecentTrack>): Flow<List<LastFmRecentTrack>> = flowOf(tracks)
+
+    /** Last.fm only has placeholder artist photos; fills them in through the enabled artist-image sources. */
+    fun withArtistPhotos(artists: List<LastFmSimilarArtist>): Flow<List<LastFmSimilarArtist>> = flowOf(artists)
 }
 
 data class AuthRequest(

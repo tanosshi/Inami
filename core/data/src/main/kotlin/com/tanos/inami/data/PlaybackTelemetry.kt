@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
@@ -39,6 +40,7 @@ class PlaybackTelemetry @Inject constructor(
         var nowPlayingSent: Boolean = false,
         var pausedSinceMs: Long = 0L,
         var recorded: Boolean = false,
+        var scrobbled: Boolean = false,
     )
 
     private var tracking: Tracking? = null
@@ -80,6 +82,7 @@ class PlaybackTelemetry @Inject constructor(
         val durationMs: Long,
         val isPlaying: Boolean,
         val isBuffering: Boolean,
+        /** Scrobbles are wanted; in offline mode they wait in the queue instead of being sent. */
         val lastFmEnabled: Boolean,
     )
 
@@ -96,7 +99,7 @@ class PlaybackTelemetry @Inject constructor(
         val song = snapshot.song
         val current = tracking
         if (current != null && current.song.id != song?.id) {
-            flush(current, snapshot.lastFmEnabled)
+            flush(current, snapshot)
             tracking = null
         }
         if (song == null) return
@@ -138,12 +141,17 @@ class PlaybackTelemetry @Inject constructor(
         }
 
         if (!active.recorded && passedThreshold(active.listenedMs, durationOf(song, snapshot.durationMs))) {
-            flush(active, snapshot.lastFmEnabled)
+            flush(active, snapshot)
+        } else if (active.recorded) {
+            scrobbleIfDue(active, snapshot)
         }
     }
 
-    private suspend fun flush(track: Tracking, lastFmEnabled: Boolean) {
-        if (track.recorded) return
+    private suspend fun flush(track: Tracking, snapshot: Snapshot) {
+        if (track.recorded) {
+            scrobbleIfDue(track, snapshot)
+            return
+        }
         val playedMs = track.listenedMs
         if (playedMs <= 0L) return
         val duration = durationOf(track.song, track.durationMs)
@@ -167,9 +175,16 @@ class PlaybackTelemetry @Inject constructor(
                 ),
             )
         }
-        if (completed && lastFmEnabled && isScrobblable(track.song)) {
-            runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec, track.durationMs)) }
-        }
+        scrobbleIfDue(track, snapshot)
+    }
+
+    /** Scrobbles follow the user's own rule, independent of when a play counts for local statistics. */
+    private suspend fun scrobbleIfDue(track: Tracking, snapshot: Snapshot) {
+        if (track.scrobbled || !snapshot.lastFmEnabled || !isScrobblable(track.song)) return
+        val target = snapshot.scrobbleRules.scrobbleTargetMs(durationOf(track.song, track.durationMs)) ?: return
+        if (track.listenedMs < target) return
+        track.scrobbled = true
+        runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec, track.durationMs)) }
     }
 
     private fun isScrobblable(song: Song): Boolean =

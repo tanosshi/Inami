@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmRecentTrack
@@ -163,7 +164,12 @@ private fun LastFmMark() {
 }
 
 @Composable
-internal fun LastFmNowScrobbling(track: LastFmRecentTrack, actions: LastFmHomeActions, modifier: Modifier = Modifier) {
+internal fun LastFmNowScrobbling(
+    track: LastFmRecentTrack,
+    actions: LastFmHomeActions,
+    modifier: Modifier = Modifier,
+    covers: Map<String, String> = emptyMap(),
+) {
     val haptic = LocalHapticController.current
     Surface(
         modifier = modifier
@@ -178,7 +184,13 @@ internal fun LastFmNowScrobbling(track: LastFmRecentTrack, actions: LastFmHomeAc
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            ArtworkImage(track.artworkUrl, null, Modifier.size(56.dp), RoundedCornerShape(14.dp))
+            ArtworkImage(
+                model = track.artworkUrl,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                shape = RoundedCornerShape(14.dp),
+                fallbackModel = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
+            )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text("Scrobbling now", style = MaterialTheme.typography.labelLarge)
@@ -211,13 +223,19 @@ private fun EqualiserBars() {
 }
 
 @Composable
-internal fun LastFmRecentRow(tracks: List<LastFmRecentTrack>, actions: LastFmHomeActions, resolving: Set<String>) {
+internal fun LastFmRecentRow(
+    tracks: List<LastFmRecentTrack>,
+    actions: LastFmHomeActions,
+    resolving: Set<String>,
+    covers: Map<String, String> = emptyMap(),
+) {
     LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(tracks, key = { index, track -> "recent-$index-${track.artist}-${track.name}" }) { _, track ->
             TrackTile(
                 title = track.name,
                 artist = track.artist,
                 artwork = track.artworkUrl,
+                fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
                 caption = track.playedAtEpochSec?.let { DateUtils.getRelativeTimeSpanString(it * 1000L, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
                 loading = "${track.artist}|${track.name}" in resolving,
                 onClick = { actions.onPlay(track.name, track.artist, 0L) },
@@ -227,13 +245,20 @@ internal fun LastFmRecentRow(tracks: List<LastFmRecentTrack>, actions: LastFmHom
 }
 
 @Composable
-internal fun LastFmTopTracksRow(tracks: List<LastFmTrackPlayCount>, actions: LastFmHomeActions, resolving: Set<String>, ranked: Boolean) {
+internal fun LastFmTopTracksRow(
+    tracks: List<LastFmTrackPlayCount>,
+    actions: LastFmHomeActions,
+    resolving: Set<String>,
+    ranked: Boolean,
+    covers: Map<String, String> = emptyMap(),
+) {
     LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(tracks, key = { index, track -> "top-$index-${track.artist}-${track.name}" }) { index, track ->
             TrackTile(
                 title = track.name,
                 artist = track.artist,
                 artwork = track.artworkUrl,
+                fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
                 caption = if (track.playCount > 0) "${track.playCount} plays" else null,
                 rank = if (ranked) index + 1 else null,
                 loading = "${track.artist}|${track.name}" in resolving,
@@ -244,13 +269,19 @@ internal fun LastFmTopTracksRow(tracks: List<LastFmTrackPlayCount>, actions: Las
 }
 
 @Composable
-internal fun LastFmDiscoverRow(tracks: List<LastFmSimilarTrack>, actions: LastFmHomeActions, resolving: Set<String>) {
+internal fun LastFmDiscoverRow(
+    tracks: List<LastFmSimilarTrack>,
+    actions: LastFmHomeActions,
+    resolving: Set<String>,
+    covers: Map<String, String> = emptyMap(),
+) {
     LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(tracks, key = { index, track -> "discover-$index-${track.artist}-${track.title}" }) { _, track ->
             TrackTile(
                 title = track.title,
                 artist = track.artist,
                 artwork = track.artworkUrl,
+                fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.title)],
                 caption = null,
                 loading = "${track.artist}|${track.title}" in resolving,
                 onClick = { actions.onPlay(track.title, track.artist, track.durationMs) },
@@ -286,6 +317,7 @@ private fun TrackTile(
     loading: Boolean,
     onClick: () -> Unit,
     rank: Int? = null,
+    fallback: String? = null,
 ) {
     MediaTile(
         width = 140.dp,
@@ -293,7 +325,13 @@ private fun TrackTile(
         onClick = onClick,
         artwork = { press ->
             Box(press.fillMaxWidth().aspectRatio(1f)) {
-                ArtworkImage(artwork, null, Modifier.fillMaxWidth().aspectRatio(1f), InamiArtworkShapes.tile)
+                ArtworkImage(
+                    model = artwork,
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
+                    shape = InamiArtworkShapes.tile,
+                    fallbackModel = fallback,
+                )
                 if (rank != null) {
                     Surface(
                         modifier = Modifier.align(Alignment.TopStart).padding(8.dp),

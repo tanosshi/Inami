@@ -1201,154 +1201,38 @@ fun SettingsScreen(
             enabled = settings.streamingEnabled,
             description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
         ) {
-            SettingsNote("Link your account, tune recommendations and manage automatic downloads.")
-            SwitchRow(
-                title = "Autoplay online recommendations",
-                subtitle = "Automatically continue with similar online songs after playing a song.",
-                checked = settings.autoplaySimilarSongs,
-                onCheckedChange = onAutoplaySimilarSongsChange,
+            YouTubeMusicSettingsContent(
+                settings = settings,
+                connection = youtubeMusicConnection,
+                actions = YouTubeMusicSettingsActions(
+                    onBrowserLogin = onYouTubeMusicBrowserLogin,
+                    onCookieFile = onYouTubeMusicCookieFile,
+                    onRefresh = onYouTubeMusicRefresh,
+                    onDisconnect = onYouTubeMusicDisconnect,
+                    onAutoplaySimilarChange = onAutoplaySimilarSongsChange,
+                    onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
+                    onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
+                    onStartDownloads = onYouTubeMusicStartDownloads,
+                    onNeedDownloadFolder = onNeedDownloadFolder,
+                    onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
+                ),
             )
-            when (val connection = youtubeMusicConnection) {
-                YouTubeMusicConnection.Disconnected -> {
-                    Text("Link your account to show its playlists in the Playlists tab.")
-                    run {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Button(
-                                onClick = { haptic.quickClick(); onYouTubeMusicBrowserLogin() },
-                                modifier = Modifier.fillMaxWidth(),
-                                shapes = ButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Filled.PlayCircle, contentDescription = null)
-                                Spacer(Modifier.size(8.dp))
-                                Text("Log in with browser")
-                            }
-                            OutlinedButton(
-                                onClick = { haptic.quickClick(); onYouTubeMusicCookieFile() },
-                                modifier = Modifier.fillMaxWidth(),
-                                shapes = ButtonDefaults.shapes(),
-                            ) { Text("Choose cookies file") }
-                        }
-                    }
-                }
-                YouTubeMusicConnection.Loading -> Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    LoadingIndicator(Modifier.size(22.dp))
-                    Text("Loading your YouTube Music library…")
-                }
-                is YouTubeMusicConnection.Error -> {
-                    Text(connection.message, color = MaterialTheme.colorScheme.error)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
-                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
-                    }
-                }
-                is YouTubeMusicConnection.Connected -> {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        SettingsRowIcon(title = "Account linked")
-                        Spacer(Modifier.width(16.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text("Account linked", style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                "${connection.library.playlists.size} playlists available",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        IconButton(onClick = { haptic.quickClick(); onYouTubeMusicRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Refresh, contentDescription = "Refresh YouTube Music")
-                        }
-                        TextButton(onClick = { haptic.quickClick(); onYouTubeMusicDisconnect() }, shapes = ButtonDefaults.shapes()) { Text("Disconnect") }
-                    }
-                }
-            }
-            SwitchRow(
-                title = "Download all playlist songs",
-                subtitle = "Automatically queue every song in your YouTube Music playlists.",
-                checked = settings.youtubeMusicAutoDownloadPlaylists,
-                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                onCheckedChange = { enabled ->
-                    if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                    else onYouTubeMusicAutoDownloadPlaylistsChange(enabled)
-                },
-            )
-            SwitchRow(
-                title = "Download all liked songs",
-                subtitle = "Treat Liked songs as a playlist and download it too.",
-                checked = settings.youtubeMusicAutoDownloadLiked,
-                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected,
-                onCheckedChange = { enabled ->
-                    if (enabled && settings.downloadTreeUri.isNullOrBlank()) onNeedDownloadFolder()
-                    else onYouTubeMusicAutoDownloadLikedChange(enabled)
-                },
-            )
-            Button(
-                onClick = { haptic.quickClick(); onYouTubeMusicStartDownloads() },
-                enabled = youtubeMusicConnection is YouTubeMusicConnection.Connected &&
-                    !settings.downloadTreeUri.isNullOrBlank(),
-                modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.Download, contentDescription = null)
-                Spacer(Modifier.size(8.dp))
-                Text("Start all downloads now")
-            }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
-            lastFmHistoryContent()
-            SwitchRow(
-                title = "Improve Song Radio with Last.fm",
-                subtitle = "Uses cached listening profile data to lightly reorder related tracks.",
-                checked = settings.lastFmRecommendationImprovementEnabled,
-                enabled = profile.isLoggedIn,
-                onCheckedChange = onLastFmRecommendationImprovementChange,
+            LastFmSettingsContent(
+                settings = settings,
+                profile = profile,
+                actions = LastFmSettingsActions(
+                    onConnect = onConnectLastFm,
+                    onSignOut = onSignOutLastFm,
+                    onTrackingChange = onLastFmTrackingChange,
+                    onScrobblingChange = onScrobblingChange,
+                    onRecommendationChange = onLastFmRecommendationImprovementChange,
+                    onReplaceSettingsWithProfileChange = onReplaceSettingsWithProfileChange,
+                ),
+                historyContent = lastFmHistoryContent,
             )
-            SwitchRow(
-                title = "Last.fm scrobbling",
-                subtitle = "Submit plays to your Last.fm profile.",
-                checked = settings.scrobblingEnabled,
-                onCheckedChange = onScrobblingChange,
-            )
-            SwitchRow(
-                title = "Replace settings with profile",
-                subtitle = "Replace the top-bar settings button with your Last.fm profile button.",
-                checked = settings.replaceSettingsWithProfile,
-                onCheckedChange = onReplaceSettingsWithProfileChange,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = if (profile.isLoggedIn) "Signed in as ${profile.username}" else "Not connected",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        text = if (profile.isLoggedIn) {
-                            "Your plays are linked to this Last.fm account."
-                        } else {
-                            "Sign in to scrobble and show your profile in the top bar."
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (profile.isLoggedIn) {
-                    OutlinedButton(onClick = { haptic.quickClick(); onSignOutLastFm() }, shapes = ButtonDefaults.shapes()) { Text("Logout") }
-                } else {
-                    Button(onClick = { haptic.quickClick(); onConnectLastFm() }, shapes = ButtonDefaults.shapes()) { Text("Connect") }
-                }
-            }
         }
 
         settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Translation") {

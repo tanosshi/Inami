@@ -100,6 +100,15 @@ data class LastFmLovedTracksResponse(val lovedtracks: LastFmLovedTracksDto? = nu
 data class LastFmLovedTracksDto(val track: JsonElement? = null)
 
 @Serializable
+data class LastFmTagTopTracksResponse(val tracks: LastFmArtistTopTracksDto? = null)
+
+@Serializable
+data class LastFmUserTopTagsResponse(val toptags: LastFmUserTopTagsDto? = null)
+
+@Serializable
+data class LastFmUserTopTagsDto(val tag: JsonElement? = null)
+
+@Serializable
 data class LastFmArtistTopTracksResponse(val toptracks: LastFmArtistTopTracksDto? = null)
 
 @Serializable

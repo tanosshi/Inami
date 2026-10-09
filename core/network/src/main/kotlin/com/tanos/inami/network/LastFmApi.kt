@@ -104,6 +104,18 @@ interface LastFmApi {
         @Query("autocorrect") autocorrect: Int = 1,
     ): LastFmArtistTopTracksResponse
 
+    @GET("2.0/?method=tag.getTopTracks&format=json")
+    suspend fun getTagTopTracks(
+        @Query("tag") tag: String,
+        @Query("limit") limit: Int = 50,
+    ): LastFmTagTopTracksResponse
+
+    @GET("2.0/?method=user.getTopTags&format=json")
+    suspend fun getUserTopTags(
+        @Query("user") user: String,
+        @Query("limit") limit: Int = 30,
+    ): LastFmUserTopTagsResponse
+
     @POST("2.0/?method=track.love&format=json")
     suspend fun loveTrack(
         @Query("artist") artist: String,
@@ -288,6 +300,8 @@ class StubLastFmApi : LastFmApi {
         throw NotConfigured
     override suspend fun getArtistTopTracks(artist: String, limit: Int, autocorrect: Int): LastFmArtistTopTracksResponse =
         throw NotConfigured
+    override suspend fun getTagTopTracks(tag: String, limit: Int): LastFmTagTopTracksResponse = throw NotConfigured
+    override suspend fun getUserTopTags(user: String, limit: Int): LastFmUserTopTagsResponse = throw NotConfigured
     override suspend fun loveTrack(artist: String, track: String): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
     override suspend fun unloveTrack(artist: String, track: String): LastFmStatusResponse = LastFmStatusResponse(status = "ignored")
     override suspend fun getTopAlbums(user: String, limit: Int): LastFmTopAlbumsResponse = throw NotConfigured

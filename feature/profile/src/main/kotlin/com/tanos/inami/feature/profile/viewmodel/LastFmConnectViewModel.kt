@@ -9,15 +9,19 @@ import com.tanos.inami.data.AuthRequest
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.network.lastfm.LastFmDebugLog
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -26,8 +30,12 @@ class LastFmConnectViewModel @Inject constructor(
     private val lastFmRepository: LastFmRepository,
 ) : ViewModel() {
     private val _authState = MutableStateFlow<LastFmAuthState>(LastFmAuthState.Idle)
+    private val _isRefreshing = MutableStateFlow(false)
+    private val messages = Channel<String>(Channel.BUFFERED)
     private var authJob: Job? = null
     val authState: StateFlow<LastFmAuthState> = _authState.asStateFlow()
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+    val messageFlow: Flow<String> = messages.receiveAsFlow()
 
     val profile: StateFlow<ProfileUiState> =
         lastFmRepository.observeProfile().stateIn(
@@ -77,41 +85,51 @@ class LastFmConnectViewModel @Inject constructor(
         }
     }
 
-    fun completeAuth() {
-        val pending = (_authState.value as? LastFmAuthState.AwaitingApproval)?.request
-        if (pending == null) {
-            LastFmDebugLog.w("ui/completeAuth", "Ignored because there is no pending token")
+    /**
+     * Exchanges the approved token for a session. [automatic] checks run when the user returns from the browser,
+     * so an unapproved token quietly keeps waiting instead of surfacing an error.
+     */
+    fun completeAuth(automatic: Boolean = false) {
+        val awaiting = _authState.value as? LastFmAuthState.AwaitingApproval
+        if (awaiting == null || awaiting.isChecking) {
+            LastFmDebugLog.w("ui/completeAuth", "Ignored because state=${_authState.value.logName()}")
             return
         }
-        setState(LastFmAuthState.Completing, "User says browser approval is complete")
+        setState(awaiting.copy(isChecking = true, notApprovedYet = false), "Checking approval (automatic=$automatic)")
         authJob = viewModelScope.launch {
-            runCatching { lastFmRepository.completeAuth(pending.token) }
-                .onFailure { error ->
-                    if (error is CancellationException) throw error
-                    LastFmDebugLog.e("ui/completeAuth", "Repository call threw outside InamiResult", error)
-                    setState(LastFmAuthState.Error(LastFmDebugLog.describe(error)), "Unexpected failure")
+            val result = try {
+                lastFmRepository.completeAuth(awaiting.request.token)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                InamiResult.Error(error)
+            }
+            when (result) {
+                is InamiResult.Success -> {
+                    LastFmDebugLog.i("ui/completeAuth", "Session exchange succeeded for ${result.data.profile.username}")
+                    setState(LastFmAuthState.Verification(result.data), "Show account verification")
                 }
-                .onSuccess { result ->
-                    when (result) {
-                        is InamiResult.Success -> {
-                            LastFmDebugLog.i(
-                                "ui/completeAuth",
-                                "Session exchange succeeded for ${result.data.profile.username}",
-                            )
-                            setState(LastFmAuthState.Verification(result.data), "Show account verification")
-                        }
-                        is InamiResult.Error -> {
-                            LastFmDebugLog.e("ui/completeAuth", "Session exchange failed", result.throwable)
-                            setState(
-                                LastFmAuthState.Error(
-                                    result.throwable.userMessage ?: "Last.fm sign-in failed",
-                                ),
-                                "Session exchange error",
-                            )
-                        }
-                        InamiResult.Loading -> setState(LastFmAuthState.Completing, "Repository loading")
+                is InamiResult.Error -> {
+                    val code = (result.throwable as? LastFmApiException)?.code
+                    LastFmDebugLog.w("ui/completeAuth", "Session exchange failed (code=$code)", result.throwable)
+                    when {
+                        code == TOKEN_NOT_AUTHORIZED -> setState(
+                            awaiting.copy(isChecking = false, notApprovedYet = !automatic),
+                            "Token not approved yet",
+                        )
+                        automatic && code == null -> setState(awaiting.copy(isChecking = false), "Automatic check failed")
+                        code == TOKEN_EXPIRED || code == TOKEN_INVALID -> setState(
+                            LastFmAuthState.Error("That sign-in link expired. Start again to get a fresh one."),
+                            "Token expired",
+                        )
+                        else -> setState(
+                            LastFmAuthState.Error(result.throwable.userMessage ?: "Last.fm sign-in failed"),
+                            "Session exchange error",
+                        )
                     }
                 }
+                InamiResult.Loading -> Unit
+            }
         }
     }
 
@@ -152,15 +170,27 @@ class LastFmConnectViewModel @Inject constructor(
         }
     }
 
+    /** "Not me": drops the shown account and returns to the start so another one can be approved. */
+    fun startOver() {
+        cancelPending { setState(LastFmAuthState.Idle, "Started over") }
+    }
+
     fun cancelConnection() {
         LastFmDebugLog.i("ui/cancel", "Cancelling current auth flow from state=${_authState.value.logName()}")
-        val pendingJob = authJob
-        authJob = null
-        pendingJob?.cancel()
+        cancelPending { setState(LastFmAuthState.Idle, "Auth cancelled") }
+    }
+
+    fun refreshProfile() {
+        if (_isRefreshing.value) return
+        _isRefreshing.value = true
         viewModelScope.launch {
-            pendingJob?.join()
-            lastFmRepository.cancelAuth()
-            setState(LastFmAuthState.Idle, "Auth cancelled")
+            try {
+                if (lastFmRepository.refreshProfile() is InamiResult.Error) {
+                    messages.send("Couldn't reach Last.fm. Showing your saved profile.")
+                }
+            } finally {
+                _isRefreshing.value = false
+            }
         }
     }
 
@@ -169,11 +199,19 @@ class LastFmConnectViewModel @Inject constructor(
         viewModelScope.launch {
             lastFmRepository.signOut()
             setState(LastFmAuthState.Idle, "Signed out")
+            messages.send("Logged out of Last.fm")
         }
     }
 
-    fun dismissError() {
-        setState(LastFmAuthState.Idle, "Error dismissed")
+    private fun cancelPending(then: () -> Unit) {
+        val pendingJob = authJob
+        authJob = null
+        pendingJob?.cancel()
+        viewModelScope.launch {
+            pendingJob?.join()
+            lastFmRepository.cancelAuth()
+            then()
+        }
     }
 
     private fun setState(newState: LastFmAuthState, reason: String) {
@@ -188,8 +226,8 @@ class LastFmConnectViewModel @Inject constructor(
     private fun LastFmAuthState.logName(): String = when (this) {
         LastFmAuthState.Idle -> "Idle"
         LastFmAuthState.Requesting -> "Requesting"
-        is LastFmAuthState.AwaitingApproval -> "AwaitingApproval(token=${LastFmDebugLog.redacted(request.token)})"
-        LastFmAuthState.Completing -> "Completing"
+        is LastFmAuthState.AwaitingApproval ->
+            "AwaitingApproval(token=${LastFmDebugLog.redacted(request.token)}, checking=$isChecking)"
         is LastFmAuthState.Verification -> "Verification(user=${data.profile.username}, confirming=$isConfirming)"
         LastFmAuthState.Connected -> "Connected"
         is LastFmAuthState.Error -> "Error(${message.take(200)})"
@@ -197,20 +235,25 @@ class LastFmConnectViewModel @Inject constructor(
 
     private fun LastFmAuthState.isBusyOrAwaiting(): Boolean =
         this is LastFmAuthState.Requesting ||
-            this is LastFmAuthState.Completing ||
             this is LastFmAuthState.AwaitingApproval ||
             this is LastFmAuthState.Verification
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
+        const val TOKEN_INVALID = 4
+        const val TOKEN_NOT_AUTHORIZED = 14
+        const val TOKEN_EXPIRED = 15
     }
 }
 
 sealed interface LastFmAuthState {
     data object Idle : LastFmAuthState
     data object Requesting : LastFmAuthState
-    data class AwaitingApproval(val request: AuthRequest) : LastFmAuthState
-    data object Completing : LastFmAuthState
+    data class AwaitingApproval(
+        val request: AuthRequest,
+        val isChecking: Boolean = false,
+        val notApprovedYet: Boolean = false,
+    ) : LastFmAuthState
     data class Verification(
         val data: LastFmVerification,
         val isConfirming: Boolean = false,

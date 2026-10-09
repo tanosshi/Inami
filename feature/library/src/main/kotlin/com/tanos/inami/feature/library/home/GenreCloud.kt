@@ -19,8 +19,13 @@ data class GenreCloudTag(
 fun buildHomeGenreCloudTags(
     genres: List<Genre>,
     histogram: List<GenrePlayCount>,
+    externalGenres: List<GenrePlayCount> = emptyList(),
 ): List<GenreCloudTag> {
-    val genresByName = genres
+    val libraryKeys = genres.mapNotNullTo(HashSet()) { it.usableName()?.genreKey() }
+    val external = externalGenres
+        .filter { it.genre.usableName()?.genreKey()?.let { key -> key !in libraryKeys } == true }
+        .map { Genre(id = externalGenreId(it.genre), name = it.genre, trackCount = 0) }
+    val genresByName = (genres + external)
         .asSequence()
         .mapNotNull { genre -> genre.usableName()?.let { name -> genre to name } }
         .groupBy { (_, name) -> name.genreKey() }
@@ -64,7 +69,7 @@ fun buildHomeGenreCloudTags(
         val rankScore = 1.0 - rank.toDouble() / lastRank
         val visualScore = quantize(normalized * 0.75 + rankScore * 0.25)
         GenreCloudTag(
-            stableId = item.genre.id.toString(),
+            stableId = if (item.genre.id < 0) "lastfm:${item.name.genreKey()}" else item.genre.id.toString(),
             genreId = item.genre.id,
             name = item.name,
             visualScore = visualScore.toFloat(),
@@ -73,6 +78,11 @@ fun buildHomeGenreCloudTags(
         )
     }
 }
+
+/** Negative, stable ids mark genres that only exist on Last.fm; their detail page lists Last.fm's top tracks. */
+fun externalGenreId(name: String): Long = -(name.trim().lowercase().hashCode().toLong() and 0x7fffffffL) - 1L
+
+fun isExternalGenre(genreId: Long): Boolean = genreId < 0
 
 fun visibleHomeGenreCount(totalGenres: Int, fontScale: Float = 1f): Int {
     if (totalGenres <= 6) return 0
