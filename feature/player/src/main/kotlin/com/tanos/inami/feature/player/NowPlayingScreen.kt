@@ -94,7 +94,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
@@ -1347,14 +1346,6 @@ internal fun PlayerActionButton(
             tint = iconTint,
             modifier = if (variant == ActionButtonVariant.DISC) Modifier.size(20.dp) else Modifier,
         )
-        if (action == PlayerCustomAction.SHUFFLE && state.smartShuffleEnabled) {
-            Icon(
-                imageVector = Icons.Filled.AutoAwesome,
-                contentDescription = null,
-                modifier = Modifier.align(Alignment.TopEnd).size(12.dp),
-                tint = iconTint,
-            )
-        }
     }
 }
 
