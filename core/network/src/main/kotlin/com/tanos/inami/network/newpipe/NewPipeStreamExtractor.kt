@@ -16,6 +16,7 @@ import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.StreamingService
+import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import javax.inject.Inject
@@ -56,12 +57,20 @@ class NewPipeStreamExtractor @Inject constructor(
             mimeType = best.format?.mimeType,
             bitrateKbps = best.averageBitrate.takeIf { it > 0 },
             isLossless = best.format?.name?.contains("flac", ignoreCase = true) == true,
-            httpHeaders = streamPlaybackHeaders(),
+            httpHeaders = playbackHeadersFor(best.content),
             expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
             artist = info.uploaderName?.takeIf { it.isNotBlank() },
         )
     }
+
+    /** VISIONOS stream URLs are fetched as the VISIONOS app, like NewPipe's own player does; browser headers would claim another client. */
+    private fun playbackHeadersFor(url: String): Map<String, String> =
+        if (YoutubeParsingHelper.isVisionOsStreamingUrl(url)) {
+            mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(null))
+        } else {
+            streamPlaybackHeaders()
+        }
 
     private fun StreamInfoItem.toRemoteTrack(): RemoteTrack {
         val durationMs = if (duration > 0) duration * 1000L else 0L

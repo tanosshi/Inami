@@ -14,6 +14,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.YtDlpAutoUpdater
 import com.tanos.inami.data.work.DownloadWorker
 import com.tanos.inami.data.work.NetworkWorkPolicies
 import com.tanos.inami.model.DownloadFailureKind
@@ -51,6 +52,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
     private val workManager: WorkManager,
     private val ytDlpEngine: YtDlpEngine,
     private val settingsRepository: SettingsRepository,
+    private val ytDlpUpdater: YtDlpAutoUpdater,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
 
@@ -131,12 +133,8 @@ internal class DownloadRepositoryImpl @Inject constructor(
     }
 
     override suspend fun updateYtDlp(): DownloadState = withContext(ioDispatcher) {
-        when (val result = ytDlpEngine.selfUpdate()) {
-            is YtDlpResult.Ok -> {
-                val version = runCatching { ytDlpEngine.version() }.getOrNull()
-                settingsRepository.setYtDlpEngineInfo(version, System.currentTimeMillis())
-                DownloadState.Completed(libraryUri = result.value)
-            }
+        when (val result = ytDlpUpdater.update()) {
+            is YtDlpResult.Ok -> DownloadState.Completed(libraryUri = result.value)
             is YtDlpResult.Err -> DownloadState.Failed(result.message)
         }
     }

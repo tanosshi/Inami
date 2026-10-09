@@ -51,6 +51,24 @@ class BoundedRetryInterceptorTest {
     }
 
     @Test
+    fun `youtube rate limit fails fast`() {
+        val calls = AtomicInteger()
+        val waits = mutableListOf<Long>()
+        val client = client(
+            outcomes = ArrayDeque(listOf(429, 200)),
+            calls = calls,
+            waits = waits,
+            retryAfterSeconds = 2,
+        )
+
+        client.newCall(request("https://www.youtube.com/youtubei/v1/search")).execute().use { response ->
+            assertEquals(429, response.code)
+        }
+        assertEquals(1, calls.get())
+        assertTrue(waits.isEmpty())
+    }
+
+    @Test
     fun `authentication failure is not retried`() {
         val calls = AtomicInteger()
         val waits = mutableListOf<Long>()
@@ -108,8 +126,8 @@ class BoundedRetryInterceptorTest {
             .build()
     }
 
-    private fun request(): Request = Request.Builder()
-        .url("https://provider.test/item")
+    private fun request(url: String = "https://provider.test/item"): Request = Request.Builder()
+        .url(url)
         .build()
 
     private fun response(

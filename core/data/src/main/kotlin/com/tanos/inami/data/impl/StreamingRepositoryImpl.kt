@@ -16,6 +16,7 @@ import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SearchMetadataResolver
 import com.tanos.inami.data.internal.SearchResultRanking
 import com.tanos.inami.data.internal.SoulseekTrackInfo
+import com.tanos.inami.data.internal.YtDlpAutoUpdater
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
@@ -66,6 +67,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val itunesLookup: ItunesLookup,
     private val searchMetadata: SearchMetadataResolver,
+    private val ytDlpUpdater: YtDlpAutoUpdater,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -618,6 +620,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     }
                     .onFailure { error ->
                         if (!error.isProtectedStreamFailure()) resolveCircuitBreaker.recordFailure(extractor.backend)
+                        if (extractor.backend == StreamSource.YT_DLP) ytDlpUpdater.onExtractionFailed()
                         Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
                     }
             },
