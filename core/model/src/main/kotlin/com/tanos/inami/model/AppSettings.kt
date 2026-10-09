@@ -94,6 +94,7 @@ data class AppSettings(
     val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
     val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
+    val headGestures: HeadGestureSettings = HeadGestureSettings(),
 
     val improveStreamedAlbumCovers: Boolean = true,
     val autoEnrichEnabled: Boolean = false,

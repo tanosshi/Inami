@@ -367,6 +367,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerShowSectionSeparator(s.playerShowSectionSeparator)
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
+                settingsRepository.setHeadGestures(s.headGestures)
                 settingsRepository.setSamsungShrinkCoverOnPause(s.samsungShrinkCoverOnPause)
             }
             BackupSettingsGroup.METADATA_AND_LYRICS -> {
@@ -452,6 +453,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "playerActionOrder",
             "notificationPlayerActions",
             "samsungShrinkCoverOnPause",
+            "headGestures",
         )
         BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
             "autoEnrichEnabled", "autoEnrichOnlineOnly", "metadataEnricherOptions",
