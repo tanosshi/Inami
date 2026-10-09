@@ -78,7 +78,7 @@ class CustomProviderViewModel @Inject constructor(
                                             if (comment.user.isNotBlank()) append("${comment.user}: ")
                                             append(comment.text)
                                             comment.streamPositionMs?.let { append(" ($it ms)") }
-                                            if (comment.date.isNotBlank()) append(" — ${comment.date}")
+                                            if (comment.date.isNotBlank()) append(" — ${com.tanos.inami.common.CommentDates.display(comment.date)}")
                                         },
                                     )
                                     if (comment.profile.isNotBlank()) {

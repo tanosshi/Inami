@@ -1263,7 +1263,7 @@ private fun YtmCommentRow(
                     text = buildString {
                         if (comment.provider.isNotBlank()) append("${comment.provider} · ")
                         append(comment.user)
-                        if (comment.date.isNotBlank()) append(" · ${comment.date}")
+                        if (comment.date.isNotBlank()) append(" · ${com.tanos.inami.common.CommentDates.display(comment.date)}")
                     },
                     fontSize = 13.sp,
                     lineHeight = 18.sp,

@@ -425,7 +425,7 @@ fun NowPlayingScreen(
                 style = style,
                 artworkUri = state.currentSong?.artworkUri,
                 colors = backdropColors,
-                focusLyrics = showLyrics && lyricsLook != LyricsLook.FULLSCREEN,
+                focusLyrics = showLyrics,
                 animate = style.animatedBackdrop && animationSpeed != AnimationSpeed.NONE,
                 running = state.isPlaying && LocalWindowInfo.current.isWindowFocused,
                 heroBottom = if (fullBleed) heroBottom else 0.dp,
@@ -498,7 +498,7 @@ fun NowPlayingScreen(
             modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             topBar = {
-                val overArtwork = fullBleed && !(showLyrics && lyricsLook != LyricsLook.FULLSCREEN) && state.currentSong != null
+                val overArtwork = fullBleed && !showLyrics && state.currentSong != null
                 val navigateUp: (() -> Unit)? = when {
                     showLyrics && !bottomPrefLayout -> ({ showLyrics = false })
                     showBack -> onNavigateUp
@@ -839,7 +839,7 @@ fun NowPlayingScreen(
                     isPreview,
                 ) { song, artworkPreview ->
                 AnimatedContent(
-                    targetState = showLyrics && !artworkPreview && lyricsLook != LyricsLook.FULLSCREEN,
+                    targetState = showLyrics && !artworkPreview,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = { fadeIn(playerMotion.effects()) togetherWith fadeOut(playerMotion.fastEffects()) },
                     label = "bottomPrefLyrics",
@@ -1095,177 +1095,8 @@ fun NowPlayingScreen(
                 }
             }
             }
-
-            if (lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
-                FullscreenLyrics(
-                    song = song,
-                    state = state,
-                    onSeekFraction = onSeekFraction,
-                    progressBarStyle = progressBarStyle,
-                    progressBarStateStyles = progressBarStateStyles,
-                    fluidProgressEnabled = fluidProgressEnabled,
-                    onPlayPause = onPlayPause,
-                    onSkipNext = onSkipNext,
-                    onSkipPrevious = onSkipPrevious,
-                    onCycleRepeat = onCycleRepeat,
-                    onToggleShuffle = onToggleShuffle,
-                    showShuffle = showShuffle,
-                    showRepeat = showRepeat,
-                    showLike = showLike,
-                    onToggleLike = onToggleLike,
-                    playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                    playButtonWide = playButtonWide,
-                    playButtonAnimateRadius = playButtonAnimateRadius,
-                    playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-                    lyricsFontScale = lyricsFontScale,
-                    lyricsPanel = lyricsPanel,
-                    onClose = { showLyrics = false },
-                )
-            }
         }
         }
-        if (skinned && lyricsLook == LyricsLook.FULLSCREEN && showLyrics) {
-            FullscreenLyrics(
-                song = state.currentSong!!,
-                state = state,
-                onSeekFraction = onSeekFraction,
-                progressBarStyle = progressBarStyle,
-                progressBarStateStyles = progressBarStateStyles,
-                fluidProgressEnabled = fluidProgressEnabled,
-                onPlayPause = onPlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onCycleRepeat = onCycleRepeat,
-                onToggleShuffle = onToggleShuffle,
-                showShuffle = showShuffle,
-                showRepeat = showRepeat,
-                showLike = showLike,
-                onToggleLike = onToggleLike,
-                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                playButtonWide = playButtonWide,
-                playButtonAnimateRadius = playButtonAnimateRadius,
-                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-                lyricsFontScale = lyricsFontScale,
-                lyricsPanel = lyricsPanel,
-                onClose = { showLyrics = false },
-            )
-        }
-        }
-    }
-}
-
-@Composable
-private fun FullscreenLyrics(
-    song: Song,
-    state: PlayerUiState,
-    onSeekFraction: (Float) -> Unit,
-    progressBarStyle: ProgressBarStyle,
-    progressBarStateStyles: ProgressBarStateStyles,
-    fluidProgressEnabled: Boolean,
-    onPlayPause: () -> Unit,
-    onSkipNext: () -> Unit,
-    onSkipPrevious: () -> Unit,
-    onCycleRepeat: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    showShuffle: Boolean,
-    showRepeat: Boolean,
-    showLike: Boolean,
-    onToggleLike: () -> Unit,
-    playButtonCornerRadiusDp: Int,
-    playButtonWide: Boolean,
-    playButtonAnimateRadius: Boolean,
-    playButtonPlayingRadiusDp: Int,
-    lyricsFontScale: Float,
-    lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
-    onClose: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .pointerInput(Unit) {
-                    detectVerticalDragGestures(
-                        onDragEnd = { onClose() }
-                    ) { _: PointerInputChange, dragAmount: Float -> 
-                        if (dragAmount > 5f) {
-                            haptic.dockIconMagnetism(intensity = (dragAmount / 100f).coerceIn(0.1f, 1f))
-                        }
-                    }
-                }
-                .padding(horizontal = 20.dp),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ArtworkImage(
-                    model = song.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    crossfade = false,
-                )
-                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
-                    Text(
-                        text = song.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = song.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close lyrics")
-                }
-            }
-            lyricsPanel(
-                Modifier.fillMaxWidth().weight(1f),
-                Color.Transparent,
-                LyricsLook.FULLSCREEN,
-                lyricsFontScale,
-            )
-            SeekBar(
-                positionMs = state.positionMs,
-                durationMs = state.durationMs,
-                onSeekFraction = onSeekFraction,
-                style = progressBarStyle,
-                stateStyles = progressBarStateStyles,
-                isPlaying = state.isPlaying,
-                fluid = fluidProgressEnabled,
-            )
-            Spacer(Modifier.height(8.dp))
-            InamiTransportControls(
-                isPlaying = state.isPlaying,
-                isBuffering = state.isStreamingBuffering,
-                hasNext = state.hasNext,
-                hasPrevious = state.hasPrevious,
-                repeatMode = state.repeatMode,
-                shuffleEnabled = state.shuffleEnabled,
-                onPlayPause = onPlayPause,
-                onSkipNext = onSkipNext,
-                onSkipPrevious = onSkipPrevious,
-                onCycleRepeat = onCycleRepeat,
-                onToggleShuffle = onToggleShuffle,
-                showShuffle = showShuffle,
-                showRepeat = showRepeat,
-                showLike = showLike,
-                isLiked = state.isLiked,
-                onToggleLike = onToggleLike,
-                isBottomPref = false,
-                playButtonCornerRadiusDp = playButtonCornerRadiusDp,
-                playButtonWide = playButtonWide,
-                playButtonAnimateRadius = playButtonAnimateRadius,
-                playButtonPlayingRadiusDp = playButtonPlayingRadiusDp,
-            )
-            Spacer(Modifier.height(24.dp))
         }
     }
 }

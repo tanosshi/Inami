@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -72,8 +73,10 @@ class LyricsViewModel @Inject constructor(
                         val providers = settings.activeTranslationProviders()
                         val activeTranslation = translation?.takeIf {
                             it.language.equals(targetLang, ignoreCase = true) &&
-                                cachedTranslationUsable(it.lyrics)
+                                cachedTranslationUsable(it.lyrics) &&
+                                translationDiffers(lyrics, it.lyrics)
                         }
+                        val untranslatable = song.id in transientState.untranslatableSongIds
                         LyricsUiState(
                             lyrics = lyrics,
                             songId = song.id,
@@ -95,8 +98,8 @@ class LyricsViewModel @Inject constructor(
                                 detectedLang = lyricsLanguageOf(lyrics),
                                 targetLang = targetLang,
                                 hasTranslation = activeTranslation != null,
-                            ),
-                            canAutoTranslate = canAutoTranslate(
+                            ) && (activeTranslation != null || !untranslatable),
+                            canAutoTranslate = !untranslatable && canAutoTranslate(
                                 hasProviders = providers.isNotEmpty(),
                                 lyrics = lyrics,
                                 detectedLang = lyricsLanguageOf(lyrics),
@@ -209,16 +212,32 @@ class LyricsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             when (val result = lyricsRepository.translate(songId, title, artist)) {
-                is InamiResult.Success -> transient.update {
-                    it.copy(
-                        translatingSongId = null,
-                        showTranslatedSongId = if (showWhenDone) songId else it.showTranslatedSongId,
-                    )
+                is InamiResult.Success -> {
+                    val translated = lyricsRepository.observeTranslation(songId).first()?.lyrics
+                    val original = lyricsRepository.observeLyrics(songId).first()
+                    val proper = translated != null && cachedTranslationUsable(translated) && translationDiffers(original, translated)
+                    transient.update {
+                        if (proper) {
+                            it.copy(
+                                translatingSongId = null,
+                                showTranslatedSongId = if (showWhenDone) songId else it.showTranslatedSongId,
+                            )
+                        } else {
+                            // Nothing worth showing came back: hide the button for this song instead of offering it again.
+                            it.copy(
+                                translatingSongId = null,
+                                untranslatableSongIds = it.untranslatableSongIds + songId,
+                                translationError = if (showWhenDone) "These lyrics are already in your language" else null,
+                                translationErrorSongId = songId.takeIf { showWhenDone },
+                            )
+                        }
+                    }
                 }
                 is InamiResult.Error -> transient.update {
                     it.copy(
                         translatingSongId = null,
-                        translationError = result.throwable.userMessage ?: "Translation failed",
+                        untranslatableSongIds = it.untranslatableSongIds + songId,
+                        translationError = result.throwable.userMessage ?: "No translation is available for these lyrics",
                         translationErrorSongId = songId,
                     )
                 }
@@ -247,6 +266,7 @@ class LyricsViewModel @Inject constructor(
         val showTranslatedSongId: Long? = null,
         val translationError: String? = null,
         val translationErrorSongId: Long? = null,
+        val untranslatableSongIds: Set<Long> = emptySet(),
     )
 
     private class BoundedSet<T>(private val maxSize: Int) {
@@ -272,6 +292,18 @@ internal fun cachedTranslationUsable(lyrics: Lyrics): Boolean = when (lyrics) {
     is Lyrics.Synced -> lyrics.lines.any { it.text.isNotBlank() }
     is Lyrics.Plain -> lyrics.text.isNotBlank()
     Lyrics.Instrumental, Lyrics.None -> false
+}
+
+/** A "translation" identical to the original (same language, provider echo) is not worth a button. */
+internal fun translationDiffers(original: Lyrics, translated: Lyrics): Boolean {
+    fun text(lyrics: Lyrics): String = when (lyrics) {
+        is Lyrics.Synced -> lyrics.lines.joinToString("\n") { it.text }
+        is Lyrics.Plain -> lyrics.text
+        else -> ""
+    }.lowercase().filter(Char::isLetterOrDigit)
+    val before = text(original)
+    val after = text(translated)
+    return after.isNotEmpty() && after != before
 }
 
 /** Whether the floating translate icon should render on the lyrics container. */

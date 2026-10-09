@@ -61,7 +61,7 @@ fun EmbeddedLyricsContent(
     look: LyricsLook = LyricsLook.DEFAULT,
     fontScale: Float = 1f,
 ) {
-    val bleed = look == LyricsLook.FADED || look == LyricsLook.FULLSCREEN
+    val bleed = look == LyricsLook.FADED
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(if (bleed) 0.dp else 16.dp),
@@ -188,7 +188,7 @@ private fun SyncedPanel(
     LaunchedEffect(activeIndex) {
         listState.animateScrollToItem(activeIndex.coerceAtLeast(0), scrollOffset = -240)
     }
-    val bleed = look == LyricsLook.FADED || look == LyricsLook.FULLSCREEN
+    val bleed = look == LyricsLook.FADED
     val listModifier = Modifier
         .fillMaxSize()
         .then(if (bleed) Modifier.verticalFade(96.dp) else Modifier)
