@@ -165,6 +165,7 @@ class HeadGesturesViewModel @Inject constructor(
         fixJob?.cancel()
         _fixRun.value = null
         tracker.release(OWNER)
+        startNewSession()
         _hasSamples.value = false
     }
 
@@ -260,6 +261,8 @@ class HeadGesturesViewModel @Inject constructor(
     }
 
     private fun onSample(sample: HeadSample) {
+        // The buds pick a new heading reference on every attach, so a gap means a fresh session.
+        lastSample?.let { if (sample.timeMs - it.timeMs > SESSION_GAP_MS) startNewSession() }
         val previous = lastSample
         lastSample = sample
         if (previous != null) {
@@ -276,6 +279,15 @@ class HeadGesturesViewModel @Inject constructor(
 
         if (_sync.value is SyncUi.Active) {
             headSync.onSample(sample.timeMs, sample.orientation)
+            publishSync()
+        }
+    }
+
+    private fun startNewSession() {
+        headPose = null
+        lastSample = null
+        if (_sync.value is SyncUi.Active) {
+            headSync.reset()
             publishSync()
         }
     }
@@ -347,6 +359,8 @@ class HeadGesturesViewModel @Inject constructor(
         const val ANGLES_INTERVAL_MS = 100L
         const val MOVING_SPEED_DEGREES = 20.0
         const val MOVING_WINDOW_MS = 1_000L
+
+        const val SESSION_GAP_MS = 3_000L
         const val REFRESH_WAIT_MS = 8_000L
         const val RECONNECT_WAIT_MS = 12_000L
         const val ATTACH_WAIT_MS = 7_000L
