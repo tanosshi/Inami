@@ -470,6 +470,12 @@ class PlayerControllerImpl @Inject constructor(
         PlaybackHaptics.playMasterPlay(context)
     }
 
+    override fun retryCurrent() = ensureConnected {
+        _state.value = _state.value.copy(playbackError = null)
+        it.prepare()
+        it.play()
+    }
+
     override fun pause() = ensureConnected {
         it.pause()
         PlaybackHaptics.playMasterPause(context)

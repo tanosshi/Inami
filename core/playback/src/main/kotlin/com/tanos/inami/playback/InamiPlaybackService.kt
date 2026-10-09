@@ -115,7 +115,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         ).also(SmartShuffleController::start)
 
         val callback = InamiLibrarySessionCallback(handler = this)
-        session = MediaLibrarySession.Builder(this, exo, callback)
+        val sessionPlayer = CrossfadeAwarePlayer(exo) { crossfade?.skipPastFadeTargetIndex() }
+        session = MediaLibrarySession.Builder(this, sessionPlayer, callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
             .setBitmapLoader(

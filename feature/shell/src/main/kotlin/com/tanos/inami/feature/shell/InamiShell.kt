@@ -171,6 +171,7 @@ fun InamiShell(
             playerBarViewModel = playerBarViewModel,
             libraryHandoffViewModel = libraryHandoffViewModel,
         )
+        PlaybackErrorDialogHost(playerBarViewModel)
     }
 }
 
