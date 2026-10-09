@@ -91,7 +91,7 @@ internal fun AutoPlaylistsSettings(viewModel: ListeningHabitsSettingsViewModel =
                     enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
                     exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
                 ) {
-                    AutoPlaylistStatusLine(status)
+                    AutoPlaylistStatusLine(kind, status)
                 }
             }
         }
@@ -115,15 +115,24 @@ internal fun AutoPlaylistsSettings(viewModel: ListeningHabitsSettingsViewModel =
     }
 }
 
+private val AutoPlaylistKind.emptyMessage: String
+    get() = when (this) {
+        AutoPlaylistKind.ON_REPEAT -> "Nothing on repeat right now. Songs appear once you play them far more than usual."
+        AutoPlaylistKind.FORGOTTEN_FAVOURITES ->
+            "No quiet favourites in your library yet. A song needs a few plays, then 3 months without one. " +
+                "Downloaded Last.fm history counts while Last.fm's Listening habits option is on."
+        AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> "Nothing in your library was played this week in earlier years."
+    }
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AutoPlaylistStatusLine(status: AutoPlaylistStatus) {
+private fun AutoPlaylistStatusLine(kind: AutoPlaylistKind, status: AutoPlaylistStatus) {
     val updatedAtMs = status.updatedAtMs
     val text = when {
         status.refreshing -> "Updating…"
         status.failure != null -> "Couldn't update: ${status.failure}"
         updatedAtMs == null -> "Waiting for the first update"
-        status.songCount == 0 -> "Not enough listening history yet. Keep listening and it fills itself."
+        status.songCount == 0 -> kind.emptyMessage
         else -> "${status.songCount} songs · updated ${
             DateUtils.getRelativeTimeSpanString(
                 updatedAtMs,

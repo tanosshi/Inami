@@ -130,6 +130,9 @@ interface LastFmHistoryDao {
     )
     suspend fun aggregates(username: String): List<LastFmTrackAggregateEntity>
 
+    @Query("SELECT COALESCE(SUM(totalScrobbles), 0) FROM lastfm_track_aggregates WHERE username = :username COLLATE NOCASE")
+    suspend fun aggregatedScrobbleCount(username: String): Long
+
     @Query(
         """
         SELECT * FROM lastfm_track_aggregates
@@ -179,6 +182,14 @@ interface LastFmHistoryDao {
         """,
     )
     suspend fun dayBuckets(username: String, trackKeys: List<String>): List<LastFmTrackBucketEntity>
+
+    @Query(
+        """
+        SELECT * FROM lastfm_track_buckets
+        WHERE username = :username COLLATE NOCASE AND period = 'DAY' AND bucketStart >= :sinceEpochDay
+        """,
+    )
+    suspend fun dayBucketsSince(username: String, sinceEpochDay: Long): List<LastFmTrackBucketEntity>
 
     @Query(
         """

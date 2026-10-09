@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.LastFmSurface
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -17,12 +18,22 @@ interface ListeningMemoriesRepository {
 
     suspend fun onThisDay(date: LocalDate, zone: ZoneId): OnThisDayMemories
 
-    suspend fun rediscoveries(nowEpochSec: Long): List<RediscoveryPick>
+    /**
+     * Favourites that have gone quiet, best first. [lastFmSurface] is the Last.fm setting that must allow the
+     * downloaded history to take part.
+     */
+    suspend fun rediscoveries(
+        nowEpochSec: Long,
+        lastFmSurface: LastFmSurface = LastFmSurface.MEMORIES,
+        limit: Int = DEFAULT_REDISCOVERY_COUNT,
+    ): List<RediscoveryPick>
 
     suspend fun hideRediscovery(songId: Long)
 
     suspend fun unhideRediscovery(songId: Long)
 }
+
+const val DEFAULT_REDISCOVERY_COUNT = 40
 
 /** [widened] when the exact date had too little, so the days either side were included. */
 data class OnThisDayMemories(

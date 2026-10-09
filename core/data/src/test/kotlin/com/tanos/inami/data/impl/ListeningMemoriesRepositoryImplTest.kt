@@ -2,15 +2,15 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import android.content.SharedPreferences
-import com.tanos.inami.data.MusicMercyRepository
-import com.tanos.inami.data.MusicMercyResult
-import com.tanos.inami.data.MusicMercySelection
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.database.DormantSongRow
 import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.LastFmTrackAggregateEntity
+import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.OnThisDayPlayRow
 import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.SongIdentityRow
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.LastFmProfile
@@ -80,10 +80,8 @@ class ListeningMemoriesRepositoryImplTest {
             dormant(3, plays = 3),
         )
         coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns listOf(1L)
-        coEvery { fixture.mercy.dailySelection(USER, any()) } returns selection(
-            mercy(songId = 3, confidence = 99.0),
-            mercy(songId = 4, confidence = 80.0, unavailable = true),
-        )
+        fixture.library(SongIdentityRow(3, "Song 3", "Artist 3"))
+        fixture.scrobbled(aggregate("text:3", "Song 3", "Artist 3", total = 200))
 
         val picks = fixture.repository.rediscoveries(NOW)
 
@@ -92,7 +90,42 @@ class ListeningMemoriesRepositoryImplTest {
     }
 
     @Test
-    fun `last fm history stays out when its memories surface is hidden`() = runTest {
+    fun `scrobbled favourites count even when never played on this device`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns emptyList()
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+        fixture.library(
+            SongIdentityRow(1, "Get Lucky - Radio Edit", "Daft Punk"),
+            SongIdentityRow(2, "Fresh Hit", "Someone"),
+            SongIdentityRow(3, "One Play", "Nobody"),
+        )
+        fixture.scrobbled(
+            aggregate("mbid:lucky", "Get Lucky", "Daft Punk feat. Pharrell Williams", total = 80),
+            aggregate("text:fresh", "Fresh Hit", "Someone", total = 80, lastPlayed = NOW - 10L * DAY),
+            aggregate("text:once", "One Play", "Nobody", total = 1),
+        )
+
+        val picks = fixture.repository.rediscoveries(NOW, LastFmSurface.LISTENING_HABITS)
+
+        assertEquals(listOf(1L), picks.map { it.songId })
+    }
+
+    @Test
+    fun `a song scrobbled lately under another key is not forgotten`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns emptyList()
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+        fixture.library(SongIdentityRow(1, "Song", "Artist"))
+        fixture.scrobbled(
+            aggregate("mbid:song", "Song", "Artist", total = 100),
+            aggregate("text:song", "Song", "Artist", total = 5, lastPlayed = NOW - 5L * DAY),
+        )
+
+        assertTrue(fixture.repository.rediscoveries(NOW).isEmpty())
+    }
+
+    @Test
+    fun `last fm history stays out when its surface is hidden`() = runTest {
         val fixture = Fixture(this.testScheduler, hiddenSurfaces = setOf(LastFmSurface.MEMORIES))
         coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns listOf(dormant(1, plays = 10))
         coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
@@ -100,7 +133,7 @@ class ListeningMemoriesRepositoryImplTest {
         val picks = fixture.repository.rediscoveries(NOW)
 
         assertEquals(listOf(1L), picks.map { it.songId })
-        coVerify(exactly = 0) { fixture.mercy.dailySelection(any(), any()) }
+        coVerify(exactly = 0) { fixture.historyDao.aggregates(any()) }
     }
 
     private class Fixture(
@@ -110,7 +143,7 @@ class ListeningMemoriesRepositoryImplTest {
     ) {
         val playStats = mockk<PlayStatsDao>()
         val historyDao = mockk<LastFmHistoryDao>()
-        val mercy = mockk<MusicMercyRepository>()
+        private val habitsDao = mockk<ListeningHabitsDao>()
         private val preferences = mockk<SharedPreferences>(relaxed = true) {
             every { getString("hidden_rediscoveries", null) } returns hidden
         }
@@ -131,12 +164,27 @@ class ListeningMemoriesRepositoryImplTest {
 
         init {
             coEvery { historyDao.dayBucketsOn(any(), any()) } returns emptyList()
+            coEvery { historyDao.aggregatedScrobbleCount(any()) } returns 0L
+            coEvery { historyDao.aggregates(any()) } returns emptyList()
+            coEvery { historyDao.mercyFeedback(any()) } returns emptyList()
+            coEvery { habitsDao.aggregateCount(any()) } returns 0
+            coEvery { habitsDao.songCount() } returns 0
+            coEvery { habitsDao.maxSongId() } returns 0L
+            coEvery { habitsDao.songIdentities() } returns emptyList()
+        }
+
+        fun library(vararg songs: SongIdentityRow) {
+            coEvery { habitsDao.songIdentities() } returns songs.toList()
+        }
+
+        fun scrobbled(vararg aggregates: LastFmTrackAggregateEntity) {
+            coEvery { historyDao.aggregates(USER) } returns aggregates.toList()
         }
 
         val repository = ListeningMemoriesRepositoryImpl(
             playStatsDao = playStats,
             historyDao = historyDao,
-            mercy = mercy,
+            habitsDao = habitsDao,
             sessionStore = sessionStore,
             settingsRepository = settings,
             context = context,
@@ -149,32 +197,34 @@ class ListeningMemoriesRepositoryImplTest {
     private fun dormant(songId: Long, plays: Int) =
         DormantSongRow(songId, plays, lastPlayedSec = NOW - 200L * DAY, activeDays = 6)
 
-    private fun mercy(songId: Long, confidence: Double, unavailable: Boolean = false) = MusicMercyResult(
-        trackKey = "track-$songId",
-        title = "Track $songId",
-        artist = "Artist $songId",
-        album = null,
-        confidence = confidence,
-        lastPlayedEpochSec = NOW - 300L * DAY,
-        totalScrobbles = 50,
-        historicalStrength = 1.0,
-        regularity = 1.0,
-        dormancy = 1.0,
-        listeningDrop = 1.0,
-        lovedSignal = 1.0,
-        penalties = 0.0,
-        localSongId = songId,
-        localUnavailable = unavailable,
-    )
-
-    private fun selection(vararg results: MusicMercyResult) = MusicMercySelection(
+    private fun aggregate(
+        trackKey: String,
+        title: String,
+        artist: String,
+        total: Long,
+        lastPlayed: Long = NOW - 300L * DAY,
+    ) = LastFmTrackAggregateEntity(
         username = USER,
-        aggregateVersion = 1,
-        candidateCount = results.size,
-        seed = 1L,
-        calculationTimeMs = 0L,
-        results = results.toList(),
-        filteringReasons = emptyMap(),
+        trackKey = trackKey,
+        artistKey = "text:$artist",
+        displayTitle = title,
+        displayArtist = artist,
+        displayAlbum = null,
+        trackMbid = null,
+        artistMbid = null,
+        totalScrobbles = total,
+        firstScrobbleEpochSec = NOW - 900L * DAY,
+        lastScrobbleEpochSec = lastPlayed,
+        lovedEver = false,
+        activeDayCount = 12,
+        activeWeekCount = 10,
+        activeMonthCount = 6,
+        peak30DayPlays = 12,
+        peak90DayPlays = 20,
+        medianActiveGapDays = 7.0,
+        recent90DayPlays = 0,
+        recent180DayPlays = 0,
+        aggregateVersion = 2,
     )
 
     private companion object {

@@ -9,7 +9,15 @@ object LastFmTrackIdentity {
     private val whitespace = Regex("\\s+")
     private val separatorSpacing = Regex("\\s*([/&+·])\\s*")
     private val numericEntity = Regex("&#(x?[0-9a-fA-F]+);")
-    private val validMbid = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+    private val artistSeparator = Regex("\\s*(?:,|;|/|&|\\+| x | feat\\.? | ft\\.? | featuring | with )\\s*")
+    private const val VERSION_TAGS =
+        "remaster|remastered|radio edit|single version|album version|explicit|clean|mono|stereo|original mix"
+    private val bracketedFeature = Regex("\\s*[(\\[](?:feat\\.?|ft\\.?|featuring|with)\\s[^)\\]]*[)\\]]")
+    private val bracketedVersionTag = Regex("\\s*[(\\[][^)\\]]*(?:$VERSION_TAGS)[^)\\]]*[)\\]]")
+    private val dashedVersionTag = Regex("\\s+-\\s+[^-]*(?:$VERSION_TAGS)[^-]*$")
+    private val trailingFeature = Regex("\\s+(?:feat\\.?|ft\\.?|featuring)\\s.*$")
+    private val nonAlphanumeric = Regex("[^\\p{L}\\p{N}]+")
+    private val validMbid =Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
     fun trackKey(trackMbid: String?, artist: String, title: String): String {
         val mbid = trackMbid?.trim()?.takeIf(validMbid::matches)?.lowercase(Locale.ROOT)
@@ -40,6 +48,23 @@ object LastFmTrackIdentity {
         return MessageDigest.getInstance("SHA-256")
             .digest(material.toByteArray(StandardCharsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(Locale.ROOT, byte) }
+    }
+
+    /**
+     * Looser identity for matching scrobbles to library files: only the first credited artist, no featured artists
+     * or remaster/edit tags, and no punctuation. Only used when the exact [trackKey] finds nothing.
+     */
+    fun looseKey(artist: String, title: String): String? {
+        val primaryArtist = normalize(artist).split(artistSeparator, limit = 2).first()
+        val bareTitle = normalize(title)
+            .replace(bracketedFeature, "")
+            .replace(bracketedVersionTag, "")
+            .replace(dashedVersionTag, "")
+            .replace(trailingFeature, "")
+        val artistPart = primaryArtist.replace(nonAlphanumeric, "")
+        val titlePart = bareTitle.replace(nonAlphanumeric, "")
+        if (artistPart.isEmpty() || titlePart.isEmpty()) return null
+        return "loose:$artistPart\u001f$titlePart"
     }
 
     fun normalize(value: String): String {

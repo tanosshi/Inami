@@ -46,8 +46,8 @@ interface ListeningHabitsDao {
     @Query("SELECT COUNT(*) FROM lastfm_track_aggregates WHERE username = :username COLLATE NOCASE")
     suspend fun aggregateCount(username: String): Int
 
-    @Query("SELECT songId FROM lastfm_song_links WHERE trackKey IN (:trackKeys)")
-    suspend fun songIdsForTracks(trackKeys: List<String>): List<Long>
+    @Query("SELECT * FROM lastfm_song_links WHERE trackKey IN (:trackKeys)")
+    suspend fun linksForTracks(trackKeys: List<String>): List<LastFmSongLinkEntity>
 
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class, LastFmSongLinkEntity::class])
     suspend fun songScores(query: RoomRawQuery): List<SongHabitScoreRow>
