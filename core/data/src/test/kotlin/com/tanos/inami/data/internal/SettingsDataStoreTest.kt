@@ -1,13 +1,18 @@
 package com.tanos.inami.data.internal
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.StoredQuaternion
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.UiPreset
 import java.io.File
 import kotlin.io.path.createTempDirectory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -89,5 +94,23 @@ class SettingsDataStoreTest {
             ),
             saved.progressBarStateStyles,
         )
+    }
+
+    @Test
+    fun `head gesture sync survives a restart`() = runTest {
+        val file = File(createTempDirectory("inami-head-gestures").toFile(), "settings.preferences_pb")
+        val synced = HeadGestureSettings(
+            budsAddress = "AA:BB:CC:DD:EE:FF",
+            budsName = "Galaxy Buds4 Pro",
+            budToHead = StoredQuaternion(0.2153, -0.3186, -0.9221, 0.0431),
+            syncedAtMs = 1_790_000_000_000L,
+        )
+        val writerJob = Job()
+        SettingsDataStore(PreferenceDataStoreFactory.create(scope = CoroutineScope(coroutineContext + writerJob), produceFile = { file }))
+            .edit { it.updateHeadGestures { synced } }
+        writerJob.cancelAndJoin()
+
+        val reopened = SettingsDataStore(PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file }))
+        assertEquals(synced, reopened.settings.first().headGestures)
     }
 }
