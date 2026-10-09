@@ -45,6 +45,8 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
+import com.tanos.inami.playback.queue.StreamMediaCache
+import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.playback.queue.MediaItemMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
@@ -81,6 +83,9 @@ class PlayerControllerImpl @Inject constructor(
     private val recommendationRepository: Lazy<RecommendationRepository>,
     private val settingsRepository: SettingsRepository,
     private val smartShuffleRepository: SmartShuffleRepository,
+    onlineMixRepository: OnlineMixRepository,
+    streamMediaCache: StreamMediaCache,
+    @param:Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -129,6 +134,14 @@ class PlayerControllerImpl @Inject constructor(
     private var consecutiveUnplayableSkips = 0
 
     private val scope = appScope + mainDispatcher
+    private val onlineMixer = SmartShuffleOnlineMixer(
+        scope = scope,
+        ioDispatcher = ioDispatcher,
+        onlineMix = onlineMixRepository,
+        streamingRepository = streamingRepository,
+        streamCache = streamMediaCache,
+    )
+    @Volatile private var onlineMixSettings = com.tanos.inami.model.OnlineMixSettings()
 
     init {
         favoritesRepository.observeFavorites()
@@ -153,6 +166,8 @@ class PlayerControllerImpl @Inject constructor(
                 onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
                 offlineMode = settings.networking.offlineMode
                 skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
+                onlineMixSettings = settings.listeningHabits.onlineMix
+                if (!onlineMixSettings.enabled || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
                 if (!onlineSongPreloadingEnabled || offlineMode) resetStreamPreload()
                 if (!smartShuffleEnabled) resetSmartFallbackPreparation()
@@ -226,6 +241,10 @@ class PlayerControllerImpl @Inject constructor(
                 playbackNotice = _state.value.playbackNotice.takeIf { keepFallbackNotice || keepSkipNotice },
             )
             observeActiveSong(mediaItem)
+            controller?.let { liveController ->
+                onlineMixer.onTransition(liveController, mediaItem, onlineMixSettings, isOnlineMixActive(liveController))
+                    ?.let { notice -> _state.value = _state.value.copy(playbackNotice = notice) }
+            }
             if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
                 rememberSuccessfulSmartSeed(mediaItem)
             }
@@ -385,6 +404,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun setQueueInternal(items: List<MediaItemSpec>, startIndex: Int) {
+        onlineMixer.reset()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
         pendingStreamMediaId = null
@@ -438,6 +458,7 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
         recommendationRepository.get().clearSongRadio()
+        onlineMixer.reset()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
         val queue = items.map { it.toPendingSong() }
@@ -782,6 +803,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun release() {
+        onlineMixer.release()
         recommendationRepository.get().clearSongRadio()
         radioRefillJob?.cancel()
         tickerJob?.cancel()
@@ -1039,6 +1061,9 @@ class PlayerControllerImpl @Inject constructor(
             }
         }
     }
+
+    private fun isOnlineMixActive(player: Player): Boolean =
+        onlineMixSettings.enabled && !offlineMode && isSmartFallbackActive(player)
 
     private fun isSmartFallbackActive(player: Player): Boolean =
         smartShuffleEnabled &&

@@ -40,6 +40,7 @@ import com.tanos.inami.playback.di.PlaybackHttpClient
 import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
 import com.tanos.inami.playback.external.InamiAudioOutputProvider
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
+import com.tanos.inami.playback.queue.StreamMediaCache
 import dagger.hilt.android.qualifiers.ApplicationContext
 import okhttp3.OkHttpClient
 import javax.inject.Inject
@@ -68,9 +69,10 @@ class InamiPlayerFactory @Inject constructor(
     private val externalAudioOutputCoordinator: ExternalAudioOutputCoordinator,
     private val outputRouteMonitor: AndroidOutputRouteMonitor,
     private val pipelineMonitor: AudioPipelineMonitor,
+    private val streamMediaCache: StreamMediaCache,
 ) {
     private val mediaSourceFactory by lazy {
-        InamiMediaSourceFactory(context, okHttpClient)
+        InamiMediaSourceFactory(context, okHttpClient, streamMediaCache.cache)
     }
 
     private fun mixerRatePolicy(reportPath: Boolean) = object : OutputRatePolicy {
