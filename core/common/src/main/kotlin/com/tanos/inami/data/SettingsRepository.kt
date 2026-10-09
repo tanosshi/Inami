@@ -17,6 +17,7 @@ import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.ColorSource
@@ -101,6 +102,8 @@ interface SettingsRepository {
     suspend fun updateStreamingFallbacks(transform: (StreamingFallbackSettings) -> StreamingFallbackSettings) =
         setStreamingFallbacks(transform(observeSettings().first().streamingFallbacks))
     suspend fun setRecycleBinRetentionDays(days: Int)
+
+    suspend fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings)
 
     suspend fun setPlaylistShowCovers(enabled: Boolean)
     suspend fun setCrossSyncEnabled(enabled: Boolean)

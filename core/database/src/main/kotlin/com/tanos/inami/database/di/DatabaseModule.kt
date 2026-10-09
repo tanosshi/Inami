@@ -11,6 +11,7 @@ import com.tanos.inami.database.EqualizerDao
 import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.ProviderCommentsDao
@@ -54,6 +55,7 @@ object DatabaseModule {
     @Provides fun providePlayStatsDao(db: InamiDatabase): PlayStatsDao = db.playStatsDao()
 
     @Provides fun provideSmartShuffleDao(db: InamiDatabase): SmartShuffleDao = db.smartShuffleDao()
+    @Provides fun provideListeningHabitsDao(db: InamiDatabase): ListeningHabitsDao = db.listeningHabitsDao()
 
     @Provides fun provideLastFmHistoryDao(db: InamiDatabase): LastFmHistoryDao = db.lastFmHistoryDao()
     @Provides fun provideTelemetryDao(db: InamiDatabase): TelemetryDao = db.telemetryDao()

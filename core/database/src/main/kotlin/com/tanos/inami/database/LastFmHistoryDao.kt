@@ -242,6 +242,18 @@ interface LastFmHistoryDao {
         aggregateVersion: Int,
     )
 
+    /** Chunks aggregated by an older aggregate format; re-applying them on top would count their plays twice. */
+    @Query(
+        """
+        SELECT EXISTS(
+            SELECT 1 FROM lastfm_history_chunks
+            WHERE username = :username COLLATE NOCASE
+              AND aggregateVersion > 0 AND aggregateVersion < :aggregateVersion
+        )
+        """,
+    )
+    suspend fun hasOutdatedAggregates(username: String, aggregateVersion: Int): Boolean
+
     @Query("UPDATE lastfm_history_chunks SET aggregateVersion = 0 WHERE username = :username COLLATE NOCASE")
     suspend fun resetChunkAggregateVersions(username: String)
 

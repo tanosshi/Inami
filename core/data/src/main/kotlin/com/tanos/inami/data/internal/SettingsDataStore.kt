@@ -14,6 +14,7 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.ColorSource
@@ -194,6 +195,12 @@ internal class SettingsDataStore(
             setStreamingFallbacks(transform(current))
         }
         fun setRecycleBinRetentionDays(days: Int) { prefs[Keys.RECYCLE_RETENTION_DAYS] = days }
+        fun updateListeningHabits(transform: (ListeningHabitsSettings) -> ListeningHabitsSettings) {
+            val current = prefs[Keys.LISTENING_HABITS_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ListeningHabitsSettings>(encoded) }.getOrNull() }
+                ?: AppSettings().listeningHabits
+            prefs[Keys.LISTENING_HABITS_SETTINGS] = settingsJson.encodeToString(transform(current))
+        }
         fun setPlaylistShowCovers(enabled: Boolean) { prefs[Keys.PLAYLIST_SHOW_COVERS] = enabled }
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
         fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
@@ -460,6 +467,7 @@ internal class SettingsDataStore(
         val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
         val STREAMING_FALLBACK_SETTINGS = stringPreferencesKey("streaming_fallback_settings")
+        val LISTENING_HABITS_SETTINGS = stringPreferencesKey("listening_habits_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
@@ -687,6 +695,9 @@ internal class SettingsDataStore(
                     runCatching { settingsJson.decodeFromString<StreamingFallbackSettings>(encoded) }.getOrNull()
                 }
                 ?: defaults.streamingFallbacks,
+            listeningHabits = this[Keys.LISTENING_HABITS_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ListeningHabitsSettings>(encoded) }.getOrNull() }
+                ?: defaults.listeningHabits,
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
             playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,

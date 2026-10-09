@@ -84,6 +84,7 @@ data class AppSettings(
         AutomaticSleepTimerInactivityCheck.DEFAULTS,
     val gaplessPlaybackEnabled: Boolean = true,
     val smartShuffleEnabled: Boolean = false,
+    val listeningHabits: ListeningHabitsSettings = ListeningHabitsSettings(),
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,

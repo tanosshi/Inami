@@ -58,7 +58,14 @@ interface SongDao {
     )
     fun observeRecommendationsCandidates(limit: Int): Flow<List<SongListRow>>
 
-    @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
+    @RawQuery(
+        observedEntities = [
+            SongEntity::class,
+            PlayEventEntity::class,
+            LastFmSongLinkEntity::class,
+            LastFmTrackBucketEntity::class,
+        ],
+    )
     fun pagingSource(query: RoomRawQuery): PagingSource<Int, SongListRow>
 
     /** The rows of a bounded [pagingSource] query, e.g. to play what a screen shows. */

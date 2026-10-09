@@ -177,6 +177,9 @@ class LyricsViewModelTest {
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationStrength(strength: com.tanos.inami.model.VolumeNormalizationStrength) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
+        override suspend fun updateListeningHabits(
+            transform: (com.tanos.inami.model.ListeningHabitsSettings) -> com.tanos.inami.model.ListeningHabitsSettings,
+        ) = Unit
         override suspend fun setPlaylistShowCovers(enabled: Boolean) = Unit
         override suspend fun setFindMissingAlbumSongs(enabled: Boolean) = Unit
         override suspend fun setProcessLyrics(enabled: Boolean) = Unit
