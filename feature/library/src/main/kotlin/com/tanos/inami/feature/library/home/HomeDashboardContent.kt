@@ -188,7 +188,7 @@ private fun LazyListScope.homeSection(
     val availability = homeSectionAvailability(section, state, lastFm, memories)
     if (!availability.ready) {
         // A half-empty speed dial looks broken, so it only appears once it can fill a page.
-        if (showPlaceholders && section != HomeSection.SPEED_DIAL) {
+        if (showPlaceholders && section !in SectionsWithoutPlaceholders) {
             item(key = "home-placeholder-${section.name}") {
                 HomeSectionPlaceholder(section, availability.hint, Modifier.homeSection(this))
             }
@@ -285,20 +285,23 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
         item(key = "lastfm-connect") { LastFmConnectCard(actions.onConnect, Modifier.homeSection(this)) }
         return
     }
-    item(key = "lastfm-summary") { LastFmSummaryCard(state, actions, Modifier.homeSection(this)) }
-    feed.nowPlaying?.let { track ->
-        item(key = "lastfm-now") { LastFmNowScrobbling(track, actions, Modifier.homeSection(this), covers) }
-    }
     if (!feed.hasContent() && feed.isLoading) {
         item(key = "lastfm-loading") {
             HomeSection(title = "Recently scrobbled", modifier = Modifier.homeSection(this)) { LastFmLoadingRow() }
         }
         return
     }
-    if (feed.recentTracks.isNotEmpty()) {
+    if (feed.recentTracks.isNotEmpty() || feed.nowPlaying != null) {
         item(key = "lastfm-recent") {
-            HomeSection(title = "Recently scrobbled", subtitle = "Straight from your Last.fm history", modifier = Modifier.homeSection(this)) {
-                LastFmRecentRow(feed.recentTracks, actions, state.resolvingKeys, covers)
+            val status = lastFmStatus(state, actions)
+            HomeSection(
+                title = "Recently scrobbled",
+                subtitle = status.message,
+                actionLabel = status.actionLabel,
+                onAction = status.onAction,
+                modifier = Modifier.homeSection(this),
+            ) {
+                LastFmRecentRow(feed.recentTracks, actions, state.resolvingKeys, covers, nowPlaying = feed.nowPlaying)
             }
         }
     }
@@ -329,6 +332,25 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
                 LastFmTopTracksRow(feed.lovedTracks, actions, state.resolvingKeys, ranked = false, covers = covers)
             }
         }
+    }
+}
+
+private val SectionsWithoutPlaceholders = setOf(HomeSection.SPEED_DIAL, HomeSection.ON_THIS_DAY, HomeSection.REDISCOVER)
+
+private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)
+
+private fun lastFmStatus(state: LastFmHomeUiState, actions: LastFmHomeActions): LastFmStatus {
+    val feed = state.feed
+    return when {
+        feed.error != null -> LastFmStatus(feed.error.orEmpty(), "Retry", actions.onRefresh)
+        !state.scrobbling -> LastFmStatus("Scrobbling is off", "Turn on", actions.onConnect)
+        feed.pendingScrobbles > 0 -> LastFmStatus(
+            if (feed.pendingScrobbles == 1) "1 scrobble waiting to send" else "${feed.pendingScrobbles} scrobbles waiting to send",
+            "Send now",
+            actions.onRetrySending,
+        )
+        feed.isLoading -> LastFmStatus("Updating from Last.fm…", null, null)
+        else -> LastFmStatus("Straight from your Last.fm history", "Refresh", actions.onRefresh)
     }
 }
 
