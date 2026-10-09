@@ -606,6 +606,16 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "samsung buds spatial head movement",
         "move head to go to next or previous track",
     ),
+    SettingsSearchId.HEAD_GESTURE_SENSITIVITY to listOf(
+        "head gesture sensitivity",
+        "how far to tilt my head",
+        "nod threshold",
+        "head gestures trigger too easily",
+        "head gestures hard to trigger",
+        "accidental skips when moving head",
+        "relaxed or precise head gestures",
+        "galaxy buds gesture threshold",
+    ),
     SettingsSearchId.HEAD_GESTURE_RESYNC to listOf(
         "re-sync head tracking",
         "recalibrate galaxy buds head",
