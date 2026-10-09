@@ -59,9 +59,9 @@ class PlaybackTelemetry @Inject constructor(
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     isBuffering = state.isBuffering,
-                    lastFmEnabled = settings.scrobblingEnabled &&
-                        settings.networking.lastFmTrackingEnabled &&
-                        !settings.networking.offlineMode,
+                    lastFmEnabled = settings.scrobblingEnabled && settings.networking.lastFmTrackingEnabled,
+                    online = !settings.networking.offlineMode,
+                    scrobbleRules = settings.lastFm,
                 )
             }
                 .distinctUntilChanged()
@@ -84,6 +84,8 @@ class PlaybackTelemetry @Inject constructor(
         val isBuffering: Boolean,
         /** Scrobbles are wanted; in offline mode they wait in the queue instead of being sent. */
         val lastFmEnabled: Boolean,
+        val online: Boolean,
+        val scrobbleRules: LastFmPreferences,
     )
 
     private var bufferingSinceMs = 0L
@@ -132,7 +134,7 @@ class PlaybackTelemetry @Inject constructor(
             active.pausedSinceMs = 0L
         }
 
-        if (snapshot.lastFmEnabled && !active.nowPlayingSent && snapshot.isPlaying && !snapshot.isBuffering && isScrobblable(song)) {
+        if (snapshot.lastFmEnabled && snapshot.online && !active.nowPlayingSent && snapshot.isPlaying && !snapshot.isBuffering && isScrobblable(song)) {
             active.nowPlayingSent = true
             val announced = active
             scope.launch(ioDispatcher) {

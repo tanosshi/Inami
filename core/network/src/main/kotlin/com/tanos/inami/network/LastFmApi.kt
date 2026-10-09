@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.Query
+import retrofit2.http.QueryMap
 
 interface LastFmApi {
     @GET("2.0/?method=auth.getToken&format=json")
@@ -151,6 +152,10 @@ interface LastFmApi {
         @Query("duration") durationSec: Int? = null,
         @Query("chosenByUser") chosenByUser: Int? = null,
     ): LastFmScrobbleResponse
+
+    /** Up to 50 scrobbles in one call, keyed `artist[i]`, `track[i]`, `timestamp[i]` and so on. */
+    @POST("2.0/?method=track.scrobble&format=json")
+    suspend fun scrobbleBatch(@QueryMap tracks: Map<String, String>): LastFmScrobbleResponse
 
     companion object {
         // Retrofit enforces a trailing slash on base URLs.
@@ -328,6 +333,8 @@ class StubLastFmApi : LastFmApi {
         durationSec: Int?,
         chosenByUser: Int?,
     ): LastFmScrobbleResponse = LastFmScrobbleResponse()
+
+    override suspend fun scrobbleBatch(tracks: Map<String, String>): LastFmScrobbleResponse = LastFmScrobbleResponse()
 
     private companion object {
         val NotConfigured = UnsupportedOperationException("Last.fm API credentials are not configured")

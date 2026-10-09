@@ -41,6 +41,7 @@ internal class LastFmSessionStore(context: Context) {
     private val queuePrefs = context.getSharedPreferences(QUEUE_PREFS_NAME, Context.MODE_PRIVATE)
     private val legacyPrefs = context.getSharedPreferences(FALLBACK_PREFS_NAME, Context.MODE_PRIVATE)
     private val encrypted = securePrefs != null
+    private val queueLock = Any()
 
     private val _profile = MutableStateFlow(readProfile())
     val profile: StateFlow<LastFmProfile?> = _profile.asStateFlow()
@@ -124,21 +125,38 @@ internal class LastFmSessionStore(context: Context) {
         }.getOrNull()
     }
 
-    fun queuePending(scrobble: Scrobble) {
-        val queue = readQueue().toMutableList()
-        queue += scrobble.toDto()
-        writeQueue(queue)
+    /**
+     * Adds [scrobble] for [username] unless it is already queued, dropping entries Last.fm would refuse as too old
+     * and the oldest ones beyond [MAX_PENDING]. Returns how many are queued for [username].
+     */
+    fun queuePending(scrobble: Scrobble, username: String, oldestAcceptedSec: Long): Int = synchronized(queueLock) {
+        val dto = scrobble.toDto(username)
+        val queue = readQueue().filter { it.timestampSec >= oldestAcceptedSec }.toMutableList()
+        if (queue.none { it.key == dto.key }) queue += dto
+        val kept = queue.takeLast(MAX_PENDING)
+        writeQueue(kept)
         LastFmDebugLog.d(
             stage = "storage/scrobbles",
-            message = "Queued pending scrobble artist=${scrobble.artist.take(80)} track=${scrobble.track.take(80)} total=${queue.size}",
+            message = "Queued pending scrobble artist=${scrobble.artist.take(80)} track=${scrobble.track.take(80)} total=${kept.size}",
         )
+        kept.count { it.belongsTo(username) }
     }
 
-    fun pending(): List<Scrobble> = readQueue().map { it.toModel() }
+    /** Queued scrobbles [username] may send; entries from before accounts were recorded belong to whoever is signed in. */
+    fun pendingFor(username: String?): List<PendingScrobble> {
+        if (username == null) return emptyList()
+        return synchronized(queueLock) { readQueue() }
+            .filter { it.belongsTo(username) }
+            .map { PendingScrobble(it.key, it.toModel()) }
+    }
 
-    fun clearPending() {
-        queuePrefs.edit { remove(KEY_QUEUE) }
-        LastFmDebugLog.d("storage/scrobbles", "Cleared pending scrobble queue")
+    /** Removes only the given entries, so scrobbles queued while a flush was sending are never lost. */
+    fun removePending(keys: Collection<String>) {
+        if (keys.isEmpty()) return
+        synchronized(queueLock) {
+            val drop = keys.toHashSet()
+            writeQueue(readQueue().filterNot { it.key in drop })
+        }
     }
 
     private fun readQueue(): List<ScrobbleDto> {
@@ -149,7 +167,7 @@ internal class LastFmSessionStore(context: Context) {
     }
 
     private fun writeQueue(queue: List<ScrobbleDto>) {
-        queuePrefs.edit { putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)) }
+        queuePrefs.edit { if (queue.isEmpty()) remove(KEY_QUEUE) else putString(KEY_QUEUE, json.encodeToString<List<ScrobbleDto>>(queue)) }
     }
 
     @Serializable
@@ -159,11 +177,16 @@ internal class LastFmSessionStore(context: Context) {
         val album: String? = null,
         val timestampSec: Long,
         val durationSec: Int? = null,
+        val username: String? = null,
     ) {
+        val key: String get() = "$timestampSec|${artist.lowercase()}|${track.lowercase()}"
+
+        fun belongsTo(account: String): Boolean = username == null || username.equals(account, ignoreCase = true)
+
         fun toModel() = Scrobble(artist, track, album, timestampSec, durationSec)
     }
 
-    private fun Scrobble.toDto() = ScrobbleDto(artist, track, album, timestampSec, durationSec)
+    private fun Scrobble.toDto(username: String) = ScrobbleDto(artist, track, album, timestampSec, durationSec, username)
 
     private companion object {
         val json = Json { ignoreUnknownKeys = true }
@@ -174,5 +197,8 @@ internal class LastFmSessionStore(context: Context) {
         const val KEY_SESSION = "session_key"
         const val KEY_AVATAR = "avatar_url"
         const val KEY_QUEUE = "pending_scrobbles"
+        const val MAX_PENDING = 3_000
     }
 }
+
+internal data class PendingScrobble(val key: String, val scrobble: Scrobble)

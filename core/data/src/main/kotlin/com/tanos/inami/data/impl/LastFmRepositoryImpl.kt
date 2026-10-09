@@ -17,6 +17,8 @@ import com.tanos.inami.data.internal.withPhotos
 import com.tanos.inami.data.internal.withRecentCovers
 import com.tanos.inami.data.internal.withCovers
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
+import com.tanos.inami.data.scrobble.ScrobbleQueueFlush
+import com.tanos.inami.data.scrobble.ScrobbleSendOutcome
 import com.tanos.inami.data.scrobble.ScrobbleSyncWorker
 import com.tanos.inami.model.LastFmAlbumInfo
 import com.tanos.inami.model.LastFmArtistInfo
@@ -31,6 +33,8 @@ import com.tanos.inami.network.lastFmLong
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.StateFlow
 import com.tanos.inami.data.internal.LastFmSessionStore
+import com.tanos.inami.data.internal.PendingScrobble
+import com.tanos.inami.network.LastFmScrobbleResponse
 import com.tanos.inami.model.LastFmAlbumPlayCount
 import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmProfile
@@ -102,7 +106,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val profileState = MutableStateFlow(ProfileUiState())
     private val refreshMutex = Mutex()
     private val scrobbleMutex = Mutex()
-    private val pendingCount = MutableStateFlow(runCatching { sessionStore.pending().size }.getOrDefault(0))
+    private val pendingCount = MutableStateFlow(
+        runCatching { sessionStore.pendingFor(sessionStore.profile.value?.username).size }.getOrDefault(0),
+    )
     private val homeFeed = MutableStateFlow(LastFmHomeFeed())
     private val homeFeedMutex = Mutex()
 
@@ -145,6 +151,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 }
 
                 configProvider.updateSessionKey(storedProfile.sessionKey)
+                pendingCount.value = runCatching { sessionStore.pendingFor(storedProfile.username).size }.getOrDefault(0)
                 profileState.value = profileCacheStore.read(storedProfile.username)?.state
                     ?: ProfileUiState(
                         avatarUrl = storedProfile.avatarUrl,
@@ -649,6 +656,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             configProvider.updateSessionKey(null)
             storedProfile?.let { profileCacheStore.clear(it.username) }
             sessionStore.clear()
+            pendingCount.value = 0
             profileState.value = ProfileUiState()
         }
     }
@@ -685,35 +693,33 @@ internal class LastFmRepositoryImpl @Inject constructor(
             return@withContext InamiResult.Success(Unit)
         }
         val cleaned = scrobble.copy(artist = cleanArtist(scrobble.artist), track = cleanTitle(scrobble.track))
+        if (isOffline()) {
+            LastFmDebugLog.d("scrobble/submit", "Offline mode; queued until back online")
+            enqueuePending(cleaned, profile.username)
+            return@withContext InamiResult.Success(Unit)
+        }
         LastFmDebugLog.d(
             stage = "scrobble/submit",
             message = "Sending artist=${cleaned.artist.take(100)} track=${cleaned.track.take(100)} timestamp=${cleaned.timestampSec}",
         )
         when (val outcome = submit(cleaned)) {
-            SubmitOutcome.Accepted, SubmitOutcome.Ignored -> {
+            ScrobbleSendOutcome.Accepted, ScrobbleSendOutcome.Ignored -> {
                 sessionStore.profile.value?.username?.let(catalog::invalidateRecent)
                 signalCache = null
                 if (pendingCount.value > 0) applicationScope.launch { flushPendingScrobbles() }
                 applicationScope.launch { refreshHomeFeed(force = true) }
                 InamiResult.Success(Unit)
             }
-            is SubmitOutcome.Retry -> {
-                enqueuePending(cleaned)
+            is ScrobbleSendOutcome.Retry -> {
+                enqueuePending(cleaned, profile.username)
                 InamiResult.Error(outcome.error)
             }
-            is SubmitOutcome.Rejected -> InamiResult.Error(outcome.error)
+            is ScrobbleSendOutcome.Rejected -> InamiResult.Error(outcome.error)
         }
     }
 
-    private sealed interface SubmitOutcome {
-        data object Accepted : SubmitOutcome
-        data object Ignored : SubmitOutcome
-        data class Retry(val error: Throwable) : SubmitOutcome
-        data class Rejected(val error: Throwable) : SubmitOutcome
-    }
-
-    private suspend fun submit(scrobble: Scrobble): SubmitOutcome = try {
-        val response = api.scrobble(
+    private suspend fun submit(scrobble: Scrobble): ScrobbleSendOutcome = submitCall {
+        api.scrobble(
             artist = scrobble.artist,
             track = scrobble.track,
             timestampSec = scrobble.timestampSec,
@@ -721,73 +727,101 @@ internal class LastFmRepositoryImpl @Inject constructor(
             durationSec = scrobble.durationSec,
             chosenByUser = 1,
         )
+    }
+
+    private suspend fun submitBatch(scrobbles: List<Scrobble>): ScrobbleSendOutcome = submitCall {
+        api.scrobbleBatch(
+            buildMap {
+                scrobbles.forEachIndexed { index, scrobble ->
+                    put("artist[$index]", scrobble.artist)
+                    put("track[$index]", scrobble.track)
+                    put("timestamp[$index]", scrobble.timestampSec.toString())
+                    put("chosenByUser[$index]", "1")
+                    scrobble.album?.let { put("album[$index]", it) }
+                    scrobble.durationSec?.let { put("duration[$index]", it.toString()) }
+                }
+            },
+        )
+    }
+
+    private suspend fun submitCall(call: suspend () -> LastFmScrobbleResponse): ScrobbleSendOutcome = try {
+        val response = call()
         val ignored = response.scrobbles?.attr?.ignored.lastFmLong() ?: 0L
         if (ignored > 0) {
-            LastFmDebugLog.w("scrobble/submit", "Last.fm ignored the scrobble (filtered or too old)")
-            SubmitOutcome.Ignored
+            LastFmDebugLog.w("scrobble/submit", "Last.fm ignored $ignored scrobble(s) (filtered or too old)")
+            ScrobbleSendOutcome.Ignored
         } else {
             LastFmDebugLog.i("scrobble/submit", "Scrobble accepted")
-            SubmitOutcome.Accepted
+            ScrobbleSendOutcome.Accepted
         }
     } catch (error: CancellationException) {
         throw error
     } catch (error: LastFmApiException) {
         if (error.code in RetryableApiErrors) {
             LastFmDebugLog.w("scrobble/submit", "Last.fm temporarily refused (${error.code}); queued", error)
-            SubmitOutcome.Retry(error)
+            ScrobbleSendOutcome.Retry(error)
         } else {
             LastFmDebugLog.e("scrobble/submit", "Last.fm rejected the scrobble (${error.code}); dropped", error)
-            SubmitOutcome.Rejected(error)
+            ScrobbleSendOutcome.Rejected(error)
         }
     } catch (error: Throwable) {
         LastFmDebugLog.w("scrobble/submit", "Network failure; queued for retry", error)
-        SubmitOutcome.Retry(error)
+        ScrobbleSendOutcome.Retry(error)
     }
 
-    private fun enqueuePending(scrobble: Scrobble) {
-        val existing = sessionStore.pending()
-        if (existing.none { it.timestampSec == scrobble.timestampSec && it.track == scrobble.track }) {
-            sessionStore.queuePending(scrobble)
-        }
-        pendingCount.value = sessionStore.pending().size
+    private suspend fun isOffline(): Boolean =
+        runCatching { settingsRepository.observeSettings().first().networking.offlineMode }.getOrDefault(false)
+
+    private fun oldestAcceptedSec(): Long = System.currentTimeMillis() / 1000L - MaxScrobbleAgeSec
+
+    private fun enqueuePending(scrobble: Scrobble, username: String) {
+        pendingCount.value = sessionStore.queuePending(scrobble, username, oldestAcceptedSec())
+        scheduleFlush()
+    }
+
+    private fun scheduleFlush() {
         runCatching { ScrobbleSyncWorker.enqueue(context) }
             .onFailure { LastFmDebugLog.w("scrobble/queue", "Could not schedule scrobble sync", it) }
     }
 
+    /** Waits while offline; drops what Last.fm would refuse as too old, then sends via [ScrobbleQueueFlush]. */
     override suspend fun flushPendingScrobbles(): InamiResult<Int> = withContext(ioDispatcher) {
-        if (sessionStore.profile.value == null) return@withContext InamiResult.Success(0)
+        val username = sessionStore.profile.value?.username ?: return@withContext InamiResult.Success(0)
+        if (isOffline()) return@withContext InamiResult.Success(0)
         scrobbleMutex.withLock {
-            val pending = sessionStore.pending()
-                .distinctBy { "${it.timestampSec}|${it.artist.lowercase()}|${it.track.lowercase()}" }
+            val oldestAccepted = oldestAcceptedSec()
+            val (pending, expired) = sessionStore.pendingFor(username)
+                .distinctBy(PendingScrobble::key)
+                .partition { it.scrobble.timestampSec >= oldestAccepted }
+            if (expired.isNotEmpty()) {
+                LastFmDebugLog.w("scrobble/flush", "Dropping ${expired.size} queued scrobbles older than Last.fm accepts")
+                sessionStore.removePending(expired.map(PendingScrobble::key))
+            }
             if (pending.isEmpty()) {
                 pendingCount.value = 0
                 return@withLock InamiResult.Success(0)
             }
             LastFmDebugLog.i("scrobble/flush", "Flushing ${pending.size} queued scrobbles")
-            var flushed = 0
-            var lastError: Throwable? = null
-            val keep = mutableListOf<Scrobble>()
-            for (scrobble in pending.sortedBy { it.timestampSec }) {
-                if (scrobble.timestampSec < oldestAccepted) continue
-                when (val outcome = submit(scrobble)) {
-                    SubmitOutcome.Accepted, SubmitOutcome.Ignored -> flushed++
-                    is SubmitOutcome.Retry -> {
-                        keep += scrobble
-                        lastError = outcome.error
-                    }
-                    is SubmitOutcome.Rejected -> Unit
-                }
-                delay(FlushSpacingMs)
-            }
-            sessionStore.clearPending()
-            keep.forEach(sessionStore::queuePending)
-            pendingCount.value = keep.size
-            if (flushed > 0) {
-                sessionStore.profile.value?.username?.let(catalog::invalidateRecent)
+            val (sent, lastError) = ScrobbleQueueFlush(
+                sendBatch = ::submitBatch,
+                sendOne = ::submit,
+                remove = sessionStore::removePending,
+                onProgress = { pendingCount.value = sessionStore.pendingFor(username).size },
+            ).run(pending)
+            val remaining = sessionStore.pendingFor(username).size
+            pendingCount.value = remaining
+            if (sent > 0) {
+                catalog.invalidateRecent(username)
+                signalCache = null
                 applicationScope.launch { refreshHomeFeed(force = true) }
             }
-            LastFmDebugLog.i("scrobble/flush", "Flush complete: sent=$flushed kept=${keep.size}")
-            if (keep.isNotEmpty() && flushed == 0) InamiResult.Error(lastError ?: IllegalStateException("Scrobbles still pending")) else InamiResult.Success(flushed)
+            if (remaining > 0) scheduleFlush()
+            LastFmDebugLog.i("scrobble/flush", "Flush complete: sent=$sent kept=$remaining")
+            if (remaining > 0 && sent == 0) {
+                InamiResult.Error(lastError ?: IllegalStateException("Scrobbles still pending"))
+            } else {
+                InamiResult.Success(sent)
+            }
         }
     }
 
@@ -1085,7 +1119,6 @@ internal class LastFmRepositoryImpl @Inject constructor(
         const val SignalTtlMs = 30 * 60 * 1_000L
         const val HomeFeedTtlMs = 3 * 60 * 1_000L
         const val MaxScrobbleAgeSec = 14L * 24 * 60 * 60
-        const val FlushSpacingMs = 250L
         val RetryableApiErrors = setOf(8, 9, 11, 16, 26, 29)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
         const val RECENT_TRACK_LIMIT = 10
