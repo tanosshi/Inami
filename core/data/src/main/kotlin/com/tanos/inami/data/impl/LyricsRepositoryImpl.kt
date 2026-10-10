@@ -101,6 +101,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 process = settings.processLyrics,
                 title = song?.title ?: entity?.title,
                 artist = song?.artist ?: entity?.artist,
+                wordTiming = settings.wordSyncedLyrics,
             )
         }
 

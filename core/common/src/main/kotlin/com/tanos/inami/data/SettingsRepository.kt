@@ -237,6 +237,7 @@ interface SettingsRepository {
     suspend fun setFindMissingAlbumSongs(enabled: Boolean)
 
     suspend fun setProcessLyrics(enabled: Boolean)
+    suspend fun setWordSyncedLyrics(enabled: Boolean) = Unit
     suspend fun setSearchByLyricsEnabled(enabled: Boolean)
     suspend fun setLyricsPreIndexEnabled(enabled: Boolean)
     suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot)

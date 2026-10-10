@@ -60,6 +60,7 @@ fun EmbeddedLyricsContent(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f),
     look: LyricsLook = LyricsLook.DEFAULT,
     fontScale: Float = 1f,
+    clock: LyricsPlaybackClock? = null,
 ) {
     val bleed = look == LyricsLook.FADED
     Surface(
@@ -70,8 +71,9 @@ fun EmbeddedLyricsContent(
         Box(modifier = Modifier.fillMaxSize()) {
             when (val lyrics = state.displayedLyrics) {
                 is Lyrics.Synced -> SyncedPanel(
-                    lines = lyrics.lines.map { it.startMs to it.text },
+                    lines = lyrics.lines,
                     positionMs = positionMs,
+                    clock = clock,
                     textColor = textColor,
                     accentColor = accentColor,
                     onSeek = onSeek,
@@ -172,8 +174,9 @@ private fun Modifier.verticalFade(fade: androidx.compose.ui.unit.Dp): Modifier =
 
 @Composable
 private fun SyncedPanel(
-    lines: List<Pair<Long, String>>,
+    lines: List<LyricLine>,
     positionMs: Long,
+    clock: LyricsPlaybackClock?,
     textColor: Color,
     accentColor: Color,
     onSeek: (Long) -> Unit,
@@ -182,9 +185,9 @@ private fun SyncedPanel(
 ) {
     val listState = rememberLazyListState()
     val haptic = LocalHapticController.current
-    val activeIndex = remember(lines, positionMs) {
-        lines.indexOfLast { (startMs, _) -> startMs <= positionMs }.coerceAtLeast(0)
-    }
+    val hasWordTiming = remember(lines) { lines.any { it.words.isNotEmpty() } }
+    val wordPositionMs = rememberWordPosition(clock, hasWordTiming, positionMs)
+    val activeIndex = rememberActiveLineIndex(lines, wordPositionMs)
     LaunchedEffect(activeIndex) {
         listState.animateScrollToItem(activeIndex.coerceAtLeast(0), scrollOffset = -240)
     }
@@ -199,7 +202,7 @@ private fun SyncedPanel(
         contentPadding = PaddingValues(top = if (bleed) 0.dp else 24.dp, bottom = if (bleed) 140.dp else 24.dp),
         verticalArrangement = Arrangement.spacedBy(if (look == LyricsLook.CIRCLE) 14.dp else 10.dp),
     ) {
-        itemsIndexed(lines, key = { index, line -> "$index:${line.first}" }) { index, (startMs, text) ->
+        itemsIndexed(lines, key = { index, line -> "$index:${line.startMs}" }) { index, line ->
             val isActive = index == activeIndex
             val lineModifier = when (look) {
                 LyricsLook.CIRCLE -> {
@@ -212,23 +215,37 @@ private fun SyncedPanel(
                 }
                 else -> Modifier
             }
-            Text(
-                text = text.ifBlank { "♪" },
-                style = (
-                    if (bleed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
-                ).scaledLyrics(fontScale),
+            val lineStyle = (
+                if (bleed) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineSmall
+            ).scaledLyrics(fontScale).copy(
                 fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal,
-                color = if (isActive) textColor else textColor.copy(alpha = 0.45f),
                 textAlign = if (bleed) TextAlign.Center else TextAlign.Start,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(lineModifier)
-                    .clickable {
-                        haptic.microDialPrecision()
-                        onSeek(startMs)
-                    }
-                    .padding(vertical = 6.dp),
             )
+            val rowModifier = Modifier
+                .fillMaxWidth()
+                .then(lineModifier)
+                .clickable {
+                    haptic.microDialPrecision()
+                    onSeek(line.startMs)
+                }
+                .padding(vertical = 6.dp)
+            if (isActive && line.words.isNotEmpty()) {
+                WordSyncedLyricLine(
+                    line = line,
+                    positionMs = wordPositionMs,
+                    style = lineStyle,
+                    sungColor = textColor,
+                    unsungColor = textColor.copy(alpha = 0.45f),
+                    modifier = rowModifier,
+                )
+            } else {
+                Text(
+                    text = line.text.ifBlank { "♪" },
+                    style = lineStyle,
+                    color = if (isActive) textColor else textColor.copy(alpha = 0.45f),
+                    modifier = rowModifier,
+                )
+            }
         }
     }
 }

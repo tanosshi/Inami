@@ -107,7 +107,7 @@ class LyricsFetcherProvidersTest {
     }
 
     @Test
-    fun `lrc red picks the version closest in length and strips word stamps`() = runBlocking {
+    fun `lrc red picks the version closest in length and keeps word stamps`() = runBlocking {
         val requested = mutableListOf<String>()
         val result = fetcher { url ->
             requested += url.encodedPath
@@ -133,8 +133,41 @@ class LyricsFetcherProvidersTest {
 
         assertEquals(listOf("lrc.red"), result.providers)
         assertEquals(listOf("/search.json", "/s/GBAYE0000267.lrc"), requested)
-        assertEquals(true, result.lyrics?.contains("[00:33.52]Look at the stars"))
-        assertEquals(false, result.lyrics?.contains("<00:"))
+        assertEquals(true, result.lyrics?.contains("[00:33.52]<00:33.52>Look <00:33.90>at <00:34.20>the <00:34.70>stars"))
+    }
+
+    @Test
+    fun `Kugou prefers word timed krc over plain lrc`() = runBlocking {
+        val krc = "[8390,2000]<0,500,0>Look <500,700,0>at"
+        val result = fetcher { url ->
+            when (url.encodedPath) {
+                "/search" -> """{"candidates":[{"id":"9","accesskey":"k","song":"Yellow","singer":"Coldplay","duration":266000}]}"""
+                "/download" -> if (url.queryParameter("fmt") == "krc") {
+                    """{"content":"${encodeTestKrc(krc)}"}"""
+                } else {
+                    error("plain lrc should not be needed")
+                }
+                else -> "{}"
+            }
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_KUGOU))
+
+        assertEquals("[00:08.39]<00:08.39>Look <00:08.89>at<00:09.59>", result.lyrics)
+    }
+
+    @Test
+    fun `NetEase prefers yrc word timing over its line lyrics`() = runBlocking {
+        val result = fetcher { url ->
+            when (url.encodedPath) {
+                "/api/search/get" -> """{"result":{"songs":[{"id":5,"name":"Yellow","duration":266000,"artists":[{"name":"Coldplay"}]}]}}"""
+                "/api/song/lyric/v1" -> """
+                    {"lrc":{"lyric":"[00:33.52]Look at the stars"},
+                     "yrc":{"lyric":"[33520,2520](33520,420,0)Look (33940,270,0)at"}}
+                """.trimIndent()
+                else -> "{}"
+            }
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_NETEASE))
+
+        assertEquals("[00:33.52]<00:33.52>Look <00:33.94>at<00:34.21>", result.lyrics)
     }
 
     @Test

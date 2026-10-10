@@ -33,6 +33,7 @@ internal enum class SettingsSearchId {
     AUTOMATIC_SLEEP_TIMER,
     REMOVE_DUPLICATES,
     PROCESS_LYRICS,
+    WORD_SYNCED_LYRICS,
     AUTO_ENRICH_ONLINE_ONLY,
     PRE_INDEX_LYRICS,
     PLAYLIST_COVERS,
@@ -300,6 +301,12 @@ internal val settingsSearchEntries = listOf(
         "Library",
         "Process lyrics",
         "Clean lyrics by removing credit lines and section markers.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.WORD_SYNCED_LYRICS,
+        "Library",
+        "Word-by-word lyrics",
+        "Highlight each word as it's sung when the lyrics include word timing.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,

@@ -20,6 +20,7 @@ fun EmbeddedLyricsPanel(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
+    val clock = rememberLyricsPlaybackClock(viewModel)
 
     EmbeddedLyricsContent(
         state = state,
@@ -32,6 +33,7 @@ fun EmbeddedLyricsPanel(
         containerColor = containerColor,
         look = look,
         fontScale = fontScale,
+        clock = clock,
         modifier = modifier
     )
 }

@@ -41,6 +41,19 @@ class LyricsTimingTest {
     }
 
     @Test
+    fun `word stamps scale with their line for sped up playback`() {
+        val adjusted = adjustOnlineLyrics(
+            lyrics = "[01:00.00]<01:00.00>Hey <01:06.00>you<01:12.00>",
+            playbackDurationMs = 150_000L,
+            referenceDurationMs = 180_000L,
+            fetchedTitle = "Song",
+            uncertainNormalTitleDelay = false,
+        )
+
+        assertEquals("[00:50.00]<00:50.00>Hey <00:55.00>you<01:00.00>", adjusted)
+    }
+
+    @Test
     fun `uncertain normal result receives two second delay`() {
         val adjusted = adjustOnlineLyrics("[00:10.00]Line", 150_000L, null, "Song", true)
 

@@ -430,6 +430,7 @@ fun SettingsScreen(
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
+    onWordSyncedLyricsChange: (Boolean) -> Unit = {},
     onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
     onConfirmMusixmatchTranslation: () -> Unit = {},
     onTranslationOrderChange: (List<TranslationProvider>) -> Unit = {},
@@ -1042,6 +1043,12 @@ fun SettingsScreen(
                 subtitle = "Clean up lyrics by removing credit lines and section markers.",
                 checked = settings.processLyrics,
                 onCheckedChange = onProcessLyricsChange,
+            )
+            SwitchRow(
+                title = "Word-by-word lyrics",
+                subtitle = "Highlight each word as it's sung when the lyrics include word timing.",
+                checked = settings.wordSyncedLyrics,
+                onCheckedChange = onWordSyncedLyricsChange,
             )
             val exporting = lyricsExportState is LyricsExportUiState.Exporting
             SettingsActionRow(
