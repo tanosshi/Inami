@@ -431,6 +431,7 @@ fun SettingsScreen(
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onWordSyncedLyricsChange: (Boolean) -> Unit = {},
+    onPredictiveWordLyricsChange: (Boolean) -> Unit = {},
     onTranslationProviderToggle: (TranslationProvider, Boolean) -> Unit = { _, _ -> },
     onConfirmMusixmatchTranslation: () -> Unit = {},
     onTranslationOrderChange: (List<TranslationProvider>) -> Unit = {},
@@ -1049,6 +1050,17 @@ fun SettingsScreen(
                 subtitle = "Highlight each word as it's sung when the lyrics include word timing.",
                 checked = settings.wordSyncedLyrics,
                 onCheckedChange = onWordSyncedLyricsChange,
+            )
+            SwitchRow(
+                title = "Predictive word-by-word",
+                subtitle = if (settings.wordSyncedLyrics) {
+                    "Estimate word timing for lyrics that only sync by line. Timing is approximate."
+                } else {
+                    "Turn on word-by-word lyrics to use predicted word timing."
+                },
+                checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
+                onCheckedChange = onPredictiveWordLyricsChange,
+                enabled = settings.wordSyncedLyrics,
             )
             val exporting = lyricsExportState is LyricsExportUiState.Exporting
             SettingsActionRow(

@@ -560,6 +560,9 @@ class SettingsViewModel @Inject constructor(
     fun setWordSyncedLyrics(enabled: Boolean) =
         launchUpdate { settingsRepository.setWordSyncedLyrics(enabled) }
 
+    fun setPredictiveWordLyrics(enabled: Boolean) =
+        launchUpdate { settingsRepository.setPredictiveWordLyrics(enabled) }
+
     fun setSearchByLyricsEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setSearchByLyricsEnabled(enabled) }
 

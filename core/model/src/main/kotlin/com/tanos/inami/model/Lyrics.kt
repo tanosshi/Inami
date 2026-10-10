@@ -14,6 +14,8 @@ data class LyricLine(
     val startMs: Long,
     val text: String,
     val words: List<WordTiming> = emptyList(),
+    /** True when [words] were predicted from line timing rather than provided by the lyrics. */
+    val wordsEstimated: Boolean = false,
 )
 
 data class WordTiming(

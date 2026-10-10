@@ -418,6 +418,7 @@ internal class SettingsDataStore(
         }
         fun setProcessLyrics(enabled: Boolean) { prefs[Keys.PROCESS_LYRICS] = enabled }
         fun setWordSyncedLyrics(enabled: Boolean) { prefs[Keys.WORD_SYNCED_LYRICS] = enabled }
+        fun setPredictiveWordLyrics(enabled: Boolean) { prefs[Keys.PREDICTIVE_WORD_LYRICS] = enabled }
         fun setSearchByLyricsEnabled(enabled: Boolean) { prefs[Keys.SEARCH_BY_LYRICS_ENABLED] = enabled }
         fun setLyricsPreIndexEnabled(enabled: Boolean) { prefs[Keys.LYRICS_PRE_INDEX_ENABLED] = enabled }
         fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot) {
@@ -587,6 +588,7 @@ internal class SettingsDataStore(
         val FIND_MISSING_ALBUM_SONGS = booleanPreferencesKey("find_missing_album_songs")
         val PROCESS_LYRICS = booleanPreferencesKey("process_lyrics")
         val WORD_SYNCED_LYRICS = booleanPreferencesKey("word_synced_lyrics")
+        val PREDICTIVE_WORD_LYRICS = booleanPreferencesKey("predictive_word_lyrics")
         val SEARCH_BY_LYRICS_ENABLED = booleanPreferencesKey("search_by_lyrics_enabled")
         val LYRICS_PRE_INDEX_ENABLED = booleanPreferencesKey("lyrics_pre_index_enabled")
         val LYRICS_INDEX_SNAPSHOT = stringPreferencesKey("lyrics_index_snapshot")
@@ -898,6 +900,7 @@ internal class SettingsDataStore(
             findMissingAlbumSongs = this[Keys.FIND_MISSING_ALBUM_SONGS] ?: defaults.findMissingAlbumSongs,
             processLyrics = this[Keys.PROCESS_LYRICS] ?: defaults.processLyrics,
             wordSyncedLyrics = this[Keys.WORD_SYNCED_LYRICS] ?: defaults.wordSyncedLyrics,
+            predictiveWordLyrics = this[Keys.PREDICTIVE_WORD_LYRICS] ?: defaults.predictiveWordLyrics,
             searchByLyricsEnabled = this[Keys.SEARCH_BY_LYRICS_ENABLED] ?: defaults.searchByLyricsEnabled,
             lyricsPreIndexEnabled = this[Keys.LYRICS_PRE_INDEX_ENABLED] ?: defaults.lyricsPreIndexEnabled,
             lyricsIndexSnapshot = this[Keys.LYRICS_INDEX_SNAPSHOT]

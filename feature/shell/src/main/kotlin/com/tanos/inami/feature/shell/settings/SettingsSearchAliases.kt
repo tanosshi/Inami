@@ -291,6 +291,12 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "disable word highlighting in lyrics",
         "apple music style lyrics fill",
     ),
+    SettingsSearchId.PREDICTIVE_WORD_LYRICS to listOf(
+        "predict word timing for normal synced lyrics",
+        "fake word by word highlight line lyrics",
+        "estimate karaoke timing from lines",
+        "approximate word sync syllables",
+    ),
     SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY to listOf(
         "enrich streamed downloaded online songs only",
         "skip automatic metadata for local files",
@@ -834,6 +840,12 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "duplicate filtering for scanned music",
         "songs listed twice after scan",
         "prefer best duplicate audio file",
+    ),
+    SettingsSearchId.PREDICTIVE_WORD_LYRICS to listOf(
+        "sweep highlight across lyrics without word timing",
+        "guess when each word is sung",
+        "word highlight for lrclib musixmatch line lyrics",
+        "turn off predicted lyric word timing",
     ),
     SettingsSearchId.WORD_SYNCED_LYRICS to listOf(
         "follow along with the exact word being sung",
