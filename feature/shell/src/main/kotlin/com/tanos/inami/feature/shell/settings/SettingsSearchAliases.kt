@@ -493,6 +493,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "fetch artist images album covers and song details",
         "select what information gets enriched automatically",
         "musicbrainz deezer genius lrclib metadata services",
+        "kugou lrc.red binilyrics synced lyrics discogs styles cover art archive scans",
     ),
     SettingsSearchId.YOUTUBE_ENGINE to listOf(
         "youtube music search chip ytm provider newpipe connector",

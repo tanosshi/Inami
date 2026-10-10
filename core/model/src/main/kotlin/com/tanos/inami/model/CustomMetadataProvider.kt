@@ -18,10 +18,14 @@ val MetadataEnricherOption.providerCategory: CustomProviderCategory
         MetadataEnricherOption.LYRICS_VOCADB,
         MetadataEnricherOption.LYRICS_QQ,
         MetadataEnricherOption.LYRICS_MUSIXMATCH,
+        MetadataEnricherOption.LYRICS_KUGOU,
+        MetadataEnricherOption.LYRICS_GENIUS,
+        MetadataEnricherOption.LYRICS_LRC_RED,
         -> CustomProviderCategory.LYRICS
 
         MetadataEnricherOption.COVERS_ITUNES,
         MetadataEnricherOption.COVERS_BANDCAMP,
+        MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE,
         -> CustomProviderCategory.COVERS
 
         MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,
@@ -31,6 +35,7 @@ val MetadataEnricherOption.providerCategory: CustomProviderCategory
         MetadataEnricherOption.TAGS_ITUNES,
         MetadataEnricherOption.TAGS_LAST_FM,
         MetadataEnricherOption.TAGS_MUSICBRAINZ,
+        MetadataEnricherOption.TAGS_DISCOGS,
         -> CustomProviderCategory.TAGS
 
         MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,

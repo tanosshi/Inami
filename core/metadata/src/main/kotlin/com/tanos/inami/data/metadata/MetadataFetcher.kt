@@ -41,6 +41,8 @@ class MetadataFetcher(
     private val lyricsFetcher = LyricsFetcher(http, musixmatchSession)
     private val lyricsTranslator = LyricsTranslator(http, musixmatchSession)
     private val artworkFetcher = ArtworkFetcher(http)
+    private val coverArtArchiveFetcher = CoverArtArchiveFetcher(http, musicBrainzRateLimit)
+    private val discogsFetcher = DiscogsFetcher(http)
     private val genresFetcher = GenresFetcher(http, lastFmApiKey)
     private val listenersFetcher = ListenersFetcher(http, lastFmApiKey)
     private val relationsFetcher = ArtistRelationsFetcher(http, musicBrainzRateLimit)
@@ -151,6 +153,8 @@ class MetadataFetcher(
         var album = input.album.unescapeHtml().trim()
         val useItunes = MetadataEnricherOption.TAGS_ITUNES in options
         val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
+        val useCoverArtArchive = MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options
+        val useDiscogs = MetadataEnricherOption.TAGS_DISCOGS in options
         splitTitle(artist)?.let { (embeddedArtist, embeddedTitle) ->
             if (title.isLikelyArtistChannel(embeddedArtist)) {
                 artist = embeddedArtist
@@ -297,7 +301,7 @@ class MetadataFetcher(
             val artworkDeferred = async {
                 val useItunesArtwork = MetadataEnricherOption.COVERS_ITUNES in options
                 val useBandcampArtwork = MetadataEnricherOption.COVERS_BANDCAMP in options
-                if (!useItunesArtwork && !useBandcampArtwork) {
+                if (!useItunesArtwork && !useBandcampArtwork && !useCoverArtArchive) {
                     ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
                 } else {
                     val songArt = if (useItunesArtwork) {
@@ -307,7 +311,7 @@ class MetadataFetcher(
                     }
                     val catalogueArtwork = when {
                         !songArt.isNullOrBlank() -> ArtworkResult(songArt, "iTunes song artwork", null)
-                        resolvedAlbum.isNotBlank() -> artworkFetcher.fetch(
+                        resolvedAlbum.isNotBlank() && (useItunesArtwork || useBandcampArtwork) -> artworkFetcher.fetch(
                             resolvedArtist,
                             resolvedAlbum,
                             useItunes = useItunesArtwork,
@@ -315,12 +319,19 @@ class MetadataFetcher(
                         )
                         else -> ArtworkResult(null, null, null)
                     }
-                    val refreshedArtwork = if (catalogueArtwork.imageUrl.isNullOrBlank() && useMusicBrainz) {
-                        mainAlRes?.musicBrainzReleaseId
-                            ?.let(artworkFetcher::fetchMusicBrainzCover)
-                            ?: catalogueArtwork
-                    } else {
-                        catalogueArtwork
+                    val releaseId = mainAlRes?.musicBrainzReleaseId
+                    val refreshedArtwork = when {
+                        !catalogueArtwork.imageUrl.isNullOrBlank() -> catalogueArtwork
+                        releaseId != null && (useMusicBrainz || useCoverArtArchive) ->
+                            coverArtArchiveFetcher.fetchRelease(releaseId).takeIf { !it.imageUrl.isNullOrBlank() }
+                                ?: catalogueArtwork
+                        else -> catalogueArtwork
+                    }.let { found ->
+                        if (found.imageUrl.isNullOrBlank() && useCoverArtArchive) {
+                            coverArtArchiveFetcher.fetchAlbum(resolvedArtist, resolvedAlbum)
+                        } else {
+                            found
+                        }
                     }
                     if (!refreshedArtwork.imageUrl.isNullOrBlank()) {
                         refreshedArtwork
@@ -343,6 +354,11 @@ class MetadataFetcher(
                         )
                     } else FetchedLyrics(null, emptyList())
                 }
+            }
+            val discogsDeferred = async {
+                if (useDiscogs && (existing == null || existing.genres.isEmpty() || existing.releaseDate == null)) {
+                    discogsFetcher.fetch(resolvedArtist, resolvedTitle, resolvedAlbum)
+                } else null
             }
             val listenersDeferred = async {
                 existing?.listeners ?: if (MetadataEnricherOption.TAGS_LAST_FM in options) {
@@ -396,6 +412,7 @@ class MetadataFetcher(
             ParallelResults(
                 genres = genresDeferred.await(),
                 artwork = artworkDeferred.await(),
+                discogs = discogsDeferred.await(),
                 lyrics = lyricsDeferred.await(),
                 listeners = listenersDeferred.await(),
                 trackInfo = trackInfoDeferred.await(),
@@ -415,9 +432,23 @@ class MetadataFetcher(
                 sources += sourceLabel
             }
         }
+        parallel.discogs?.let { discogs ->
+            if (resolvedGenres.isEmpty() && discogs.genres.isNotEmpty()) {
+                resolvedGenres = discogs.genres
+                sources += "Genres (Discogs)"
+            } else if (discogs.genres.isNotEmpty()) {
+                val merged = (resolvedGenres + discogs.genres).distinctBy(String::lowercase).take(MAX_MERGED_GENRES)
+                if (merged.size > resolvedGenres.size) {
+                    resolvedGenres = merged
+                    sources += "Styles (Discogs)"
+                }
+            }
+        }
 
         var artworkUrl = parallel.artwork.imageUrl
-        val hasArtworkOption = MetadataEnricherOption.COVERS_ITUNES in options || MetadataEnricherOption.COVERS_BANDCAMP in options
+        val hasArtworkOption = MetadataEnricherOption.COVERS_ITUNES in options ||
+            MetadataEnricherOption.COVERS_BANDCAMP in options ||
+            useCoverArtArchive
         if (hasArtworkOption) {
             parallel.artwork.source?.let {
                 val label = if (it == "Existing cache") "Artwork (Existing cache)" else it
@@ -426,6 +457,9 @@ class MetadataFetcher(
         }
         if (releaseDate == null && MetadataEnricherOption.TAGS_ITUNES in options) {
             releaseDate = parallel.artwork.releaseDate
+        }
+        if (releaseDate == null) {
+            releaseDate = parallel.discogs?.year?.also { sources += "Release year (Discogs)" }
         }
 
         val hasLyricsOption = options.any { it.name.startsWith("LYRICS_") }
@@ -566,7 +600,7 @@ class MetadataFetcher(
         val missingFields = buildList {
             if (lyrics == null && retryableServices.any { it.field == "lyrics" }) add("lyrics")
             if (artworkUrl == null && retryableServices.any { it.field == "artwork" }) add("artwork")
-            if (parallel.genres.genres.isEmpty() && retryableServices.any { it.field == "genres" }) add("genres")
+            if (resolvedGenres.isEmpty() && retryableServices.any { it.field == "genres" }) add("genres")
             if (artistImage.imageUrl == null && retryableServices.any { it.field == "artist image" }) add("artist image")
             if (listeners == null && retryableServices.any { it.field == "listeners" }) add("listeners")
             if ((hasCommentOption || customProviders.any { it.enabled && it.category == CustomProviderCategory.COMMENTS }) &&
@@ -642,20 +676,23 @@ class MetadataFetcher(
         val useItunesTags = MetadataEnricherOption.TAGS_ITUNES in options
         val useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options
         val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
+        val useCoverArtArchive = MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options
         val coverProviders = customProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
-        if (!useItunesCovers && !useItunesTags && !useBandcamp && !useMusicBrainz && coverProviders.isEmpty()) {
+        if (!useItunesCovers && !useItunesTags && !useBandcamp && !useMusicBrainz && !useCoverArtArchive &&
+            coverProviders.isEmpty()
+        ) {
             return@withContext null
         }
         var artist = input.artist.unescapeHtml().trim()
         var title = input.title.unescapeHtml().cleanTitle()
         var album = input.album.unescapeHtml().trim()
-        val match = if (useItunesCovers || useItunesTags || useMusicBrainz) {
+        val match = if (useItunesCovers || useItunesTags || useMusicBrainz || useCoverArtArchive) {
             albumFromTrack.fetch(
                 artist = artist.ifBlank { " " },
                 track = title,
                 expectedDurationMs = input.durationMs,
                 allowItunes = useItunesCovers || useItunesTags,
-                allowMusicBrainzFallback = useMusicBrainz,
+                allowMusicBrainzFallback = useMusicBrainz || useCoverArtArchive,
             )
         } else {
             null
@@ -675,8 +712,11 @@ class MetadataFetcher(
         if (artwork.isNullOrBlank() && album.isNotBlank() && (useItunesCovers || useBandcamp)) {
             artwork = artworkFetcher.fetch(artist, album, useItunes = useItunesCovers, useBandcamp = useBandcamp).imageUrl
         }
-        if (artwork.isNullOrBlank() && useMusicBrainz && trusted && match != null) {
-            artwork = match.musicBrainzReleaseId?.let(artworkFetcher::fetchMusicBrainzCover)?.imageUrl
+        if (artwork.isNullOrBlank() && (useMusicBrainz || useCoverArtArchive) && trusted && match != null) {
+            artwork = match.musicBrainzReleaseId?.let(coverArtArchiveFetcher::fetchRelease)?.imageUrl
+        }
+        if (artwork.isNullOrBlank() && useCoverArtArchive && album.isNotBlank()) {
+            artwork = coverArtArchiveFetcher.fetchAlbum(artist, album).imageUrl
         }
         if (artwork.isNullOrBlank()) {
             val lookup = MetadataInput(title = title, artist = artist, album = album, durationMs = input.durationMs)
@@ -707,6 +747,10 @@ class MetadataFetcher(
         val useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options
         val found = if (useItunes || useBandcamp) {
             artworkFetcher.fetch(cleanArtist, cleanAlbum, useItunes = useItunes, useBandcamp = useBandcamp).imageUrl
+        } else {
+            null
+        }?.takeIf(String::isNotBlank) ?: if (MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options) {
+            coverArtArchiveFetcher.fetchAlbum(cleanArtist, cleanAlbum).imageUrl
         } else {
             null
         }
@@ -774,6 +818,11 @@ private fun String.serviceAndField(): Pair<String, String> {
         "lrclib" in value -> "LRCLIB" to "lyrics"
         "music.163.com" in value -> "NetEase" to "lyrics"
         "vocadb" in value -> "VocaDB" to "lyrics"
+        "kugou.com" in value -> "Kugou" to "lyrics"
+        "lrc.red" in value -> "lrc.red" to "lyrics"
+        "genius.com" in value -> "Genius" to "lyrics"
+        "coverartarchive.org" in value || "musicbrainz.org/ws/2/release-group" in value -> "Cover Art Archive" to "artwork"
+        "api.discogs.com" in value -> "Discogs" to "genres"
         "itunes.apple.com" in value && "entity=album" in value -> "iTunes" to "artwork"
         "itunes.apple.com" in value -> "iTunes" to "track metadata"
         "bandcamp.com/album" in value -> "Bandcamp" to "artwork"
@@ -795,10 +844,12 @@ class CommentsFetchException(message: String) : MetadataEnrichmentException(mess
 
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70
 private const val COVER_MATCH_SIMILARITY = 0.5
+private const val MAX_MERGED_GENRES = 8
 
 private data class ParallelResults(
     val genres: GenresOutcome,
     val artwork: ArtworkResult,
+    val discogs: DiscogsRelease?,
     val lyrics: FetchedLyrics,
     val listeners: Long?,
     val trackInfo: com.tanos.inami.data.metadata.fetchers.TrackInfo?,

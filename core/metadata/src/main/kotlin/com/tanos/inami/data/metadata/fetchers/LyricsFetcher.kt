@@ -90,7 +90,7 @@ class LyricsFetcher internal constructor(
             // per-provider deadline the select loop can observe even if the call hangs (the
             // per-call OkHttp timeout then reaps the abandoned request).
             val work = async(Dispatchers.IO) {
-                runCatching { search(provider, searchArtist, track, ua) }.getOrNull()
+                runCatching { search(provider, searchArtist, track, ua, playbackDurationMs) }.getOrNull()
             }
             searches += ProviderSearch(
                 provider = provider,
@@ -196,13 +196,22 @@ class LyricsFetcher internal constructor(
         }
     }
 
-    private suspend fun search(provider: Provider, artist: String, track: String, ua: String): LyricsCandidate? =
+    private suspend fun search(
+        provider: Provider,
+        artist: String,
+        track: String,
+        ua: String,
+        playbackDurationMs: Long?,
+    ): LyricsCandidate? =
         when (provider) {
             Provider.LRCLIB -> getLrcLib(artist, track, ua)
             Provider.VOCADB -> getVocaDb(artist, track, ua)
             Provider.NETEASE -> getNetease(artist, track, ua)
             Provider.QQ -> getQq(artist, track, ua)
             Provider.MUSIXMATCH -> getMusixmatch(artist, track, ua)
+            Provider.KUGOU -> getKugou(artist, track, ua)
+            Provider.GENIUS -> getGenius(artist, track, ua)
+            Provider.LRC_RED -> getLrcRed(artist, track, ua, playbackDurationMs)
         }
 
     private fun getLrcLib(artist: String, track: String, ua: String): LyricsCandidate? {
@@ -408,6 +417,99 @@ class LyricsFetcher internal constructor(
     private fun JSONObject.qqTitle(): String? =
         optStr("title") ?: optStr("name") ?: optStr("songname")
 
+    private fun getKugou(artist: String, track: String, ua: String): LyricsCandidate? {
+        if (track.isBlank()) return null
+        val keyword = if (artist.isBlank()) track else "$artist - $track"
+        val headers = mapOf("User-Agent" to ua)
+        val searchUrl = "https://lyrics.kugou.com/search?ver=1&man=yes&client=pc&keyword=${keyword.metaEncoded()}&duration=&hash="
+        val candidates = http.getJson(searchUrl, headers, LYRIC_CALL_TIMEOUT_MS)?.optJSONArray("candidates") ?: return null
+        val picked = (0 until minOf(candidates.length(), 5))
+            .mapNotNull(candidates::optJSONObject)
+            .filter { it.optStr("id") != null && it.optStr("accesskey") != null }
+            .maxByOrNull { entry ->
+                metaSimilarity(track, entry.optStr("song").orEmpty()) +
+                    metaSimilarity(artist, entry.optStr("singer").orEmpty()) * 0.5
+            } ?: return null
+        val downloadUrl = "https://lyrics.kugou.com/download?ver=1&client=pc&fmt=lrc&charset=utf8" +
+            "&id=${picked.optStr("id")?.metaEncoded()}&accesskey=${picked.optStr("accesskey")?.metaEncoded()}"
+        val encoded = http.getJson(downloadUrl, headers, LYRIC_CALL_TIMEOUT_MS)?.optStr("content") ?: return null
+        val lyric = runCatching {
+            String(java.util.Base64.getMimeDecoder().decode(encoded), Charsets.UTF_8)
+        }.getOrNull()?.removePrefix("﻿")?.trim() ?: return null
+        val title = picked.optStr("song") ?: track
+        val durationMs = picked.optLong("duration", 0L).takeIf { it > 0L }
+        val singer = picked.optStr("singer")
+        if (KUGOU_INSTRUMENTAL_MARKERS.any(lyric::contains)) {
+            return LyricsCandidate("instrumental", title, durationMs, Provider.KUGOU, singer)
+        }
+        if (lastLyricsTimestampMs(lyric) == null) return null
+        return LyricsCandidate(lyric.cleanLyricsText(), title, durationMs, Provider.KUGOU, singer)
+    }
+
+    private fun getLrcRed(artist: String, track: String, ua: String, playbackDurationMs: Long?): LyricsCandidate? {
+        if (track.isBlank()) return null
+        val headers = mapOf("User-Agent" to ua)
+        val query = "$track $artist".trim()
+        val hits = http.getJson("https://lrc.red/search.json?q=${query.metaEncoded()}", headers, LYRIC_CALL_TIMEOUT_MS)
+            ?.optJSONArray("hits") ?: return null
+        val hit = (0 until minOf(hits.length(), LRC_RED_HIT_LIMIT))
+            .mapNotNull(hits::optJSONObject)
+            .filter { it.optStr("isrc")?.matches(ISRC) == true }
+            .maxByOrNull { entry ->
+                val durationCloseness = entry.lrcRedDurationMs()?.let { found ->
+                    playbackDurationMs?.takeIf { it > 0 }?.let { wanted ->
+                        (1.0 - abs(found - wanted).toDouble() / LRC_RED_DURATION_WINDOW_MS).coerceAtLeast(0.0)
+                    }
+                } ?: 0.0
+                metaSimilarity(track, entry.optStr("title").orEmpty()) +
+                    metaSimilarity(artist, entry.optStr("artist").orEmpty()) * 0.5 +
+                    durationCloseness * 0.3
+            } ?: return null
+        val lrc = http.getText("https://lrc.red/s/${hit.optStr("isrc")}.lrc", headers, LYRIC_CALL_TIMEOUT_MS)
+            ?.replace(LRC_WORD_TAG, "")
+            ?.lineSequence()
+            ?.joinToString("\n", transform = String::trimEnd)
+            ?.takeIf(String::isNotBlank)
+            ?: return null
+        return LyricsCandidate(
+            lyrics = lrc.cleanLyricsText(),
+            title = hit.optStr("title") ?: track,
+            durationMs = hit.lrcRedDurationMs(),
+            provider = Provider.LRC_RED,
+            artist = hit.optStr("artist"),
+        )
+    }
+
+    private fun JSONObject.lrcRedDurationMs(): Long? =
+        optDouble("duration", 0.0).takeIf { it > 0.0 }?.times(1_000.0)?.toLong()
+
+    private fun getGenius(artist: String, track: String, ua: String): LyricsCandidate? {
+        if (track.isBlank()) return null
+        val headers = mapOf("User-Agent" to ua, "Accept-Language" to "en-US,en;q=0.9")
+        val query = "$artist $track".trim()
+        val searchUrl = "https://genius.com/api/search/song?q=${query.metaEncoded()}&per_page=10"
+        val hits = http.getJson(searchUrl, headers, LYRIC_CALL_TIMEOUT_MS)
+            ?.optJSONObject("response")?.optJSONArray("sections")?.optJSONObject(0)?.optJSONArray("hits")
+            ?: return null
+        val song = (0 until hits.length())
+            .mapNotNull { hits.optJSONObject(it)?.optJSONObject("result") }
+            .filterNot { it.optStr("artist_names").orEmpty().startsWith(GENIUS_TRANSLATION_ACCOUNT_PREFIX) }
+            .filter { it.optStr("url") != null }
+            .maxByOrNull { result ->
+                metaSimilarity(track, result.optStr("title").orEmpty()) +
+                    metaSimilarity(artist, result.optStr("artist_names").orEmpty()) * 0.5
+            } ?: return null
+        val title = song.optStr("title") ?: track
+        val songArtist = song.optStr("artist_names")
+        if (song.optBoolean("instrumental", false)) {
+            return LyricsCandidate("instrumental", title, null, Provider.GENIUS, songArtist)
+        }
+        val html = http.getText(song.optStr("url") ?: return null, headers + ("Accept" to "text/html"), LYRIC_CALL_TIMEOUT_MS)
+            ?: return null
+        val lyric = extractGeniusLyrics(html) ?: return null
+        return LyricsCandidate(lyric.cleanLyricsText(), title, null, Provider.GENIUS, songArtist)
+    }
+
     private suspend fun getMusixmatch(artist: String, track: String, ua: String): LyricsCandidate? {
         if (track.isBlank()) return null
         val token = musixmatch.token(ua) ?: return null
@@ -461,6 +563,9 @@ class LyricsFetcher internal constructor(
         NETEASE("NetEase", MetadataEnricherOption.LYRICS_NETEASE),
         QQ("QQ Music", MetadataEnricherOption.LYRICS_QQ),
         MUSIXMATCH("Musixmatch", MetadataEnricherOption.LYRICS_MUSIXMATCH),
+        KUGOU("Kugou", MetadataEnricherOption.LYRICS_KUGOU),
+        GENIUS("Genius", MetadataEnricherOption.LYRICS_GENIUS),
+        LRC_RED("lrc.red", MetadataEnricherOption.LYRICS_LRC_RED),
     }
 
     private data class ProviderSearch(
@@ -506,10 +611,13 @@ class LyricsFetcher internal constructor(
             if (lastLyricsTimestampMs(lyrics) != null) score += 25.0
             score += when (provider) {
                 Provider.LRCLIB -> 5.0
+                Provider.LRC_RED -> 4.5
                 Provider.MUSIXMATCH -> 4.0
+                Provider.KUGOU -> 3.5
                 Provider.NETEASE -> 3.0
                 Provider.QQ -> 2.0
                 Provider.VOCADB -> 1.0
+                Provider.GENIUS -> 0.5
             }
             durationMs?.let { duration ->
                 if (playbackDurationMs != null && abs(duration - playbackDurationMs) <= DURATION_TOLERANCE_MS) {
@@ -547,6 +655,70 @@ private const val PROVIDER_TIMEOUT_MS = 15_000L
 
 /** QQ returns this text as the "lyric" of instrumental tracks. */
 private const val QQ_INSTRUMENTAL_MARKER = "此歌曲为没有填词的纯音乐，请您欣赏"
+
+private const val LRC_RED_HIT_LIMIT = 10
+private const val LRC_RED_DURATION_WINDOW_MS = 20_000.0
+private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
+
+/** Enhanced-LRC word stamps (`<00:04.14>word`); Inami's parser reads line timing only. */
+private val LRC_WORD_TAG = Regex("<\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?>")
+
+private val KUGOU_INSTRUMENTAL_MARKERS = listOf("纯音乐，请欣赏", "纯音乐,请欣赏", "此歌曲为没有填词的纯音乐")
+
+/** Genius hosts community translations under accounts like "Genius Traducciones al Español". */
+private const val GENIUS_TRANSLATION_ACCOUNT_PREFIX = "Genius "
+
+private const val GENIUS_LYRICS_MARKER = "data-lyrics-container=\"true\""
+private const val GENIUS_EXCLUDED_MARKER = "data-exclude-from-selection=\"true\""
+private val DIV_TAG = Regex("<div\\b|</div>")
+private val BR_TAG = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
+private val ANY_TAG = Regex("<[^>]+>")
+private val SECTION_HEADER = Regex("^\\[[^\\]]*]$")
+
+/** Genius splits lyrics across several `data-lyrics-container` divs with nested divs inside. */
+internal fun extractGeniusLyrics(html: String): String? {
+    val parts = mutableListOf<String>()
+    var index = html.indexOf(GENIUS_LYRICS_MARKER)
+    while (index >= 0) {
+        val divStart = html.lastIndexOf("<div", index)
+        val range = html.balancedDivRange(divStart) ?: break
+        parts += html.substring(range.first, range.second).withoutExcludedBlocks()
+        index = html.indexOf(GENIUS_LYRICS_MARKER, range.third)
+    }
+    return parts.joinToString("\n")
+        .replace(BR_TAG, "\n")
+        .replace(ANY_TAG, "")
+        .lineSequence()
+        .map(String::trim)
+        .filter { it.isNotEmpty() && !SECTION_HEADER.matches(it) }
+        .joinToString("\n")
+        .takeIf(String::isNotBlank)
+}
+
+private fun String.withoutExcludedBlocks(): String {
+    var result = this
+    while (true) {
+        val marker = result.indexOf(GENIUS_EXCLUDED_MARKER)
+        if (marker < 0) return result
+        val start = result.lastIndexOf("<div", marker)
+        val range = result.balancedDivRange(start) ?: return result
+        result = result.removeRange(start, range.third)
+    }
+}
+
+/** Inner start, inner end, and the index after the matching `</div>` of the div opening at [start]. */
+private fun String.balancedDivRange(start: Int): Triple<Int, Int, Int>? {
+    if (start < 0) return null
+    val innerStart = indexOf('>', start).takeIf { it >= 0 }?.plus(1) ?: return null
+    var depth = 1
+    var match = DIV_TAG.find(this, innerStart)
+    while (match != null) {
+        depth += if (match.value == "</div>") -1 else 1
+        if (depth == 0) return Triple(innerStart, match.range.first, match.range.last + 1)
+        match = match.next()
+    }
+    return null
+}
 
 /** client_search_cp with format=json returns pure JSON, but strip a jsonp `callback(...)` wrapper defensively. */
 private fun String.stripJsonpWrapper(): String {
