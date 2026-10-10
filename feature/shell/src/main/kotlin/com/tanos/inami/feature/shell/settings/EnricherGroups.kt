@@ -29,6 +29,9 @@ val enricherGroups = listOf(
             MetadataEnricherOption.LYRICS_VOCADB to "VocaDB",
             MetadataEnricherOption.LYRICS_QQ to "QQ Music",
             MetadataEnricherOption.LYRICS_MUSIXMATCH to "Musixmatch",
+            MetadataEnricherOption.LYRICS_KUGOU to "Kugou",
+            MetadataEnricherOption.LYRICS_GENIUS to "Genius",
+            MetadataEnricherOption.LYRICS_LRC_RED to "lrc.red",
         ),
     ),
     EnricherGroup(
@@ -39,6 +42,7 @@ val enricherGroups = listOf(
         listOf(
             MetadataEnricherOption.COVERS_ITUNES to "iTunes",
             MetadataEnricherOption.COVERS_BANDCAMP to "Bandcamp",
+            MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE to "Cover Art Archive",
         ),
     ),
     EnricherGroup(
@@ -60,6 +64,7 @@ val enricherGroups = listOf(
             MetadataEnricherOption.TAGS_ITUNES to "iTunes",
             MetadataEnricherOption.TAGS_LAST_FM to "Last.fm",
             MetadataEnricherOption.TAGS_MUSICBRAINZ to "MusicBrainz",
+            MetadataEnricherOption.TAGS_DISCOGS to "Discogs",
         ),
     ),
     EnricherGroup(
