@@ -16,6 +16,7 @@ private val VERSION_MARKER = Regex(
     RegexOption.IGNORE_CASE,
 )
 private val LRC_TIMESTAMP = Regex("\\[(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?]")
+private val WORD_TIMESTAMP = Regex("<(\\d{1,3}):(\\d{2})(?:[.:](\\d{1,3}))?>")
 
 fun isSpeedVariant(title: String): Boolean = VERSION_MARKER.containsMatchIn(title)
 
@@ -57,8 +58,9 @@ internal fun adjustOnlineLyrics(
     return lyrics
 }
 
-private fun rewriteTimestamps(lyrics: String, transform: (Long) -> Long): String =
-    LRC_TIMESTAMP.replace(lyrics) { match -> formatTimestamp(transform(match.toTimestampMs()).coerceAtLeast(0L)) }
+private fun rewriteTimestamps(lyrics: String, transform: (Long) -> Long): String = WORD_TIMESTAMP.replace(
+    LRC_TIMESTAMP.replace(lyrics) { match -> formatTimestamp(transform(match.toTimestampMs()).coerceAtLeast(0L), '[', ']') },
+) { match -> formatTimestamp(transform(match.toTimestampMs()).coerceAtLeast(0L), '<', '>') }
 
 private fun MatchResult.toTimestampMs(): Long {
     val minutes = groupValues[1].toLong()
@@ -73,11 +75,11 @@ private fun MatchResult.toTimestampMs(): Long {
     return minutes * 60_000L + seconds * 1_000L + millis
 }
 
-private fun formatTimestamp(valueMs: Long): String {
+private fun formatTimestamp(valueMs: Long, open: Char, close: Char): String {
     val minutes = valueMs / 60_000L
     val seconds = (valueMs % 60_000L) / 1_000L
     val hundredths = (valueMs % 1_000L) / 10L
-    return "[%02d:%02d.%02d]".format(minutes, seconds, hundredths)
+    return String.format(java.util.Locale.ROOT, "%c%02d:%02d.%02d%c", open, minutes, seconds, hundredths, close)
 }
 
 internal const val DURATION_TOLERANCE_MS = 2_000L

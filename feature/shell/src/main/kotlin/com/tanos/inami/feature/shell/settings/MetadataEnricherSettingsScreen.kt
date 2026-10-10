@@ -36,6 +36,9 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.activity.compose.BackHandler
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -160,20 +163,27 @@ fun MetadataEnricherSettingsRoute(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
     customProviderViewModel: CustomProviderViewModel = hiltViewModel(),
+    providerTestViewModel: ProviderTestViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Set<MetadataEnricherOption>?>(null) }
     var customProviders by remember { mutableStateOf<List<CustomMetadataProvider>?>(null) }
-    var showCustomProviderEditor by remember { mutableStateOf(false) }
+    var page by rememberSaveable { mutableStateOf(EnricherPage.PROVIDERS) }
     val customProviderTestState by customProviderViewModel.testState.collectAsStateWithLifecycle()
+    val providerTestState by providerTestViewModel.state.collectAsStateWithLifecycle()
+    val closeSubpage = {
+        customProviderViewModel.resetTest()
+        page = EnricherPage.PROVIDERS
+    }
+    BackHandler(enabled = page != EnricherPage.PROVIDERS, onBack = closeSubpage)
     LaunchedEffect(settings.metadataEnricherOptions) {
         if (selected == null) selected = settings.metadataEnricherOptions
         if (customProviders == null) customProviders = settings.customMetadataProviders
     }
     AnimatedContent(
-        targetState = showCustomProviderEditor,
+        targetState = page,
         transitionSpec = {
-            if (targetState) {
+            if (targetState != EnricherPage.PROVIDERS) {
                 slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 3 } + fadeOut()
             } else {
                 slideInHorizontally { -it / 3 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
@@ -181,9 +191,9 @@ fun MetadataEnricherSettingsRoute(
         },
         label = "custom provider screen",
         modifier = modifier,
-    ) { editingCustomProvider ->
-        if (editingCustomProvider) {
-            CustomProviderEditorScreen(
+    ) { currentPage ->
+        when (currentPage) {
+            EnricherPage.CUSTOM_PROVIDER -> CustomProviderEditorScreen(
                 testState = customProviderTestState,
                 onTest = customProviderViewModel::test,
                 onResetTest = customProviderViewModel::resetTest,
@@ -191,22 +201,33 @@ fun MetadataEnricherSettingsRoute(
                     val updated = customProviders.orEmpty() + provider
                     customProviders = updated
                     settingsViewModel.setCustomMetadataProviders(updated)
-                    customProviderViewModel.resetTest()
-                    showCustomProviderEditor = false
+                    closeSubpage()
                 },
-                onNavigateUp = {
-                    customProviderViewModel.resetTest()
-                    showCustomProviderEditor = false
-                },
+                onNavigateUp = closeSubpage,
             )
-        } else {
-            MetadataEnricherSettingsScreen(
+
+            EnricherPage.TEST_PROVIDERS -> {
+                LaunchedEffect(Unit) {
+                    providerTestViewModel.open(
+                        selected ?: settings.metadataEnricherOptions,
+                        customProviders ?: settings.customMetadataProviders,
+                    )
+                }
+                ProviderTestScreen(
+                    state = providerTestState,
+                    onRetest = providerTestViewModel::retest,
+                    onNavigateUp = closeSubpage,
+                )
+            }
+
+            EnricherPage.PROVIDERS -> MetadataEnricherSettingsScreen(
                 selected = selected ?: settings.metadataEnricherOptions,
                 customProviders = customProviders ?: settings.customMetadataProviders,
                 youtubeEngineEnabled = settings.streamingEnabled,
                 onSelectedChange = { selected = it },
                 onCustomProvidersChange = { customProviders = it },
-                onAddCustomProvider = { showCustomProviderEditor = true },
+                onAddCustomProvider = { page = EnricherPage.CUSTOM_PROVIDER },
+                onTestProviders = { page = EnricherPage.TEST_PROVIDERS },
                 onEnableYouTubeEngine = {
                     settingsViewModel.setStreamingEnabled(true)
                     downloadsViewModel.updateYtDlp()
@@ -222,6 +243,8 @@ fun MetadataEnricherSettingsRoute(
     }
 }
 
+private enum class EnricherPage { PROVIDERS, CUSTOM_PROVIDER, TEST_PROVIDERS }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MetadataEnricherSettingsScreen(
@@ -235,7 +258,9 @@ fun MetadataEnricherSettingsScreen(
     onSave: () -> Unit,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    onTestProviders: () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     var pendingYouTubeEngineOption by remember { mutableStateOf<MetadataEnricherOption?>(null) }
     var pendingLastFmComments by remember { mutableStateOf(false) }
     var pendingEnableAll by remember { mutableStateOf(false) }
@@ -380,6 +405,18 @@ fun MetadataEnricherSettingsScreen(
                             ) { enabled ->
                                 Text(if (enabled) "Disable everything" else "Enable everything")
                             }
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                haptic.quickClick()
+                                onTestProviders()
+                            },
+                            enabled = selectedCount > 0,
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.NetworkCheck, contentDescription = null)
+                            Text("  Test providers")
                         }
                     }
                 }

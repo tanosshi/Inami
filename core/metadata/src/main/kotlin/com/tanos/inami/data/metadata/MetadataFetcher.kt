@@ -53,6 +53,14 @@ class MetadataFetcher(
         lastFm = LastFmCommentGateway(lastFmCommentsFetcher::fetchSongCommentsResult),
     )
     private val customProviderFetcher = CustomMetadataProviderFetcher(http)
+    private val healthCheck = ProviderHealthCheck(
+        client = client,
+        musicBrainzRateLimit = musicBrainzRateLimit,
+        lastFmApiKey = lastFmApiKey,
+        artistSearchService = artistSearchService,
+        commentsFetcher = commentsFetcher,
+        customProviderFetcher = customProviderFetcher,
+    )
 
     fun cancelActiveRequests() {
         http.cancelActiveRequests()
@@ -64,6 +72,12 @@ class MetadataFetcher(
     ): CustomProviderResult = withContext(Dispatchers.IO) {
         customProviderFetcher.fetch(provider, input)
     }
+
+    /** Tests the given providers in parallel against a known song, emitting each result as soon as it lands. */
+    fun testProviders(
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+    ): Flow<ProviderTestResult> = healthCheck.run(options, customProviders)
 
     suspend fun fetchSongComments(
         artist: String,

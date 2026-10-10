@@ -1,7 +1,9 @@
 package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.WordTiming
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LrcParserTest {
@@ -76,5 +78,78 @@ class LrcParserTest {
         val raw = "[00:01.00]Hello, it's me\n[00:05.00]I was wondering"
         val parsed = LrcParser.parse(raw, title = "Hello", artist = "Adele") as Lyrics.Synced
         assertEquals(listOf("Hello, it's me", "I was wondering"), parsed.lines.map { it.text })
+    }
+
+    @Test
+    fun `enhanced lrc yields clean text and words whose text rebuilds the line`() {
+        val raw = "[00:01.00]<00:01.00>Is <00:01.46>this <00:01.81>the <00:02.22>real life? <00:02.91>\n" +
+            "[00:03.73]<00:03.73>Caught <00:04.14>in"
+
+        val parsed = LrcParser.parse(raw, wordTiming = true) as Lyrics.Synced
+
+        val first = parsed.lines.first()
+        assertEquals("Is this the real life?", first.text)
+        assertEquals(first.text, first.words.joinToString("") { it.text })
+        assertEquals(
+            listOf(
+                WordTiming(1_000L, 1_460L, "Is "),
+                WordTiming(1_460L, 1_810L, "this "),
+                WordTiming(1_810L, 2_220L, "the "),
+                WordTiming(2_220L, 2_910L, "real life?"),
+            ),
+            first.words,
+        )
+        val last = parsed.lines.last()
+        assertEquals("Caught in", last.text)
+        assertEquals(4_140L + 1_500L, last.words.last().endMs)
+    }
+
+    @Test
+    fun `open last word closes at the next line`() {
+        val raw = "[00:01.00]<00:01.00>Hold <00:01.50>on\n[00:02.00]<00:02.00>Next"
+
+        val parsed = LrcParser.parse(raw, wordTiming = true) as Lyrics.Synced
+
+        assertEquals(2_000L, parsed.lines.first().words.last().endMs)
+    }
+
+    @Test
+    fun `word timing off keeps clean lines without words`() {
+        val raw = "[00:01.00]<00:01.00>Hey <00:01.40>there<00:02.00>"
+
+        val parsed = LrcParser.parse(raw) as Lyrics.Synced
+
+        assertEquals("Hey there", parsed.lines.single().text)
+        assertTrue(parsed.lines.single().words.isEmpty())
+    }
+
+    @Test
+    fun `repeated line stamps shift their words`() {
+        val raw = "[00:10.00][00:50.00]<00:10.00>La <00:10.50>la<00:11.00>"
+
+        val parsed = LrcParser.parse(raw, wordTiming = true) as Lyrics.Synced
+
+        assertEquals(listOf(10_000L, 50_000L), parsed.lines.map { it.startMs })
+        assertEquals(50_500L, parsed.lines.last().words[1].startMs)
+        assertEquals(51_000L, parsed.lines.last().words[1].endMs)
+    }
+
+    @Test
+    fun `out of order word stamps are dropped instead of misdrawn`() {
+        val raw = "[00:05.00]<00:05.00>one <00:04.00>two"
+
+        val parsed = LrcParser.parse(raw, wordTiming = true) as Lyrics.Synced
+
+        assertEquals("one two", parsed.lines.single().text)
+        assertTrue(parsed.lines.single().words.isEmpty())
+    }
+
+    @Test
+    fun `credit lines with word stamps are still processed away`() {
+        val raw = "[00:00.50]<00:00.50>Lyrics <00:00.80>by：Someone\n[00:02.00]<00:02.00>Real <00:02.40>line"
+
+        val parsed = LrcParser.parse(raw, wordTiming = true) as Lyrics.Synced
+
+        assertEquals(listOf("Real line"), parsed.lines.map { it.text })
     }
 }

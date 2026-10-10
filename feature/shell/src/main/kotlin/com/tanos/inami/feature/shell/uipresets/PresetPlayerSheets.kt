@@ -644,6 +644,7 @@ fun YtmPlayerSheet(
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
     val lyricsPositionMs = lyricsViewModel.positionMs.collectAsStateWithLifecycle()
+    val lyricsClock = com.tanos.inami.feature.lyrics.rememberLyricsPlaybackClock(lyricsViewModel)
 
     val isLyricsAvailable = rememberLyricsAvailable(lyricsViewModel)
 
@@ -655,6 +656,7 @@ fun YtmPlayerSheet(
         commentsState = commentsState,
         lyricsUiState = lyricsState,
         lyricsPositionMs = lyricsPositionMs,
+        lyricsClock = lyricsClock,
         isLyricsAvailable = isLyricsAvailable && showLyrics,
         tintColor = tint,
         onClose = onClose,
@@ -699,6 +701,7 @@ fun YtmPlayerSheetContent(
     commentsState: YtmCommentsUi,
     lyricsUiState: LyricsUiState,
     lyricsPositionMs: State<Long>,
+    lyricsClock: com.tanos.inami.feature.lyrics.LyricsPlaybackClock? = null,
     isLyricsAvailable: Boolean,
     tintColor: Color,
     onClose: () -> Unit,
@@ -1039,6 +1042,7 @@ fun YtmPlayerSheetContent(
             YtmExpandedLyrics(
                 state = lyricsUiState,
                 positionMs = lyricsPositionMs,
+                clock = lyricsClock,
                 onTogglePlayPause = onLyricsTogglePlayPause,
                 onNavigateUp = { lyricsExpanded = false },
                 onSeek = onLyricsSeek,
@@ -1206,6 +1210,7 @@ fun YtmPlayerSheetContent(
 private fun YtmExpandedLyrics(
     state: LyricsUiState,
     positionMs: State<Long>,
+    clock: com.tanos.inami.feature.lyrics.LyricsPlaybackClock?,
     onTogglePlayPause: () -> Unit,
     onNavigateUp: () -> Unit,
     onSeek: (Long) -> Unit,
@@ -1222,6 +1227,7 @@ private fun YtmExpandedLyrics(
             positionMs = positionMs.value,
             onSeek = onSeek,
             onLoad = onLoad,
+            clock = clock,
             modifier = Modifier.weight(1f),
         )
     }

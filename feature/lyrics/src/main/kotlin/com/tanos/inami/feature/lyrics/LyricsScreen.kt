@@ -94,9 +94,11 @@ fun LyricsRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val positionMs by viewModel.positionMs.collectAsStateWithLifecycle()
+    val clock = rememberLyricsPlaybackClock(viewModel)
     LyricsScreen(
         state = uiState,
         positionMs = positionMs,
+        clock = clock,
         onSeek = viewModel::onSeek,
         onLoad = viewModel::onLoad,
         onTogglePlayPause = viewModel::onTogglePlayPause,
@@ -118,6 +120,7 @@ fun LyricsScreen(
     onNavigateUp: (() -> Unit)? = null,
     onToggleTranslate: () -> Unit = {},
     onTranslationErrorShown: () -> Unit = {},
+    clock: LyricsPlaybackClock? = null,
 ) {
     Box(
         modifier = modifier
@@ -137,6 +140,7 @@ fun LyricsScreen(
                 onLoad = onLoad,
                 onToggleTranslate = onToggleTranslate,
                 onTranslationErrorShown = onTranslationErrorShown,
+                clock = clock,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -152,6 +156,7 @@ fun YoutubeLyricsPanel(
     modifier: Modifier = Modifier,
     onToggleTranslate: () -> Unit = {},
     onTranslationErrorShown: () -> Unit = {},
+    clock: LyricsPlaybackClock? = null,
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticController.current
@@ -211,6 +216,7 @@ fun YoutubeLyricsPanel(
                         is Lyrics.Synced -> SyncedLyricsView(
                             lines = lyrics.lines,
                             positionMs = positionMs,
+                            clock = clock,
                             onSeek = onSeek,
                             contentPadding = PaddingValues(bottom = 124.dp),
                         )
@@ -501,9 +507,13 @@ fun SyncedLyricsView(
     positionMs: Long,
     onSeek: (Long) -> Unit,
     contentPadding: PaddingValues,
+    clock: LyricsPlaybackClock? = null,
 ) {
     val visibleLines = remember(lines) { lines.filter { it.text.isNotBlank() } }
-    val activeIndex = remember(positionMs, visibleLines) { activeLineIndex(visibleLines, positionMs) }
+    val hasWordTiming = remember(visibleLines) { visibleLines.any { it.words.isNotEmpty() } }
+    val wordPositionMs = rememberWordPosition(clock, hasWordTiming, positionMs)
+    val activeIndex = rememberActiveLineIndex(visibleLines, wordPositionMs)
+    val lineStyle = androidx.compose.material3.LocalTextStyle.current.merge(SyncedLineStyle)
     val listState = rememberLazyListState()
     val haptic = LocalHapticController.current
 
@@ -535,18 +545,33 @@ fun SyncedLyricsView(
                 }
                 .padding(horizontal = 22.dp)
 
-            Text(
-                text = line.text,
-                color = baseColor,
-                fontSize = 20.sp,
-                lineHeight = 25.sp,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Start,
-                modifier = rowModifier,
-            )
+            if (isActive && line.words.isNotEmpty()) {
+                WordSyncedLyricLine(
+                    line = line,
+                    positionMs = wordPositionMs,
+                    style = lineStyle,
+                    sungColor = Color.White,
+                    unsungColor = Color.White.copy(alpha = 0.38f),
+                    modifier = rowModifier,
+                )
+            } else {
+                Text(
+                    text = line.text,
+                    color = baseColor,
+                    style = lineStyle,
+                    modifier = rowModifier,
+                )
+            }
         }
     }
 }
+
+private val SyncedLineStyle = androidx.compose.ui.text.TextStyle(
+    fontSize = 20.sp,
+    lineHeight = 25.sp,
+    fontWeight = FontWeight.Bold,
+    textAlign = TextAlign.Start,
+)
 
 internal fun activeLineIndex(lines: List<LyricLine>, positionMs: Long): Int {
     var low = 0

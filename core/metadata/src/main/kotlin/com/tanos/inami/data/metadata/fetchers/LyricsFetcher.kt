@@ -258,9 +258,10 @@ class LyricsFetcher internal constructor(
         val searchData = http.getJson(searchUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
         val song = searchData.optJSONObject("result")?.optJSONArray("songs")?.optJSONObject(0) ?: return null
         val id = song.optLong("id", 0L).takeIf { it != 0L } ?: return null
-        val lyricUrl = "https://music.163.com/api/song/lyric?id=$id&lv=1&tv=1"
+        val lyricUrl = "https://music.163.com/api/song/lyric/v1?id=$id&lv=-1&kv=-1&tv=-1&rv=-1&yv=-1&ytv=-1&yrv=-1"
         val lyricData = http.getJson(lyricUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
-        val lyric = lyricData.optJSONObject("lrc")?.optStr("lyric") ?: return null
+        val wordSynced = lyricData.optJSONObject("yrc")?.optStr("lyric")?.let(WordSyncedLyrics::yrcToEnhancedLrc)
+        val lyric = wordSynced ?: lyricData.optJSONObject("lrc")?.optStr("lyric") ?: return null
         val hasTimestamp = listOf("[00:", "[01:", "[02:", "[03:", "[04:").any { lyric.contains(it) }
         if (!hasTimestamp && lyric.isBlank()) return null
         return LyricsCandidate(
@@ -430,16 +431,18 @@ class LyricsFetcher internal constructor(
                 metaSimilarity(track, entry.optStr("song").orEmpty()) +
                     metaSimilarity(artist, entry.optStr("singer").orEmpty()) * 0.5
             } ?: return null
-        val downloadUrl = "https://lyrics.kugou.com/download?ver=1&client=pc&fmt=lrc&charset=utf8" +
-            "&id=${picked.optStr("id")?.metaEncoded()}&accesskey=${picked.optStr("accesskey")?.metaEncoded()}"
-        val encoded = http.getJson(downloadUrl, headers, LYRIC_CALL_TIMEOUT_MS)?.optStr("content") ?: return null
-        val lyric = runCatching {
-            String(java.util.Base64.getMimeDecoder().decode(encoded), Charsets.UTF_8)
-        }.getOrNull()?.removePrefix("﻿")?.trim() ?: return null
+        val lyric = kugouDownload(picked, "krc", headers)
+            ?.let(WordSyncedLyrics::decodeKrc)
+            ?.let(WordSyncedLyrics::krcToEnhancedLrc)
+            ?: kugouDownload(picked, "lrc", headers)?.let { encoded ->
+                runCatching { String(java.util.Base64.getMimeDecoder().decode(encoded), Charsets.UTF_8) }.getOrNull()
+            }?.removePrefix("﻿")?.trim()
+            ?: return null
         val title = picked.optStr("song") ?: track
         val durationMs = picked.optLong("duration", 0L).takeIf { it > 0L }
         val singer = picked.optStr("singer")
-        if (KUGOU_INSTRUMENTAL_MARKERS.any(lyric::contains)) {
+        val plainText = WordSyncedLyrics.stripWordStamps(lyric)
+        if (KUGOU_INSTRUMENTAL_MARKERS.any(plainText::contains)) {
             return LyricsCandidate("instrumental", title, durationMs, Provider.KUGOU, singer)
         }
         if (lastLyricsTimestampMs(lyric) == null) return null
@@ -466,7 +469,6 @@ class LyricsFetcher internal constructor(
                     durationCloseness * 0.3
             } ?: return null
         val lrc = http.getText("https://lrc.red/s/${hit.optStr("isrc")}.lrc", headers, LYRIC_CALL_TIMEOUT_MS)
-            ?.replace(LRC_WORD_TAG, "")
             ?.lineSequence()
             ?.joinToString("\n", transform = String::trimEnd)
             ?.takeIf(String::isNotBlank)
@@ -482,6 +484,12 @@ class LyricsFetcher internal constructor(
 
     private fun JSONObject.lrcRedDurationMs(): Long? =
         optDouble("duration", 0.0).takeIf { it > 0.0 }?.times(1_000.0)?.toLong()
+
+    private fun kugouDownload(candidate: JSONObject, format: String, headers: Map<String, String>): String? {
+        val url = "https://lyrics.kugou.com/download?ver=1&client=pc&fmt=$format&charset=utf8" +
+            "&id=${candidate.optStr("id")?.metaEncoded()}&accesskey=${candidate.optStr("accesskey")?.metaEncoded()}"
+        return http.getJson(url, headers, LYRIC_CALL_TIMEOUT_MS)?.optStr("content")
+    }
 
     private fun getGenius(artist: String, track: String, ua: String): LyricsCandidate? {
         if (track.isBlank()) return null
@@ -660,8 +668,6 @@ private const val LRC_RED_HIT_LIMIT = 10
 private const val LRC_RED_DURATION_WINDOW_MS = 20_000.0
 private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
 
-/** Enhanced-LRC word stamps (`<00:04.14>word`); Inami's parser reads line timing only. */
-private val LRC_WORD_TAG = Regex("<\\d{1,2}:\\d{2}(?:[.:]\\d{1,3})?>")
 
 private val KUGOU_INSTRUMENTAL_MARKERS = listOf("纯音乐，请欣赏", "纯音乐,请欣赏", "此歌曲为没有填词的纯音乐")
 

@@ -365,6 +365,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setProcessLyrics(enabled: Boolean) =
         store.edit { it.setProcessLyrics(enabled) }
+    override suspend fun setWordSyncedLyrics(enabled: Boolean) =
+        store.edit { it.setWordSyncedLyrics(enabled) }
     override suspend fun setSearchByLyricsEnabled(enabled: Boolean) =
         store.edit { it.setSearchByLyricsEnabled(enabled) }
     override suspend fun setLyricsPreIndexEnabled(enabled: Boolean) =

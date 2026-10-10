@@ -540,6 +540,7 @@ fun SettingsRoute(
             onLyricsLookChange = viewModel::setLyricsLook,
             onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
             onProcessLyricsChange = viewModel::setProcessLyrics,
+            onWordSyncedLyricsChange = viewModel::setWordSyncedLyrics,
             onSearchByLyricsChange = viewModel::setSearchByLyricsEnabled,
             onLyricsPreIndexChange = viewModel::setLyricsPreIndexEnabled,
             onStartLyricsIndex = viewModel::startIndexing,

@@ -172,6 +172,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },
     "Process lyrics" to { Icons.Filled.Lyrics },
+    "Word-by-word lyrics" to { Icons.Filled.Lyrics },
     "Auto-enrich metadata" to { Icons.Filled.AutoFixHigh },
     "Only enrich online songs" to { Icons.Filled.Cloud },
     "Minimal quick filter" to { Icons.Filled.FilterList },

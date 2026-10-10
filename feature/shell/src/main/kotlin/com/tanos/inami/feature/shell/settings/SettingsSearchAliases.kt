@@ -284,6 +284,13 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "simplify downloaded lyric text",
         "remove written by and produced by lines",
     ),
+    SettingsSearchId.WORD_SYNCED_LYRICS to listOf(
+        "word by word lyrics karaoke highlight",
+        "enhanced lrc word timing syllable sync",
+        "light up each sung word",
+        "disable word highlighting in lyrics",
+        "apple music style lyrics fill",
+    ),
     SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY to listOf(
         "enrich streamed downloaded online songs only",
         "skip automatic metadata for local files",
@@ -827,6 +834,12 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "duplicate filtering for scanned music",
         "songs listed twice after scan",
         "prefer best duplicate audio file",
+    ),
+    SettingsSearchId.WORD_SYNCED_LYRICS to listOf(
+        "follow along with the exact word being sung",
+        "turn off syllable fill animation in synced lyrics",
+        "show only line by line lyric timing",
+        "kugou netease lrc.red word sync",
     ),
     SettingsSearchId.PROCESS_LYRICS to listOf(
         "remove intro verse chorus outro headings from lyrics",
