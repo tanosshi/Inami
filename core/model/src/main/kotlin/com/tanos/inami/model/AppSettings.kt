@@ -194,6 +194,7 @@ data class AppSettings(
     val findMissingAlbumSongs: Boolean = true,
     val processLyrics: Boolean = true,
     val wordSyncedLyrics: Boolean = true,
+    val predictiveWordLyrics: Boolean = false,
     val searchByLyricsEnabled: Boolean = false,
     val lyricsPreIndexEnabled: Boolean = false,
     val lyricsIndexSnapshot: LyricsIndexSnapshot = LyricsIndexSnapshot(),

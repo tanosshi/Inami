@@ -26,7 +26,7 @@ object LrcParser {
 
     /**
      * Enhanced LRC (`[00:01.00]<00:01.00>word <00:01.40>word`) always loses its word stamps from the line text;
-     * [wordTiming] decides whether they become [LyricLine.words].
+     * [wordTiming] decides whether they become [LyricLine.words]; [predictWords] estimates words for lines without them.
      */
     fun parse(
         raw: String?,
@@ -34,6 +34,7 @@ object LrcParser {
         title: String? = null,
         artist: String? = null,
         wordTiming: Boolean = false,
+        predictWords: Boolean = false,
     ): Lyrics {
         if (raw.isNullOrBlank() || raw.trim().equals("null", ignoreCase = true)) return Lyrics.None
         if (instrumentalMark.matches(raw.trim())) return Lyrics.Instrumental
@@ -62,7 +63,8 @@ object LrcParser {
             }
         }
         if (lines.isNotEmpty()) {
-            return Lyrics.Synced(lines.distinctBy(LyricLine::startMs).sortedBy(LyricLine::startMs).withWordEnds())
+            val synced = lines.distinctBy(LyricLine::startMs).sortedBy(LyricLine::startMs).withWordEnds()
+            return Lyrics.Synced(if (wordTiming && predictWords) WordTimingEstimator.estimate(synced) else synced)
         }
 
         val plain = if (process) {

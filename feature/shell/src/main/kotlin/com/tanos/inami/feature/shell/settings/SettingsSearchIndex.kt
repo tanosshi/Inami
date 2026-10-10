@@ -34,6 +34,7 @@ internal enum class SettingsSearchId {
     REMOVE_DUPLICATES,
     PROCESS_LYRICS,
     WORD_SYNCED_LYRICS,
+    PREDICTIVE_WORD_LYRICS,
     AUTO_ENRICH_ONLINE_ONLY,
     PRE_INDEX_LYRICS,
     PLAYLIST_COVERS,
@@ -307,6 +308,12 @@ internal val settingsSearchEntries = listOf(
         "Library",
         "Word-by-word lyrics",
         "Highlight each word as it's sung when the lyrics include word timing.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PREDICTIVE_WORD_LYRICS,
+        "Library",
+        "Predictive word-by-word",
+        "Estimate word timing for lyrics that only sync by line.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,

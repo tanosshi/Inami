@@ -109,7 +109,7 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
         val end = wordEnds[index]
         end > start && layout.getLineForOffset(start) != layout.getLineForOffset(end - 1)
     }
-    private val featherPx = FEATHER.value * layout.layoutInput.density.density
+    private val featherPx = (if (line.wordsEstimated) ESTIMATED_FEATHER else FEATHER).value * layout.layoutInput.density.density
 
     fun draw(scope: DrawScope, positionMs: Long, sungColor: Color, unsungColor: Color) = with(scope) {
         drawText(layout, color = unsungColor)
@@ -146,5 +146,8 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
 
     private companion object {
         val FEATHER = 10.dp
+
+        /** Predicted timing is approximate, so its edge is wider and reads as a sweep rather than exact words. */
+        val ESTIMATED_FEATHER = 28.dp
     }
 }

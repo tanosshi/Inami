@@ -238,6 +238,7 @@ interface SettingsRepository {
 
     suspend fun setProcessLyrics(enabled: Boolean)
     suspend fun setWordSyncedLyrics(enabled: Boolean) = Unit
+    suspend fun setPredictiveWordLyrics(enabled: Boolean) = Unit
     suspend fun setSearchByLyricsEnabled(enabled: Boolean)
     suspend fun setLyricsPreIndexEnabled(enabled: Boolean)
     suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot)

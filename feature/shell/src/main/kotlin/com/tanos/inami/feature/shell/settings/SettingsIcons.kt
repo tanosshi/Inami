@@ -4,6 +4,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AirplanemodeActive
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Analytics
@@ -173,6 +174,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Remove duplicates" to { Icons.Filled.FilterNone },
     "Process lyrics" to { Icons.Filled.Lyrics },
     "Word-by-word lyrics" to { Icons.Filled.Lyrics },
+    "Predictive word-by-word" to { Icons.Filled.AutoAwesome },
     "Auto-enrich metadata" to { Icons.Filled.AutoFixHigh },
     "Only enrich online songs" to { Icons.Filled.Cloud },
     "Minimal quick filter" to { Icons.Filled.FilterList },
