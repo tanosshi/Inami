@@ -13,10 +13,13 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
+import kotlin.math.abs
 
 private const val MAX_EXTRAPOLATION_MS = 1_500L
-private const val MIN_RATE = 0.25f
-private const val MAX_RATE = 4f
+private const val SNAP_THRESHOLD_MS = 350L
+private const val DRIFT_CORRECTION_WINDOW_MS = 500.0
+private const val MAX_DRIFT_CORRECTION = 0.3
+private const val MAX_FRAME_STEP_MS = 100L
 
 /**
  * Playback fraction that advances every frame between the controller's coarse position samples.
@@ -64,29 +67,36 @@ fun rememberLivePlaybackPositionMs(
     return position
 }
 
+/**
+ * Never steps backwards: new samples only nudge the pace until drift is absorbed, since snapping to every
+ * poll made word fills stutter. Jumps past [SNAP_THRESHOLD_MS] (seek, track change) snap directly.
+ */
 private suspend fun extrapolate(livePosition: State<PlaybackPositionState>, onPosition: (Long) -> Unit): Nothing {
     var anchor = livePosition.value
     // A sample older than the extrapolation window predates resume; count from now instead.
     val startedAt = SystemClock.elapsedRealtime()
     var anchorAt = anchor.sampledAtElapsedRealtimeMs.takeIf { startedAt - it <= MAX_EXTRAPOLATION_MS } ?: startedAt
-    var rate = 1f
+    var shown = Double.NaN
+    var lastFrameMs = 0L
     while (true) {
-        withFrameMillis {
+        withFrameMillis { frameMs ->
             val sample = livePosition.value
             if (sample.sampledAtElapsedRealtimeMs != anchor.sampledAtElapsedRealtimeMs) {
-                val sampleGap = sample.sampledAtElapsedRealtimeMs - anchor.sampledAtElapsedRealtimeMs
-                val progressed = sample.positionMs - anchor.positionMs
-                rate = if (sampleGap in 1..MAX_EXTRAPOLATION_MS && progressed > 0L) {
-                    (progressed.toFloat() / sampleGap).coerceIn(MIN_RATE, MAX_RATE)
-                } else {
-                    1f
-                }
                 anchor = sample
                 anchorAt = sample.sampledAtElapsedRealtimeMs
             }
-            val elapsed = (SystemClock.elapsedRealtime() - anchorAt)
-                .coerceIn(0L, MAX_EXTRAPOLATION_MS)
-            onPosition(anchor.positionMs + (elapsed * rate).toLong())
+            val sinceAnchor = SystemClock.elapsedRealtime() - anchorAt
+            val target = (anchor.positionMs + sinceAnchor.coerceIn(0L, MAX_EXTRAPOLATION_MS)).toDouble()
+            val error = target - shown
+            shown = if (shown.isNaN() || abs(error) > SNAP_THRESHOLD_MS) {
+                target
+            } else {
+                val pace = 1.0 + (error / DRIFT_CORRECTION_WINDOW_MS).coerceIn(-MAX_DRIFT_CORRECTION, MAX_DRIFT_CORRECTION)
+                val next = shown + (frameMs - lastFrameMs).coerceIn(0L, MAX_FRAME_STEP_MS) * pace
+                if (sinceAnchor > MAX_EXTRAPOLATION_MS) minOf(next, maxOf(shown, target)) else next
+            }
+            lastFrameMs = frameMs
+            onPosition(shown.toLong())
         }
     }
 }

@@ -12,12 +12,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
@@ -67,8 +64,8 @@ internal fun rememberActiveLineIndex(lines: List<LyricLine>, positionMs: () -> L
 }
 
 /**
- * The active line of word-timed lyrics: unsung words in [unsungColor], sung words in [sungColor], and the word
- * being sung filling left to right with a soft edge. Everything after layout happens in the draw phase, so the
+ * The active line of word-timed lyrics: unsung words in [unsungColor], sung words in [sungColor], and a soft edge
+ * sweeping through the words in reading order. Everything after layout happens in the draw phase, so the
  * per-frame [positionMs] reads never recompose.
  */
 @Composable
@@ -92,57 +89,108 @@ internal fun WordSyncedLyricLine(
     )
 }
 
+/**
+ * One soft edge sweeps each visual row continuously from word to word. Every word owns the stretch from its own
+ * leading edge to the next word's (its trailing space included), and the row's sweep is stretched by the feather so
+ * the edge starts fully outside the row and ends fully past it. Restarting the gradient per word made the edge jump
+ * back a feather at every boundary, which read as the fill stalling at each word end.
+ */
 private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult) {
     private val words = line.words
-    private val textLength = layout.layoutInput.text.length
-    private val wordEnds = IntArray(words.size).also { ends ->
-        var offset = 0
+    private val featherPx = (if (line.wordsEstimated) ESTIMATED_FEATHER else FEATHER).value * layout.layoutInput.density.density
+    private val rowCount = layout.lineCount
+    private val rowTops = FloatArray(rowCount) { layout.getLineTop(it) }
+    private val rowBottoms = FloatArray(rowCount) { layout.getLineBottom(it) }
+    private val rowRtl = BooleanArray(rowCount)
+    private val rowOrigins = FloatArray(rowCount) { Float.NaN }
+    private val wordRows = IntArray(words.size)
+    private val sweepStarts = FloatArray(words.size)
+    private val sweepEnds = FloatArray(words.size)
+
+    init {
+        val text = layout.layoutInput.text.text
+        val leads = FloatArray(words.size) { Float.NaN }
+        val trails = FloatArray(words.size) { Float.NaN }
+        var end = 0
+        var row = 0
         words.forEachIndexed { index, word ->
-            offset = (offset + word.text.length).coerceAtMost(textLength)
-            ends[index] = offset
+            val start = end
+            end = (end + word.text.length).coerceAtMost(text.length)
+            var first = start
+            while (first < end && text[first].isWhitespace()) first++
+            if (first < end) {
+                row = layout.getLineForOffset(first)
+                var last = minOf(end, layout.getLineEnd(row, visibleEnd = true)) - 1
+                while (last > first && text[last].isWhitespace()) last--
+                val rtl = layout.getParagraphDirection(first) == ResolvedTextDirection.Rtl
+                val firstBox = layout.getBoundingBox(first)
+                val lastBox = layout.getBoundingBox(last)
+                if (rowOrigins[row].isNaN()) {
+                    rowRtl[row] = rtl
+                    rowOrigins[row] = if (rtl) firstBox.right else firstBox.left
+                }
+                leads[index] = distance(row, if (rtl) firstBox.right else firstBox.left)
+                trails[index] = distance(row, if (rtl) lastBox.left else lastBox.right)
+            }
+            wordRows[index] = row
+        }
+        val rowLengths = FloatArray(rowCount)
+        words.indices.forEach { index ->
+            if (!trails[index].isNaN()) rowLengths[wordRows[index]] = maxOf(rowLengths[wordRows[index]], trails[index])
+        }
+        var nextLead = Float.NaN
+        var nextRow = -1
+        for (index in words.indices.reversed()) {
+            val wordRow = wordRows[index]
+            val length = rowLengths[wordRow]
+            val stop = if (nextRow == wordRow && !nextLead.isNaN()) nextLead else length
+            val lead = leads[index].takeUnless(Float::isNaN) ?: stop
+            sweepStarts[index] = stretch(lead.coerceIn(0f, stop), length)
+            sweepEnds[index] = stretch(stop, length)
+            if (!leads[index].isNaN()) {
+                nextLead = leads[index]
+                nextRow = wordRow
+            }
         }
     }
-    private val sungPaths = arrayOfNulls<Path>(words.size)
-    private val wordBounds = arrayOfNulls<Rect>(words.size)
-    private val wrapsLines = BooleanArray(words.size) { index ->
-        val start = wordStart(index)
-        val end = wordEnds[index]
-        end > start && layout.getLineForOffset(start) != layout.getLineForOffset(end - 1)
-    }
-    private val featherPx = (if (line.wordsEstimated) ESTIMATED_FEATHER else FEATHER).value * layout.layoutInput.density.density
 
     fun draw(scope: DrawScope, positionMs: Long, sungColor: Color, unsungColor: Color) = with(scope) {
-        drawText(layout, color = unsungColor)
         val current = words.indexOfLast { it.startMs <= positionMs }
-        if (current < 0) return@with
+        if (current < 0) {
+            drawText(layout, color = unsungColor)
+            return@with
+        }
         val word = words[current]
-        val inProgress = positionMs < word.endMs && word.endMs > word.startMs && !wrapsLines[current]
-        val completed = if (inProgress) current - 1 else current
-        if (completed >= 0) {
-            clipPath(sungPath(completed)) { drawText(layout, color = sungColor) }
+        val row = wordRows[current]
+        val fraction = if (word.endMs > word.startMs) {
+            ((positionMs - word.startMs).toFloat() / (word.endMs - word.startMs)).coerceIn(0f, 1f)
+        } else {
+            1f
         }
-        if (inProgress) {
-            val bounds = bounds(current)
-            val fraction = ((positionMs - word.startMs).toFloat() / (word.endMs - word.startMs)).coerceIn(0f, 1f)
-            val rtl = layout.getBidiRunDirection(wordStart(current)) == ResolvedTextDirection.Rtl
-            val edge = if (rtl) bounds.right - bounds.width * fraction else bounds.left + bounds.width * fraction
-            val brush = if (rtl) {
-                Brush.horizontalGradient(listOf(unsungColor, sungColor), startX = edge, endX = edge + featherPx)
-            } else {
-                Brush.horizontalGradient(listOf(sungColor, unsungColor), startX = edge - featherPx, endX = edge)
-            }
-            clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) { drawText(layout, brush = brush) }
+        val sweep = sweepStarts[current] + (sweepEnds[current] - sweepStarts[current]) * fraction
+        val origin = rowOrigins[row].takeUnless(Float::isNaN) ?: 0f
+        val brush = if (rowRtl[row]) {
+            val edge = origin - sweep
+            Brush.horizontalGradient(listOf(unsungColor, sungColor), startX = edge, endX = edge + featherPx)
+        } else {
+            val edge = origin + sweep
+            Brush.horizontalGradient(listOf(sungColor, unsungColor), startX = edge - featherPx, endX = edge)
         }
+        val left = -size.width
+        val right = size.width * 2f
+        val top = rowTops[row]
+        val bottom = rowBottoms[row]
+        if (row > 0) clipRect(left, -size.height, right, top) { drawText(layout, color = sungColor) }
+        clipRect(left, if (row == 0) -size.height else top, right, if (row == rowCount - 1) size.height * 2f else bottom) {
+            drawText(layout, brush = brush)
+        }
+        if (row < rowCount - 1) clipRect(left, bottom, right, size.height * 2f) { drawText(layout, color = unsungColor) }
     }
 
-    private fun wordStart(index: Int): Int = if (index == 0) 0 else wordEnds[index - 1]
+    private fun distance(row: Int, x: Float): Float = if (rowRtl[row]) rowOrigins[row] - x else x - rowOrigins[row]
 
-    private fun sungPath(index: Int): Path =
-        sungPaths[index] ?: layout.getPathForRange(0, wordEnds[index]).also { sungPaths[index] = it }
-
-    private fun bounds(index: Int): Rect =
-        wordBounds[index] ?: layout.getPathForRange(wordStart(index), wordEnds[index]).getBounds()
-            .also { wordBounds[index] = it }
+    private fun stretch(distance: Float, rowLength: Float): Float =
+        if (rowLength > 0f) distance * (rowLength + featherPx) / rowLength else featherPx
 
     private companion object {
         val FEATHER = 10.dp
