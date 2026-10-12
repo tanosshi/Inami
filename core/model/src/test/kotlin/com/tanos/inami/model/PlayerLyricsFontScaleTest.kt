@@ -5,9 +5,9 @@ import org.junit.Test
 
 class PlayerLyricsFontScaleTest {
     @Test
-    fun defaultScalesShrinkPanelLyricsAndKeepOneLineLyrics() {
+    fun defaultScalesShrinkPanelLyricsAndEnlargeOneLineLyrics() {
         assertEquals(0.85f, playerLyricsFontScale(DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT), 0f)
-        assertEquals(1f, playerLyricsFontScale(DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT), 0f)
+        assertEquals(1.15f, playerLyricsFontScale(DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT), 0f)
     }
 
     @Test
