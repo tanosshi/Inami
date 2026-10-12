@@ -9,6 +9,7 @@ import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
@@ -206,7 +207,7 @@ class DownloadsViewModel @Inject constructor(
                     activityStatus.value = state.statusText(title, format)
                     when (state) {
                         is DownloadState.Completed -> message.value = "Saved \"$title\" as ${format.name}"
-                        is DownloadState.Failed -> message.value = "Download failed: ${state.reason}"
+                        is DownloadState.Failed -> message.value = "Couldn't download \"$title\". ${state.kind.failureHint()}"
                         is DownloadState.WaitingForPermission -> message.value =
                             "${state.reason} ${state.recoveryAction}."
                         DownloadState.Cancelled -> message.value = "Download cancelled: \"$title\""
@@ -235,6 +236,15 @@ class DownloadsViewModel @Inject constructor(
         is DownloadState.Completed -> "Saved \"$title\" as ${format.name} to $libraryUri"
         is DownloadState.Failed -> "Download failed for \"$title\": $reason"
         DownloadState.Cancelled -> "Download cancelled: \"$title\""
+    }
+
+    private fun DownloadFailureKind.failureHint(): String = when (this) {
+        DownloadFailureKind.NETWORK -> "The connection dropped. Check it and try again."
+        DownloadFailureKind.STORAGE_FULL -> "Your storage is full. Free some space and try again."
+        DownloadFailureKind.DESTINATION_PERMISSION -> "Inami can't write to the download folder. Choose it again."
+        DownloadFailureKind.DESTINATION_EXISTS -> "A file with the same name is already in the download folder."
+        DownloadFailureKind.PROCESSING -> "The audio couldn't be converted. Try another format."
+        DownloadFailureKind.UNKNOWN -> "Try again, or pick another version of the song."
     }
 
     private fun List<DownloadRecord>.toSortedItems(titleMap: Map<String, String>): List<DownloadItem> =

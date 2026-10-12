@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.model.MediaItemSpec
 
 /**
@@ -13,4 +14,4 @@ fun interface PlaybackSourceResolver {
 }
 
 /** Why a remote song could not be played here; the message is plain user text. */
-open class RemotePlaybackUnavailableException(message: String) : IllegalStateException(message)
+open class RemotePlaybackUnavailableException(message: String) : UserFacingException(message)
