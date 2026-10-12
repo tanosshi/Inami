@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("inami.android.application")
     id("inami.android.compose")
@@ -34,8 +36,22 @@ android {
         }
     }
 
+    val keystoreFile = rootProject.file("keystore.properties")
+    val releaseSigning = if (keystoreFile.exists()) {
+        val props = Properties().apply { keystoreFile.inputStream().use(::load) }
+        signingConfigs.create("release") {
+            storeFile = file(props.getProperty("storeFile"))
+            storePassword = props.getProperty("storePassword")
+            keyAlias = props.getProperty("keyAlias")
+            keyPassword = props.getProperty("keyPassword")
+        }
+    } else {
+        null
+    }
+
     buildTypes {
         release {
+            signingConfig = releaseSigning
             // AGP 9 enables R8 full mode; per-library keep rules live in proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true
@@ -47,7 +63,6 @@ android {
         debug {
             isMinifyEnabled = false
         }
-        // Release is unsigned; profiling build types need a signature to install.
         create("benchmarkRelease") {
             signingConfig = signingConfigs.getByName("debug")
         }

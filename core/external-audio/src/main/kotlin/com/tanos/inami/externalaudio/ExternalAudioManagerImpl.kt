@@ -8,7 +8,6 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.net.Uri
 import android.os.Build
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
@@ -118,7 +117,6 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         pendingPermission = PendingPermission(token, device.deviceName, device.vendorId, device.productId)
         val permissionIntent = Intent(ACTION_USB_PERMISSION)
             .setPackage(context.packageName)
-            .setData(Uri.parse("$PERMISSION_SCHEME://request/$token"))
             .putExtra(EXTRA_PERMISSION_TOKEN, token)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) {
             PendingIntent.FLAG_MUTABLE
@@ -729,7 +727,6 @@ internal class ExternalAudioManagerImpl @Inject constructor(
     private companion object {
         const val ACTION_USB_PERMISSION = "com.tanos.inami.externalaudio.USB_PERMISSION"
         const val EXTRA_PERMISSION_TOKEN = "external_audio_permission_token"
-        const val PERMISSION_SCHEME = "inami-usb-permission"
         val PROBE_RATES_HZ = listOf(48_000, 44_100, 96_000)
         const val KERNEL_REATTACH_DELAY_MS = 2_500L
         val DIRECT_CAPABLE_SUPPORT_LEVELS = setOf(
