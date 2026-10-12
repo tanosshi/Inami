@@ -51,13 +51,13 @@ class SmartPlaylistViewModel @Inject constructor(
             _state.update {
                 it.copy(
                     smartPlaylistId = smartPlaylistId,
-                    ruleSet = ruleSet ?: SmartPlaylistRuleSet(RuleCombine.ALL, emptyList()),
+                    ruleSet = ruleSet?.withCurrentOps() ?: SmartPlaylistRuleSet(RuleCombine.ALL, emptyList()),
                 )
             }
         }
     }
 
-    fun setName(name: String) = _state.update { it.copy(name = name) }
+    fun setName(name: String) = _state.update { it.copy(name = name, validationError = null) }
 
     fun setCombine(combine: RuleCombine) =
         _state.update { it.copy(ruleSet = it.ruleSet.copy(combine = combine)) }
@@ -68,7 +68,13 @@ class SmartPlaylistViewModel @Inject constructor(
         rules.toMutableList().also { if (index in it.indices) it.removeAt(index) }
     }
 
-    fun updateField(index: Int, field: RuleField) = updateRule(index) { it.copy(field = field) }
+    fun updateField(index: Int, field: RuleField) = updateRule(index) { rule ->
+        if (field.supportedOps == rule.field.supportedOps) {
+            rule.copy(field = field)
+        } else {
+            rule.copy(field = field, op = field.supportedOps.firstOrNull() ?: rule.op, values = emptyList())
+        }
+    }
 
     fun updateOp(index: Int, op: RuleOp) = updateRule(index) { it.copy(op = op) }
 
@@ -90,6 +96,14 @@ class SmartPlaylistViewModel @Inject constructor(
             _state.update { it.copy(validationError = "Name and at least one rule are required") }
             return
         }
+        if (s.ruleSet.rules.any { !it.field.isSupported }) {
+            _state.update { it.copy(validationError = "Rating rules aren't supported. Remove them to save.") }
+            return
+        }
+        if (s.ruleSet.rules.any { it.op !in it.field.supportedOps }) {
+            _state.update { it.copy(validationError = "Pick a valid condition for every rule.") }
+            return
+        }
         viewModelScope.launch {
             val id = s.smartPlaylistId
             if (id == null) repository.create(s.name.trim(), s.ruleSet)
@@ -106,8 +120,14 @@ class SmartPlaylistViewModel @Inject constructor(
         }
     }
 
+    private fun SmartPlaylistRuleSet.withCurrentOps() = copy(
+        rules = rules.map { rule ->
+            if (rule.field.isAge && rule.op == RuleOp.LT) rule.copy(op = RuleOp.IN_LAST_DAYS) else rule
+        },
+    )
+
     private fun mutateRules(transform: (List<SmartPlaylistRule>) -> List<SmartPlaylistRule>) =
-        _state.update { it.copy(ruleSet = it.ruleSet.copy(rules = transform(it.ruleSet.rules))) }
+        _state.update { it.copy(ruleSet = it.ruleSet.copy(rules = transform(it.ruleSet.rules)), validationError = null) }
 
     private fun updateRule(index: Int, transform: (SmartPlaylistRule) -> SmartPlaylistRule) =
         mutateRules { rules ->

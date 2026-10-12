@@ -49,6 +49,11 @@ class DatabaseLogicTest {
         assertFalse(sql.contains("rating", ignoreCase = true))
         assertEquals(listOf("%rock%", "Muse", 1990L, 2000L, 604800L, 4L, 2592000L), args)
 
+        val ageRules = listOf(rule(RuleField.DATE_ADDED, RuleOp.GT, "30"), rule(RuleField.RATING, RuleOp.EQ, "5"))
+        val (ageSql, ageArgs) = capture(SmartQueryCompiler.compile(SmartPlaylistRuleSet(RuleCombine.ALL, ageRules)))
+        assertTrue(ageSql.contains("songs.dateAddedSec < (strftime('%s','now') - ?) AND 0"))
+        assertEquals(listOf(2592000L), ageArgs)
+
         SortOrder.entries.forEach { sort ->
             val query = SmartQueryCompiler.compile(SmartPlaylistRuleSet(RuleCombine.ALL, emptyList(), sortOrder = sort))
             assertTrue("sort=$sort", query.sql.contains("ORDER BY"))

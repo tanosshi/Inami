@@ -208,7 +208,7 @@ private fun RuleRow(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EnumDropdown(
                     label = "Field",
-                    options = RuleField.entries,
+                    options = SelectableFields,
                     selected = rule.field,
                     optionLabel = { it.label() },
                     onSelect = onFieldChange,
@@ -216,9 +216,9 @@ private fun RuleRow(
                 )
                 EnumDropdown(
                     label = "Op",
-                    options = RuleOp.entries,
+                    options = rule.field.supportedOps.ifEmpty { listOf(rule.op) },
                     selected = rule.op,
-                    optionLabel = { it.label() },
+                    optionLabel = { it.label(rule.field) },
                     onSelect = onOpChange,
                     modifier = Modifier.weight(1f),
                 )
@@ -230,7 +230,7 @@ private fun RuleRow(
                 OutlinedTextField(
                     value = rule.values.getOrElse(0) { "" },
                     onValueChange = { onValueChange(0, it) },
-                    label = { Text(if (rule.op == RuleOp.BETWEEN) "From" else "Value") },
+                    label = { Text(rule.valueLabel()) },
                     singleLine = true,
                     keyboardOptions = rule.field.keyboardOptions(),
                     modifier = Modifier.weight(1f),
@@ -245,6 +245,13 @@ private fun RuleRow(
                         modifier = Modifier.weight(1f),
                     )
                 }
+            }
+            if (!rule.field.isSupported) {
+                Text(
+                    text = "Songs have no rating, so this rule matches nothing. Pick another field or remove it.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
     }
@@ -299,6 +306,20 @@ private fun RuleField.label(): String = when (this) {
     RuleField.ARTIST -> "Artist"
     RuleField.YEAR -> "Year"
     RuleField.LAST_PLAYED -> "Last played"
+}
+
+private val SelectableFields = RuleField.entries.filter { it.isSupported }
+
+private fun SmartPlaylistRule.valueLabel(): String = when {
+    op == RuleOp.BETWEEN -> "From"
+    field.isAge -> "Days"
+    else -> "Value"
+}
+
+private fun RuleOp.label(field: RuleField): String = when {
+    field.isAge && this == RuleOp.GT -> "more than N days ago"
+    field.isAge && this == RuleOp.IN_LAST_DAYS -> "in the last N days"
+    else -> label()
 }
 
 private fun RuleOp.label(): String = when (this) {
