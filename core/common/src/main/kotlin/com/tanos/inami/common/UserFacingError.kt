@@ -11,26 +11,31 @@ private const val TIMEOUT_MESSAGE = "The request timed out. Try again."
 private const val PERMISSION_MESSAGE = "Permission denied. Check the app's permissions and try again."
 private const val MISSING_FILE_MESSAGE = "The selected file is no longer available."
 
-val Throwable.userMessage: String?
-    get() = when (rootCause()) {
-        is UnknownHostException,
-        is ConnectException,
-        is NoRouteToHostException,
-        -> OFFLINE_MESSAGE
+open class UserFacingException(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)
 
-        is SocketTimeoutException -> TIMEOUT_MESSAGE
-        is SecurityException -> PERMISSION_MESSAGE
-        is FileNotFoundException -> MISSING_FILE_MESSAGE
-        else -> null
+val Throwable.userMessage: String?
+    get() {
+        causeChain().firstOrNull { it is UserFacingException }?.message?.let { return it }
+        return when (causeChain().last()) {
+            is UnknownHostException,
+            is ConnectException,
+            is NoRouteToHostException,
+            -> OFFLINE_MESSAGE
+
+            is SocketTimeoutException -> TIMEOUT_MESSAGE
+            is SecurityException -> PERMISSION_MESSAGE
+            is FileNotFoundException -> MISSING_FILE_MESSAGE
+            else -> null
+        }
     }
 
 fun Throwable.toUserMessage(fallback: String): String = userMessage ?: fallback
 
-private fun Throwable.rootCause(): Throwable {
-    var current = this
-    val visited = mutableSetOf<Throwable>()
-    while (current.cause != null && visited.add(current)) {
-        current = current.cause!!
+fun Throwable.causeChain(): Sequence<Throwable> = sequence {
+    val visited = HashSet<Throwable>()
+    var current: Throwable? = this@causeChain
+    while (current != null && visited.add(current)) {
+        yield(current)
+        current = current.cause
     }
-    return current
 }

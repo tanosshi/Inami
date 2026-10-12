@@ -5,6 +5,7 @@ import android.util.Log
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.UserFacingException
 import com.tanos.inami.common.unescapeHtml
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
@@ -435,7 +436,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
                 return@withContext InamiResult.Error(
-                    IllegalStateException("Soulseek results are download-only. Use the download action instead."),
+                    UserFacingException("Soulseek results are download-only. Use the download action instead."),
                 )
             }
             val settings = settingsRepository.observeSettings().first()
@@ -448,7 +449,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (!providerEnabled) {
                 val provider = if (track.backend == StreamSource.SOUNDCLOUD) "SoundCloud" else "YouTube"
                 return@withContext InamiResult.Error(
-                    IllegalStateException("Enable $provider in Settings > Providers to stream."),
+                    UserFacingException("Enable $provider in Settings > Providers to stream."),
                 )
             }
             if (forceRefresh) {
@@ -469,7 +470,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 .filter { it.backend in eligibleBackends }
                 .sortedByDescending { it.backend == track.backend }
             if (ordered.isEmpty()) {
-                return@withContext InamiResult.Error(IllegalStateException("No streaming backend configured"))
+                return@withContext InamiResult.Error(UserFacingException("No streaming engine is available. Choose one in Settings > Providers."))
             }
             val fallbacks = settings.streamingFallbacks
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&

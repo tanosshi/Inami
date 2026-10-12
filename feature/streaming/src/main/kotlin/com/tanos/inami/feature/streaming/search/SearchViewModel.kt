@@ -3,6 +3,9 @@ package com.tanos.inami.feature.streaming.search
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.toUserMessage
+import com.tanos.inami.network.resolver.onlineFailureMessage
+import com.tanos.inami.network.resolver.streamFailureMessage
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.RemoteTrackLanguageFilter
@@ -517,7 +520,7 @@ class SearchViewModel @Inject constructor(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                message.value = "Couldn't stream \"${track.title}\": ${error.shortReason()}"
+                message.value = "Couldn't stream \"${track.title}\". ${error.onlineFailureMessage(SOULSEEK_STREAM_FAILURE_MESSAGE)}"
             } finally {
                 resolvingIds.update { it - track.sourceId }
             }
@@ -543,7 +546,7 @@ class SearchViewModel @Inject constructor(
                 playerController.setQueue(queue.map { it.toSpec() }, startIndex = startIndex)
                 playerController.play()
             }.onFailure { error ->
-                message.value = "Couldn't play \"${song.title}\": ${error.shortReason()}"
+                message.value = "Couldn't play \"${song.title}\". ${error.toUserMessage("Try again.")}"
             }
         }
     }
@@ -629,7 +632,7 @@ class SearchViewModel @Inject constructor(
                         radio?.cancel()
                         activityStatus.value =
                             "Resolution failed for \"${track.title}\": ${result.throwable.detailedReason()}"
-                        message.value = "Couldn't resolve \"${track.title}\": ${result.throwable.shortReason()}"
+                        message.value = "Couldn't play \"${track.title}\". ${result.throwable.streamFailureMessage()}"
                     }
 
                     InamiResult.Loading -> Unit
@@ -638,13 +641,13 @@ class SearchViewModel @Inject constructor(
                 radio?.cancel()
                 activityStatus.value =
                     "Resolution timed out after ${RESOLVE_TIMEOUT_MS / 1000}s for \"${track.title}\"."
-                message.value = "Couldn't stream \"${track.title}\": resolution timed out"
+                message.value = "Couldn't stream \"${track.title}\". The service took too long to respond. Try again."
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 radio?.cancel()
                 activityStatus.value = "Streaming failed for \"${track.title}\": ${error.detailedReason()}"
-                message.value = "Couldn't stream \"${track.title}\": ${error.shortReason()}"
+                message.value = "Couldn't stream \"${track.title}\". ${error.streamFailureMessage()}"
             } finally {
                 resolvingIds.update { it - track.sourceId }
             }
@@ -729,10 +732,8 @@ class SearchViewModel @Inject constructor(
         val error = (trackResult as? InamiResult.Error)?.throwable
             ?: (artistResult as? InamiResult.Error)?.throwable
             ?: (playlistResult as? InamiResult.Error)?.throwable
-        return error?.let { SearchPhase.Error(it.shortReason()) } ?: SearchPhase.Empty
+        return error?.let { SearchPhase.Error(it.onlineFailureMessage(SEARCH_FAILURE_MESSAGE)) } ?: SearchPhase.Empty
     }
-
-    private fun Throwable.shortReason(): String = message?.takeIf { it.isNotBlank() } ?: "unknown error"
 
     private fun Throwable.detailedReason(): String =
         generateSequence(this as Throwable?) { it.cause }
@@ -752,6 +753,8 @@ class SearchViewModel @Inject constructor(
         const val STOP_TIMEOUT_MS = 5_000L
         // Room for the slowest extractor (yt-dlp, 30 s) plus the streaming fallbacks that run after it.
         const val RESOLVE_TIMEOUT_MS = 75_000L
+        const val SEARCH_FAILURE_MESSAGE = "Search isn't available right now. Try again."
+        const val SOULSEEK_STREAM_FAILURE_MESSAGE = "The peer couldn't send this file. Try another result."
         val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
     }
 

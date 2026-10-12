@@ -41,5 +41,16 @@ class LastFmPreferencesTest {
     fun playbackErrorsReadAsPlainLanguage() {
         assertEquals("The stream was refused", PlaybackErrorSummary.from("ERROR_CODE_IO_BAD_HTTP_STATUS: HTTP 403").title)
         assertEquals("Connection problem", PlaybackErrorSummary.from("ERROR_CODE_IO_NETWORK_CONNECTION_FAILED").title)
+        assertEquals(
+            "Connection problem",
+            PlaybackErrorSummary.from("Stream URL refresh failed: Unable to resolve host \"youtube.com\"").title,
+        )
+        assertEquals(
+            "This stream has expired",
+            PlaybackErrorSummary.from("Stream URL refresh failed: ExtractionException: sig function not found").title,
+        )
+        val remoteCode = PlaybackErrorSummary.from("ERROR_CODE_REMOTE_ERROR: extractor said no")
+        assertEquals("Couldn't play this song", remoteCode.title)
+        assertEquals(false, "extractor" in remoteCode.message)
     }
 }

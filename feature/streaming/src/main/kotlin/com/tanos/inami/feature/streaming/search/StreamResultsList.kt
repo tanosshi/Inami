@@ -162,7 +162,7 @@ fun StreamResultsList(
                     }
                     is SearchPhase.Error -> {
                         if (shouldShowOnlineSearchError(phase.reason)) {
-                            item { InlineMessage("Online search failed: ${phase.reason}") }
+                            item { InlineMessage("Online search failed. ${phase.reason}") }
                         }
                     }
                     is SearchPhase.Results -> {

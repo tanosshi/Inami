@@ -8,16 +8,18 @@ data class PlaybackErrorSummary(
     val canRetry: Boolean,
 ) {
     companion object {
+        private val expiredStream = PlaybackErrorSummary(
+            title = "This stream has expired",
+            message = "The link to this song stopped working and a fresh one couldn't be found.",
+            hint = "Try again in a moment, or pick another version of the song.",
+            canRetry = true,
+        )
+
         fun from(raw: String): PlaybackErrorSummary {
             val text = raw.uppercase()
             val http = Regex("""HTTP (\d{3})""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
             return when {
-                "SAME UNPLAYABLE" in text || "REFRESH" in text -> PlaybackErrorSummary(
-                    title = "This stream has expired",
-                    message = "The link to this song stopped working and a fresh one couldn't be found.",
-                    hint = "Try again in a moment, or pick another version of the song.",
-                    canRetry = true,
-                )
+                "SAME UNPLAYABLE" in text -> expiredStream
                 http == 403 || http == 401 -> PlaybackErrorSummary(
                     title = "The stream was refused",
                     message = "The provider blocked this stream (HTTP $http). This usually means the link expired or the region is restricted.",
@@ -48,13 +50,14 @@ data class PlaybackErrorSummary(
                     hint = "Check your connection, then try again.",
                     canRetry = true,
                 )
+                "REFRESH" in text -> expiredStream
                 "DECOD" in text || "PARSING" in text || "UNSUPPORTED" in text || "FORMAT" in text -> PlaybackErrorSummary(
                     title = "This format can't be played",
                     message = "The audio couldn't be decoded on this device.",
                     hint = "Try another version of the song, or a different output in External Audio.",
                     canRetry = false,
                 )
-                "REMOTE" in text -> PlaybackErrorSummary(
+                "REMOTE" in text && "ERROR_CODE" !in text -> PlaybackErrorSummary(
                     title = "Remote playback unavailable",
                     message = raw,
                     hint = "Make sure the other device is online and still sharing its library.",
