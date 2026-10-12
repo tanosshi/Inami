@@ -161,6 +161,7 @@ class LibraryContractsTest {
         viewModel.setName("  Focus  ")
         viewModel.addRule()
         viewModel.updateField(0, RuleField.YEAR)
+        assertEquals(RuleOp.EQ, viewModel.state.value.ruleSet.rules.single().op)
         viewModel.updateOp(0, RuleOp.BETWEEN)
         viewModel.updateValue(0, 0, "1990")
         viewModel.updateValue(0, 1, "2000")
@@ -183,6 +184,23 @@ class LibraryContractsTest {
         advanceUntilIdle()
         coVerify { repository.update(4, "Updated", loaded) }
         coVerify { repository.delete(4) }
+
+        val legacyRating = SmartPlaylistRuleSet(
+            RuleCombine.ALL,
+            listOf(SmartPlaylistRule(RuleField.RATING, RuleOp.EQ, listOf("5"))),
+        )
+        coEvery { repository.getRuleSet(5) } returns legacyRating
+        viewModel.load(5)
+        advanceUntilIdle()
+        viewModel.save {}
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.validationError != null)
+        coVerify(exactly = 0) { repository.update(5, any(), any()) }
+        viewModel.updateField(0, RuleField.DATE_ADDED)
+        assertEquals(
+            SmartPlaylistRule(RuleField.DATE_ADDED, RuleOp.IN_LAST_DAYS, emptyList()),
+            viewModel.state.value.ruleSet.rules.single(),
+        )
     }
 
     @Test

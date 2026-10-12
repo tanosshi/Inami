@@ -16,6 +16,9 @@ internal object SmartQueryCompiler {
         "(SELECT COUNT(*) FROM play_events pe WHERE pe.songId = songs.id AND pe.completed = 1)"
     private const val LAST_PLAYED_SUBQUERY =
         "(SELECT COALESCE(MAX(pe.playedAtSec), 0) FROM play_events pe WHERE pe.songId = songs.id)"
+    private const val MATCH_NOTHING = "0"
+    private const val SECONDS_PER_DAY = 86_400L
+    private const val MAX_DAYS = 36_500L
 
     fun compile(ruleSet: SmartPlaylistRuleSet): RoomRawQuery {
         val args = mutableListOf<Any?>()
@@ -62,10 +65,9 @@ internal object SmartQueryCompiler {
             RuleField.ARTIST -> textPredicate("songs.artist", rule.op, first, args)
             RuleField.YEAR -> numericPredicate("songs.year", rule.op, first, second, args)
             RuleField.PLAY_COUNT -> numericPredicate(PLAY_COUNT_SUBQUERY, rule.op, first, second, args)
-            RuleField.LAST_PLAYED -> lastPlayedPredicate(rule.op, first, args)
-
-            RuleField.DATE_ADDED -> "1 = 1" // TODO: support songs.dateAddedSec
-            RuleField.RATING -> "1 = 1" // TODO: support songs.rating
+            RuleField.DATE_ADDED -> agePredicate("songs.dateAddedSec", rule.op, first, args)
+            RuleField.LAST_PLAYED -> agePredicate(LAST_PLAYED_SUBQUERY, rule.op, first, args)
+            RuleField.RATING -> MATCH_NOTHING
         }
     }
 
@@ -107,18 +109,15 @@ internal object SmartQueryCompiler {
         }
     }
 
-    private fun lastPlayedPredicate(op: RuleOp, value: String?, args: MutableList<Any?>): String? {
-        val days = value?.toLongOrNull() ?: return null
-        return when (op) {
-            RuleOp.IN_LAST_DAYS -> {
-                val cutoff = (System.currentTimeMillis() / 1000L) - days * 86_400L
-                args += cutoff
-                "$LAST_PLAYED_SUBQUERY >= ?"
-            }
-            RuleOp.GT -> { args += days; "$LAST_PLAYED_SUBQUERY > ?" }
-            RuleOp.LT -> { args += days; "$LAST_PLAYED_SUBQUERY < ?" }
-            else -> null
+    private fun agePredicate(expr: String, op: RuleOp, value: String?, args: MutableList<Any?>): String? {
+        val comparison = when (op) {
+            RuleOp.IN_LAST_DAYS, RuleOp.LT -> ">="
+            RuleOp.GT -> "<"
+            else -> return null
         }
+        val days = value?.toLongOrNull()?.takeIf { it >= 0 }?.coerceAtMost(MAX_DAYS) ?: return null
+        args += System.currentTimeMillis() / 1000L - days * SECONDS_PER_DAY
+        return "$expr $comparison ?"
     }
 
     private fun orderBy(sortOrder: SortOrder): String = when (sortOrder) {

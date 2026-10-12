@@ -45,10 +45,10 @@ object SmartQueryCompiler {
             RuleField.GENRE -> genrePredicate(rule, args)
             RuleField.ARTIST -> textPredicate("songs.artist", rule, args)
             RuleField.YEAR -> numericPredicate("songs.year", rule, args) { it.toIntOrNull() }
-            RuleField.DATE_ADDED -> numericPredicate("songs.dateAddedSec", rule, args) { it.toLongOrNull() }
+            RuleField.DATE_ADDED -> agePredicate("songs.dateAddedSec", rule, args)
             RuleField.PLAY_COUNT -> aggregatePredicate(PLAY_COUNT_SUBQUERY, rule, args) { it.toIntOrNull() }
-            RuleField.LAST_PLAYED -> lastPlayedPredicate(rule, args)
-            RuleField.RATING -> null // No rating column in the canonical schema yet; skip gracefully.
+            RuleField.LAST_PLAYED -> agePredicate("($LAST_PLAYED_SUBQUERY)", rule, args)
+            RuleField.RATING -> MATCH_NOTHING
         }
     }
 
@@ -111,12 +111,7 @@ object SmartQueryCompiler {
                 args += hi
                 "$column BETWEEN ? AND ?"
             }
-            RuleOp.IN_LAST_DAYS -> {
-                val days = rule.values.firstOrNull()?.toLongOrNull() ?: return null
-                args += days * SECONDS_PER_DAY
-                "$column >= (strftime('%s','now') - ?)"
-            }
-            RuleOp.CONTAINS -> null // not meaningful for numeric columns
+            RuleOp.IN_LAST_DAYS, RuleOp.CONTAINS -> null
         }
     }
 
@@ -155,17 +150,15 @@ object SmartQueryCompiler {
         }
     }
 
-    private fun lastPlayedPredicate(rule: SmartPlaylistRule, args: MutableList<Any?>): String? {
-        return when (rule.op) {
-            RuleOp.IN_LAST_DAYS -> {
-                val days = rule.values.firstOrNull()?.toLongOrNull() ?: return null
-                args += days * SECONDS_PER_DAY
-                "($LAST_PLAYED_SUBQUERY) >= (strftime('%s','now') - ?)"
-            }
-            RuleOp.GT, RuleOp.LT, RuleOp.EQ, RuleOp.NEQ ->
-                aggregatePredicate(LAST_PLAYED_SUBQUERY, rule, args) { it.toLongOrNull() }
-            else -> null
+    private fun agePredicate(column: String, rule: SmartPlaylistRule, args: MutableList<Any?>): String? {
+        val comparison = when (rule.op) {
+            RuleOp.IN_LAST_DAYS, RuleOp.LT -> ">="
+            RuleOp.GT -> "<"
+            else -> return null
         }
+        val days = rule.values.firstOrNull()?.toLongOrNull()?.takeIf { it >= 0 }?.coerceAtMost(MAX_DAYS) ?: return null
+        args += days * SECONDS_PER_DAY
+        return "$column $comparison (strftime('%s','now') - ?)"
     }
 
     private fun orderByClause(sortOrder: SortOrder): String = when (sortOrder) {
@@ -197,6 +190,8 @@ object SmartQueryCompiler {
     }
 
     private const val SECONDS_PER_DAY = 86_400L
+    private const val MAX_DAYS = 36_500L
+    private const val MATCH_NOTHING = "0"
     private const val PLAY_COUNT_SUBQUERY =
         "SELECT COUNT(*) FROM play_events pe WHERE pe.songId = songs.id AND pe.completed = 1"
     private const val LAST_PLAYED_SUBQUERY =

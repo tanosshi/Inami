@@ -30,7 +30,9 @@ class SmartQueryCompilerTest {
 
         assertTrue(sql.contains(" OR "))
         assertTrue(sql.endsWith("LIMIT ?"))
-        assertEquals(listOf("%rock%", "Muse", 1990L, 2000L, 3L, 100L, 12L), args)
+        assertEquals(listOf("%rock%", "Muse", 1990L, 2000L, 3L), args.take(5))
+        assertCutoff(daysAgo = 100, actual = args[5])
+        assertEquals(12L, args[6])
         assertFalse(sql.contains("Muse"))
 
         SortOrder.entries.forEach { order ->
@@ -53,6 +55,38 @@ class SmartQueryCompilerTest {
         val (sql, args) = capture(SmartQueryCompiler.compile(SmartPlaylistRuleSet(RuleCombine.ALL, rules)))
         assertTrue(sql.contains("WHERE 1 = 1"))
         assertTrue(args.isEmpty())
+    }
+
+    @Test
+    fun `date added filters by age and rating never matches every song`() {
+        val recent = capture(
+            SmartQueryCompiler.compile(
+                SmartPlaylistRuleSet(RuleCombine.ALL, listOf(rule(RuleField.DATE_ADDED, RuleOp.IN_LAST_DAYS, "7"))),
+            ),
+        )
+        assertTrue(recent.first.contains("songs.dateAddedSec >= ?"))
+        assertCutoff(daysAgo = 7, actual = recent.second.single())
+
+        val old = capture(
+            SmartQueryCompiler.compile(
+                SmartPlaylistRuleSet(RuleCombine.ALL, listOf(rule(RuleField.DATE_ADDED, RuleOp.GT, "30"))),
+            ),
+        )
+        assertTrue(old.first.contains("songs.dateAddedSec < ?"))
+        assertCutoff(daysAgo = 30, actual = old.second.single())
+
+        val (ratingSql, ratingArgs) = capture(
+            SmartQueryCompiler.compile(
+                SmartPlaylistRuleSet(RuleCombine.ALL, listOf(rule(RuleField.RATING, RuleOp.EQ, "5"))),
+            ),
+        )
+        assertTrue(ratingSql.contains("WHERE (0)"))
+        assertTrue(ratingArgs.isEmpty())
+    }
+
+    private fun assertCutoff(daysAgo: Long, actual: Any?) {
+        val expected = System.currentTimeMillis() / 1000L - daysAgo * 86_400L
+        assertTrue("cutoff=$actual expected~$expected", kotlin.math.abs((actual as Long) - expected) <= 5L)
     }
 
     private fun rule(field: RuleField, op: RuleOp, vararg values: String) =
