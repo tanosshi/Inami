@@ -1,6 +1,5 @@
-package com.tanos.inami.feature.shell.uipresets
+package com.tanos.inami.feature.shell
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,49 +28,27 @@ class MiniPlayerBoundsTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun allMiniPlayerOuterBoundsStayFixedAcrossPlaybackMetadataChanges() {
+    fun miniPlayerOuterBoundsStayFixedAcrossPlaybackMetadataChanges() {
         lateinit var updateState: (PlaybackState) -> Unit
         composeRule.setContent {
             var state by remember { mutableStateOf(initialState()) }
             updateState = { state = it }
             InamiTheme {
-                Column {
-                    MiniPlayerBar(
-                        state = state,
-                        onPlayPause = {},
-                        onSkipNext = {},
-                        onClick = {},
-                        modifier = Modifier.testTag(DEFAULT_TAG),
-                    )
-                    SpotifyMiniPlayer(
-                        state = state,
-                        onPlayPause = {},
-                        onClick = {},
-                        modifier = Modifier.testTag(SPOTIFY_TAG),
-                    )
-                    YtmMiniPlayer(
-                        state = state,
-                        onPlayPause = {},
-                        onClick = {},
-                        modifier = Modifier.testTag(YTM_TAG),
-                    )
-                    SamsungMiniPlayer(
-                        state = state,
-                        onPlayPause = {},
-                        onSkipNext = {},
-                        onSkipPrevious = {},
-                        onClick = {},
-                        modifier = Modifier.testTag(SAMSUNG_TAG),
-                    )
-                }
+                MiniPlayerBar(
+                    state = state,
+                    onPlayPause = {},
+                    onSkipNext = {},
+                    onClick = {},
+                    modifier = Modifier.testTag(DEFAULT_TAG),
+                )
             }
         }
-        val before = boundsForAllPlayers()
+        val before = defaultBounds()
 
         composeRule.runOnIdle { updateState(changedState()) }
         composeRule.waitForIdle()
 
-        assertEquals(before, boundsForAllPlayers())
+        assertEquals(before, defaultBounds())
     }
 
     @Test
@@ -92,7 +69,7 @@ class MiniPlayerBoundsTest {
                 )
             }
         }
-        val before = composeRule.onNodeWithTag(DEFAULT_TAG).fetchSemanticsNode().boundsInRoot
+        val before = defaultBounds()
 
         composeRule.onNodeWithTag(DEFAULT_TAG).performTouchInput {
             swipeLeft(durationMillis = 600)
@@ -100,13 +77,10 @@ class MiniPlayerBoundsTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { swipeCompleted.get() }
         composeRule.waitForIdle()
 
-        val after = composeRule.onNodeWithTag(DEFAULT_TAG).fetchSemanticsNode().boundsInRoot
-        assertEquals(before, after)
+        assertEquals(before, defaultBounds())
     }
 
-    private fun boundsForAllPlayers() = PLAYER_TAGS.associateWith { tag ->
-        composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
-    }
+    private fun defaultBounds() = composeRule.onNodeWithTag(DEFAULT_TAG).fetchSemanticsNode().boundsInRoot
 
     private fun initialState(): PlaybackState {
         val songs = listOf(firstSong(), secondSong())
@@ -151,9 +125,5 @@ class MiniPlayerBoundsTest {
 
     private companion object {
         const val DEFAULT_TAG = "default-mini-player"
-        const val SPOTIFY_TAG = "spotify-mini-player"
-        const val YTM_TAG = "ytm-mini-player"
-        const val SAMSUNG_TAG = "samsung-mini-player"
-        val PLAYER_TAGS = listOf(DEFAULT_TAG, SPOTIFY_TAG, YTM_TAG, SAMSUNG_TAG)
     }
 }

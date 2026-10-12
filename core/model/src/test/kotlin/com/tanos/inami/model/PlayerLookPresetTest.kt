@@ -35,14 +35,26 @@ class PlayerLookPresetTest {
     }
 
     @Test
-    fun `every preset resets the lyric line size`() {
+    fun `every Inami preset resets the lyric line size`() {
         val enlarged = AppSettings(playerOneLineLyricsFontScalePercent = 150)
-        PlayerLookPreset.entries.forEach { preset ->
+        PlayerLookPreset.entries.filterNot { it.isVendor }.forEach { preset ->
             assertEquals(
                 DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
                 preset.applyTo(enlarged).playerOneLineLyricsFontScalePercent,
             )
         }
+    }
+
+    @Test
+    fun `vendor presets only swap the player sheet`() {
+        val glass = PlayerLookPreset.GLASS.applyTo(AppSettings())
+        val spotify = PlayerLookPreset.SPOTIFY.applyTo(glass)
+        assertEquals(UiPreset.SPOTIFY, spotify.uiPreset)
+        assertEquals(glass.playerStyle, spotify.playerStyle)
+        assertEquals(PlayerLookPreset.SPOTIFY, PlayerLookPreset.detect(spotify.copy(progressBarStyle = ProgressBarStyle.SLIM)))
+        val back = PlayerLookPreset.ARTWORK_FIRST.applyTo(spotify)
+        assertEquals(UiPreset.DEFAULT, back.uiPreset)
+        assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(back))
     }
 
     @Test

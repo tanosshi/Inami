@@ -204,7 +204,6 @@ import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.VolumeNormalizationStrength
-import com.tanos.inami.model.UiPreset
 import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.feature.shell.settings.remote.AndroidRemoteSettings
 import kotlin.math.roundToInt
@@ -221,7 +220,6 @@ fun SettingsRoute(
     onSearchActiveChange: (Boolean) -> Unit = {},
     onOpenLibrarySources: () -> Unit = {},
     onConnectLastFm: () -> Unit = {},
-    onOpenUiPresets: () -> Unit = {},
     onOpenProgressStyles: () -> Unit = {},
     onOpenNotificationStyle: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
@@ -474,7 +472,6 @@ fun SettingsRoute(
             onVolumeNormalizationStrengthChange = viewModel::setVolumeNormalizationStrength,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
-            onVendorAnimationSpeedChange = viewModel::setVendorAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
             onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
@@ -482,7 +479,6 @@ fun SettingsRoute(
             onReduceMotionChange = viewModel::setReduceMotion,
             onEnabledTabsChange = viewModel::setEnabledTabs,
             onOpenSleepTimer = { haptic.quickClick(); showSleepSheet = true },
-            onOpenUiPresets = onOpenUiPresets,
             onOpenProgressStyles = onOpenProgressStyles,
             onOpenNotificationStyle = onOpenNotificationStyle,
             onOpenDownloads = onOpenDownloads,
@@ -563,18 +559,6 @@ fun SettingsRoute(
                 onOpenTranslationProgress()
             },
             onShowTranslateIconChange = viewModel::setShowTranslateIconOnLyrics,
-            onPlayerCommentButtonChange = viewModel::setPlayerCommentButtonEnabled,
-            onPlayerTopShowBackChange = viewModel::setPlayerTopShowBack,
-            onPlayerTopShowSleepTimerChange = viewModel::setPlayerTopShowSleepTimer,
-            onPlayerTopShowLyricsChange = viewModel::setPlayerTopShowLyrics,
-            onPlayerTopShowQueueChange = viewModel::setPlayerTopShowQueue,
-            onPlayerShowShuffleChange = viewModel::setPlayerShowShuffle,
-            onPlayerShowRepeatChange = viewModel::setPlayerShowRepeat,
-            onPlayerShowLikeChange = viewModel::setPlayerShowLike,
-            onPlayerShowShareChange = viewModel::setPlayerShowShare,
-            onPlayerShowDownloadChange = viewModel::setPlayerShowDownload,
-            onPlayerShowLyricsChange = viewModel::setPlayerShowLyrics,
-            onSamsungShrinkCoverOnPauseChange = viewModel::setSamsungShrinkCoverOnPause,
             onImproveStreamedAlbumCoversChange = viewModel::setImproveStreamedAlbumCovers,
             onAutoEnrichChange = viewModel::setAutoEnrichEnabled,
             onAutoEnrichOnlineOnlyChange = viewModel::setAutoEnrichOnlineOnly,

@@ -26,9 +26,6 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.shell.remote.BackendViewModelScope
 import com.tanos.inami.feature.shell.remote.RemoteClientViewModel
 import com.tanos.inami.platform.InamiLayoutMode
-import com.tanos.inami.model.ThemeMode
-import com.tanos.inami.model.ThemePresetId
-import com.tanos.inami.model.UiPreset
 
 @Composable
 fun InamiAppContent(
@@ -48,7 +45,7 @@ fun InamiAppContent(
     }
 
     val albumSeed by albumColorViewModel.albumSeed.collectAsStateWithLifecycle()
-    val applyAlbumColor = settings.uiPreset == UiPreset.DEFAULT && settings.syncThemeToAlbum && albumSeed != null
+    val applyAlbumColor = settings.syncThemeToAlbum && albumSeed != null
     val effectiveSeed: Long? =
         if (applyAlbumColor) albumSeed else settings.customSeedColor
 
@@ -67,27 +64,7 @@ fun InamiAppContent(
         onPauseOrDispose { }
     }
 
-    val themedSettings = when (settings.uiPreset) {
-        UiPreset.SPOTIFY -> settings.copy(
-            themePresetId = ThemePresetId.SPOTIFY_REPLICA,
-            themeMode = ThemeMode.DARK,
-            useDynamicColor = false,
-            customSeedColor = null,
-        )
-        UiPreset.YOUTUBE_MUSIC -> settings.copy(
-            themePresetId = ThemePresetId.YOUTUBE_MUSIC,
-            themeMode = ThemeMode.DARK,
-            useDynamicColor = false,
-            customSeedColor = null,
-        )
-        UiPreset.SAMSUNG_MUSIC -> settings.copy(
-            themePresetId = ThemePresetId.SAMSUNG_MUSIC,
-            themeMode = ThemeMode.DARK,
-            useDynamicColor = false,
-            customSeedColor = null,
-        )
-        UiPreset.DEFAULT -> settings.copy(customSeedColor = effectiveSeed)
-    }
+    val themedSettings = settings.copy(customSeedColor = effectiveSeed)
 
     InamiTheme(settings = themedSettings) {
         SmoothThemeTransition(

@@ -167,14 +167,20 @@ private fun PresetCard(
                 .border(2.dp, ring, shape)
                 .padding(3.dp),
         ) {
-            PlayerStylePreviewSurface(
-                style = style,
-                artworkUri = artworkUri,
-                palette = palette,
-                shape = RoundedCornerShape(corner - 3.dp),
-                modifier = Modifier.width(ThumbWidth - 6.dp).height(ThumbHeight),
-            ) {
-                PresetSchematic(style, artworkUri)
+            val thumbShape = RoundedCornerShape(corner - 3.dp)
+            val thumbModifier = Modifier.width(ThumbWidth - 6.dp).height(ThumbHeight)
+            if (preset.isVendor) {
+                VendorPresetThumbnail(preset.vendor, artworkUri, thumbModifier.clip(thumbShape))
+            } else {
+                PlayerStylePreviewSurface(
+                    style = style,
+                    artworkUri = artworkUri,
+                    palette = palette,
+                    shape = thumbShape,
+                    modifier = thumbModifier,
+                ) {
+                    PresetSchematic(style, artworkUri)
+                }
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = selected,

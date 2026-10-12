@@ -84,6 +84,8 @@ import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.UiPreset
 import kotlin.math.roundToInt
 
 private val GroupOuterCorner = 24.dp
@@ -93,7 +95,7 @@ private val PresetsClearance = 12.dp
 private const val MaxPlayRadiusDp = 36
 
 @Composable
-fun PlayerLookScreen(
+internal fun PlayerLookScreen(
     settings: AppSettings,
     songTitle: String,
     songArtist: String,
@@ -121,10 +123,14 @@ fun PlayerLookScreen(
     onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
     onFluidChange: (Boolean) -> Unit,
+    onVendorToggle: (VendorPlayerToggle, Boolean) -> Unit,
+    onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit,
+    onShrinkCoverChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     palette: ArtworkPalette? = null,
 ) {
+    val vendorPlayer = settings.uiPreset != UiPreset.DEFAULT
     val haptic = LocalHapticController.current
     var selected by rememberSaveable { mutableStateOf(PlayerLookSection.STYLE) }
     var styleDraft by remember { mutableStateOf<PlayerStyle?>(null) }
@@ -197,6 +203,15 @@ fun PlayerLookScreen(
             },
         )
     }
+    val vendorControls: @Composable ColumnScope.() -> Unit = {
+        VendorLookControls(
+            settings = settings,
+            onOpenProgressStyles = onOpenProgressStyles,
+            onToggle = onVendorToggle,
+            onAnimationSpeedChange = onVendorAnimationSpeedChange,
+            onShrinkCoverChange = onShrinkCoverChange,
+        )
+    }
     val presets: @Composable (PaddingValues) -> Unit = { padding ->
         PlayerLookPresetPicker(
             settings = settings,
@@ -216,7 +231,15 @@ fun PlayerLookScreen(
             .padding(contentPadding),
     ) {
         val preview: @Composable (Modifier) -> Unit = { previewModifier ->
-            PlayerLookPreview(
+            if (vendorPlayer) {
+                VendorPlayerPreview(
+                    settings = settings,
+                    songTitle = songTitle,
+                    songArtist = songArtist,
+                    artworkUri = artworkUri,
+                    modifier = previewModifier,
+                )
+            } else PlayerLookPreview(
                 settings = previewSettings,
                 palette = palette,
                 songTitle = songTitle,
@@ -246,8 +269,9 @@ fun PlayerLookScreen(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column {
-                        SectionSelector(selected = selected, onSelect = ::select, modifier = Modifier.padding(top = 16.dp))
-                        SectionBody(selected, Modifier.weight(1f, fill = false), controls)
+                        LookHeader(vendorPlayer, selected, ::select, Modifier.padding(top = 16.dp))
+                        if (vendorPlayer) VendorBody(Modifier.weight(1f, fill = false), vendorControls)
+                        else SectionBody(selected, Modifier.weight(1f, fill = false), controls)
                     }
                 }
             }
@@ -278,13 +302,56 @@ fun PlayerLookScreen(
                         openTopClearance = presetsHeight + PresetsClearance,
                         onStopChange = ::moveSheet,
                         onReservedHeightChange = { sheetReserve = it.coerceAtLeast(0.dp) },
-                        header = { SectionSelector(selected = selected.takeIf { panelOpen }, onSelect = ::select) },
-                        body = { bodyModifier -> SectionBody(selected, bodyModifier, controls) },
+                        header = { LookHeader(vendorPlayer, selected.takeIf { panelOpen }, ::select) },
+                        body = { bodyModifier ->
+                            if (vendorPlayer) VendorBody(bodyModifier, vendorControls)
+                            else SectionBody(selected, bodyModifier, controls)
+                        },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun LookHeader(
+    vendorPlayer: Boolean,
+    selected: PlayerLookSection?,
+    onSelect: (PlayerLookSection) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = vendorPlayer,
+        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+        modifier = modifier,
+        label = "playerLookHeader",
+    ) { vendor ->
+        if (vendor) {
+            Text(
+                "Player options",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+            )
+        } else {
+            SectionSelector(selected = selected, onSelect = onSelect)
+        }
+    }
+}
+
+@Composable
+private fun VendorBody(modifier: Modifier, content: @Composable ColumnScope.() -> Unit) {
+    val scrollState = rememberScrollState()
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .scrollTopFade(scrollState)
+            .verticalScroll(scrollState)
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        content = content,
+    )
 }
 
 @Composable

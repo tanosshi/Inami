@@ -1,21 +1,12 @@
 package com.tanos.inami.feature.library.playlist
 
-import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.common.userMessage
 
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -27,7 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -38,15 +28,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.LibraryAdd
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoMode
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -59,11 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import com.tanos.inami.feature.library.browse.PlaylistLeadingArtwork
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -95,7 +77,6 @@ import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
-import com.tanos.inami.feature.library.browse.unicodeBucket
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -527,204 +508,6 @@ fun YouTubeMusicPlaylistRow(
             }
         },
     )
-}
-
-@Composable
-fun YouTubeMusicPlaylistContent(
-    playlist: YouTubeMusicPlaylist,
-    state: YouTubeMusicPlaylistDetailState,
-    onBack: () -> Unit,
-    onPlay: (com.tanos.inami.model.RemoteTrack) -> Unit,
-    onPlayAll: () -> Unit = {},
-    onShuffle: () -> Unit = {},
-    onToggleLibrary: () -> Unit = {},
-    onRetry: () -> Unit = {},
-    playingVideoId: String? = null,
-    contentPadding: PaddingValues = PaddingValues(),
-    modifier: Modifier = Modifier,
-) {
-    val motion = InamiMotion.current
-    val listState = rememberLazyListState()
-    val locale = LocalConfiguration.current.locales[0]
-    var isFastScrollbarDragging by remember { mutableStateOf(false) }
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            TopAppBar(
-                title = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                actions = {
-                    val haptic = LocalHapticController.current
-                    if (state.tracks.isNotEmpty()) {
-                        IconButton(onClick = {
-                            haptic.successPulse()
-                            onPlayAll()
-                        },
-                            shapes = IconButtonDefaults.shapes(),) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
-                        }
-                    }
-                    if (state.isAccountLibraryPlaylist) {
-                        if (state.tracks.isNotEmpty()) {
-                            AnimatedVisibility(
-                                visible = !isFastScrollbarDragging,
-                                enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
-                                exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
-                            ) {
-                                IconButton(onClick = {
-                                    haptic.successPulse()
-                                    onShuffle()
-                                },
-                                    shapes = IconButtonDefaults.shapes(),) {
-                                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
-                                }
-                            }
-                        }
-                    } else {
-                        TextButton(
-                            onClick = {
-                                haptic.successPulse()
-                                onToggleLibrary()
-                            },
-                            enabled = !state.libraryUpdating,
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            AnimatedContent(
-                                targetState = state.isInLibrary,
-                                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                                label = "online playlist library state",
-                            ) { isInLibrary ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = if (isInLibrary) Icons.Filled.Check else Icons.Filled.LibraryAdd,
-                                        contentDescription = null,
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(if (isInLibrary) "In Library" else "Add")
-                                }
-                            }
-                        }
-                    }
-                },
-                windowInsets = WindowInsets(0, 0, 0, 0),
-            )
-        },
-    ) { padding ->
-        when {
-            state.loading -> YouTubeMusicPlaylistSkeleton(
-                modifier = Modifier.padding(padding).fillMaxSize(),
-            )
-            state.error != null && state.tracks.isEmpty() -> Box(
-                Modifier.padding(padding).fillMaxSize().padding(24.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(state.error)
-                    Button(onClick = onRetry, modifier = Modifier.padding(top = 16.dp), shapes = ButtonDefaults.shapes()) {
-                        Text("Retry")
-                    }
-                }
-            }
-            else -> Box(Modifier.padding(padding).fillMaxSize()) {
-                val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
-                InamiFastScrollbar(
-                    listState = listState,
-                    items = state.tracks,
-                    itemKey = { it.sourceId },
-                    labelForItem = { track, _, _ -> unicodeBucket(track.title, locale) },
-                    onDraggingChanged = { isFastScrollbarDragging = it },
-                    contentPadding = listPadding,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = listPadding,
-                ) {
-                    itemsIndexed(state.tracks, key = { _, track -> track.sourceId }) { index, track ->
-                        val haptic = LocalHapticController.current
-                        ListItem(
-                            modifier = Modifier.clickable {
-                                haptic.microDialPrecision()
-                                onPlay(track)
-                            },
-                            headlineContent = {
-                                Text(
-                                    text = track.title,
-                                    fontWeight = playlistTrackFontWeight(track.sourceId == playingVideoId),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = { Text(track.artist.orEmpty(), maxLines = 1) },
-                            leadingContent = {
-                                if (track.thumbnailUrl != null) {
-                                    ArtworkImage(
-                                        model = track.thumbnailUrl,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(48.dp),
-                                        shape = InamiArtworkShapes.thumbnail,
-                                        crossfade = false,
-                                    )
-                                } else Text("${index + 1}")
-                            },
-                            trailingContent = {
-                                when {
-                                    track.sourceId in state.resolvingIds ->
-                                        LoadingIndicator(Modifier.size(20.dp))
-                                    else -> Icon(Icons.Filled.PlayArrow, contentDescription = "Play")
-                                }
-                            },
-                        )
-                    }
-                    state.error?.let { message -> item("error") { Text(message, Modifier.padding(16.dp)) } }
-                }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun YouTubeMusicPlaylistSkeleton(modifier: Modifier = Modifier) {
-    LazyColumn(modifier = modifier, userScrollEnabled = false) {
-        items(10, key = { "skeleton_$it" }) {
-            ListItem(
-                headlineContent = {
-                    Surface(
-                        modifier = Modifier.width(190.dp).height(16.dp),
-                        shape = RoundedCornerShape(8.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {}
-                },
-                supportingContent = {
-                    Surface(
-                        modifier = Modifier.padding(top = 7.dp).width(120.dp).height(12.dp),
-                        shape = RoundedCornerShape(6.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {}
-                },
-                leadingContent = {
-                    Surface(
-                        modifier = Modifier.size(48.dp),
-                        shape = InamiArtworkShapes.thumbnail,
-                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    ) {}
-                },
-                trailingContent = {
-                    Surface(
-                        modifier = Modifier.size(20.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {}
-                },
-            )
-        }
-    }
 }
 
 @Composable

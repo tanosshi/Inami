@@ -7,14 +7,10 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import com.tanos.inami.model.AppFont
-import com.tanos.inami.model.UiPreset
 import androidx.compose.ui.text.font.Font
 
 @Composable
-fun appFontFamily(
-    font: AppFont,
-    uiPreset: UiPreset = UiPreset.DEFAULT,
-): FontFamily = when (font) {
+fun appFontFamily(font: AppFont): FontFamily = when (font) {
     AppFont.SYSTEM -> FontFamily.Default
     AppFont.DEFAULT_SANS -> FontFamily.SansSerif
     AppFont.GOOGLE_SANS -> googleSansFamily()
@@ -22,12 +18,7 @@ fun appFontFamily(
     AppFont.SPOTIFY_CIRCULAR -> circularFamily()
     AppFont.YOUTUBE_ROBOTO -> youtubeFamily()
     AppFont.SAMSUNG_SANS -> samsungFamily()
-    AppFont.AUTO -> when (uiPreset) {
-        UiPreset.SPOTIFY -> circularFamily()
-        UiPreset.YOUTUBE_MUSIC -> youtubeFamily()
-        UiPreset.SAMSUNG_MUSIC -> samsungFamily()
-        UiPreset.DEFAULT -> youtubeFamily()
-    }
+    AppFont.AUTO -> youtubeFamily()
 }
 
 @Composable
@@ -70,9 +61,8 @@ private fun samsungFamily() = FontFamily(
 fun inamiTypography(
     base: Typography,
     font: AppFont,
-    uiPreset: UiPreset,
 ): Typography {
-    val family = appFontFamily(font, uiPreset)
+    val family = appFontFamily(font)
     return remember(base, family) { base.withFontFamily(family) }
 }
 

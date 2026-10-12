@@ -13,7 +13,7 @@ enum class SettingsCategory(
     ),
     PERSONALIZATION(
         title = "Personalization",
-        description = "App layout, fonts, motion, shapes and library tabs",
+        description = "Fonts, shapes, library tabs, motion and haptics",
     ),
     HOME(
         title = "Home",

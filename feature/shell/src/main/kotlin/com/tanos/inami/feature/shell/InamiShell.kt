@@ -6,7 +6,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -76,11 +75,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
-import androidx.compose.ui.tooling.preview.Preview
-import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
-import com.tanos.inami.model.LibraryTab
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.MiniPlayerBar
 import com.tanos.inami.designsystem.component.ProfileSheetContent
@@ -88,7 +84,6 @@ import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.player.PlayerScreen
 import com.tanos.inami.feature.profile.screen.LastFmConnectScreen
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
-import com.tanos.inami.feature.shell.nav.Home
 import com.tanos.inami.feature.shell.nav.Lyrics
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.rememberTopLevelBackStack
@@ -105,7 +100,6 @@ import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
-import com.tanos.inami.feature.shell.settings.UiPresetRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
@@ -132,15 +126,10 @@ import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
-import com.tanos.inami.feature.shell.uipresets.SamsungMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.SamsungShell
-import com.tanos.inami.feature.shell.uipresets.SpotifyMiniPlayer
 import com.tanos.inami.feature.shell.uipresets.SpotifyPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.SpotifyShell
-import com.tanos.inami.feature.shell.uipresets.YtmMiniPlayer
+import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
 import com.tanos.inami.feature.shell.uipresets.YtmPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.YtmShell
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
@@ -192,13 +181,7 @@ private fun InamiShellContent(
     libraryHandoffViewModel: LibraryHandoffViewModel,
 ) {
     val tabs = remember(settings.enabledTabs) { topNavRoutes(settings.enabledTabs) }
-    val startRoute = remember(tabs, settings.uiPreset) {
-        when (settings.uiPreset) {
-            UiPreset.DEFAULT -> tabs.firstOrNull() ?: Tracks
-            UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> Home
-            UiPreset.SAMSUNG_MUSIC -> Tracks
-        }
-    }
+    val startRoute = remember(tabs) { tabs.firstOrNull() ?: Tracks }
     val backStack = rememberTopLevelBackStack(startRoute)
     val haptic = LocalHapticController.current
     val uriHandler = LocalUriHandler.current
@@ -209,13 +192,9 @@ private fun InamiShellContent(
     }
 
     // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
-    LaunchedEffect(tabs, settings.uiPreset) {
-        when (settings.uiPreset) {
-            UiPreset.DEFAULT -> if (backStack.topLevelRoute !in tabs || backStack.currentTabDepth > 1) {
-                backStack.switchTo(startRoute)
-            }
-            UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> backStack.switchTo(Home)
-            UiPreset.SAMSUNG_MUSIC -> backStack.switchTo(Tracks)
+    LaunchedEffect(tabs) {
+        if (backStack.topLevelRoute !in tabs || backStack.currentTabDepth > 1) {
+            backStack.switchTo(startRoute)
         }
     }
 
@@ -245,7 +224,6 @@ private fun InamiShellContent(
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val hasUnseenDownloads = containsUnseenDownloads(activeDownloadIds, seenDownloadIds)
-    var showUiPresets by rememberSaveable { mutableStateOf(false) }
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showPlayerLook by rememberSaveable { mutableStateOf(false) }
@@ -395,78 +373,28 @@ private fun InamiShellContent(
     }
 
     val shellContent: @Composable () -> Unit = {
-        when (settings.uiPreset) {
-            UiPreset.DEFAULT -> TopNavShell(
-                backStack = backStack,
-                avatarUrl = profileState.avatarUrl,
-                onOpenProfile = { showProfileSheet = true },
-                modifier = modifier.fillMaxSize(),
-                tabs = tabs,
-                showProfileAction = showProfileAction,
-                animationSpeed = settings.animationSpeed,
-                tabIndicatorStyle = settings.tabIndicatorStyle,
-                onOpenSettings = { showSettings = true },
-                showDownloadsAction = hasUnseenDownloads,
-                onOpenDownloads = openDownloads,
-                onOpenSearch = { showSearch = true },
-                miniPlayerActive = miniPlayerActive,
-                miniPlayer = { selectionActive ->
-                    ShellMiniPlayer(
-                        preset = UiPreset.DEFAULT,
-                        viewModel = playerBarViewModel,
-                        onClick = openFullPlayer,
-                        selectionActive = selectionActive,
-                    )
-                },
-            )
-
-            UiPreset.SPOTIFY -> SpotifyShell(
-                backStack = backStack,
-                avatarUrl = profileState.avatarUrl,
-                profileLetter = profileLetter,
-                onOpenProfile = { showProfileSheet = true },
-                showProfileAction = showProfileAction,
-                modifier = modifier.fillMaxSize(),
-                animationSpeed = settings.vendorAnimationSpeed,
-                onOpenSettings = { showSettings = true },
-                showDownloadsAction = hasUnseenDownloads,
-                onOpenDownloads = openDownloads,
-                onOpenSearch = { showSearch = true },
-                miniPlayer = {
-                    ShellMiniPlayer(UiPreset.SPOTIFY, playerBarViewModel, openFullPlayer)
-                },
-            )
-
-            UiPreset.YOUTUBE_MUSIC -> YtmShell(
-                backStack = backStack,
-                avatarUrl = profileState.avatarUrl,
-                profileLetter = profileLetter,
-                onOpenProfile = { showProfileSheet = true },
-                modifier = modifier.fillMaxSize(),
-                showProfileAction = showProfileAction,
-                animationSpeed = settings.vendorAnimationSpeed,
-                onOpenSettings = { showSettings = true },
-                showDownloadsAction = hasUnseenDownloads,
-                onOpenDownloads = openDownloads,
-                onOpenSearch = { showSearch = true },
-                miniPlayer = {
-                    ShellMiniPlayer(UiPreset.YOUTUBE_MUSIC, playerBarViewModel, openFullPlayer)
-                },
-            )
-
-            UiPreset.SAMSUNG_MUSIC -> SamsungShell(
-                backStack = backStack,
-                modifier = modifier.fillMaxSize(),
-                animationSpeed = settings.animationSpeed,
-                onOpenSettings = { showSettings = true },
-                showDownloadsAction = hasUnseenDownloads,
-                onOpenDownloads = openDownloads,
-                onOpenSearch = { showSearch = true },
-                miniPlayer = {
-                    ShellMiniPlayer(UiPreset.SAMSUNG_MUSIC, playerBarViewModel, openFullPlayer)
-                },
-            )
-        }
+        TopNavShell(
+            backStack = backStack,
+            avatarUrl = profileState.avatarUrl,
+            onOpenProfile = { showProfileSheet = true },
+            modifier = modifier.fillMaxSize(),
+            tabs = tabs,
+            showProfileAction = showProfileAction,
+            animationSpeed = settings.animationSpeed,
+            tabIndicatorStyle = settings.tabIndicatorStyle,
+            onOpenSettings = { showSettings = true },
+            showDownloadsAction = hasUnseenDownloads,
+            onOpenDownloads = openDownloads,
+            onOpenSearch = { showSearch = true },
+            miniPlayerActive = miniPlayerActive,
+            miniPlayer = { selectionActive ->
+                ShellMiniPlayer(
+                    viewModel = playerBarViewModel,
+                    onClick = openFullPlayer,
+                    selectionActive = selectionActive,
+                )
+            },
+        )
     }
 
     if (showProfileSheet) {
@@ -566,7 +494,8 @@ private fun InamiShellContent(
         }
     }
 
-    val inWindowPlayer = settings.uiPreset == UiPreset.DEFAULT && !settings.playerFloatingCard
+    val vendorPlayer = settings.uiPreset != UiPreset.DEFAULT
+    val inWindowPlayer = !vendorPlayer && !settings.playerFloatingCard
     val albumColorViewModel: AlbumColorViewModel = hiltViewModel()
     val closeInWindowPlayer: () -> Unit = {
         showFullPlayer = false
@@ -576,7 +505,7 @@ private fun InamiShellContent(
         var overlayMiniPlayerHeight by remember { mutableStateOf(0.dp) }
         val overlayMiniPlayerVisible = miniPlayerActive && !showFullPlayer && (
             showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
-                showMetadataInspector || showMetadataEnricherSettings || showEqualizer || showUiPresets ||
+                showMetadataInspector || showMetadataEnricherSettings || showEqualizer ||
                 showProgressStyles || showNotificationStyle || showPlayerLook || showLogs || showBpmPredictor ||
                 showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources ||
                 showHeadGestures
@@ -599,8 +528,6 @@ private fun InamiShellContent(
                 },
                 largeTitle = true,
                 actionsBesideLargeTitle = true,
-                centeredTitle = settings.uiPreset == UiPreset.SPOTIFY ||
-                    settings.uiPreset == UiPreset.YOUTUBE_MUSIC,
                 actions = {
                     if (selectedSettingsCategory == null) {
                         IconButton(onClick = { settingsSearchActive = !settingsSearchActive }, shapes = IconButtonDefaults.shapes()) {
@@ -627,7 +554,6 @@ private fun InamiShellContent(
                         selectedSettingsTargetId = null
                     },
                     onOpenLibrarySources = { showLibrarySources = true },
-                    onOpenUiPresets = { showUiPresets = true },
                     onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                     onOpenNotificationStyle = { showNotificationStyle = true },
                     onOpenDownloads = openDownloads,
@@ -706,12 +632,6 @@ private fun InamiShellContent(
             BackHandler { showEqualizer = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 EqualizerRoute(onNavigateUp = { showEqualizer = false })
-            }
-        }
-
-        AnimatedScreen(visible = showUiPresets) {
-            FullScreenOverlay(title = "UI preset", onBack = { showUiPresets = false }) { padding ->
-                UiPresetRoute(contentPadding = padding)
             }
         }
 
@@ -808,10 +728,9 @@ private fun InamiShellContent(
         }
         OverlayMiniPlayerHost(
             visible = overlayMiniPlayerVisible,
-            padNavigationBar = settings.uiPreset != UiPreset.DEFAULT,
             onHeightChange = { overlayMiniPlayerHeight = it },
         ) {
-            ShellMiniPlayer(settings.uiPreset, playerBarViewModel, openFullPlayer)
+            ShellMiniPlayer(playerBarViewModel, openFullPlayer)
         }
     }
 
@@ -842,7 +761,7 @@ private fun InamiShellContent(
                             },
                             bottomBar = {
                                 WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    ShellMiniPlayer(UiPreset.DEFAULT, playerBarViewModel, openFullPlayer)
+                                    ShellMiniPlayer(playerBarViewModel, openFullPlayer)
                                 }
                             },
                         ) { padding ->
@@ -893,18 +812,14 @@ private fun InamiShellContent(
         }
     }
 
-    if (showFullPlayer && settings.uiPreset == UiPreset.DEFAULT && settings.playerFloatingCard) {
+    if (showFullPlayer && !vendorPlayer && settings.playerFloatingCard) {
         FloatingPlayerCard(
             hidden = playerCardHidden,
             onHidden = { playerCardHidden = true },
             onReopenAfterHidden = { playerCardHidden = false },
             expandedContent = { defaultPlayerContent { showFullPlayer = false; playerCardHidden = false } },
             miniContent = {
-                ShellMiniPlayer(
-                    preset = UiPreset.DEFAULT,
-                    viewModel = playerBarViewModel,
-                    onClick = {},
-                )
+                ShellMiniPlayer(viewModel = playerBarViewModel, onClick = {})
             },
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         )
@@ -918,6 +833,7 @@ private fun InamiShellContent(
                 showDefaultComments = false
             }
         }
+        VendorPlayerTheme(settings) {
         ModalBottomSheet(
             onDismissRequest = { showFullPlayer = false },
             sheetState = playerSheetState,
@@ -991,9 +907,10 @@ private fun InamiShellContent(
                 )
             }
         }
+        }
     }
 
-    if (showFullPlayer && showDefaultComments && settings.uiPreset == UiPreset.DEFAULT) {
+    if (showFullPlayer && showDefaultComments && !vendorPlayer) {
         val commentsSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val commentsScope = rememberCoroutineScope()
         val closeComments: () -> Unit = {
@@ -1024,7 +941,6 @@ private fun InamiShellContent(
         showSettings = false
         showLibrarySources = false
         showSearch = false
-        showUiPresets = false
         showProgressStyles = false
         showPlayerLook = false
         showLogs = false
@@ -1067,17 +983,6 @@ private fun InamiShellContent(
     ResolvePickerHost()
 }
 
-@Preview(showBackground = true)
-@Composable
-private fun InamiShellDefaultPreview() {
-    val settings = AppSettings(
-        uiPreset = UiPreset.DEFAULT,
-        enabledTabs = listOf(LibraryTab.TRACKS, LibraryTab.ALBUMS, LibraryTab.ARTISTS)
-    )
-    InamiTheme {
-    }
-}
-
 @Composable
 private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
     Box(
@@ -1092,7 +997,6 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
 
 @Composable
 private fun ShellMiniPlayer(
-    preset: UiPreset,
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
     selectionActive: Boolean = false,
@@ -1100,39 +1004,15 @@ private fun ShellMiniPlayer(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
     Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerTop(LocalMiniPlayerAnchor.current)) {
-        when (preset) {
-            UiPreset.DEFAULT -> MiniPlayerBar(
-                state = state,
-                onPlayPause = viewModel::playPause,
-                onSkipNext = viewModel::skipNext,
-                onSkipPrevious = viewModel::skipPrevious,
-                onClick = onClick,
-                selectionActive = selectionActive,
-                livePosition = livePosition,
-            )
-            UiPreset.SPOTIFY -> SpotifyMiniPlayer(
-                state = state,
-                onPlayPause = viewModel::playPause,
-                onSkipNext = viewModel::skipNext,
-                onSkipPrevious = viewModel::skipPrevious,
-                onClick = onClick,
-                livePosition = livePosition,
-            )
-            UiPreset.YOUTUBE_MUSIC -> YtmMiniPlayer(
-                state = state,
-                onPlayPause = viewModel::playPause,
-                onSkipNext = viewModel::skipNext,
-                onSkipPrevious = viewModel::skipPrevious,
-                onClick = onClick,
-            )
-            UiPreset.SAMSUNG_MUSIC -> SamsungMiniPlayer(
-                state = state,
-                onPlayPause = viewModel::playPause,
-                onSkipNext = viewModel::skipNext,
-                onSkipPrevious = viewModel::skipPrevious,
-                onClick = onClick,
-            )
-        }
+        MiniPlayerBar(
+            state = state,
+            onPlayPause = viewModel::playPause,
+            onSkipNext = viewModel::skipNext,
+            onSkipPrevious = viewModel::skipPrevious,
+            onClick = onClick,
+            selectionActive = selectionActive,
+            livePosition = livePosition,
+        )
     }
 }
 
@@ -1143,7 +1023,6 @@ private val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
 @Composable
 private fun OverlayMiniPlayerHost(
     visible: Boolean,
-    padNavigationBar: Boolean,
     onHeightChange: (Dp) -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -1158,8 +1037,7 @@ private fun OverlayMiniPlayerHost(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) }
-                    .then(if (padNavigationBar) Modifier.navigationBarsPadding() else Modifier),
+                    .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) },
             ) {
                 WideMiniPlayerHost { content() }
             }
