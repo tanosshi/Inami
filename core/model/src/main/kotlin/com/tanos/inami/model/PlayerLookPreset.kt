@@ -1,13 +1,22 @@
 package com.tanos.inami.model
 
-enum class PlayerLookPreset(val title: String, val description: String) {
+enum class PlayerLookPreset(
+    val title: String,
+    val description: String,
+    val vendor: UiPreset = UiPreset.DEFAULT,
+) {
     ARTWORK_FIRST("Artwork first", "Material You card with tonal controls"),
     LYRICS_FIRST("Lyrics first", "Material You with lyrics in front"),
     GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
     GRADIENT_CARD("Gradient card", "Floating cover over a mesh of its colours"),
+    SPOTIFY("Spotify", "Spotify's player in its own colours and type", UiPreset.SPOTIFY),
+    YOUTUBE_MUSIC("YouTube Music", "YouTube Music's player with comments and up next", UiPreset.YOUTUBE_MUSIC),
+    SAMSUNG_MUSIC("Samsung Music", "One UI player whose cover rests small while paused", UiPreset.SAMSUNG_MUSIC),
     ;
+
+    val isVendor: Boolean get() = vendor != UiPreset.DEFAULT
 
     fun applyTo(settings: AppSettings): AppSettings {
         val comments = if (settings.playerCommentButtonEnabled) PlayerActionPosition.BOTTOM else PlayerActionPosition.HIDDEN
@@ -74,10 +83,14 @@ enum class PlayerLookPreset(val title: String, val description: String) {
             GRADIENT_CARD -> settings.appleLook(comments).let { base ->
                 base.copy(playerStyle = base.playerStyle.copy(backdrop = PlayerBackdrop.MESH))
             }
+            SPOTIFY, YOUTUBE_MUSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.ROUNDED)
+            SAMSUNG_MUSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.CAPSULE)
         }
     }
 
-    fun matches(settings: AppSettings): Boolean = applyTo(settings) == settings
+    // Vendor sheets keep their own layout, so only the sheet choice identifies them.
+    fun matches(settings: AppSettings): Boolean =
+        if (isVendor) settings.uiPreset == vendor else applyTo(settings) == settings
 
     companion object {
         fun detect(settings: AppSettings): PlayerLookPreset? = entries.firstOrNull { it.matches(settings) }

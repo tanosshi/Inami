@@ -404,7 +404,7 @@ private fun PreviewPlayButton(radiusDp: Int, wide: Boolean) {
     val width by animateDpAsState(if (wide) 84.dp else 56.dp, motion.fastSpatial(), label = "previewPlayWidth")
     Surface(
         modifier = Modifier.width(width).height(56.dp),
-        shape = RoundedCornerShape(corner),
+        shape = RoundedCornerShape(corner.coerceAtLeast(0.dp)),
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {

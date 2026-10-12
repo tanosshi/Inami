@@ -32,6 +32,7 @@ import com.tanos.inami.model.ThemePresetId
 fun InamiTheme(
     settings: AppSettings,
     presets: Map<ThemePresetId, ResolvedThemePreset> = ThemePresets.builtIns,
+    applySystemBarIcons: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (settings.themeMode) {
@@ -51,10 +52,11 @@ fun InamiTheme(
         customSeedColor = settings.customSeedColor,
         amoledDark = settings.amoledDark,
         cornerRadiusDp = settings.cornerRadiusDp,
-        typographyOverride = inamiTypography(preset.typography, settings.appFont, settings.uiPreset),
+        typographyOverride = inamiTypography(preset.typography, settings.appFont),
         hapticController = hapticController,
         animationSpeed = settings.animationSpeed,
         reducedMotion = rememberReducedMotion(settings.reduceMotion),
+        applySystemBarIcons = applySystemBarIcons,
         content = content,
     )
 }
@@ -86,6 +88,7 @@ fun InamiTheme(
     hapticController: HapticController = rememberHapticController(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     reducedMotion: Boolean = false,
+    applySystemBarIcons: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
@@ -103,7 +106,7 @@ fun InamiTheme(
     }
     val colorScheme = animateColorScheme(targetScheme, durationMillis = schemeTransitionMillis(animationSpeed))
 
-    ApplySystemBarIcons(darkTheme)
+    if (applySystemBarIcons) ApplySystemBarIcons(darkTheme)
 
     CompositionLocalProvider(
         LocalThemePreset provides preset,

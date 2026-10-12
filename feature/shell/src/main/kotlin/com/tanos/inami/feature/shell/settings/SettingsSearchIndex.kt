@@ -10,7 +10,6 @@ internal enum class SettingsSearchId {
     DYNAMIC_COLOR,
     AMOLED_DARK,
     SYNC_THEME_TO_ALBUM,
-    UI_PRESETS,
     EXPRESSIVE_VIBRATIONS,
     EQUALIZER,
     EXTERNAL_AUDIO,
@@ -140,12 +139,6 @@ internal val settingsSearchEntries = listOf(
         "Theme",
         "Sync theme to album cover",
         "Morph the app colors to match the current song's artwork.",
-    ),
-    SettingsSearchEntry(
-        SettingsSearchId.UI_PRESETS,
-        "Personalization",
-        "App layout and visual style",
-        "Choose a preset for the app layout and visual style.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.EXPRESSIVE_VIBRATIONS,

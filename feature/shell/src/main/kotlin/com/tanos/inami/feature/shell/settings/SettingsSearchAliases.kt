@@ -138,13 +138,6 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "dynamic music artwork tint interface",
         "app color changes when track changes",
     ),
-    SettingsSearchId.UI_PRESETS to listOf(
-        "interface appearance navigation layout spotify youtube samsung design",
-        "change how app looks",
-        "switch app style skin template visual preset",
-        "choose navigation design and screen arrangement",
-        "make interface look like another music app",
-    ),
     SettingsSearchId.EXPRESSIVE_VIBRATIONS to listOf(
         "haptics vibration touch feedback buzz tactile",
         "phone vibrates on tap",
@@ -180,6 +173,8 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
     ),
     SettingsSearchId.PLAYER_LOOK to listOf(
         "now playing controls buttons lyrics layout progress artwork",
+        "spotify youtube music samsung music player style preset",
+        "make the player look like another music app",
         "change player buttons",
         "customize music player",
         "rearrange player screen actions cover and queue controls",
@@ -580,16 +575,6 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "match interface tint to record artwork",
         "automatic per album color scheme",
     ),
-    SettingsSearchId.UI_PRESETS to listOf(
-        "default spotify youtube music samsung music interface",
-        "switch navigation style tabs bars and screen layout",
-        "app skin visual template design preset",
-        "change overall user interface appearance",
-        "choose familiar music app layout",
-        "home library navigation arrangement",
-        "screen style preset and app chrome",
-        "redesign interface without changing theme colors",
-    ),
     SettingsSearchId.EXPRESSIVE_VIBRATIONS to listOf(
         "haptic feedback toggle vibration strength interactions",
         "vibrate when pressing buttons switches and sliders",
@@ -702,6 +687,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
     ),
     SettingsSearchId.PLAYER_LOOK to listOf(
         "comments comment button show hide comments player comments",
+        "spotify player youtube music player samsung music player one ui",
         "queue queue button show hide queue action",
         "shuffle shuffle button repeat repeat button playback controls",
         "like favorite heart button share button download button",

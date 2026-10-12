@@ -70,7 +70,6 @@ import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
-import com.tanos.inami.model.UiPreset
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.LyricsIndexStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -195,76 +194,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setUiPreset(preset: UiPreset) =
-        launchUpdate {
-            settingsRepository.setUiPreset(preset)
-            settingsRepository.setProgressBarStyle(
-                when (preset) {
-                    UiPreset.SPOTIFY, UiPreset.YOUTUBE_MUSIC -> ProgressBarStyle.ROUNDED
-                    UiPreset.SAMSUNG_MUSIC -> ProgressBarStyle.CAPSULE
-                    UiPreset.DEFAULT -> ProgressBarStyle.CAPSULE
-                },
-            )
-
-            // Update player settings dynamically based on preset capabilities
-            when (preset) {
-                UiPreset.DEFAULT -> {
-                    settingsRepository.setPlayerTopShowBack(true)
-                    settingsRepository.setPlayerTopShowSleepTimer(true)
-                    settingsRepository.setPlayerTopShowLyrics(true)
-                    settingsRepository.setPlayerTopShowQueue(true)
-                    settingsRepository.setPlayerShowShuffle(true)
-                    settingsRepository.setPlayerShowRepeat(true)
-                    settingsRepository.setPlayerShowLike(true)
-                    settingsRepository.setPlayerShowShare(true)
-                    settingsRepository.setPlayerShowDownload(true)
-                    settingsRepository.setPlayerShowLyrics(true)
-                    settingsRepository.setPlayerCommentButtonEnabled(false)
-                }
-                UiPreset.SPOTIFY -> {
-                    settingsRepository.setAmoledDark(false)
-                    settingsRepository.setPlayerTopShowBack(false)
-                    settingsRepository.setPlayerTopShowSleepTimer(true)
-                    settingsRepository.setPlayerTopShowLyrics(true)
-                    settingsRepository.setPlayerTopShowQueue(false)
-                    settingsRepository.setPlayerShowShuffle(true)
-                    settingsRepository.setPlayerShowRepeat(false)
-                    settingsRepository.setPlayerShowLike(true)
-                    settingsRepository.setPlayerShowShare(true)
-                    settingsRepository.setPlayerShowDownload(false)
-                    settingsRepository.setPlayerShowLyrics(true)
-                    settingsRepository.setPlayerCommentButtonEnabled(false)
-                }
-                UiPreset.YOUTUBE_MUSIC -> {
-                    settingsRepository.setAmoledDark(false)
-                    settingsRepository.setPlayerTopShowBack(false)
-                    settingsRepository.setPlayerTopShowSleepTimer(false)
-                    settingsRepository.setPlayerTopShowLyrics(true)
-                    settingsRepository.setPlayerTopShowQueue(true)
-                    settingsRepository.setPlayerShowShuffle(true)
-                    settingsRepository.setPlayerShowRepeat(true)
-                    settingsRepository.setPlayerShowLike(true)
-                    settingsRepository.setPlayerShowShare(true)
-                    settingsRepository.setPlayerShowDownload(true)
-                    settingsRepository.setPlayerShowLyrics(true)
-                    settingsRepository.setPlayerCommentButtonEnabled(true)
-                }
-                UiPreset.SAMSUNG_MUSIC -> {
-                    settingsRepository.setAmoledDark(false)
-                    settingsRepository.setPlayerTopShowBack(false)
-                    settingsRepository.setPlayerTopShowSleepTimer(false)
-                    settingsRepository.setPlayerTopShowLyrics(true)
-                    settingsRepository.setPlayerTopShowQueue(true)
-                    settingsRepository.setPlayerShowShuffle(true)
-                    settingsRepository.setPlayerShowRepeat(true)
-                    settingsRepository.setPlayerShowLike(true)
-                    settingsRepository.setPlayerShowShare(false)
-                    settingsRepository.setPlayerShowDownload(false)
-                    settingsRepository.setPlayerShowLyrics(true)
-                    settingsRepository.setPlayerCommentButtonEnabled(false)
-                }
-            }
+    internal fun setVendorPlayerToggle(toggle: VendorPlayerToggle, shown: Boolean) = launchUpdate {
+        when (toggle) {
+            VendorPlayerToggle.LIKE -> settingsRepository.setPlayerShowLike(shown)
+            VendorPlayerToggle.SHUFFLE -> settingsRepository.setPlayerShowShuffle(shown)
+            VendorPlayerToggle.REPEAT -> settingsRepository.setPlayerShowRepeat(shown)
+            VendorPlayerToggle.LYRICS -> settingsRepository.setPlayerShowLyrics(shown)
+            VendorPlayerToggle.QUEUE -> settingsRepository.setPlayerTopShowQueue(shown)
+            VendorPlayerToggle.SLEEP_TIMER -> settingsRepository.setPlayerTopShowSleepTimer(shown)
+            VendorPlayerToggle.SHARE -> settingsRepository.setPlayerShowShare(shown)
+            VendorPlayerToggle.DOWNLOAD -> settingsRepository.setPlayerShowDownload(shown)
+            VendorPlayerToggle.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(shown)
         }
+    }
 
     fun setPlayerShowShuffle(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlayerShowShuffle(enabled) }

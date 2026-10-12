@@ -65,17 +65,14 @@ import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
-import com.tanos.inami.model.UiPreset
 import kotlin.math.roundToInt
 
 private const val MaxSliderRadius = 32
 private const val MaxCustomRadius = 48
 private const val DefaultRadius = 16
 
-/** Personalization category: style, shape, navigation and feel, grouped like the settings root. */
 @Composable
 internal fun PersonalizationSettingsContent(
-    uiPreset: UiPreset,
     appFont: AppFont,
     allowAutomaticFont: Boolean,
     cornerRadiusDp: Int?,
@@ -83,7 +80,7 @@ internal fun PersonalizationSettingsContent(
     activityIndicatorStyle: ActivityIndicatorStyle,
     expressiveVibrations: Boolean,
     reduceMotion: ReduceMotion,
-    onOpenUiPresets: () -> Unit,
+    onOpenPlayerLook: () -> Unit,
     onAppFontChange: (AppFont) -> Unit,
     onCornerRadiusChange: (Int?) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
@@ -92,40 +89,38 @@ internal fun PersonalizationSettingsContent(
     onExpressiveVibrationsChange: (Boolean) -> Unit,
     onReduceMotionChange: (ReduceMotion) -> Unit,
 ) {
-    SettingsSubheader("Style")
+    SettingsSubheader("Appearance")
+    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
+    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
     SettingsNavigationRow(
         icon = Icons.Filled.Dashboard,
-        title = "App layout",
-        subtitle = "${uiPreset.label()} · navigation, player and visual style",
-        onClick = onOpenUiPresets,
+        title = "Player look",
+        subtitle = "Presets and layout, including Spotify, YouTube Music and Samsung Music players",
+        onClick = onOpenPlayerLook,
         iconContainer = MaterialTheme.colorScheme.primaryContainer,
         iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
     )
-    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
-
-    SettingsSubheader("Shape")
-    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
 
     SettingsSubheader("Navigation")
-    TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
         title = "Manage tabs",
         subtitle = "Show, hide and reorder library tabs",
         onClick = onManageTabs,
     )
+    TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
 
-    SettingsSubheader("Background activity")
+    SettingsSubheader("Activity")
     ActivityIndicatorStyleCard(selected = activityIndicatorStyle, onSelect = onActivityIndicatorStyleChange)
 
-    SettingsSubheader("Feel")
+    SettingsSubheader("Motion & haptics")
+    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
     SwitchRow(
         title = "Expressive vibrations",
         subtitle = "High-fidelity haptic feedback for almost every interaction.",
         checked = expressiveVibrations,
         onCheckedChange = onExpressiveVibrationsChange,
     )
-    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -249,13 +244,13 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
             Box(
                 Modifier
                     .size(48.dp)
-                    .clip(RoundedCornerShape(sampleCorner.coerceAtMost(24.dp)))
+                    .clip(RoundedCornerShape(sampleCorner.coerceIn(0.dp, 24.dp)))
                     .background(MaterialTheme.colorScheme.primaryContainer),
             )
             Column(Modifier.weight(1f)) {
                 Text("Corner radius", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    shown?.let { "$it dp" } ?: "Layout default",
+                    shown?.let { "$it dp" } ?: "Theme default",
                     style = MaterialTheme.typography.bodyMedium.tabularFigures(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -268,7 +263,7 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                 enabled = valueDp != null,
                 shapes = IconButtonDefaults.shapes(),
             ) {
-                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to layout default")
+                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to theme default")
             }
         }
         Slider(
@@ -541,11 +536,4 @@ private fun ActivityIndicatorSample(style: ActivityIndicatorStyle, color: Color)
             )
         }
     }
-}
-
-private fun UiPreset.label(): String = when (this) {
-    UiPreset.DEFAULT -> "Inami"
-    UiPreset.SPOTIFY -> "Spotify"
-    UiPreset.YOUTUBE_MUSIC -> "YouTube Music"
-    UiPreset.SAMSUNG_MUSIC -> "Samsung Music"
 }

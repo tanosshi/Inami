@@ -255,7 +255,7 @@ private fun GlassPlayButton(
     val bare = playStyle == PlayButtonStyle.GLYPH
     val shape: Shape = when (playStyle) {
         PlayButtonStyle.PILL -> RoundedCornerShape(100)
-        PlayButtonStyle.SHAPE -> RoundedCornerShape(corner)
+        PlayButtonStyle.SHAPE -> RoundedCornerShape(corner.coerceAtLeast(0.dp))
         PlayButtonStyle.CIRCLE, PlayButtonStyle.GLYPH -> CircleShape
     }
     Box(
