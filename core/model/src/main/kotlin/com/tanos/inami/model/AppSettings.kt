@@ -409,7 +409,7 @@ enum class LyricsLook(val label: String) {
 const val PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT = 70
 const val PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT = 160
 const val DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT = 85
-const val DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT = 100
+const val DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT = 115
 
 fun playerLyricsFontScale(percent: Int): Float =
     percent.coerceIn(
