@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import com.tanos.inami.feature.player.style.LocalGlassBackdrop
 import com.tanos.inami.feature.player.style.LocalPlayerTint
 import com.tanos.inami.feature.player.style.PlayerTint
@@ -32,7 +31,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.Dp
 import kotlin.math.abs
 import com.tanos.inami.feature.player.style.LocalPlayerStyle
+import com.tanos.inami.feature.player.style.OutputDevice
 import com.tanos.inami.feature.player.style.OutputDeviceCaption
+import com.tanos.inami.feature.player.style.outputCaptionUnderBottomRow
+import com.tanos.inami.feature.player.style.placedAt
 import com.tanos.inami.feature.player.style.PlayerBackdropLayer
 import com.tanos.inami.feature.player.style.PlayerHeaderTitle
 import com.tanos.inami.feature.player.style.QualityTag
@@ -44,7 +46,6 @@ import com.tanos.inami.feature.player.style.StyledTrackInfo
 import com.tanos.inami.feature.player.style.StyledTransportControls
 import com.tanos.inami.feature.player.style.glass
 import com.tanos.inami.feature.player.style.icon
-import com.tanos.inami.feature.player.style.openOutputSwitcher
 import com.tanos.inami.feature.player.style.rememberBackdropColors
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.ArtworkPalette
@@ -53,6 +54,7 @@ import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
@@ -337,13 +339,29 @@ fun NowPlayingScreen(
     val reportHeroBottom: (Dp) -> Unit = { bottom -> if (abs(bottom.value - heroBottom.value) > 0.5f) heroBottom = bottom }
     val overflowPosition = style.overflowPosition.takeIf { showSongProperties }
     val trackInfoActionVariant = if (style.controlStyle == PlayerControlStyle.PLAIN) ActionButtonVariant.DISC else ActionButtonVariant.ICON
-    val context = LocalContext.current
     val qualityBadge: @Composable (QualityBadgePosition) -> Unit = { position ->
         if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == position) {
             QualityTag(quality = audioQuality, style = style, position = position)
         }
     }
+    val outputDevice: @Composable (OutputDevicePosition, Boolean) -> Unit = { position, disc ->
+        outputRoute.placedAt(style, position)?.let { route ->
+            OutputDevice(
+                route = route,
+                look = style.outputDeviceLook,
+                iconButton = { open ->
+                    StyledIconButton(
+                        icon = route.icon(),
+                        contentDescription = "Audio output: ${route.name}",
+                        onClick = { haptic.raindropSplashClean(); open() },
+                        disc = disc,
+                    )
+                },
+            )
+        }
+    }
     val trackInfoTrailing: @Composable () -> Unit = {
+        outputDevice(OutputDevicePosition.TRACK_INFO, style.controlStyle == PlayerControlStyle.PLAIN)
         configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO }
             .forEach { styledActionButton(it.first, trackInfoActionVariant, Modifier) }
         if (overflowPosition == PlayerOverflowPosition.TRACK_INFO) {
@@ -552,6 +570,7 @@ fun NowPlayingScreen(
                                 modifier = Modifier.padding(end = 8.dp),
                             )
                         }
+                        outputDevice(OutputDevicePosition.TOP_BAR, false)
                         if (overflowPosition == PlayerOverflowPosition.TOP_BAR) {
                             StyledIconButton(Icons.Filled.MoreHoriz, "Song properties", onOpenSongOptions)
                         }
@@ -700,7 +719,15 @@ fun NowPlayingScreen(
                             fluid = fluidProgressEnabled,
                             waveform = waveform,
                             remainingTime = style.remainingTime,
-                            centerContent = { qualityBadge(QualityBadgePosition.UNDER_PROGRESS) },
+                            centerContent = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    qualityBadge(QualityBadgePosition.UNDER_PROGRESS)
+                                    outputDevice(OutputDevicePosition.UNDER_PROGRESS, false)
+                                }
+                            },
                         )
                         Spacer(Modifier.height(8.dp))
                         transport(false)
@@ -1039,7 +1066,15 @@ fun NowPlayingScreen(
                     fluid = fluidProgressEnabled,
                     waveform = waveform,
                     remainingTime = style.remainingTime,
-                    centerContent = { qualityBadge(QualityBadgePosition.UNDER_PROGRESS) },
+                    centerContent = {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    qualityBadge(QualityBadgePosition.UNDER_PROGRESS)
+                                    outputDevice(OutputDevicePosition.UNDER_PROGRESS, false)
+                                }
+                            },
                 )
 
                 Spacer(Modifier.size(8.dp))
@@ -1051,7 +1086,7 @@ fun NowPlayingScreen(
                     (!showSongProperties && bottomActions.isNotEmpty())
                 val badgeInBottom = style.qualityBadge != QualityBadgeStyle.HIDDEN &&
                     style.qualityBadgePosition == QualityBadgePosition.BOTTOM
-                val route = outputRoute?.takeIf { style.showOutputDevice }
+                val route = outputRoute.placedAt(style, OutputDevicePosition.BOTTOM)
                 val glassRow = style.controlStyle == PlayerControlStyle.GLASS
                 if (bottomActions.isNotEmpty() || overflowInBottom || badgeInBottom || route != null) {
                     Spacer(Modifier.height(if (style.showVolumeSlider) 12.dp else 22.dp))
@@ -1067,22 +1102,17 @@ fun NowPlayingScreen(
                         arrangement = if (glassRow) Arrangement.spacedBy(10.dp) else Arrangement.SpaceEvenly,
                         center = {
                             if (badgeInBottom) qualityBadge(QualityBadgePosition.BOTTOM)
-                            if (route != null) {
-                                StyledIconButton(
-                                    icon = route.icon(),
-                                    contentDescription = "Audio output: ${route.name}",
-                                    onClick = { haptic.raindropSplashClean(); context.openOutputSwitcher() },
-                                )
-                            }
+                            if (route != null) outputDevice(OutputDevicePosition.BOTTOM, false)
                             if (overflowInBottom) {
                                 StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
                             }
                         },
                     )
-                    if (route != null) {
+                    val caption = route != null && style.outputCaptionUnderBottomRow()
+                    if (caption && route != null) {
                         OutputDeviceCaption(route, Modifier.padding(top = 2.dp))
                     }
-                    Spacer(Modifier.height(if (route != null) 12.dp else 24.dp))
+                    Spacer(Modifier.height(if (caption) 12.dp else 24.dp))
                 } else {
                     Spacer(Modifier.height(if (style.showVolumeSlider) 40.dp else 88.dp))
                 }

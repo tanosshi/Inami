@@ -166,6 +166,7 @@ data class AppSettings(
     val playerOneLineLyricsFontScalePercent: Int = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
     val playerFloatingCard: Boolean = false,
     val playerShowSectionSeparator: Boolean = false,
+    val playerShowDragHandle: Boolean = true,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     val playerStyle: PlayerStyle = PlayerStyle(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,

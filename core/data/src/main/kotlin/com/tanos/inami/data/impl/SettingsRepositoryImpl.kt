@@ -322,6 +322,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerFloatingCard(enabled) }
     override suspend fun setPlayerShowSectionSeparator(enabled: Boolean) =
         store.edit { it.setPlayerShowSectionSeparator(enabled) }
+    override suspend fun setPlayerShowDragHandle(enabled: Boolean) =
+        store.edit { it.setPlayerShowDragHandle(enabled) }
     override suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>) =
         store.edit { it.setPlayerActionOrder(order) }
     override suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) =

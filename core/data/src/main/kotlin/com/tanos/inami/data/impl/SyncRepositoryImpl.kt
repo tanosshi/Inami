@@ -234,8 +234,9 @@ internal class SyncRepositoryImpl @Inject constructor(
 
         backup.settings?.let { objectValue ->
             val s = json.decodeFromJsonElement(AppSettings.serializer(), objectValue)
+            val present = (objectValue as? JsonObject)?.keys.orEmpty()
             selection.settingsGroups.intersect(availableSettingsGroups(backup)).forEach { group ->
-                restoreSettingsGroup(group, s)
+                restoreSettingsGroup(group, s, present)
                 settingsGroupsRestored++
             }
         }
@@ -304,7 +305,8 @@ internal class SyncRepositoryImpl @Inject constructor(
         InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored))
     }
 
-    private suspend fun restoreSettingsGroup(group: BackupSettingsGroup, s: AppSettings) {
+    /** [present] holds the keys the backup really contains, so settings added after it was made keep their values. */
+    private suspend fun restoreSettingsGroup(group: BackupSettingsGroup, s: AppSettings, present: Set<String>) {
         when (group) {
             BackupSettingsGroup.APPEARANCE -> {
                 settingsRepository.setNavMode(s.navMode)
@@ -365,6 +367,8 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerCenterTrackInfo(s.playerCenterTrackInfo)
                 settingsRepository.setPlayerPlayButtonCornerRadiusDp(s.playerPlayButtonCornerRadiusDp)
                 settingsRepository.setPlayerShowSectionSeparator(s.playerShowSectionSeparator)
+                if ("playerShowDragHandle" in present) settingsRepository.setPlayerShowDragHandle(s.playerShowDragHandle)
+                if ("playerStyle" in present) settingsRepository.updatePlayerLook { it.copy(playerStyle = s.playerStyle) }
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
                 settingsRepository.setHeadGestures(s.headGestures)
@@ -376,6 +380,13 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setMetadataEnricherOptions(s.metadataEnricherOptions)
                 settingsRepository.setFloatingLyricsEnabled(s.floatingLyricsEnabled)
                 settingsRepository.setLyricsSource(s.lyricsSource)
+                if ("lyricsLook" in present) settingsRepository.setLyricsLook(s.lyricsLook)
+                if ("lyricsStyle" in present) settingsRepository.updateLyricsStyle { s.lyricsStyle }
+                if ("playerLyricsFontScalePercent" in present) {
+                    settingsRepository.setPlayerLyricsFontScalePercent(s.playerLyricsFontScalePercent)
+                }
+                if ("lyricsTimingOffsetMs" in present) settingsRepository.setLyricsTimingOffsetMs(s.lyricsTimingOffsetMs)
+                if ("lyricsLooseFileMatching" in present) settingsRepository.setLyricsLooseFileMatching(s.lyricsLooseFileMatching)
                 settingsRepository.setTranslationProvidersEnabled(s.translationProvidersEnabled)
                 settingsRepository.setTranslationProviderOrder(s.translationProviderOrder)
                 settingsRepository.setTranslationTargetLanguage(s.translationTargetLanguage)
@@ -450,6 +461,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             "playerRepeatPosition", "playerCommentsPosition",
             "playerArtworkTapShowsLyrics", "playerAlwaysShowLyrics",
             "playerCenterTrackInfo", "playerPlayButtonCornerRadiusDp", "playerShowSectionSeparator",
+            "playerShowDragHandle", "playerStyle",
             "playerActionOrder",
             "notificationPlayerActions",
             "samsungShrinkCoverOnPause",
@@ -457,7 +469,8 @@ internal class SyncRepositoryImpl @Inject constructor(
         )
         BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
             "autoEnrichEnabled", "autoEnrichOnlineOnly", "metadataEnricherOptions",
-            "floatingLyricsEnabled", "lyricsSource",
+            "floatingLyricsEnabled", "lyricsSource", "lyricsLook", "lyricsStyle", "playerLyricsFontScalePercent",
+            "lyricsTimingOffsetMs", "lyricsLooseFileMatching",
             "translationProvidersEnabled", "translationProviderOrder",
             "translationTargetLanguage", "autoTranslateLyrics", "autoSaveTranslations", "showTranslateIconOnLyrics",
         )

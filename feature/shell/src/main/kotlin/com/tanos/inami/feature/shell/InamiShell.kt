@@ -811,10 +811,12 @@ private fun InamiShellContent(
                 ) {
                     Box(Modifier.fillMaxSize()) {
                         defaultPlayerContent(closeInWindowPlayer)
-                        PlayerSheetPill(
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                            modifier = Modifier.align(Alignment.TopCenter),
-                        )
+                        if (settings.playerShowDragHandle) {
+                            PlayerSheetPill(
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
                     }
                 }
             }
@@ -860,10 +862,12 @@ private fun InamiShellContent(
             when (settings.uiPreset) {
                 UiPreset.DEFAULT -> Box(Modifier.fillMaxSize()) {
                     defaultPlayerContent(closePlayer)
-                    PlayerSheetPill(
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.align(Alignment.TopCenter),
-                    )
+                    if (settings.playerShowDragHandle) {
+                        PlayerSheetPill(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
                 }
                 UiPreset.SPOTIFY -> SpotifyPlayerSheet(
                     onClose = closePlayer,

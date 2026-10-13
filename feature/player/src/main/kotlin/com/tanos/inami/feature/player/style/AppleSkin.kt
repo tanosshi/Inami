@@ -76,6 +76,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.model.PlayButtonStyle
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -311,7 +312,9 @@ internal fun AppleTransportRow(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     seekGlyphs: Boolean,
-    circlePlay: Boolean,
+    playStyle: PlayButtonStyle,
+    shapeCorner: Dp = 36.dp,
+    shapeWide: Boolean = false,
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
 ) {
@@ -333,24 +336,8 @@ internal fun AppleTransportRow(
             Box(Modifier.size(72.dp), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = playerInk, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
             }
-        } else if (circlePlay) {
-            Box(
-                Modifier
-                    .size(62.dp)
-                    .clip(CircleShape)
-                    .background(playerInk)
-                    .clickable(onClickLabel = if (isPlaying) "Pause" else "Play", onClick = onPlayPause),
-                contentAlignment = Alignment.Center,
-            ) {
-                Crossfade(targetState = isPlaying, label = "applePlayCircle") { playing ->
-                    Icon(
-                        if (playing) ReferenceIcons.Pause else ReferenceIcons.Play,
-                        contentDescription = if (playing) "Pause" else "Play",
-                        tint = playerPaper,
-                        modifier = Modifier.size(40.dp),
-                    )
-                }
-            }
+        } else if (playStyle != PlayButtonStyle.GLYPH) {
+            PlainPlayButton(isPlaying, onPlayPause, playStyle, shapeCorner, shapeWide)
         } else {
             TransportGlyph(
                 icon = if (isPlaying) ReferenceIcons.Pause else ReferenceIcons.Play,

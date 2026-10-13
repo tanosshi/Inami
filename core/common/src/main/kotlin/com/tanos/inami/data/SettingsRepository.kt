@@ -211,6 +211,7 @@ interface SettingsRepository {
 
     suspend fun setPlayerFloatingCard(enabled: Boolean)
     suspend fun setPlayerShowSectionSeparator(enabled: Boolean)
+    suspend fun setPlayerShowDragHandle(enabled: Boolean) = Unit
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>)
     suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)

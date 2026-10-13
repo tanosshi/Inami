@@ -160,6 +160,7 @@ private fun AppSettings.appleLook(comments: PlayerActionPosition): AppSettings =
         overflowPosition = PlayerOverflowPosition.TRACK_INFO,
         showVolumeSlider = true,
         remainingTime = true,
+        marqueeTitle = true,
         showOutputDevice = true,
         lyricLinePosition = LyricLinePosition.ABOVE_PROGRESS,
     ),
@@ -199,6 +200,7 @@ fun AppSettings.withPlayerLookOf(source: AppSettings): AppSettings = copy(
     playerShowOneLineLyric = source.playerShowOneLineLyric,
     playerOneLineLyricsFontScalePercent = source.playerOneLineLyricsFontScalePercent,
     playerShowSectionSeparator = source.playerShowSectionSeparator,
+    playerShowDragHandle = source.playerShowDragHandle,
     playerActionOrder = source.playerActionOrder,
     playerStyle = source.playerStyle,
 )

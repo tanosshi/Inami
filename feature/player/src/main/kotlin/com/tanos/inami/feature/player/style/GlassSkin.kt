@@ -203,17 +203,24 @@ internal fun GlassMainControls(
     shapeWide: Boolean = false,
     previousIcon: ImageVector = Icons.Filled.SkipPrevious,
     nextIcon: ImageVector = Icons.Filled.SkipNext,
+    startAction: (@Composable () -> Unit)? = null,
+    endAction: (@Composable () -> Unit)? = null,
 ) {
     val side = 54.dp
     val gap = 18.dp
     val bare = playStyle == PlayButtonStyle.GLYPH
     val haptic = LocalHapticController.current
+    val sideActions = listOfNotNull(startAction, endAction).size
     BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        val pillWidth = (maxWidth - side * 2 - gap * 2).coerceIn(112.dp, 180.dp)
+        val pillWidth = (maxWidth - side * 2 - gap * 2 - (SideActionSize + gap) * sideActions).coerceIn(96.dp, 180.dp)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(if (bare) 28.dp else gap, Alignment.CenterHorizontally),
+            horizontalArrangement = Arrangement.spacedBy(
+                if (bare) 28.dp else if (sideActions > 0) gap * 0.7f else gap,
+                Alignment.CenterHorizontally,
+            ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            startAction?.invoke()
             if (bare) {
                 GlassGlyphButton(previousIcon, "Previous", 42.dp, enabled = hasPrevious) { haptic.raindropSplashClean(); onPrevious() }
             } else {
@@ -225,9 +232,13 @@ internal fun GlassMainControls(
             } else {
                 GlassCircleButton(nextIcon, "Next", { haptic.raindropSplashClean(); onNext() }, size = side, iconSize = 28.dp, enabled = hasNext)
             }
+            endAction?.invoke()
         }
     }
 }
+
+internal val SideActionSize = 46.dp
+private val PlayShapeHeight = 76.dp
 
 @Composable
 private fun GlassPlayButton(
@@ -246,12 +257,14 @@ private fun GlassPlayButton(
         spring(dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
         label = "glassPlayScale",
     )
+    // 36 dp means fully round, the same scale the Material play button uses, so one radius setting fits every skin.
+    val resting = PlayShapeHeight / 2 * (shapeCorner.value.coerceIn(0f, 36f) / 36f)
     val corner by animateDpAsState(
-        shapeCorner.coerceIn(0.dp, 38.dp),
+        if (pressed && playStyle == PlayButtonStyle.SHAPE) resting * 0.55f else resting,
         spring(dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
         label = "glassPlayCorner",
     )
-    val shapeWidth by animateDpAsState(if (shapeWide) 112.dp else 76.dp, label = "glassPlayWidth")
+    val shapeWidth by animateDpAsState(if (shapeWide) PlayShapeHeight * 1.5f else PlayShapeHeight, label = "glassPlayWidth")
     val bare = playStyle == PlayButtonStyle.GLYPH
     val shape: Shape = when (playStyle) {
         PlayButtonStyle.PILL -> RoundedCornerShape(100)
@@ -263,7 +276,7 @@ private fun GlassPlayButton(
             .then(
                 when (playStyle) {
                     PlayButtonStyle.PILL -> Modifier.width(pillWidth).height(56.dp)
-                    PlayButtonStyle.SHAPE -> Modifier.width(shapeWidth).height(76.dp)
+                    PlayButtonStyle.SHAPE -> Modifier.width(shapeWidth).height(PlayShapeHeight)
                     PlayButtonStyle.CIRCLE -> Modifier.size(76.dp)
                     PlayButtonStyle.GLYPH -> Modifier.size(84.dp)
                 },

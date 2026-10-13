@@ -37,6 +37,8 @@ import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.PlayerTitleSize
+import com.tanos.inami.model.OutputDeviceLook
+import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgeStyle
@@ -293,6 +295,46 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
             },
         )
     }
+}
+
+@Composable
+internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit) {
+    LookChoice(
+        title = "Output device position",
+        options = OutputDevicePosition.entries,
+        selected = style.outputDevicePosition,
+        label = {
+            when (it) {
+                OutputDevicePosition.TOP_BAR -> "Top bar"
+                OutputDevicePosition.TRACK_INFO -> "Title"
+                OutputDevicePosition.UNDER_PROGRESS -> "Progress"
+                OutputDevicePosition.BOTTOM -> "Bottom"
+            }
+        },
+        onSelect = { position -> onStyleChange { it.copy(outputDevicePosition = position) } },
+    )
+    LookChips(
+        title = "Output device look",
+        options = OutputDeviceLook.entries,
+        selected = style.outputDeviceLook,
+        label = {
+            when (it) {
+                OutputDeviceLook.MATCH_BUTTONS -> "Buttons"
+                OutputDeviceLook.ICON -> "Icon"
+                OutputDeviceLook.CHIP -> "Chip"
+                OutputDeviceLook.GLASS -> "Glass"
+                OutputDeviceLook.TEXT -> "Text"
+            }
+        },
+        onSelect = { look -> onStyleChange { it.copy(outputDeviceLook = look) } },
+        supporting = when (style.outputDeviceLook) {
+            OutputDeviceLook.MATCH_BUTTONS -> "A button like its neighbours, with the device name under the bottom row"
+            OutputDeviceLook.ICON -> "Just the button, no device name"
+            OutputDeviceLook.CHIP -> "A tonal tag with the device name"
+            OutputDeviceLook.GLASS -> "A frosted glass pill with the device name"
+            OutputDeviceLook.TEXT -> "The device name with a small glyph"
+        },
+    )
 }
 
 @Composable

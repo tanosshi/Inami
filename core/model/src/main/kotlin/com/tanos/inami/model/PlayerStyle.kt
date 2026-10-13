@@ -23,6 +23,8 @@ data class PlayerStyle(
     val qualityBadgeLook: QualityBadgeLook = QualityBadgeLook.MATCH_BUTTONS,
     val remainingTime: Boolean = false,
     val showOutputDevice: Boolean = false,
+    val outputDevicePosition: OutputDevicePosition = OutputDevicePosition.BOTTOM,
+    val outputDeviceLook: OutputDeviceLook = OutputDeviceLook.MATCH_BUTTONS,
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
 ) {
     val immersive: Boolean get() = backdrop != PlayerBackdrop.THEME
@@ -41,6 +43,23 @@ data class PlayerStyle(
                 PlayerControlStyle.PLAIN -> QualityBadgeLook.TEXT
             }
         }
+}
+
+@Serializable
+enum class OutputDevicePosition {
+    TOP_BAR,
+    TRACK_INFO,
+    UNDER_PROGRESS,
+    BOTTOM,
+}
+
+@Serializable
+enum class OutputDeviceLook {
+    MATCH_BUTTONS,
+    ICON,
+    CHIP,
+    GLASS,
+    TEXT,
 }
 
 @Serializable

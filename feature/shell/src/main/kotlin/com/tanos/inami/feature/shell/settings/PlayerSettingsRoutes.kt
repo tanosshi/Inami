@@ -73,6 +73,7 @@ fun PlayerLookRoute(
         onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
         onOneLineLyricSizeChange = { rememberUndo(); settingsViewModel.setPlayerOneLineLyricsFontScalePercent(it) },
         onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
+        onDragHandleChange = { rememberUndo(); settingsViewModel.setPlayerShowDragHandle(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
         onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
         onFallbackChange = { rememberUndo(); settingsViewModel.setPlayerBottomPrefAutoArtworkFallback(it) },
