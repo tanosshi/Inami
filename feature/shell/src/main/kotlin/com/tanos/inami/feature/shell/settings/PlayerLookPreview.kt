@@ -69,6 +69,9 @@ import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.PlayerOverflowPosition
 import com.tanos.inami.model.PlayerTitleSize
+import com.tanos.inami.model.OutputDeviceLook
+import com.tanos.inami.model.OutputDevicePosition
+import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgeStyle
@@ -128,6 +131,9 @@ internal fun PlayerLookPreview(
     val badgeAt: @Composable (QualityBadgePosition) -> Unit = { position ->
         if (badgeLabel != null && style.qualityBadgePosition == position) PreviewBadge(badgeLabel, style.resolvedQualityBadgeLook(position))
     }
+    val outputAt: @Composable (OutputDevicePosition) -> Unit = { position ->
+        if (style.showOutputDevice && style.outputDevicePosition == position) PreviewOutput(style)
+    }
     BoxWithConstraints(modifier) {
         val coverHeight = (maxWidth * (1f - style.coverFadePercent / 200f) - 64.dp).coerceAtLeast(120.dp)
         PlayerStylePreviewSurface(
@@ -142,6 +148,16 @@ internal fun PlayerLookPreview(
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             PreviewRegion(PlayerLookSection.TOP_BAR, selected, onSelect) {
+                if (settings.playerShowDragHandle) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Box(
+                            Modifier
+                                .size(width = 28.dp, height = 3.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
+                        )
+                    }
+                }
                 Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (settings.playerTopShowBack) PreviewIcon(Icons.Filled.ExpandMore, style.controlStyle)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
@@ -153,6 +169,7 @@ internal fun PlayerLookPreview(
                         PlayerTopBarStyle.OVERFLOW,
                         -> settings.actionsAt(PlayerActionPosition.TOP_BAR).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                     }
+                    outputAt(OutputDevicePosition.TOP_BAR)
                     if (overflow == PlayerOverflowPosition.TOP_BAR) PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle)
                 }
             }
@@ -220,6 +237,7 @@ internal fun PlayerLookPreview(
                     settings.actionsAt(PlayerActionPosition.TRACK_INFO).forEach {
                         PreviewIcon(it.icon(), style.controlStyle, disc = style.controlStyle == PlayerControlStyle.PLAIN)
                     }
+                    outputAt(OutputDevicePosition.TRACK_INFO)
                     if (overflow == PlayerOverflowPosition.TRACK_INFO) {
                         PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle, disc = style.controlStyle == PlayerControlStyle.PLAIN)
                     }
@@ -249,7 +267,14 @@ internal fun PlayerLookPreview(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text("1:41", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { badgeAt(QualityBadgePosition.UNDER_PROGRESS) }
+                    Row(
+                        Modifier.weight(1f),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        badgeAt(QualityBadgePosition.UNDER_PROGRESS)
+                        outputAt(OutputDevicePosition.UNDER_PROGRESS)
+                    }
                     Text(
                         if (style.remainingTime) "\u22122:37" else "4:18",
                         style = MaterialTheme.typography.labelSmall,
@@ -295,7 +320,8 @@ internal fun PlayerLookPreview(
                 val bottomActions = settings.actionsAt(PlayerActionPosition.BOTTOM)
                 val overflowInBottom = overflow == PlayerOverflowPosition.BOTTOM ||
                     (!settings.playerTopShowSongProperties && bottomActions.isNotEmpty())
-                val hasCenter = style.showOutputDevice || overflowInBottom ||
+                val outputInBottom = style.showOutputDevice && style.outputDevicePosition == OutputDevicePosition.BOTTOM
+                val hasCenter = outputInBottom || overflowInBottom ||
                     (badgeLabel != null && style.qualityBadgePosition == QualityBadgePosition.BOTTOM)
                 Row(
                     Modifier.fillMaxWidth().height(32.dp),
@@ -312,12 +338,12 @@ internal fun PlayerLookPreview(
                         val half = (bottomActions.size + 1) / 2
                         bottomActions.take(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                         badgeAt(QualityBadgePosition.BOTTOM)
-                        if (style.showOutputDevice) PreviewIcon(Icons.Filled.PhoneAndroid, style.controlStyle)
+                        outputAt(OutputDevicePosition.BOTTOM)
                         if (overflowInBottom) PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle)
                         bottomActions.drop(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                     }
                 }
-                if (style.showOutputDevice) {
+                if (outputInBottom && style.outputDeviceLook == OutputDeviceLook.MATCH_BUTTONS) {
                     Text(
                         "This phone",
                         style = MaterialTheme.typography.labelSmall,
@@ -474,6 +500,16 @@ private fun PreviewBadge(label: String, look: QualityBadgeLook) {
             )
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
+}
+
+@Composable
+private fun PreviewOutput(style: PlayerStyle) {
+    when (style.outputDeviceLook) {
+        OutputDeviceLook.MATCH_BUTTONS, OutputDeviceLook.ICON -> PreviewIcon(Icons.Filled.PhoneAndroid, style.controlStyle)
+        OutputDeviceLook.CHIP -> PreviewBadge("This phone", QualityBadgeLook.CHIP)
+        OutputDeviceLook.GLASS -> PreviewBadge("This phone", QualityBadgeLook.GLASS)
+        OutputDeviceLook.TEXT -> PreviewBadge("This phone", QualityBadgeLook.TEXT)
+    }
 }
 
 @Composable

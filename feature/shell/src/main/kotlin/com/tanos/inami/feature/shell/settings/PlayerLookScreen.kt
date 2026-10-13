@@ -119,6 +119,7 @@ internal fun PlayerLookScreen(
     onOneLineLyricChange: (Boolean) -> Unit,
     onOneLineLyricSizeChange: (Int) -> Unit,
     onShowSeparatorChange: (Boolean) -> Unit,
+    onDragHandleChange: (Boolean) -> Unit,
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
@@ -191,6 +192,7 @@ internal fun PlayerLookScreen(
             onOneLineLyricSizeDraft = { lyricSizeDraft = it },
             onOneLineLyricSizeChange = onOneLineLyricSizeChange,
             onShowSeparatorChange = onShowSeparatorChange,
+            onDragHandleChange = onDragHandleChange,
             onBackChange = onBackChange,
             onSongPropertiesChange = onSongPropertiesChange,
             onFallbackChange = onFallbackChange,
@@ -436,6 +438,7 @@ private fun SectionControls(
     onOneLineLyricSizeDraft: (Int) -> Unit,
     onOneLineLyricSizeChange: (Int) -> Unit,
     onShowSeparatorChange: (Boolean) -> Unit,
+    onDragHandleChange: (Boolean) -> Unit,
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
     onFallbackChange: (Boolean) -> Unit,
@@ -467,6 +470,7 @@ private fun SectionControls(
                     )
                 }
                 HeaderControls(style, onStyleChange)
+                LookSwitch("Drag handle", "The small bar above the player that hints it can be swiped down", settings.playerShowDragHandle, onDragHandleChange)
                 LookSwitch("Back button", null, settings.playerTopShowBack, onBackChange)
                 LookSwitch("Song properties", "Overflow button with details and tags", settings.playerTopShowSongProperties, onSongPropertiesChange)
                 LookReveal(settings.playerTopShowSongProperties) {
@@ -578,6 +582,9 @@ private fun SectionControls(
                     "Shows where audio plays and opens the system output picker",
                     style.showOutputDevice,
                 ) { enabled -> onStyleChange { it.copy(showOutputDevice = enabled) } }
+                LookReveal(style.showOutputDevice) {
+                    OutputDeviceControls(style, onStyleChange)
+                }
             }
             LookGroup {
                 PlayerCustomAction.entries.forEach { actionRow(it) }

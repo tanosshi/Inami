@@ -332,6 +332,7 @@ internal class SettingsDataStore(
         fun setPlayerShowOneLineLyric(enabled: Boolean) { prefs[Keys.PLAYER_ONE_LINE_LYRIC] = enabled }
         fun setPlayerFloatingCard(enabled: Boolean) { prefs[Keys.PLAYER_FLOATING_CARD] = enabled }
         fun setPlayerShowSectionSeparator(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_SEPARATOR] = enabled }
+        fun setPlayerShowDragHandle(enabled: Boolean) { prefs[Keys.PLAYER_SHOW_DRAG_HANDLE] = enabled }
         fun setPlayerActionOrder(order: List<PlayerCustomAction>) {
             prefs[Keys.PLAYER_ACTION_ORDER] = order.distinct().joinToString(",") { it.name }
         }
@@ -371,6 +372,7 @@ internal class SettingsDataStore(
             setPlayerPlayButtonPlayingRadiusDp(look.playerPlayButtonPlayingRadiusDp)
             setPlayerShowOneLineLyric(look.playerShowOneLineLyric)
             setPlayerShowSectionSeparator(look.playerShowSectionSeparator)
+            setPlayerShowDragHandle(look.playerShowDragHandle)
             setPlayerActionOrder(look.playerActionOrder)
             setPlayerStyle(look.playerStyle)
         }
@@ -574,6 +576,7 @@ internal class SettingsDataStore(
         val PLAYER_ONE_LINE_LYRIC = androidx.datastore.preferences.core.booleanPreferencesKey("player_one_line_lyric")
         val PLAYER_FLOATING_CARD = androidx.datastore.preferences.core.booleanPreferencesKey("player_floating_card")
         val PLAYER_SHOW_SEPARATOR = booleanPreferencesKey("player_show_separator")
+        val PLAYER_SHOW_DRAG_HANDLE = booleanPreferencesKey("player_show_drag_handle")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
         val PLAYER_STYLE = stringPreferencesKey("player_style")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
@@ -863,6 +866,7 @@ internal class SettingsDataStore(
             playerFloatingCard = this[Keys.PLAYER_FLOATING_CARD] ?: defaults.playerFloatingCard,
             playerShowSectionSeparator = this[Keys.PLAYER_SHOW_SEPARATOR]
                 ?: defaults.playerShowSectionSeparator,
+            playerShowDragHandle = this[Keys.PLAYER_SHOW_DRAG_HANDLE] ?: defaults.playerShowDragHandle,
             playerActionOrder = this[Keys.PLAYER_ACTION_ORDER]
                 ?.split(",")
                 ?.mapNotNull { name -> runCatching { PlayerCustomAction.valueOf(name) }.getOrNull() }
