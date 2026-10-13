@@ -76,6 +76,9 @@ internal enum class SettingsSearchId {
     HEAD_GESTURE_RESYNC,
     HEAD_GESTURE_DIAGNOSTICS,
     HEAD_GESTURE_SENSITIVITY,
+    LYRICS_LOOK,
+    LYRICS_TIMING_OFFSET,
+    LYRICS_LOOSE_FILE_MATCHING,
 }
 
 internal data class SettingsSearchEntry(
@@ -238,7 +241,7 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.SEARCH_BY_LYRICS,
-        "Search",
+        "Lyrics",
         "Search by lyrics",
         "Search through cached lyrics to find songs by their words.",
     ),
@@ -273,8 +276,26 @@ internal val settingsSearchEntries = listOf(
         "Show resolving and playback status text on the search screen.",
     ),
     SettingsSearchEntry(
+        SettingsSearchId.LYRICS_LOOK,
+        "Lyrics",
+        "Lyrics look",
+        "Pick a lyrics preset, then tune text, colours, position, motion and blur.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LYRICS_TIMING_OFFSET,
+        "Lyrics",
+        "Timing offset",
+        "Show synced lyrics earlier or later when they drift from the song.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LYRICS_LOOSE_FILE_MATCHING,
+        "Lyrics",
+        "Match similar file names",
+        "Use lyric files named like the song, such as \"Title - Artist.lrc\".",
+    ),
+    SettingsSearchEntry(
         SettingsSearchId.FLOATING_LYRICS,
-        "Player",
+        "Lyrics",
         "Floating lyrics",
         "Show synced lyrics in an overlay window above other apps.",
     ),
@@ -292,19 +313,19 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.PROCESS_LYRICS,
-        "Library",
+        "Lyrics",
         "Process lyrics",
         "Clean lyrics by removing credit lines and section markers.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.WORD_SYNCED_LYRICS,
-        "Library",
+        "Lyrics",
         "Word-by-word lyrics",
         "Highlight each word as it's sung when the lyrics include word timing.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PREDICTIVE_WORD_LYRICS,
-        "Library",
+        "Lyrics",
         "Predictive word-by-word",
         "Estimate word timing for lyrics that only sync by line.",
     ),
@@ -316,7 +337,7 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.PRE_INDEX_LYRICS,
-        "Search",
+        "Lyrics",
         "Pre-index lyrics",
         "Build a local index for faster searches by lyric text.",
     ),

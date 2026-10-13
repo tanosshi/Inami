@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.translation.detectLyricsSourceLanguage
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.activeTranslationProviders
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -49,14 +50,26 @@ class LyricsViewModel @Inject constructor(
     // Keyed by lyrics too: a synced upgrade drops the cached translation and deserves a fresh attempt.
     private val autoTranslateAttempts = BoundedSet<Pair<Long, Int>>(5)
 
+    private val timingOffsetMs = settingsRepository.observeSettings()
+        .map { it.lyricsTimingOffsetMs.toLong() }
+        .distinctUntilChanged()
+
     val positionMs: StateFlow<Long> =
-        playerController.positionState
-            .map { it.positionMs }
+        combine(playerController.positionState, timingOffsetMs) { position, offset ->
+            (position.positionMs + offset).coerceAtLeast(0L)
+        }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
-    /** Raw position samples with their timestamps, for frame-accurate word highlighting. */
-    val livePosition: StateFlow<com.tanos.inami.model.PlaybackPositionState> = playerController.positionState
+    val livePosition: StateFlow<com.tanos.inami.model.PlaybackPositionState> =
+        combine(playerController.positionState, timingOffsetMs) { position, offset ->
+            if (offset == 0L) position else position.copy(positionMs = (position.positionMs + offset).coerceAtLeast(0L))
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playerController.positionState.value)
+
+    val lyricsStyle: StateFlow<LyricsStyle> = settingsRepository.observeSettings()
+        .map { it.lyricsStyle }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LyricsStyle())
 
     val isAdvancing: StateFlow<Boolean> =
         playerController.state

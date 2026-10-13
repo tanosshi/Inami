@@ -1,0 +1,75 @@
+package com.tanos.inami.model
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class LyricsStyle(
+    val alignment: LyricsAlignment = LyricsAlignment.PRESET,
+    val anchor: LyricsAnchor = LyricsAnchor.UPPER,
+    val weight: LyricsWeight = LyricsWeight.PRESET,
+    val spacing: LyricsSpacing = LyricsSpacing.REGULAR,
+    val textColor: LyricsTextColor = LyricsTextColor.PLAYER,
+    val customTextColor: Long? = null,
+    val inactiveOpacityPercent: Int = DEFAULT_LYRICS_INACTIVE_OPACITY_PERCENT,
+    val background: LyricsBackground = LyricsBackground.PRESET,
+    val backgroundOpacityPercent: Int = DEFAULT_LYRICS_BACKGROUND_OPACITY_PERCENT,
+    val animation: LyricsAnimation = LyricsAnimation.PRESET,
+    val growActiveLine: Boolean = false,
+    val blurPassed: Boolean = false,
+    val blurUpcoming: Boolean = false,
+    val blurStrengthPercent: Int = DEFAULT_LYRICS_BLUR_STRENGTH_PERCENT,
+    val blurReachLines: Int = DEFAULT_LYRICS_BLUR_REACH_LINES,
+) {
+    fun normalized(): LyricsStyle = copy(
+        inactiveOpacityPercent = inactiveOpacityPercent.coerceIn(
+            LYRICS_INACTIVE_OPACITY_MIN_PERCENT,
+            LYRICS_INACTIVE_OPACITY_MAX_PERCENT,
+        ),
+        backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
+        blurStrengthPercent = blurStrengthPercent.coerceIn(LYRICS_BLUR_STRENGTH_MIN_PERCENT, 100),
+        blurReachLines = blurReachLines.coerceIn(LYRICS_BLUR_REACH_MIN_LINES, LYRICS_BLUR_REACH_MAX_LINES),
+    )
+}
+
+@Serializable
+enum class LyricsAlignment { PRESET, START, CENTER, END }
+
+@Serializable
+enum class LyricsAnchor(val fraction: Float) {
+    TOP(0.1f),
+    UPPER(0.28f),
+    CENTER(0.42f),
+}
+
+@Serializable
+enum class LyricsWeight { PRESET, REGULAR, MEDIUM, BOLD, BLACK }
+
+@Serializable
+enum class LyricsSpacing { COMPACT, REGULAR, RELAXED }
+
+@Serializable
+enum class LyricsTextColor { PLAYER, ACCENT, CUSTOM }
+
+@Serializable
+enum class LyricsBackground { PRESET, CARD, TINTED, NONE }
+
+@Serializable
+enum class LyricsAnimation { PRESET, SMOOTH, BOUNCY, SNAPPY, NONE }
+
+const val DEFAULT_LYRICS_INACTIVE_OPACITY_PERCENT = 45
+const val LYRICS_INACTIVE_OPACITY_MIN_PERCENT = 10
+const val LYRICS_INACTIVE_OPACITY_MAX_PERCENT = 90
+const val DEFAULT_LYRICS_BACKGROUND_OPACITY_PERCENT = 82
+const val DEFAULT_LYRICS_BLUR_STRENGTH_PERCENT = 45
+const val LYRICS_BLUR_STRENGTH_MIN_PERCENT = 5
+const val DEFAULT_LYRICS_BLUR_REACH_LINES = 3
+const val LYRICS_BLUR_REACH_MIN_LINES = 1
+const val LYRICS_BLUR_REACH_MAX_LINES = 8
+
+const val LYRICS_TIMING_OFFSET_LIMIT_MS = 3_000
+const val LYRICS_TIMING_OFFSET_STEP_MS = 50
+
+fun normalizeLyricsTimingOffsetMs(offsetMs: Int): Int {
+    val clamped = offsetMs.coerceIn(-LYRICS_TIMING_OFFSET_LIMIT_MS, LYRICS_TIMING_OFFSET_LIMIT_MS)
+    return Math.round(clamped / LYRICS_TIMING_OFFSET_STEP_MS.toFloat()) * LYRICS_TIMING_OFFSET_STEP_MS
+}

@@ -25,6 +25,7 @@ import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.TranslationProvider
@@ -169,6 +170,9 @@ interface SettingsRepository {
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
     suspend fun setLyricsLook(look: LyricsLook)
+    suspend fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) = Unit
+    suspend fun setLyricsLooseFileMatching(enabled: Boolean) = Unit
+    suspend fun setLyricsTimingOffsetMs(offsetMs: Int) = Unit
     suspend fun setPlayerLyricsFontScalePercent(percent: Int)
     suspend fun setPlayerOneLineLyricsFontScalePercent(percent: Int)
     suspend fun setPlayerCommentButtonEnabled(enabled: Boolean)

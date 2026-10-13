@@ -128,6 +128,7 @@ fun keyId(key: NavKey): String = when (key) {
     Favourites -> "favourites"
     Settings -> "settings"
     PlayerLook -> "playerLook"
+    LyricsAppearance -> "lyricsAppearance"
     NotificationStyle -> "notificationStyle"
     ProgressBarStyles -> "progressStyles"
     is HeadGestures -> "headGestures:${encodeRoutePart(key.targetSettingId.orEmpty())}"
@@ -197,6 +198,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "settings" -> Settings
     id == "playerPresets" -> PlayerLook
     id == "playerLook" -> PlayerLook
+    id == "lyricsAppearance" -> LyricsAppearance
     id == "notificationStyle" -> NotificationStyle
     id == "progressStyles" -> ProgressBarStyles
     id.startsWith("headGestures:") -> HeadGestures(decodeOptionalRoutePart(id.removePrefix("headGestures:")))

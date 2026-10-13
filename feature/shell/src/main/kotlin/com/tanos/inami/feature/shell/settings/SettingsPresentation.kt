@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Recycling
@@ -70,6 +71,7 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
             SettingsCategory.EXTERNAL_AUDIO,
             SettingsCategory.HEAD_GESTURES,
             SettingsCategory.PLAYER,
+            SettingsCategory.LYRICS,
         ),
     ),
     LIBRARY(
@@ -263,6 +265,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
     SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow
+    SettingsCategory.LYRICS -> Icons.Filled.Lyrics
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh
     SettingsCategory.SEARCH -> Icons.Filled.Search

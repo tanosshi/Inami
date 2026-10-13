@@ -117,6 +117,9 @@ data class AppSettings(
     val floatingLyricsNoBackground: Boolean = false,
     val floatingLyricsAutoContrast: Boolean = false,
     val lyricsSource: LyricsSource = LyricsSource.LOCAL_ONLY,
+    val lyricsLooseFileMatching: Boolean = true,
+    /** Positive values show lines earlier, negative values later. */
+    val lyricsTimingOffsetMs: Int = 0,
     val translationProvidersEnabled: Set<TranslationProvider> = emptySet(),
     val translationProviderOrder: List<TranslationProvider> = TranslationProvider.DEFAULT_ORDER,
     /** ISO-639-1 target language; empty = follow the device language. */
@@ -158,6 +161,7 @@ data class AppSettings(
     val playerPlayButtonPlayingRadiusDp: Int = 12,
     val playerShowOneLineLyric: Boolean = true,
     val lyricsLook: LyricsLook = LyricsLook.DEFAULT,
+    val lyricsStyle: LyricsStyle = LyricsStyle(),
     val playerLyricsFontScalePercent: Int = DEFAULT_PLAYER_LYRICS_FONT_SCALE_PERCENT,
     val playerOneLineLyricsFontScalePercent: Int = DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT,
     val playerFloatingCard: Boolean = false,
@@ -400,10 +404,13 @@ enum class DefaultPlayerLayout {
 }
 
 @Serializable
-enum class LyricsLook(val label: String) {
-    DEFAULT("Default"),
-    FADED("Faded"),
-    CIRCLE("Circle"),
+enum class LyricsLook(val label: String, val description: String) {
+    DEFAULT("Default", "A tidy card that scrolls line by line"),
+    FADED("Faded", "Centered lines that fade into the player"),
+    CIRCLE("Circle", "Lines roll around a wheel"),
+    KARAOKE("Karaoke", "Every line fills in with your accent as it's sung"),
+    SCROLLING("Scrolling", "Glides continuously like a teleprompter"),
+    STATIC("Static", "The current line swaps in place, with the next one below"),
 }
 
 const val PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT = 70

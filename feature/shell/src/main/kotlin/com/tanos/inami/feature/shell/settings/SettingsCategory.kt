@@ -33,11 +33,15 @@ enum class SettingsCategory(
     ),
     PLAYER(
         title = "Player",
-        description = "Now-playing layout, notification, lyrics and gestures",
+        description = "Now-playing layout, notification and gestures",
+    ),
+    LYRICS(
+        title = "Lyrics",
+        description = "Lyrics look, timing, sources, search and floating lyrics",
     ),
     LIBRARY(
         title = "Library",
-        description = "Music folders, cleanup tools and lyrics sources",
+        description = "Music folders, cleanup tools and duplicate handling",
     ),
     METADATA(
         title = "Metadata",
@@ -45,7 +49,7 @@ enum class SettingsCategory(
     ),
     SEARCH(
         title = "Search",
-        description = "Online results, artist matches and searchable lyrics",
+        description = "Online results, strict matching and artist matches",
     ),
     YOUTUBE_MUSIC(
         title = "YouTube Music",

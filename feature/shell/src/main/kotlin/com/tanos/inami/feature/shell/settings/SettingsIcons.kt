@@ -29,6 +29,8 @@ import androidx.compose.material.icons.filled.FindInPage
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.AvTimer
+import androidx.compose.material.icons.filled.FindReplace
 import androidx.compose.material.icons.filled.GTranslate
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hd
@@ -271,6 +273,8 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Account linked" to { Icons.Filled.AccountCircle },
     "Download folder" to { Icons.Filled.FolderOpen },
     "Lyrics look" to { Icons.Filled.Lyrics },
+    "Timing offset" to { Icons.Filled.AvTimer },
+    "Match similar file names" to { Icons.Filled.FindReplace },
     "Swipe to change song" to { Icons.Filled.Swipe },
     "Concurrent downloads" to { Icons.Filled.Downloading },
     "Corner radius" to { Icons.Filled.RoundedCorner },

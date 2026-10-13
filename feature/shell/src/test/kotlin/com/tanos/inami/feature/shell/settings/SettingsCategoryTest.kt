@@ -25,6 +25,7 @@ class SettingsCategoryTest {
                 "External Audio",
                 "Head gestures",
                 "Player",
+                "Lyrics",
                 "Library",
                 "Metadata",
                 "Search",

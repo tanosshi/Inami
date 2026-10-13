@@ -64,6 +64,7 @@ import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
+import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
@@ -396,6 +397,7 @@ fun InamiNavDisplay(
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
+                    onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
                     onOpenCategory = { category, targetSettingId ->
@@ -423,6 +425,7 @@ fun InamiNavDisplay(
                     onOpenDownloads = onOpenDownloads,
                     onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
+                    onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = {
                         if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
@@ -438,6 +441,9 @@ fun InamiNavDisplay(
             }
             entry<CrossSyncing> {
                 CrossSyncingScreen(onNavigateUp = { onNavigateBack() })
+            }
+            entry<LyricsAppearance> {
+                LyricsAppearanceRoute()
             }
             entry<PlayerLook> {
                 PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })

@@ -32,7 +32,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,6 +86,7 @@ import androidx.compose.material.icons.filled.SpatialTracking
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -163,16 +163,8 @@ import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.unit.sp
-import com.tanos.inami.feature.lyrics.EmbeddedLyricsContent
-import com.tanos.inami.feature.lyrics.LyricsUiState
-import com.tanos.inami.model.LyricLine
-import com.tanos.inami.model.Lyrics
-import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.model.LyricsSource
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
-import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -190,7 +182,7 @@ import kotlin.math.roundToInt
 private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
 @Composable
-private fun LyricsIndexCard(
+internal fun LyricsIndexCard(
     state: IndexState,
     onStart: () -> Unit,
     onPause: () -> Unit,
@@ -425,6 +417,9 @@ fun SettingsScreen(
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
     onPlayerLyricsFontScaleChange: (Int) -> Unit = {},
+    onLyricsTimingOffsetChange: (Int) -> Unit = {},
+    onLyricsLooseFileMatchingChange: (Boolean) -> Unit = {},
+    onOpenLyricsAppearance: () -> Unit = {},
     onProcessLyricsChange: (Boolean) -> Unit = {},
     onWordSyncedLyricsChange: (Boolean) -> Unit = {},
     onPredictiveWordLyricsChange: (Boolean) -> Unit = {},
@@ -903,67 +898,12 @@ fun SettingsScreen(
             actionLabel = "Change",
             onClick = onOpenNotificationStyle,
         )
-        SettingsSubheader("Lyrics")
-        Column(Modifier.fillMaxWidth()) {
-            var lyricsFontScalePercent by remember(settings.playerLyricsFontScalePercent) {
-                mutableIntStateOf(settings.playerLyricsFontScalePercent)
-            }
-            SettingsTitleRow(
-                title = "Lyrics look",
-                subtitle = "How synced lyrics appear in the player. Swipe them left on the player to reveal.",
-            )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                LyricsLook.entries.forEach { option ->
-                    FilterChip(
-                        shape = RoundedCornerShape(32.dp),
-                        selected = settings.lyricsLook == option,
-                        onClick = { 
-                            haptic.quickClick()
-                            onLyricsLookChange(option)
-                        },
-                        label = { Text(option.label) },
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-            LyricsLookPreview(
-                look = settings.lyricsLook,
-                fontScale = playerLyricsFontScale(lyricsFontScalePercent),
-            )
-            Spacer(Modifier.height(12.dp))
-            LyricsFontScaleSlider(
-                label = "Lyrics font size",
-                percent = lyricsFontScalePercent,
-                onPercentChange = { lyricsFontScalePercent = it },
-                onChangeFinished = { onPlayerLyricsFontScaleChange(lyricsFontScalePercent) },
-            )
-        }
-        SwitchRow(
-            title = "Floating lyrics",
-            subtitle = "Show synced lyrics in an overlay window.",
-            checked = settings.floatingLyricsEnabled,
-            onCheckedChange = onFloatingLyricsChange,
+        SettingsNavigationRow(
+            icon = Icons.Filled.Lyrics,
+            title = "Lyrics",
+            subtitle = "Presets, timing, sources and floating lyrics.",
+            onClick = { onOpenCategory(SettingsCategory.LYRICS, null) },
         )
-        AnimatedVisibility(
-            visible = settings.floatingLyricsEnabled,
-            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(InamiMotion.current.effects()) +
-                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-        ) {
-            SettingsActionRow(
-                title = "Customize floating lyrics",
-                subtitle = "Background, font, colors, size, radius, padding, lock, line count",
-                actionLabel = "Customize",
-                onClick = onOpenFloatingLyricsCustomizer,
-            )
-        }
         SettingsSubheader("Gestures")
         Column(Modifier.fillMaxWidth()) {
             SettingsTitleRow(
@@ -976,6 +916,35 @@ fun SettingsScreen(
                 onSelect = onPlayerSwipeModeChange,
             )
         }
+    }
+
+    settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Lyrics") {
+        LyricsSettingsContent(
+            settings = settings,
+            lyricsExportState = lyricsExportState,
+            canCancelLyricsExport = canCancelLyricsExport,
+            lyricsIndexState = lyricsIndexState,
+            onOpenLyricsAppearance = onOpenLyricsAppearance,
+            onLyricsLookChange = onLyricsLookChange,
+            onTimingOffsetChange = onLyricsTimingOffsetChange,
+            onWordSyncedLyricsChange = onWordSyncedLyricsChange,
+            onPredictiveWordLyricsChange = onPredictiveWordLyricsChange,
+            onLyricsSourceChange = onLyricsSourceChange,
+            onOpenLyricsProviders = onOpenEnricherSettings,
+            onLooseFileMatchingChange = onLyricsLooseFileMatchingChange,
+            onProcessLyricsChange = onProcessLyricsChange,
+            onFloatingLyricsChange = onFloatingLyricsChange,
+            onOpenFloatingLyricsCustomizer = onOpenFloatingLyricsCustomizer,
+            onSearchByLyricsChange = onSearchByLyricsChange,
+            onLyricsPreIndexChange = onLyricsPreIndexChange,
+            onStartLyricsIndex = onStartLyricsIndex,
+            onPauseLyricsIndex = onPauseLyricsIndex,
+            onResumeLyricsIndex = onResumeLyricsIndex,
+            onCancelLyricsIndex = onCancelLyricsIndex,
+            onClearLyricsIndex = onClearLyricsIndex,
+            onExportSyncedLyrics = onExportSyncedLyrics,
+            onCancelLyricsExport = onCancelLyricsExport,
+        )
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Library") {
@@ -999,68 +968,6 @@ fun SettingsScreen(
             onCheckedChange = onHideDuplicatesChange,
         )
         SkipAwareRankingRow()
-        SettingsSubheader("Lyrics")
-        LyricsSourceSelector(
-            selected = settings.lyricsSource,
-            onSelect = onLyricsSourceChange,
-        )
-        AnimatedVisibility(
-            visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
-                settings.lyricsSource == LyricsSource.PREFER_ONLINE,
-            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(InamiMotion.current.effects()) +
-                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-        ) {
-            SettingsActionRow(
-                title = "Lyrics providers",
-                subtitle = "Choose the built-in and custom providers used to fetch online lyrics.",
-                actionLabel = "Change",
-                onClick = onOpenEnricherSettings,
-            )
-        }
-        SwitchRow(
-            title = "Process lyrics",
-            subtitle = "Clean up lyrics by removing credit lines and section markers.",
-            checked = settings.processLyrics,
-            onCheckedChange = onProcessLyricsChange,
-        )
-        SwitchRow(
-            title = "Word-by-word lyrics",
-            subtitle = "Highlight each word as it's sung when the lyrics include word timing.",
-            checked = settings.wordSyncedLyrics,
-            onCheckedChange = onWordSyncedLyricsChange,
-        )
-        SwitchRow(
-            title = "Predictive word-by-word",
-            subtitle = if (settings.wordSyncedLyrics) {
-                "Estimate word timing for lyrics that only sync by line. Timing is approximate."
-            } else {
-                "Turn on word-by-word lyrics to use predicted word timing."
-            },
-            checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
-            onCheckedChange = onPredictiveWordLyricsChange,
-            enabled = settings.wordSyncedLyrics,
-        )
-        val exporting = lyricsExportState is LyricsExportUiState.Exporting
-        SettingsActionRow(
-            title = "Export synced lyrics",
-            subtitle = when (lyricsExportState) {
-                LyricsExportUiState.Exporting -> "Exporting synced lyrics…"
-                is LyricsExportUiState.Success -> lyricsExportState.message
-                is LyricsExportUiState.Failed -> lyricsExportState.message
-                LyricsExportUiState.Idle -> "Save synced lyrics as .lrc files in a folder you choose."
-            },
-            subtitleColor = when (lyricsExportState) {
-                is LyricsExportUiState.Success -> MaterialTheme.colorScheme.primary
-                is LyricsExportUiState.Failed -> MaterialTheme.colorScheme.error
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            },
-            actionLabel = if (exporting) "Cancel" else "Export",
-            onClick = if (exporting) onCancelLyricsExport else onExportSyncedLyrics,
-            enabled = !exporting || canCancelLyricsExport,
-            busy = exporting,
-        )
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Metadata") {
@@ -1162,39 +1069,6 @@ fun SettingsScreen(
                 checked = settings.ensureYouTubeMusicResults,
                 onCheckedChange = onEnsureYouTubeMusicResultsChange,
             )
-        }
-        SettingsSubheader("Lyrics")
-        SwitchRow(
-            title = "Search by lyrics",
-            subtitle = "Search through cached lyrics to find songs by their words",
-            checked = settings.searchByLyricsEnabled,
-            onCheckedChange = onSearchByLyricsChange,
-        )
-        AnimatedVisibility(
-            visible = settings.searchByLyricsEnabled,
-            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(InamiMotion.current.effects()) +
-                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-        ) {
-            Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)) {
-                SwitchRow(
-                    title = "Pre-index lyrics",
-                    subtitle = "Build a search index for faster lyrics search (uses more storage)",
-                    checked = settings.lyricsPreIndexEnabled,
-                    onCheckedChange = onLyricsPreIndexChange,
-                )
-                AnimatedVisibility(visible = settings.lyricsPreIndexEnabled) {
-                    LyricsIndexCard(
-                        state = lyricsIndexState,
-                        onStart = onStartLyricsIndex,
-                        onPause = onPauseLyricsIndex,
-                        onResume = onResumeLyricsIndex,
-                        onCancel = onCancelLyricsIndex,
-                        onClear = onClearLyricsIndex,
-                    )
-                }
-            }
         }
         SettingsSubheader("Display")
         SwitchRow(
@@ -2237,7 +2111,7 @@ private fun StreamLikeDownloadSourceSelector(
 }
 
 @Composable
-private fun LyricsSourceSelector(
+internal fun LyricsSourceSelector(
     selected: LyricsSource,
     onSelect: (LyricsSource) -> Unit,
 ) {
@@ -2968,74 +2842,4 @@ private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> 
                 .border(3.dp, Color.White, CircleShape),
         )
     }
-}
-
-private val LyricsPreviewState = LyricsUiState(
-    lyrics = Lyrics.Synced(
-        listOf(
-            LyricLine(0L, "Neon rivers run beneath the rain"),
-            LyricLine(4_000L, "Every heartbeat sings your name"),
-            LyricLine(8_000L, "Hold the light until it fades"),
-            LyricLine(12_000L, "We were young and unafraid"),
-        ),
-    ),
-)
-
-@Composable
-private fun LyricsLookPreview(look: LyricsLook, fontScale: Float) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .height(196.dp)
-            .clip(MaterialTheme.shapes.large)
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-    ) {
-        EmbeddedLyricsContent(
-            state = LyricsPreviewState,
-            positionMs = 5_000L,
-            onSeek = {},
-            onLoad = {},
-            onToggleTranslate = {},
-            modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.82f),
-            look = look,
-            fontScale = fontScale,
-        )
-        Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { } })
-    }
-}
-
-@Composable
-private fun LyricsFontScaleSlider(
-    label: String,
-    percent: Int,
-    onPercentChange: (Int) -> Unit,
-    onChangeFinished: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = MaterialTheme.typography.bodyMedium)
-        Text(
-            "$percent%",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.primary,
-        )
-    }
-    Slider(
-        value = percent.toFloat(),
-        onValueChange = { raw ->
-            val stepped = ((raw / 5f).roundToInt() * 5)
-                .coerceIn(PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT, PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT)
-            if (stepped != percent) haptic.infiniteScrollTick()
-            onPercentChange(stepped)
-        },
-        onValueChangeFinished = onChangeFinished,
-        valueRange = PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT.toFloat()..PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT.toFloat(),
-        steps = (PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT - PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT) / 5 - 1,
-        modifier = Modifier.fillMaxWidth(),
-    )
 }

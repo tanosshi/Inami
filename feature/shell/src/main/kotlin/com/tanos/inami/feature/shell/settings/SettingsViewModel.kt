@@ -57,6 +57,7 @@ import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.PlayerSwipeMode
@@ -738,6 +739,15 @@ class SettingsViewModel @Inject constructor(
 
     fun setLyricsLook(look: LyricsLook) =
         launchUpdate { settingsRepository.setLyricsLook(look) }
+
+    fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) =
+        launchUpdate { settingsRepository.updateLyricsStyle(transform) }
+
+    fun setLyricsLooseFileMatching(enabled: Boolean) =
+        launchUpdate { settingsRepository.setLyricsLooseFileMatching(enabled) }
+
+    fun setLyricsTimingOffsetMs(offsetMs: Int) =
+        launchUpdate { settingsRepository.setLyricsTimingOffsetMs(offsetMs) }
 
     fun setPlayerLyricsFontScalePercent(percent: Int) =
         launchUpdate { settingsRepository.setPlayerLyricsFontScalePercent(percent) }
