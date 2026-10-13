@@ -101,6 +101,7 @@ import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
+import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
@@ -227,6 +228,7 @@ private fun InamiShellContent(
     var showProgressStyles by rememberSaveable { mutableStateOf(false) }
     var returnToPlayerLook by rememberSaveable { mutableStateOf(false) }
     var showPlayerLook by rememberSaveable { mutableStateOf(false) }
+    var showLyricsAppearance by rememberSaveable { mutableStateOf(false) }
     var showNotificationStyle by rememberSaveable { mutableStateOf(false) }
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
@@ -506,7 +508,7 @@ private fun InamiShellContent(
         val overlayMiniPlayerVisible = miniPlayerActive && !showFullPlayer && (
             showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
                 showMetadataInspector || showMetadataEnricherSettings || showEqualizer ||
-                showProgressStyles || showNotificationStyle || showPlayerLook || showLogs || showBpmPredictor ||
+                showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance || showLogs || showBpmPredictor ||
                 showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources ||
                 showHeadGestures
             )
@@ -559,6 +561,7 @@ private fun InamiShellContent(
                     onOpenDownloads = openDownloads,
                     onConnectLastFm = { showLastFmConnect = true },
                     onOpenPlayerLook = { showPlayerLook = true },
+                    onOpenLyricsAppearance = { showLyricsAppearance = true },
                     onOpenMetadataInspector = { showMetadataInspector = true },
                     onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                     onOpenEqualizer = { showEqualizer = true },
@@ -648,6 +651,12 @@ private fun InamiShellContent(
         AnimatedScreen(visible = showNotificationStyle) {
             FullScreenOverlay(title = "Notification style", onBack = { showNotificationStyle = false }) { padding ->
                 NotificationStyleRoute(contentPadding = padding)
+            }
+        }
+
+        AnimatedScreen(visible = showLyricsAppearance) {
+            FullScreenOverlay(title = "Lyrics look", onBack = { showLyricsAppearance = false }) { padding ->
+                LyricsAppearanceRoute(contentPadding = padding)
             }
         }
 

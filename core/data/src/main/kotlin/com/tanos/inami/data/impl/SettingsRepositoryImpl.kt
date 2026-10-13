@@ -31,6 +31,7 @@ import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.TranslationProvider
@@ -255,6 +256,12 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) =
         store.edit { it.setShowTranslateIconOnLyrics(enabled) }
     override suspend fun setLyricsLook(look: LyricsLook) = store.edit { it.setLyricsLook(look) }
+    override suspend fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) =
+        store.edit { it.updateLyricsStyle(transform) }
+    override suspend fun setLyricsLooseFileMatching(enabled: Boolean) =
+        store.edit { it.setLyricsLooseFileMatching(enabled) }
+    override suspend fun setLyricsTimingOffsetMs(offsetMs: Int) =
+        store.edit { it.setLyricsTimingOffsetMs(offsetMs) }
     override suspend fun setPlayerLyricsFontScalePercent(percent: Int) =
         store.edit { it.setPlayerLyricsFontScalePercent(percent) }
     override suspend fun setPlayerOneLineLyricsFontScalePercent(percent: Int) =

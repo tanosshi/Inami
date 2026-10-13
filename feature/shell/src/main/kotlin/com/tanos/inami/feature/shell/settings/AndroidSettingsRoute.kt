@@ -224,6 +224,7 @@ fun SettingsRoute(
     onOpenNotificationStyle: () -> Unit = {},
     onOpenDownloads: () -> Unit = {},
     onOpenPlayerLook: () -> Unit = {},
+    onOpenLyricsAppearance: () -> Unit = {},
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
@@ -483,6 +484,7 @@ fun SettingsRoute(
             onOpenNotificationStyle = onOpenNotificationStyle,
             onOpenDownloads = onOpenDownloads,
             onOpenPlayerLook = onOpenPlayerLook,
+            onOpenLyricsAppearance = { haptic.quickClick(); onOpenLyricsAppearance() },
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
             onOpenBpmPredictor = onOpenBpmPredictor,
@@ -535,6 +537,8 @@ fun SettingsRoute(
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,
             onPlayerLyricsFontScaleChange = viewModel::setPlayerLyricsFontScalePercent,
+            onLyricsTimingOffsetChange = viewModel::setLyricsTimingOffsetMs,
+            onLyricsLooseFileMatchingChange = viewModel::setLyricsLooseFileMatching,
             onProcessLyricsChange = viewModel::setProcessLyrics,
             onWordSyncedLyricsChange = viewModel::setWordSyncedLyrics,
             onPredictiveWordLyricsChange = viewModel::setPredictiveWordLyrics,
@@ -1176,131 +1180,5 @@ private fun BackupChoice(label: String, checked: Boolean, onClick: () -> Unit) {
 @Composable
 private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
-@Composable
-private fun LyricsIndexCard(
-    state: IndexState,
-    onStart: () -> Unit,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onCancel: () -> Unit,
-    onClear: () -> Unit,
-) {
-    Surface(
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        AnimatedContent(
-            targetState = state,
-            transitionSpec = fadeThroughSpec(),
-            contentKey = { it::class },
-            modifier = Modifier.fillMaxWidth(),
-            label = "Lyrics index state",
-        ) { displayedState ->
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                when (displayedState) {
-                    IndexState.Idle -> {
-                        Text("Index not built", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "Build the lyrics index once to keep search results fast and persistent.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(onClick = onStart, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Build index now") }
-                    }
-
-                    is IndexState.Indexing -> {
-                        LinearProgressIndicator(
-                            progress = { displayedState.progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            "Processing ${displayedState.indexedCount} of ${displayedState.totalCount} songs",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        AnimatedContent(
-                            targetState = displayedState.currentSong,
-                            transitionSpec = fadeThroughSpec(),
-                            contentKey = { it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = "Current indexed song",
-                        ) { currentSong ->
-                            if (currentSong.isNotBlank()) {
-                                Text(
-                                    "Current: $currentSong",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Text(
-                            "Estimated time: ${formatDurationMs(displayedState.estimatedTimeRemainingMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            OutlinedButton(onClick = onPause, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Pause") }
-                            Button(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                        }
-                    }
-
-                    is IndexState.Paused -> {
-                        LinearProgressIndicator(
-                            progress = { displayedState.progress.coerceIn(0f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            "Paused at ${displayedState.indexedCount} of ${displayedState.totalCount} songs",
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onResume, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Resume") }
-                            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                        }
-                    }
-
-                    is IndexState.Completed -> {
-                        Text("Index built successfully", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            "${displayedState.indexedCount} songs indexed • Took ${formatDurationMs(displayedState.durationMs)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Rebuild") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
-                        }
-                    }
-
-                    is IndexState.Error -> {
-                        Text("Indexing failed", style = MaterialTheme.typography.bodyLarge)
-                        Text(
-                            displayedState.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Button(onClick = onStart, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Try again") }
-                            OutlinedButton(onClick = onClear, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Clear index") }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
 private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
-
-private fun formatDurationMs(durationMs: Long): String {
-    val totalSec = (durationMs / 1_000L).coerceAtLeast(0)
-    val minutes = totalSec / 60
-    val seconds = totalSec % 60
-    return when {
-        minutes > 0 -> "${minutes}m ${seconds}s"
-        else -> "${seconds}s"
-    }
-}
 

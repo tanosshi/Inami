@@ -233,7 +233,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
             dropLyricsFromOlderMatcher()
             val existing = dao.get(songId)
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
-            val localLyrics = localLyricsReader.read(song?.sourceUri)?.takeIf { it.text.isNotBlank() }
+            val localLyrics = localLyricsReader.read(
+                sourceUri = song?.sourceUri,
+                title = song?.title ?: title,
+                artist = song?.artist ?: artist,
+                looseMatch = settings.lyricsLooseFileMatching,
+            )?.takeIf { it.text.isNotBlank() }
             val local = localLyrics?.text
             if (local != null) {
                 persist(songId, existing, title, artist, album, local, LyricsOrigin.LOCAL, null)

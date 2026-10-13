@@ -3,8 +3,10 @@ package com.tanos.inami.data.scan
 import android.content.Context
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import com.tanos.inami.common.LyricsFileMatching
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -21,15 +23,123 @@ class LocalLyricsReader @Inject constructor(
         enum class Origin { SIDECAR, EMBEDDED }
     }
 
-    fun read(sourceUri: String?): LocalLyrics? {
+    fun read(sourceUri: String?): LocalLyrics? = read(sourceUri, title = null, artist = null, looseMatch = false)
+
+    fun read(sourceUri: String?, title: String?, artist: String?, looseMatch: Boolean): LocalLyrics? {
         if (sourceUri.isNullOrBlank()) return null
         val uri = runCatching { Uri.parse(sourceUri) }.getOrNull()
         val sidecar = uri?.let(::readContentSidecar)
         if (!sidecar.isNullOrBlank()) return LocalLyrics(sidecar, LocalLyrics.Origin.SIDECAR)
-        val file = runCatching { resolveFile(sourceUri) }.getOrNull() ?: return null
-        readSidecar(file)?.let { return LocalLyrics(it, LocalLyrics.Origin.SIDECAR) }
-        return readEmbedded(file)?.let { LocalLyrics(it, LocalLyrics.Origin.EMBEDDED) }
+        val file = runCatching { resolveFile(sourceUri) }.getOrNull()
+        file?.let(::readSidecar)?.let { return LocalLyrics(it, LocalLyrics.Origin.SIDECAR) }
+        if (looseMatch && !title.isNullOrBlank()) {
+            readLooseSidecar(uri, file, title, artist)?.let { return LocalLyrics(it, LocalLyrics.Origin.SIDECAR) }
+        }
+        return file?.let(::readEmbedded)?.let { LocalLyrics(it, LocalLyrics.Origin.EMBEDDED) }
     }
+
+    private fun readLooseSidecar(uri: Uri?, file: File?, title: String, artist: String?): String? {
+        val folder = when {
+            file != null -> fileFolder(file)
+            uri != null && uri.scheme == "content" -> documentFolder(uri) ?: mediaStoreFolder(uri)
+            else -> null
+        } ?: return null
+        val match = LyricsFileMatching.bestMatch(folder.files.keys.toList(), title, artist, folder.audioName)
+            ?: return null
+        return folder.files[match]?.let(::readText)?.takeIf { it.isNotBlank() }
+    }
+
+    private fun fileFolder(file: File): LyricFolder? = runCatching {
+        val parent = file.parentFile ?: return@runCatching null
+        val files = cachedListing("file:${parent.absolutePath}:${parent.lastModified()}") {
+            parent.listFiles { candidate -> candidate.isFile && candidate.extension.lowercase() in SIDECAR_EXTENSIONS }
+                .orEmpty()
+                .associate { it.name to Uri.fromFile(it) }
+        }
+        LyricFolder(file.name, files)
+    }.getOrNull()
+
+    private fun documentFolder(uri: Uri): LyricFolder? = runCatching {
+        if (!DocumentsContract.isDocumentUri(context, uri)) return@runCatching null
+        val documentId = DocumentsContract.getDocumentId(uri)
+        val separator = documentId.lastIndexOf('/')
+        if (separator < 0) return@runCatching null
+        val parentId = documentId.substring(0, separator)
+        val files = cachedListing("document:${uri.authority}:$parentId") {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(uri, parentId)
+            val projection = arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+            )
+            context.contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(1) ?: continue
+                        if (name.substringAfterLast('.', "").lowercase() !in SIDECAR_EXTENSIONS) continue
+                        put(name, DocumentsContract.buildDocumentUriUsingTree(uri, cursor.getString(0)))
+                    }
+                }
+            }.orEmpty()
+        }
+        LyricFolder(documentId.substring(separator + 1), files)
+    }.getOrNull()
+
+    private fun mediaStoreFolder(uri: Uri): LyricFolder? = runCatching {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || uri.authority != MediaStore.AUTHORITY) {
+            return@runCatching null
+        }
+        val projection = arrayOf(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.MediaColumns.VOLUME_NAME,
+        )
+        val (audioName, relativePath, volume) = context.contentResolver.query(uri, projection, null, null, null)
+            ?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                Triple(cursor.getString(0), cursor.getString(1), cursor.getString(2))
+            } ?: return@runCatching null
+        if (relativePath == null || volume == null) return@runCatching null
+        val collection = MediaStore.Files.getContentUri(volume)
+        val files = cachedListing("media:$volume:$relativePath") {
+            val selection = "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND (" +
+                SIDECAR_EXTENSIONS.joinToString(" OR ") { "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ?" } + ")"
+            val args = arrayOf(relativePath) + SIDECAR_EXTENSIONS.map { "%.$it" }
+            context.contentResolver.query(
+                collection,
+                arrayOf(MediaStore.Files.FileColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                selection,
+                args,
+                null,
+            )?.use { cursor ->
+                buildMap {
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(1) ?: continue
+                        put(name, android.content.ContentUris.withAppendedId(collection, cursor.getLong(0)))
+                    }
+                }
+            }.orEmpty()
+        }
+        LyricFolder(audioName, files)
+    }.getOrNull()
+
+    private fun cachedListing(key: String, load: () -> Map<String, Uri>): Map<String, Uri> {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(listings) {
+            listings[key]?.takeIf { now - it.listedAtMs < LISTING_TTL_MS }?.let { return it.files }
+        }
+        val files = load()
+        synchronized(listings) { listings[key] = CachedListing(files, now) }
+        return files
+    }
+
+    private val listings = object : LinkedHashMap<String, CachedListing>(MAX_CACHED_LISTINGS, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, CachedListing>?): Boolean =
+            size > MAX_CACHED_LISTINGS
+    }
+
+    private class CachedListing(val files: Map<String, Uri>, val listedAtMs: Long)
+
+    private class LyricFolder(val audioName: String?, val files: Map<String, Uri>)
 
     private fun readContentSidecar(uri: Uri): String? {
         if (uri.scheme != "content") return null
@@ -140,5 +250,7 @@ class LocalLyricsReader @Inject constructor(
 
     private companion object {
         val SIDECAR_EXTENSIONS = listOf("lrc", "txt")
+        const val LISTING_TTL_MS = 30_000L
+        const val MAX_CACHED_LISTINGS = 16
     }
 }

@@ -45,6 +45,9 @@ data class HeadGestures(val targetSettingId: String? = null) : NavKey
 data object PlayerLook : NavKey
 
 @Serializable
+data object LyricsAppearance : NavKey
+
+@Serializable
 data object NotificationStyle : NavKey
 
 @Serializable

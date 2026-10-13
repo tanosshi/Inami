@@ -34,6 +34,8 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
+import com.tanos.inami.model.LyricsStyle
+import com.tanos.inami.model.normalizeLyricsTimingOffsetMs
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
@@ -271,6 +273,16 @@ internal class SettingsDataStore(
         fun setPlayerSwipeMode(mode: PlayerSwipeMode) { prefs[Keys.PLAYER_SWIPE_MODE] = mode.name }
         fun setShowTranslateIconOnLyrics(enabled: Boolean) { prefs[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS] = enabled }
         fun setLyricsLook(look: LyricsLook) { prefs[Keys.LYRICS_LOOK] = look.name }
+        fun updateLyricsStyle(transform: (LyricsStyle) -> LyricsStyle) {
+            val current = prefs[Keys.LYRICS_STYLE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<LyricsStyle>(encoded) }.getOrNull() }
+                ?: AppSettings().lyricsStyle
+            prefs[Keys.LYRICS_STYLE] = settingsJson.encodeToString(transform(current).normalized())
+        }
+        fun setLyricsLooseFileMatching(enabled: Boolean) { prefs[Keys.LYRICS_LOOSE_FILE_MATCHING] = enabled }
+        fun setLyricsTimingOffsetMs(offsetMs: Int) {
+            prefs[Keys.LYRICS_TIMING_OFFSET_MS] = normalizeLyricsTimingOffsetMs(offsetMs)
+        }
         fun setPlayerLyricsFontScalePercent(percent: Int) {
             prefs[Keys.PLAYER_LYRICS_FONT_SCALE] = percent.coerceIn(
                 PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,
@@ -526,6 +538,9 @@ internal class SettingsDataStore(
         val PLAYER_SWIPE_MODE = stringPreferencesKey("player_swipe_mode")
         val SHOW_TRANSLATE_ICON_ON_LYRICS = booleanPreferencesKey("show_translate_icon_on_lyrics")
         val LYRICS_LOOK = stringPreferencesKey("lyrics_look")
+        val LYRICS_STYLE = stringPreferencesKey("lyrics_style")
+        val LYRICS_LOOSE_FILE_MATCHING = booleanPreferencesKey("lyrics_loose_file_matching")
+        val LYRICS_TIMING_OFFSET_MS = intPreferencesKey("lyrics_timing_offset_ms")
         val PLAYER_LYRICS_FONT_SCALE = intPreferencesKey("player_lyrics_font_scale_percent")
         val PLAYER_ONE_LINE_LYRICS_FONT_SCALE = intPreferencesKey("player_one_line_lyrics_font_scale_percent")
         val PLAYER_COMMENT_BUTTON = booleanPreferencesKey("player_comment_button")
@@ -789,6 +804,14 @@ internal class SettingsDataStore(
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]
                 ?: defaults.showTranslateIconOnLyrics,
             lyricsLook = enumOrDefault(this[Keys.LYRICS_LOOK], defaults.lyricsLook),
+            lyricsStyle = this[Keys.LYRICS_STYLE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<LyricsStyle>(encoded) }.getOrNull() }
+                ?.normalized()
+                ?: defaults.lyricsStyle,
+            lyricsLooseFileMatching = this[Keys.LYRICS_LOOSE_FILE_MATCHING] ?: defaults.lyricsLooseFileMatching,
+            lyricsTimingOffsetMs = this[Keys.LYRICS_TIMING_OFFSET_MS]
+                ?.let(::normalizeLyricsTimingOffsetMs)
+                ?: defaults.lyricsTimingOffsetMs,
             playerLyricsFontScalePercent = (this[Keys.PLAYER_LYRICS_FONT_SCALE]
                 ?: defaults.playerLyricsFontScalePercent).coerceIn(
                 PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT,

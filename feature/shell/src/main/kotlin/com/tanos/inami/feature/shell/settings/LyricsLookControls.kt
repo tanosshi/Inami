@@ -1,0 +1,445 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.LyricsLook
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun <T> LookChips(
+    title: String,
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    supporting: String? = null,
+) {
+    val haptic = LocalHapticController.current
+    LookItem {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        if (supporting != null) {
+            Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        FlowRow(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            options.forEach { option ->
+                FilterChip(
+                    shape = RoundedCornerShape(32.dp),
+                    selected = option == selected,
+                    onClick = {
+                        if (option != selected) {
+                            haptic.quickClick()
+                            onSelect(option)
+                        }
+                    },
+                    label = { Text(label(option)) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LookStepSlider(
+    title: String,
+    value: Int,
+    range: IntRange,
+    valueLabel: (Int) -> String,
+    onDraft: (Int) -> Unit,
+    onCommit: (Int) -> Unit,
+    supporting: String? = null,
+) {
+    val haptic = LocalHapticController.current
+    // The draft outlives the drag until the stored value catches up, so the thumb never jumps back.
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(value) { dragging = null }
+    val shown = dragging ?: value
+    LookItem {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Text(valueLabel(shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        if (supporting != null) {
+            Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = {
+                val step = it.roundToInt().coerceIn(range)
+                if (step != shown) {
+                    haptic.infiniteScrollTick()
+                    dragging = step
+                    onDraft(step)
+                }
+            },
+            onValueChangeFinished = { dragging?.let(onCommit) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first - 1).coerceAtLeast(0),
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = valueLabel(shown)
+            },
+        )
+    }
+}
+
+internal val LyricsSwatches: List<Long> = listOf(
+    0xFFFFFFFF,
+    0xFFFFF4D6,
+    0xFFFFD166,
+    0xFFFF8FA3,
+    0xFFFF6B6B,
+    0xFFC3A6FF,
+    0xFF8AB4F8,
+    0xFF7DE2D1,
+    0xFFA8E6A1,
+    0xFF202124,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LyricsSwatchPicker(selected: Long?, onSelect: (Long) -> Unit) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    Text("Custom colour", style = MaterialTheme.typography.titleSmall)
+    FlowRow(
+        modifier = Modifier.padding(top = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        LyricsSwatches.forEach { swatch ->
+            val color = Color(swatch)
+            val isSelected = swatch == selected
+            val ring by animateColorAsState(
+                if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                motion.fastEffects(),
+                label = "swatchRing",
+            )
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .border(if (isSelected) 3.dp else 1.dp, ring, CircleShape)
+                    .padding(4.dp)
+                    .clip(CircleShape)
+                    .background(color)
+                    .selectable(selected = isSelected, role = Role.RadioButton) {
+                        if (!isSelected) {
+                            haptic.quickClick()
+                            onSelect(swatch)
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isSelected,
+                    enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
+                    exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = if (color.luminance() > 0.5f) Color.Black else Color.White,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LyricsPresetPicker(
+    selected: LyricsLook,
+    canUndo: Boolean,
+    canReset: Boolean,
+    onSelect: (LyricsLook) -> Unit,
+    onUndo: () -> Unit,
+    onReset: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
+    val haptic = LocalHapticController.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) { listState.scrollToItem(selected.ordinal) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
+                Text(
+                    text = selected.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            FilledTonalIconButton(
+                onClick = {
+                    haptic.quickClick()
+                    onReset()
+                },
+                enabled = canReset,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset lyrics style")
+            }
+            FilledTonalIconButton(
+                onClick = {
+                    haptic.quickClick()
+                    onUndo()
+                },
+                enabled = canUndo,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+            }
+        }
+        LazyRow(
+            state = listState,
+            contentPadding = contentPadding,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(LyricsLook.entries, key = { it.name }) { look ->
+                LyricsPresetCard(
+                    look = look,
+                    selected = look == selected,
+                    onClick = {
+                        if (look != selected) {
+                            haptic.successPulse()
+                            onSelect(look)
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LyricsPresetCard(look: LyricsLook, selected: Boolean, onClick: () -> Unit) {
+    val motion = InamiMotion.current
+    val corner by animateDpAsState(if (selected) 28.dp else 18.dp, motion.fastSpatial(), label = "lyricsPresetCorner")
+    val scale by animateFloatAsState(if (selected) 1f else 0.94f, motion.spatial(), label = "lyricsPresetScale")
+    val ring by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0f),
+        animationSpec = motion.fastEffects(),
+        label = "lyricsPresetRing",
+    )
+    Column(
+        modifier = Modifier
+            .width(ThumbWidth)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = "${look.label} lyrics preset. ${look.description}" },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .border(2.dp, ring, RoundedCornerShape(corner))
+                .padding(3.dp),
+        ) {
+            Box(
+                Modifier
+                    .width(ThumbWidth - 6.dp)
+                    .height(ThumbHeight)
+                    .clip(RoundedCornerShape(corner - 3.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            ) {
+                LyricsPresetSchematic(look)
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+                enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
+                exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+            ) {
+                Box(
+                    Modifier.size(22.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+        }
+        Text(
+            text = look.label,
+            style = if (selected) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun LyricsPresetSchematic(look: LyricsLook) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+    val card = MaterialTheme.colorScheme.surfaceContainer
+    val centered = look == LyricsLook.FADED || look == LyricsLook.KARAOKE || look == LyricsLook.STATIC
+    val alignment = if (centered) Alignment.CenterHorizontally else Alignment.Start
+    Box(
+        Modifier
+            .fillMaxSize()
+            .padding(8.dp)
+            .then(
+                if (look == LyricsLook.DEFAULT || look == LyricsLook.CIRCLE || look == LyricsLook.KARAOKE) {
+                    Modifier.clip(RoundedCornerShape(10.dp)).background(card)
+                } else {
+                    Modifier
+                },
+            )
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    ) {
+        when (look) {
+            LyricsLook.STATIC -> Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
+            ) {
+                SchematicBar(0.9f, 9.dp, ink)
+                SchematicBar(0.65f, 9.dp, ink)
+                SchematicBar(0.55f, 5.dp, ink.copy(alpha = 0.35f), Modifier.padding(top = 6.dp))
+            }
+
+            else -> Column(
+                Modifier.fillMaxSize(),
+                horizontalAlignment = alignment,
+                verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
+            ) {
+                val widths = listOf(0.6f, 0.8f, 0.9f, 0.7f, 0.55f)
+                widths.forEachIndexed { index, width ->
+                    val distance = index - 2
+                    val active = distance == 0
+                    val faded = when (look) {
+                        LyricsLook.FADED -> 1f - kotlin.math.abs(distance) * 0.38f
+                        LyricsLook.SCROLLING -> if (active) 1f else 0.55f
+                        else -> if (active) 1f else 0.4f
+                    }
+                    val barModifier = if (look == LyricsLook.CIRCLE) {
+                        Modifier.graphicsLayer { rotationX = distance * 22f }
+                    } else {
+                        Modifier
+                    }
+                    when {
+                        look == LyricsLook.KARAOKE && active -> Row(
+                            Modifier.fillMaxWidth(width).height(8.dp).clip(CircleShape),
+                        ) {
+                            Box(Modifier.weight(0.55f).fillMaxSize().background(accent))
+                            Box(Modifier.weight(0.45f).fillMaxSize().background(ink))
+                        }
+                        else -> SchematicBar(
+                            width = width,
+                            height = if (active || look == LyricsLook.SCROLLING) 8.dp else 6.dp,
+                            color = ink.copy(alpha = faded.coerceIn(0.1f, 1f)),
+                            modifier = barModifier,
+                        )
+                    }
+                }
+            }
+        }
+        if (look == LyricsLook.SCROLLING) {
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to MaterialTheme.colorScheme.surfaceContainerHighest,
+                            0.25f to Color.Transparent,
+                            0.75f to Color.Transparent,
+                            1f to MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SchematicBar(width: Float, height: Dp, color: Color, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxWidth(width)
+            .height(height)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+private val ThumbWidth = 96.dp
+private val ThumbHeight = 120.dp
