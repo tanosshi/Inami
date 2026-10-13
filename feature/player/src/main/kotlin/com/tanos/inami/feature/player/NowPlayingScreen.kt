@@ -83,7 +83,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -792,23 +791,10 @@ fun NowPlayingScreen(
                 density = metadataDensity,
                 baseLyricsFontSizeSp = baseLyricsFontSizeSp,
                 baseLyricsLineHeightSp = baseLyricsLineHeightSp,
-                measuredGapDp = measuredGapDp,
             )
             val playerMotion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
-            val adaptiveSpatial: FiniteAnimationSpec<Float> =
-                if (hasCompletedFirstMeasurement) playerMotion.fastSpatial() else snap()
             val adaptiveEffects: FiniteAnimationSpec<Float> =
                 if (hasCompletedFirstMeasurement) playerMotion.fastEffects() else snap()
-            val artworkOffsetDp by animateFloatAsState(
-                targetValue = adaptiveLayout.artworkOffsetDp,
-                animationSpec = adaptiveSpatial,
-                label = "playerArtworkAdaptiveOffset",
-            )
-            val artworkScale by animateFloatAsState(
-                targetValue = adaptiveLayout.artworkScale,
-                animationSpec = adaptiveSpatial,
-                label = "playerArtworkAdaptiveScale",
-            )
             val lyricsFontSizeSp by animateFloatAsState(
                 targetValue = adaptiveLayout.lyricsFontSizeSp,
                 animationSpec = adaptiveEffects,
@@ -856,7 +842,7 @@ fun NowPlayingScreen(
                                         bottomPrefLayout -> 14.dp
                                         else -> 12.dp
                                     },
-                                    bottom = 16.dp,
+                                    bottom = if (style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS) 16.dp else 4.dp,
                                 )
                                 .padding(horizontal = if (fullBleed) 24.dp else 0.dp),
                             if (bottomPrefLayout || style.immersive) {
@@ -898,21 +884,16 @@ fun NowPlayingScreen(
                                 contentDescription = "Album art for ${song.title}",
                                 modifier = Modifier
                                     .widthIn(max = 420.dp)
-                                    .fillMaxWidth()
+                                    // Width-first, but falls back to the region's height so the cover never overflows it.
                                     .aspectRatio(1f)
                                     .onSizeChanged { size ->
                                         if (!isPreview && !artworkPreview && artworkHeightMeasurement != (song.id to size.height)) {
                                             artworkHeightMeasurement = song.id to size.height
                                         }
                                     }
-                                    .offset(y = artworkOffsetDp.dp)
                                     .then(
                                         if (isPreview || artworkPreview) Modifier else Modifier.expandedPlayerArtwork(),
                                     )
-                                    .graphicsLayer {
-                                        scaleX = artworkScale
-                                        scaleY = artworkScale
-                                    }
                                     .graphicsLayer {
                                         scaleX = artworkPlaybackScale
                                         scaleY = artworkPlaybackScale
@@ -934,12 +915,22 @@ fun NowPlayingScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                 val lyricBelowTitle = style.lyricLinePosition == LyricLinePosition.ABOVE_PROGRESS
+                // Open lyrics take over the slot above the title: the weighted region above grows by exactly the
+                // slot's height, so the title and controls stay put and the line fades out where it stood.
+                val collapseSlot = showLyrics && !lyricBelowTitle && !isPreview
                 val lyricSlot: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = if (lyricBelowTitle) 8.dp else LyricSlotTopPaddingDp.dp)
-                            .height(lyricSlotHeight),
+                            .then(
+                                if (collapseSlot) {
+                                    Modifier.height(0.dp)
+                                } else {
+                                    Modifier
+                                        .padding(top = if (lyricBelowTitle) 8.dp else LyricSlotTopPaddingDp.dp)
+                                        .height(lyricSlotHeight)
+                                },
+                            ),
                         contentAlignment = if (lyricBelowTitle) Alignment.TopStart else Alignment.BottomStart,
                     ) {
                         if (!isPreview) {
