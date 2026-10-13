@@ -10,8 +10,6 @@ internal enum class PlayerMetadataDensity {
 
 internal data class PlayerAdaptiveLayout(
     val density: PlayerMetadataDensity,
-    val artworkOffsetDp: Float,
-    val artworkScale: Float,
     val lyricsFontSizeSp: Float,
     val lyricsLineHeightSp: Float,
     val lyricsMaxLines: Int,
@@ -49,7 +47,6 @@ internal fun resolvePlayerAdaptiveLayout(
     density: PlayerMetadataDensity,
     baseLyricsFontSizeSp: Float,
     baseLyricsLineHeightSp: Float,
-    measuredGapDp: Float?,
 ): PlayerAdaptiveLayout {
     val fontReduction = when (density) {
         PlayerMetadataDensity.NORMAL -> 0f
@@ -63,19 +60,8 @@ internal fun resolvePlayerAdaptiveLayout(
     }
     val fontSize = max(14f, baseLyricsFontSizeSp - fontReduction)
     val lineHeight = max(fontSize + 2f, baseLyricsLineHeightSp - lineReduction)
-    val artworkOffset = when (density) {
-        PlayerMetadataDensity.NORMAL -> 0f
-        PlayerMetadataDensity.COMPACT -> -10f
-        PlayerMetadataDensity.TIGHT -> -17f
-    }.coerceAtLeast(-20f)
-    val needsArtworkFallback = density == PlayerMetadataDensity.TIGHT &&
-        fontSize <= 14f &&
-        measuredGapDp?.let { it.isFinite() && it - artworkOffset < 10f } == true
-
     return PlayerAdaptiveLayout(
         density = density,
-        artworkOffsetDp = artworkOffset,
-        artworkScale = if (needsArtworkFallback) 0.95f else 1f,
         lyricsFontSizeSp = fontSize,
         lyricsLineHeightSp = lineHeight,
         lyricsMaxLines = if (density == PlayerMetadataDensity.TIGHT) 1 else 2,
