@@ -40,6 +40,7 @@ import com.tanos.inami.model.LastFmArtistPlayCount
 import com.tanos.inami.model.LastFmProfile
 import com.tanos.inami.model.LastFmRecommendationMode
 import com.tanos.inami.model.LastFmSignalBundle
+import com.tanos.inami.model.LastFmTagTaste
 import com.tanos.inami.model.LastFmTasteArtist
 import com.tanos.inami.model.LastFmTasteProfile
 import com.tanos.inami.model.LastFmTasteTag
@@ -333,6 +334,41 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     override suspend fun tagTopTracks(tag: String, limit: Int): List<LastFmTrackPlayCount> =
         withContext(ioDispatcher) { catalog.tagTopTracks(tag.trim(), limit) }
+
+    override suspend fun tagTaste(tag: String): LastFmTagTaste = withContext(ioDispatcher) {
+        val target = tagMatchKey(tag)
+        val profile = tasteProfile() ?: return@withContext LastFmTagTaste()
+        if (target.isEmpty() || profile.isEmpty) return@withContext LastFmTagTaste()
+        val artistWeights = LinkedHashMap<String, Float>()
+        profile.tracks.forEach { artistWeights.merge(it.artist, it.weight, Float::plus) }
+        profile.artists.take(TagTasteArtistLimit).forEach { artistWeights.merge(it.name, it.weight, Float::plus) }
+        val permits = Semaphore(TagLookupParallelism)
+        val matching = coroutineScope {
+            artistWeights.keys.map { artist ->
+                async {
+                    val tags = permits.withPermit { catalog.artistTags(cleanArtist(artist)) }
+                    artist.takeIf { tags.any { tagMatchKey(it) == target } }
+                }
+            }.awaitAll()
+        }.filterNotNull().toSet()
+        if (matching.isEmpty()) return@withContext LastFmTagTaste()
+
+        val scrobbled = profile.tracks
+            .filter { it.artist in matching }
+            .map { LastFmTrackPlayCount(name = it.title, artist = it.artist, playCount = it.plays) }
+        val seen = scrobbled.mapTo(HashSet()) { identityKey(it.artist, it.name) }
+        val scrobbledArtists = scrobbled.mapTo(HashSet()) { it.artist.lowercase() }
+        val pickArtists = matching
+            .filter { it.lowercase() !in scrobbledArtists }
+            .sortedByDescending { artistWeights[it] ?: 0f }
+            .take(TagTastePickArtists)
+        val picks = coroutineScope {
+            pickArtists.map { artist ->
+                async { permits.withPermit { catalog.artistTopTracks(cleanArtist(artist), TagTastePicksPerArtist) } }
+            }.awaitAll()
+        }.flatten().filter { seen.add(identityKey(it.artist, it.name)) }
+        LastFmTagTaste(scrobbledTracks = scrobbled, artistPicks = picks)
+    }
 
     override fun coveredTracks(tracks: List<LastFmTrackPlayCount>): Flow<List<LastFmTrackPlayCount>> = flow {
         val missing = tracks.filter { it.artworkUrl.isNullOrBlank() }.map { it.coverTarget() }
@@ -1099,6 +1135,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private fun startOfTodayEpochSec(): Long =
         LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toEpochSecond()
 
+    private fun tagMatchKey(tag: String): String =
+        tag.lowercase().filter(Char::isLetterOrDigit).replace("rnb", "rb")
+
     private class TasteSnapshot(val username: String, val builtAt: Long, val profile: LastFmTasteProfile)
 
     private data class ProfileRefresh(
@@ -1138,6 +1177,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
             "under 2000 listeners", "all", "music", "check out", "to listen",
         )
         const val TagLookupParallelism = 3
+        const val TagTasteArtistLimit = 30
+        const val TagTastePickArtists = 6
+        const val TagTastePicksPerArtist = 3
         const val TagRankDecay = 0.12f
         const val TagRankFloor = 0.3f
         const val RecentChartWeight = 0.65f

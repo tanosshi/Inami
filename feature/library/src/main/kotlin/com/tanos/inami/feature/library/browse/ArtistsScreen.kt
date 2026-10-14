@@ -28,6 +28,7 @@ fun ArtistsScreen(
         onArtistClick = onArtistClick,
         onArtistLongClick = { selectedArtist = it },
         sortField = sortFilter.field,
+        sortKey = sortFilter,
         modifier = modifier,
         contentPadding = contentPadding,
     )

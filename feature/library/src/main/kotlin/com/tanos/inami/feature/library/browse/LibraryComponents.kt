@@ -178,13 +178,13 @@ private fun StateIllustration(
 
 @Composable
 fun <T> LibraryStateHost(
-    state: UiState<List<T>>,
+    state: UiState<T>,
     emptyMessage: String,
     modifier: Modifier = Modifier,
     emptyHint: String? = null,
     emptyActionLabel: String? = null,
     onEmptyAction: () -> Unit = {},
-    content: @Composable (List<T>) -> Unit,
+    content: @Composable (T) -> Unit,
 ) {
     val motion = InamiMotion.current
     AnimatedContent(

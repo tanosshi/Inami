@@ -205,11 +205,6 @@ class LibraryViewModel @Inject constructor(
             .flowOn(defaultDispatcher)
             .asUiStateFlow()
 
-    val genres: StateFlow<UiState<List<Genre>>> =
-        musicRepository.observeGenres()
-            .map { it.toUiState() }
-            .asUiStateFlow()
-
     val folders: StateFlow<UiState<List<FolderNode>>> =
         musicRepository.observeSongs(SortOrder.TITLE_ASC)
             .map { it.toFolderNodes().toUiState() }

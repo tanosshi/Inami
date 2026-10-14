@@ -73,6 +73,7 @@ fun TracksScreen(
     PagedTracksContent(
         songs = tracks,
         sortField = sortFilter.field,
+        sortKey = sortFilter,
         selectedIds = selection.selectedIds,
         currentSongId = currentSongId,
         onSongClick = { songId ->

@@ -54,6 +54,7 @@ import com.tanos.inami.model.SongListItem
 internal fun PagedTracksContent(
     songs: LazyPagingItems<SongListItem>,
     sortField: LibrarySortField,
+    sortKey: Any = sortField,
     selectedIds: Set<Long>,
     currentSongId: Long?,
     onSongClick: (Long) -> Unit,
@@ -86,6 +87,7 @@ internal fun PagedTracksContent(
         else -> PagedTrackList(
             songs = songs,
             sortField = sortField,
+            sortKey = sortKey,
             selectedIds = selectedIds,
             currentSongId = currentSongId,
             onSongClick = onSongClick,
@@ -104,6 +106,7 @@ internal fun PagedTracksContent(
 private fun PagedTrackList(
     songs: LazyPagingItems<SongListItem>,
     sortField: LibrarySortField,
+    sortKey: Any,
     selectedIds: Set<Long>,
     currentSongId: Long?,
     onSongClick: (Long) -> Unit,
@@ -126,6 +129,11 @@ private fun PagedTrackList(
             override fun get(index: Int): SongListItem? = songs.peek(index)
         }
     }
+    // Only the head of the list identifies a new order; later page loads while scrolling must not count.
+    val leadingIds = remember(itemSnapshot) {
+        if (itemSnapshot.placeholdersBefore == 0) itemSnapshot.items.take(SortSignatureItems).map(SongListItem::id) else null
+    }
+    ScrollToTopOnSortChange(sortKey, leadingIds, listState)
 
     Box(modifier.fillMaxSize()) {
         InamiFastScrollbar(
@@ -240,6 +248,7 @@ private fun PagedTrackList(
 }
 
 private const val ShuffleCollapseOffsetPx = 48
+private const val SortSignatureItems = 20
 
 @Composable
 private fun SongRowPlaceholder() {

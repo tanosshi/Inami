@@ -76,6 +76,7 @@ import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
+import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
@@ -176,6 +177,7 @@ fun PlaylistsScreen(
     ) { innerPadding ->
         val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
         val listState = rememberLazyListState()
+        ScrollToTopOnSortChange(sortFilter, playlistItems, listState)
         val locale = LocalConfiguration.current.locales[0]
         var refreshing by remember { mutableStateOf(false) }
         val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
