@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
+import com.tanos.inami.data.HabitDataReadiness
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -112,6 +113,12 @@ class LibraryViewModel @Inject constructor(
             }
             .catch { emit(HabitCollectionScores()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HabitCollectionScores())
+
+    /** Null until known, so the sort sheet never greys out "Usually played now" on a guess. */
+    val habitReadiness: StateFlow<HabitDataReadiness?> =
+        habitsRepository.observeReadiness()
+            .catch { }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val playlistHabitScores: StateFlow<Map<Long, Double>> =
         habitScores.map { it.playlists }

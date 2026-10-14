@@ -131,7 +131,7 @@ private fun themeModeDescription(mode: ThemeMode): String = when (mode) {
 }
 
 @Composable
-private fun searchTargetModifier(title: String): Modifier {
+internal fun searchTargetModifier(title: String): Modifier {
     val isTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(isTarget) {

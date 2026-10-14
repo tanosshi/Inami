@@ -47,6 +47,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.data.HabitDataReadiness
 
 enum class LibraryEntityType {
     TRACKS,
@@ -71,6 +72,8 @@ fun LibrarySortFilterSheet(
     onDismiss: () -> Unit,
     initialSection: LibrarySortFilterSection = LibrarySortFilterSection.SORT,
     skipAwareRanking: Boolean = false,
+    habitReadiness: HabitDataReadiness? = null,
+    onFixHabitData: (() -> Unit)? = null,
 ) {
     val motion = InamiMotion.current
     val haptics = LocalHapticController.current
@@ -157,6 +160,14 @@ fun LibrarySortFilterSheet(
                         choices = entityType.availableSortFields(skipAwareRanking),
                         state = staged,
                         onStateChange = { staged = it },
+                        habitDataMissing = habitReadiness?.isEnough == false,
+                        onFixHabitData = onFixHabitData?.let { fix ->
+                            {
+                                haptics.sectionClose()
+                                onDismiss()
+                                fix()
+                            }
+                        },
                     )
                 }
             }
@@ -199,6 +210,8 @@ private fun SortChoices(
     choices: List<LibrarySortField>,
     state: LibrarySortFilterState,
     onStateChange: (LibrarySortFilterState) -> Unit,
+    habitDataMissing: Boolean,
+    onFixHabitData: (() -> Unit)?,
 ) {
     val motion = InamiMotion.current
     val haptics = LocalHapticController.current
@@ -221,14 +234,16 @@ private fun SortChoices(
             LazyColumn(modifier = Modifier.fillMaxWidth()) {
                 items(sortChoicesPage(choices, more), key = LibrarySortField::name) { field ->
                     val selected = state.field == field
+                    val unavailable = field == LibrarySortField.USUALLY_PLAYED_NOW && habitDataMissing
+                    val disabledColor = MaterialTheme.colorScheme.onSurface.copy(alpha = DisabledContentAlpha)
                     ListItem(
                         headlineContent = { Text(field.label) },
-                        supportingContent = sortFieldHint(field)?.let { hint ->
+                        supportingContent = sortFieldHint(field, unavailable)?.let { hint ->
                             @Composable {
                                 Text(
                                     text = hint,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = if (unavailable) disabledColor else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         },
@@ -236,13 +251,27 @@ private fun SortChoices(
                             RadioButton(
                                 selected = selected,
                                 onClick = null,
+                                enabled = !unavailable,
                             )
                         },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        trailingContent = if (unavailable && onFixHabitData != null) {
+                            {
+                                TextButton(onClick = onFixHabitData, shapes = ButtonDefaults.shapes()) {
+                                    Text("How to fix")
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        colors = ListItemDefaults.colors(
+                            containerColor = Color.Transparent,
+                            headlineColor = if (unavailable) disabledColor else MaterialTheme.colorScheme.onSurface,
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .selectable(
                                 selected = selected,
+                                enabled = !unavailable,
                                 role = Role.RadioButton,
                                 onClick = {
                                     haptics.quickClick()
@@ -306,10 +335,13 @@ private fun SortChoices(
 }
 
 private const val PrimarySortChoiceCount = 5
+private const val DisabledContentAlpha = 0.38f
 
 @Composable
-private fun sortFieldHint(field: LibrarySortField): String? = when (field) {
-    LibrarySortField.USUALLY_PLAYED_NOW -> {
+private fun sortFieldHint(field: LibrarySortField, unavailable: Boolean): String? = when (field) {
+    LibrarySortField.USUALLY_PLAYED_NOW -> if (unavailable) {
+        "Not enough data"
+    } else {
         val time = remember {
             LocalTime.now().format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT))
         }

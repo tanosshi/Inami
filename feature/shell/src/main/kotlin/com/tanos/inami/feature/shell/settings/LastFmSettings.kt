@@ -367,7 +367,11 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
             onChange(!enabled)
         },
     ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
             Column(Modifier.weight(1f)) {
                 Text("Scrobble what I play", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
@@ -380,10 +384,8 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = enabled, onCheckedChange = {
-                haptic.toggleSwitch()
-                onChange(it)
-            })
+            // The whole card toggles; a second click target on the switch would double-fire.
+            Switch(checked = enabled, onCheckedChange = null)
         }
     }
 }
