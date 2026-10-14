@@ -90,6 +90,9 @@ import com.tanos.inami.feature.shell.nav.InamiNavDisplay
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Playlists
+import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
+import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.feature.shell.settings.SettingsSearchId
 import com.tanos.inami.feature.shell.nav.Tracks
 import com.tanos.inami.feature.shell.nav.TOP_NAV_ROUTES
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
@@ -134,6 +137,7 @@ fun TopNavShell(
     val libraryViewModel: LibraryViewModel = hiltViewModel()
     val librarySortFilter = libraryViewModel.sortFilterState.collectAsStateWithLifecycle().value
     val skipAwareRanking = libraryViewModel.skipAwareRanking.collectAsStateWithLifecycle().value
+    val habitReadiness = libraryViewModel.habitReadiness.collectAsStateWithLifecycle().value
     val showLibrarySortFilterIndicator = librarySortFilter.hasActiveSortOrFilter()
     val showLibrarySortFilter = remember { mutableStateOf(false) }
     val visibleTabs = topNavRoutesWithTransientSelection(tabs, backStack.topLevelRoute)
@@ -435,6 +439,10 @@ fun TopNavShell(
             current = librarySortFilter,
             onApply = libraryViewModel::applySortFilter,
             skipAwareRanking = skipAwareRanking,
+            habitReadiness = habitReadiness,
+            onFixHabitData = {
+                backStack.add(SettingsCategoryDetail(SettingsCategory.LIBRARY, SettingsSearchId.USUALLY_PLAYED_NOW.name))
+            },
             onDismiss = { showLibrarySortFilter.value = false },
         )
     }

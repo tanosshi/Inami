@@ -14,6 +14,31 @@ interface ListeningHabitsRepository {
     suspend fun skipStats(songIds: Collection<Long>): Map<Long, SongSkipStats>
 
     suspend fun refreshLastFmLinks(force: Boolean = false)
+
+    fun observeReadiness(): Flow<HabitDataReadiness>
+}
+
+enum class LastFmHabitSource {
+    NOT_CONNECTED,
+    TRACKING_OFF,
+    HABITS_HIDDEN,
+    HISTORY_MISSING,
+    HISTORY_DOWNLOADING,
+    NO_MATCHES,
+    READY,
+}
+
+data class HabitDataReadiness(
+    val localPlays: Int,
+    val lastFmLinkedSongs: Int,
+    val lastFm: LastFmHabitSource,
+) {
+    val isEnough: Boolean get() = localPlays >= MIN_LOCAL_PLAYS || lastFmLinkedSongs >= MIN_LINKED_SONGS
+
+    companion object {
+        const val MIN_LOCAL_PLAYS = 50
+        const val MIN_LINKED_SONGS = 25
+    }
 }
 
 data class ListeningMoment(val epochSec: Long, val utcOffsetSec: Int) {

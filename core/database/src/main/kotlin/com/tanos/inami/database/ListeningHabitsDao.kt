@@ -26,6 +26,17 @@ interface ListeningHabitsDao {
     @Query("SELECT COUNT(*) FROM lastfm_song_links")
     fun observeLinkCount(): Flow<Int>
 
+    @Query("SELECT COUNT(DISTINCT songId) FROM lastfm_song_links")
+    fun observeLinkedSongCount(): Flow<Int>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM lastfm_track_aggregates)")
+    fun observeHasLastFmHistory(): Flow<Boolean>
+
+    @Query(
+        "SELECT COUNT(*) FROM play_events WHERE completed = 1 OR msPlayed >= ${ListeningHabitsSql.EARLY_SKIP_MS}",
+    )
+    fun observeQualifyingPlayCount(): Flow<Int>
+
     @Query("SELECT id, title, artist FROM songs WHERE isDeleted = 0 AND isUnavailable = 0")
     suspend fun songIdentities(): List<SongIdentityRow>
 

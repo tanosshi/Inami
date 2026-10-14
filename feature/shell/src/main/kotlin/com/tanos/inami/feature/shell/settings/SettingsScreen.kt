@@ -967,6 +967,8 @@ fun SettingsScreen(
             checked = settings.hideDuplicatesEnabled,
             onCheckedChange = onHideDuplicatesChange,
         )
+        SettingsSubheader("Listening habits")
+        UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SkipAwareRankingRow()
     }
 
@@ -1086,7 +1088,7 @@ fun SettingsScreen(
             checked = settings.playlistShowCovers,
             onCheckedChange = onPlaylistShowCoversChange,
         )
-        AutoPlaylistsSettings()
+        AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
     }
 
     settingsSection(

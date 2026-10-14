@@ -3,10 +3,17 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.HabitCollectionScores
+import com.tanos.inami.data.HabitDataReadiness
+import com.tanos.inami.data.LastFmHabitSource
+import com.tanos.inami.data.LastFmHistoryImportState
+import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.ListeningHabitsRepository
 import com.tanos.inami.data.ListeningMoment
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongSkipStats
 import com.tanos.inami.data.history.LastFmSongLinker
+import com.tanos.inami.data.internal.LastFmSessionStore
+import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.ListeningHabitsSql
 import com.tanos.inami.database.PlayStatsDao
@@ -14,10 +21,14 @@ import com.tanos.inami.database.roomRawQuery
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Singleton
@@ -25,6 +36,9 @@ internal class ListeningHabitsRepositoryImpl @Inject constructor(
     private val dao: ListeningHabitsDao,
     private val playStatsDao: PlayStatsDao,
     private val linker: LastFmSongLinker,
+    private val settingsRepository: SettingsRepository,
+    private val sessionStore: LastFmSessionStore,
+    private val historyRepository: LastFmHistoryRepository,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : ListeningHabitsRepository {
 
@@ -66,6 +80,48 @@ internal class ListeningHabitsRepositoryImpl @Inject constructor(
 
     override suspend fun refreshLastFmLinks(force: Boolean) = linker.refresh(force)
 
+    override fun observeReadiness(): Flow<HabitDataReadiness> = channelFlow {
+        // Links only exist after a refresh; run one alongside so freshly downloaded history counts.
+        launch(ioDispatcher) {
+            try {
+                linker.refresh()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+            }
+        }
+        combine(
+            dao.observeQualifyingPlayCount(),
+            dao.observeLinkedSongCount(),
+            observeLastFmGate(),
+            dao.observeHasLastFmHistory(),
+            historyRepository.importState.map(LastFmHistoryImportState::isInProgress).distinctUntilChanged(),
+        ) { plays, linked, gate, hasHistory, downloading ->
+            val lastFm = when {
+                gate != LastFmHabitSource.READY -> gate
+                linked > 0 -> LastFmHabitSource.READY
+                downloading -> LastFmHabitSource.HISTORY_DOWNLOADING
+                !hasHistory -> LastFmHabitSource.HISTORY_MISSING
+                else -> LastFmHabitSource.NO_MATCHES
+            }
+            HabitDataReadiness(
+                localPlays = plays,
+                lastFmLinkedSongs = if (gate == LastFmHabitSource.READY) linked else 0,
+                lastFm = lastFm,
+            )
+        }.distinctUntilChanged().collect { send(it) }
+    }
+
+    private fun observeLastFmGate(): Flow<LastFmHabitSource> =
+        combine(settingsRepository.observeSettings(), sessionStore.profile) { settings, profile ->
+            when {
+                profile?.username.isNullOrBlank() -> LastFmHabitSource.NOT_CONNECTED
+                !settings.networking.lastFmTrackingEnabled -> LastFmHabitSource.TRACKING_OFF
+                !settings.lastFm.shows(LastFmSurface.LISTENING_HABITS) -> LastFmHabitSource.HABITS_HIDDEN
+                else -> LastFmHabitSource.READY
+            }
+        }.distinctUntilChanged()
+
     private suspend fun playlistScores(bySong: Map<Long, Double>): Map<Long, Double> {
         val totals = HashMap<Long, Double>()
         val sizes = HashMap<Long, Int>()
@@ -98,4 +154,15 @@ internal class ListeningHabitsRepositoryImpl @Inject constructor(
     private companion object {
         const val MAX_INLINE_IDS = 900
     }
+}
+
+private fun LastFmHistoryImportState.isInProgress(): Boolean = when (this) {
+    is LastFmHistoryImportState.Preparing,
+    is LastFmHistoryImportState.WaitingForNetwork,
+    is LastFmHistoryImportState.Downloading,
+    is LastFmHistoryImportState.Building,
+    is LastFmHistoryImportState.Paused,
+    is LastFmHistoryImportState.Retrying,
+    -> true
+    else -> false
 }

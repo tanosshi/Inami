@@ -72,6 +72,7 @@ internal enum class SettingsSearchId {
     YT_DLP_NIGHTLY,
     YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
     SKIP_UNPLAYABLE,
+    USUALLY_PLAYED_NOW,
     HEAD_GESTURES,
     HEAD_GESTURE_RESYNC,
     HEAD_GESTURE_DIAGNOSTICS,
@@ -556,6 +557,12 @@ internal val settingsSearchEntries = listOf(
         "Providers",
         "Skip songs that can't play",
         "Move on to the next song with a notice when no source can play one.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.USUALLY_PLAYED_NOW,
+        "Library",
+        UsuallyPlayedNowTitle,
+        "See whether time-of-day sorting has enough plays or Last.fm history, and how to get more.",
     ),
 )
 
