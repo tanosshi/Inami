@@ -46,12 +46,13 @@ class PlayerAppearanceViewModel @Inject constructor(
         .map { it.currentSong }
         .distinctUntilChanged()
 
+    // Per-song state is eager so reopening the player never shows the previous song's palette or badge.
     val palette: StateFlow<ArtworkPalette?> =
         combine(currentSong.map { it?.artworkUri }, style.map { it.needsPalette }) { uri, needed -> uri.takeIf { needed } }
             .distinctUntilChanged()
             .mapLatest(artworkColors::paletteFor)
             .catch { emit(null) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val previewPalette: StateFlow<ArtworkPalette?> =
         currentSong.map { it?.artworkUri }
@@ -82,7 +83,7 @@ class PlayerAppearanceViewModel @Inject constructor(
                 }
             }
             .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val outputRoute: StateFlow<AndroidOutputRoute?> =
         style.map { it.showOutputDevice }

@@ -67,7 +67,8 @@ class PlayerViewModel @Inject constructor(
                     flowOf(null)
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            // Dropped once stopped so a reopened player never draws the previous song's waveform.
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
 
     val uiState: StateFlow<PlayerUiState> =
         combine(
@@ -82,11 +83,12 @@ class PlayerViewModel @Inject constructor(
             initialValue = PlayerUiState(),
         )
 
+    // Eager: the player composes from `.value` on open, so a stopped upstream would flash the previous song.
     val screenState: StateFlow<PlayerUiState> =
         combine(playerController.state, sleepTimerController.state) { playback, sleepTimer -> playerUiState(playback, sleepTimer) }
             .stateIn(
                 scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(5_000),
+                started = SharingStarted.Eagerly,
                 initialValue = PlayerUiState(),
             )
 

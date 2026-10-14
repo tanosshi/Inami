@@ -53,5 +53,5 @@ class AlbumColorViewModel @Inject constructor(
             }
             .flowOn(Dispatchers.Default)
             .catch { emit(null) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
