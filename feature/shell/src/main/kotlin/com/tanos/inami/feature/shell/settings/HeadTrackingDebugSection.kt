@@ -60,6 +60,10 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
     val sample by viewModel.latest.collectAsStateWithLifecycle()
     val zero by viewModel.zero.collectAsStateWithLifecycle()
     val holding by viewModel.holding.collectAsStateWithLifecycle()
+    val owners by viewModel.owners.collectAsStateWithLifecycle()
+    val linked = state is HeadTrackerState.Connected || state is HeadTrackerState.Streaming
+    val attached = state is HeadTrackerState.Streaming || (state as? HeadTrackerState.Connected)?.attachedAtMs != null
+    val otherOwners = owners - HeadTrackingDebugViewModel.OWNER
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         viewModel.refresh()
     }
@@ -93,15 +97,34 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
             FilledTonalButton(onClick = viewModel::connect, enabled = holding == null, shapes = ButtonDefaults.shapes()) {
                 Text("Connect")
             }
-            FilledTonalButton(onClick = viewModel::attach, enabled = holding == false, shapes = ButtonDefaults.shapes()) {
+            FilledTonalButton(onClick = viewModel::attach, enabled = !attached, shapes = ButtonDefaults.shapes()) {
                 Text("Attach")
             }
-            FilledTonalButton(onClick = viewModel::detach, enabled = holding == true, shapes = ButtonDefaults.shapes()) {
+            FilledTonalButton(
+                onClick = viewModel::detach,
+                enabled = attached && otherOwners.isEmpty(),
+                shapes = ButtonDefaults.shapes(),
+            ) {
                 Text("Detach")
             }
             OutlinedButton(onClick = viewModel::disconnect, enabled = holding != null, shapes = ButtonDefaults.shapes()) {
                 Text("Disconnect")
             }
+        }
+        Text(
+            "Link: " + when {
+                attached -> "attached"
+                linked -> "connected, not attached"
+                else -> "closed"
+            } + " · held by " + owners.joinToString { ownerLabel(it) }.ifEmpty { "nobody" },
+            style = mono,
+        )
+        if (attached && otherOwners.isNotEmpty()) {
+            Text(
+                "Detach is off while ${otherOwners.joinToString { ownerLabel(it) }} needs head tracking.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         Text(describe(state, diagnostics), style = mono)
         Text(describeSample(sample, zero), style = mono)
@@ -123,6 +146,12 @@ internal fun HeadTrackingDebugSection(viewModel: HeadTrackingDebugViewModel = hi
             }
         }
     }
+}
+
+private fun ownerLabel(owner: String): String = when (owner) {
+    HeadTrackingDebugViewModel.OWNER -> "this panel"
+    "head-gestures-screen" -> "the Head gestures screen"
+    else -> owner
 }
 
 private fun BudsDevice.label(): String = buildString {
@@ -207,6 +236,8 @@ class HeadTrackingDebugViewModel @Inject constructor(
     val zero: StateFlow<Quaternion?> = _zero.asStateFlow()
 
     /** Null while the panel doesn't hold the link; otherwise whether it's streaming. */
+    val owners: StateFlow<Set<String>> = tracker.owners
+
     private val _holding = MutableStateFlow<Boolean?>(null)
     val holding: StateFlow<Boolean?> = _holding.asStateFlow()
 
@@ -249,8 +280,8 @@ class HeadTrackingDebugViewModel @Inject constructor(
         tracker.release(OWNER)
     }
 
-    private companion object {
+    companion object {
         const val OWNER = "debug-panel"
-        const val SAMPLE_INTERVAL_MS = 100L
+        private const val SAMPLE_INTERVAL_MS = 100L
     }
 }
