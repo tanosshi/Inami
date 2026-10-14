@@ -23,6 +23,7 @@ import java.io.OutputStream
 import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -47,7 +48,10 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Singleton
 class BudsHeadTrackerImpl @Inject constructor(
@@ -105,6 +109,8 @@ class BudsHeadTrackerImpl @Inject constructor(
     private val writeLock = Any()
 
     @Volatile private var attached = false
+    @Volatile private var detachAck: CompletableDeferred<Unit>? = null
+    private val linkLock = Mutex()
     @Volatile private var attachedAtMs = 0L
     @Volatile private var lastSampleAtMs = 0L
 
@@ -300,7 +306,7 @@ class BudsHeadTrackerImpl @Inject constructor(
                     awaitCancellation()
                 } finally {
                     withContext(NonCancellable) {
-                        if (attached) runCatching { detach(output) }
+                        detach(output)
                         socket.closeQuietly()
                     }
                 }
@@ -327,7 +333,7 @@ class BudsHeadTrackerImpl @Inject constructor(
     }
 
     private suspend fun controlStream(output: OutputStream, stream: Boolean) {
-        if (attached) detach(output)
+        withContext(NonCancellable) { detach(output) }
         if (!stream) return
         attach(output)
         while (true) {
@@ -336,15 +342,38 @@ class BudsHeadTrackerImpl @Inject constructor(
         }
     }
 
-    private fun attach(output: OutputStream) {
+    private suspend fun attach(output: OutputStream) = linkLock.withLock {
         write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_ATTACH))
         attachedAtMs = SystemClock.elapsedRealtime()
         attached = true
     }
 
-    private fun detach(output: OutputStream) {
+    /**
+     * The only place DETACH is sent. [linkLock] orders it against ATTACH and against a stop already in
+     * flight, so shutdown always sees the real [attached] and never closes the socket under an unsent
+     * DETACH. A Buds4 Pro never sends DETACH_ACK, so the stream going quiet is the confirmation; the
+     * read loop keeps running until the socket closes, which is what lets us see that.
+     */
+    private suspend fun detach(output: OutputStream) = linkLock.withLock {
+        if (!attached) return@withLock
+        val ack = CompletableDeferred<Unit>()
+        detachAck = ack
+        try {
+            write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_DETACH))
+        } catch (e: IOException) {
+            attached = false
+            detachAck = null
+            return@withLock
+        }
         attached = false
-        write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_DETACH))
+        val sentAt = SystemClock.elapsedRealtime()
+        val confirmed = withTimeoutOrNull(DETACH_CONFIRM_TIMEOUT_MS) {
+            while (!ack.isCompleted && SystemClock.elapsedRealtime() - maxOf(sentAt, lastSampleAtMs) < DETACH_QUIET_MS) {
+                delay(DETACH_POLL_MS)
+            }
+        } != null
+        if (!confirmed) noteError("Buds kept streaming ${DETACH_CONFIRM_TIMEOUT_MS} ms after DETACH")
+        detachAck = null
     }
 
     private fun write(output: OutputStream, frame: ByteArray) {
@@ -361,7 +390,11 @@ class BudsHeadTrackerImpl @Inject constructor(
         stats.onFrame(now, frame.id, frame.sequence)
         when (frame.id) {
             BudsProtocol.MSG_SPATIAL_DATA -> onSpatialData(now, frame.payload)
-            BudsProtocol.MSG_SPATIAL_CONTROL -> stats.lastAck = frame.payload.firstOrNull()?.toInt()?.and(0xFF)
+            BudsProtocol.MSG_SPATIAL_CONTROL -> {
+                val ack = frame.payload.firstOrNull()?.toInt()?.and(0xFF)
+                stats.lastAck = ack
+                if (ack == BudsProtocol.CONTROL_DETACH_ACK) detachAck?.complete(Unit)
+            }
         }
     }
 
@@ -460,6 +493,9 @@ class BudsHeadTrackerImpl @Inject constructor(
         const val STREAM_TIMEOUT_MS = 3_000L
         const val DIAGNOSTICS_INTERVAL_MS = 250L
         const val READ_BUFFER_BYTES = 1_024
+        const val DETACH_CONFIRM_TIMEOUT_MS = 1_500L
+        const val DETACH_QUIET_MS = 400L
+        const val DETACH_POLL_MS = 50L
         const val RAW_LOG_CAPACITY = 2_000
         const val TYPE_BLE_HEADSET = 26
     }
