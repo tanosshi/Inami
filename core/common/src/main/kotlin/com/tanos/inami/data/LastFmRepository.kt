@@ -12,6 +12,7 @@ import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.LastFmVerification
 import com.tanos.inami.model.LastFmSignalBundle
+import com.tanos.inami.model.LastFmTagTaste
 import com.tanos.inami.model.LastFmTasteProfile
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.model.RecommendationSeed
@@ -71,6 +72,8 @@ interface LastFmRepository {
     suspend fun recentScrobbles(limit: Int = 100): List<LastFmRecentTrack> = emptyList()
 
     suspend fun tagTopTracks(tag: String, limit: Int = 50): List<LastFmTrackPlayCount> = emptyList()
+
+    suspend fun tagTaste(tag: String): LastFmTagTaste = LastFmTagTaste()
 
     /** Emits [tracks] at once, then again each time missing covers are found through the enabled enrichers. */
     fun coveredTracks(tracks: List<LastFmTrackPlayCount>): Flow<List<LastFmTrackPlayCount>> = flowOf(tracks)

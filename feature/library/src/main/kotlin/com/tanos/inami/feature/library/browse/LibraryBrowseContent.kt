@@ -268,9 +268,11 @@ fun InamiAlbumsContent(
     sortField: LibrarySortField = LibrarySortField.TITLE,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    sortKey: Any = sortField,
 ) {
     LibraryStateHost(state, "No albums yet", modifier) { albums ->
         val gridState = rememberLazyGridState()
+        ScrollToTopOnSortChange(sortKey, albums, gridState)
         val gridPadding = PaddingValues(
             start = 12.dp,
             end = 12.dp,
@@ -373,9 +375,11 @@ fun InamiArtistsContent(
     sortField: LibrarySortField = LibrarySortField.TITLE,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
+    sortKey: Any = sortField,
 ) {
     LibraryStateHost(state, "No artists yet", modifier) { artists ->
         val listState = rememberLazyListState()
+        ScrollToTopOnSortChange(sortKey, artists, listState)
         InamiFastScrollbar(
             listState = listState,
             items = artists,

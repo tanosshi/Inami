@@ -82,6 +82,11 @@ data class LastFmTasteArtist(val name: String, val plays: Long, val weight: Floa
 
 data class LastFmTasteTag(val name: String, val weight: Float)
 
+data class LastFmTagTaste(
+    val scrobbledTracks: List<LastFmTrackPlayCount> = emptyList(),
+    val artistPicks: List<LastFmTrackPlayCount> = emptyList(),
+)
+
 data class LastFmHomeFeed(
     val username: String = "",
     val nowPlaying: LastFmRecentTrack? = null,

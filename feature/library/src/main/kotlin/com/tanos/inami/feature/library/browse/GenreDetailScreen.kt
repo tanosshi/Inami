@@ -1,8 +1,11 @@
 package com.tanos.inami.feature.library.browse
 
-import com.tanos.inami.common.userMessage
-
 import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,48 +17,62 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.library.home.isExternalGenre
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
+import com.tanos.inami.model.LastFmTagTaste
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.Song
 import dagger.Lazy
@@ -71,10 +88,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -87,6 +106,11 @@ sealed interface GenreDetailEvent {
     data class Message(val text: String) : GenreDetailEvent
 }
 
+data class GenreOnlineSections(
+    val personal: UiState<LastFmTagTaste> = UiState.Loading,
+    val popular: UiState<List<LastFmTrackPlayCount>> = UiState.Loading,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class GenreDetailViewModel @Inject constructor(
@@ -96,6 +120,7 @@ class GenreDetailViewModel @Inject constructor(
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val genre = MutableStateFlow<GenreKey?>(null)
+    private val retries = MutableStateFlow(0)
     private val lastFmRepository =
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
     private val eventChannel = Channel<GenreDetailEvent>(Channel.BUFFERED)
@@ -106,35 +131,66 @@ class GenreDetailViewModel @Inject constructor(
         genre.value = GenreKey(id, name)
     }
 
+    fun retry() {
+        retries.value++
+    }
+
     val tracks: StateFlow<UiState<List<Song>>> =
         genre.filterNotNull()
             .flatMapLatest { key ->
                 if (isExternalGenre(key.id)) {
-                    flow { emit(UiState.Empty) }
+                    flowOf(UiState.Empty)
                 } else {
-                    musicRepository.observeGenreTracks(key.id).map { it.toUiState() }
+                    musicRepository.observeGenreTracks(key.id)
+                        .map { it.toUiState() }
+                        .catch { emit(UiState.Error(it.userMessage ?: "Failed to load genre")) }
                 }
             }
-            .catch { emit(UiState.Error(it.userMessage ?: "Failed to load genre")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
-    /** Last.fm's most played tracks for a genre that is not in the library. */
-    val lastFmTracks: StateFlow<UiState<List<LastFmTrackPlayCount>>> =
-        genre.filterNotNull()
-            .flatMapLatest { key ->
-                if (!isExternalGenre(key.id)) {
-                    flow { emit(UiState.Empty) }
-                } else {
-                    flow {
-                        emit(UiState.Loading)
-                        val repository = lastFmRepository.await()
-                        val top = repository.tagTopTracks(key.name, LAST_FM_TAG_LIMIT)
-                        if (top.isEmpty()) emit(UiState.Empty) else emitAll(repository.coveredTracks(top).map { it.toUiState() })
-                    }
-                }
+    private val externalKeys = combine(genre.filterNotNull(), retries) { key, _ -> key }
+
+    private val personal: Flow<UiState<LastFmTagTaste>> = externalKeys.flatMapLatest { key ->
+        if (!isExternalGenre(key.id)) return@flatMapLatest flowOf(UiState.Empty)
+        flow {
+            emit(UiState.Loading)
+            val repository = lastFmRepository.await()
+            val taste = repository.tagTaste(key.name)
+            if (taste.scrobbledTracks.isEmpty() && taste.artistPicks.isEmpty()) {
+                emit(UiState.Empty)
+            } else {
+                emitAll(
+                    combine(
+                        repository.coveredTracks(taste.scrobbledTracks),
+                        repository.coveredTracks(taste.artistPicks),
+                    ) { scrobbled, picks -> UiState.Content(LastFmTagTaste(scrobbled, picks)) },
+                )
             }
-            .catch { emit(UiState.Error(it.userMessage ?: "Couldn't reach Last.fm")) }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+        }.catch { emit(UiState.Error(it.userMessage ?: "Couldn't load your Last.fm listening")) }
+    }
+
+    private val popular: Flow<UiState<List<LastFmTrackPlayCount>>> = externalKeys.flatMapLatest { key ->
+        if (!isExternalGenre(key.id)) return@flatMapLatest flowOf(UiState.Empty)
+        flow {
+            emit(UiState.Loading)
+            val repository = lastFmRepository.await()
+            val top = repository.tagTopTracks(key.name, LAST_FM_TAG_LIMIT)
+            if (top.isEmpty()) emit(UiState.Empty) else emitAll(repository.coveredTracks(top).map { it.toUiState() })
+        }.catch { emit(UiState.Error(it.userMessage ?: "Couldn't reach Last.fm")) }
+    }
+
+    val online: StateFlow<GenreOnlineSections> =
+        combine(personal, popular) { mine, chart ->
+            val owned = (mine as? UiState.Content)?.data?.let { taste ->
+                (taste.scrobbledTracks + taste.artistPicks).mapTo(HashSet()) { it.key() }
+            }.orEmpty()
+            val dedupedChart = if (chart is UiState.Content && owned.isNotEmpty()) {
+                chart.data.filterNot { it.key() in owned }.toUiState()
+            } else {
+                chart
+            }
+            GenreOnlineSections(mine, dedupedChart)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenreOnlineSections())
 
     fun play(track: LastFmTrackPlayCount) {
         if (resolvingKey.value != null) return
@@ -158,7 +214,7 @@ class GenreDetailViewModel @Inject constructor(
     }
 }
 
-private fun LastFmTrackPlayCount.key() = "$artist|$name"
+private fun LastFmTrackPlayCount.key() = "${artist.lowercase()}|${name.lowercase()}"
 
 @Composable
 fun GenreDetailScreen(
@@ -183,21 +239,23 @@ fun GenreDetailScreen(
             }
         }
     }
+    val listState = rememberLazyListState()
+    val heroScrolledAway by remember { derivedStateOf { listState.firstVisibleItemIndex > 0 } }
+    val external = isExternalGenre(genreId)
 
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = genreName, onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = if (heroScrolledAway) genreName else "", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
-        if (isExternalGenre(genreId)) {
-            val state by viewModel.lastFmTracks.collectAsStateWithLifecycle()
+        val listModifier = Modifier.padding(innerPadding).fillMaxSize()
+        if (external) {
+            val sections by viewModel.online.collectAsStateWithLifecycle()
             val resolving by viewModel.resolvingKey.collectAsStateWithLifecycle()
-            LibraryStateHost(
-                state = state,
-                emptyMessage = "Nothing on Last.fm for $genreName",
-                emptyHint = "Last.fm has no top tracks for this genre right now.",
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            ) { tracks ->
-                LastFmGenreTracks(tracks, resolving, viewModel::play, contentPadding)
+            LazyColumn(state = listState, modifier = listModifier, contentPadding = contentPadding) {
+                item(key = "hero") {
+                    GenreHero(name = genreName, subtitle = "Not in your library yet · tap a song to stream it", onLastFm = true)
+                }
+                onlineSections(sections, genreName, resolving, viewModel::play, viewModel::retry)
             }
         } else {
             val state by viewModel.tracks.collectAsStateWithLifecycle()
@@ -205,31 +263,13 @@ fun GenreDetailScreen(
                 state = state,
                 emptyMessage = "No tracks in this genre",
                 emptyHint = "Tracks appear here once tagged with this genre.",
-                modifier = Modifier.padding(innerPadding).fillMaxSize(),
+                modifier = listModifier,
             ) { songs ->
-                LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                    item {
-                        val haptic = LocalHapticController.current
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            FilledTonalButton(onClick = {
-                                haptic.successPulse()
-                                onPlayAll()
-                            }, modifier = Modifier.weight(1f),
-                                shapes = ButtonDefaults.shapes(),) {
-                                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                                Text("Play all", modifier = Modifier.padding(start = 8.dp))
-                            }
-                            OutlinedButton(onClick = {
-                                haptic.successPulse()
-                                onShuffle()
-                            }, modifier = Modifier.weight(1f),
-                                shapes = ButtonDefaults.shapes(),) {
-                                Icon(Icons.Filled.Shuffle, contentDescription = null)
-                                Text("Shuffle", modifier = Modifier.padding(start = 8.dp))
-                            }
+                val subtitle = remember(songs) { librarySubtitle(songs) }
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+                    item(key = "hero") {
+                        GenreHero(name = genreName, subtitle = subtitle, onLastFm = false) {
+                            GenrePlayButtons(onPlayAll = onPlayAll, onShuffle = onShuffle)
                         }
                     }
                     items(songs, key = { it.id }) { song ->
@@ -239,6 +279,7 @@ fun GenreDetailScreen(
                             album = song.album,
                             artworkUri = song.artworkUri,
                             onClick = { onSongClick(song.id) },
+                            modifier = Modifier.animateItem(),
                         )
                     }
                 }
@@ -247,60 +288,270 @@ fun GenreDetailScreen(
     }
 }
 
+private fun librarySubtitle(songs: List<Song>): String {
+    val count = "${songs.size} ${if (songs.size == 1) "track" else "tracks"}"
+    val totalMinutes = songs.sumOf { it.durationMs.coerceAtLeast(0L) } / 60_000L
+    val duration = when {
+        totalMinutes <= 0L -> null
+        totalMinutes < 60L -> "$totalMinutes min"
+        else -> "${totalMinutes / 60} h ${totalMinutes % 60} min"
+    }
+    return listOfNotNull(count, duration).joinToString(" · ")
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun LastFmGenreTracks(
+private fun GenreHero(
+    name: String,
+    subtitle: String,
+    onLastFm: Boolean,
+    actions: @Composable () -> Unit = {},
+) {
+    val tone = genreTone(name, MaterialTheme.colorScheme)
+    val icon = remember(name) { genreIcon(name) }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+            Box(
+                modifier = Modifier
+                    .size(92.dp)
+                    .background(tone.container, MaterialShapes.Cookie9Sided.toShape()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = null, tint = tone.content, modifier = Modifier.size(44.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    name,
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() },
+                )
+                if (onLastFm) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = RoundedCornerShape(50),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(Icons.Rounded.Cloud, contentDescription = null, modifier = Modifier.size(14.dp))
+                            Text("From your Last.fm", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
+                }
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        actions()
+    }
+}
+
+@Composable
+private fun GenrePlayButtons(onPlayAll: () -> Unit, onShuffle: () -> Unit) {
+    val haptic = LocalHapticController.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = {
+                haptic.successPulse()
+                onPlayAll()
+            },
+            modifier = Modifier.weight(1f),
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+            Text("Play all", modifier = Modifier.padding(start = 8.dp))
+        }
+        FilledTonalButton(
+            onClick = {
+                haptic.successPulse()
+                onShuffle()
+            },
+            modifier = Modifier.weight(1f),
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Filled.Shuffle, contentDescription = null)
+            Text("Shuffle", modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+private fun LazyListScope.onlineSections(
+    sections: GenreOnlineSections,
+    genreName: String,
+    resolvingKey: String?,
+    onPlay: (LastFmTrackPlayCount) -> Unit,
+    onRetry: () -> Unit,
+) {
+    when (val personal = sections.personal) {
+        UiState.Loading -> {
+            sectionHeader("From your scrobbles", null)
+            item(key = "personal-loading") { SectionLoading("Matching your Last.fm listening to $genreName…") }
+        }
+        is UiState.Error -> {
+            sectionHeader("From your scrobbles", null)
+            item(key = "personal-error") { SectionMessage(personal.message, onRetry) }
+        }
+        UiState.Empty -> {
+            sectionHeader("From your scrobbles", null)
+            item(key = "personal-empty") {
+                SectionMessage("Nothing you scrobble is tagged $genreName on Last.fm yet.", onRetry = null)
+            }
+        }
+        is UiState.Content -> {
+            val taste = personal.data
+            if (taste.scrobbledTracks.isNotEmpty()) {
+                sectionHeader("From your scrobbles", "Songs you play that Last.fm files under $genreName")
+                onlineRows("mine", taste.scrobbledTracks, resolvingKey, onPlay, showPlays = true)
+            }
+            if (taste.artistPicks.isNotEmpty()) {
+                sectionHeader("From artists you listen to", "Their most played songs in this genre")
+                onlineRows("artists", taste.artistPicks, resolvingKey, onPlay, showPlays = false)
+            }
+        }
+    }
+    when (val popular = sections.popular) {
+        UiState.Loading -> {
+            sectionHeader("Popular in $genreName", null)
+            item(key = "popular-loading") { SectionLoading("Loading Last.fm's chart…") }
+        }
+        is UiState.Error -> {
+            sectionHeader("Popular in $genreName", null)
+            item(key = "popular-error") { SectionMessage(popular.message, onRetry) }
+        }
+        UiState.Empty -> Unit
+        is UiState.Content -> {
+            sectionHeader("Popular in $genreName", "Most played on Last.fm")
+            onlineRows("popular", popular.data, resolvingKey, onPlay, showPlays = false)
+        }
+    }
+}
+
+private fun LazyListScope.sectionHeader(title: String, subtitle: String?) {
+    item(key = "header:$title", contentType = "header") {
+        Column(Modifier.fillMaxWidth().animateItem().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.semantics { heading() })
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+private fun LazyListScope.onlineRows(
+    section: String,
     tracks: List<LastFmTrackPlayCount>,
     resolvingKey: String?,
     onPlay: (LastFmTrackPlayCount) -> Unit,
-    contentPadding: PaddingValues,
+    showPlays: Boolean,
+) {
+    items(tracks.size, key = { "$section:${tracks[it].key()}#$it" }, contentType = { "online" }) { index ->
+        val track = tracks[index]
+        OnlineTrackRow(
+            track = track,
+            resolving = resolvingKey == track.key(),
+            enabled = resolvingKey == null,
+            showPlays = showPlays,
+            onClick = { onPlay(track) },
+            modifier = Modifier.animateItem(),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun OnlineTrackRow(
+    track: LastFmTrackPlayCount,
+    resolving: Boolean,
+    enabled: Boolean,
+    showPlays: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
-    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item(key = "lastfm-genre-note") {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button) {
+                haptic.quickClick()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            ArtworkImage(track.artworkUrl, null, Modifier.size(52.dp), InamiArtworkShapes.thumbnail)
+            if (resolving) LoadingIndicator(Modifier.size(40.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(track.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = "Not in your library yet. These are the most played tracks for this genre on Last.fm; tap one to play it online.",
+                if (showPlays && track.playCount > 0) "${track.artist} · ${track.playCount} plays" else track.artist,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
-        itemsIndexed(tracks, key = { index, track -> "${track.key()}#$index" }) { index, track ->
-            val resolving = resolvingKey == track.key()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = resolvingKey == null) {
+        Icon(
+            Icons.Rounded.Cloud,
+            contentDescription = "Online",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SectionLoading(label: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        LoadingIndicator(Modifier.size(32.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SectionMessage(text: String, onRetry: (() -> Unit)?) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+        label = "genreSectionMessage",
+    ) { message ->
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                message,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            if (onRetry != null) {
+                OutlinedButton(
+                    onClick = {
                         haptic.quickClick()
-                        onPlay(track)
-                    }
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (index < 3) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = if (index < 3) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(32.dp),
+                        onRetry()
+                    },
+                    shapes = ButtonDefaults.shapes(),
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Text("${index + 1}", style = MaterialTheme.typography.labelLargeEmphasized)
-                    }
-                }
-                Box(contentAlignment = Alignment.Center) {
-                    ArtworkImage(track.artworkUrl, null, Modifier.size(52.dp), InamiArtworkShapes.thumbnail)
-                    if (resolving) LoadingIndicator(Modifier.size(40.dp))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(track.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(
-                        track.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Retry", modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }

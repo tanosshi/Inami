@@ -74,7 +74,7 @@ fun LibraryScreen(
         tracksTab = { TracksScreen(onSongClick = { haptic.successPulse(); onSongClick(it) }, viewModel = viewModel) },
         albumsTab = { AlbumsScreen(onAlbumClick = { haptic.fadeIn(); onAlbumClick(it) }, viewModel = viewModel) },
         artistsTab = { ArtistsScreen(onArtistClick = { haptic.fadeIn(); onArtistClick(it) }, viewModel = viewModel) },
-        genresTab = { GenresScreen(onGenreClick = { id, _ -> haptic.fadeIn(); onGenreClick(id, "") }, viewModel = viewModel) },
+        genresTab = { GenresScreen(onGenreClick = { id, name -> haptic.fadeIn(); onGenreClick(id, name) }) },
         foldersTab = { FoldersScreen() },
     )
 }
