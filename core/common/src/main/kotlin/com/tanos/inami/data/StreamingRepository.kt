@@ -19,6 +19,8 @@ interface StreamingRepository {
 
     suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack
 
+    fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack = track
+
     suspend fun albumTracks(artist: String, album: String): List<CatalogTrack>
 
     suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult>

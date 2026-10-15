@@ -17,6 +17,7 @@ import com.tanos.inami.data.internal.LyricsSearchUtils
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.matchesSearchField
 import com.tanos.inami.data.internal.parseSearchQuery
+import com.tanos.inami.data.internal.ArtistMerging
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.internal.toSongListItem
 import com.tanos.inami.database.AlbumDao
@@ -161,25 +162,49 @@ internal class MusicRepositoryImpl @Inject constructor(
         }
             .flowOn(defaultDispatcher)
 
-    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> =
-        artistDao.observeAll()
-            .map { rows -> rows.map(ArtistWithCountsRow::toArtist) }
+    private val artistMergingEnabled: Flow<Boolean> = settingsRepository.observeSettings()
+        .map { it.hideDuplicatesEnabled && it.duplicateRules.mergeArtists }
+        .distinctUntilChanged()
+
+    private val mergedArtists: Flow<List<Artist>> =
+        combine(artistDao.observeAll(), artistMergingEnabled) { rows, merging ->
+            val artists = rows.map(ArtistWithCountsRow::toArtist)
+            if (merging) ArtistMerging.merge(artists) else artists
+        }
             .flowOn(defaultDispatcher)
+            .shareIn(applicationScope, SharingStarted.WhileSubscribed(MERGED_ALBUMS_STOP_TIMEOUT_MS), replay = 1)
+
+    override fun observeArtists(sortOrder: SortOrder): Flow<List<Artist>> = mergedArtists
 
     override fun observeArtists(artistIds: List<Long>): Flow<List<Artist>> {
         if (artistIds.isEmpty()) return flowOf(emptyList())
         val orderedIds = artistIds.distinct()
-        return artistDao.observeByIds(orderedIds)
-            .map { rows ->
-                val rowsById = rows.associateBy(ArtistWithCountsRow::id)
-                orderedIds.mapNotNull { id -> rowsById[id]?.toArtist() }
+        return artistMergingEnabled.flatMapLatest { merging ->
+            if (merging) {
+                mergedArtists.map { merged ->
+                    orderedIds.mapNotNull { id -> ArtistMerging.canonical(id, merged) }.distinctBy(Artist::id)
+                }
+            } else {
+                artistDao.observeByIds(orderedIds).map { rows ->
+                    val rowsById = rows.associateBy(ArtistWithCountsRow::id)
+                    orderedIds.mapNotNull { id -> rowsById[id]?.toArtist() }
+                }
             }
+        }
             .flowOn(defaultDispatcher)
     }
 
     override fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>> =
-        artistDao.observeMostPopulated(limit.coerceAtLeast(0))
-            .map { rows -> rows.map(ArtistWithCountsRow::toArtist) }
+        artistMergingEnabled.flatMapLatest { merging ->
+            if (merging) {
+                mergedArtists.map { merged ->
+                    merged.sortedWith(compareByDescending<Artist> { it.trackCount }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+                        .take(limit.coerceAtLeast(0))
+                }
+            } else {
+                artistDao.observeMostPopulated(limit.coerceAtLeast(0)).map { rows -> rows.map(ArtistWithCountsRow::toArtist) }
+            }
+        }
             .flowOn(defaultDispatcher)
 
     override fun observeGenres(): Flow<List<Genre>> =
@@ -205,7 +230,12 @@ internal class MusicRepositoryImpl @Inject constructor(
             .flowOn(defaultDispatcher)
 
     override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
-        songDao.observeByArtist(artistId)
+        mergedArtists
+            .map { merged -> ArtistMerging.memberIds(artistId, merged) }
+            .distinctUntilChanged()
+            .flatMapLatest { ids ->
+                if (ids.size == 1) songDao.observeByArtist(ids.first()) else songDao.observeByArtists(ids)
+            }
             .map { rows -> rows.map { it.toSong() } }
             .flowOn(defaultDispatcher)
 

@@ -29,9 +29,23 @@ internal object SoulseekMatching {
         RegexOption.IGNORE_CASE,
     )
     private val ARTIST_CHANNEL_NOISE = Regex(
-        "(\\s*-\\s*Topic|\\s+VEVO|\\s+Official(\\s+Channel)?)\\s*$",
+        "(\\s*-\\s*Topic|\\s+VEVO|\\s+Official(\\s+(YouTube|YT|Artist))?(\\s+Channel)?|\\s+YouTube(\\s+Channel)?|" +
+            "\\s*公式(チャンネル)?|\\s*オフィシャル(チャンネル)?|\\s*Official\\s*$)\\s*$",
         RegexOption.IGNORE_CASE,
     )
+
+    private val JP_NOISE_BRACKET = Regex(
+        "[【〔][^】〕]*(mv|pv|m/v|official|公式|music\\s*video|ミュージック|ビデオ|歌ってみた|lyric|audio|video|full)[^】〕]*[】〕]",
+        RegexOption.IGNORE_CASE,
+    )
+    private val JP_NOISE_BARE = Regex(
+        "(?<!\\p{IsLatin})\\s*(ミュージック・?ビデオ|ミュージックビデオ|music\\s*video|official\\s*video|mv|pv|full\\s*ver\\.?|フルver\\.?|" +
+            "フルバージョン|short\\s*ver\\.?)\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val CORNER_QUOTE = Regex("「([^」]+)」")
+    private val WHITE_CORNER_QUOTE = Regex("『([^』]+)』")
+    private val SLASH_CREDIT = Regex("\\s+[/／]\\s+")
     private val TITLE_NOISE_BRACKET = Regex(
         "[\\(\\[\\{][^)\\]\\}]*(official|video|audio|lyric|lyrics|m/?v|visualizer|color\\s*coded|hd|4k)" +
             "[^)\\]\\}]*[\\)\\]\\}]",
@@ -55,9 +69,27 @@ internal object SoulseekMatching {
         return MULTISPACE.replace(s, " ").trim()
     }
 
+    /**
+     * Japanese uploads wrap the song in 「」 ("YURiKA「Shiny Ray」ミュージックビデオ"), tag it 【MV】, and credit singers after
+     * a slash ("actor / ふるーり"). The quoted song, or the part before the slash, is the title.
+     */
+    private fun cleanJapaneseUpload(title: String, artist: String): String {
+        var value = JP_NOISE_BRACKET.replace(title, " ").trim()
+        CORNER_QUOTE.findAll(value).lastOrNull()?.groupValues?.get(1)?.trim()?.takeIf(String::isNotBlank)?.let { return it }
+        value = JP_NOISE_BARE.replace(value, "").trim()
+        SLASH_CREDIT.find(value)?.let { slash ->
+            value.substring(0, slash.range.first).trim().takeIf(String::isNotBlank)?.let { value = it }
+        }
+        WHITE_CORNER_QUOTE.find(value)?.let { quote ->
+            val outside = value.removeRange(quote.range).replace(artist, "", ignoreCase = true).trim()
+            if (outside.isBlank()) return quote.groupValues[1].trim()
+        }
+        return value
+    }
+
     fun normalizeArtistTitle(artist: String, title: String): Pair<String, String> {
         var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
-        var resolvedTitle = title.trim()
+        var resolvedTitle = cleanJapaneseUpload(title.trim(), resolvedArtist)
             .let { TITLE_NOISE_BRACKET.replace(it, " ") }
             .let { TITLE_NOISE_BARE.replace(it, " ") }
             .let { MULTISPACE.replace(it, " ") }

@@ -12,6 +12,8 @@ import androidx.room.Update
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+private const val DUPLICATE_BIND_CHUNK = 900
+
 @Dao
 interface SongDao {
     /** Bounded keyset pages for Remote; never materializes the entire local library. */
@@ -115,6 +117,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE artistId = :artistId AND isDeleted = 0 AND isUnavailable = 0 ORDER BY title COLLATE NOCASE ASC")
     fun observeByArtist(artistId: Long): Flow<List<SongEntity>>
 
+    @Query("SELECT * FROM songs WHERE artistId IN (:artistIds) AND isDeleted = 0 AND isUnavailable = 0 ORDER BY title COLLATE NOCASE ASC")
+    fun observeByArtists(artistIds: List<Long>): Flow<List<SongEntity>>
+
     @Query(
         """
         SELECT s.* FROM songs s
@@ -210,6 +215,21 @@ interface SongDao {
     /** Un-hides every duplicate-hidden row (recycled rows are untouched). */
     @Query("UPDATE songs SET isDeleted = 0, duplicateOfId = NULL WHERE duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL")
     suspend fun clearAllDuplicates()
+
+    @Query("SELECT * FROM songs WHERE isDeleted = 0 OR (duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL)")
+    suspend fun getDuplicateCandidates(): List<SongEntity>
+
+    @Query("SELECT COUNT(*) FROM songs WHERE duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL")
+    fun observeHiddenDuplicateCount(): kotlinx.coroutines.flow.Flow<Int>
+
+    /** Swaps the hidden set in one step, so lists never flash every copy while duplicates are re-checked. */
+    @Transaction
+    suspend fun replaceDuplicates(groups: Map<Long, List<Long>>) {
+        clearAllDuplicates()
+        groups.forEach { (keeperId, duplicateIds) ->
+            duplicateIds.chunked(DUPLICATE_BIND_CHUNK).forEach { markDuplicates(it, keeperId) }
+        }
+    }
 
     @Query("UPDATE songs SET isDeleted = 0 WHERE mediaUri = :mediaUri")
     suspend fun undelete(mediaUri: String)

@@ -90,6 +90,9 @@ internal class SettingsDataStore(
     val hideDuplicatesEnabled: Flow<Boolean> =
         dataStore.data.map { it[Keys.HIDE_DUPLICATES] ?: true }
 
+    val duplicateRules: Flow<com.tanos.inami.model.DuplicateRules> =
+        dataStore.data.map { it.decodeDuplicateRules() }
+
     val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
     }
@@ -455,6 +458,9 @@ internal class SettingsDataStore(
         fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) {
             prefs[Keys.HOME_LAYOUT] = settingsJson.encodeToString(layout)
         }
+        fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) {
+            prefs[Keys.DUPLICATE_RULES] = settingsJson.encodeToString(rules)
+        }
         fun setReplaceSettingsWithProfile(enabled: Boolean) {
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
@@ -616,6 +622,7 @@ internal class SettingsDataStore(
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
         val LASTFM_PREFERENCES = stringPreferencesKey("lastfm_preferences")
         val HOME_LAYOUT = stringPreferencesKey("home_layout")
+        val DUPLICATE_RULES = stringPreferencesKey("duplicate_rules")
         val REPLACE_SETTINGS_WITH_PROFILE = booleanPreferencesKey("replace_settings_with_profile")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
@@ -639,6 +646,11 @@ internal class SettingsDataStore(
         val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
     }
+
+    private fun Preferences.decodeDuplicateRules(): com.tanos.inami.model.DuplicateRules =
+        this[Keys.DUPLICATE_RULES]
+            ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.DuplicateRules>(encoded) }.getOrNull() }
+            ?: com.tanos.inami.model.DuplicateRules()
 
     private fun Preferences.toAppSettings(): AppSettings {
         val defaults = AppSettings()
@@ -802,6 +814,7 @@ internal class SettingsDataStore(
             autoTranslateComments = this[Keys.AUTO_TRANSLATE_COMMENTS] ?: defaults.autoTranslateComments,
             autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
+            duplicateRules = decodeDuplicateRules(),
             telemetryEnabled = this[Keys.TELEMETRY_ENABLED] ?: defaults.telemetryEnabled,
             playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]

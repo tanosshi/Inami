@@ -250,6 +250,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setHideDuplicatesEnabled(enabled: Boolean) =
         store.edit { it.setHideDuplicatesEnabled(enabled) }
 
+    override suspend fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) =
+        store.edit { it.setDuplicateRules(rules) }
+
     override suspend fun setTelemetryEnabled(enabled: Boolean) =
         store.edit { it.setTelemetryEnabled(enabled) }
 

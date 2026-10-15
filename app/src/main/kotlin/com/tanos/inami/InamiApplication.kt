@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.data.DuplicateMaintainer
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
@@ -51,6 +52,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var lastFmWarmup: Lazy<LastFmWarmup>
+
+    @Inject
+    lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -117,6 +121,7 @@ class InamiApplication : Application(), Configuration.Provider {
                 }
                 launch {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
+                    runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
                 }
                 launch {
                     runStartupTask("Lyrics index") {

@@ -38,6 +38,8 @@ interface LibraryRepository {
     /** Un-hides all duplicate-hidden songs (used when the setting is turned off). */
     suspend fun unhideDuplicates()
 
+    fun observeHiddenDuplicateCount(): kotlinx.coroutines.flow.Flow<Int> = kotlinx.coroutines.flow.flowOf(0)
+
     suspend fun debugCorruptHalfLibrary(): Int
 
     suspend fun debugClearLibrary()
