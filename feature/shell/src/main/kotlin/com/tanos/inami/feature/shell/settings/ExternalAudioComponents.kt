@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -150,7 +152,6 @@ internal fun OutputHeroCard(summary: OutputSummary, level: () -> Float) {
     }
 }
 
-/** A titled single-choice setting backed by an M3 Expressive connected button group. */
 @Composable
 internal fun <T> ChoiceRow(
     title: String,
@@ -159,6 +160,7 @@ internal fun <T> ChoiceRow(
     selected: T,
     label: (T) -> String,
     onSelect: (T) -> Unit,
+    disabledReason: (T) -> String? = { null },
 ) {
     val haptic = LocalHapticController.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -180,7 +182,9 @@ internal fun <T> ChoiceRow(
             },
             label = label,
             modifier = Modifier.fillMaxWidth(),
+            disabledReason = disabledReason,
         )
+        DisabledReasons(options, label, disabledReason)
     }
 }
 
@@ -193,26 +197,54 @@ internal fun <T> ChipChoiceRow(
     selected: T?,
     label: (T) -> String,
     onSelect: (T) -> Unit,
+    subtitle: String? = null,
+    disabledReason: (T) -> String? = { null },
 ) {
     val haptic = LocalHapticController.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             SettingsRowIcon(title = title)
-            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                subtitle?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { option ->
+                val reason = disabledReason(option)
                 FilterChip(
                     selected = option == selected,
+                    enabled = reason == null,
                     onClick = {
                         haptic.quickClick()
                         onSelect(option)
                     },
                     label = { Text(label(option)) },
+                    modifier = Modifier.semantics {
+                        if (reason != null) stateDescription = "Unavailable: $reason"
+                    },
                 )
             }
         }
+        DisabledReasons(options, label, disabledReason)
     }
+}
+
+@Composable
+private fun <T> DisabledReasons(options: List<T>, label: (T) -> String, disabledReason: (T) -> String?) {
+    val reasons = options.mapNotNull { option -> disabledReason(option)?.let { label(option) to it } }
+    if (reasons.isEmpty()) return
+    val grouped = reasons.groupBy({ it.second }, { it.first })
+    Text(
+        grouped.entries.joinToString("\n") { (reason, labels) ->
+            if (reasons.size == 1 || grouped.size > 1) "${labels.joinToString()}: $reason" else reason
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.clearAndSetSemantics { },
+    )
 }
 
 @Composable

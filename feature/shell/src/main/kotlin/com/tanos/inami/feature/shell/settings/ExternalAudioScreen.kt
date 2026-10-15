@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.externalaudio.DacSupportProfile
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
 import com.tanos.inami.model.AppSettings
@@ -26,6 +27,7 @@ import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioLevels
 import com.tanos.inami.playback.audio.AudioPipelineMonitor
 import com.tanos.inami.playback.audio.AudioPipelineSnapshot
+import com.tanos.inami.playback.external.ExternalAudioRouting
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -45,6 +47,7 @@ data class ExternalAudioUiState(
     val androidPath: AndroidAudioPath = AndroidAudioPath(),
     val pipeline: AudioPipelineSnapshot = AudioPipelineSnapshot(),
     val message: String? = null,
+    val profile: DacSupportProfile = DacSupportProfile.notChecked(),
 )
 
 @HiltViewModel
@@ -63,7 +66,14 @@ class ExternalAudioSettingsViewModel @Inject constructor(
         pipelineMonitor.snapshot,
         message,
     ) { appSettings, live, androidPath, pipeline, currentMessage ->
-        ExternalAudioUiState(appSettings.externalAudio, live, androidPath, pipeline, currentMessage)
+        ExternalAudioUiState(
+            settings = appSettings.externalAudio,
+            live = live,
+            androidPath = androidPath,
+            pipeline = pipeline,
+            message = currentMessage,
+            profile = ExternalAudioRouting.profile(appSettings.externalAudio, live),
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -90,9 +100,9 @@ class ExternalAudioSettingsViewModel @Inject constructor(
 
     override fun probe(deviceId: String) = externalAudioManager.probe(deviceId)
 
-    override fun setDirectOutput(enabled: Boolean) = updateSettings {
-        it.copy(mode = if (enabled) ExternalAudioMode.DIRECT_WHEN_AVAILABLE else ExternalAudioMode.ANDROID_AUDIO)
-    }
+    override fun setMode(value: ExternalAudioMode) = updateSettings { it.copy(mode = value) }
+
+    override fun setMaxSampleRate(value: Int?) = updateSettings { it.copy(maxSampleRateHz = value) }
 
     override fun setFailurePolicy(value: ExternalAudioFailurePolicy) = updateSettings { it.copy(failurePolicy = value) }
 
@@ -115,12 +125,7 @@ class ExternalAudioSettingsViewModel @Inject constructor(
 
     override fun setVolumeMode(value: UsbVolumeMode) = updateSettings { it.copy(volumeMode = value) }
 
-    override fun acceptFixedOutput() = updateSettings {
-        it.copy(
-            fixedOutputWarningAccepted = true,
-            volumeMode = if (it.volumeMode == UsbVolumeMode.SOFTWARE) it.volumeMode else UsbVolumeMode.FIXED,
-        )
-    }
+    override fun acceptFixedOutput() = updateSettings { it.copy(fixedOutputWarningAccepted = true) }
 
     override fun setPauseOnDisconnect(value: Boolean) = updateSettings { it.copy(pauseOnDisconnect = value) }
 

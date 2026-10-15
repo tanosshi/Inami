@@ -8,21 +8,36 @@ import androidx.media3.exoplayer.audio.AudioOutput
 import com.tanos.inami.externalaudio.ExternalAudioStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 
-/**
- * Media3 output that hands decoded PCM straight to the native USB engine. Packing to the DAC's
- * subslot format, rounding, resampling and software volume all happen natively, off this thread.
- */
 @UnstableApi
 internal class UsbDirectAudioOutput(
     private val stream: ExternalAudioStream,
     private val decision: ExternalAudioRouteDecision.Direct,
+    systemGain: StateFlow<Float>?,
+    scope: CoroutineScope,
 ) : AudioOutput {
     private val listeners = CopyOnWriteArraySet<AudioOutput.Listener>()
     private var playing = false
-    private var released = false
+    @Volatile private var released = false
     private var positionAdvancingReported = false
     private var lastUnderrunCount = 0L
+    @Volatile private var playerVolume = 1f
+    @Volatile private var mediaVolume = systemGain?.value ?: 1f
+    private val gainJob = systemGain?.takeIf { decision.softwareVolume }?.let { gain ->
+        scope.launch {
+            gain.collect {
+                mediaVolume = it
+                applyVolume()
+            }
+        }
+    }
+
+    init {
+        applyVolume()
+    }
 
     override fun play() {
         if (released) return
@@ -66,14 +81,20 @@ internal class UsbDirectAudioOutput(
         if (released) return
         released = true
         playing = false
+        gainJob?.cancel()
         stream.release()
         listeners.forEach(AudioOutput.Listener::onReleased)
         listeners.clear()
     }
 
     override fun setVolume(volume: Float) {
+        playerVolume = volume
+        applyVolume()
+    }
+
+    private fun applyVolume() {
         if (!released && decision.softwareVolume && !decision.bitPerfectActive) {
-            stream.setVolume(volume.coerceIn(0f, 1f))
+            stream.setVolume((playerVolume * mediaVolume).coerceIn(0f, 1f))
         }
     }
 

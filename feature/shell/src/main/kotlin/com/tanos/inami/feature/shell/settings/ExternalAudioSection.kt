@@ -51,6 +51,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.externalaudio.DacSupportProfile
 import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.ExternalAudioConnectionState
 import com.tanos.inami.externalaudio.ExternalAudioError
@@ -77,7 +78,8 @@ interface ExternalAudioActions {
     fun selectDevice(deviceId: String)
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
-    fun setDirectOutput(enabled: Boolean)
+    fun setMode(value: ExternalAudioMode)
+    fun setMaxSampleRate(value: Int?)
     fun setFailurePolicy(value: ExternalAudioFailurePolicy)
     fun setUnsupportedPolicy(value: UnsupportedUsbFormatPolicy)
     fun setBitPerfect(value: Boolean)
@@ -120,32 +122,49 @@ internal fun ExternalAudioSettingsSection(
 ) {
     val levelState = levels.collectAsStateWithLifecycle()
     val settings = state.settings
-    val directMode = settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE
+    val directMode = settings.mode != ExternalAudioMode.ANDROID_AUDIO
     val selected = state.live.devices.firstOrNull { it.id == state.live.selectedDeviceId }
+    val profile = state.profile
+    // In USB DAC mode a fallback still plays through Android; show that path, not idle USB stages.
+    val fallbackPlaying = directMode && !state.live.diagnostics.directPcmActive &&
+        state.live.diagnostics.fallbackReason != null && state.androidPath.sourceRateHz != null
 
-    OutputHeroCard(outputSummary(state, selected), level = { levelState.value.loudness() })
+    OutputHeroCard(outputSummary(state, selected, fallbackPlaying), level = { levelState.value.loudness() })
 
     ChoiceRow(
         title = "Output",
-        subtitle = if (directMode) {
-            "Music goes straight to the USB DAC, bypassing Android's mixer and Samsung processing."
-        } else {
-            "Speakers, Bluetooth and wired headphones through Android, with Inami's quality path."
+        subtitle = when (settings.mode) {
+            ExternalAudioMode.DIRECT_WHEN_AVAILABLE ->
+                "Music goes straight to the USB DAC, bypassing Android's mixer and Samsung processing."
+            ExternalAudioMode.ASK_WHEN_CONNECTED ->
+                "When a DAC is plugged in, Inami asks whether to play through it directly."
+            ExternalAudioMode.ANDROID_AUDIO ->
+                "Speakers, Bluetooth and wired headphones through Android, with Inami's quality path."
         },
-        options = listOf(false, true),
-        selected = directMode,
-        label = { if (it) "USB DAC" else "Phone audio" },
-        onSelect = actions::setDirectOutput,
+        options = listOf(ExternalAudioMode.ANDROID_AUDIO, ExternalAudioMode.DIRECT_WHEN_AVAILABLE, ExternalAudioMode.ASK_WHEN_CONNECTED),
+        selected = settings.mode,
+        label = ExternalAudioMode::label,
+        onSelect = actions::setMode,
+        disabledReason = { mode ->
+            profile.directUnavailableReason.takeIf { mode != ExternalAudioMode.ANDROID_AUDIO && mode != settings.mode }
+        },
     )
 
     if (directMode) {
         UsbDacSettings(state, selected, actions)
+        if (fallbackPlaying) {
+            SettingsNote(
+                "Playing through phone audio: ${state.live.diagnostics.fallbackReason}",
+                color = MaterialTheme.colorScheme.error,
+            )
+            PhoneAudioSettings(state, actions, title = "Phone audio while the DAC is unavailable")
+        }
     } else {
         PhoneAudioSettings(state, actions)
     }
 
     SettingsSubheader("Diagnostics")
-    DiagnosticsPanel(state, selected, directMode, levelState, actions)
+    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying, levelState, actions)
 
     state.message?.let { message ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -156,9 +175,13 @@ internal fun ExternalAudioSettingsSection(
 }
 
 @Composable
-private fun PhoneAudioSettings(state: ExternalAudioUiState, actions: ExternalAudioActions) {
+private fun PhoneAudioSettings(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+    title: String = "Speakers & Bluetooth",
+) {
     val settings = state.settings
-    SettingsSubheader("Speakers & Bluetooth")
+    SettingsSubheader(title)
     SwitchRow(
         title = "Match the output's sample rate",
         subtitle = "Convert once with libsoxr to the rate ${state.androidPath.route.name} runs at (${state.androidPath.route.mixerRateHz.kHzLabel()}), so Android's resampler never touches the music.",
@@ -189,6 +212,8 @@ private fun PhoneAudioSettings(state: ExternalAudioUiState, actions: ExternalAud
     }
 }
 
+private enum class FullLevelRequest { BIT_PERFECT, FIXED_VOLUME, NATIVE_DSD }
+
 @Composable
 private fun UsbDacSettings(
     state: ExternalAudioUiState,
@@ -196,12 +221,22 @@ private fun UsbDacSettings(
     actions: ExternalAudioActions,
 ) {
     val settings = state.settings
-    var confirmFixed by rememberSaveable { mutableStateOf(false) }
+    val profile = state.profile
+    val name = profile.deviceName
+    var fullLevelRequest by rememberSaveable { mutableStateOf<FullLevelRequest?>(null) }
+    val volumeMode = if (settings.volumeMode == UsbVolumeMode.HARDWARE) UsbVolumeMode.SOFTWARE else settings.volumeMode
+    val fullLevel = volumeMode == UsbVolumeMode.FIXED || (settings.bitPerfectEnabled && volumeMode == UsbVolumeMode.AUTO)
+    val fixedRate = profile.effectivePreferredRate(
+        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
+    )
 
     SettingsSubheader("USB DAC")
     DacDeviceRow(state, selected, actions)
     if (state.live.devices.size > 1) {
         DacPicker(state.live.devices, state.live.selectedDeviceId, actions::selectDevice)
+    }
+    if (!profile.checked) {
+        SettingsNote("Connect and allow USB access to check support. Until then every option stays available.")
     }
 
     SettingsSubheader("Sound")
@@ -211,25 +246,49 @@ private fun UsbDacSettings(
         checked = settings.bitPerfectEnabled,
         onCheckedChange = actions::setBitPerfect,
     )
-    AnimatedVisibility(
-        settings.bitPerfectEnabled && !settings.fixedOutputWarningAccepted,
-    ) {
-        FullLevelWarning(onConfirm = { confirmFixed = true })
+    AnimatedVisibility(settings.bitPerfectEnabled) {
+        val notes = listOfNotNull(
+            profile.bitPerfectLimit,
+            "Software volume keeps bit-perfect off. Choose Automatic or Fixed volume."
+                .takeIf { volumeMode == UsbVolumeMode.SOFTWARE },
+            fixedRate?.let { "A fixed rate resamples everything else, so only ${it.kHzLabel()} sources stay bit-perfect." },
+        )
+        if (notes.isNotEmpty()) SettingsNote(notes.joinToString("\n"))
+    }
+    AnimatedVisibility(fullLevel && !settings.fixedOutputWarningAccepted) {
+        FullLevelWarning(
+            text = "This setup plays at full level. Confirm once before Inami sends audio to the DAC; until then phone audio is used.",
+            onConfirm = { fullLevelRequest = FullLevelRequest.BIT_PERFECT },
+        )
     }
     ChoiceRow(
         title = "Volume",
-        subtitle = if (settings.bitPerfectEnabled) "Bit-perfect output plays at full level; use the DAC or amplifier knob." else null,
-        options = listOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE, UsbVolumeMode.FIXED),
-        selected = settings.volumeMode.takeIf { it != UsbVolumeMode.HARDWARE } ?: UsbVolumeMode.AUTO,
+        subtitle = when (volumeMode) {
+            UsbVolumeMode.AUTO -> if (settings.bitPerfectEnabled) {
+                "Full level while bit-perfect holds; otherwise the volume buttons and Inami's slider set the level."
+            } else {
+                "The volume buttons and Inami's slider set the level, applied by Inami with dither."
+            }
+            UsbVolumeMode.SOFTWARE -> "Inami always sets the level from the volume buttons, with dither. Rules out bit-perfect."
+            else -> "Always full level. Use the DAC or amplifier knob."
+        },
+        options = listOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE, UsbVolumeMode.FIXED, UsbVolumeMode.HARDWARE),
+        selected = settings.volumeMode,
         label = UsbVolumeMode::label,
         onSelect = { mode ->
             if (mode == UsbVolumeMode.FIXED && !settings.fixedOutputWarningAccepted) {
-                confirmFixed = true
+                fullLevelRequest = FullLevelRequest.FIXED_VOLUME
             } else {
                 actions.setVolumeMode(mode)
             }
         },
+        disabledReason = { mode ->
+            "$name has no volume control Inami can use yet".takeIf { mode == UsbVolumeMode.HARDWARE }
+        },
     )
+    if (settings.volumeMode == UsbVolumeMode.HARDWARE) {
+        SettingsNote("DAC volume isn't available, so Software volume is used instead.", MaterialTheme.colorScheme.error)
+    }
     ChoiceRow(
         title = "Sample rate",
         subtitle = null,
@@ -238,43 +297,103 @@ private fun UsbDacSettings(
         label = UsbSampleRateMode::label,
         onSelect = actions::setSampleRateMode,
     )
-    AnimatedVisibility(
-        settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE,
-    ) {
-        ChipChoiceRow(
-            title = "Fixed rate",
-            options = FIXED_RATES,
-            selected = settings.preferredSampleRate,
-            label = { it.kHzLabel() },
-            onSelect = actions::setPreferredSampleRate,
-        )
+    AnimatedVisibility(settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ChipChoiceRow(
+                title = "Fixed rate",
+                options = FIXED_RATES,
+                selected = settings.preferredSampleRate,
+                label = { it.kHzLabel() },
+                onSelect = actions::setPreferredSampleRate,
+                disabledReason = profile::rateUnavailableReason,
+            )
+            val saved = settings.preferredSampleRate
+            if (saved != null && fixedRate == null) {
+                SettingsNote(
+                    "${saved.kHzLabel()} isn't available on $name, so each track plays at its own rate instead.",
+                    MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
+    ChipChoiceRow(
+        title = "Highest rate",
+        subtitle = "Resample anything faster down to this. Helps DACs that click or drop out at their top rates.",
+        options = RATE_LIMITS,
+        selected = settings.maxSampleRateHz,
+        label = { it?.kHzLabel() ?: "No limit" },
+        onSelect = actions::setMaxSampleRate,
+        disabledReason = { limit ->
+            val top = profile.nativeRates.keys.maxOrNull()
+            if (limit != null && profile.checked && profile.ratesKnown && top != null && limit >= top && limit != settings.maxSampleRateHz) {
+                "$name already tops out at ${top.kHzLabel()}"
+            } else {
+                null
+            }
+        },
+    )
     SwitchRow(
         title = "Resample rates the DAC can't play",
-        subtitle = "Single-crystal DACs often lack one rate family. Convert with libsoxr instead of falling back to phone audio.",
+        subtitle = if (profile.resamplingEverNeeded) {
+            "Single-crystal DACs often lack one rate family. Convert with libsoxr instead of falling back to phone audio."
+        } else {
+            "Not needed: $name runs every common rate natively."
+        },
         checked = settings.resampleUnsupportedRates,
         onCheckedChange = actions::setResampleUnsupportedRates,
+        enabled = profile.resamplingEverNeeded,
     )
-    AnimatedVisibility(
-        settings.resampleUnsupportedRates || settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE,
-    ) {
-        ResamplerQualityChoice(settings.resamplerQuality, actions::setResamplerQuality)
-    }
+    val resamplingPossible = (settings.resampleUnsupportedRates && profile.resamplingEverNeeded) ||
+        fixedRate != null || settings.maxSampleRateHz != null ||
+        settings.unsupportedFormatPolicy == UnsupportedUsbFormatPolicy.CONVERT_TO_PCM
+    ResamplerQualityChoice(
+        selected = settings.resamplerQuality,
+        onSelect = actions::setResamplerQuality,
+        unavailableReason = "Nothing is resampled with these settings".takeUnless { resamplingPossible },
+    )
 
     FullResolutionDecodingRow(settings.softwareDecoder, actions::setSoftwareDecoder)
 
     SettingsSubheader("DSD")
+    val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
     SwitchRow(
         title = "Native DSD (DoP)",
-        subtitle = "Send DSD untouched inside DoP frames so the DAC decodes it itself. Used whenever the DAC runs the needed rate (176.4 kHz for DSD64, 352.8 kHz for DSD128); otherwise DSD is converted to PCM.",
-        checked = settings.dsdNativeDop,
-        onCheckedChange = actions::setDsdNativeDop,
+        subtitle = profile.dopUnavailableReason ?: buildString {
+            append("Send DSD untouched inside DoP frames so the DAC decodes it itself. ")
+            if (profile.checked) {
+                append(
+                    "On $name: " + DacSupportProfile.DOP_DSD_RATES.joinToString { dsd ->
+                        "${Dsd.label(dsd)} ${if (dsd in dopRates) "native" else "as PCM"}"
+                    } + ". ",
+                )
+            } else {
+                append("DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz. ")
+            }
+            append("Plays at full level; other DSD is converted to PCM.")
+        },
+        checked = settings.dsdNativeDop && profile.dopUnavailableReason == null,
+        onCheckedChange = { enable ->
+            if (enable && !settings.fixedOutputWarningAccepted) {
+                fullLevelRequest = FullLevelRequest.NATIVE_DSD
+            } else {
+                actions.setDsdNativeDop(enable)
+            }
+        },
+        enabled = profile.dopUnavailableReason == null,
     )
+    if (settings.dsdNativeDop && !settings.fixedOutputWarningAccepted && profile.dopUnavailableReason == null) {
+        FullLevelWarning(
+            text = "Native DSD has no volume control, so DSD is converted to PCM until full-level output is confirmed.",
+            onConfirm = { fullLevelRequest = FullLevelRequest.NATIVE_DSD },
+        )
+    }
     DsdConversionRows(
         rate = settings.dsdPcmRate,
         boost = settings.dsdBoost,
         onRate = actions::setDsdPcmRate,
         onBoost = actions::setDsdBoost,
+        disabledReason = { option -> profile.rateUnavailableReason(option.rateHz) },
+        usedInstead = profile.effectiveDsdPcmRate(settings.dsdPcmRate).takeIf { it != settings.dsdPcmRate },
     )
 
     SettingsSubheader("Connection")
@@ -294,9 +413,14 @@ private fun UsbDacSettings(
     )
     SwitchRow(
         title = "Resume after reconnect",
-        subtitle = "Continue once the same DAC is back and verified.",
-        checked = settings.resumeAfterReconnect,
+        subtitle = if (settings.pauseOnDisconnect) {
+            "Continue once the same DAC is back and verified."
+        } else {
+            "Needs Pause when disconnected: without the pause there is nothing to resume."
+        },
+        checked = settings.resumeAfterReconnect && settings.pauseOnDisconnect,
         onCheckedChange = actions::setResumeAfterReconnect,
+        enabled = settings.pauseOnDisconnect,
     )
     SwitchRow(
         title = "Stay connected while paused",
@@ -305,38 +429,57 @@ private fun UsbDacSettings(
         onCheckedChange = actions::setKeepConnectionWhilePaused,
     )
     ChoiceRow(
-        title = "If the DAC can't play",
-        subtitle = null,
+        title = "If the DAC stops working",
+        subtitle = "When the DAC can't start, is unplugged or loses access.",
         options = ExternalAudioFailurePolicy.entries,
         selected = settings.failurePolicy,
         label = ExternalAudioFailurePolicy::label,
-        onSelect = { policy ->
-            actions.setFailurePolicy(policy)
-            actions.setUnsupportedPolicy(
-                if (policy == ExternalAudioFailurePolicy.STOP_PLAYBACK) {
-                    UnsupportedUsbFormatPolicy.STOP_PLAYBACK
-                } else {
-                    UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID
-                },
-            )
+        onSelect = actions::setFailurePolicy,
+    )
+    ChoiceRow(
+        title = "Formats the DAC can't play",
+        subtitle = when (settings.unsupportedFormatPolicy) {
+            UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID -> "Play them through phone audio instead."
+            UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> "Resample to a rate the DAC runs, even with resampling off above."
+            UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> "Stop rather than leave the DAC."
         },
+        options = UnsupportedUsbFormatPolicy.entries,
+        selected = settings.unsupportedFormatPolicy,
+        label = UnsupportedUsbFormatPolicy::label,
+        onSelect = actions::setUnsupportedPolicy,
     )
 
-    if (confirmFixed) {
+    fullLevelRequest?.let { request ->
         AlertDialog(
-            onDismissRequest = { confirmFixed = false },
+            onDismissRequest = { fullLevelRequest = null },
             title = { Text("Full-level output") },
             text = {
-                Text("The DAC will receive full-scale audio with no volume control in Inami. Turn your amplifier or headphones down before playing.")
+                Text(
+                    when (request) {
+                        FullLevelRequest.NATIVE_DSD ->
+                            "Native DSD reaches $name at full level with no volume control in Inami. Turn your amplifier or headphones down before playing."
+                        else ->
+                            "$name will receive full-scale audio with no volume control in Inami. Turn your amplifier or headphones down before playing."
+                    },
+                )
             },
             confirmButton = {
-                Button(onClick = {
-                    actions.acceptFixedOutput()
-                    confirmFixed = false
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("I've turned it down") }
+                Button(
+                    onClick = {
+                        actions.acceptFixedOutput()
+                        when (request) {
+                            FullLevelRequest.FIXED_VOLUME -> actions.setVolumeMode(UsbVolumeMode.FIXED)
+                            FullLevelRequest.NATIVE_DSD -> actions.setDsdNativeDop(true)
+                            FullLevelRequest.BIT_PERFECT -> Unit
+                        }
+                        fullLevelRequest = null
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("I've turned it down") }
             },
-            dismissButton = { TextButton(onClick = { confirmFixed = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { fullLevelRequest = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            },
         )
     }
 }
@@ -347,15 +490,24 @@ private fun DsdConversionRows(
     boost: Boolean,
     onRate: (DsdPcmRate) -> Unit,
     onBoost: (Boolean) -> Unit,
+    disabledReason: (DsdPcmRate) -> String? = { null },
+    usedInstead: DsdPcmRate? = null,
 ) {
     ChoiceRow(
         title = "Convert DSD to",
         subtitle = "PCM rate for DSD that isn't sent natively. Higher keeps more of DSD's ultrasonic range; 48 kHz-family DSD uses the matching rate.",
         options = DsdPcmRate.entries,
         selected = rate,
-        label = { (it.rateHz / 1_000.0).toString() + " kHz" },
+        label = { it.rateHz.kHzLabel() },
         onSelect = onRate,
+        disabledReason = disabledReason,
     )
+    usedInstead?.let {
+        SettingsNote(
+            "${rate.rateHz.kHzLabel()} isn't available on this DAC, so DSD is converted to ${it.rateHz.kHzLabel()} instead.",
+            MaterialTheme.colorScheme.error,
+        )
+    }
     SwitchRow(
         title = "SACD reference level (+6 dB)",
         subtitle = "DSD is mastered 6 dB below PCM full scale. Raise it to match other music; a limiter prevents clipping.",
@@ -375,7 +527,11 @@ private fun FullResolutionDecodingRow(checked: Boolean, onCheckedChange: (Boolea
 }
 
 @Composable
-private fun ResamplerQualityChoice(selected: UsbResamplerQuality, onSelect: (UsbResamplerQuality) -> Unit) {
+private fun ResamplerQualityChoice(
+    selected: UsbResamplerQuality,
+    onSelect: (UsbResamplerQuality) -> Unit,
+    unavailableReason: String? = null,
+) {
     ChoiceRow(
         title = "Resampler quality",
         subtitle = "Very high uses a longer sinc filter: cleaner, slightly more battery.",
@@ -383,14 +539,15 @@ private fun ResamplerQualityChoice(selected: UsbResamplerQuality, onSelect: (Usb
         selected = selected,
         label = UsbResamplerQuality::label,
         onSelect = onSelect,
+        disabledReason = { unavailableReason },
     )
 }
 
 @Composable
-private fun FullLevelWarning(onConfirm: () -> Unit) {
+private fun FullLevelWarning(text: String, onConfirm: () -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-            "Bit-perfect playback runs at full level. Confirm once before Inami sends audio to the DAC.",
+            text,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
         )
@@ -540,10 +697,28 @@ private fun DacCapabilities(device: UsbAudioDeviceInfo) {
                 if (capabilities.hasDualClockFamilies) "Separate 44.1 and 48 kHz oscillators" else "Single oscillator",
             )
         }
+        capabilities.highSpeed?.let { DiagnosticLine("USB bus", if (it) "High speed" else "Full speed") }
         DiagnosticLine(
             "Formats",
-            capabilities.formats.joinToString("\n") { "${it.bitDepth}-bit · ${it.channelCount} ch · alt ${it.alternateSetting}" },
+            capabilities.formats.joinToString("\n") { format ->
+                val probes = capabilities.alternateProbes.filter {
+                    it.interfaceNumber == format.interfaceNumber && it.alternateSetting == format.alternateSetting
+                }
+                val verdict = when {
+                    probes.isEmpty() -> ""
+                    probes.all { it.passed } -> " · verified"
+                    probes.any { it.passed } -> " · verified at ${probes.filter { it.passed }.joinToString { it.sampleRateHz.kHzLabel() }}"
+                    else -> " · failed its check"
+                }
+                "${format.bitDepth}-bit · ${format.channelCount} ch · alt ${format.alternateSetting}$verdict"
+            },
         )
+        if (capabilities.nonPcmAlternates.isNotEmpty()) {
+            DiagnosticLine(
+                "Not used for PCM",
+                capabilities.nonPcmAlternates.joinToString("\n") { "${it.kind.label} · alt ${it.alternateSetting}" },
+            )
+        }
     }
 }
 
@@ -632,7 +807,7 @@ private fun signalStages(
             },
             detail = plan?.let {
                 if (it.resampling) {
-                    "${it.sourceRateHz.kHzLabel()} → ${it.outputRateHz.kHzLabel()} because the DAC lacks the source rate"
+                    "${it.sourceRateHz.kHzLabel()} → ${it.outputRateHz.kHzLabel()} ${resampleCause(state, it)}"
                 } else {
                     "The DAC runs ${it.outputRateHz.kHzLabel()} natively"
                 }
@@ -663,11 +838,14 @@ private fun signalStages(
             icon = Icons.Rounded.Schedule,
             title = "Hardware clock",
             value = plan?.let(::clockLabel) ?: "Not configured",
-            detail = if (stats.measuredRateMilliHz > 0) {
-                "Measured ${"%.3f".format(stats.measuredRateMilliHz / 1_000.0)} Hz · ${stats.driftPpm} ppm"
-            } else {
-                null
-            },
+            detail = listOfNotNull(
+                stats.feedbackMode.label.takeIf { plan != null },
+                if (stats.measuredRateMilliHz > 0) {
+                    "Measured ${"%.3f".format(stats.measuredRateMilliHz / 1_000.0)} Hz · ${stats.driftPpm} ppm"
+                } else {
+                    null
+                },
+            ).joinToString(" · ").ifBlank { null },
             state = if (playing) StageState.ACTIVE else StageState.IDLE,
         )
         stages += SignalStage(
@@ -747,6 +925,19 @@ private fun signalStages(
     return stages
 }
 
+private fun resampleCause(state: ExternalAudioUiState, plan: UsbOutputPlan): String {
+    val settings = state.settings
+    val fixed = state.profile.effectivePreferredRate(
+        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
+    )
+    val cap = settings.maxSampleRateHz
+    return when {
+        fixed != null && plan.outputRateHz == fixed -> "to the fixed rate you chose"
+        cap != null && plan.sourceRateHz > cap -> "to stay at or under your ${cap.kHzLabel()} limit"
+        else -> "because the DAC can't run the source rate"
+    }
+}
+
 private fun channelsLabel(count: Int): String = when (count) {
     1 -> "Mono"
     2 -> "Stereo"
@@ -762,10 +953,14 @@ internal fun AudioLevels.loudness(): Float {
     return ((20f * kotlin.math.log10(loudest) + 48f) / 48f).coerceIn(0f, 1f)
 }
 
-private fun outputSummary(state: ExternalAudioUiState, selected: UsbAudioDeviceInfo?): OutputSummary {
+private fun outputSummary(
+    state: ExternalAudioUiState,
+    selected: UsbAudioDeviceInfo?,
+    fallbackPlaying: Boolean,
+): OutputSummary {
     val settings = state.settings
     val diagnostics = state.live.diagnostics
-    if (settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE) {
+    if (settings.mode != ExternalAudioMode.ANDROID_AUDIO && !fallbackPlaying) {
         val plan = diagnostics.outputPlan
         val streaming = diagnostics.directPcmActive && plan != null
         val verifiedExact = streaming && diagnostics.streamStats.inexactSampleCount == 0L
@@ -888,6 +1083,18 @@ private fun UsbBufferProfile.label(): String = when (this) {
     UsbBufferProfile.LOW_LATENCY -> "Low latency"
 }
 
+private fun ExternalAudioMode.label(): String = when (this) {
+    ExternalAudioMode.ANDROID_AUDIO -> "Phone audio"
+    ExternalAudioMode.DIRECT_WHEN_AVAILABLE -> "USB DAC"
+    ExternalAudioMode.ASK_WHEN_CONNECTED -> "Ask"
+}
+
+private fun UnsupportedUsbFormatPolicy.label(): String = when (this) {
+    UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID -> "Phone audio"
+    UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> "Convert"
+    UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> "Stop"
+}
+
 private fun ExternalAudioFailurePolicy.label(): String = when (this) {
     ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID -> "Use phone audio"
     ExternalAudioFailurePolicy.STOP_PLAYBACK -> "Stop"
@@ -925,3 +1132,5 @@ private val VERIFIED_LEVELS = setOf(
 private const val STATS_POLL_MS = 400L
 
 private val FIXED_RATES = listOf(44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000)
+
+private val RATE_LIMITS = listOf<Int?>(null, 96_000, 192_000, 384_000)

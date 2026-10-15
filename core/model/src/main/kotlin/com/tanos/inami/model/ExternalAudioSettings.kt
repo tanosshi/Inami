@@ -89,4 +89,55 @@ data class ExternalAudioSettings(
     val dsdBoost: Boolean = false,
     val phoneDsdPcmRate: DsdPcmRate = DsdPcmRate.RATE_176_4,
     val phoneDsdBoost: Boolean = false,
+    val maxSampleRateHz: Int? = null,
+    val dacPreferences: Map<String, DacPreferences> = emptyMap(),
+) {
+    fun currentDacPreferences() = DacPreferences(
+        bitPerfectEnabled = bitPerfectEnabled,
+        volumeMode = volumeMode,
+        fixedOutputWarningAccepted = fixedOutputWarningAccepted,
+        sampleRateMode = sampleRateMode,
+        preferredSampleRate = preferredSampleRate,
+        maxSampleRateHz = maxSampleRateHz,
+        resampleUnsupportedRates = resampleUnsupportedRates,
+        resamplerQuality = resamplerQuality,
+        bufferProfile = bufferProfile,
+        softwareDecoder = softwareDecoder,
+        dsdNativeDop = dsdNativeDop,
+        dsdPcmRate = dsdPcmRate,
+        dsdBoost = dsdBoost,
+    )
+
+    fun withDacPreferences(preferences: DacPreferences) = copy(
+        bitPerfectEnabled = preferences.bitPerfectEnabled,
+        volumeMode = preferences.volumeMode,
+        fixedOutputWarningAccepted = preferences.fixedOutputWarningAccepted,
+        sampleRateMode = preferences.sampleRateMode,
+        preferredSampleRate = preferences.preferredSampleRate,
+        maxSampleRateHz = preferences.maxSampleRateHz,
+        resampleUnsupportedRates = preferences.resampleUnsupportedRates,
+        resamplerQuality = preferences.resamplerQuality,
+        bufferProfile = preferences.bufferProfile,
+        softwareDecoder = preferences.softwareDecoder,
+        dsdNativeDop = preferences.dsdNativeDop,
+        dsdPcmRate = preferences.dsdPcmRate,
+        dsdBoost = preferences.dsdBoost,
+    )
+}
+
+@Serializable
+data class DacPreferences(
+    val bitPerfectEnabled: Boolean,
+    val volumeMode: UsbVolumeMode,
+    val fixedOutputWarningAccepted: Boolean,
+    val sampleRateMode: UsbSampleRateMode,
+    val preferredSampleRate: Int?,
+    val maxSampleRateHz: Int?,
+    val resampleUnsupportedRates: Boolean,
+    val resamplerQuality: UsbResamplerQuality,
+    val bufferProfile: UsbBufferProfile,
+    val softwareDecoder: Boolean,
+    val dsdNativeDop: Boolean,
+    val dsdPcmRate: DsdPcmRate,
+    val dsdBoost: Boolean,
 )

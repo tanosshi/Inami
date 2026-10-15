@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -158,15 +159,18 @@ fun <T> InamiConnectedChoiceGroup(
     label: (T) -> String,
     modifier: Modifier = Modifier,
     icon: ((T) -> ImageVector)? = null,
+    disabledReason: (T) -> String? = { null },
 ) {
     Row(
         modifier = modifier.widthIn(max = 480.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         options.forEachIndexed { index, option ->
+            val reason = disabledReason(option)
             ToggleButton(
                 checked = option == selected,
                 onCheckedChange = { if (option != selected) onSelect(option) },
+                enabled = reason == null,
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
@@ -175,6 +179,7 @@ fun <T> InamiConnectedChoiceGroup(
                 modifier = Modifier.weight(1f).semantics {
                     role = Role.RadioButton
                     this.selected = option == selected
+                    if (reason != null) stateDescription = "Unavailable: $reason"
                 },
             ) {
                 if (icon != null) {

@@ -160,7 +160,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.EXTERNAL_AUDIO,
         "External Audio",
         "USB DAC",
-        "Bit-perfect USB DAC output, Bluetooth and speaker sample-rate matching, Dolby Atmos, FFmpeg decoding and diagnostics.",
+        "Bit-perfect USB DAC output with only the rates and DSD modes your DAC supports, Bluetooth and speaker sample-rate matching, Dolby Atmos, FFmpeg decoding and diagnostics.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.HEAD_GESTURES,

@@ -675,6 +675,12 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "troubleshoot usb dac not detected",
         "connected wired high resolution audio device",
         "external audio routing hardware diagnostics",
+        "dac sample rates it can play greyed out unsupported",
+        "highest sample rate limit cap 384 khz glitches",
+        "ask when a usb dac is plugged in",
+        "dac volume buttons software volume fixed full level",
+        "native dsd dop dsd64 dsd128 dsd256 support",
+        "formats the dac can't play convert resample stop",
     ),
     SettingsSearchId.SMART_SHUFFLE to listOf(
         "create a related queue from local genres artists albums playlists and listening history",
