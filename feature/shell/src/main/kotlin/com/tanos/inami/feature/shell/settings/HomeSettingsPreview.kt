@@ -184,6 +184,16 @@ private fun MiniSection(section: HomeSection, ready: Boolean, state: HomeUiState
                     }
                 }
             }
+            HomeSection.NEW_RELEASES -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                val release = state.newReleases.releases.firstOrNull()
+                MiniArt(release?.coverUrl, Modifier.size(40.dp), RoundedCornerShape(10.dp))
+                Text(
+                    release?.let { "${it.artistName} · ${it.title}" }.orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             HomeSection.ON_THIS_DAY, HomeSection.REDISCOVER, HomeSection.LAST_FM -> MiniBar(height = 40.dp)
         }
     }

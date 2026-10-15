@@ -19,6 +19,14 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.HomeSection
+import com.tanos.inami.model.NewRelease
+import com.tanos.inami.model.NewReleaseSettings
+import com.tanos.inami.model.NewReleaseTrack
+import com.tanos.inami.model.ReleaseType
+import com.tanos.inami.data.NewReleaseRepository
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.withContext
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.GenrePlayCount
@@ -79,7 +87,11 @@ class HomeViewModel @Inject constructor(
     private val streamingRepository: StreamingRepository,
     private val playerController: PlayerController,
     private val bridge: LastFmLibraryBridge,
+    private val newReleaseRepository: NewReleaseRepository,
 ) : ViewModel() {
+    private val newReleaseRefresh = MutableStateFlow(0)
+    private val releaseSheet = MutableStateFlow<NewReleaseSheetState?>(null)
+    val newReleaseSheet: StateFlow<NewReleaseSheetState?> = releaseSheet
     private val refreshing = MutableStateFlow(false)
     private val tasteVersion = MutableStateFlow(0)
     private val youTubeVersion = MutableStateFlow(0)
@@ -258,6 +270,40 @@ class HomeViewModel @Inject constructor(
             }
             .flowOn(Dispatchers.Default)
 
+    private val newReleases: StateFlow<NewReleaseState> = combine(
+        settings.map { it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.offlineMode }.distinctUntilChanged(),
+        settings.map { it.homeLayout.newReleases }.distinctUntilChanged(),
+        combine(
+            homeStats.state.map { it.artistPlayCounts }.distinctUntilChanged(),
+            lastFmLibrary.map { it.artists }.distinctUntilChanged(),
+        ) { local, lastFm -> local to lastFm },
+        newReleaseRefresh,
+    ) { enabled, config, (local, lastFm), refresh -> NewReleaseQuery(enabled, config, local, lastFm, refresh) }
+        .distinctUntilChanged()
+        .transformLatest { query ->
+            if (!query.enabled) {
+                emit(NewReleaseState())
+                return@transformLatest
+            }
+            val ranked = blendArtistPlays(query.localPlays, query.lastFmArtists, query.config.artistLimit)
+                .filter { (_, plays) -> plays >= query.config.minPlays }
+            if (ranked.isEmpty()) {
+                emit(NewReleaseState(checked = true, windowDays = query.config.windowDays))
+                return@transformLatest
+            }
+            emit(NewReleaseState(loading = true, windowDays = query.config.windowDays))
+            val names = musicRepository.observeArtists(ranked.map { it.first }).first()
+                .associateBy(Artist::id)
+                .let { byId -> ranked.mapNotNull { (id, _) -> byId[id]?.name } }
+            val releases = newReleaseRepository.latestReleases(names, query.config.windowDays, force = query.refresh > 0)
+                .sortedByDescending { it.releaseDate }
+                .take(if (query.config.showMultiple) query.config.maxShown else 1)
+            emit(NewReleaseState(releases = releases, checked = true, windowDays = query.config.windowDays))
+        }
+        .catch { emit(NewReleaseState(checked = true)) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NewReleaseState())
+
     private val dashboardState = combine(
         combine(recentSongs, rankedSongs, onlineBlend, ::Triple),
         homeArtists,
@@ -312,6 +358,7 @@ class HomeViewModel @Inject constructor(
             quickPlaylists = playlists,
         )
     }
+    .combine(newReleases) { dashboard, releases -> dashboard.copy(newReleases = releases) }
     .flowOn(Dispatchers.Default)
     .stateIn(
         scope = viewModelScope,
@@ -331,10 +378,63 @@ class HomeViewModel @Inject constructor(
                 }
                 youTubeVersion.value++
                 localMatches.clear()
+                newReleaseRefresh.value++
             } finally {
                 refreshing.value = false
             }
         }
+    }
+
+    fun openRelease(release: NewRelease) {
+        viewModelScope.launch {
+            if (release.type == ReleaseType.SINGLE) {
+                playOnlineTrack(release.title, release.artistName, 0L)
+                return@launch
+            }
+            val localAlbumId = findLocalAlbum(release)
+            if (localAlbumId != null) {
+                events.send(HomeEvent.OpenAlbum(localAlbumId))
+                return@launch
+            }
+            releaseSheet.value = NewReleaseSheetState(release, loading = true)
+            val tracks = newReleaseRepository.tracks(release)
+            releaseSheet.update { current -> current?.takeIf { it.release == release }?.copy(tracks = tracks, loading = false) }
+        }
+    }
+
+    fun dismissReleaseSheet() {
+        releaseSheet.value = null
+    }
+
+    fun playReleaseTrack(track: NewReleaseTrack) {
+        viewModelScope.launch { playOnlineTrack(track.title, track.artist, track.durationMs) }
+    }
+
+    private suspend fun playOnlineTrack(title: String, artist: String, durationMs: Long) {
+        val key = onlineSongId(onlineTrackKey(title, artist))
+        if (key in resolvingOnline.value) return
+        resolvingOnline.update { it + key }
+        releaseSheet.update { it?.copy(resolvingTitle = title) }
+        try {
+            when (val result = bridge.launch(title, artist, durationMs)) {
+                is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
+                LastFmLaunchResult.Streaming -> Unit
+                LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"$title\" online"))
+                LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"$title\""))
+            }
+        } finally {
+            resolvingOnline.update { it - key }
+            releaseSheet.update { it?.copy(resolvingTitle = null) }
+        }
+    }
+
+    private suspend fun findLocalAlbum(release: NewRelease): Long? = withContext(Dispatchers.Default) {
+        val wantedAlbum = release.title.lowercase().filter(Char::isLetterOrDigit)
+        musicRepository.search(release.title).first().firstOrNull { song ->
+            song.albumId != null &&
+                song.album.lowercase().filter(Char::isLetterOrDigit) == wantedAlbum &&
+                LastFmLibraryBridge.similarity(song.title, release.artistName, song) != null
+        }?.albumId
     }
 
     fun playOnline(songId: Long): Boolean {
@@ -450,6 +550,29 @@ data class HomeUiState(
     val onlineTracks: Map<Long, OnlineHomeTrack> = emptyMap(),
     val onlineOrigins: Set<HomeDataSource> = emptySet(),
     val resolvingSongIds: Set<Long> = emptySet(),
+    val newReleases: NewReleaseState = NewReleaseState(),
+)
+
+data class NewReleaseState(
+    val releases: List<NewRelease> = emptyList(),
+    val loading: Boolean = false,
+    val checked: Boolean = false,
+    val windowDays: Int = NewReleaseSettings().windowDays,
+)
+
+data class NewReleaseSheetState(
+    val release: NewRelease,
+    val tracks: List<NewReleaseTrack> = emptyList(),
+    val loading: Boolean = false,
+    val resolvingTitle: String? = null,
+)
+
+private data class NewReleaseQuery(
+    val enabled: Boolean,
+    val config: NewReleaseSettings,
+    val localPlays: Map<Long, Int>,
+    val lastFmArtists: Map<Long, com.tanos.inami.model.LastFmTasteArtist>,
+    val refresh: Int,
 )
 
 internal data class OnlineBlend(
@@ -459,6 +582,7 @@ internal data class OnlineBlend(
 
 sealed interface HomeEvent {
     data class PlayLocal(val songId: Long) : HomeEvent
+    data class OpenAlbum(val albumId: Long) : HomeEvent
     data class Message(val text: String) : HomeEvent
 }
 

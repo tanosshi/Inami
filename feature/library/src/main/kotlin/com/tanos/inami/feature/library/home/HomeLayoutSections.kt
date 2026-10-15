@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TouchApp
@@ -92,6 +93,10 @@ fun homeSectionAvailability(
     memories: HomeMemoriesState? = null,
 ): HomeSectionAvailability = when (section) {
     HomeSection.SHORTCUTS -> HomeSectionAvailability(true, "Always available")
+    HomeSection.NEW_RELEASES -> HomeSectionAvailability(
+        state.newReleases.releases.isNotEmpty(),
+        newReleaseHint(state.newReleases, state.newReleases.windowDays),
+    )
     HomeSection.ON_THIS_DAY -> HomeSectionAvailability(
         memories?.onThisDay is UiState.Content,
         "What you play today comes back here on the same date next year.",
@@ -148,6 +153,7 @@ internal val HomeSection.icon: ImageVector
         HomeSection.YOUR_TASTE -> Icons.Rounded.Tag
         HomeSection.RECENTLY_ADDED -> Icons.Rounded.History
         HomeSection.LAST_FM -> Icons.Rounded.GraphicEq
+        HomeSection.NEW_RELEASES -> Icons.Rounded.NewReleases
     }
 
 /** Shown in place of an empty section so the layout stays recognisable and says what will appear. */
@@ -289,7 +295,7 @@ internal fun BoxScope.OnlinePickOverlay(song: Song, resolving: Boolean, badgeMod
 }
 
 @Composable
-private fun PagerDots(count: Int, selected: Int) {
+internal fun PagerDots(count: Int, selected: Int) {
     val motion = InamiMotion.current
     Row(
         modifier = Modifier.fillMaxWidth(),

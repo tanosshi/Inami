@@ -49,6 +49,8 @@ class HomeDashboardActions(
     val onRefresh: () -> Unit,
     val onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
     val onOpenOnThisDay: () -> Unit = {},
+    val onOpenRelease: (com.tanos.inami.model.NewRelease) -> Unit = {},
+    val onOpenArtistByName: (String) -> Unit = {},
 )
 
 /** On this day and Rediscover; null while another device's library is shown, since the history is this phone's. */
@@ -264,6 +266,18 @@ private fun LazyListScope.homeSection(
                         onHide = memo.onHideRediscover,
                     )
                 }
+            }
+            HomeSection.NEW_RELEASES -> HomeSection(
+                title = "New releases",
+                subtitle = "Fresh from the artists you play the most",
+                modifier = modifier,
+            ) {
+                NewReleaseSection(
+                    releases = state.newReleases.releases,
+                    onOpenRelease = actions.onOpenRelease,
+                    onOpenArtist = actions.onOpenArtistByName,
+                    resolvingIds = state.resolvingSongIds,
+                )
             }
             HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
         }

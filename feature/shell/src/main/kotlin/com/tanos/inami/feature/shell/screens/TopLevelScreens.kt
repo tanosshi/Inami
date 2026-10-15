@@ -172,6 +172,7 @@ fun HomeScreen(
     HomeDashboardScreen(
         onPlaySongs = { songs, songId -> handoff.playPlaylist(songs, songId) },
         onOpenOnThisDay = onOpenOnThisDay,
+        onOpenAlbum = { albumId -> onOpenAlbum(AlbumDetail(albumId.toString())) },
         onSongClick = { songId ->
             handoff.playSong(songId)
             onSongClick(songId)
