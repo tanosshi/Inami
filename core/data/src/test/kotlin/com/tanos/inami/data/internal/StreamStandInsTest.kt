@@ -97,6 +97,57 @@ class StreamStandInsTest {
         assertEquals(listOf(0, 1), failures.sorted())
     }
 
+    @Test
+    fun `primary that answers wins over a slower raced fallback`() = runTest {
+        val result = racePrimaryWithFallbacks(
+            primary = { delay(100); "primary" },
+            fallbacks = listOf({ delay(500); "fallback" }),
+            racedCount = 1,
+            graceMs = 2_000,
+        )
+        assertEquals("primary" to false, result)
+    }
+
+    @Test
+    fun `a faster fallback waits the grace period for the primary`() = runTest {
+        val result = racePrimaryWithFallbacks(
+            primary = { delay(1_500); "primary" },
+            fallbacks = listOf({ delay(100); "fallback" }),
+            racedCount = 1,
+            graceMs = 2_000,
+        )
+        assertEquals("primary" to false, result)
+    }
+
+    @Test
+    fun `a faster fallback plays when the primary misses the grace period`() = runTest {
+        val result = racePrimaryWithFallbacks(
+            primary = { delay(10_000); "primary" },
+            fallbacks = listOf({ delay(100); "fallback" }),
+            racedCount = 1,
+            graceMs = 2_000,
+        )
+        assertEquals("fallback" to true, result)
+    }
+
+    @Test
+    fun `fallbacks outside the race only start after everything raced failed`() = runTest {
+        var lateStarted = false
+        val result = racePrimaryWithFallbacks(
+            primary = { null },
+            fallbacks = listOf<suspend () -> String?>({ null }, { lateStarted = true; "late" }),
+            racedCount = 1,
+            graceMs = 2_000,
+        )
+        assertTrue(lateStarted)
+        assertEquals("late" to true, result)
+    }
+
+    @Test
+    fun `nothing playable returns null`() = runTest {
+        assertNull(racePrimaryWithFallbacks<String>(primary = { null }, fallbacks = listOf({ null }), racedCount = 1, graceMs = 10))
+    }
+
     private fun track(
         id: String,
         title: String,

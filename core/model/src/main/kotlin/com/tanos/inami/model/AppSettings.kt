@@ -45,7 +45,12 @@ data class StreamingFallbackSettings(
     val skipUnplayable: Boolean = true,
     /** Updates yt-dlp from nightly builds, which carry YouTube fixes days before stable releases. */
     val ytDlpNightly: Boolean = false,
-)
+    val parallelFallbacks: Int = 1,
+) {
+    companion object {
+        val ParallelFallbacksRange = 1..2
+    }
+}
 
 @Serializable
 data class AppSettings(
@@ -132,6 +137,7 @@ data class AppSettings(
     val hideDuplicatesEnabled: Boolean = true,
     val duplicateRules: DuplicateRules = DuplicateRules(),
     val enricherBehavior: EnricherBehavior = EnricherBehavior(),
+    val sponsorBlock: SponsorBlockSettings = SponsorBlockSettings(),
     val telemetryEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,

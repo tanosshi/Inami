@@ -64,6 +64,7 @@ class FloatingLyricsService :
     @Inject lateinit var playerController: PlayerController
     @Inject lateinit var lyricsRepository: LyricsRepository
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var sponsorBlock: com.tanos.inami.data.SponsorBlockRepository
 
     private val savedStateRegistryController = SavedStateRegistryController.create(this)
     override val savedStateRegistry: SavedStateRegistry
@@ -104,7 +105,8 @@ class FloatingLyricsService :
             combine(
                 playerController.positionState,
                 settingsRepository.observeSettings().map { it.lyricsTimingOffsetMs }.distinctUntilChanged(),
-            ) { position, offset -> position.positionMs + offset }.distinctUntilChanged(),
+                sponsorBlock.timeline,
+            ) { position, offset, _ -> sponsorBlock.lyricsPosition(position.positionMs) + offset }.distinctUntilChanged(),
             playerController.state.map { it.isPlaying }.distinctUntilChanged(),
         ) { lyrics, positionMs, isPlaying ->
             when {

@@ -1309,6 +1309,7 @@ fun SettingsScreen(
                 onChange = onStreamingFallbacksChange,
             )
         }
+        if (settings.streamingEnabled) SponsorBlockSettingsRows(settings.sponsorBlock)
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Networking") {
@@ -2560,6 +2561,10 @@ private fun StreamingFallbackSettingsRows(
                 onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
             )
         }
+        ParallelFallbacksRow(
+            value = fallbacks.parallelFallbacks,
+            onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
+        )
         SwitchRow(
             title = "yt-dlp nightly builds",
             subtitle = "Update yt-dlp from nightly builds, which get YouTube fixes days before stable releases. " +

@@ -231,6 +231,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 return@runCatching Lyrics.None
             }
             dropLyricsFromOlderMatcher()
+            val lookUpOnline = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.LYRICS)
             val existing = dao.get(songId)
             val song = runCatching { musicRepository.getSong(songId) }.getOrNull()
             val localLyrics = localLyricsReader.read(
@@ -243,9 +244,10 @@ internal class LyricsRepositoryImpl @Inject constructor(
             if (local != null) {
                 persist(songId, existing, title, artist, album, local, LyricsOrigin.LOCAL, null)
                 val parsedLocal = LrcParser.parse(local)
+                val upgradePlain = parsedLocal is Lyrics.Plain && lookUpOnline
                 if (
                     source == LyricsSource.LOCAL_ONLY ||
-                    source == LyricsSource.PREFER_LOCAL ||
+                    (source == LyricsSource.PREFER_LOCAL && !upgradePlain) ||
                     parsedLocal is Lyrics.Synced ||
                     parsedLocal is Lyrics.Instrumental
                 ) {
@@ -271,7 +273,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
             val unsyncedFallback = local ?: cached
 
             val online = when (source) {
-                LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> fetchOnline(
+                LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> if (!lookUpOnline) null else fetchOnline(
                     songId = songId,
                     title = title,
                     artist = artist,

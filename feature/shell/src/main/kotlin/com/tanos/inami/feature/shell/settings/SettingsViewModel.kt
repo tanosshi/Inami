@@ -847,6 +847,9 @@ class SettingsViewModel @Inject constructor(
     fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) =
         launchUpdate { settingsRepository.setEnricherBehavior(behavior) }
 
+    fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) =
+        launchUpdate { settingsRepository.setSponsorBlock(settings) }
+
     fun recheckDuplicates() = launchUpdate { libraryRepository.removeDuplicatesNow() }
 
     val hiddenDuplicateCount: kotlinx.coroutines.flow.StateFlow<Int> = libraryRepository.observeHiddenDuplicateCount()

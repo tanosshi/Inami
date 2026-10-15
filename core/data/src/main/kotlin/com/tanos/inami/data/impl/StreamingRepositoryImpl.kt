@@ -19,6 +19,7 @@ import com.tanos.inami.data.internal.SearchResultRanking
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.data.internal.YtDlpAutoUpdater
 import com.tanos.inami.data.internal.firstByPriority
+import com.tanos.inami.data.internal.racePrimaryWithFallbacks
 import com.tanos.inami.data.internal.rankStandIns
 import com.tanos.inami.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
@@ -487,14 +488,21 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
                 onlyBackend == null && fallbacks.youTubeFallbackForSoundCloud
             val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
-            val primaryResult = if (knownProtected) {
-                InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
-            } else {
-                resolveFastest(track, ordered)
-            }
-            if (primaryResult is InamiResult.Success) {
-                return@withContext primaryResult
-            }
+            var primaryResult: InamiResult<StreamResult> = InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
+            val stages = if (onlyBackend != null) emptyList() else fallbackStages(track, fallbacks, canFallBack)
+            val outcome = racePrimaryWithFallbacks(
+                primary = {
+                    if (knownProtected) {
+                        null
+                    } else {
+                        resolveFastest(track, ordered).also { primaryResult = it }.let { (it as? InamiResult.Success)?.data }
+                    }
+                },
+                fallbacks = stages.map { it.second },
+                racedCount = fallbacks.parallelFallbacks,
+                graceMs = FALLBACK_GRACE_MS,
+                onFallbackFailure = { index, error -> Log.w(TAG, "${stages[index].first} fallback failed for ${track.sourceId}", error) },
+            )
             val primaryError = (primaryResult as? InamiResult.Error)?.throwable
             if (
                 track.backend == StreamSource.SOUNDCLOUD &&
@@ -503,22 +511,39 @@ internal class StreamingRepositoryImpl @Inject constructor(
             ) {
                 protectedSoundCloudUrls += track.sourceUrl
             }
-
-            // Prefetches only warm the cache; the real play runs the fallbacks if it still needs them.
-            val standIn = when {
-                onlyBackend != null -> null
-                canFallBack -> youTubeStandInFor(track, fallbacks)
-                track.backend.isYouTube() -> youTubeFallbacks(track, fallbacks, allowSoundCloud = true)
-                else -> null
+            when {
+                outcome == null -> primaryResult
+                !outcome.second -> InamiResult.Success(outcome.first)
+                else -> {
+                    Log.i(TAG, "Playing a fallback for ${track.sourceId}: ${outcome.first.sourceUrl ?: "Invidious"}")
+                    // Cached under the song's own URL so replays skip the sources that just failed.
+                    streamCache[track.sourceUrl] = outcome.first
+                    InamiResult.Success(outcome.first)
+                }
             }
-            if (standIn != null) {
-                // Cached under the song's own URL so replays skip the sources that just failed.
-                streamCache[track.sourceUrl] = standIn
-                return@withContext InamiResult.Success(standIn)
-            }
-
-            primaryResult
         }
+
+    private fun fallbackStages(
+        track: RemoteTrack,
+        fallbacks: StreamingFallbackSettings,
+        soundCloudToYouTube: Boolean,
+    ): List<Pair<String, suspend () -> StreamResult?>> = when {
+        soundCloudToYouTube -> listOf("YouTube" to { youTubeStandInFor(track, fallbacks) })
+        track.backend.isYouTube() -> buildList {
+            val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
+            if (fallbacks.invidiousFallback && videoId != null) {
+                add(
+                    "Invidious" to {
+                        withTimeoutOrNull(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
+                            invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                        }
+                    },
+                )
+            }
+            if (fallbacks.soundCloudFallback) add("SoundCloud" to { soundCloudStandInFor(track) })
+        }
+        else -> emptyList()
+    }
 
     /** A SoundCloud song SoundCloud cannot stream (DRM, region): its YouTube upload, or that upload's own fallbacks. */
     private suspend fun youTubeStandInFor(
@@ -802,6 +827,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
         const val CACHE_EXPIRY_MARGIN_MS = 60_000L
         const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 15_000L
+        const val FALLBACK_GRACE_MS = 2_000L
         const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 12_000L
         const val STAND_IN_SEARCH_LIMIT = 8
         const val STAND_IN_ATTEMPTS = 2

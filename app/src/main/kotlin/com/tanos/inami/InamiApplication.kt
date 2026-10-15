@@ -56,6 +56,9 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
 
+    @Inject
+    lateinit var sponsorBlock: Lazy<com.tanos.inami.data.impl.SponsorBlockRepositoryImpl>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -91,6 +94,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Playback telemetry") {
                         playbackTelemetry.get().attach(applicationScope)
                     }
+                }
+                launch {
+                    runStartupTask("SponsorBlock") { sponsorBlock.get().attach(applicationScope) }
                 }
                 launch {
                     runStartupTask("Floating lyrics") {
