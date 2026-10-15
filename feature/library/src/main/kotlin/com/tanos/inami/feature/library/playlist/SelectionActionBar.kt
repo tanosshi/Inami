@@ -1,22 +1,39 @@
 package com.tanos.inami.feature.library.playlist
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 
 data class SelectionAction(
     val label: String,
@@ -24,46 +41,92 @@ data class SelectionAction(
     val onClick: () -> Unit,
 )
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SelectionActionBar(
     actions: List<SelectionAction>,
     modifier: Modifier = Modifier,
+    selectedCount: Int = 0,
+    onClear: (() -> Unit)? = null,
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            actions.forEach { action ->
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = action.onClick)
-                        .padding(vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    HorizontalFloatingToolbar(
+        expanded = true,
+        colors = FloatingToolbarDefaults.vibrantFloatingToolbarColors(),
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+        leadingContent = if (onClear != null) {
+            {
+                IconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onClear()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
-                    Icon(
-                        imageVector = action.icon,
-                        contentDescription = action.label,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                }
+                AnimatedContent(
+                    targetState = selectedCount,
+                    transitionSpec = {
+                        val up = targetState > initialState
+                        (slideInVertically(motion.fastSpatial()) { if (up) it else -it } + fadeIn(motion.fastEffects()))
+                            .togetherWith(slideOutVertically(motion.fastSpatial()) { if (up) -it else it } + fadeOut(motion.fastEffects()))
+                    },
+                    label = "selectionCount",
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .widthIn(min = 28.dp)
+                        .padding(end = 8.dp)
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                            contentDescription = "$selectedCount selected"
+                        },
+                ) { count ->
                     Text(
-                        text = action.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 2,
+                        text = count.toString(),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
+        } else {
+            null
+        },
+    ) {
+        actions.forEachIndexed { index, action ->
+            val onClick = {
+                haptic.quickClick()
+                action.onClick()
+            }
+            if (index == 0) {
+                FilledIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+                    Icon(action.icon, contentDescription = action.label)
+                }
+            } else {
+                IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+                    Icon(action.icon, contentDescription = action.label)
+                }
+            }
         }
+    }
+}
+
+@Composable
+fun AnimatedSelectionActionBar(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val motion = InamiMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = slideInVertically(motion.spatial()) { it / 2 } + fadeIn(motion.effects()) +
+            scaleIn(motion.spatial(), initialScale = 0.9f),
+        exit = slideOutVertically(motion.fastSpatial()) { it / 2 } + fadeOut(motion.fastEffects()) +
+            scaleOut(motion.fastSpatial(), targetScale = 0.9f),
+    ) {
+        content()
     }
 }

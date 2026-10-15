@@ -389,11 +389,10 @@ private fun InamiShellContent(
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
             miniPlayerActive = miniPlayerActive,
-            miniPlayer = { selectionActive ->
+            miniPlayer = { _ ->
                 ShellMiniPlayer(
                     viewModel = playerBarViewModel,
                     onClick = openFullPlayer,
-                    selectionActive = selectionActive,
                 )
             },
         )
@@ -1013,7 +1012,6 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
 private fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
-    selectionActive: Boolean = false,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
@@ -1024,7 +1022,6 @@ private fun ShellMiniPlayer(
             onSkipNext = viewModel::skipNext,
             onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
-            selectionActive = selectionActive,
             livePosition = livePosition,
         )
     }

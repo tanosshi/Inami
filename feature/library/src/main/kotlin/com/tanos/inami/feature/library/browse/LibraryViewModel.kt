@@ -44,6 +44,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -130,6 +133,12 @@ class LibraryViewModel @Inject constructor(
     private val _searchActive = MutableStateFlow(false)
     val searchActive: StateFlow<Boolean> = _searchActive.asStateFlow()
 
+    private val trackListFrozen = MutableStateFlow(false)
+
+    fun setTrackListFrozen(frozen: Boolean) {
+        trackListFrozen.value = frozen
+    }
+
     val pagedTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
         combine(
             effectiveSortFilter,
@@ -154,6 +163,7 @@ class LibraryViewModel @Inject constructor(
         }
             .distinctUntilChanged()
             .flatMapLatest(musicRepository::pagedSongs)
+            .heldWhile(trackListFrozen)
             .cachedIn(viewModelScope)
 
     val favoriteTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
@@ -292,3 +302,26 @@ private fun LibraryFilterOption.toSongLibraryFilter(): SongLibraryFilter = when 
     LibraryFilterOption.ADDED_THIS_WEEK -> SongLibraryFilter.ADDED_THIS_WEEK
     LibraryFilterOption.DUPLICATES -> SongLibraryFilter.DUPLICATES
 }
+
+internal fun <T> Flow<T>.heldWhile(held: StateFlow<Boolean>): Flow<T> = channelFlow {
+    val lock = Mutex()
+    var pending: Any? = NoPendingValue
+    launch {
+        held.collect { isHeld ->
+            if (isHeld) return@collect
+            lock.withLock {
+                val value = pending
+                pending = NoPendingValue
+                if (value !== NoPendingValue) {
+                    @Suppress("UNCHECKED_CAST")
+                    send(value as T)
+                }
+            }
+        }
+    }
+    collect { value ->
+        lock.withLock { if (held.value) pending = value else send(value) }
+    }
+}
+
+private object NoPendingValue
