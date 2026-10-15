@@ -88,6 +88,9 @@ class HeadGesturesViewModel @Inject constructor(
 
     private val permission = MutableStateFlow(tracker.hasPermission())
     private val permanentlyDenied = savedStateHandle.getStateFlow(KEY_PERMANENTLY_DENIED, false)
+
+    /** Connecting knocks the Galaxy Buds app off the buds, so it only happens when the user asks. */
+    private val connectRequested = savedStateHandle.getStateFlow(KEY_CONNECT_REQUESTED, false)
     private val moving = MutableStateFlow(false)
     private val clock = flow {
         while (true) {
@@ -101,6 +104,7 @@ class HeadGesturesViewModel @Inject constructor(
         tracker.bluetooth,
         permission,
         permanentlyDenied,
+        connectRequested,
         tracker.device,
         tracker.diagnostics,
         moving,
@@ -111,10 +115,11 @@ class HeadGesturesViewModel @Inject constructor(
             bluetooth = values[1] as BluetoothAvailability,
             permissionGranted = values[2] as Boolean,
             permanentlyDenied = values[3] as Boolean,
-            device = values[4] as BudsDevice?,
-            diagnostics = values[5] as HeadTrackerDiagnostics,
-            moving = values[6] as Boolean,
-            nowMs = values[7] as Long,
+            connectRequested = values[4] as Boolean,
+            device = values[5] as BudsDevice?,
+            diagnostics = values[6] as HeadTrackerDiagnostics,
+            moving = values[7] as Boolean,
+            nowMs = values[8] as Long,
         )
     }.distinctUntilChanged().stateIn(
         viewModelScope,
@@ -158,13 +163,23 @@ class HeadGesturesViewModel @Inject constructor(
 
     fun onScreenStarted() {
         refresh()
+        if (connectRequested.value) tracker.acquire(OWNER)
+    }
+
+    fun connect() {
+        savedStateHandle[KEY_CONNECT_REQUESTED] = true
         tracker.acquire(OWNER)
+    }
+
+    fun dismissConnectionWarning() {
+        viewModelScope.launch { settingsRepository.updateHeadGestures { it.copy(connectionWarningDismissed = true) } }
     }
 
     fun onScreenStopped() {
         fixJob?.cancel()
         _fixRun.value = null
         tracker.release(OWNER)
+        savedStateHandle[KEY_CONNECT_REQUESTED] = false
         startNewSession()
         _hasSamples.value = false
     }
@@ -360,6 +375,7 @@ class HeadGesturesViewModel @Inject constructor(
         const val OWNER = "head-gestures-screen"
         const val KEY_PERMANENTLY_DENIED = "permanentlyDenied"
         const val KEY_SYNC_ACTIVE = "syncActive"
+        const val KEY_CONNECT_REQUESTED = "connectRequested"
         const val CLOCK_INTERVAL_MS = 500L
         const val SYNC_TICK_MS = 100L
         const val ANGLES_INTERVAL_MS = 100L

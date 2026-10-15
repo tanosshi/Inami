@@ -12,6 +12,7 @@ sealed interface Compatibility {
     data object BluetoothOff : Compatibility
     data class PermissionMissing(val permanentlyDenied: Boolean) : Compatibility
     data object NoBuds : Compatibility
+    data class NotConnected(val device: BudsDevice) : Compatibility
     data class Connecting(val device: BudsDevice, val reconnecting: Boolean) : Compatibility
     data class Unsupported(val device: BudsDevice) : Compatibility
     data class Busy(val device: BudsDevice, val retrying: Boolean) : Compatibility
@@ -38,6 +39,7 @@ sealed interface Compatibility {
             bluetooth: BluetoothAvailability,
             permissionGranted: Boolean,
             permanentlyDenied: Boolean,
+            connectRequested: Boolean,
             device: BudsDevice?,
             diagnostics: HeadTrackerDiagnostics,
             moving: Boolean,
@@ -47,6 +49,7 @@ sealed interface Compatibility {
             if (!permissionGranted) return PermissionMissing(permanentlyDenied)
             if (bluetooth == BluetoothAvailability.OFF) return BluetoothOff
             if (device == null) return NoBuds
+            if (!connectRequested) return NotConnected(device)
             return when (tracker) {
                 HeadTrackerState.Idle -> Connecting(device, reconnecting = false)
                 is HeadTrackerState.Connecting ->

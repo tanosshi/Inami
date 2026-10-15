@@ -13,6 +13,7 @@ data class HeadGestureSettings(
     val syncedAtMs: Long? = null,
     /** 0 = Relaxed (smaller moves count) … 1 = Precise (needs a clear move). */
     val sensitivity: Float = 0.5f,
+    val connectionWarningDismissed: Boolean = false,
 )
 
 @Serializable

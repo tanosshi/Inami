@@ -74,6 +74,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 /** Everything the card can ask the screen to do; Activity-level intents live in the screen. */
 internal class CompatibilityActions(
+    val connect: () -> Unit,
     val requestPermission: () -> Unit,
     val openAppSettings: () -> Unit,
     val enableBluetooth: () -> Unit,
@@ -152,6 +153,12 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
         Icons.Filled.Headphones,
         "Put your buds in.",
         "Put your buds in and I'll find your head. They need to be paired and connected.",
+        tone = Tone.NEUTRAL,
+    )
+    is Compatibility.NotConnected -> CompatibilityCopy(
+        Icons.Filled.Earbuds,
+        "Connect to ${device.name}",
+        "Head gestures read motion from your buds. The Galaxy Buds app disconnects while they run.",
         tone = Tone.NEUTRAL,
     )
     is Compatibility.Connecting -> CompatibilityCopy(
@@ -340,6 +347,7 @@ private fun CompatibilityButtons(compatibility: Compatibility, actions: Compatib
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when (compatibility) {
             Compatibility.NoHardware, is Compatibility.Live, is Compatibility.Connecting, is Compatibility.OneBud -> Unit
+            is Compatibility.NotConnected -> PrimaryAction("Connect", tap(actions.connect))
             Compatibility.BluetoothOff -> PrimaryAction("Turn on", tap(actions.enableBluetooth))
             is Compatibility.PermissionMissing -> if (compatibility.permanentlyDenied) {
                 PrimaryAction("Open app settings", tap(actions.openAppSettings))
