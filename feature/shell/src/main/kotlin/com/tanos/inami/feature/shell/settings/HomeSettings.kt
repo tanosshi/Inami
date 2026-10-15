@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
@@ -130,6 +131,8 @@ class HomeSettingsViewModel @Inject constructor(
         layout.copy(dataSources = if (enabled) layout.dataSources + source else layout.dataSources - source)
     }
 
+    fun setNewReleaseSettings(settings: com.tanos.inami.model.NewReleaseSettings) = edit { it.copy(newReleases = settings) }
+
     fun enableHomeTab() {
         viewModelScope.launch {
             val tabs = settings.first().enabledTabs
@@ -232,6 +235,11 @@ internal fun HomeSettingsContent(
             onVisibleChange = viewModel::setVisible,
         )
     }
+    HomeNewReleaseSettings(
+        settings = layout.newReleases,
+        sectionVisible = layout.isVisible(HomeSection.NEW_RELEASES),
+        onChange = viewModel::setNewReleaseSettings,
+    )
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN), contentAlignment = Alignment.CenterEnd) {
         val haptic = LocalHapticController.current
         TextButton(
@@ -400,4 +408,5 @@ private fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.YOUR_TASTE -> Icons.Rounded.Tag
     HomeSection.RECENTLY_ADDED -> Icons.Rounded.History
     HomeSection.LAST_FM -> Icons.Rounded.GraphicEq
+    HomeSection.NEW_RELEASES -> Icons.Rounded.NewReleases
 }

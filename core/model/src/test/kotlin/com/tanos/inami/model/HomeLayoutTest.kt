@@ -22,7 +22,7 @@ class HomeLayoutTest {
 
         val ordered = HomeLayout(sections = saved).ordered.map(HomeSectionSetting::section)
 
-        assertEquals(ordered.indexOf(HomeSection.SHORTCUTS) + 1, ordered.indexOf(HomeSection.ON_THIS_DAY))
+        assertEquals(ordered.indexOf(HomeSection.NEW_RELEASES) + 1, ordered.indexOf(HomeSection.ON_THIS_DAY))
         assertEquals(ordered.indexOf(HomeSection.MADE_FOR_YOU) + 1, ordered.indexOf(HomeSection.REDISCOVER))
         assertEquals(HomeSection.LAST_FM, ordered.first())
     }

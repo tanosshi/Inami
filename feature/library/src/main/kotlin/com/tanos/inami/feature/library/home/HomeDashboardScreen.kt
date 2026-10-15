@@ -30,6 +30,7 @@ fun HomeDashboardScreen(
     onOpenPlaylist: (com.tanos.inami.model.Playlist) -> Unit = {},
     onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
     onOpenOnThisDay: () -> Unit = {},
+    onOpenAlbum: (Long) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
@@ -61,6 +62,7 @@ fun HomeDashboardScreen(
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
     val context = androidx.compose.ui.platform.LocalContext.current
     val currentOnSongClick by androidx.compose.runtime.rememberUpdatedState(onSongClick)
+    val currentOnOpenAlbum by androidx.compose.runtime.rememberUpdatedState(onOpenAlbum)
     androidx.compose.runtime.LaunchedEffect(lastFmViewModel) {
         lastFmViewModel.eventFlow.collect { event ->
             when (event) {
@@ -82,6 +84,7 @@ fun HomeDashboardScreen(
         viewModel.eventFlow.collect { event ->
             when (event) {
                 is HomeEvent.PlayLocal -> currentOnSongClick(event.songId)
+                is HomeEvent.OpenAlbum -> currentOnOpenAlbum(event.albumId)
                 is HomeEvent.Message -> snackbarHostState.showSnackbar(event.text)
             }
         }
@@ -103,7 +106,19 @@ fun HomeDashboardScreen(
         },
         onPlaySongs = onPlaySongs,
         onOpenOnThisDay = onOpenOnThisDay,
+        onOpenRelease = viewModel::openRelease,
+        onOpenArtistByName = onOpenArtistByName,
     )
+    val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()
+    releaseSheet?.let { sheet ->
+        NewReleaseSheet(
+            state = sheet,
+            onDismiss = viewModel::dismissReleaseSheet,
+            onPlayTrack = viewModel::playReleaseTrack,
+            onRetry = { viewModel.openRelease(sheet.release) },
+            onOpenArtist = onOpenArtistByName,
+        )
+    }
     HomeDashboardContent(
         state = state,
         layout = layout,

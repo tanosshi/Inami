@@ -5,6 +5,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class HomeSection(val label: String, val description: String, val defaultVisible: Boolean = true) {
     SHORTCUTS("Shortcuts", "Recently played, added, most played and favourites"),
+    NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false),
     ON_THIS_DAY("On this day", "What you played on this date in earlier years"),
     REDISCOVER("Rediscover", "Old favourites you haven't played in a while"),
     SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most"),
@@ -33,6 +34,7 @@ data class HomeLayout(
     /** Show a hint card where a section has nothing to show yet instead of hiding it. */
     val showPlaceholders: Boolean = true,
     val dataSources: Set<HomeDataSource> = HomeDataSource.entries.toSet(),
+    val newReleases: NewReleaseSettings = NewReleaseSettings(),
 ) {
     /**
      * Saved order plus any section added in a newer version, so updates never lose a section. A new section lands
@@ -57,6 +59,7 @@ data class HomeLayout(
     companion object {
         val DEFAULT_SECTIONS: List<HomeSectionSetting> = listOf(
             HomeSection.SHORTCUTS,
+            HomeSection.NEW_RELEASES,
             HomeSection.ON_THIS_DAY,
             HomeSection.MADE_FOR_YOU,
             HomeSection.REDISCOVER,
