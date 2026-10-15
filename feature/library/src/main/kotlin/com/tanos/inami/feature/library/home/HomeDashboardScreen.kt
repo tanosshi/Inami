@@ -78,8 +78,16 @@ fun HomeDashboardScreen(
             onConnect = onConnectLastFm,
         )
     }
+    LaunchedEffect(viewModel) {
+        viewModel.eventFlow.collect { event ->
+            when (event) {
+                is HomeEvent.PlayLocal -> currentOnSongClick(event.songId)
+                is HomeEvent.Message -> snackbarHostState.showSnackbar(event.text)
+            }
+        }
+    }
     val actions = HomeDashboardActions(
-        onSongClick = onSongClick,
+        onSongClick = { songId -> if (!viewModel.playOnline(songId)) onSongClick(songId) },
         onArtistClick = onArtistClick,
         onOpenRecentlyAdded = onOpenRecentlyAdded,
         onOpenRecentlyPlayed = onOpenRecentlyPlayed,

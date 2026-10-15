@@ -18,6 +18,13 @@ enum class HomeSection(val label: String, val description: String, val defaultVi
 }
 
 @Serializable
+enum class HomeDataSource(val label: String, val description: String) {
+    STREAMED("Streamed in Inami", "Online songs you play often here"),
+    LAST_FM("Last.fm", "Your scrobbled favourites, even ones not on this device"),
+    YOUTUBE_MUSIC("YouTube Music", "Your YouTube Music history and liked songs"),
+}
+
+@Serializable
 data class HomeSectionSetting(val section: HomeSection, val visible: Boolean = true)
 
 @Serializable
@@ -25,6 +32,7 @@ data class HomeLayout(
     val sections: List<HomeSectionSetting> = DEFAULT_SECTIONS,
     /** Show a hint card where a section has nothing to show yet instead of hiding it. */
     val showPlaceholders: Boolean = true,
+    val dataSources: Set<HomeDataSource> = HomeDataSource.entries.toSet(),
 ) {
     /**
      * Saved order plus any section added in a newer version, so updates never lose a section. A new section lands
