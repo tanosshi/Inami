@@ -22,6 +22,7 @@ import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.SearchHistoryRepository
+import com.tanos.inami.data.StreamedPlaysRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecommendationRepository
@@ -57,6 +58,7 @@ import com.tanos.inami.data.impl.AutoPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.OnlineMixRepositoryImpl
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.impl.SearchHistoryRepositoryImpl
+import com.tanos.inami.data.impl.StreamedPlaysRepositoryImpl
 import com.tanos.inami.data.impl.TelemetryRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
 import com.tanos.inami.data.impl.RecommendationRepositoryImpl
@@ -133,6 +135,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindSearchHistoryRepository(impl: SearchHistoryRepositoryImpl): SearchHistoryRepository
+
+    @Binds @Singleton
+    fun bindStreamedPlaysRepository(impl: StreamedPlaysRepositoryImpl): StreamedPlaysRepository
 
     @Binds @Singleton
     fun bindTelemetryRepository(impl: TelemetryRepositoryImpl): TelemetryRepository

@@ -1,6 +1,13 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material3.LoadingIndicator
+import com.tanos.inami.model.SongSource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -177,7 +184,12 @@ internal fun HomeSectionPlaceholder(section: HomeSection, hint: String, modifier
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun SpeedDialPager(songs: List<Song>, onSongClick: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun SpeedDialPager(
+    songs: List<Song>,
+    onSongClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    resolvingIds: Set<Long> = emptySet(),
+) {
     val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE) }
     val pagerState = rememberPagerState { pages.size }
     val leadShapes = listOf(
@@ -202,7 +214,7 @@ internal fun SpeedDialPager(songs: List<Song>, onSongClick: (Long) -> Unit, modi
                             } else {
                                 InamiArtworkShapes.tile
                             }
-                            SpeedDialTile(song, shape, onSongClick, Modifier.weight(1f))
+                            SpeedDialTile(song, shape, onSongClick, Modifier.weight(1f), song.id in resolvingIds)
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -214,7 +226,7 @@ internal fun SpeedDialPager(songs: List<Song>, onSongClick: (Long) -> Unit, modi
 }
 
 @Composable
-private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit, modifier: Modifier) {
+private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit, modifier: Modifier, resolving: Boolean) {
     val haptic = LocalHapticController.current
     val interaction = remember { MutableInteractionSource() }
     Box(
@@ -242,6 +254,37 @@ private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp),
         )
+        OnlinePickOverlay(song = song, resolving = resolving)
+    }
+}
+
+@Composable
+internal fun BoxScope.OnlinePickOverlay(song: Song, resolving: Boolean, badgeModifier: Modifier = Modifier) {
+    if (song.source != SongSource.STREAM) return
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.45f),
+        contentColor = Color.White,
+        modifier = badgeModifier.align(Alignment.TopStart).padding(8.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Cloud,
+            contentDescription = "Streams online",
+            modifier = Modifier.padding(5.dp).size(14.dp),
+        )
+    }
+    AnimatedVisibility(
+        visible = resolving,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            LoadingIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+        }
     }
 }
 

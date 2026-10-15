@@ -118,6 +118,7 @@ class PlaybackTelemetryTest {
             },
             telemetryRepository = javax.inject.Provider { mockk(relaxed = true) },
             loveSync = javax.inject.Provider { mockk(relaxed = true) },
+            streamedPlays = javax.inject.Provider { mockk(relaxed = true) },
             ioDispatcher = dispatcher,
         )
         return Fixture(telemetry, playerState, positionState, lastFm, playStats)

@@ -299,8 +299,21 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         "API: ${apiAttempt.exceptionOrNull()?.message ?: "no tracks returned"}. " +
                         "HTML fallback: ${htmlAttempt.exceptionOrNull()?.message ?: "no tracks returned"}.",
                 )
-            }.preserveCachedValue(cachedBefore) { error, cached ->
+            }.preserveCachedValue(cachedBefore ?: cachedPlaylistTracks(id, allowStale = true)) { error, cached ->
                 Log.w(TAG, "playlistTracks: refresh failed; keeping ${cached.size} cached tracks", error)
+            }
+        }
+
+    override suspend fun listeningHistory(preferCache: Boolean): Result<List<RemoteTrack>> =
+        withContext(ioDispatcher) {
+            val cookies = savedCookies() ?: return@withContext Result.success(emptyList())
+            if (preferCache) cachedPlaylistTracks(HISTORY_CACHE_ID)?.let { return@withContext Result.success(it) }
+            runCatchingCancellable {
+                YouTubeMusicParser.parseTracks(fetchBrowse(cookies, HISTORY_BROWSE_ID, "innertube_history"))
+                    .withMissingArtists()
+                    .also { if (it.isNotEmpty()) cachePlaylistTracks(HISTORY_CACHE_ID, it) }
+            }.recoverCatching { error ->
+                cachedPlaylistTracks(HISTORY_CACHE_ID, allowStale = true) ?: throw error
             }
         }
 
@@ -341,13 +354,13 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         Log.d(TAG, "onStreamingEngineState: purged playlist caches after ${nowSec - disabledSince}s disabled")
     }
 
-    private fun cachedPlaylistTracks(id: String): List<RemoteTrack>? {
+    private fun cachedPlaylistTracks(id: String, allowStale: Boolean = false): List<RemoteTrack>? {
         val encoded = preferences.getString(TRACKS_CACHE_KEY_PREFIX + id, null) ?: return null
         val cached = runCatchingCancellable {
             ytmJson.decodeFromString(CachedPlaylistTracks.serializer(), encoded)
         }.getOrNull() ?: return null
         val ageSec = System.currentTimeMillis() / 1_000L - cached.savedAtSec
-        if (ageSec > TRACKS_CACHE_TTL_SEC || cached.tracks.isEmpty()) return null
+        if ((!allowStale && ageSec > TRACKS_CACHE_TTL_SEC) || cached.tracks.isEmpty()) return null
         return cached.tracks.map { track ->
             RemoteTrack(
                 sourceId = track.id,
@@ -1029,6 +1042,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     private companion object {
         const val BASE_URL = "https://music.youtube.com"
         const val LIKED_PLAYLIST_ID = "LM"
+        const val HISTORY_BROWSE_ID = "FEmusic_history"
+        const val HISTORY_CACHE_ID = "history"
         const val PREFERENCES_NAME = "youtube_music_account"
         const val COOKIES_KEY = "cookies"
         const val AUTH_USER_KEY = "auth_user"

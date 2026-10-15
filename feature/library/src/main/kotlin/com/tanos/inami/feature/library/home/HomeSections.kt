@@ -255,7 +255,12 @@ private fun HomeShortcutTile(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun SuggestionCarousel(songs: List<Song>, onSongClick: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun SuggestionCarousel(
+    songs: List<Song>,
+    onSongClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    resolvingIds: Set<Long> = emptySet(),
+) {
     val haptic = LocalHapticController.current
     val itemCount by rememberUpdatedState(songs.size)
     val state = rememberCarouselState { itemCount }
@@ -312,6 +317,11 @@ internal fun SuggestionCarousel(songs: List<Song>, onSongClick: (Long) -> Unit, 
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                OnlinePickOverlay(
+                    song = song,
+                    resolving = song.id in resolvingIds,
+                    badgeModifier = Modifier.graphicsLayer { translationX = drawInfo.maskRect.left },
+                )
             }
         }
     }

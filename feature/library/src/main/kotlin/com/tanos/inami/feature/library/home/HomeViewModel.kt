@@ -10,6 +10,16 @@ import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamedPlaysRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.HomeLayout
@@ -26,6 +36,9 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,6 +55,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -60,9 +74,18 @@ class HomeViewModel @Inject constructor(
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
+    streamedPlaysRepository: StreamedPlaysRepository,
+    private val youTubeMusicRepository: YouTubeMusicRepository,
+    private val streamingRepository: StreamingRepository,
+    private val playerController: PlayerController,
+    private val bridge: LastFmLibraryBridge,
 ) : ViewModel() {
     private val refreshing = MutableStateFlow(false)
     private val tasteVersion = MutableStateFlow(0)
+    private val youTubeVersion = MutableStateFlow(0)
+    private val resolvingOnline = MutableStateFlow<Set<Long>>(emptySet())
+    private val events = Channel<HomeEvent>(Channel.BUFFERED)
+    val eventFlow: Flow<HomeEvent> = events.receiveAsFlow()
 
     // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
     private val lastFmRepository: Deferred<LastFmRepository> =
@@ -92,6 +115,7 @@ class HomeViewModel @Inject constructor(
     private val lastFmTaste: Flow<LastFmTasteProfile?> = combine(lastFmActive, tasteVersion, ::Pair)
         .mapLatest { (active, _) -> if (active) loadTaste(force = false) else null }
         .distinctUntilChanged()
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
     private val lastFmLibrary: StateFlow<LastFmLibraryMatch> = combine(
         lastFmTaste.flatMapLatest { taste ->
@@ -120,6 +144,71 @@ class HomeViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LastFmLibraryMatch())
 
+    private val localMatches = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
+    private val dataSources: Flow<Set<HomeDataSource>> = settings
+        .map { it.homeLayout.dataSources }
+        .distinctUntilChanged()
+
+    private val streamedTracks: Flow<List<OnlineHomeTrack>> = dataSources
+        .map { HomeDataSource.STREAMED in it }
+        .distinctUntilChanged()
+        .flatMapLatest { enabled ->
+            if (enabled) streamedPlaysRepository.observeTopStreamed(ONLINE_SOURCE_LIMIT).map(::streamedHomeTracks) else flowOf(emptyList())
+        }
+        .catch { emit(emptyList()) }
+
+    private val youTubeTracks: Flow<List<OnlineHomeTrack>> = combine(
+        dataSources.map { HomeDataSource.YOUTUBE_MUSIC in it },
+        youTubeMusicRepository.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged(),
+        youTubeVersion,
+    ) { enabled, connected, version -> Triple(enabled, connected, version) }
+        .distinctUntilChanged()
+        .mapLatest { (enabled, connected, version) ->
+            if (!enabled || !connected) return@mapLatest emptyList()
+            val forced = version > 0
+            kotlinx.coroutines.coroutineScope {
+                val history = async { youTubeMusicRepository.listeningHistory(preferCache = !forced).getOrDefault(emptyList()) }
+                val liked = async { youTubeMusicRepository.playlistTracks(LIKED_PLAYLIST, preferCache = !forced).getOrDefault(emptyList()) }
+                youTubeHomeTracks(history.await(), liked.await())
+            }
+        }
+        .catch { emit(emptyList()) }
+
+    private val lastFmOnlineTracks: Flow<List<OnlineHomeTrack>> = combine(
+        dataSources.map { HomeDataSource.LAST_FM in it }.distinctUntilChanged(),
+        surfaces.map { it.madeForYou }.distinctUntilChanged(),
+        lastFmTaste,
+    ) { enabled, madeForYou, taste -> taste?.takeIf { enabled && madeForYou } }
+        .flatMapLatest { taste ->
+            if (taste == null || taste.tracks.isEmpty()) {
+                flowOf(emptyList())
+            } else {
+                val tracks = taste.tracks.take(ONLINE_SOURCE_LIMIT)
+                val weights = tracks.associate { onlineTrackKey(it.title, it.artist) to it.weight }
+                flow { emitAll(lastFmRepository.await().coveredTracks(tracks.map { LastFmTrackPlayCount(it.title, it.artist, it.plays) })) }
+                    .map { covered -> lastFmHomeTracks(covered, weights) }
+            }
+        }
+        .catch { emit(emptyList()) }
+
+    private val onlineBlend: StateFlow<OnlineBlend> = combine(streamedTracks, youTubeTracks, lastFmOnlineTracks) { streamed, youTube, lastFm ->
+        mergeOnlineTracks(listOf(streamed, youTube, lastFm), ONLINE_CANDIDATE_LIMIT)
+    }
+        .distinctUntilChanged()
+        .mapLatest { candidates ->
+            val localWeights = HashMap<Long, Float>()
+            val online = ArrayList<OnlineHomeTrack>(candidates.size)
+            candidates.forEach { track ->
+                val local = localMatches.getOrPut(track.key) { bridge.findLocal(track.title, track.artist, LOCAL_MATCH_MINIMUM)?.id ?: NO_LOCAL_MATCH }
+                if (local != NO_LOCAL_MATCH) localWeights.merge(local, track.weight, ::maxOf) else online += track
+            }
+            OnlineBlend(localWeights, online)
+        }
+        .catch { emit(OnlineBlend()) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), OnlineBlend())
+
     private val recentSongs =
         musicRepository.observeRecentlyAddedSongs(CANDIDATE_SONG_LIMIT)
             .flowOn(Dispatchers.Default)
@@ -127,7 +216,11 @@ class HomeViewModel @Inject constructor(
     private val rankedSongIds: Flow<List<Long>> = combine(
         homeStats.state.map { it.topSongIds.take(CANDIDATE_SONG_LIMIT) }.distinctUntilChanged(),
         lastFmLibrary.map { it.songWeights }.distinctUntilChanged(),
-    ) { local, lastFm -> blendRankedSongs(local, lastFm).take(CANDIDATE_SONG_LIMIT) }
+        onlineBlend.map { it.localWeights }.distinctUntilChanged(),
+    ) { local, lastFm, online ->
+        val weights = HashMap(lastFm).apply { online.forEach { (id, weight) -> merge(id, weight, ::maxOf) } }
+        blendRankedSongs(local, weights).take(CANDIDATE_SONG_LIMIT)
+    }
         .distinctUntilChanged()
 
     private val rankedSongs: Flow<List<Song>> = rankedSongIds
@@ -166,24 +259,30 @@ class HomeViewModel @Inject constructor(
             .flowOn(Dispatchers.Default)
 
     private val dashboardState = combine(
-        recentSongs,
-        rankedSongs,
+        combine(recentSongs, rankedSongs, onlineBlend, ::Triple),
         homeArtists,
         refreshing,
         lastFmLibrary.map { it.songWeights.isNotEmpty() to it.artists.isNotEmpty() }.distinctUntilChanged(),
-    ) { recent, ranked, artists, isRefreshing, (blendedSongs, blendedArtists) ->
+        resolvingOnline,
+    ) { (recent, ranked, blend), artists, isRefreshing, (blendedSongs, blendedArtists), resolving ->
+        val online = blend.online
+        val speedDial = blendOnlineIntoSongs(ranked, online, SPEED_DIAL_LIMIT)
+        val suggestionPool = blendOnlineIntoSongs(ranked + recent, online, CANDIDATE_SONG_LIMIT)
         HomeUiState(
             recentSongs = recent.take(HOME_ITEM_LIMIT),
             suggestions = distinctAlbumSuggestions(
-                songs = ranked + recent,
+                songs = suggestionPool,
                 limit = HOME_SUGGESTION_LIMIT,
             ),
-            speedDial = ranked.take(SPEED_DIAL_LIMIT),
+            speedDial = speedDial,
             topArtists = artists,
             isRefreshing = isRefreshing,
             isLoaded = true,
-            blendsLastFm = blendedSongs,
+            blendsLastFm = blendedSongs || online.any { HomeDataSource.LAST_FM in it.origins },
             artistsBlendLastFm = blendedArtists,
+            onlineTracks = online.associateBy(OnlineHomeTrack::songId),
+            onlineOrigins = online.flatMapTo(LinkedHashSet()) { it.origins },
+            resolvingSongIds = resolving,
         )
     }
     .flowOn(Dispatchers.Default)
@@ -230,10 +329,50 @@ class HomeViewModel @Inject constructor(
                     loadTaste(force = true)
                     tasteVersion.value++
                 }
+                youTubeVersion.value++
+                localMatches.clear()
             } finally {
                 refreshing.value = false
             }
         }
+    }
+
+    fun playOnline(songId: Long): Boolean {
+        val track = uiState.value.onlineTracks[songId] ?: return false
+        if (songId in resolvingOnline.value) return true
+        viewModelScope.launch {
+            resolvingOnline.update { it + songId }
+            try {
+                val direct = track.toRemoteTrack()?.let { remote ->
+                    when (val spec = streamingRepository.resolveToSpec(remote)) {
+                        is InamiResult.Success -> {
+                            playerController.setQueue(
+                                listOf(spec.data.copy(title = track.title, artist = track.artist, artworkUri = track.artworkUri ?: spec.data.artworkUri)),
+                                startIndex = 0,
+                            )
+                            playerController.play()
+                            true
+                        }
+                        else -> false
+                    }
+                } ?: false
+                if (!direct) {
+                    when (val result = bridge.launch(track.title, track.artist, track.durationMs)) {
+                        is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
+                        LastFmLaunchResult.Streaming -> Unit
+                        LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"${track.title}\" online"))
+                        LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"${track.title}\""))
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                events.send(HomeEvent.Message("Couldn't start \"${track.title}\""))
+            } finally {
+                resolvingOnline.update { it - songId }
+            }
+        }
+        return true
     }
 
     private fun songsInOrder(songIds: List<Long>): Flow<List<Song>> =
@@ -261,6 +400,11 @@ class HomeViewModel @Inject constructor(
         const val SPEED_DIAL_LIMIT = 27
         const val QUICK_PICK_LIMIT = 24
         const val QUICK_PLAYLIST_LIMIT = 8
+        const val ONLINE_SOURCE_LIMIT = 40
+        const val ONLINE_CANDIDATE_LIMIT = 40
+        const val LOCAL_MATCH_MINIMUM = 0.85f
+        const val NO_LOCAL_MATCH = Long.MIN_VALUE
+        const val LIKED_PLAYLIST = "LM"
     }
 }
 
@@ -303,7 +447,20 @@ data class HomeUiState(
     val blendsLastFm: Boolean = false,
     val artistsBlendLastFm: Boolean = false,
     val tasteBlendsLastFm: Boolean = false,
+    val onlineTracks: Map<Long, OnlineHomeTrack> = emptyMap(),
+    val onlineOrigins: Set<HomeDataSource> = emptySet(),
+    val resolvingSongIds: Set<Long> = emptySet(),
 )
+
+internal data class OnlineBlend(
+    val localWeights: Map<Long, Float> = emptyMap(),
+    val online: List<OnlineHomeTrack> = emptyList(),
+)
+
+sealed interface HomeEvent {
+    data class PlayLocal(val songId: Long) : HomeEvent
+    data class Message(val text: String) : HomeEvent
+}
 
 data class HomeArtist(
     val id: Long,

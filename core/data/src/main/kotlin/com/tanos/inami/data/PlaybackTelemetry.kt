@@ -28,6 +28,7 @@ class PlaybackTelemetry @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val telemetryRepository: Provider<TelemetryRepository>,
     private val loveSync: Provider<com.tanos.inami.data.scrobble.LastFmLoveSync>,
+    private val streamedPlays: Provider<StreamedPlaysRepository>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -167,6 +168,9 @@ class PlaybackTelemetry @Inject constructor(
             telemetryRepository.get().record("skip15", "song:${track.song.id}")
         }
 
+        if (completed && track.song.source == SongSource.STREAM) {
+            runCatching { streamedPlays.get().record(track.song, track.startedAtSec) }
+        }
         runCatching {
             playStatsRepository.get().record(
                 PlayEvent(

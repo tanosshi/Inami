@@ -200,14 +200,14 @@ private fun LazyListScope.homeSection(
         when (section) {
             HomeSection.MADE_FOR_YOU -> HomeSection(
                 title = "Made for you",
-                subtitle = if (state.blendsLastFm) "From your plays here and on Last.fm" else "From what you play the most",
+                subtitle = homeMixSubtitle(state, fallback = "From what you play the most"),
                 modifier = modifier,
-            ) { SuggestionCarousel(state.suggestions, actions.onSongClick) }
+            ) { SuggestionCarousel(state.suggestions, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
             HomeSection.SPEED_DIAL -> HomeSection(
                 title = "Speed dial",
-                subtitle = "The songs you reach for most",
+                subtitle = homeMixSubtitle(state, fallback = "The songs you reach for most"),
                 modifier = modifier,
-            ) { SpeedDialPager(state.speedDial, actions.onSongClick) }
+            ) { SpeedDialPager(state.speedDial, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
             HomeSection.QUICK_PLAYLISTS -> HomeSection(title = "Your playlists", modifier = modifier) {
                 QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
             }
