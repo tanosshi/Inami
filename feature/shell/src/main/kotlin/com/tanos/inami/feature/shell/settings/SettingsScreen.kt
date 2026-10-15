@@ -84,6 +84,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpatialTracking
 import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lyrics
@@ -983,6 +984,19 @@ fun SettingsScreen(
             subtitle = if (hasEnricherSources) "$selectedEnricherCount options selected" else "Nothing selected",
             onClick = onOpenEnricherSettings,
         )
+        var showEnricherTest by rememberSaveable { mutableStateOf(false) }
+        SettingsNavigationRow(
+            icon = Icons.Filled.NetworkCheck,
+            title = "Test enricher",
+            subtitle = if (hasEnricherSources) {
+                "Check that every selected source answers, and how fast."
+            } else {
+                "Select sources in Customize enricher to test them."
+            },
+            onClick = { showEnricherTest = true },
+            enabled = hasEnricherSources,
+        )
+        if (showEnricherTest) EnricherTestDialog(onDismiss = { showEnricherTest = false })
         SwitchRow(
             title = "Auto-enrich metadata",
             subtitle = "Fetch missing artwork, lyrics and tags after a scan.",

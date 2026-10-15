@@ -1,6 +1,18 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -70,6 +82,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
@@ -78,7 +92,7 @@ import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SpecificEnrichmentSheet(
     enabledGroups: List<EnricherGroup>,
@@ -86,8 +100,12 @@ internal fun SpecificEnrichmentSheet(
     onSelectedCategoriesChange: (Set<CustomProviderCategory>) -> Unit,
     onDismiss: () -> Unit,
     onStart: () -> Unit,
+    sourceNames: Map<CustomProviderCategory, List<String>> = emptyMap(),
 ) {
     val haptic = LocalHapticController.current
+    val allCategories = remember(enabledGroups) { enabledGroups.mapTo(LinkedHashSet()) { it.customProviderCategory } }
+    val chosenCount = selectedCategories.count { it in allCategories }
+    val allSelected = allCategories.isNotEmpty() && chosenCount == allCategories.size
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Box(Modifier.fillMaxWidth()) {
             Column(
@@ -95,64 +113,194 @@ internal fun SpecificEnrichmentSheet(
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
                     .widthIn(max = 720.dp)
-                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 12.dp)
                     .navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Enrich specific category", style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    "Select the enabled metadata categories to run across your library.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    enabledGroups.forEach { group ->
-                        val selected = group.customProviderCategory in selectedCategories
-                        FilterChip(
-                            shape = RoundedCornerShape(32.dp),
-                            selected = selected,
-                            onClick = {
-                                haptic.quickClick()
-                                onSelectedCategoriesChange(
-                                    if (selected) {
-                                        selectedCategories - group.customProviderCategory
-                                    } else {
-                                        selectedCategories + group.customProviderCategory
-                                    },
-                                )
-                            },
-                            label = { Text(group.title) },
-                            leadingIcon = if (selected) {
-                                { Icon(Icons.Filled.Check, contentDescription = null) }
-                            } else {
-                                null
-                            },
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(52.dp)
+                            .background(MaterialTheme.colorScheme.tertiaryContainer, MaterialShapes.Cookie9Sided.toShape()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.AutoFixHigh,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("Enrich specific categories", style = MaterialTheme.typography.headlineSmallEmphasized)
+                        Text(
+                            "Run only what you pick across your whole library. Other categories stay as they are.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
                 if (enabledGroups.isEmpty()) {
-                    Text(
-                        "Enable at least one category in Customize enricher first.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Filled.Warning, contentDescription = null)
+                            Text(
+                                "No categories have a source yet. Pick sources in Customize enricher first.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                } else {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "$chosenCount of ${allCategories.size} selected",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            onClick = {
+                                haptic.quickClick()
+                                onSelectedCategoriesChange(if (allSelected) emptySet() else allCategories)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text(if (allSelected) "Clear all" else "Select all")
+                        }
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        enabledGroups.forEachIndexed { index, group ->
+                            val category = group.customProviderCategory
+                            val selected = category in selectedCategories
+                            CategoryChoiceRow(
+                                group = group,
+                                sources = sourceNames[category].orEmpty(),
+                                selected = selected,
+                                first = index == 0,
+                                last = index == enabledGroups.lastIndex,
+                                onToggle = {
+                                    haptic.quickClick()
+                                    onSelectedCategoriesChange(
+                                        if (selected) selectedCategories - category else selectedCategories + category,
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
                 Button(
                     onClick = {
                         haptic.quickClick()
                         onStart()
                     },
-                    enabled = selectedCategories.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth(),
+                    enabled = chosenCount > 0,
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
                     shapes = ButtonDefaults.shapes(),
                 ) {
-                    Text("Start enriching")
+                    Icon(Icons.Filled.AutoFixHigh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Text(
+                        text = when (chosenCount) {
+                            0 -> "  Pick a category"
+                            1 -> "  Enrich 1 category"
+                            else -> "  Enrich $chosenCount categories"
+                        },
+                    )
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CategoryChoiceRow(
+    group: EnricherGroup,
+    sources: List<String>,
+    selected: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onToggle: () -> Unit,
+) {
+    val container by animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        InamiMotion.current.effects(),
+        label = "categoryChoiceContainer",
+    )
+    val top = if (first) CategoryOuterCorner else CategoryInnerCorner
+    val bottom = if (last) CategoryOuterCorner else CategoryInnerCorner
+    Surface(
+        onClick = onToggle,
+        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+        color = container,
+        modifier = Modifier.fillMaxWidth().semantics { this.selected = selected },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(
+                        if (selected) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surfaceVariant,
+                        CircleShape,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    group.icon,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.onSecondary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(22.dp),
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    group.title,
+                    style = if (selected) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    text = sources.takeIf { it.isNotEmpty() }?.joinToString(" · ") ?: group.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Checkbox(checked = selected, onCheckedChange = { onToggle() })
+        }
+    }
+}
+
+private val CategoryOuterCorner = 24.dp
+private val CategoryInnerCorner = 6.dp
+
+@Composable
+internal fun EnricherTestDialog(
+    onDismiss: () -> Unit,
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    providerTestViewModel: ProviderTestViewModel = hiltViewModel(),
+) {
+    val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val state by providerTestViewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(settings.metadataEnricherOptions, settings.customMetadataProviders) {
+        providerTestViewModel.open(settings.metadataEnricherOptions, settings.customMetadataProviders)
+    }
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        ProviderTestScreen(
+            state = state,
+            onRetest = providerTestViewModel::retest,
+            onNavigateUp = onDismiss,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }
 
@@ -163,14 +311,12 @@ fun MetadataEnricherSettingsRoute(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
     customProviderViewModel: CustomProviderViewModel = hiltViewModel(),
-    providerTestViewModel: ProviderTestViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     var selected by remember { mutableStateOf<Set<MetadataEnricherOption>?>(null) }
     var customProviders by remember { mutableStateOf<List<CustomMetadataProvider>?>(null) }
     var page by rememberSaveable { mutableStateOf(EnricherPage.PROVIDERS) }
     val customProviderTestState by customProviderViewModel.testState.collectAsStateWithLifecycle()
-    val providerTestState by providerTestViewModel.state.collectAsStateWithLifecycle()
     val closeSubpage = {
         customProviderViewModel.resetTest()
         page = EnricherPage.PROVIDERS
@@ -206,20 +352,6 @@ fun MetadataEnricherSettingsRoute(
                 onNavigateUp = closeSubpage,
             )
 
-            EnricherPage.TEST_PROVIDERS -> {
-                LaunchedEffect(Unit) {
-                    providerTestViewModel.open(
-                        selected ?: settings.metadataEnricherOptions,
-                        customProviders ?: settings.customMetadataProviders,
-                    )
-                }
-                ProviderTestScreen(
-                    state = providerTestState,
-                    onRetest = providerTestViewModel::retest,
-                    onNavigateUp = closeSubpage,
-                )
-            }
-
             EnricherPage.PROVIDERS -> MetadataEnricherSettingsScreen(
                 selected = selected ?: settings.metadataEnricherOptions,
                 customProviders = customProviders ?: settings.customMetadataProviders,
@@ -227,7 +359,6 @@ fun MetadataEnricherSettingsRoute(
                 onSelectedChange = { selected = it },
                 onCustomProvidersChange = { customProviders = it },
                 onAddCustomProvider = { page = EnricherPage.CUSTOM_PROVIDER },
-                onTestProviders = { page = EnricherPage.TEST_PROVIDERS },
                 onEnableYouTubeEngine = {
                     settingsViewModel.setStreamingEnabled(true)
                     downloadsViewModel.updateYtDlp()
@@ -243,7 +374,7 @@ fun MetadataEnricherSettingsRoute(
     }
 }
 
-private enum class EnricherPage { PROVIDERS, CUSTOM_PROVIDER, TEST_PROVIDERS }
+private enum class EnricherPage { PROVIDERS, CUSTOM_PROVIDER }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -258,7 +389,6 @@ fun MetadataEnricherSettingsScreen(
     onSave: () -> Unit,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
-    onTestProviders: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     var pendingYouTubeEngineOption by remember { mutableStateOf<MetadataEnricherOption?>(null) }
@@ -405,18 +535,6 @@ fun MetadataEnricherSettingsScreen(
                             ) { enabled ->
                                 Text(if (enabled) "Disable everything" else "Enable everything")
                             }
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                haptic.quickClick()
-                                onTestProviders()
-                            },
-                            enabled = selectedCount > 0,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Filled.NetworkCheck, contentDescription = null)
-                            Text("  Test providers")
                         }
                     }
                 }

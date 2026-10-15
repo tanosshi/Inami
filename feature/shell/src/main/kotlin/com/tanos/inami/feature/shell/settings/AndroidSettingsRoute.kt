@@ -594,6 +594,16 @@ fun SettingsRoute(
     if (showSpecificEnrichmentSheet) {
         SpecificEnrichmentSheet(
             enabledGroups = enabledEnricherGroups,
+            sourceNames = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
+                enricherGroups.associate { group ->
+                    group.customProviderCategory to (
+                        group.options.filter { it.first in settings.metadataEnricherOptions }.map { it.second } +
+                            settings.customMetadataProviders
+                                .filter { it.enabled && it.category == group.customProviderCategory }
+                                .map { it.name }
+                        )
+                }
+            },
             selectedCategories = selectedEnrichmentCategories,
             onSelectedCategoriesChange = { selectedEnrichmentCategories = it },
             onDismiss = { showSpecificEnrichmentSheet = false },
