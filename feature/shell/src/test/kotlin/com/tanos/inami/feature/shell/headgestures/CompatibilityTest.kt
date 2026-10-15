@@ -18,6 +18,7 @@ class CompatibilityTest {
             bluetooth = BluetoothAvailability.ON,
             permissionGranted = true,
             permanentlyDenied = false,
+            connectRequested = true,
             device = buds,
             diagnostics = diagnostics,
             moving = false,
@@ -35,6 +36,22 @@ class CompatibilityTest {
     fun `no samples after attach is still reported as missing data`() {
         val result = resolve(HeadTrackerState.Connected(buds, attachedAtMs = 1_000L), HeadTrackerDiagnostics(wearing = false))
         assertEquals(Compatibility.NoData(buds, wearing = false), result)
+    }
+
+    @Test
+    fun `nothing connects until the user asks`() {
+        val result = Compatibility.resolve(
+            tracker = HeadTrackerState.Idle,
+            bluetooth = BluetoothAvailability.ON,
+            permissionGranted = true,
+            permanentlyDenied = false,
+            connectRequested = false,
+            device = buds,
+            diagnostics = HeadTrackerDiagnostics(),
+            moving = false,
+            nowMs = 0L,
+        )
+        assertEquals(Compatibility.NotConnected(buds), result)
     }
 
     @Test

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BluetoothDisabled
 import androidx.compose.material.icons.filled.Earbuds
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.ButtonGroupDefaults
@@ -112,15 +113,18 @@ fun HeadGesturesRoute(
     val sensitivityPreview = remember { mutableStateOf<Float?>(null) }
     val savedSensitivity by rememberUpdatedState(settings.sensitivity)
     val needsAttention = compatibility !is Compatibility.Live || fixRun != null
+    val awaitingConnect = compatibility is Compatibility.NotConnected
     var showStatus by rememberSaveable { mutableStateOf(needsAttention && compatibility !is Compatibility.Connecting) }
-    LaunchedEffect(needsAttention, fixRun != null) {
+    LaunchedEffect(needsAttention, fixRun != null, awaitingConnect) {
         if (!needsAttention) {
             showStatus = false
         } else if (!showStatus) {
-            if (fixRun == null) delay(STATUS_DELAY_MS)
+            if (fixRun == null && !awaitingConnect) delay(STATUS_DELAY_MS)
             showStatus = true
         }
     }
+    var showConnectWarning by rememberSaveable { mutableStateOf(false) }
+    val warningDismissed by rememberUpdatedState(settings.connectionWarningDismissed)
     var highlightedKey by remember(targetSettingId) { mutableStateOf(SEARCH_TARGET_ITEMS[targetSettingId]) }
     val motion = InamiMotion.current
     val budsHighlight by animateFloatAsState(
@@ -157,6 +161,9 @@ fun HeadGesturesRoute(
     }
     val actions = remember(viewModel, context) {
         CompatibilityActions(
+            connect = {
+                if (isSamsungPhone() && !warningDismissed) showConnectWarning = true else viewModel.connect()
+            },
             requestPermission = {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     permissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -189,7 +196,8 @@ fun HeadGesturesRoute(
 
     val synced = settings.budToHead != null
     val mood = when {
-        compatibility is Compatibility.Connecting || compatibility is Compatibility.NoBuds -> StageMood.SEARCHING
+        compatibility is Compatibility.Connecting || compatibility is Compatibility.NoBuds || awaitingConnect ->
+            StageMood.SEARCHING
         !compatibility.isLive -> StageMood.ERROR
         !synced -> StageMood.NEEDS_SYNC
         else -> StageMood.LIVE
@@ -310,6 +318,14 @@ fun HeadGesturesRoute(
                         enabled = compatibility.isLive,
                         onClick = viewModel::startSync,
                     )
+                    if (isSamsungPhone()) {
+                        SettingsNavigationRow(
+                            icon = Icons.Filled.GraphicEq,
+                            title = "Sound quality and effects",
+                            subtitle = "Turn off Dolby Atmos and set Equalizer to Normal to keep your usual sound while head gestures run.",
+                            onClick = { openSoundEffectsSettings(context) },
+                        )
+                    }
                     SettingsNavigationRow(
                         icon = Icons.Filled.IosShare,
                         title = "Share diagnostics",
@@ -358,6 +374,18 @@ fun HeadGesturesRoute(
     }
 
     if (showModels) CompatibleModelsSheet(onDismiss = { showModels = false })
+    if (showConnectWarning) {
+        ConnectWarningDialog(
+            onOpenSoundSettings = { openSoundEffectsSettings(context) },
+            onConnect = { dontShowAgain ->
+                haptic.quickClick()
+                if (dontShowAgain) viewModel.dismissConnectionWarning()
+                showConnectWarning = false
+                viewModel.connect()
+            },
+            onDismiss = { showConnectWarning = false },
+        )
+    }
     if (showPicker) {
         BudsPickerDialog(
             candidates = candidates,
@@ -386,6 +414,7 @@ private fun Compatibility.subtitle(): String = when (this) {
     is Compatibility.OneBud -> "Listening to ${device.name} with one bud"
     is Compatibility.Connecting -> if (reconnecting) "Reconnecting…" else "Connecting to ${device.name}…"
     Compatibility.NoBuds -> "Buds not connected"
+    is Compatibility.NotConnected -> "Not connected"
     Compatibility.BluetoothOff -> "Bluetooth is off"
     is Compatibility.PermissionMissing -> "Needs Nearby devices"
     is Compatibility.Unsupported -> "No head tracking from ${device.name}"
