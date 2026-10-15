@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
@@ -67,6 +68,7 @@ internal fun ActivityKind.icon(): ImageVector = when (this) {
     ActivityKind.LIBRARY_SCAN -> Icons.Filled.LibraryMusic
     ActivityKind.TRANSLATION -> Icons.Filled.Translate
     ActivityKind.LYRICS_INDEX -> Icons.Filled.Lyrics
+    ActivityKind.LAST_FM -> Icons.Filled.GraphicEq
 }
 
 /** Each kind keeps one colour family everywhere it appears; problems always switch to the error family. */
@@ -84,7 +86,7 @@ internal fun ActivityTask.tint(): ActivityTint {
             ActivityTint(scheme.primaryContainer, scheme.onPrimaryContainer, scheme.primary)
         ActivityKind.ENRICHMENT, ActivityKind.METADATA_APPLY, ActivityKind.TRANSLATION ->
             ActivityTint(scheme.tertiaryContainer, scheme.onTertiaryContainer, scheme.tertiary)
-        ActivityKind.LIBRARY_SCAN, ActivityKind.LYRICS_INDEX, ActivityKind.PLAYLIST_RESOLVE ->
+        ActivityKind.LIBRARY_SCAN, ActivityKind.LYRICS_INDEX, ActivityKind.PLAYLIST_RESOLVE, ActivityKind.LAST_FM ->
             ActivityTint(scheme.secondaryContainer, scheme.onSecondaryContainer, scheme.secondary)
     }
 }

@@ -8,6 +8,8 @@ import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.LastFmWarmup
+import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.LibraryUpgradePhase
 import com.tanos.inami.data.LibraryUpgradeState
@@ -56,6 +58,7 @@ enum class ActivityKind {
     LIBRARY_SCAN,
     TRANSLATION,
     LYRICS_INDEX,
+    LAST_FM,
 }
 
 enum class ActivityPhase(val active: Boolean, val rank: Int) {
@@ -111,6 +114,7 @@ class BackgroundActivityMonitor @Inject constructor(
     private val resolve: PlaylistResolveController,
     private val translation: TranslationBatchController,
     private val lyricsIndex: LyricsIndexController,
+    private val lastFmWarmup: LastFmWarmup,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val dismissedKeys = MutableStateFlow<Set<String>>(emptySet())
@@ -143,6 +147,7 @@ class BackgroundActivityMonitor @Inject constructor(
                 libraryRepository.observeScanState().map(::scanTask).tracked(ActivityKind.LIBRARY_SCAN),
                 translation.status.map(::translationTask).tracked(ActivityKind.TRANSLATION),
                 lyricsIndex.observeState().map(::lyricsTask).tracked(ActivityKind.LYRICS_INDEX),
+                lastFmWarmup.state.map(::lastFmTask).tracked(ActivityKind.LAST_FM),
             ),
         ) { tasks -> tasks.filterNotNull() }
             .combine(demoTasks) { real, demo -> real + demo }
@@ -177,6 +182,7 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.PLAYLIST_RESOLVE,
             ActivityKind.METADATA_APPLY,
             ActivityKind.LIBRARY_SCAN,
+            ActivityKind.LAST_FM,
             -> Unit
         }
     }
@@ -601,6 +607,29 @@ private fun lyricsTask(state: IndexState): ActivityTask? = when (state) {
     )
 }
 
+private fun lastFmTask(state: LastFmWarmupState): ActivityTask? = when (state) {
+    LastFmWarmupState.Idle -> null
+    is LastFmWarmupState.Running -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.RUNNING,
+        title = "Getting your Last.fm ready",
+        detail = state.step,
+        completed = state.completed,
+        total = state.total,
+    )
+    is LastFmWarmupState.Done -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.DONE,
+        title = "Last.fm is up to date",
+    )
+    is LastFmWarmupState.Failed -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.ATTENTION,
+        title = "Couldn't update Last.fm",
+        detail = state.message,
+    )
+}
+
 private data class DemoSample(val title: String, val done: String, val problem: String, val determinate: Boolean = true)
 
 private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
@@ -613,4 +642,5 @@ private fun demoSample(kind: ActivityKind): DemoSample = when (kind) {
     ActivityKind.LIBRARY_SCAN -> DemoSample("Scanning library", "Library up to date", "Library scan failed")
     ActivityKind.TRANSLATION -> DemoSample("Translating lyrics", "Translated 40 songs", "3 translations failed")
     ActivityKind.LYRICS_INDEX -> DemoSample("Indexing lyrics", "Indexed lyrics for 40 songs", "Lyrics indexing failed")
+    ActivityKind.LAST_FM -> DemoSample("Getting your Last.fm ready", "Last.fm is up to date", "Couldn't update Last.fm")
 }

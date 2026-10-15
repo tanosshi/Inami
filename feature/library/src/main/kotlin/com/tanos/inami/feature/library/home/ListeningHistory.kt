@@ -149,6 +149,8 @@ private data class HistoryQuery(
     val lastFm: Boolean = false,
 )
 
+private val HistoryQuery.cacheKey get() = Triple(mode, source, selectedDate)
+
 private data class HistoryLoadResult(
     val query: HistoryQuery,
     val items: List<HistoryEntryUi>,
@@ -177,7 +179,7 @@ class ListeningHistoryViewModel @Inject constructor(
     private val highlightedKey = MutableStateFlow<String?>(null)
     private val userMessage = MutableStateFlow<String?>(null)
     private val resolvingKey = MutableStateFlow<String?>(null)
-    private val cachedItems = mutableMapOf<ListeningHistoryMode, List<HistoryEntryUi>>()
+    private val cachedItems = mutableMapOf<Triple<ListeningHistoryMode, HistorySource, LocalDate?>, List<HistoryEntryUi>>()
     private val playEvents = Channel<Long>(Channel.BUFFERED)
     val localPlayRequests: Flow<Long> = playEvents.receiveAsFlow()
 
@@ -333,23 +335,28 @@ class ListeningHistoryViewModel @Inject constructor(
                 ).map { songs -> songs.map(::mostPlayedToUi) }
             }
         }
-        val remote: Flow<List<HistoryEntryUi>> =
+        val remote: Flow<List<HistoryEntryUi>?> =
             if (!query.lastFm || query.source == HistorySource.DEVICE) flowOf(emptyList()) else lastFmEntries(query, range)
         val results: Flow<HistoryLoadResult> = combine(local, remote) { device, scrobbles ->
+            // Until Last.fm answers, keep the last full list on screen so its rows don't pop in one source at a time.
+            val previous = cachedItems[query.cacheKey]
+            if (scrobbles == null && !previous.isNullOrEmpty()) {
+                return@combine HistoryLoadResult(query, previous, isLoading = true, errorMessage = null)
+            }
             val merged = when (query.mode) {
-                ListeningHistoryMode.RECENTLY_PLAYED -> mergeRecentHistory(device, scrobbles)
-                ListeningHistoryMode.MOST_PLAYED -> mergeMostPlayedHistory(device, scrobbles)
+                ListeningHistoryMode.RECENTLY_PLAYED -> mergeRecentHistory(device, scrobbles.orEmpty())
+                ListeningHistoryMode.MOST_PLAYED -> mergeMostPlayedHistory(device, scrobbles.orEmpty())
             }
             val sorted = sortedHistoryEntries(merged, query.sort)
-            cachedItems[query.mode] = sorted
-            HistoryLoadResult(query, sorted, isLoading = false, errorMessage = null)
+            if (scrobbles != null) cachedItems[query.cacheKey] = sorted
+            HistoryLoadResult(query, sorted, isLoading = scrobbles == null, errorMessage = null)
         }
         return results
             .onStart {
                 emit(
                     HistoryLoadResult(
                         query = query,
-                        items = cachedItems[query.mode].orEmpty(),
+                        items = cachedItems[query.cacheKey].orEmpty(),
                         isLoading = true,
                         errorMessage = null,
                     ),
@@ -359,7 +366,7 @@ class ListeningHistoryViewModel @Inject constructor(
                 emit(
                     HistoryLoadResult(
                         query = query,
-                        items = cachedItems[query.mode].orEmpty(),
+                        items = cachedItems[query.cacheKey].orEmpty(),
                         isLoading = false,
                         errorMessage = "Couldn’t load listening history",
                     ),
@@ -367,8 +374,8 @@ class ListeningHistoryViewModel @Inject constructor(
             }
     }
 
-    private fun lastFmEntries(query: HistoryQuery, range: EpochRange?): Flow<List<HistoryEntryUi>> = flow {
-        emit(emptyList())
+    private fun lastFmEntries(query: HistoryQuery, range: EpochRange?): Flow<List<HistoryEntryUi>?> = flow {
+        emit(null)
         val repository = lastFmRepository.await()
         when (query.mode) {
             ListeningHistoryMode.RECENTLY_PLAYED -> {
@@ -382,6 +389,8 @@ class ListeningHistoryViewModel @Inject constructor(
             ListeningHistoryMode.MOST_PLAYED -> if (range == null) {
                 val top = repository.topTracks(LastFmPeriod.OVERALL, LAST_FM_TOP_LIMIT)
                 emitAll(repository.coveredTracks(top).map { tracks -> tracks.map(::lastFmTopToUi) })
+            } else {
+                emit(emptyList())
             }
         }
     }.catch { emit(emptyList()) }

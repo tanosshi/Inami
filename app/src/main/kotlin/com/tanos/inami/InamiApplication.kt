@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
@@ -47,6 +48,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var lyricsIndexController: Lazy<LyricsIndexController>
+
+    @Inject
+    lateinit var lastFmWarmup: Lazy<LastFmWarmup>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -110,6 +114,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Recycling bin cleanup") {
                         recyclingBin.get().scheduleCleanup()
                     }
+                }
+                launch {
+                    runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
                 }
                 launch {
                     runStartupTask("Lyrics index") {

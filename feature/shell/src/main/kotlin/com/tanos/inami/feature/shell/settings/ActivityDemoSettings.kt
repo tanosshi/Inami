@@ -51,4 +51,5 @@ private fun ActivityKind.demoLabel(): String = when (this) {
     ActivityKind.LIBRARY_SCAN -> "library scan"
     ActivityKind.TRANSLATION -> "translation"
     ActivityKind.LYRICS_INDEX -> "lyrics index"
+    ActivityKind.LAST_FM -> "Last.fm"
 }

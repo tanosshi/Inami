@@ -167,6 +167,9 @@ class BackgroundActivityMonitorTest {
             lyricsIndex = mockk<LyricsIndexController> {
                 every { observeState() } returns MutableStateFlow<IndexState>(IndexState.Idle)
             },
+            lastFmWarmup = mockk<com.tanos.inami.data.LastFmWarmup> {
+                every { state } returns MutableStateFlow(com.tanos.inami.data.LastFmWarmupState.Idle)
+            },
             appScope = scope.backgroundScope,
         )
     }

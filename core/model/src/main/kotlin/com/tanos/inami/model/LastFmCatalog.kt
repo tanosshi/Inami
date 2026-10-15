@@ -68,6 +68,7 @@ enum class LastFmPeriod(val apiValue: String, val label: String) {
 }
 
 /** What the connected account listens to, each item weighted 0..1 across recent and all-time charts. */
+@Serializable
 data class LastFmTasteProfile(
     val tracks: List<LastFmTasteTrack> = emptyList(),
     val artists: List<LastFmTasteArtist> = emptyList(),
@@ -76,10 +77,13 @@ data class LastFmTasteProfile(
     val isEmpty: Boolean get() = tracks.isEmpty() && artists.isEmpty() && tags.isEmpty()
 }
 
+@Serializable
 data class LastFmTasteTrack(val title: String, val artist: String, val plays: Long, val weight: Float)
 
+@Serializable
 data class LastFmTasteArtist(val name: String, val plays: Long, val weight: Float)
 
+@Serializable
 data class LastFmTasteTag(val name: String, val weight: Float)
 
 data class LastFmTagTaste(
@@ -87,6 +91,7 @@ data class LastFmTagTaste(
     val artistPicks: List<LastFmTrackPlayCount> = emptyList(),
 )
 
+@Serializable
 data class LastFmHomeFeed(
     val username: String = "",
     val nowPlaying: LastFmRecentTrack? = null,
