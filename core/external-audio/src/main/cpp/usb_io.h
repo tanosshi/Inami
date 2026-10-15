@@ -8,13 +8,22 @@ namespace inami::usb {
 int negative_errno();
 int duplicate_fd(int fd);
 
-// wMaxPacketSize decoded into bytes per service interval (high-bandwidth aware).
-int effective_packet_size(int raw_maximum_packet_size);
-
-// Service intervals per second for an isochronous endpoint with the given bInterval.
-int service_intervals_per_second(int fd, int interval);
-
 bool is_high_speed(int fd);
+
+/**
+ * Quirk delays for every control request on this thread while in scope (CTL_MSG_DELAY*), mirroring
+ * snd_usb_ctl_msg_quirk. Probe and stream setup each open one around their control traffic.
+ */
+class ControlDelayScope {
+public:
+    explicit ControlDelayScope(int quirks);
+    ~ControlDelayScope();
+    ControlDelayScope(const ControlDelayScope&) = delete;
+    ControlDelayScope& operator=(const ControlDelayScope&) = delete;
+
+private:
+    int previous_us_;
+};
 
 /**
  * Claims an interface for exclusive use. When the kernel snd-usb-audio driver holds it, the driver is
@@ -26,7 +35,7 @@ int claim_interface(int fd, int interface_number, bool& detached);
 // Releases the interface and hands it back to the kernel driver when one was detached.
 void release_interface(int fd, int interface_number, bool reattach);
 
-int set_alternate_setting(int fd, int interface_number, int alternate_setting);
+int set_alternate_setting(int fd, int interface_number, int alternate_setting, int quirks = 0);
 
 struct ClockRange {
     uint32_t minimum;
@@ -52,15 +61,29 @@ struct ClockRoute {
     int clock_source_id = 0;
     int clock_selector_id = 0;
     int clock_selector_pin = 0;
+    int clock_selector_pins = 0;
     int endpoint_address = 0;
+    // inami::usb::clock_flag bits.
+    int flags = 0;
+    // inami::usb::quirk bits.
+    int quirks = 0;
+};
+
+// Things Linux only warns about; recorded so diagnostics can show them.
+struct ClockOutcome {
+    int readback_rate = 0;
+    bool readback_mismatch = false;
+    bool selector_left_alone = false;
+    bool validity_ignored = false;
 };
 
 /**
- * Programs the DAC's hardware clock for `sample_rate`. Dual-crystal UAC2 DACs are switched to the
- * oscillator of the matching rate family through the clock selector before the rate is written; the
- * result is read back and the clock validity flag is awaited so a DAC that silently refused the rate
- * is reported instead of playing at the wrong speed.
+ * Programs the DAC's hardware clock for `sample_rate` the way Linux's clock.c does: a dual-crystal UAC2 DAC is
+ * switched to the oscillator of the matching rate family through its clock selector (only when the selector is
+ * writable and not quirked off, and confirmed by reading it back), the rate is written only when the control is
+ * writable and differs, and a source that reports itself invalid fails the setup. A rate readback that disagrees
+ * is a warning, as in Linux, not an error.
  */
-int configure_clock(int fd, const ClockRoute& route, int sample_rate);
+int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutcome* outcome = nullptr);
 
 }  // namespace inami::usb

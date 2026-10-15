@@ -8,10 +8,13 @@
 #include <thread>
 #include <vector>
 
+#include "channel_mixer.h"
+#include "dop_markers.h"
 #include "pcm_convert.h"
 #include "pcm_ring_buffer.h"
 #include "sample_rate_converter.h"
 #include "usb_io.h"
+#include "usb_packet_math.h"
 
 struct usbdevfs_urb;
 
@@ -26,10 +29,18 @@ struct EngineConfig {
     int interval = 1;
     int feedback_endpoint_address = 0;
     int feedback_maximum_packet_size = 0;
+    // Capture stream that paces playback when the DAC has no feedback endpoint (implicit feedback).
+    int implicit_interface = -1;
+    int implicit_alternate_setting = 0;
+    int implicit_endpoint_address = 0;
+    int implicit_maximum_packet_size = 0;
+    int implicit_interval = 1;
+    int implicit_frame_bytes = 0;
     usb::ClockRoute clock;
     int source_rate = 0;
     int output_rate = 0;
     int channels = 2;
+    int source_channels = 2;
     SourceEncoding source_encoding = SourceEncoding::kS16;
     SlotFormat slot;
     ResamplerQuality quality = ResamplerQuality::kVeryHigh;
@@ -56,7 +67,16 @@ enum StatIndex : int {
     kStatInexactSamples,
     kStatResampling,
     kStatKernelDriverDetached,
+    kStatFeedbackMode,
+    kStatHighSpeed,
+    kStatClockReadbackRate,
     kStatCount,
+};
+
+enum FeedbackMode : int {
+    kFeedbackNone = 0,
+    kFeedbackExplicit = 1,
+    kFeedbackImplicit = 2,
 };
 
 class UsbAudioEngine {
@@ -87,26 +107,30 @@ public:
 private:
     struct UrbSlot;
     struct FeedbackSlot;
+    struct CaptureSlot;
 
     static int64_t now_ns();
     int prefill_frames() const;
     size_t write_direct(const uint8_t* source, size_t frames);
     size_t write_processed(const uint8_t* source, size_t frames);
     void push_float(const float* samples, size_t frames);
-    void apply_volume(float* samples, size_t frames);
+    void apply_output_gain(uint8_t* data, size_t frames);
     void transfer_loop();
     bool should_stream() const;
     void fill_slot(UrbSlot& slot, bool deliver_audio);
     void fill_silence(uint8_t* destination, size_t bytes);
-    void track_dop_marker(const uint8_t* audio, size_t bytes);
     bool submit(UrbSlot& slot, bool deliver_audio);
     bool submit_feedback();
+    void submit_capture();
     void reap_available();
     void inspect_audio(UrbSlot& slot);
     void inspect_feedback(FeedbackSlot& slot);
-    int frames_for_next_packet();
+    void inspect_capture(CaptureSlot& slot);
+    void accept_feedback(int64_t value_q16);
     void discard_submitted();
     void release_interfaces();
+    int setup_implicit_feedback();
+    void forget_completed(void* completed);
 
     EngineConfig config_;
     int fd_ = -1;
@@ -118,9 +142,19 @@ private:
     int output_frame_bytes_ = 0;
     int input_frame_bytes_ = 0;
     int max_frames_per_packet_ = 0;
+    int capture_intervals_per_second_ = 1000;
     bool resampling_ = false;
+    bool length_prefix_ = false;
+    usb::ClockOutcome clock_outcome_;
+    usb::PacketPacer pacer_;
+    usb::FeedbackDecoder feedback_decoder_;
+    DopMarkerSequence dop_markers_;
+    TpdfDither output_dither_;
 
     PcmPacker packer_;
+    PcmPacker input_packer_;
+    ChannelMixer mixer_;
+    std::vector<float> float_mixed_;
     SampleRateConverter resampler_;
     PcmRingBuffer ring_;
     std::mutex writer_mutex_;
@@ -130,19 +164,17 @@ private:
 
     std::vector<std::unique_ptr<UrbSlot>> slots_;
     std::unique_ptr<FeedbackSlot> feedback_slot_;
+    std::vector<std::unique_ptr<CaptureSlot>> capture_slots_;
     std::thread transfer_thread_;
 
     bool streaming_claimed_ = false;
     bool streaming_detached_ = false;
     bool control_claimed_ = false;
     bool control_detached_ = false;
+    bool capture_claimed_ = false;
+    bool capture_detached_ = false;
 
-    int64_t nominal_accumulator_ = 0;
-    int64_t feedback_accumulator_ = 0;
-    int feedback_shift_ = 0;
-    bool feedback_shift_locked_ = false;
     float applied_volume_ = 1.0f;
-    uint8_t dop_next_marker_ = 0x05;
 
     std::atomic<float> target_volume_{1.0f};
     std::atomic<bool> running_{false};
@@ -154,6 +186,7 @@ private:
     std::atomic<bool> released_{false};
     std::atomic<int> in_flight_{0};
     std::atomic<bool> feedback_in_flight_{false};
+    std::atomic<int> captures_in_flight_{0};
     std::atomic<int64_t> feedback_q16_{0};
     std::atomic<uint64_t> epoch_{0};
     std::atomic<int64_t> written_frames_{0};

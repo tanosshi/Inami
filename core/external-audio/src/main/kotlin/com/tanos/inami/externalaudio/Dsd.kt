@@ -14,6 +14,10 @@ object Dsd {
 
     val nativeAvailable: Boolean get() = UsbAudioNativeBridge.available
 
+    const val DSD64_RATE_HZ = 2_822_400
+    const val DSD128_RATE_HZ = 5_644_800
+    const val DSD256_RATE_HZ = 11_289_600
+
     const val DOP_MARKER_A: Int = 0x05
     const val DOP_MARKER_B: Int = 0xFA
 

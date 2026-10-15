@@ -99,6 +99,13 @@ internal class NativeUsbAudioStream(
             inexactSampleCount = value(Native.STAT_INEXACT),
             resampling = value(Native.STAT_RESAMPLING) == 1L,
             kernelDriverDetached = value(Native.STAT_DETACHED) == 1L,
+            feedbackMode = when (value(Native.STAT_FEEDBACK_MODE)) {
+                1L -> UsbFeedbackMode.EXPLICIT
+                2L -> UsbFeedbackMode.IMPLICIT
+                else -> UsbFeedbackMode.NONE
+            },
+            highSpeed = value(Native.STAT_HIGH_SPEED) == 1L,
+            clockReadbackRateHz = value(Native.STAT_CLOCK_READBACK).toInt(),
         )
     }
 

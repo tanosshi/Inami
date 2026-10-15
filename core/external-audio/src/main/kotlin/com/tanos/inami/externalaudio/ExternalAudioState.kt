@@ -57,8 +57,59 @@ data class UsbAudioFormat(
     val feedbackEndpointAddress: Int? = null,
     val feedbackMaximumPacketSize: Int = 0,
     val feedbackInterval: Int = 0,
+    val implicitFeedback: UsbImplicitFeedback? = null,
+    /** UAC1: the endpoint accepts SET_CUR sampling frequency; without it the rate is fixed by the alternate setting. */
+    val sampleRateControl: Boolean = true,
 ) {
     val clockSourceId: Int? get() = clockPaths.firstOrNull()?.clockSourceId
+
+    /** Endpoint synchronisation type from bmAttributes: 0 none, 1 asynchronous, 2 adaptive, 3 synchronous. */
+    val syncType: Int get() = (endpointAttributes shr 2) and 0x3
+
+    val bytesPerFrame: Int get() = channelCount * subslotSizeBytes
+}
+
+data class UsbImplicitFeedback(
+    val interfaceNumber: Int,
+    val alternateSetting: Int,
+    val endpointAddress: Int,
+    val maximumPacketSize: Int,
+    val interval: Int,
+    val frameBytes: Int,
+)
+
+enum class UsbNonPcmKind(val label: String) {
+    RAW_DSD("Native DSD"),
+    VENDOR_DSD("Native DSD (vendor)"),
+    IEEE_FLOAT("IEEE float"),
+    OTHER("Non-PCM"),
+}
+
+data class UsbNonPcmAlternate(
+    val interfaceNumber: Int,
+    val alternateSetting: Int,
+    val kind: UsbNonPcmKind,
+    val bitDepth: Int,
+)
+
+data class UsbClockSource(val id: Int, val attributes: Int, val controls: Int) {
+    val frequencyWritable: Boolean get() = (controls and 0x2) != 0
+    val validityReadable: Boolean get() = ((controls shr 2) and 0x1) != 0
+    val internalFixed: Boolean get() = (attributes and 0x3) == 0x1
+}
+
+data class UsbClockSelector(val id: Int, val pins: Int, val controls: Int) {
+    val readable: Boolean get() = (controls and 0x1) != 0
+    val writable: Boolean get() = (controls and 0x2) != 0
+}
+
+data class UsbAlternateProbe(
+    val interfaceNumber: Int,
+    val alternateSetting: Int,
+    val sampleRateHz: Int,
+    val code: Int,
+) {
+    val passed: Boolean get() = code == 0
 }
 
 data class UsbAudioCapabilities(
@@ -69,7 +120,28 @@ data class UsbAudioCapabilities(
     val supportsDirectPcmExperimental: Boolean,
     /** Hardware rates per UAC2 clock source, read with GET RANGE while the DAC was claimed. */
     val clockSourceRates: Map<Int, Set<Int>> = emptyMap(),
+    val vendorId: Int = 0,
+    val productId: Int = 0,
+    val quirkFlags: Int = 0,
+    val highSpeed: Boolean? = null,
+    val configurationValue: Int = 1,
+    val nonPcmAlternates: List<UsbNonPcmAlternate> = emptyList(),
+    val clockSources: Map<Int, UsbClockSource> = emptyMap(),
+    val clockSelectors: Map<Int, UsbClockSelector> = emptyMap(),
+    val alternateProbes: List<UsbAlternateProbe> = emptyList(),
 ) {
+    fun probeAllows(format: UsbAudioFormat, rateHz: Int): Boolean {
+        val results = alternateProbes.filter {
+            it.interfaceNumber == format.interfaceNumber && it.alternateSetting == format.alternateSetting
+        }
+        if (results.isEmpty()) return true
+        val family = results.filter { (it.sampleRateHz % 11_025 == 0) == (rateHz % 11_025 == 0) }
+        return (family.ifEmpty { results }).any(UsbAlternateProbe::passed)
+    }
+
+    val hasNativeDsdAlternate: Boolean
+        get() = nonPcmAlternates.any { it.kind == UsbNonPcmKind.RAW_DSD || it.kind == UsbNonPcmKind.VENDOR_DSD }
+
     /** True when the DAC has separate oscillators (or a selector) for the 44.1 and 48 kHz families. */
     val hasDualClockFamilies: Boolean
         get() = clockSourceRates.size >= 2 ||
@@ -88,6 +160,7 @@ data class UsbAudioDeviceInfo(
     val supportLevel: UsbAudioSupportLevel,
     val capabilities: UsbAudioCapabilities?,
     val error: ExternalAudioError?,
+    val descriptorHex: String? = null,
 )
 
 sealed interface ExternalAudioError {
@@ -120,6 +193,8 @@ data class UsbAudioProbeResult(
     val error: ExternalAudioError?,
     val clockSourceRates: Map<Int, Set<Int>> = emptyMap(),
     val kernelDriverDetached: Boolean = false,
+    val highSpeed: Boolean? = null,
+    val alternateProbes: List<UsbAlternateProbe> = emptyList(),
 )
 
 data class UsbAudioDiagnostics(
