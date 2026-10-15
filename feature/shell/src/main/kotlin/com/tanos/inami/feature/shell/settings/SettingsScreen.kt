@@ -692,7 +692,7 @@ fun SettingsScreen(
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Home") {
-        HomeSettingsContent()
+        HomeSettingsContent(onOpenCategory = onOpenCategory)
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
