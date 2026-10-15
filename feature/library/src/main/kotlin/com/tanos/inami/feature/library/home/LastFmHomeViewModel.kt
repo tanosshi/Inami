@@ -11,7 +11,11 @@ import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmSurface
+import android.content.Context
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import dagger.Lazy
+import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
@@ -57,7 +61,10 @@ class LastFmHomeViewModel @Inject constructor(
     private val bridge: LastFmLibraryBridge,
     settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
+    private val prefetchedArtwork = HashSet<String>()
+
     // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
     private val lastFmRepository: Deferred<LastFmRepository> =
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
@@ -107,6 +114,15 @@ class LastFmHomeViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LastFmHomeUiState())
 
     init {
+        // Rows only load covers for composed items; warming the first screen of each row makes them appear at once.
+        viewModelScope.launch(defaultDispatcher) {
+            feed.map { it.firstScreenArtwork() }.distinctUntilChanged().collect { urls ->
+                val loader = SingletonImageLoader.get(context)
+                urls.filter(prefetchedArtwork::add).forEach { url ->
+                    loader.enqueue(ImageRequest.Builder(context).data(url).build())
+                }
+            }
+        }
         viewModelScope.launch {
             val repository = lastFmRepository.await()
             repository.observeProfile().map { it.isLoggedIn }.distinctUntilChanged().collect { connected ->
@@ -146,6 +162,17 @@ class LastFmHomeViewModel @Inject constructor(
         }
     }
 }
+
+private fun LastFmHomeFeed.firstScreenArtwork(): List<String> = listOf(
+    listOfNotNull(nowPlaying?.artworkUrl),
+    recentTracks.mapNotNull { it.artworkUrl },
+    weeklyTracks.mapNotNull { it.artworkUrl },
+    discover.mapNotNull { it.artworkUrl },
+    lovedTracks.mapNotNull { it.artworkUrl },
+    weeklyArtists.mapNotNull { it.artworkUrl },
+).flatMap { row -> row.filter(String::isNotBlank).take(FIRST_SCREEN_ARTWORK) }
+
+private const val FIRST_SCREEN_ARTWORK = 5
 
 private fun LastFmHomeFeed.coverCandidates(): List<Pair<String, String>> = buildList {
     nowPlaying?.let { add(it.artist to it.name) }
