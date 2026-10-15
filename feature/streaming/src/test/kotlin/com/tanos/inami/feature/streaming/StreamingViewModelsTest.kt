@@ -456,7 +456,7 @@ class StreamingViewModelsTest {
         }
         val settings = mockk<SettingsRepository>(relaxed = true) {
             every { observeSettings() } returns flowOf(
-                AppSettings(streamingEnabled = true, autoplaySimilarSongs = false),
+                AppSettings(streamingEnabled = true, autoplaySimilarSongs = false, enricherBehavior = com.tanos.inami.model.EnricherBehavior(contexts = emptySet())),
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
@@ -513,7 +513,7 @@ class StreamingViewModelsTest {
         }
         val settings = mockk<SettingsRepository>(relaxed = true) {
             every { observeSettings() } returns flowOf(
-                AppSettings(streamingEnabled = true, autoplaySimilarSongs = true),
+                AppSettings(streamingEnabled = true, autoplaySimilarSongs = true, enricherBehavior = com.tanos.inami.model.EnricherBehavior(contexts = emptySet())),
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
