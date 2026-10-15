@@ -120,13 +120,14 @@ internal class LastFmArtworkResolver @Inject constructor(
         if (settings.networking.offlineMode) return null
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val providers = settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
-        val signature = signatureOf(options, providers)
+        val useEnricher = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.LAST_FM)
+        val signature = signatureOf(options, providers) + if (useEnricher) "" else "-lastfm-only"
         if (store[target.key]?.let { isFreshMiss(it, signature) } == true) return null
 
         val request = inFlight.computeIfAbsent(target.key) {
             appScope.async(ioDispatcher) {
                 permits.withPermit {
-                    withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { find(target, options, providers) }
+                    withTimeoutOrNull(LOOKUP_TIMEOUT_MS) { find(target, options, providers, useEnricher) }
                 }
             }
         }
@@ -143,13 +144,14 @@ internal class LastFmArtworkResolver @Inject constructor(
         target: CoverTarget,
         options: Set<MetadataEnricherOption>,
         providers: List<CustomMetadataProvider>,
+        useEnricher: Boolean,
     ): String? = try {
         val title = target.title
         val album = target.album?.takeIf(String::isNotBlank)
         if (target.artistPhoto) {
-            metadataFetcher.fetchArtistImage(target.artist, options)?.takeIf(String::isNotBlank)
+            if (useEnricher) metadataFetcher.fetchArtistImage(target.artist, options)?.takeIf(String::isNotBlank) else null
         } else {
-            raceCover(target, title, album, options, providers)
+            raceCover(target, title, album, options, providers, useEnricher)
         }
     } catch (error: CancellationException) {
         throw error
@@ -164,9 +166,12 @@ internal class LastFmArtworkResolver @Inject constructor(
         album: String?,
         options: Set<MetadataEnricherOption>,
         providers: List<CustomMetadataProvider>,
+        useEnricher: Boolean,
     ): String? = coroutineScope {
         val enricher = async {
-            if (title != null) {
+            if (!useEnricher) {
+                null
+            } else if (title != null) {
                 metadataFetcher.fetchCover(
                     input = MetadataInput(
                         title = title,

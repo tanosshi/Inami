@@ -538,9 +538,10 @@ class PlaylistViewModel @Inject constructor(
             // launchResolve deduplicates: if a prefetch is already in-flight, reuse it.
             val resolveDeferred = launchResolve(track)
 
-            val enricherWantsStreamData = settings.value.metadataEnricherOptions.any { option ->
-                option.name.startsWith("COVERS_") || option.name.startsWith("TAGS_")
-            }
+            val enricherWantsStreamData = settings.value.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.PLAYLISTS) &&
+                settings.value.metadataEnricherOptions.any { option ->
+                    option.name.startsWith("COVERS_") || option.name.startsWith("TAGS_")
+                }
             val creditedTrack = if (track.artist.isNullOrBlank()) {
                 youtubeMusicRepository.trackArtist(track.sourceId)
                     ?.let { artist -> track.copy(artist = artist) }

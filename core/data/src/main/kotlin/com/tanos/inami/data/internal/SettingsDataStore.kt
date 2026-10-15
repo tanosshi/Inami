@@ -461,6 +461,9 @@ internal class SettingsDataStore(
         fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) {
             prefs[Keys.DUPLICATE_RULES] = settingsJson.encodeToString(rules)
         }
+        fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) {
+            prefs[Keys.ENRICHER_BEHAVIOR] = settingsJson.encodeToString(behavior)
+        }
         fun setReplaceSettingsWithProfile(enabled: Boolean) {
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
@@ -623,6 +626,7 @@ internal class SettingsDataStore(
         val LASTFM_PREFERENCES = stringPreferencesKey("lastfm_preferences")
         val HOME_LAYOUT = stringPreferencesKey("home_layout")
         val DUPLICATE_RULES = stringPreferencesKey("duplicate_rules")
+        val ENRICHER_BEHAVIOR = stringPreferencesKey("enricher_behavior")
         val REPLACE_SETTINGS_WITH_PROFILE = booleanPreferencesKey("replace_settings_with_profile")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
@@ -815,6 +819,9 @@ internal class SettingsDataStore(
             autoSaveTranslations = this[Keys.AUTO_SAVE_TRANSLATIONS] ?: defaults.autoSaveTranslations,
             hideDuplicatesEnabled = this[Keys.HIDE_DUPLICATES] ?: defaults.hideDuplicatesEnabled,
             duplicateRules = decodeDuplicateRules(),
+            enricherBehavior = this[Keys.ENRICHER_BEHAVIOR]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.EnricherBehavior>(encoded) }.getOrNull() }
+                ?: com.tanos.inami.model.EnricherBehavior(),
             telemetryEnabled = this[Keys.TELEMETRY_ENABLED] ?: defaults.telemetryEnabled,
             playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]

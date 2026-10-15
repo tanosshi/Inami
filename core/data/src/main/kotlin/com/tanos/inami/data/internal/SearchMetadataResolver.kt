@@ -42,6 +42,7 @@ internal class SearchMetadataResolver @Inject constructor(
     }
 
     suspend fun resolve(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
+        if (!settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.SEARCH)) return null
         val songKey = keyOf(info) ?: return null
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val coverProviders = settings.customMetadataProviders

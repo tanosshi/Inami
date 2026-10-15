@@ -131,6 +131,7 @@ data class AppSettings(
     val playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     val hideDuplicatesEnabled: Boolean = true,
     val duplicateRules: DuplicateRules = DuplicateRules(),
+    val enricherBehavior: EnricherBehavior = EnricherBehavior(),
     val telemetryEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,

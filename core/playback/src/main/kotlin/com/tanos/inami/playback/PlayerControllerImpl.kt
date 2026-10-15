@@ -163,7 +163,7 @@ class PlayerControllerImpl @Inject constructor(
                     controller?.let(::improveStreamArtwork)
                 }
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled
-                autoEnrichMetadataEnabled = settings.autoEnrichEnabled
+                autoEnrichMetadataEnabled = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)
                 smartShuffleEnabled = settings.smartShuffleEnabled
                 onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
                 offlineMode = settings.networking.offlineMode

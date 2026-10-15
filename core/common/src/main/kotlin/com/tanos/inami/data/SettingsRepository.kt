@@ -168,6 +168,8 @@ interface SettingsRepository {
 
     suspend fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) = Unit
 
+    suspend fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) = Unit
+
     suspend fun setTelemetryEnabled(enabled: Boolean)
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)
