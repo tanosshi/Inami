@@ -72,7 +72,19 @@ import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeSectionSetting
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import com.tanos.inami.data.LastFmHistoryImportState
+import com.tanos.inami.data.LastFmHistoryRepository
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.LibraryTab
+import androidx.compose.material.icons.rounded.Cloud
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.SmartDisplay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -81,10 +93,27 @@ import kotlinx.coroutines.launch
 @HiltViewModel
 class HomeSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
+    historyRepository: LastFmHistoryRepository,
+    youTubeMusicRepository: YouTubeMusicRepository,
 ) : ViewModel() {
-    val layout: StateFlow<HomeLayout> = settingsRepository.observeSettings()
+    private val settings = settingsRepository.observeSettings()
+
+    val layout: StateFlow<HomeLayout> = settings
         .map { it.homeLayout }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeLayout())
+
+    val context: StateFlow<HomeSettingsContext> = combine(
+        settings.map { it.enabledTabs }.distinctUntilChanged(),
+        historyRepository.importState,
+        youTubeMusicRepository.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged(),
+    ) { tabs, history, youTubeConnected ->
+        HomeSettingsContext(
+            homeTabEnabled = LibraryTab.HOME in tabs,
+            lastFmHistory = history,
+            youTubeConnected = youTubeConnected,
+            loaded = true,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeSettingsContext())
 
     fun move(from: Int, to: Int) = edit { layout ->
         val sections = layout.ordered.toMutableList()
@@ -97,22 +126,42 @@ class HomeSettingsViewModel @Inject constructor(
         layout.copy(sections = layout.ordered.map { if (it.section == section) it.copy(visible = visible) else it })
     }
 
-    fun reset() = edit { HomeLayout() }
+    fun setSourceEnabled(source: HomeDataSource, enabled: Boolean) = edit { layout ->
+        layout.copy(dataSources = if (enabled) layout.dataSources + source else layout.dataSources - source)
+    }
+
+    fun enableHomeTab() {
+        viewModelScope.launch {
+            val tabs = settings.first().enabledTabs
+            if (LibraryTab.HOME !in tabs) settingsRepository.setEnabledTabs(listOf(LibraryTab.HOME) + tabs)
+        }
+    }
+
+    fun reset() = edit { HomeLayout(dataSources = it.dataSources) }
 
     private fun edit(transform: (HomeLayout) -> HomeLayout) {
         viewModelScope.launch { settingsRepository.setHomeLayout(transform(layout.value)) }
     }
 }
 
+data class HomeSettingsContext(
+    val homeTabEnabled: Boolean = true,
+    val lastFmHistory: LastFmHistoryImportState = LastFmHistoryImportState.NotDownloaded,
+    val youTubeConnected: Boolean = false,
+    val loaded: Boolean = false,
+)
+
 /** Emits direct children of [SettingsGroupedColumn]. */
 @Composable
 internal fun HomeSettingsContent(
+    onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
     viewModel: HomeSettingsViewModel = hiltViewModel(),
     homeViewModel: HomeViewModel = hiltViewModel(),
     lastFmHomeViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
 ) {
     val layout by viewModel.layout.collectAsStateWithLifecycle()
+    val context by viewModel.context.collectAsStateWithLifecycle()
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val lastFmState by lastFmHomeViewModel.uiState.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
@@ -122,9 +171,55 @@ internal fun HomeSettingsContent(
         val memories = HomeMemoriesState(onThisDay, rediscover, onHideRediscover = {})
         sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories) }
     }
+    val tips = remember(layout, context, lastFmState.connected, availability, homeState.isLoaded) {
+        homeSettingsTips(layout, context, lastFmState.connected, availability, homeState.isLoaded)
+    }
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
-        HomePreviewCard(sections, availability, homeState.isLoaded, layout.showPlaceholders)
+        HomePreviewCard(
+            sections = sections,
+            availability = availability,
+            state = homeState,
+            loaded = homeState.isLoaded,
+            showPlaceholders = layout.showPlaceholders,
+        )
+    }
+    if (tips.isNotEmpty()) {
+        SettingsSubheader("Suggestions")
+        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
+            HomeTipList(
+                tips = tips,
+                onAction = { action ->
+                    when (action) {
+                        HomeTipAction.ENABLE_HOME_TAB -> viewModel.enableHomeTab()
+                        HomeTipAction.OPEN_LAST_FM -> onOpenCategory(SettingsCategory.LAST_FM, null)
+                        HomeTipAction.OPEN_YOUTUBE_MUSIC -> onOpenCategory(SettingsCategory.YOUTUBE_MUSIC, null)
+                        HomeTipAction.RESET_LAYOUT -> viewModel.reset()
+                        HomeTipAction.NONE -> Unit
+                    }
+                },
+            )
+        }
+    }
+    SettingsSubheader("Where picks come from")
+    SettingsNote("Speed dial and Made for you always use your library. Add sources to mix in songs you love elsewhere.")
+    HomeSourceRow(
+        icon = Icons.Rounded.LibraryMusic,
+        title = "Your library",
+        subtitle = "Songs on this device and what you play here",
+        checked = true,
+        enabled = false,
+        onCheckedChange = {},
+    )
+    HomeDataSource.entries.forEach { source ->
+        HomeSourceRow(
+            icon = source.icon,
+            title = source.label,
+            subtitle = sourceSubtitle(source, context, lastFmState.connected),
+            checked = source in layout.dataSources,
+            enabled = true,
+            onCheckedChange = { viewModel.setSourceEnabled(source, it) },
+        )
     }
     SettingsSubheader("Sections")
     SettingsNote("Drag to reorder. Switch a section off to hide it from Home.")
@@ -154,66 +249,48 @@ internal fun HomeSettingsContent(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun HomePreviewCard(
-    sections: List<HomeSectionSetting>,
-    availability: Map<HomeSection, HomeSectionAvailability>,
-    loaded: Boolean,
-    showPlaceholders: Boolean,
+private fun HomeSourceRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
 ) {
-    val visible = sections.filter { it.visible }
-    val ready = visible.count { availability[it.section]?.ready == true }
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+    val haptic = LocalHapticController.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Box(
-                    modifier = Modifier.size(56.dp).background(MaterialTheme.colorScheme.primary, MaterialShapes.SoftBurst.toShape()),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "$ready",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                }
-                Column(Modifier.weight(1f)) {
-                    Text("Your Home right now", style = MaterialTheme.typography.titleLargeEmphasized)
-                    Text(
-                        text = when {
-                            !loaded -> "Checking what your listening can fill…"
-                            visible.isEmpty() -> "Every section is hidden. Home only shows the greeting."
-                            ready == visible.size -> "All ${visible.size} sections you picked have something to show."
-                            showPlaceholders -> "$ready of ${visible.size} sections are filled; the rest show a hint until there's data."
-                            else -> "$ready of ${visible.size} sections are filled; empty ones stay hidden."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                visible.forEach { setting ->
-                    val filled = availability[setting.section]?.ready == true
-                    Surface(
-                        shape = CircleShape,
-                        color = if (filled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = if (filled) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    ) {
-                        Text(
-                            setting.section.label,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-            }
+        SettingsRowIcon(title = title, icon = icon)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Switch(
+            checked = checked,
+            enabled = enabled,
+            onCheckedChange = {
+                haptic.toggleSwitch()
+                onCheckedChange(it)
+            },
+        )
     }
+}
+
+private val HomeDataSource.icon: ImageVector
+    get() = when (this) {
+        HomeDataSource.STREAMED -> Icons.Rounded.Cloud
+        HomeDataSource.LAST_FM -> Icons.Rounded.GraphicEq
+        HomeDataSource.YOUTUBE_MUSIC -> Icons.Rounded.SmartDisplay
+    }
+
+private fun sourceSubtitle(source: HomeDataSource, context: HomeSettingsContext, lastFmConnected: Boolean): String = when (source) {
+    HomeDataSource.STREAMED -> source.description
+    HomeDataSource.LAST_FM -> if (lastFmConnected) source.description else "Connect Last.fm to use your scrobbles"
+    HomeDataSource.YOUTUBE_MUSIC -> if (context.youTubeConnected) source.description else "Connect YouTube Music to use your history"
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -302,7 +379,7 @@ private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, lo
         !visible -> "Hidden" to MaterialTheme.colorScheme.onSurfaceVariant
         !loaded || status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
         status.ready -> "Showing now" to MaterialTheme.colorScheme.primary
-        else -> "Waiting for data · ${status.hint}" to MaterialTheme.colorScheme.tertiary
+        else -> "Not showing yet · ${status.hint}" to MaterialTheme.colorScheme.tertiary
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
