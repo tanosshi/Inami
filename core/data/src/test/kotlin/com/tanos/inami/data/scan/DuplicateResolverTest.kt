@@ -1,6 +1,8 @@
 package com.tanos.inami.data.scan
 
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.DuplicateKeepPreference
+import com.tanos.inami.model.DuplicateRules
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,14 +47,14 @@ class DuplicateResolverTest {
     }
 
     @Test
-    fun `duration margin is inclusive at 1000ms and exclusive past it`() {
+    fun `duration margin is inclusive at 2500ms and exclusive past it`() {
         val within = resolveDuplicates(
-            listOf(song(1, durationMs = 200_000), song(2, durationMs = 201_000)),
+            listOf(song(1, durationMs = 200_000), song(2, durationMs = 202_500)),
         )
         assertEquals(1, within.size)
 
         val outside = resolveDuplicates(
-            listOf(song(1, durationMs = 200_000), song(2, durationMs = 201_001)),
+            listOf(song(1, durationMs = 200_000), song(2, durationMs = 202_501)),
         )
         assertTrue(outside.isEmpty())
     }
@@ -134,5 +136,59 @@ class DuplicateResolverTest {
             listOf(song(1, title = "One"), song(2, title = "Two"), song(3, title = "Three")),
         )
         assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `remaster and edition tags match the plain title`() {
+        val groups = resolveDuplicates(
+            listOf(
+                song(1, title = "Song Title (Remastered)"),
+                song(2, title = "Song Title (2024 Remaster)"),
+                song(3, title = "Song title - Remastered"),
+                song(4, title = "Song Title"),
+            ),
+        )
+        assertEquals(1, groups.size)
+        assertEquals(3, groups.single().duplicateIds.size)
+    }
+
+    @Test
+    fun `similar titles with different lengths are separate versions`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, title = "Song (Remastered)", durationMs = 200_000), song(2, title = "Song", durationMs = 260_000)),
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `similar title matching can be turned off`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, title = "Song (Remastered)"), song(2, title = "Song")),
+            DuplicateRules(matchSimilarTitles = false),
+        )
+        assertTrue(groups.isEmpty())
+    }
+
+    @Test
+    fun `quality tie keeps the bracketed title`() {
+        val groups = resolveDuplicates(listOf(song(1, title = "Song (Remastered)"), song(2, title = "Song - Remastered")))
+        assertEquals(1L, groups.single().keeperId)
+    }
+
+    @Test
+    fun `featured credits and artist case do not split a song`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, title = "Song", artist = "ABC"), song(2, title = "Song (feat. X)", artist = "abc feat. X")),
+        )
+        assertEquals(1, groups.size)
+    }
+
+    @Test
+    fun `most complete preference outranks bitrate`() {
+        val groups = resolveDuplicates(
+            listOf(song(1, bitrate = 320_000), song(2, bitrate = 128_000, year = 2020, artworkUri = "art", album = "A")),
+            DuplicateRules(keep = DuplicateKeepPreference.MOST_COMPLETE),
+        )
+        assertEquals(2L, groups.single().keeperId)
     }
 }

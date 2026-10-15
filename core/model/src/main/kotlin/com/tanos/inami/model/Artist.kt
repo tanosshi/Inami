@@ -8,4 +8,5 @@ data class Artist(
     val albumCount: Int = 0,
     val trackCount: Int = 0,
     val imageUri: String? = null,
+    val mergedIds: List<Long> = emptyList(),
 )

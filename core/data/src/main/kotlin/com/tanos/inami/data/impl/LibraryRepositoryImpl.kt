@@ -184,7 +184,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun removeDuplicatesNow(): Int = indexer.hideDuplicates()
+    override suspend fun removeDuplicatesNow(): Int = indexer.hideDuplicates(settingsStore.duplicateRules.first())
+
+    override fun observeHiddenDuplicateCount(): Flow<Int> = songDao.observeHiddenDuplicateCount()
 
     override suspend fun unhideDuplicates() = indexer.unhideDuplicates()
 

@@ -838,12 +838,16 @@ class SettingsViewModel @Inject constructor(
     /** "Most opened settings section" counter. */
     fun recordSectionOpened(title: String) = telemetryRepository.record("settingsSection", title)
 
-    /** Toggle ON hides duplicates right away; OFF restores everything the pass hid. */
     fun setHideDuplicatesEnabled(enabled: Boolean) =
-        launchUpdate {
-            settingsRepository.setHideDuplicatesEnabled(enabled)
-            if (enabled) libraryRepository.removeDuplicatesNow() else libraryRepository.unhideDuplicates()
-        }
+        launchUpdate { settingsRepository.setHideDuplicatesEnabled(enabled) }
+
+    fun setDuplicateRules(rules: com.tanos.inami.model.DuplicateRules) =
+        launchUpdate { settingsRepository.setDuplicateRules(rules) }
+
+    fun recheckDuplicates() = launchUpdate { libraryRepository.removeDuplicatesNow() }
+
+    val hiddenDuplicateCount: kotlinx.coroutines.flow.StateFlow<Int> = libraryRepository.observeHiddenDuplicateCount()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), 0)
 
     /** Kicks off the "save all song translations now" batch worker. */
     fun startBatchTranslation() = translationBatchController.start(context)

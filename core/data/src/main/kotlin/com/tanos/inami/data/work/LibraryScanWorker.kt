@@ -77,7 +77,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
 
     /** Re-hides duplicates after every scan — the indexer's REPLACE upserts resurrect hidden rows. */
     private suspend fun hideDuplicatesIfEnabled() {
-        if (settingsStore.hideDuplicatesEnabled.first()) indexer.hideDuplicates()
+        if (settingsStore.hideDuplicatesEnabled.first()) indexer.hideDuplicates(settingsStore.duplicateRules.first())
     }
 
     /** One-shot per [CURRENT_METADATA_BACKFILL_VERSION]; version saved only after completion so it is retried if interrupted. */

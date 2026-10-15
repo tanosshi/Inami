@@ -18,6 +18,27 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `japanese uploads keep the quoted song and drop the channel suffix`() {
+        assertEquals(
+            "YURiKA" to "MIND CONDUCTOR",
+            SoulseekMatching.normalizeArtistTitle("YURiKA Official YouTube", "YURiKA 「MIND CONDUCTOR」ミュージックビデオ"),
+        )
+        assertEquals(
+            "YURiKA" to "鏡面の波",
+            SoulseekMatching.normalizeArtistTitle("YURiKA Official YouTube", "TVアニメ『宝石の国』OP主題歌 YURiKA「鏡面の波」"),
+        )
+    }
+
+    @Test
+    fun `mv tags and slash credits leave only the song title`() {
+        assertEquals("ふるーり" to "actor", SoulseekMatching.normalizeArtistTitle("ふるーり", "【MV】actor / ふるーり"))
+        assertEquals(
+            "ふるーり" to "ZOMBIEEEEE!!!",
+            SoulseekMatching.normalizeArtistTitle("ふるーり", "ZOMBIEEEEE!!! / 初音ミク&重音テトSV"),
+        )
+    }
+
+    @Test
     fun `normalizeArtistTitle drops trailing music word from artist`() {
         val (artist, _) = SoulseekMatching.normalizeArtistTitle("Bob Music", "Bob - Song")
         assertEquals("bob", SoulseekMatching.cleanForMatch(artist))

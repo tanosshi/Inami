@@ -679,7 +679,8 @@ fun ArtistDetailScreen(
     val songs = remember(tracks, artistName) {
         val wanted = artistName?.let(::artistMatchKey)
         tracks.filter { song ->
-            wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist).any { artistMatchKey(it) == wanted }
+            wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist.replace(BracketedFeature, " "))
+                .any { artistMatchKey(it) == wanted }
         }
     }
 
@@ -1629,6 +1630,8 @@ private fun DetailPlaceholderPreview() {
         DetailPlaceholder()
     }
 }
+
+private val BracketedFeature = Regex("""\s*[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s+[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
 
 private fun artistMatchKey(name: String): String = com.tanos.inami.common.TrackMatching.normalize(name)
     .replace(Regex("\\s*-\\s*topic$"), "")

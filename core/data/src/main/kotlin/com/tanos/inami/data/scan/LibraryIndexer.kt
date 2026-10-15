@@ -1,5 +1,7 @@
 package com.tanos.inami.data.scan
 
+import com.tanos.inami.model.DuplicateRules
+
 import android.net.Uri
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -221,14 +223,9 @@ internal class LibraryIndexer @Inject constructor(
         ?.filter { it.isNotEmpty() }
         .orEmpty()
 
-    /**
-     * One-shot pass over already-indexed rows that predate the bitrate/sampleRate/mimeType
-     * columns or have no genre links yet. Silent: does not touch [scanState].
-     */
-    /** Hides duplicate copies of songs, keeping the best one. Returns how many were hidden. */
-    suspend fun hideDuplicates(): Int = withContext(ioDispatcher) {
-        val groups = resolveDuplicates(songDao.getAllActive())
-        groups.forEach { group -> songDao.markDuplicates(group.duplicateIds, group.keeperId) }
+    suspend fun hideDuplicates(rules: DuplicateRules): Int = withContext(ioDispatcher) {
+        val groups = resolveDuplicates(songDao.getDuplicateCandidates(), rules)
+        songDao.replaceDuplicates(groups.associate { it.keeperId to it.duplicateIds })
         groups.sumOf { it.duplicateIds.size }
     }
 

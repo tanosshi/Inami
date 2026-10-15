@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 
 data class ArtistOnlineUiState(
@@ -149,7 +150,10 @@ open class ArtistDetailStateModel(
                             .filter { track -> track.matchesArtist(expected) }
                             .dedupeArtistTracks()
                         // Providers may return more than asked for; a page never grows past what was requested.
-                        val songs = matched.take(normalizedLimit)
+                        // Raw upload titles ("【MV】song / singer") never reach the screen: songs appear once cleaned.
+                        _state.update { it.copy(isLoading = true, message = null) }
+                        val songs = enrichAll(matched.take(normalizedLimit)).dedupeArtistTracks()
+                        if (loadedArtist != name || requestedLimit != normalizedLimit) return@collectLatest
                         val previousSize = state.value.songs.size
                         val hasMore = (matched.size > normalizedLimit && normalizedLimit < MAX_ONLINE_SONG_LIMIT) || artistHasMoreSongs(
                             previousSize = previousSize,
@@ -157,7 +161,6 @@ open class ArtistDetailStateModel(
                             requestedLimit = normalizedLimit,
                             maxLimit = MAX_ONLINE_SONG_LIMIT,
                         )
-                        enrichMetadata(songs)
                         prefetchStreams(songs)
                         _state.update {
                             it.copy(isLoading = false, songs = songs, hasMoreSongs = hasMore)
@@ -250,10 +253,23 @@ open class ArtistDetailStateModel(
     }
     fun consumeMessage() = _state.update { it.copy(message = null) }
 
+    fun enqueue(track: RemoteTrack) {
+        if (track.backend == StreamSource.SOULSEEK) return
+        viewModelScope.launch {
+            runCatching { resolveAndEnqueue(track) }
+                .onSuccess { _state.update { it.copy(message = "Added \"${track.title}\" to the queue") } }
+                .onFailure { error ->
+                    if (error is CancellationException) throw error
+                    _state.update { it.copy(message = error.userMessage ?: "Couldn't add this song to the queue") }
+                }
+        }
+    }
+
     private suspend fun resolveAndEnqueue(track: RemoteTrack) {
         when (val result = streamingRepository.resolveToSpec(track)) {
             is InamiResult.Success -> playerController.enqueueResolved(result.data)
-            is InamiResult.Error, InamiResult.Loading -> Unit
+            is InamiResult.Error -> throw result.throwable
+            InamiResult.Loading -> Unit
         }
     }
 
@@ -282,25 +298,20 @@ open class ArtistDetailStateModel(
         sourceBackend = streamSourceBackend?.name,
     )
 
-    private fun enrichMetadata(songs: List<RemoteTrack>) {
-        metadataJob?.cancel()
-        metadataJob = viewModelScope.launch {
-            val cleaned = coroutineScope {
-                songs.map { track ->
-                    async(METADATA_DISPATCHER) {
-                        runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
-                    }
-                }.awaitAll()
-            }.dedupeArtistTracks()
-            _state.update { current ->
-                if (current.songs.map(RemoteTrack::sourceId) == songs.map(RemoteTrack::sourceId)) {
-                    current.copy(songs = cleaned)
-                } else {
-                    current
-                }
+    private suspend fun enrichAll(songs: List<RemoteTrack>): List<RemoteTrack> = coroutineScope {
+        songs.map { track ->
+            async {
+                enriched[track.sourceId] ?: (
+                    withTimeoutOrNull(ENRICH_BUDGET_MS) {
+                        runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrNull()
+                    }?.also { enriched[track.sourceId] = it }
+                        ?: streamingRepository.normalizeTrackMetadata(track)
+                    )
             }
-        }
+        }.awaitAll()
     }
+
+    private val enriched = java.util.concurrent.ConcurrentHashMap<String, RemoteTrack>()
 
     private fun prefetchStreams(songs: List<RemoteTrack>) {
         if (playerResolvesPending) return
@@ -333,9 +344,9 @@ open class ArtistDetailStateModel(
 
     private companion object {
         const val ONLINE_SONG_LIMIT = 10
+        const val ENRICH_BUDGET_MS = 2_500L
         const val MAX_ONLINE_SONG_LIMIT = 50
         const val PRERESOLVE_COUNT = 1
-        val METADATA_DISPATCHER = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(2)
     }
 }
 

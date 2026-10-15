@@ -964,10 +964,11 @@ fun SettingsScreen(
         )
         SwitchRow(
             title = "Remove duplicates",
-            subtitle = "Automatically hide duplicate copies of songs, keeping the best version.",
+            subtitle = "Hide extra copies of songs and artist spellings, keeping the best one. Nothing is deleted.",
             checked = settings.hideDuplicatesEnabled,
             onCheckedChange = onHideDuplicatesChange,
         )
+        if (settings.hideDuplicatesEnabled) DuplicateRulesSettings(rules = settings.duplicateRules)
         SettingsSubheader("Listening habits")
         UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SkipAwareRankingRow()

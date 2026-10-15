@@ -349,6 +349,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
         )
     }
 
+    override fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack {
+        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
+            track.artist.orEmpty(),
+            track.title,
+        )
+        return track.copy(
+            artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
+            title = title.takeIf { it.isNotBlank() } ?: track.title,
+        )
+    }
+
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
