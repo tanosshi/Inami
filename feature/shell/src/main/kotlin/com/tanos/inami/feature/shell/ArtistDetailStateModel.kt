@@ -299,6 +299,9 @@ open class ArtistDetailStateModel(
     )
 
     private suspend fun enrichAll(songs: List<RemoteTrack>): List<RemoteTrack> = coroutineScope {
+        val enrich = settingsRepository.observeSettings().first().enricherBehavior
+            .allows(com.tanos.inami.model.EnrichmentContext.ARTIST_PAGES)
+        if (!enrich) return@coroutineScope songs.map(streamingRepository::normalizeTrackMetadata)
         songs.map { track ->
             async {
                 enriched[track.sourceId] ?: (

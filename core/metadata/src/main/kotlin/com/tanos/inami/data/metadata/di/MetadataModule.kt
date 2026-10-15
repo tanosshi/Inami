@@ -72,11 +72,13 @@ object MetadataModule {
         @MetadataHttpClient client: OkHttpClient,
         rateLimiter: MusicBrainzRateLimiter,
         artistSearchService: ArtistSearchService,
+        behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
         lastFmApiKey = { "" },
         artistSearchService = artistSearchService,
+        behavior = { behaviorHolder.current },
     )
 
     @Provides

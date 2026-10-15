@@ -146,7 +146,7 @@ internal class DownloadWorker @AssistedInject constructor(
 
                 reportProgress(DownloadPhase.PROCESSING, 1f, 0L, "Processing downloaded audio")
                 val settings = settingsRepository.observeSettings().first()
-                val enriched = if (settings.autoEnrichEnabled) {
+                val enriched = if (settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.DOWNLOADS)) {
                     val options = settings.metadataEnricherOptions.ifEmpty {
                         MetadataEnricherOption.entries.toSet()
                     }

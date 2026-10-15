@@ -985,6 +985,20 @@ fun SettingsScreen(
             subtitle = if (hasEnricherSources) "$selectedEnricherCount options selected" else "Nothing selected",
             onClick = onOpenEnricherSettings,
         )
+        var showEnricherBehavior by rememberSaveable { mutableStateOf(false) }
+        SettingsNavigationRow(
+            icon = Icons.Filled.Tune,
+            title = "Enricher behaviour",
+            subtitle = settings.enricherBehavior.contexts.size.let { on ->
+                if (on == com.tanos.inami.model.EnrichmentContext.entries.size) {
+                    "Runs everywhere. Choose where it runs and which source goes first."
+                } else {
+                    "Runs in $on of ${com.tanos.inami.model.EnrichmentContext.entries.size} places"
+                }
+            },
+            onClick = { showEnricherBehavior = true },
+        )
+        if (showEnricherBehavior) EnricherBehaviorDialog(onDismiss = { showEnricherBehavior = false })
         var showEnricherTest by rememberSaveable { mutableStateOf(false) }
         SettingsNavigationRow(
             icon = Icons.Filled.NetworkCheck,
