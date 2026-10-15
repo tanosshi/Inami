@@ -2,31 +2,34 @@ package com.tanos.inami.playback.external
 
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.externalaudio.DacSupportProfile
+import com.tanos.inami.externalaudio.ExternalAudioConnectionState
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
-import com.tanos.inami.externalaudio.Dsd
-import com.tanos.inami.externalaudio.UsbAudioSupportLevel
-import com.tanos.inami.externalaudio.UsbPcmEncoding
-import com.tanos.inami.externalaudio.UsbOutputPlan
+import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbDirectStreamRequest
+import com.tanos.inami.externalaudio.UsbOutputPlan
+import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
-import com.tanos.inami.model.UnsupportedUsbFormatPolicy
-import com.tanos.inami.model.UsbSampleRateMode
-import com.tanos.inami.model.UsbVolumeMode
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 data class ExternalAudioRuntimeSnapshot(
     val appSettings: AppSettings = AppSettings(),
     val externalState: ExternalAudioState = ExternalAudioState(),
+    val session: RoutingSession = RoutingSession(),
 )
 
 sealed interface ExternalAudioRouteDecision {
@@ -44,13 +47,16 @@ sealed interface ExternalAudioRouteDecision {
 
 @Singleton
 class ExternalAudioOutputCoordinator @Inject constructor(
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     private val externalAudioManager: ExternalAudioManager,
     @ApplicationScope applicationScope: CoroutineScope,
 ) {
+    private val session = MutableStateFlow(RoutingSession())
+
     val snapshot: StateFlow<ExternalAudioRuntimeSnapshot> = combine(
         settingsRepository.observeSettings(),
         externalAudioManager.state,
+        session,
         ::ExternalAudioRuntimeSnapshot,
     ).stateIn(
         applicationScope,
@@ -58,22 +64,95 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         ExternalAudioRuntimeSnapshot(),
     )
 
+    val supportProfile: StateFlow<DacSupportProfile> = snapshot
+        .map { ExternalAudioRouting.profile(it.appSettings.externalAudio, it.externalState) }
+        .stateIn(applicationScope, SharingStarted.Eagerly, DacSupportProfile.notChecked())
+
+    val pendingAsk: StateFlow<UsbAudioDeviceInfo?> = snapshot
+        .map { current ->
+            val selected = ExternalAudioRouting.selectedDevice(current.externalState)
+            selected?.takeIf {
+                current.appSettings.externalAudio.mode == ExternalAudioMode.ASK_WHEN_CONNECTED &&
+                    it.hasPermission &&
+                    it.supportLevel in ExternalAudioRouting.VERIFIED_LEVELS &&
+                    it.id !in current.session.askChoices
+            }
+        }
+        .stateIn(applicationScope, SharingStarted.Eagerly, null)
+
+    init {
+        rememberSettingsPerDac(applicationScope)
+        // A failed start is retried once the DAC is re-checked or reconnected.
+        applicationScope.launch {
+            externalAudioManager.state.collect { state ->
+                val present = state.devices.mapTo(HashSet()) { it.id }
+                session.update { current ->
+                    val failed = if (state.connectionState == ExternalAudioConnectionState.PROBING) {
+                        current.failedDevices - setOfNotNull(state.selectedDeviceId)
+                    } else {
+                        current.failedDevices.filterKeys(present::contains)
+                    }
+                    val asked = current.askChoices.filterKeys(present::contains)
+                    if (failed == current.failedDevices && asked == current.askChoices) {
+                        current
+                    } else {
+                        current.copy(failedDevices = failed, askChoices = asked)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun rememberSettingsPerDac(scope: CoroutineScope) {
+        scope.launch {
+            var lastDevice: String? = null
+            combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, state ->
+                settings.externalAudio to state.selectedDeviceId
+            }.collect { (settings, deviceId) ->
+                if (deviceId == null) return@collect
+                val switched = deviceId != lastDevice
+                lastDevice = deviceId
+                val remembered = settings.dacPreferences[deviceId]
+                val current = settings.currentDacPreferences()
+                when {
+                    switched && remembered != null && remembered != current ->
+                        settingsRepository.updateExternalAudio { it.withDacPreferences(remembered) }
+                    remembered != current && !(switched && remembered != null) ->
+                        settingsRepository.updateExternalAudio {
+                            it.copy(dacPreferences = it.dacPreferences + (deviceId to it.currentDacPreferences()))
+                        }
+                }
+            }
+        }
+    }
+
     /** True when a permitted, verified DAC is set to take streams directly, bypassing Android's mixer. */
     fun directOutputExpected(): Boolean {
         val current = snapshot.value
-        if (current.appSettings.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) return false
-        val selected = current.externalState.devices.firstOrNull { it.id == current.externalState.selectedDeviceId }
-        return selected != null && selected.hasPermission && selected.supportLevel in DIRECT_SUPPORT_LEVELS
+        return ExternalAudioRouting.directExpected(current.appSettings.externalAudio, current.externalState, current.session)
+    }
+
+    fun routesDirect(sampleRateHz: Int, channelCount: Int): Boolean {
+        if (!directOutputExpected()) return false
+        val current = snapshot.value
+        return ExternalAudioRouting.decide(
+            current.appSettings.externalAudio,
+            current.externalState,
+            current.session,
+            UsbPcmRequest(sampleRateHz, channelCount, UsbPcmEncoding.PCM_FLOAT),
+            dspTransparent = true,
+        ) is ExternalAudioRouteDecision.Direct
     }
 
     fun supportsDop(dsdRateHz: Int, channelCount: Int): Boolean {
-        val dopRate = Dsd.dopRateHz(dsdRateHz)
-        val plan = externalAudioManager.planOutput(
-            request = UsbPcmRequest(dopRate, channelCount, UsbPcmEncoding.PCM_24, dop = true),
-            targetRateHz = dopRate,
-            allowResampling = false,
-        ) ?: return false
-        return !plan.resampling && plan.format.bitDepth >= 24
+        val current = snapshot.value
+        return ExternalAudioRouting.supportsDop(
+            current.appSettings.externalAudio,
+            current.externalState,
+            current.session,
+            dsdRateHz,
+            channelCount,
+        )
     }
 
     /**
@@ -83,125 +162,16 @@ class ExternalAudioOutputCoordinator @Inject constructor(
     fun decide(request: UsbPcmRequest, dspTransparent: Boolean): ExternalAudioRouteDecision {
         val current = snapshot.value
         val settings = current.appSettings.externalAudio
-        if (settings.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) {
-            return report(
-                ExternalAudioRouteDecision.Android(
-                    if (settings.mode == ExternalAudioMode.ASK_WHEN_CONNECTED) "Waiting for user routing choice" else null,
-                ),
-                settings.bitPerfectEnabled,
-            )
-        }
-
-        val selected = current.externalState.devices.firstOrNull {
-            it.id == current.externalState.selectedDeviceId
-        }
-        if (selected == null) {
-            return report(failureDecision("No selected USB DAC", settings.failurePolicy), settings.bitPerfectEnabled)
-        }
-        if (!selected.hasPermission) {
-            return report(failureDecision("USB permission required", settings.failurePolicy), settings.bitPerfectEnabled)
-        }
-        if (settings.volumeMode == UsbVolumeMode.HARDWARE) {
-            return report(
-                failureDecision("Hardware volume is not validated for this DAC", settings.failurePolicy),
-                settings.bitPerfectEnabled,
-            )
-        }
-        if (settings.bitPerfectEnabled &&
-            settings.volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.FIXED) &&
-            !settings.fixedOutputWarningAccepted
-        ) {
-            return report(
-                failureDecision("Full-level fixed output warning has not been accepted", settings.failurePolicy),
-                bitPerfectRequested = true,
-            )
-        }
-
-        if (request.dop) return report(dopDecision(request, settings), bitPerfectRequested = true)
-
-        val preferredRate = settings.preferredSampleRate
-            ?.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE }
-        val targetRate = preferredRate ?: request.sampleRateHz
-        val plan = externalAudioManager.planOutput(
-            request = request,
-            targetRateHz = targetRate,
-            allowResampling = settings.resampleUnsupportedRates || targetRate != request.sampleRateHz,
-        ) ?: return report(
-            unsupportedDecision(
-                if (settings.resampleUnsupportedRates) {
-                    "The DAC has no matching stream format"
-                } else {
-                    "The DAC cannot run ${request.sampleRateHz} Hz and resampling is off"
-                },
-                settings.unsupportedFormatPolicy,
-            ),
-            settings.bitPerfectEnabled,
-        )
-
-        val processingReason = bitPerfectInactiveReason(settings.volumeMode, request, plan, dspTransparent)
-        val bitPerfectActive = settings.bitPerfectEnabled && processingReason == null
-        val decision = ExternalAudioRouteDecision.Direct(
-            streamRequest = UsbDirectStreamRequest(
-                pcm = request,
-                plan = plan,
-                bufferProfile = settings.bufferProfile,
-                resamplerQuality = settings.resamplerQuality,
-                keepAliveWhilePaused = settings.keepConnectionWhilePaused,
-            ),
-            bitPerfectActive = bitPerfectActive,
-            bitPerfectInactiveReason = if (settings.bitPerfectEnabled) processingReason else null,
-            softwareVolume = !bitPerfectActive && settings.volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE),
-        )
+        val decision = ExternalAudioRouting.decide(settings, current.externalState, current.session, request, dspTransparent)
         return report(decision, settings.bitPerfectEnabled)
     }
 
-    // DoP through Android plays as full-scale noise: exact DAC rate only, never a fallback.
-    private fun dopDecision(request: UsbPcmRequest, settings: com.tanos.inami.model.ExternalAudioSettings): ExternalAudioRouteDecision {
-        val plan = externalAudioManager.planOutput(request, request.sampleRateHz, allowResampling = false)
-            ?.takeIf { !it.resampling && it.format.bitDepth >= 24 }
-            ?: return ExternalAudioRouteDecision.Stop("The DAC can't take this DSD rate as DoP")
-        return ExternalAudioRouteDecision.Direct(
-            streamRequest = UsbDirectStreamRequest(
-                pcm = request,
-                plan = plan,
-                bufferProfile = settings.bufferProfile,
-                resamplerQuality = settings.resamplerQuality,
-                keepAliveWhilePaused = settings.keepConnectionWhilePaused,
-            ),
-            bitPerfectActive = true,
-            bitPerfectInactiveReason = null,
-            softwareVolume = false,
-        )
+    fun answerAsk(deviceId: String, direct: Boolean) {
+        session.update { it.copy(askChoices = it.askChoices + (deviceId to direct)) }
     }
 
-    private fun bitPerfectInactiveReason(
-        volumeMode: UsbVolumeMode,
-        request: UsbPcmRequest,
-        plan: UsbOutputPlan,
-        dspTransparent: Boolean,
-    ): String? = when {
-        plan.resampling -> "Resampling ${plan.sourceRateHz} Hz to ${plan.outputRateHz} Hz"
-        plan.format.bitDepth < request.encoding.significantBits -> "DAC resolution is below the source"
-        !dspTransparent -> "ReplayGain, normalization or equalizer is active"
-        volumeMode == UsbVolumeMode.SOFTWARE -> "Software volume active"
-        else -> null
-    }
-
-    private fun failureDecision(
-        reason: String,
-        policy: ExternalAudioFailurePolicy,
-    ): ExternalAudioRouteDecision = when (policy) {
-        ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID -> ExternalAudioRouteDecision.Android(reason)
-        ExternalAudioFailurePolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
-    }
-
-    private fun unsupportedDecision(
-        reason: String,
-        policy: UnsupportedUsbFormatPolicy,
-    ): ExternalAudioRouteDecision = when (policy) {
-        UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID,
-        UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> ExternalAudioRouteDecision.Android(reason)
-        UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
+    fun reportDirectStartFailure(deviceId: String, reason: String) {
+        session.update { it.copy(failedDevices = it.failedDevices + (deviceId to reason)) }
     }
 
     private fun report(
@@ -217,14 +187,5 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             fallbackReason = (decision as? ExternalAudioRouteDecision.Android)?.reason,
         )
         return decision
-    }
-
-    private companion object {
-        val DIRECT_SUPPORT_LEVELS = setOf(
-            UsbAudioSupportLevel.PROBE_WORKS,
-            UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
-            UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
-            UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
-        )
     }
 }

@@ -21,6 +21,9 @@ import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
 import com.tanos.inami.externalaudio.UsbAudioSupportLevel
+import com.tanos.inami.model.UsbVolumeMode
+import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
+import com.tanos.inami.playback.external.ExternalAudioRouting
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.ExternalAudioMode
@@ -67,6 +70,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
     @Inject lateinit var loudnessProbe: LoudnessProbe
     @Inject lateinit var externalAudioManager: ExternalAudioManager
+    @Inject lateinit var externalAudioOutputCoordinator: ExternalAudioOutputCoordinator
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
@@ -434,7 +438,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
                 val shouldPrepareDirectOutput = player.playWhenReady ||
                     (pausedForUsbDetach && snapshot.settings.resumeAfterReconnect)
-                if (snapshot.settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE && shouldPrepareDirectOutput) {
+                if (snapshot.settings.mode != ExternalAudioMode.ANDROID_AUDIO && shouldPrepareDirectOutput) {
                     when {
                         selected != null &&
                             !selected.hasPermission &&
@@ -467,7 +471,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             }
             return
         }
-        if (externalAudioSettings.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE) return
+        if (externalAudioSettings.mode == ExternalAudioMode.ANDROID_AUDIO) return
         val state = externalAudioManager.state.value
         val selected = state.devices.firstOrNull { it.id == state.selectedDeviceId } ?: return
         when {
@@ -508,7 +512,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 GaplessPlaybackConfig(
                     gaplessEnabled = it.gaplessPlaybackEnabled,
                     crossfadeEnabled = it.crossfadeEnabled &&
-                        it.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE,
+                        it.externalAudio.mode == ExternalAudioMode.ANDROID_AUDIO,
                 )
             }
             .distinctUntilChanged()
@@ -531,7 +535,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .map {
                 CrossfadeConfig(
                     enabled = it.crossfadeEnabled &&
-                        it.externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE,
+                        it.externalAudio.mode == ExternalAudioMode.ANDROID_AUDIO,
                     durationMs = it.crossfadeDurationMs,
                     curve = it.crossfadeCurve,
                     customStrength = it.customCrossfadeCurveStrength,
@@ -559,19 +563,17 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private fun AppSettings.shouldBypassProcessingForDirectBitPerfect(
         externalState: ExternalAudioState,
     ): Boolean {
-        if (externalAudio.mode != ExternalAudioMode.DIRECT_WHEN_AVAILABLE ||
-            !externalAudio.bitPerfectEnabled ||
+        // Software volume rules bit-perfect out anyway, so it must not cost ReplayGain, normalization and EQ.
+        if (!externalAudio.bitPerfectEnabled ||
+            ExternalAudioRouting.effectiveVolumeMode(externalAudio) == UsbVolumeMode.SOFTWARE ||
             externalState.diagnostics.fallbackReason != null
         ) {
             return false
         }
-        val selected = externalState.devices.firstOrNull { it.id == externalState.selectedDeviceId }
-            ?: return false
-        return selected.supportLevel in setOf(
-            UsbAudioSupportLevel.PROBE_WORKS,
-            UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
-            UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
-            UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
+        return ExternalAudioRouting.directExpected(
+            externalAudio,
+            externalState,
+            externalAudioOutputCoordinator.snapshot.value.session,
         )
     }
 

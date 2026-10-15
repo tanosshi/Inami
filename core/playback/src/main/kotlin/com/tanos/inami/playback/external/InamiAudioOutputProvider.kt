@@ -14,7 +14,7 @@ import com.tanos.inami.externalaudio.ExternalAudioStreamException
 import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
-import com.tanos.inami.model.ExternalAudioMode
+import com.tanos.inami.model.ExternalAudioFailurePolicy
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.CopyOnWriteArraySet
@@ -34,6 +34,7 @@ internal class InamiAudioOutputProvider(
     context: Context,
     private val coordinator: ExternalAudioOutputCoordinator,
     private val externalAudioManager: ExternalAudioManager,
+    private val systemVolume: UsbSystemVolume,
     private val allowDirectOutput: Boolean,
     private val isDspTransparent: () -> Boolean,
 ) : AudioOutputProvider {
@@ -89,14 +90,39 @@ internal class InamiAudioOutputProvider(
 
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
         val decision = routes.remove(config) ?: return androidProvider.getAudioOutput(config)
-        return try {
+        val failure = try {
             val stream = externalAudioManager.openDirectStream(decision.streamRequest)
-            UsbDirectAudioOutput(stream = stream, decision = decision)
+            return UsbDirectAudioOutput(stream, decision, systemVolume.gain, scope)
         } catch (error: ExternalAudioStreamException) {
-            throw AudioOutputProvider.InitializationException(error)
+            error
         } catch (error: RuntimeException) {
-            throw AudioOutputProvider.InitializationException(error)
+            error
         }
+        return fallBackAfterFailedStart(config, decision, failure)
+    }
+
+    // A DAC that refuses to start must not leave the player silent: later streams follow the failure policy,
+    // and this one moves to Android at once when that is allowed. DoP never does, because it would play as noise.
+    private fun fallBackAfterFailedStart(
+        config: AudioOutputProvider.OutputConfig,
+        decision: ExternalAudioRouteDecision.Direct,
+        failure: Exception,
+    ): AudioOutput {
+        val snapshot = coordinator.snapshot.value
+        val deviceId = snapshot.externalState.selectedDeviceId
+        val reason = "The DAC didn't start: ${(failure as? ExternalAudioStreamException)?.error ?: failure.message}"
+        if (deviceId != null) coordinator.reportDirectStartFailure(deviceId, reason)
+        listeners.forEach(AudioOutputProvider.Listener::onFormatSupportChanged)
+        val fallback = !decision.streamRequest.pcm.dop &&
+            snapshot.appSettings.externalAudio.failurePolicy == ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID
+        if (fallback) {
+            try {
+                return androidProvider.getAudioOutput(config)
+            } catch (androidFailure: AudioOutputProvider.InitializationException) {
+                failure.addSuppressed(androidFailure)
+            }
+        }
+        throw AudioOutputProvider.InitializationException(failure)
     }
 
     override fun addListener(listener: AudioOutputProvider.Listener) {
@@ -140,22 +166,30 @@ internal class InamiAudioOutputProvider(
     ): ExternalAudioRouteDecision? {
         val format = config.format
         val dopStream = format.codecs == Dsd.CODECS_DOP
-        val directMode =
-            coordinator.snapshot.value.appSettings.externalAudio.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE
+        val snapshot = coordinator.snapshot.value
+        val directWanted = ExternalAudioRouting.directWanted(
+            snapshot.appSettings.externalAudio,
+            snapshot.externalState,
+            snapshot.session,
+        )
         // DoP played through Android's mixer is full-scale noise: it may only ever go to the DAC.
-        if (dopStream && (!allowDirectOutput || !directMode)) {
+        if (dopStream && (!allowDirectOutput || !directWanted)) {
             return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
         }
-        if (!allowDirectOutput || !directMode) return null
+        if (!allowDirectOutput || !directWanted) return null
         if (format.sampleMimeType != MimeTypes.AUDIO_RAW || format.sampleRate <= 0 || format.channelCount !in 1..8) {
-            return ExternalAudioRouteDecision.Stop("Direct USB requires decoded PCM")
+            return if (dopStream) ExternalAudioRouteDecision.Stop("Direct USB requires decoded PCM") else null
         }
         val encoding = when (format.pcmEncoding) {
             C.ENCODING_PCM_16BIT -> UsbPcmEncoding.PCM_16
             C.ENCODING_PCM_24BIT -> UsbPcmEncoding.PCM_24
             C.ENCODING_PCM_32BIT -> UsbPcmEncoding.PCM_32
             C.ENCODING_PCM_FLOAT -> UsbPcmEncoding.PCM_FLOAT
-            else -> return ExternalAudioRouteDecision.Android("Unsupported decoded PCM encoding")
+            else -> return if (dopStream) {
+                ExternalAudioRouteDecision.Stop("DoP needs integer PCM")
+            } else {
+                ExternalAudioRouteDecision.Android("Unsupported decoded PCM encoding")
+            }
         }
 
         return coordinator.decide(

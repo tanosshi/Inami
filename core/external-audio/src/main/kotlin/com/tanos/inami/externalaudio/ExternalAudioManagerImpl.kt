@@ -1,5 +1,6 @@
 package com.tanos.inami.externalaudio
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -83,7 +84,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         if (Build.VERSION.SDK_INT >= 33) {
             context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
         } else {
-            @Suppress("DEPRECATION")
+            // Export flags only exist from API 33; older releases deliver USB broadcasts either way.
+            @SuppressLint("UnspecifiedRegisterReceiverFlag")
             context.registerReceiver(receiver, filter)
         }
         refresh()

@@ -39,6 +39,7 @@ import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcesso
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
 import com.tanos.inami.playback.external.InamiAudioOutputProvider
+import com.tanos.inami.playback.external.UsbSystemVolume
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.StreamMediaCache
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -67,6 +68,7 @@ class InamiPlayerFactory @Inject constructor(
     @Suppress("unused") private val equalizerBridge: EqualizerPlaybackBridge,
     private val externalAudioManager: ExternalAudioManager,
     private val externalAudioOutputCoordinator: ExternalAudioOutputCoordinator,
+    private val usbSystemVolume: UsbSystemVolume,
     private val outputRouteMonitor: AndroidOutputRouteMonitor,
     private val pipelineMonitor: AudioPipelineMonitor,
     private val streamMediaCache: StreamMediaCache,
@@ -81,7 +83,12 @@ class InamiPlayerFactory @Inject constructor(
         override val quality get() = settings.phoneResamplerQuality
 
         override fun targetRateHz(format: Format): Int? {
-            if (!settings.matchOutputRate || externalAudioOutputCoordinator.directOutputExpected()) return null
+            // Only streams that really reach the DAC skip rate matching; a fallback to Android still gets it.
+            if (!settings.matchOutputRate ||
+                externalAudioOutputCoordinator.routesDirect(format.sampleRate, format.channelCount)
+            ) {
+                return null
+            }
             outputRouteMonitor.refresh()
             return outputRouteMonitor.path.value.route.mixerRateHz
         }
@@ -128,7 +135,11 @@ class InamiPlayerFactory @Inject constructor(
         ) {
             DsdOutputMode.Dop
         } else {
-            val preference = if (direct) external.dsdPcmRate else external.phoneDsdPcmRate
+            val preference = if (direct) {
+                externalAudioOutputCoordinator.supportProfile.value.effectiveDsdPcmRate(external.dsdPcmRate)
+            } else {
+                external.phoneDsdPcmRate
+            }
             DsdOutputMode.Pcm(
                 rateHz = Dsd.pcmRateHz(format.sampleRate, preference),
                 boost = if (direct) external.dsdBoost else external.phoneDsdBoost,
@@ -161,6 +172,7 @@ class InamiPlayerFactory @Inject constructor(
                             context = context,
                             coordinator = externalAudioOutputCoordinator,
                             externalAudioManager = externalAudioManager,
+                            systemVolume = usbSystemVolume,
                             allowDirectOutput = handleAudioFocus,
                             isDspTransparent = {
                                 gainProcessor.isTransparent &&
