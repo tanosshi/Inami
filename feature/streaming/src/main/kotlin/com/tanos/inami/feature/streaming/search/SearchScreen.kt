@@ -163,6 +163,9 @@ fun SearchScreen(
             downloadedTitles = downloadedTitles,
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
+            onSubmit = searchViewModel::submitQuery,
+            onRemoveRecentSearch = searchViewModel::removeRecentSearch,
+            onClearRecentSearches = searchViewModel::clearRecentSearches,
             onRefresh = searchViewModel::refresh,
             onOpenDownloads = onOpenDownloads,
             onPlay = searchViewModel::play,
@@ -175,8 +178,14 @@ fun SearchScreen(
                     downloadsViewModel.download(track, format)
                 }
             },
-            onOpenArtist = onOpenArtist,
-            onOpenPlaylist = onOpenPlaylist,
+            onOpenArtist = { artist ->
+                searchViewModel.submitQuery()
+                onOpenArtist(artist)
+            },
+            onOpenPlaylist = { playlist ->
+                searchViewModel.submitQuery()
+                onOpenPlaylist(playlist)
+            },
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
@@ -196,6 +205,9 @@ private fun SearchScaffoldContent(
     downloadedTitles: Set<String>,
     onQueryChange: (String) -> Unit,
     onClearQuery: () -> Unit,
+    onSubmit: () -> Unit,
+    onRemoveRecentSearch: (String) -> Unit,
+    onClearRecentSearches: () -> Unit,
     onRefresh: () -> Unit,
     onOpenDownloads: () -> Unit,
     onPlay: (RemoteTrack) -> Unit,
@@ -225,11 +237,12 @@ private fun SearchScaffoldContent(
         onQueryChange = onQueryChange,
         onClearQuery = onClearQuery,
         onOpenDownloads = onOpenDownloads,
+        onSubmit = onSubmit,
         filters = availableFilters,
         activityStatus = state.activityStatus,
         downloadActivityStatus = downloadActivityStatus,
         modifier = modifier,
-    ) { filter ->
+    ) { filter, applyQuery ->
         SearchRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
@@ -252,6 +265,10 @@ private fun SearchScaffoldContent(
                 searchQuery = state.query,
                 lyricsQuery = state.lyricsQuery,
                 matchedLyrics = state.matchedLyrics,
+                idle = state.idle,
+                onApplyQuery = applyQuery,
+                onRemoveRecentSearch = onRemoveRecentSearch,
+                onClearRecentSearches = onClearRecentSearches,
             )
         }
     }
@@ -271,6 +288,9 @@ private fun SearchScaffoldContentPreview() {
             downloadedTitles = emptySet(),
             onQueryChange = {},
             onClearQuery = {},
+            onSubmit = {},
+            onRemoveRecentSearch = {},
+            onClearRecentSearches = {},
             onRefresh = {},
             onOpenDownloads = {},
             onPlay = {},

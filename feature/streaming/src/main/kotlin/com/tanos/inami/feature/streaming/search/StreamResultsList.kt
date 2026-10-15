@@ -68,6 +68,10 @@ fun StreamResultsList(
     searchQuery: String = "",
     lyricsQuery: String? = null,
     matchedLyrics: Map<Long, List<String>> = emptyMap(),
+    idle: SearchIdleContent = SearchIdleContent(),
+    onApplyQuery: (String) -> Unit = {},
+    onRemoveRecentSearch: (String) -> Unit = {},
+    onClearRecentSearches: () -> Unit = {},
 ) {
     val normalizedDownloadedTitles = remember(downloadedTitles) {
         downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
@@ -90,36 +94,20 @@ fun StreamResultsList(
 
     when (phase) {
         SearchPhase.Idle ->
-            if (localResults.isEmpty()) {
-                EmptyState(
-                    modifier = modifier,
-                    icon = Icons.Filled.Stream,
-                    title = "Search",
-                    body = "Find artists or music that isn't on this device.",
-                )
-            } else {
-                LazyColumn(
-                    modifier = modifier.fillMaxSize(),
-                    contentPadding = contentPadding,
-                ) {
-                    item { SectionLabel("From your library") }
-                    items(
-                        items = localResults,
-                        key = { song -> "idle:${song.id}" },
-                        contentType = { "local-track" },
-                    ) { song ->
-                        LocalSongRow(
-                            song = song,
-                            isLiked = song.id in favoriteSongIds,
-                            isDownloaded = remember(song.title, normalizedDownloadedTitles) { song.title.normalizedTrackText() in normalizedDownloadedTitles },
-                            onPlay = { onPlayLocal(song) },
-                            searchQuery = searchQuery,
-                            lyricsQuery = lyricsQuery,
-                            matchedLyrics = matchedLyrics[song.id].orEmpty(),
-                        )
-                    }
-                }
-            }
+            SearchIdlePage(
+                filter = filter,
+                idle = idle,
+                recentlyAdded = localResults,
+                favoriteSongIds = favoriteSongIds,
+                normalizedDownloadedTitles = normalizedDownloadedTitles,
+                onPlayLocal = onPlayLocal,
+                onOpenArtist = onOpenArtist,
+                onApplyQuery = onApplyQuery,
+                onRemoveRecentSearch = onRemoveRecentSearch,
+                onClearRecentSearches = onClearRecentSearches,
+                modifier = modifier,
+                contentPadding = contentPadding,
+            )
 
         else ->
             LazyColumn(
@@ -341,7 +329,7 @@ private fun OnlinePlaylistSearchRow(
 }
 
 @Composable
-private fun SectionLabel(text: String) {
+internal fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.headlineSmall,
@@ -403,7 +391,7 @@ private fun RemoteArtistRow(
 }
 
 @Composable
-private fun LocalSongRow(
+internal fun LocalSongRow(
     song: Song,
     isLiked: Boolean,
     isDownloaded: Boolean,
@@ -481,7 +469,7 @@ private fun LocalSongRow(
 }
 
 @Composable
-private fun EmptyState(
+internal fun EmptyState(
     icon: ImageVector,
     title: String,
     body: String,
