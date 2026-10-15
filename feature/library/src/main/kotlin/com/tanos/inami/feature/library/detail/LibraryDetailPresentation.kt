@@ -68,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
+import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -598,17 +599,34 @@ private fun CollectionSongRow(
 }
 
 @Composable
-private fun ArtistOnlineSongRow(track: RemoteTrack, onClick: () -> Unit) {
+private fun ArtistOnlineSongRow(
+    track: RemoteTrack,
+    resolving: Boolean,
+    onClick: () -> Unit,
+    onOptions: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
+            .combinedClickable(
+                enabled = !resolving,
+                onClick = onClick,
+                onLongClick = {
+                    haptic.accordionUnfold()
+                    onOptions()
+                },
+            )
+            .padding(start = 8.dp, end = 0.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), InamiArtworkShapes.thumbnail)
+        Box(contentAlignment = Alignment.Center) {
+            ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), InamiArtworkShapes.thumbnail)
+            if (resolving) LoadingIndicator(Modifier.size(26.dp))
+        }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -628,8 +646,19 @@ private fun ArtistOnlineSongRow(track: RemoteTrack, onClick: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        IconButton(
+            onClick = {
+                haptic.accordionUnfold()
+                onOptions()
+            },
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "More actions for ${track.title}")
+        }
     }
 }
+
+private const val ARTIST_ONLINE_PREVIEW = 8
 
 /** A song row: 50dp artwork plus padding. Drag distance is converted to positions with it. */
 private val DETAIL_ROW_HEIGHT = 68.dp
@@ -897,6 +926,9 @@ fun ArtistDetailPresentation(
     selectedSongIds: Set<Long> = emptySet(),
     onNavigateUp: (() -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    onOnlineSongOptions: (RemoteTrack) -> Unit = {},
+    onOpenOnlineSongs: (() -> Unit)? = null,
+    onlineResolvingIds: Set<String> = emptySet(),
 ) {
     BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val maxContentWidth = if (maxWidth >= 720.dp) 1_100.dp else maxWidth
@@ -921,6 +953,9 @@ fun ArtistDetailPresentation(
             contentPadding = contentPadding,
             selectedSongIds = selectedSongIds,
             onNavigateUp = onNavigateUp,
+            onOnlineSongOptions = onOnlineSongOptions,
+            onOpenOnlineSongs = onOpenOnlineSongs,
+            onlineResolvingIds = onlineResolvingIds,
             modifier = Modifier.align(Alignment.TopCenter).widthIn(max = maxContentWidth).fillMaxHeight(),
         )
     }
@@ -949,6 +984,9 @@ private fun ArtistDetailColumn(
     onNavigateUp: (() -> Unit)?,
     modifier: Modifier,
     footer: (@Composable () -> Unit)? = null,
+    onOnlineSongOptions: (RemoteTrack) -> Unit = {},
+    onOpenOnlineSongs: (() -> Unit)? = null,
+    onlineResolvingIds: Set<String> = emptySet(),
 ) {
     val background = MaterialTheme.colorScheme.background
     val pages = remember(songs, favoriteSongIds) { rankedArtistSongs(songs, favoriteSongIds).chunked(5) }
@@ -1061,22 +1099,35 @@ private fun ArtistDetailColumn(
                 }
             }
         }
+        if (onlineSongs.isNotEmpty() || onlineLoading) {
+            item(key = "online-header") {
+                ArtistSectionHeader(
+                    title = "Online songs",
+                    onClick = onOpenOnlineSongs?.takeIf { onlineSongs.size > ARTIST_ONLINE_PREVIEW || onlineHasMore },
+                    loading = onlineLoading,
+                )
+            }
+        }
         if (onlineSongs.isNotEmpty()) {
-            item { ArtistSectionHeader("Online songs", null) }
-            items(onlineSongs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
-                ArtistOnlineSongRow(track = track, onClick = { onOnlineSongClick(track) })
+            items(onlineSongs.take(ARTIST_ONLINE_PREVIEW), key = { "online:${it.backend}:${it.sourceId}" }) { track ->
+                ArtistOnlineSongRow(
+                    track = track,
+                    resolving = track.sourceId in onlineResolvingIds,
+                    onClick = { onOnlineSongClick(track) },
+                    onOptions = { onOnlineSongOptions(track) },
+                    modifier = Modifier.animateItem(),
+                )
             }
-            item {
-                Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                    when {
-                        onlineLoading -> LoadingIndicator(Modifier.size(28.dp))
-                        onlineHasMore -> Button(onLoadMoreOnlineSongs) { Text("Load more") }
-                    }
-                }
-            }
-        } else if (onlineLoading) item {
-            Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) {
-                LoadingIndicator(Modifier.size(32.dp))
+        } else if (onlineLoading) {
+            items(ARTIST_ONLINE_PREVIEW, key = { "online-skeleton-$it" }) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .height(64.dp)
+                        .clip(MaterialTheme.shapes.large)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                )
             }
         }
         if (songs.isEmpty() && onlineSongs.isEmpty() && !onlineLoading) item { EmptyCollection(CollectionDetailKind.Album) }
@@ -1085,12 +1136,13 @@ private fun ArtistDetailColumn(
 }
 
 @Composable
-private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?) {
+private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?, loading: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 2.dp),
+        Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 2.dp).heightIn(min = 48.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
+        if (loading) LoadingIndicator(Modifier.size(24.dp).padding(end = 4.dp))
         if (onClick != null) IconButton(onClick, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
         }

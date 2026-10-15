@@ -631,10 +631,10 @@ internal fun artistDetailSubtitle(
     onlineSongCount: Int,
     showOnline: Boolean,
 ): String = buildList {
-    add("$albumCount albums")
-    add("$localSongCount local")
-    if (showOnline) add("$onlineSongCount online")
-}.joinToString(" • ")
+    if (albumCount > 0) add(if (albumCount == 1) "1 album" else "$albumCount albums")
+    if (localSongCount > 0) add("$localSongCount local")
+    if (showOnline && onlineSongCount > 0) add("$onlineSongCount online")
+}.joinToString(" • ").ifEmpty { "Artist" }
 
 @Composable
 fun ArtistDetailScreen(
@@ -646,11 +646,14 @@ fun ArtistDetailScreen(
     onOpenProperties: (Long) -> Unit = {},
     onOpenLocalSongs: (Long, String) -> Unit = { _, _ -> },
     onOpenArtistByName: (String) -> Unit = {},
+    onOpenOnlineSongs: (String) -> Unit = {},
+    onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
     artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
 ) {
+    var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val localArtists = (artistsState as? UiState.Content)?.data.orEmpty()
     // Online entries carry the provider's id (or a numeric Deezer id that means nothing locally), so the
@@ -685,9 +688,10 @@ fun ArtistDetailScreen(
     }
 
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
-    val backdropUri = remember(artist?.imageUri, key.imageUrl, songs, artistId) {
+    val backdropUri = remember(artist?.imageUri, key.imageUrl, onlineState.imageUrl, songs, artistId) {
         artist?.imageUri?.takeIf { it.isNotBlank() }
             ?: key.imageUrl?.takeIf { it.isNotBlank() }
+            ?: onlineState.imageUrl?.takeIf { it.isNotBlank() }
             ?: run {
                 val covers = songs.mapNotNull { it.artworkUri?.takeIf { uri -> uri.isNotBlank() } }.distinct()
                 if (covers.isEmpty()) {
@@ -726,10 +730,22 @@ fun ArtistDetailScreen(
             onlineHasMore = onlineState.hasMoreSongs,
             onOnlineSongClick = artistDetailViewModel::play,
             onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
+            onOnlineSongOptions = { onlineOptions = it },
+            onOpenOnlineSongs = { onOpenOnlineSongs(onlineState.displayName ?: artistName ?: key.artistName.orEmpty()) },
+            onlineResolvingIds = onlineState.resolvingIds,
             onNavigateUp = onNavigateUp,
             footer = (onlineState.displayName ?: artistName)?.takeIf(String::isNotBlank)?.let { name ->
                 { com.tanos.inami.feature.library.lastfm.LastFmArtistCard(artist = name, onOpenArtist = onOpenArtistByName) }
             },
+        )
+    }
+    onlineOptions?.let { track ->
+        OnlineTrackActionsSheet(
+            track = track,
+            onDismiss = { onlineOptions = null },
+            onPlay = { artistDetailViewModel.play(track) },
+            onEnqueue = { artistDetailViewModel.enqueue(track) },
+            onOpenProperties = { onOpenOnlineSongProperties(track) },
         )
     }
     sheetSong?.let { song ->
@@ -740,84 +756,6 @@ fun ArtistDetailScreen(
             onOpenAlbum = onOpenAlbum,
             onOpenProperties = onOpenProperties,
         )
-    }
-}
-
-@Composable
-fun ArtistOnlineSongsScreen(
-    key: ArtistOnlineSongs,
-    onNavigateUp: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-    viewModel: ArtistDetailViewModel = hiltViewModel(),
-) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(key.artistName) { viewModel.load(key.artistName, limit = 50) }
-    LaunchedEffect(state.settingsLoaded, state.artistScreensEnabled) {
-        if (state.settingsLoaded && !state.artistScreensEnabled) onNavigateUp()
-    }
-    if (!state.settingsLoaded || !state.artistScreensEnabled) return
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = { Text(state.displayName ?: key.artistName, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-            )
-        },
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding()),
-        ) {
-            item {
-                val background = MaterialTheme.colorScheme.background
-                Box(modifier = Modifier.fillMaxWidth().height(360.dp)) {
-                    ArtworkImage(
-                        model = state.imageUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxWidth().height(360.dp),
-                        shape = RoundedCornerShape(0.dp),
-                        contentScale = ContentScale.Crop,
-                    )
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to background.copy(alpha = 0.15f),
-                                    0.55f to background.copy(alpha = 0.55f),
-                                    1.0f to background,
-                                ),
-                            ),
-                        ),
-                    )
-                    Text(
-                        text = state.displayName ?: key.artistName,
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(20.dp),
-                    )
-                }
-            }
-            item { ArtistSectionHeader("Online songs") }
-            items(state.songs, key = { "online:${it.backend}:${it.sourceId}" }) { track ->
-                OnlineArtistSongRow(track = track, onClick = { viewModel.play(track) })
-            }
-            if (state.isLoading) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                        LoadingIndicator()
-                    }
-                }
-            } else if (state.songs.isEmpty()) {
-                item { Text("No more online songs found.", modifier = Modifier.padding(24.dp)) }
-            }
-        }
     }
 }
 

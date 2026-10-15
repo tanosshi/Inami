@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -653,11 +655,11 @@ private fun ArtistLibraryViewSwitcher(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).wrapContentHeight(),
             shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
-            Row(modifier = Modifier.padding(4.dp)) {
+            Row(modifier = Modifier.padding(4.dp).height(IntrinsicSize.Min)) {
                 ArtistLibraryViewTab(
                     selected = selectedView == ArtistLibraryView.TRACKS,
                     label = "$songCount Songs",
@@ -698,11 +700,16 @@ private fun ArtistLibraryViewTab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val container by androidx.compose.animation.animateColorAsState(
+        if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        com.tanos.inami.designsystem.InamiMotion.current.effects(),
+        label = "artistLibraryTab",
+    )
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(18.dp),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+        color = container,
         contentColor = if (selected) {
             MaterialTheme.colorScheme.onSecondaryContainer
         } else {
@@ -710,7 +717,7 @@ private fun ArtistLibraryViewTab(
         },
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
