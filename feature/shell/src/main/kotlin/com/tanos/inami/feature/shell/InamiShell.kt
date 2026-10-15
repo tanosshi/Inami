@@ -985,6 +985,7 @@ private fun InamiShellContent(
                             ActivityKind.TRANSLATION -> TranslationProgress
                             ActivityKind.QUALITY_UPGRADE -> HigherQualitySongs
                             ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.SEARCH)
+                            ActivityKind.LAST_FM -> SettingsCategoryDetail(SettingsCategory.LAST_FM)
                             else -> EnrichmentProgress
                         },
                     )

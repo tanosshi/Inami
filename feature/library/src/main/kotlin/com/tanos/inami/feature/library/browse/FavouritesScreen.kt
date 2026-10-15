@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library.browse
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -122,7 +123,8 @@ fun FavouritesScreen(
         onPlaylistClick = onPlaylistClick,
         modifier = modifier,
         contentPadding = contentPadding,
-        loved = loved,
+        loved = loved.tracks,
+        lovedLoading = loved.loading,
         resolvingKey = resolving,
         onLovedClick = favouritesViewModel::playLoved,
     )
@@ -140,13 +142,14 @@ private fun FavouritesContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     loved: List<LastFmTrackPlayCount> = emptyList(),
+    lovedLoading: Boolean = false,
     resolvingKey: String? = null,
     onLovedClick: (LastFmTrackPlayCount) -> Unit = {},
 ) {
     val nothingLocal = playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0
     val listState = rememberLazyListState()
     when {
-        loading && nothingLocal && loved.isEmpty() -> LoadingState(modifier)
+        (loading || lovedLoading) && nothingLocal && loved.isEmpty() -> LoadingState(modifier)
         songs.loadState.refresh is LoadState.Error && nothingLocal && loved.isEmpty() -> EmptyState(
             message = "Couldn't load favourite songs",
             hint = "Your favourites are unchanged. Try loading them again.",
@@ -212,6 +215,16 @@ private fun FavouritesContent(
                         onClick = { song?.id?.let(onSongClick) },
                         enabled = song != null,
                     )
+                }
+            }
+            if (lovedLoading && loved.isEmpty()) {
+                item(key = "loved_header", contentType = "header") {
+                    FavouriteSectionHeader("Loved on Last.fm", subtitle = "Loading your loved tracks…")
+                }
+                item(key = "loved_loading", contentType = "loading") {
+                    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                        androidx.compose.material3.LoadingIndicator()
+                    }
                 }
             }
             if (loved.isNotEmpty()) {
@@ -323,6 +336,11 @@ private fun FavouriteEntityRow(
     }
 }
 
+data class LastFmLovedState(
+    val tracks: List<LastFmTrackPlayCount> = emptyList(),
+    val loading: Boolean = false,
+)
+
 sealed interface FavouritesEvent {
     data class PlayLocal(val songId: Long) : FavouritesEvent
     data class Message(val text: String) : FavouritesEvent
@@ -344,7 +362,7 @@ class FavouritesViewModel @Inject constructor(
     val events: Flow<FavouritesEvent> = eventChannel.receiveAsFlow()
     val resolvingKey = MutableStateFlow<String?>(null)
 
-    val lastFmLoved: StateFlow<List<LastFmTrackPlayCount>> = combine(
+    val lastFmLoved: StateFlow<LastFmLovedState> = combine(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
         settingsRepository.observeSettings().map { settings ->
             settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode &&
@@ -354,16 +372,17 @@ class FavouritesViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { active ->
             if (!active) {
-                flowOf(emptyList())
+                flowOf(LastFmLovedState())
             } else {
                 flow {
+                    emit(LastFmLovedState(loading = true))
                     val repository = lastFmRepository.await()
-                    emitAll(repository.coveredTracks(repository.lovedTracks()))
-                }.catch { emit(emptyList()) }
+                    emitAll(repository.coveredTracks(repository.lovedTracks()).map { LastFmLovedState(tracks = it) })
+                }.catch { emit(LastFmLovedState()) }
             }
         }
         .flowOn(defaultDispatcher)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LastFmLovedState())
 
     fun playLoved(track: LastFmTrackPlayCount) {
         if (resolvingKey.value != null) return

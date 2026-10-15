@@ -17,6 +17,7 @@ import com.tanos.inami.data.internal.withPhotos
 import com.tanos.inami.data.internal.withRecentCovers
 import com.tanos.inami.data.internal.withCovers
 import com.tanos.inami.data.internal.LastFmProfileCacheStore
+import com.tanos.inami.data.internal.LastFmSnapshotStore
 import com.tanos.inami.data.scrobble.ScrobbleQueueFlush
 import com.tanos.inami.data.scrobble.ScrobbleSendOutcome
 import com.tanos.inami.data.scrobble.ScrobbleSyncWorker
@@ -100,6 +101,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     private val deezerArtistSearchService: DeezerArtistSearchService,
     private val catalog: LastFmCatalogSource,
     private val artworkResolver: LastFmArtworkResolver,
+    private val snapshots: LastFmSnapshotStore,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -265,14 +267,31 @@ internal class LastFmRepositoryImpl @Inject constructor(
             homeFeed.value = LastFmHomeFeed()
             return
         }
+        if (homeFeed.value.username != username) restoreHomeFeed(username)
         if (!force && homeFeed.value.username == username && System.currentTimeMillis() - homeFeedFetchedAt < HomeFeedTtlMs) return
         homeFeedMutex.withLock {
             if (force) catalog.invalidateRecent(username)
-            homeFeed.value = homeFeed.value.copy(username = username, isLoading = true, error = null)
+            val previous = homeFeed.value.takeIf { it.username == username && !it.isEmpty }
+            homeFeed.value = (previous ?: LastFmHomeFeed()).copy(username = username, isLoading = true, error = null)
             val feed = withContext(ioDispatcher) { buildHomeFeed(username) }
+            if (feed.error != null && previous != null) {
+                // Offline or Last.fm is down: keep showing the saved feed instead of blanking Home.
+                homeFeed.value = previous.copy(isLoading = false, error = null, pendingScrobbles = pendingCount.value)
+                return@withLock
+            }
             homeFeedFetchedAt = System.currentTimeMillis()
             homeFeed.value = feed
+            if (feed.error == null) snapshots.write(username, SNAPSHOT_HOME_FEED, LastFmHomeFeed.serializer(), feed)
             fillFeedCovers(username)
+        }
+    }
+
+    private suspend fun restoreHomeFeed(username: String) {
+        val saved = snapshots.read(username, SNAPSHOT_HOME_FEED, LastFmHomeFeed.serializer()) ?: return
+        homeFeedMutex.withLock {
+            if (homeFeed.value.username.equals(username, ignoreCase = true) && !homeFeed.value.isEmpty) return@withLock
+            homeFeed.value = saved.value.copy(username = username, isLoading = false, error = null, pendingScrobbles = pendingCount.value)
+            homeFeedFetchedAt = saved.savedAtMs
         }
     }
 
@@ -283,6 +302,9 @@ internal class LastFmRepositoryImpl @Inject constructor(
         feedCoverJob = applicationScope.launch(ioDispatcher) {
             artworkResolver.resolveAll(missing) { covers ->
                 homeFeed.update { feed -> if (feed.username == username) feed.withCovers(covers) else feed }
+            }
+            homeFeed.value.takeIf { it.username == username && it.error == null && !it.isLoading }?.let { feed ->
+                snapshots.write(username, SNAPSHOT_HOME_FEED, LastFmHomeFeed.serializer(), feed)
             }
         }
     }
@@ -308,28 +330,56 @@ internal class LastFmRepositoryImpl @Inject constructor(
     override suspend fun tasteProfile(force: Boolean): LastFmTasteProfile? = withContext(ioDispatcher) {
         val username = sessionStore.profile.value?.username?.takeIf(String::isNotBlank) ?: return@withContext null
         tasteMutex.withLock {
-            tasteCache
-                ?.takeIf { !force && it.username.equals(username, ignoreCase = true) && System.currentTimeMillis() - it.builtAt < SignalTtlMs }
+            if (tasteCache?.username?.equals(username, ignoreCase = true) != true) {
+                snapshots.read(username, SNAPSHOT_TASTE, LastFmTasteProfile.serializer())?.let { saved ->
+                    tasteCache = TasteSnapshot(username, saved.savedAtMs, saved.value)
+                }
+            }
+            val cached = tasteCache?.takeIf { it.username.equals(username, ignoreCase = true) }
+            cached
+                ?.takeIf { !force && System.currentTimeMillis() - it.builtAt < TasteTtlMs }
                 ?.let { return@withLock it.profile }
-            val profile = buildTasteProfile(username)
-            if (!profile.isEmpty) tasteCache = TasteSnapshot(username, System.currentTimeMillis(), profile)
+            val profile = runCatching { buildTasteProfile(username) }
+                .onFailure { if (it is CancellationException) throw it }
+                .getOrNull()
+            if (profile == null || profile.isEmpty) return@withLock cached?.profile ?: profile
+            tasteCache = TasteSnapshot(username, System.currentTimeMillis(), profile)
+            snapshots.write(username, SNAPSHOT_TASTE, LastFmTasteProfile.serializer(), profile)
             profile
         }
     }
 
     override suspend fun lovedTracks(limit: Int): List<LastFmTrackPlayCount> = withContext(ioDispatcher) {
         val username = connectedUsername() ?: return@withContext emptyList()
-        catalog.lovedTracks(username, limit)
+        persisted(username, "loved_$limit", trackListSerializer, ChartSnapshotFreshMs) { catalog.lovedTracks(username, limit) }
     }
 
     override suspend fun topTracks(period: LastFmPeriod, limit: Int): List<LastFmTrackPlayCount> = withContext(ioDispatcher) {
         val username = connectedUsername() ?: return@withContext emptyList()
-        catalog.topTracks(username, period, limit)
+        persisted(username, "top_${period.name}_$limit", trackListSerializer, ChartSnapshotFreshMs) { catalog.topTracks(username, period, limit) }
     }
 
     override suspend fun recentScrobbles(limit: Int): List<LastFmRecentTrack> = withContext(ioDispatcher) {
         val username = connectedUsername() ?: return@withContext emptyList()
-        catalog.recentTracks(username, limit.coerceAtMost(MaxRecentPage))
+        val pageSize = limit.coerceAtMost(MaxRecentPage)
+        persisted(username, "recent_$pageSize", recentListSerializer, RecentSnapshotFreshMs) { catalog.recentTracks(username, pageSize) }
+    }
+
+    private suspend fun <T> persisted(
+        username: String,
+        name: String,
+        serializer: kotlinx.serialization.KSerializer<List<T>>,
+        freshMs: Long,
+        load: suspend () -> List<T>,
+    ): List<T> {
+        val saved = snapshots.read(username, name, serializer)
+        if (saved != null && saved.value.isNotEmpty() && System.currentTimeMillis() - saved.savedAtMs < freshMs) return saved.value
+        val live = runCatching { load() }.onFailure { if (it is CancellationException) throw it }.getOrDefault(emptyList())
+        if (live.isNotEmpty()) {
+            snapshots.write(username, name, serializer, live)
+            return live
+        }
+        return saved?.value.orEmpty()
     }
 
     override suspend fun tagTopTracks(tag: String, limit: Int): List<LastFmTrackPlayCount> =
@@ -690,7 +740,10 @@ internal class LastFmRepositoryImpl @Inject constructor(
             feedCoverJob?.cancel()
             tasteCache = null
             configProvider.updateSessionKey(null)
-            storedProfile?.let { profileCacheStore.clear(it.username) }
+            storedProfile?.let {
+                profileCacheStore.clear(it.username)
+                snapshots.clear(it.username)
+            }
             sessionStore.clear()
             pendingCount.value = 0
             profileState.value = ProfileUiState()
@@ -1156,7 +1209,14 @@ internal class LastFmRepositoryImpl @Inject constructor(
         const val SimilarTrackLimit = 100
         const val SimilarArtistLimit = 50
         const val SignalTtlMs = 30 * 60 * 1_000L
-        const val HomeFeedTtlMs = 3 * 60 * 1_000L
+        const val HomeFeedTtlMs = 20 * 60 * 1_000L
+        const val TasteTtlMs = 4 * 60 * 60 * 1_000L
+        const val ChartSnapshotFreshMs = 3 * 60 * 60 * 1_000L
+        const val RecentSnapshotFreshMs = 3 * 60 * 1_000L
+        const val SNAPSHOT_HOME_FEED = "home_feed"
+        const val SNAPSHOT_TASTE = "taste"
+        val trackListSerializer = kotlinx.serialization.builtins.ListSerializer(LastFmTrackPlayCount.serializer())
+        val recentListSerializer = kotlinx.serialization.builtins.ListSerializer(LastFmRecentTrack.serializer())
         const val MaxScrobbleAgeSec = 14L * 24 * 60 * 60
         val RetryableApiErrors = setOf(8, 9, 11, 16, 26, 29)
         const val PROFILE_REFRESH_INTERVAL_MS = 5 * 60 * 1_000L
