@@ -67,6 +67,14 @@ inline void write_slot(uint8_t* out, int64_t value, const SlotFormat& slot) {
     if (slot.bytes >= 4) out[3] = static_cast<uint8_t>(raw >> 24);
 }
 
+inline int64_t read_slot(const uint8_t* in, const SlotFormat& slot) {
+    uint32_t raw = static_cast<uint32_t>(in[0]) | (static_cast<uint32_t>(in[1]) << 8);
+    if (slot.bytes >= 3) raw |= static_cast<uint32_t>(in[2]) << 16;
+    if (slot.bytes >= 4) raw |= static_cast<uint32_t>(in[3]) << 24;
+    const auto aligned = static_cast<int32_t>(raw << (32 - slot.bytes * 8));
+    return aligned >> (32 - slot.valid_bits);
+}
+
 inline int64_t clamp_to_bits(int64_t value, int bits) {
     const int64_t maximum = (int64_t{1} << (bits - 1)) - 1;
     const int64_t minimum = -(int64_t{1} << (bits - 1));

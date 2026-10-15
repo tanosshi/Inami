@@ -1,5 +1,7 @@
 #include "usb_io.h"
 
+#include "usb_quirks.h"
+
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -24,6 +26,9 @@ constexpr uint16_t kClockSelectorControl = 0x0100;
 constexpr unsigned kControlTimeoutMs = 1000;
 constexpr auto kClockSettleTimeout = std::chrono::milliseconds(600);
 constexpr auto kClockPollInterval = std::chrono::milliseconds(20);
+constexpr auto kInterfaceDelay = std::chrono::milliseconds(50);
+
+thread_local int control_delay_us = 0;
 
 int control(int fd, uint8_t request_type, uint8_t request, uint16_t value, uint16_t index,
             void* data, uint16_t length) {
@@ -36,7 +41,9 @@ int control(int fd, uint8_t request_type, uint8_t request, uint16_t value, uint1
     transfer.timeout = kControlTimeoutMs;
     transfer.data = data;
     const int result = ioctl(fd, USBDEVFS_CONTROL, &transfer);
-    return result < 0 ? negative_errno() : result;
+    const int outcome = result < 0 ? negative_errno() : result;
+    if (control_delay_us > 0) std::this_thread::sleep_for(std::chrono::microseconds(control_delay_us));
+    return outcome;
 }
 
 uint16_t entity_index(int entity_id, int control_interface) {
@@ -65,10 +72,18 @@ int duplicate_fd(int fd) {
     return fcntl(fd, F_DUPFD_CLOEXEC, 0);
 }
 
-int effective_packet_size(int raw_maximum_packet_size) {
-    const int payload = raw_maximum_packet_size & 0x7ff;
-    const int transactions = 1 + ((raw_maximum_packet_size >> 11) & 0x3);
-    return payload * transactions;
+ControlDelayScope::ControlDelayScope(int quirks) : previous_us_(control_delay_us) {
+    if (quirks & quirk::kControlDelay20Ms) {
+        control_delay_us = 20000;
+    } else if (quirks & quirk::kControlDelay5Ms) {
+        control_delay_us = 5000;
+    } else if (quirks & quirk::kControlDelay1Ms) {
+        control_delay_us = 1000;
+    }
+}
+
+ControlDelayScope::~ControlDelayScope() {
+    control_delay_us = previous_us_;
 }
 
 bool is_high_speed(int fd) {
@@ -78,14 +93,6 @@ bool is_high_speed(int fd) {
     (void)fd;
     return true;
 #endif
-}
-
-int service_intervals_per_second(int fd, int interval) {
-    if (is_high_speed(fd)) {
-        const int exponent = std::clamp(interval - 1, 0, 7);
-        return std::max(1, 8000 >> exponent);
-    }
-    return 1000;
 }
 
 int claim_interface(int fd, int interface_number, bool& detached) {
@@ -126,11 +133,15 @@ void release_interface(int fd, int interface_number, bool reattach) {
     ioctl(fd, USBDEVFS_IOCTL, &command);
 }
 
-int set_alternate_setting(int fd, int interface_number, int alternate_setting) {
+int set_alternate_setting(int fd, int interface_number, int alternate_setting, int quirks) {
     usbdevfs_setinterface setting{};
     setting.interface = static_cast<unsigned int>(interface_number);
     setting.altsetting = static_cast<unsigned int>(alternate_setting);
-    return ioctl(fd, USBDEVFS_SETINTERFACE, &setting) < 0 ? negative_errno() : 0;
+    const int result = ioctl(fd, USBDEVFS_SETINTERFACE, &setting) < 0 ? negative_errno() : 0;
+    if (result == 0 && alternate_setting > 0 && (quirks & quirk::kInterfaceDelay)) {
+        std::this_thread::sleep_for(kInterfaceDelay);
+    }
+    return result;
 }
 
 int uac1_set_sample_rate(int fd, int endpoint_address, int sample_rate) {
@@ -222,44 +233,108 @@ int uac2_get_clock_selector(int fd, int control_interface, int selector_id) {
     return result < 1 ? -EIO : value;
 }
 
-int configure_clock(int fd, const ClockRoute& route, int sample_rate) {
-    if (route.class_version > 0 && route.class_version < 0x0200) {
-        if (route.endpoint_address <= 0) return 0;
-        const int result = uac1_set_sample_rate(fd, route.endpoint_address, sample_rate);
-        if (result != 0) return result;
-        const int readback = uac1_get_sample_rate(fd, route.endpoint_address);
-        // Many UAC1 parts do not implement GET_CUR; only a definite mismatch is an error.
-        if (readback > 0 && std::abs(readback - sample_rate) > sample_rate / 1000) return -EINVAL;
+namespace {
+
+// clock.c set_sample_rate_v1: only endpoints with the sampling-frequency control are programmed, and a readback
+// that disagrees (or fails) is logged by Linux and ignored.
+int configure_uac1(int fd, const ClockRoute& route, int sample_rate, ClockOutcome& outcome) {
+    if (route.endpoint_address <= 0) return 0;
+    if ((route.flags & clock_flag::kDescribed) && !(route.flags & clock_flag::kUac1RateControl)) return 0;
+    if ((route.quirks & quirk::kFixedRate) && (route.flags & clock_flag::kSingleRate)) return 0;
+    const int result = uac1_set_sample_rate(fd, route.endpoint_address, sample_rate);
+    if (result != 0) return result;
+    if (route.quirks & quirk::kSkipRateReadback) return 0;
+    const int readback = uac1_get_sample_rate(fd, route.endpoint_address);
+    if (readback > 0) {
+        outcome.readback_rate = readback;
+        outcome.readback_mismatch = readback != sample_rate;
+    }
+    return 0;
+}
+
+// clock.c uac_clock_selector_set_val: write the pin, then insist the selector reads back what was written.
+int select_clock_pin(int fd, const ClockRoute& route, ClockOutcome& outcome) {
+    if (route.clock_selector_id <= 0 || route.clock_selector_pin <= 0) return 0;
+    const bool described = route.flags & clock_flag::kDescribed;
+    const bool writable = !described || (route.flags & clock_flag::kSelectorWritable);
+    const bool readable = !described || (route.flags & clock_flag::kSelectorReadable);
+    if ((route.quirks & quirk::kSkipClockSelector) || !writable) {
+        outcome.selector_left_alone = true;
         return 0;
     }
-    if (route.class_version < 0x0200) return 0;
-
-    if (route.clock_selector_id > 0 && route.clock_selector_pin > 0) {
+    if (readable && route.clock_selector_pins != 1) {
         const int current = uac2_get_clock_selector(fd, route.control_interface, route.clock_selector_id);
-        if (current != route.clock_selector_pin) {
-            const int result = uac2_set_clock_selector(
-                fd, route.control_interface, route.clock_selector_id, route.clock_selector_pin);
-            if (result != 0) return result;
-        }
+        if (current == route.clock_selector_pin) return 0;
     }
-    if (route.clock_source_id <= 0) return 0;
-
-    const int current_rate = uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id);
-    if (current_rate != sample_rate) {
-        const int result = uac2_set_sample_rate(fd, route.control_interface, route.clock_source_id, sample_rate);
-        if (result != 0) return result;
+    int result = uac2_set_clock_selector(fd, route.control_interface, route.clock_selector_id, route.clock_selector_pin);
+    if (result == 0 && readable) {
+        const int current = uac2_get_clock_selector(fd, route.control_interface, route.clock_selector_id);
+        if (current >= 0 && current != route.clock_selector_pin) result = -EINVAL;
     }
+    // A single-pin selector that errors is a firmware bug Linux steps over.
+    if (result != 0 && route.clock_selector_pins == 1) return 0;
+    return result;
+}
 
+bool clock_source_valid(int fd, const ClockRoute& route) {
+    const bool described = route.flags & clock_flag::kDescribed;
+    if (described && !(route.flags & clock_flag::kSourceValidityReadable)) return true;
     const auto deadline = std::chrono::steady_clock::now() + kClockSettleTimeout;
     while (true) {
         const int valid = uac2_clock_valid(fd, route.control_interface, route.clock_source_id);
-        if (valid != 0) break;  // valid, or the optional control is not implemented
-        if (std::chrono::steady_clock::now() >= deadline) return -ETIMEDOUT;
+        if (valid == 1) return true;
+        // An undescribed source may simply lack the control.
+        if (valid < 0) return !described;
+        if (std::chrono::steady_clock::now() >= deadline) break;
         std::this_thread::sleep_for(kClockPollInterval);
     }
-    const int readback = uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id);
-    if (readback > 0 && readback != sample_rate) return -EINVAL;
+    // uac_clock_source_is_valid_quirk: a single-rate internal clock is trusted even when it reports invalid.
+    return (route.flags & clock_flag::kSourceInternalFixed) && (route.flags & clock_flag::kSingleRate);
+}
+
+// clock.c set_sample_rate_v2v3.
+int configure_uac2(int fd, const ClockRoute& route, int sample_rate, ClockOutcome& outcome) {
+    int result = select_clock_pin(fd, route, outcome);
+    if (result != 0) return result;
+    if (route.clock_source_id <= 0) return 0;
+    const bool described = route.flags & clock_flag::kDescribed;
+    const bool ignore_source = route.quirks & quirk::kIgnoreClockSource;
+
+    int previous = 0;
+    if (!(route.quirks & quirk::kAlwaysSetRate)) {
+        previous = std::max(0, uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id));
+    }
+    if (previous != sample_rate && (!described || (route.flags & clock_flag::kSourceFrequencyWritable))) {
+        result = uac2_set_sample_rate(fd, route.control_interface, route.clock_source_id, sample_rate);
+        if (result != 0) return ignore_source ? 0 : result;
+        const int readback = uac2_get_sample_rate(fd, route.control_interface, route.clock_source_id);
+        if (readback > 0) {
+            outcome.readback_rate = readback;
+            outcome.readback_mismatch = readback != sample_rate;
+        }
+    } else if (previous > 0) {
+        outcome.readback_rate = previous;
+        outcome.readback_mismatch = previous != sample_rate;
+    }
+    if (!clock_source_valid(fd, route)) {
+        if (ignore_source) {
+            outcome.validity_ignored = true;
+            return 0;
+        }
+        return -ENXIO;
+    }
     return 0;
+}
+
+}  // namespace
+
+int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutcome* outcome) {
+    ClockOutcome local;
+    ClockOutcome& result = outcome != nullptr ? *outcome : local;
+    result = ClockOutcome{};
+    if (route.class_version > 0 && route.class_version < 0x0200) return configure_uac1(fd, route, sample_rate, result);
+    if (route.class_version < 0x0200) return 0;
+    return configure_uac2(fd, route, sample_rate, result);
 }
 
 }  // namespace inami::usb

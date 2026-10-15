@@ -221,13 +221,16 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         }
 
         val profile = request.bufferProfile.nativeProfile(request.plan.outputRateHz)
-        val handle = try {
-            UsbAudioNativeBridge.open(connection.fileDescriptor, request, profile)
+        val capabilities = selectedInfo.capabilities
+            ?: throw ExternalAudioStreamException(ExternalAudioError.DirectOutputNotVerified)
+        val opened = try {
+            UsbAudioNativeBridge.open(connection.fileDescriptor, capabilities, request, profile)
         } finally {
             connection.close()
         }
-        if (handle <= 0) {
-            val error = handle.toInt().toExternalAudioError("open")
+        val handle = opened.handle
+        if (handle == 0L) {
+            val error = opened.code.toExternalAudioError("open")
             mutableState.update {
                 it.copy(
                     connectionState = ExternalAudioConnectionState.ERROR,
@@ -266,10 +269,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
             onRelease = { released ->
                 synchronized(this@ExternalAudioManagerImpl) {
                     if (activeStream === released) activeStream = null
-                    scheduleKernelReattach(
-                        selectedInfo.id,
-                        listOfNotNull(format.interfaceNumber, format.audioControlInterfaceNumber).distinct().toIntArray(),
-                    )
+                    scheduleKernelReattach(selectedInfo.id, UsbAudioNativeBridge.claimedInterfaces(format))
                 }
             },
         )
@@ -390,6 +390,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
             appendLine("Measured rate mHz: ${snapshot.diagnostics.streamStats.measuredRateMilliHz}")
             appendLine("Clock drift ppm: ${snapshot.diagnostics.streamStats.driftPpm}")
             appendLine("Short transfers: ${snapshot.diagnostics.streamStats.shortTransferCount}")
+            appendLine("Clock sync: ${snapshot.diagnostics.streamStats.feedbackMode.label}")
+            appendLine("Clock readback Hz: ${snapshot.diagnostics.streamStats.clockReadbackRateHz}")
             appendLine("Last native error: ${snapshot.diagnostics.streamStats.lastNativeError}")
             appendLine("Last event: ${snapshot.diagnostics.lastEvent}")
             appendLine("Last error: ${snapshot.diagnostics.lastError ?: "None"}")
@@ -400,11 +402,32 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                 appendLine("Identity strength: ${device.identityStrength}")
                 appendLine("Permission: ${device.hasPermission}")
                 appendLine("Support level: ${device.supportLevel}")
-                appendLine("UAC version: ${device.capabilities?.usbAudioClassVersion?.toBcdVersion() ?: "Unknown"}")
-                appendLine("Formats: ${device.capabilities?.formats?.size ?: 0}")
-                device.capabilities?.clockSourceRates?.forEach { (clock, rates) ->
+                device.error?.let { appendLine("Error: $it") }
+                val capabilities = device.capabilities
+                appendLine("UAC version: ${capabilities?.usbAudioClassVersion?.toBcdVersion() ?: "Unknown"}")
+                appendLine("Bus speed: ${capabilities?.highSpeed?.let { if (it) "High speed" else "Full speed" } ?: "Not probed"}")
+                appendLine("Configuration: ${capabilities?.configurationValue ?: "Unknown"}")
+                appendLine("Quirk flags: 0x%x".format(capabilities?.quirkFlags ?: 0))
+                appendLine("Formats: ${capabilities?.formats?.size ?: 0}")
+                capabilities?.formats?.forEach { format ->
+                    appendLine("  ${format.diagnosticsLine(capabilities)}")
+                }
+                capabilities?.nonPcmAlternates?.forEach { alternate ->
+                    appendLine(
+                        "  Interface ${alternate.interfaceNumber} alt ${alternate.alternateSetting}: " +
+                            "${alternate.kind.label}, ${alternate.bitDepth}-bit (never used for PCM)",
+                    )
+                }
+                capabilities?.clockSourceRates?.forEach { (clock, rates) ->
                     appendLine("Clock source $clock: ${rates.sorted().joinToString()}")
                 }
+                capabilities?.alternateProbes?.forEach { probe ->
+                    appendLine(
+                        "Probe interface ${probe.interfaceNumber} alt ${probe.alternateSetting} at ${probe.sampleRateHz} Hz: " +
+                            if (probe.passed) "streams" else "failed (${probe.code})",
+                    )
+                }
+                device.descriptorHex?.let { appendLine("Descriptors: $it") }
             }
         }
     }
@@ -478,12 +501,17 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         val connection = usbManager.openDevice(device)
             ?: return unsupportedInfo(device, identity, ExternalAudioError.PermissionLost)
         return try {
-            UsbAudioDescriptorParser.parse(device, connection.rawDescriptors).fold(
+            val raw = connection.rawDescriptors ?: ByteArray(0)
+            val activeConfiguration = connection.activeConfiguration()
+            val descriptorHex = UsbAudioDescriptorParser.activeDescriptorHex(raw, activeConfiguration)
+            UsbAudioDescriptorParser.parse(raw, activeConfiguration).fold(
                 onSuccess = { parsed ->
                     val probe = probeResults[identity.first]
                     val capabilities = parsed.copy(
                         supportsDirectPcmExperimental = probe?.supportLevel == UsbAudioSupportLevel.PROBE_WORKS,
                         clockSourceRates = probe?.clockSourceRates.orEmpty(),
+                        highSpeed = probe?.highSpeed,
+                        alternateProbes = probe?.alternateProbes.orEmpty(),
                     )
                     UsbAudioDeviceInfo(
                         id = identity.first,
@@ -497,10 +525,15 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                         supportLevel = probe?.supportLevel ?: UsbAudioSupportLevel.DESCRIPTORS_PARSED,
                         capabilities = capabilities,
                         error = probe?.error,
+                        descriptorHex = descriptorHex,
                     )
                 },
-                onFailure = {
-                    unsupportedInfo(device, identity, ExternalAudioError.DescriptorMalformed)
+                onFailure = { failure ->
+                    unsupportedInfo(
+                        device,
+                        identity,
+                        (failure as? UsbDescriptorException)?.error ?: ExternalAudioError.DescriptorMalformed,
+                    ).copy(descriptorHex = descriptorHex)
                 },
             )
         } finally {
@@ -527,62 +560,110 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                 ExternalAudioError.PermissionLost,
             )
         return try {
-            val capabilities = UsbAudioDescriptorParser.parse(device, connection.rawDescriptors).getOrElse {
+            val capabilities = UsbAudioDescriptorParser.parse(
+                connection.rawDescriptors ?: ByteArray(0),
+                connection.activeConfiguration(),
+            ).getOrElse { failure ->
                 return UsbAudioProbeResult(
                     UsbAudioSupportLevel.UNSUPPORTED,
                     false,
                     false,
                     false,
-                    ExternalAudioError.DescriptorMalformed,
+                    (failure as? UsbDescriptorException)?.error ?: ExternalAudioError.DescriptorMalformed,
                 )
             }
-            val format = capabilities.formats.firstOrNull { it.channelCount == 2 }
-                ?: capabilities.formats.firstOrNull()
-                ?: return UsbAudioProbeResult(
-                    UsbAudioSupportLevel.UNSUPPORTED,
-                    false,
-                    false,
-                    false,
-                    ExternalAudioError.IsochronousEndpointMissing,
-                )
-            val clockIds = capabilities.formats
-                .flatMap { candidate -> candidate.clockPaths.map(UsbClockPath::clockSourceId) }
-                .distinct()
-                .toIntArray()
-            val probeRate = UsbOutputPlanner.supportedRates(capabilities, format)
-                ?.let { rates -> PROBE_RATES_HZ.firstOrNull(rates::contains) ?: rates.minOrNull() }
-                ?: PROBE_RATES_HZ.first()
-            // A dual-crystal DAC may refuse the rate on one oscillator; try each clock path in turn.
-            val paths = format.clockPaths.ifEmpty { listOf(null) }
-            var native = UsbAudioNativeBridge.probe(connection.fileDescriptor, format, probeRate, paths.first(), clockIds)
-            for (path in paths.drop(1)) {
-                if (native.isochronousSubmissionVerified || !native.interfaceClaimed) break
-                val retry = UsbAudioNativeBridge.probe(connection.fileDescriptor, format, probeRate, path, clockIds)
-                native = retry.copy(clockSourceRates = native.clockSourceRates + retry.clockSourceRates)
-            }
-            val error = when {
-                native.code == 0 -> null
-                native.code == -16 -> ExternalAudioError.DeviceBusy
-                native.interfaceClaimed && !native.alternateSettingSelected -> ExternalAudioError.AlternateSettingFailed
-                !native.interfaceClaimed -> ExternalAudioError.InterfaceClaimFailed
-                else -> ExternalAudioError.NativeFailure("probe", native.code)
-            }
-            UsbAudioProbeResult(
-                supportLevel = when {
-                    native.isochronousSubmissionVerified -> UsbAudioSupportLevel.PROBE_WORKS
-                    native.interfaceClaimed && native.alternateSettingSelected -> UsbAudioSupportLevel.CLAIM_WORKS
-                    else -> UsbAudioSupportLevel.UNSUPPORTED
-                },
-                interfaceClaimed = native.interfaceClaimed,
-                alternateSettingSelected = native.alternateSettingSelected,
-                isochronousSubmissionVerified = native.isochronousSubmissionVerified,
-                error = error,
-                clockSourceRates = native.clockSourceRates,
-                kernelDriverDetached = native.kernelDriverDetached,
-            )
+            probeAlternates(connection.fileDescriptor, capabilities)
         } finally {
             connection.close()
         }
+    }
+
+    private fun probeAlternates(fileDescriptor: Int, capabilities: UsbAudioCapabilities): UsbAudioProbeResult {
+        val clockIds = capabilities.formats
+            .flatMap { candidate -> candidate.clockPaths.map(UsbClockPath::clockSourceId) }
+            .distinct()
+            .toIntArray()
+        var discovered = capabilities
+        var claimedAny = false
+        var alternateAny = false
+        var detached = false
+        var highSpeed: Boolean? = null
+        var firstFailure: UsbAudioNativeBridge.NativeProbeResult? = null
+        val results = mutableListOf<UsbAlternateProbe>()
+        var rangesRead = clockIds.isEmpty()
+        for (format in capabilities.formats) {
+            val rates = probeRates(discovered, format)
+            for (rate in rates) {
+                val paths = format.clockPaths
+                    .sortedByDescending { rate in discovered.clockSourceRates[it.clockSourceId].orEmpty() }
+                    .ifEmpty { listOf(null) }
+                var outcome: UsbAudioNativeBridge.NativeProbeResult? = null
+                // A dual-crystal DAC may refuse the rate on one oscillator; try each clock path in turn.
+                for (path in paths) {
+                    val attempt = UsbAudioNativeBridge.probe(
+                        fileDescriptor,
+                        discovered,
+                        format,
+                        rate,
+                        path,
+                        if (rangesRead) IntArray(0) else clockIds,
+                    )
+                    if (!rangesRead && attempt.interfaceClaimed) {
+                        rangesRead = true
+                        discovered = discovered.copy(clockSourceRates = attempt.clockSourceRates)
+                    }
+                    highSpeed = highSpeed ?: attempt.highSpeed
+                    if (attempt.highSpeed != null) discovered = discovered.copy(highSpeed = attempt.highSpeed)
+                    outcome = attempt
+                    if (attempt.isochronousSubmissionVerified || !attempt.interfaceClaimed) break
+                }
+                val result = outcome ?: continue
+                claimedAny = claimedAny || result.interfaceClaimed
+                alternateAny = alternateAny || result.alternateSettingSelected
+                detached = detached || result.kernelDriverDetached
+                results += UsbAlternateProbe(format.interfaceNumber, format.alternateSetting, rate, result.code)
+                if (result.code != 0 && firstFailure == null) firstFailure = result
+                if (result.code == -16 || result.code == -19) break
+            }
+        }
+        val verified = results.any(UsbAlternateProbe::passed)
+        val failure = firstFailure?.takeIf { !verified }
+        val error = when {
+            failure == null -> null
+            failure.code == -16 -> ExternalAudioError.DeviceBusy
+            failure.code == -19 -> ExternalAudioError.DeviceDetached
+            failure.interfaceClaimed && !failure.alternateSettingSelected -> ExternalAudioError.AlternateSettingFailed
+            !failure.interfaceClaimed -> ExternalAudioError.InterfaceClaimFailed
+            else -> ExternalAudioError.NativeFailure("probe", failure.code)
+        }
+        return UsbAudioProbeResult(
+            supportLevel = when {
+                verified -> UsbAudioSupportLevel.PROBE_WORKS
+                claimedAny && alternateAny -> UsbAudioSupportLevel.CLAIM_WORKS
+                else -> UsbAudioSupportLevel.UNSUPPORTED
+            },
+            interfaceClaimed = claimedAny,
+            alternateSettingSelected = alternateAny,
+            isochronousSubmissionVerified = verified,
+            error = error,
+            clockSourceRates = discovered.clockSourceRates,
+            kernelDriverDetached = detached,
+            highSpeed = highSpeed,
+            alternateProbes = results,
+        )
+    }
+
+    private fun probeRates(capabilities: UsbAudioCapabilities, format: UsbAudioFormat): List<Int> {
+        val rates = UsbOutputPlanner.supportedRates(capabilities, format)
+            ?.filter { UsbOutputPlanner.fitsPacket(capabilities, format, it) }
+            ?.sorted()
+            ?: return listOf(PROBE_RATES_HZ.first())
+        if (rates.isEmpty()) return emptyList()
+        if ((capabilities.quirkFlags and UsbAudioQuirks.VALIDATE_RATES) != 0) return rates
+        return listOf(44_100, 48_000).mapNotNull { anchor ->
+            val family = rates.filter { it % anchor == 0 }
+            family.firstOrNull { it == anchor } ?: family.firstOrNull()
+        }.ifEmpty { listOf(rates.first()) }
     }
 
     // Waits for the DAC to idle so consecutive streams keep exclusive access without routing churn.
@@ -696,6 +777,32 @@ internal class ExternalAudioManagerImpl @Inject constructor(
 
     private fun Int.toBcdVersion(): String = "%x.%02x".format(this ushr 8, this and 0xff)
 
+    // GET_CONFIGURATION needs no claimed interface; null leaves the parser on the first configuration.
+    private fun android.hardware.usb.UsbDeviceConnection.activeConfiguration(): Int? {
+        val buffer = ByteArray(1)
+        val read = runCatching { controlTransfer(0x80, 0x08, 0, 0, buffer, 1, CONTROL_TIMEOUT_MS) }.getOrDefault(-1)
+        return if (read == 1) buffer[0].toInt() and 0xff else null
+    }
+
+    private fun UsbAudioFormat.diagnosticsLine(capabilities: UsbAudioCapabilities): String = buildString {
+        append("Interface $interfaceNumber alt $alternateSetting: ")
+        append("$channelCount ch, $bitDepth-bit in $subslotSizeBytes bytes, ")
+        append("endpoint 0x%02x, max packet %d, interval %d, ".format(endpointAddress, maximumPacketSize, interval))
+        append(
+            when {
+                implicitFeedback != null -> "implicit feedback from interface ${implicitFeedback.interfaceNumber}"
+                feedbackEndpointAddress != null -> "feedback 0x%02x".format(feedbackEndpointAddress)
+                syncType == 1 -> "asynchronous without feedback"
+                syncType == 2 -> "adaptive"
+                syncType == 3 -> "synchronous"
+                else -> "no sync type"
+            },
+        )
+        UsbOutputPlanner.supportedRates(capabilities, this@diagnosticsLine)?.let { rates ->
+            append(", rates ${rates.sorted().joinToString()}")
+        }
+    }
+
     private fun Intent.usbDevice(): UsbDevice? = if (Build.VERSION.SDK_INT >= 33) {
         getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
     } else {
@@ -728,6 +835,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         const val ACTION_USB_PERMISSION = "com.tanos.inami.externalaudio.USB_PERMISSION"
         const val EXTRA_PERMISSION_TOKEN = "external_audio_permission_token"
         val PROBE_RATES_HZ = listOf(48_000, 44_100, 96_000)
+        const val CONTROL_TIMEOUT_MS = 200
         const val KERNEL_REATTACH_DELAY_MS = 2_500L
         val DIRECT_CAPABLE_SUPPORT_LEVELS = setOf(
             UsbAudioSupportLevel.PROBE_WORKS,

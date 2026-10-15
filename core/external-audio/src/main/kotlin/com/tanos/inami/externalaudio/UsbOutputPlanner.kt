@@ -5,7 +5,7 @@ package com.tanos.inami.externalaudio
  * source rate always wins (bit-perfect); resampling is only planned when the DAC's clocks cannot run
  * that rate, preferring an integer multiple in the same 44.1/48 kHz family.
  */
-internal object UsbOutputPlanner {
+object UsbOutputPlanner {
     val STANDARD_RATES_HZ = listOf(
         32_000, 44_100, 48_000, 88_200, 96_000, 176_400, 192_000, 352_800, 384_000, 705_600, 768_000,
     )
@@ -15,27 +15,56 @@ internal object UsbOutputPlanner {
         request: UsbPcmRequest,
         targetRateHz: Int = request.sampleRateHz,
         allowResampling: Boolean,
+        maxRateHz: Int? = null,
+        allowChannelMixing: Boolean = false,
     ): UsbOutputPlan? {
         if (request.channelCount !in 1..8 || request.sampleRateHz <= 0 || targetRateHz <= 0) return null
-        val candidates = rankFormats(
-            capabilities.formats.filter { it.channelCount == request.channelCount && (!request.dop || it.bitDepth >= 24) },
-            request,
-        )
+        val eligible = capabilities.formats.filter { !request.dop || it.bitDepth >= 24 }
+        val exact = eligible.filter { it.channelCount == request.channelCount }
+        // Without a matching layout, surround and mono are mixed to the DAC's stereo output. DoP must never be mixed.
+        val channels = if (exact.isEmpty() && allowChannelMixing && !request.dop) {
+            eligible.filter { it.channelCount == 2 }
+        } else {
+            exact
+        }
+        val candidates = rankFormats(channels, request)
         if (candidates.isEmpty()) return null
+        val withinCap = { rate: Int -> maxRateHz == null || rate <= maxRateHz }
 
-        candidates.firstOrNull { format ->
-            val rates = supportedRates(capabilities, format)
-            fitsPacket(format, targetRateHz) && (rates == null || targetRateHz in rates)
-        }?.let { format -> return UsbOutputPlan(format, request.sampleRateHz, targetRateHz, clockPathFor(capabilities, format, targetRateHz)) }
+        if (withinCap(targetRateHz)) {
+            candidates.firstOrNull { runsNatively(capabilities, it, targetRateHz) }?.let { format ->
+                return UsbOutputPlan(
+                    format,
+                    request.sampleRateHz,
+                    targetRateHz,
+                    clockPathFor(capabilities, format, targetRateHz),
+                    request.channelCount,
+                )
+            }
+        }
 
         if (!allowResampling || request.dop) return null
         for (format in candidates) {
-            val rates = supportedRates(capabilities, format)?.filter { fitsPacket(format, it) }.orEmpty()
+            val rates = supportedRates(capabilities, format)
+                ?.filter { withinCap(it) && runsNatively(capabilities, format, it) }
+                .orEmpty()
             val rate = bestResampleRate(targetRateHz, rates) ?: continue
-            return UsbOutputPlan(format, request.sampleRateHz, rate, clockPathFor(capabilities, format, rate))
+            return UsbOutputPlan(format, request.sampleRateHz, rate, clockPathFor(capabilities, format, rate), request.channelCount)
         }
         return null
     }
+
+    fun runsNatively(capabilities: UsbAudioCapabilities, format: UsbAudioFormat, rateHz: Int): Boolean {
+        val rates = supportedRates(capabilities, format)
+        return fitsPacket(capabilities, format, rateHz) &&
+            (rates == null || rateHz in rates) &&
+            capabilities.probeAllows(format, rateHz)
+    }
+
+    fun nativeBitDepth(capabilities: UsbAudioCapabilities, channelCount: Int, rateHz: Int): Int? =
+        capabilities.formats
+            .filter { it.channelCount == channelCount && runsNatively(capabilities, it, rateHz) }
+            .maxOfOrNull { it.bitDepth }
 
     /** Hardware rates for a format, or null when the descriptors do not say (native code verifies). */
     fun supportedRates(capabilities: UsbAudioCapabilities, format: UsbAudioFormat): Set<Int>? {
@@ -75,11 +104,14 @@ internal object UsbOutputPlanner {
         format.clockPaths.firstOrNull { rateHz in capabilities.clockSourceRates[it.clockSourceId].orEmpty() }
             ?: format.clockPaths.firstOrNull()
 
-    private fun fitsPacket(format: UsbAudioFormat, rateHz: Int): Boolean {
-        val payload = (format.maximumPacketSize and 0x7ff) * (1 + ((format.maximumPacketSize shr 11) and 0x3))
-        val intervalsPerSecond = 8_000 shr (format.interval - 1).coerceIn(0, 7)
-        // One spare frame lets asynchronous feedback run slightly above nominal.
-        val framesPerPacket = (rateHz + intervalsPerSecond - 1) / intervalsPerSecond + 1
-        return framesPerPacket * format.channelCount * format.subslotSizeBytes <= payload
-    }
+    /** Same packet arithmetic as the native engine (usb_packet_math.h), on the bus speed the probe saw. */
+    fun fitsPacket(capabilities: UsbAudioCapabilities, format: UsbAudioFormat, rateHz: Int): Boolean =
+        UsbPacketMath.fits(
+            rateHz = rateHz,
+            maximumPacketSize = format.maximumPacketSize,
+            interval = format.interval,
+            bytesPerFrame = format.bytesPerFrame,
+            highSpeed = capabilities.highSpeed ?: true,
+            lengthPrefix = (capabilities.quirkFlags and UsbAudioQuirks.TX_LENGTH_PREFIX) != 0,
+        )
 }

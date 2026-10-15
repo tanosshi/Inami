@@ -46,8 +46,10 @@ data class UsbOutputPlan(
     val sourceRateHz: Int,
     val outputRateHz: Int,
     val clockPath: UsbClockPath?,
+    val sourceChannelCount: Int = format.channelCount,
 ) {
     val resampling: Boolean get() = sourceRateHz != outputRateHz
+    val channelMixing: Boolean get() = sourceChannelCount != format.channelCount
 }
 
 data class UsbDirectStreamRequest(
@@ -73,7 +75,16 @@ data class UsbDirectStreamStats(
     val inexactSampleCount: Long = 0,
     val resampling: Boolean = false,
     val kernelDriverDetached: Boolean = false,
+    val feedbackMode: UsbFeedbackMode = UsbFeedbackMode.NONE,
+    val highSpeed: Boolean = false,
+    val clockReadbackRateHz: Int = 0,
 )
+
+enum class UsbFeedbackMode(val label: String) {
+    NONE("Nominal rate (synchronous or adaptive)"),
+    EXPLICIT("Feedback endpoint"),
+    IMPLICIT("Implicit feedback from the DAC's capture stream"),
+}
 
 class ExternalAudioStreamException(
     val error: ExternalAudioError,

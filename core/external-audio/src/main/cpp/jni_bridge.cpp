@@ -12,6 +12,8 @@
 
 #include "usb_audio_engine.h"
 #include "usb_io.h"
+#include "usb_packet_math.h"
+#include "usb_quirks.h"
 
 namespace {
 
@@ -24,6 +26,45 @@ using inami::audio::UsbAudioEngine;
 constexpr int kProbePacketCount = 4;
 constexpr auto kProbeTimeout = std::chrono::milliseconds(300);
 
+// Stream description layout shared with UsbAudioNativeBridge.Config.
+enum ConfigField : int {
+    kInterface = 0,
+    kAlternate,
+    kEndpoint,
+    kMaxPacket,
+    kInterval,
+    kControlInterface,
+    kClassVersion,
+    kClockSource,
+    kClockSelector,
+    kClockSelectorPin,
+    kClockSelectorPins,
+    kClockFlags,
+    kQuirks,
+    kFeedbackEndpoint,
+    kFeedbackMaxPacket,
+    kImplicitInterface,
+    kImplicitAlternate,
+    kImplicitEndpoint,
+    kImplicitMaxPacket,
+    kImplicitInterval,
+    kImplicitFrameBytes,
+    kSourceRate,
+    kOutputRate,
+    kChannels,
+    kSourceEncoding,
+    kSlotBytes,
+    kValidBits,
+    kResamplerQuality,
+    kRingFrames,
+    kPacketsPerUrb,
+    kUrbCount,
+    kKeepAlive,
+    kDop,
+    kSourceChannels,
+    kConfigSize,
+};
+
 // Probe result header layout shared with UsbAudioNativeBridge.
 enum ProbeField : int {
     kProbeCode = 0,
@@ -31,6 +72,8 @@ enum ProbeField : int {
     kProbeAlternate,
     kProbeSubmitted,
     kProbeDetached,
+    kProbeHighSpeed,
+    kProbeReadbackRate,
     kProbeRangeCount,
     kProbeHeaderSize,
 };
@@ -39,40 +82,62 @@ UsbAudioEngine* from_handle(jlong handle) {
     return reinterpret_cast<UsbAudioEngine*>(static_cast<intptr_t>(handle));
 }
 
-inami::usb::ClockRoute make_route(jint class_version, jint control_interface, jint clock_source_id,
-                                  jint clock_selector_id, jint clock_selector_pin, jint endpoint_address) {
+std::vector<jint> read_config(JNIEnv* env, jintArray values) {
+    std::vector<jint> config(kConfigSize, 0);
+    if (values == nullptr) return config;
+    const jsize count = std::min<jsize>(env->GetArrayLength(values), kConfigSize);
+    env->GetIntArrayRegion(values, 0, count, config.data());
+    return config;
+}
+
+inami::usb::ClockRoute make_route(const std::vector<jint>& config) {
     inami::usb::ClockRoute route;
-    route.class_version = class_version;
-    route.control_interface = control_interface;
-    route.clock_source_id = clock_source_id;
-    route.clock_selector_id = clock_selector_id;
-    route.clock_selector_pin = clock_selector_pin;
-    route.endpoint_address = endpoint_address;
+    route.class_version = config[kClassVersion];
+    route.control_interface = config[kControlInterface];
+    route.clock_source_id = config[kClockSource];
+    route.clock_selector_id = config[kClockSelector];
+    route.clock_selector_pin = config[kClockSelectorPin];
+    route.clock_selector_pins = config[kClockSelectorPins];
+    route.endpoint_address = config[kEndpoint];
+    route.flags = config[kClockFlags];
+    route.quirks = config[kQuirks];
     return route;
 }
 
 // Sends a few silent isochronous packets and waits for completion; proves the endpoint really streams.
-int submit_silence_probe(int fd, int endpoint_address, int maximum_packet_size, int interval,
-                         int sample_rate, int bytes_per_frame) {
-    const int capacity = inami::usb::effective_packet_size(maximum_packet_size);
-    const int units = inami::usb::service_intervals_per_second(fd, interval);
+int submit_silence_probe(int fd, const std::vector<jint>& config, int sample_rate, bool high_speed) {
+    const int frame_bytes = config[kChannels] * config[kSlotBytes];
+    const bool prefix = config[kQuirks] & inami::usb::quirk::kTxLengthPrefix;
+    if (!inami::usb::rate_fits(sample_rate, config[kMaxPacket], config[kInterval], frame_bytes, high_speed, prefix)) {
+        return -EMSGSIZE;
+    }
+    const int capacity = inami::usb::payload_bytes(config[kMaxPacket]);
+    const int units = inami::usb::intervals_per_second(high_speed, config[kInterval]);
     const size_t storage_size = sizeof(usbdevfs_urb) + kProbePacketCount * sizeof(usbdevfs_iso_packet_desc);
     auto storage = std::make_unique<uint8_t[]>(storage_size);
     std::memset(storage.get(), 0, storage_size);
     auto* urb = reinterpret_cast<usbdevfs_urb*>(storage.get());
     std::vector<uint8_t> silence(static_cast<size_t>(kProbePacketCount) * static_cast<size_t>(capacity));
     urb->type = USBDEVFS_URB_TYPE_ISO;
-    urb->endpoint = static_cast<unsigned char>(endpoint_address);
+    urb->endpoint = static_cast<unsigned char>(config[kEndpoint]);
     urb->flags = USBDEVFS_URB_ISO_ASAP;
     urb->buffer = silence.data();
     urb->number_of_packets = kProbePacketCount;
-    int accumulator = 0;
+    inami::usb::PacketPacer pacer;
+    pacer.configure(sample_rate, units,
+                    inami::usb::maximum_frames(config[kMaxPacket], frame_bytes, prefix));
     int total = 0;
     for (int packet = 0; packet < kProbePacketCount; ++packet) {
-        accumulator += sample_rate;
-        const int bytes = (accumulator / units) * bytes_per_frame;
-        accumulator %= units;
-        if (bytes <= 0 || bytes > capacity) return -EMSGSIZE;
+        const int frame_count = pacer.next(0);
+        const int bytes = frame_count * frame_bytes + (prefix ? inami::usb::kLengthPrefixBytes : 0);
+        if (prefix) {
+            uint8_t* start = silence.data() + total;
+            const auto length = static_cast<uint32_t>(frame_count * frame_bytes);
+            start[0] = static_cast<uint8_t>(length);
+            start[1] = static_cast<uint8_t>(length >> 8);
+            start[2] = static_cast<uint8_t>(length >> 16);
+            start[3] = static_cast<uint8_t>(length >> 24);
+        }
         urb->iso_frame_desc[packet].length = static_cast<unsigned int>(bytes);
         total += bytes;
     }
@@ -107,18 +172,20 @@ int submit_silence_probe(int fd, int endpoint_address, int maximum_packet_size, 
 
 extern "C" JNIEXPORT jintArray JNICALL
 Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeProbe(
-    JNIEnv* env, jobject,
-    jint file_descriptor, jint interface_number, jint alternate_setting, jint endpoint_address,
-    jint maximum_packet_size, jint interval, jint control_interface, jint class_version,
-    jintArray clock_source_ids, jint clock_source_id, jint clock_selector_id, jint clock_selector_pin,
-    jint sample_rate, jint bytes_per_frame) {
+    JNIEnv* env, jobject, jint file_descriptor, jintArray config_values, jintArray clock_source_ids, jint sample_rate) {
     std::vector<jint> header(kProbeHeaderSize, 0);
     std::vector<jint> ranges;
+    const std::vector<jint> config = read_config(env, config_values);
+    const int interface_number = config[kInterface];
+    const int control_interface = config[kControlInterface];
+    const int quirks = config[kQuirks];
     const int fd = inami::usb::duplicate_fd(file_descriptor);
     if (fd < 0) {
         header[kProbeCode] = inami::usb::negative_errno();
     } else {
-        const bool uac2 = class_version >= 0x0200;
+        inami::usb::ControlDelayScope delays(quirks);
+        const bool high_speed = inami::usb::is_high_speed(fd);
+        const bool uac2 = config[kClassVersion] >= 0x0200;
         bool control_detached = false;
         bool control_claimed = false;
         if (uac2 && control_interface != interface_number) {
@@ -129,6 +196,7 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeProbe(
         const bool claimed = code == 0;
         bool alternate = false;
         bool submitted = false;
+        inami::usb::ClockOutcome outcome;
         if (claimed) {
             if (uac2 && clock_source_ids != nullptr) {
                 const jsize count = env->GetArrayLength(clock_source_ids);
@@ -145,24 +213,23 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeProbe(
                     }
                 }
             }
-            if (uac2) {
-                inami::usb::set_alternate_setting(fd, interface_number, 0);
-                code = inami::usb::configure_clock(
-                    fd, make_route(class_version, control_interface, clock_source_id, clock_selector_id,
-                                   clock_selector_pin, endpoint_address),
-                    sample_rate);
+            const inami::usb::ClockRoute route = make_route(config);
+            const bool interface_first = !uac2 || (quirks & inami::usb::quirk::kInterfaceFirst);
+            if (!interface_first) {
+                if (!(quirks & inami::usb::quirk::kKeepInterfaceOnRateChange)) {
+                    inami::usb::set_alternate_setting(fd, interface_number, 0);
+                }
+                code = inami::usb::configure_clock(fd, route, sample_rate, &outcome);
             }
             if (code == 0) {
-                code = inami::usb::set_alternate_setting(fd, interface_number, alternate_setting);
+                code = inami::usb::set_alternate_setting(fd, interface_number, config[kAlternate], quirks);
                 alternate = code == 0;
             }
-            if (code == 0 && !uac2) {
-                code = inami::usb::configure_clock(
-                    fd, make_route(class_version, control_interface, 0, 0, 0, endpoint_address), sample_rate);
+            if (code == 0 && interface_first) {
+                code = inami::usb::configure_clock(fd, route, sample_rate, &outcome);
             }
             if (code == 0) {
-                code = submit_silence_probe(fd, endpoint_address, maximum_packet_size, interval,
-                                            sample_rate, bytes_per_frame);
+                code = submit_silence_probe(fd, config, sample_rate, high_speed);
                 submitted = code == 0;
             }
             if (alternate) inami::usb::set_alternate_setting(fd, interface_number, 0);
@@ -175,6 +242,8 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeProbe(
         header[kProbeAlternate] = alternate ? 1 : 0;
         header[kProbeSubmitted] = submitted ? 1 : 0;
         header[kProbeDetached] = (streaming_detached || control_detached) ? 1 : 0;
+        header[kProbeHighSpeed] = high_speed ? 1 : 0;
+        header[kProbeReadbackRate] = outcome.readback_rate;
         header[kProbeRangeCount] = static_cast<jint>(ranges.size() / 4);
     }
     header.insert(header.end(), ranges.begin(), ranges.end());
@@ -208,40 +277,45 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeReattachKernelDriv
 
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeOpen(
-    JNIEnv*, jobject,
-    jint file_descriptor, jint interface_number, jint alternate_setting, jint endpoint_address,
-    jint maximum_packet_size, jint interval, jint control_interface, jint class_version,
-    jint clock_source_id, jint clock_selector_id, jint clock_selector_pin,
-    jint feedback_endpoint_address, jint feedback_maximum_packet_size,
-    jint source_rate, jint output_rate, jint channel_count, jint source_encoding,
-    jint slot_bytes, jint valid_bits, jint resampler_quality,
-    jint ring_buffer_frames, jint packets_per_urb, jint urb_count, jboolean keep_alive, jboolean dop) {
-    if (!inami::audio::is_valid_source_encoding(source_encoding)) return -EINVAL;
+    JNIEnv* env, jobject, jint file_descriptor, jintArray config_values, jintArray status) {
+    // Handles are tagged heap pointers on arm64 and may be negative, so errors go through status with a 0 handle.
+    auto fail = [env, status](jint code) -> jlong {
+        if (status != nullptr && env->GetArrayLength(status) > 0) env->SetIntArrayRegion(status, 0, 1, &code);
+        return 0;
+    };
+    const std::vector<jint> values = read_config(env, config_values);
+    if (!inami::audio::is_valid_source_encoding(values[kSourceEncoding])) return fail(-EINVAL);
     EngineConfig config;
     config.fd = file_descriptor;
-    config.interface_number = interface_number;
-    config.alternate_setting = alternate_setting;
-    config.endpoint_address = endpoint_address;
-    config.maximum_packet_size = maximum_packet_size;
-    config.interval = interval;
-    config.feedback_endpoint_address = feedback_endpoint_address;
-    config.feedback_maximum_packet_size = feedback_maximum_packet_size;
-    config.clock = make_route(class_version, control_interface, clock_source_id, clock_selector_id,
-                              clock_selector_pin, endpoint_address);
-    config.source_rate = source_rate;
-    config.output_rate = output_rate;
-    config.channels = channel_count;
-    config.source_encoding = static_cast<SourceEncoding>(source_encoding);
-    config.slot = SlotFormat{slot_bytes, valid_bits};
-    config.quality = resampler_quality == 0 ? ResamplerQuality::kHigh : ResamplerQuality::kVeryHigh;
-    config.ring_buffer_frames = ring_buffer_frames;
-    config.packets_per_urb = packets_per_urb;
-    config.urb_count = urb_count;
-    config.keep_alive_while_paused = keep_alive == JNI_TRUE;
-    config.dop = dop == JNI_TRUE;
+    config.interface_number = values[kInterface];
+    config.alternate_setting = values[kAlternate];
+    config.endpoint_address = values[kEndpoint];
+    config.maximum_packet_size = values[kMaxPacket];
+    config.interval = values[kInterval];
+    config.feedback_endpoint_address = values[kFeedbackEndpoint];
+    config.feedback_maximum_packet_size = values[kFeedbackMaxPacket];
+    config.implicit_interface = values[kImplicitEndpoint] > 0 ? values[kImplicitInterface] : -1;
+    config.implicit_alternate_setting = values[kImplicitAlternate];
+    config.implicit_endpoint_address = values[kImplicitEndpoint];
+    config.implicit_maximum_packet_size = values[kImplicitMaxPacket];
+    config.implicit_interval = values[kImplicitInterval];
+    config.implicit_frame_bytes = values[kImplicitFrameBytes];
+    config.clock = make_route(values);
+    config.source_rate = values[kSourceRate];
+    config.output_rate = values[kOutputRate];
+    config.channels = values[kChannels];
+    config.source_channels = values[kSourceChannels] > 0 ? values[kSourceChannels] : values[kChannels];
+    config.source_encoding = static_cast<SourceEncoding>(values[kSourceEncoding]);
+    config.slot = SlotFormat{values[kSlotBytes], values[kValidBits]};
+    config.quality = values[kResamplerQuality] == 0 ? ResamplerQuality::kHigh : ResamplerQuality::kVeryHigh;
+    config.ring_buffer_frames = values[kRingFrames];
+    config.packets_per_urb = values[kPacketsPerUrb];
+    config.urb_count = values[kUrbCount];
+    config.keep_alive_while_paused = values[kKeepAlive] != 0;
+    config.dop = values[kDop] != 0;
     auto engine = std::make_unique<UsbAudioEngine>(config);
     const int result = engine->initialize();
-    if (result != 0) return static_cast<jlong>(result);
+    if (result != 0) return fail(result);
     return static_cast<jlong>(reinterpret_cast<intptr_t>(engine.release()));
 }
 
