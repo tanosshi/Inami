@@ -133,6 +133,9 @@ import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
 import com.tanos.inami.feature.library.browse.unicodeBucket
+import com.tanos.inami.feature.library.browse.SelectionRun
+import com.tanos.inami.feature.library.browse.animateSelectionRunCorners
+import com.tanos.inami.feature.library.browse.selectionRun
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
@@ -455,6 +458,13 @@ private fun PlaylistBuilderContent(
         )
     }
     BackHandler(enabled = selectionActive) { clearSelection() }
+    // Selecting pauses the playlist's order, so rows never move under the user's finger mid-selection.
+    var frozenRows by remember { mutableStateOf<Pair<List<Song>, List<RemoteTrack>>?>(null) }
+    LaunchedEffect(selectionActive) {
+        frozenRows = if (selectionActive) detail.tracks to detail.onlineTracks else null
+    }
+    val shownTracks = frozenRows?.first ?: detail.tracks
+    val shownOnlineTracks = frozenRows?.second ?: detail.onlineTracks
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -524,32 +534,8 @@ private fun PlaylistBuilderContent(
                 }
             }
         },
-        bottomBar = {
-            if (selectionActive) {
-                SelectionActionBar(
-                    actions = listOf(
-                        SelectionAction("Play", Icons.Filled.PlayArrow) {
-                            onPlaySelection(
-                                selectedSongs.filterNot { it.id in detail.unavailableSongIds },
-                                selectedOnlineTracks,
-                            )
-                            clearSelection()
-                        },
-                        SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
-                            showSelectionPlaylistPicker = true
-                        },
-                        SelectionAction("Share", Icons.Filled.Share) {
-                            sharePlaylistSelection(context, selectedSongs, selectedOnlineTracks)
-                            clearSelection()
-                        },
-                        SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
-                            showRemoveSelectionConfirmation = true
-                        },
-                    ),
-                )
-            }
-        },
     ) { innerPadding ->
+        Box(Modifier.fillMaxSize()) {
         val content = Modifier.padding(innerPadding).fillMaxSize()
         val staticContent = content.padding(bottom = contentPadding.calculateBottomPadding())
         when {
@@ -561,9 +547,9 @@ private fun PlaylistBuilderContent(
             )
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
-                tracks = detail.tracks,
+                tracks = shownTracks,
                 showCovers = showCovers,
-                onlineTracks = detail.onlineTracks,
+                onlineTracks = shownOnlineTracks,
                 pendingTracks = detail.pendingTracks,
                 onlineLoading = detail.onlineLoading,
                 contentPadding = contentPadding,
@@ -635,6 +621,37 @@ private fun PlaylistBuilderContent(
                 },
                 modifier = content,
             )
+        }
+        AnimatedSelectionActionBar(
+            visible = selectionActive,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding()),
+        ) {
+            SelectionActionBar(
+                selectedCount = selectionCount,
+                onClear = ::clearSelection,
+                actions = listOf(
+                    SelectionAction("Play", Icons.Filled.PlayArrow) {
+                        onPlaySelection(
+                            selectedSongs.filterNot { it.id in detail.unavailableSongIds },
+                            selectedOnlineTracks,
+                        )
+                        clearSelection()
+                    },
+                    SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
+                        showSelectionPlaylistPicker = true
+                    },
+                    SelectionAction("Share", Icons.Filled.Share) {
+                        sharePlaylistSelection(context, selectedSongs, selectedOnlineTracks)
+                        clearSelection()
+                    },
+                    SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
+                        showRemoveSelectionConfirmation = true
+                    },
+                ),
+            )
+        }
         }
     }
 
@@ -1221,6 +1238,18 @@ private fun PlaylistTrackList(
                         recovery = recoveries[row.song.id],
                         isCurrent = row.song.id == playingSongId,
                         selected = row.song.id in selectedSongIds,
+                        selectionRun = if (selectionActive) {
+                            selectionRun(
+                                selected = row.song.id in selectedSongIds,
+                                previousSelected = displayRows.getOrNull(displayIndex - 1)
+                                    .isSelectedRow(selectedSongIds),
+                                nextSelected = displayRows.getOrNull(displayIndex + 1)?.isSelectedRow(selectedSongIds)
+                                    ?: (displayIndex == displayRows.lastIndex &&
+                                        onlineTracks.firstOrNull()?.sourceId in selectedOnlineTrackIds),
+                            )
+                        } else {
+                            SelectionRun.NONE
+                        },
                         onClick = {
                             if (selectionActive) onToggleSongSelection(row.song.id) else onSongClick(row.song.id)
                         },
@@ -1261,6 +1290,19 @@ private fun PlaylistTrackList(
                     showCover = showCovers,
                     isCurrent = playingSongId == onlineTrackPlaybackSongId(track),
                     selected = track.sourceId in selectedOnlineTrackIds,
+                    selectionRun = if (selectionActive) {
+                        selectionRun(
+                            selected = track.sourceId in selectedOnlineTrackIds,
+                            previousSelected = if (index == 0) {
+                                displayRows.lastOrNull().isSelectedRow(selectedSongIds)
+                            } else {
+                                onlineTracks[index - 1].sourceId in selectedOnlineTrackIds
+                            },
+                            nextSelected = onlineTracks.getOrNull(index + 1)?.sourceId in selectedOnlineTrackIds,
+                        )
+                    } else {
+                        SelectionRun.NONE
+                    },
                     onClick = {
                         if (selectionActive) onToggleOnlineTrackSelection(track.sourceId) else onOnlineTrackClick(track)
                     },
@@ -1464,7 +1506,12 @@ internal fun PlaylistTrackRow(
     modifier: Modifier = Modifier,
     unavailable: Boolean = false,
     recovery: MissingSongRecoveryState? = null,
+    selectionRun: SelectionRun = SelectionRun.NONE,
 ) {
+    val corners = animateSelectionRunCorners(
+        run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
+        restingCorner = PlaylistRowCorner,
+    )
     val contentAlpha by animateFloatAsState(
         targetValue = when {
             !unavailable -> 1f
@@ -1491,8 +1538,12 @@ internal fun PlaylistTrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .background(highlightColor, MaterialTheme.shapes.large)
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .graphicsLayer {
+                shape = corners.shape()
+                clip = true
+            }
+            .background(highlightColor)
             .semantics {
                 this.selected = selected
                 when {
@@ -1894,7 +1945,12 @@ private fun OnlineTrackRow(
     onClick: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
+    selectionRun: SelectionRun = SelectionRun.NONE,
 ) {
+    val corners = animateSelectionRunCorners(
+        run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
+        restingCorner = PlaylistRowCorner,
+    )
     val highlightColor by animateColorAsState(
         targetValue = when {
             selected -> MaterialTheme.colorScheme.secondaryContainer
@@ -1912,8 +1968,12 @@ private fun OnlineTrackRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp)
-            .background(highlightColor, MaterialTheme.shapes.large)
+            .padding(horizontal = 8.dp, vertical = 1.dp)
+            .graphicsLayer {
+                shape = corners.shape()
+                clip = true
+            }
+            .background(highlightColor)
             .semantics {
                 this.selected = selected
                 if (isCurrent) stateDescription = "Currently playing"
@@ -1977,6 +2037,11 @@ private fun OnlineTrackRow(
     }
 }
 
+
+private fun PlaylistDisplayRow?.isSelectedRow(selectedSongIds: Set<Long>): Boolean =
+    this is PlaylistDisplayRow.Local && song.id in selectedSongIds
+
+private val PlaylistRowCorner = 16.dp
 
 private fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs / 1_000

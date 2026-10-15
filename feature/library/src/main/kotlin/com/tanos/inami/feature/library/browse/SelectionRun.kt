@@ -1,0 +1,69 @@
+package com.tanos.inami.feature.library.browse
+
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+
+enum class SelectionRun {
+    NONE,
+    SINGLE,
+    FIRST,
+    MIDDLE,
+    LAST,
+    ;
+
+    val connectsAbove: Boolean get() = this == MIDDLE || this == LAST
+    val connectsBelow: Boolean get() = this == FIRST || this == MIDDLE
+}
+
+fun selectionRun(selected: Boolean, previousSelected: Boolean, nextSelected: Boolean): SelectionRun = when {
+    !selected -> SelectionRun.NONE
+    previousSelected && nextSelected -> SelectionRun.MIDDLE
+    previousSelected -> SelectionRun.LAST
+    nextSelected -> SelectionRun.FIRST
+    else -> SelectionRun.SINGLE
+}
+
+/**
+ * Rounded outer corners for the run, tight inner corners where it meets the selected row beside it. Read the shape
+ * inside a draw or layer block so the corner animation never recomposes the row.
+ */
+@Composable
+fun animateSelectionRunCorners(
+    run: SelectionRun,
+    restingCorner: Dp,
+    selectedCorner: Dp = SelectionOuterCorner,
+    pressedCorner: Dp? = null,
+    pressed: Boolean = false,
+): SelectionRunCorners {
+    val motion = InamiMotion.current
+    fun target(connected: Boolean): Dp = when {
+        pressed && pressedCorner != null -> pressedCorner
+        run == SelectionRun.NONE -> restingCorner
+        connected -> SelectionInnerCorner
+        else -> selectedCorner
+    }
+    val top = animateDpAsState(target(run.connectsAbove), motion.fastSpatial(), label = "selectionRunTop")
+    val bottom = animateDpAsState(target(run.connectsBelow), motion.fastSpatial(), label = "selectionRunBottom")
+    return remember(top, bottom) { SelectionRunCorners(top, bottom) }
+}
+
+@Stable
+class SelectionRunCorners(private val top: State<Dp>, private val bottom: State<Dp>) {
+    fun shape(): Shape = RoundedCornerShape(
+        topStart = top.value,
+        topEnd = top.value,
+        bottomStart = bottom.value,
+        bottomEnd = bottom.value,
+    )
+}
+
+val SelectionOuterCorner = 24.dp
+val SelectionInnerCorner = 4.dp

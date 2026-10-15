@@ -218,6 +218,7 @@ fun SongRow(
     onLongClick: (() -> Unit)? = null,
     trailing: @Composable (() -> Unit)? = null,
     selected: Boolean = false,
+    selectionRun: SelectionRun = SelectionRun.NONE,
     isCurrent: Boolean = false,
     isPlaying: Boolean = false,
     enabled: Boolean = true,
@@ -262,14 +263,11 @@ fun SongRow(
         animationSpec = motion.fastEffects(),
         label = "songRowColor",
     )
-    val corner = animateDpAsState(
-        targetValue = when {
-            pressed -> SongRowPressedCorner
-            selected -> SongRowSelectedCorner
-            else -> SongRowCorner
-        },
-        animationSpec = motion.fastSpatial(),
-        label = "songRowCorner",
+    val corners = animateSelectionRunCorners(
+        run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
+        restingCorner = SongRowCorner,
+        pressedCorner = SongRowPressedCorner,
+        pressed = pressed,
     )
     val titleColor by animateColorAsState(
         targetValue = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
@@ -280,7 +278,7 @@ fun SongRow(
         modifier = modifier
             .padding(horizontal = SongRowInset, vertical = 1.dp)
             .graphicsLayer {
-                shape = RoundedCornerShape(corner.value)
+                shape = corners.shape()
                 clip = true
             }
             .background(containerColor)
@@ -386,7 +384,6 @@ private fun SearchMatchText(
 
 private val SongRowInset = 8.dp
 private val SongRowCorner = 16.dp
-private val SongRowSelectedCorner = 24.dp
 private val SongRowPressedCorner = 28.dp
 private const val CurrentRowTint = 0.08f
 

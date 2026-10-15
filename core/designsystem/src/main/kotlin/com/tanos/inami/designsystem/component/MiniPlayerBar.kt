@@ -74,8 +74,7 @@ private const val SwipeResistance = 0.5f
 private const val MaxStretchFactor = 1.5f
 private val StretchedTopCorner = 28.dp
 
-internal fun miniPlayerTopCornerRadius(selectionActive: Boolean) =
-    if (selectionActive) 0.dp else 16.dp
+private val MiniPlayerTopCorner = 16.dp
 
 @Composable
 fun MiniPlayerBar(
@@ -85,18 +84,13 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSkipPrevious: () -> Unit = {},
-    selectionActive: Boolean = false,
     playbackEnabled: Boolean = true,
     livePosition: State<PlaybackPositionState>? = null,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
     val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    val topCornerRadius = animateDpAsState(
-        targetValue = miniPlayerTopCornerRadius(selectionActive),
-        animationSpec = InamiMotion.current.fastSpatial(),
-        label = "mini-player-corner-radius",
-    ).value
+    val topCornerRadius = MiniPlayerTopCorner
     val density = LocalDensity.current
     val openDistance = with(density) { SwipeOpenDistance.toPx() }
     val openVelocity = with(density) { SwipeOpenVelocity.toPx() }

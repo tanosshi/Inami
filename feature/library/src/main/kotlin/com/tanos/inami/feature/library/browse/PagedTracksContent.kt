@@ -49,6 +49,7 @@ import androidx.paging.compose.itemKey
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.SongListItem
+import com.tanos.inami.feature.library.playlist.AnimatedSelectionActionBar
 
 @Composable
 internal fun PagedTracksContent(
@@ -175,6 +176,15 @@ private fun PagedTrackList(
                         onClick = { onSongClick(song.id) },
                         onLongClick = { onSongOptions(song.id) },
                         selected = song.id in selectedIds,
+                        selectionRun = if (selectionActive) {
+                            selectionRun(
+                                selected = song.id in selectedIds,
+                                previousSelected = index > 0 && songs.peek(index - 1)?.id in selectedIds,
+                                nextSelected = index < songs.itemCount - 1 && songs.peek(index + 1)?.id in selectedIds,
+                            )
+                        } else {
+                            SelectionRun.NONE
+                        },
                         isCurrent = song.id == currentSongId,
                         trailing = {
                             IconButton(onClick = {
@@ -202,14 +212,14 @@ private fun PagedTrackList(
                 }
                 if (selectionActive) {
                     item(key = "selection-actions-space", contentType = "spacer") {
-                        Spacer(Modifier.height(80.dp))
+                        Spacer(Modifier.height(96.dp))
                     }
                 }
             }
         }
 
         AnimatedVisibility(
-            visible = !isFastScrollbarDragging,
+            visible = !isFastScrollbarDragging && !selectionActive,
             enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
             exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
             modifier = Modifier
@@ -223,27 +233,22 @@ private fun PagedTrackList(
             SmallExtendedFloatingActionButton(
                 text = { Text("Shuffle") },
                 icon = { Icon(Icons.Filled.Shuffle, contentDescription = null) },
-                expanded = atTop && !selectionActive,
+                expanded = atTop,
                 modifier = Modifier.semantics { contentDescription = "Shuffle all tracks" },
                 onClick = {
-                    if (!selectionActive) {
-                        haptic.successPulse()
-                        onShuffle()
-                    }
+                    haptic.successPulse()
+                    onShuffle()
                 },
-                containerColor = if (selectionActive) {
-                    MaterialTheme.colorScheme.surfaceVariant
-                } else {
-                    MaterialTheme.colorScheme.primaryContainer
-                },
-                contentColor = if (selectionActive) {
-                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                } else {
-                    MaterialTheme.colorScheme.onPrimaryContainer
-                },
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
             )
         }
-        if (selectionActive) selectionActions()
+        AnimatedSelectionActionBar(
+            visible = selectionActive,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Box { selectionActions() }
+        }
     }
 }
 

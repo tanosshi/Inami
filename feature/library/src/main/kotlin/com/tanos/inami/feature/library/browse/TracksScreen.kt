@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,6 +70,8 @@ fun TracksScreen(
         sheetSong = if (songId == null) null else viewModel.getSong(songId)
     }
     BackHandler(enabled = selection.isActive) { selection.clear() }
+    LaunchedEffect(selection.isActive) { viewModel.setTrackListFrozen(selection.isActive) }
+    DisposableEffect(viewModel) { onDispose { viewModel.setTrackListFrozen(false) } }
 
     PagedTracksContent(
         songs = tracks,
@@ -109,6 +112,8 @@ fun TracksScreen(
                         showDeleteConfirmation = true
                     },
                 ),
+                selectedCount = selection.selectedIds.size,
+                onClear = selection::clear,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = contentPadding.calculateBottomPadding()),
