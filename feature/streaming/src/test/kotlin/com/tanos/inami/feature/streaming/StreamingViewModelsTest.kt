@@ -3,7 +3,9 @@ package com.tanos.inami.feature.streaming
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SearchHistoryRepository
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
@@ -160,6 +162,7 @@ class StreamingViewModelsTest {
         val finalLocalSong = Song(3, "Local Three", "Artist", "Album", 1, sourceUri = "content://local-3")
         val localResults = listOf(localSong, nextLocalSong, finalLocalSong)
         val music = mockk<MusicRepository> {
+            stubIdleLibrary()
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(localResults)
             every { observeRecentlyAddedSongs(any()) } returns flowOf(localResults)
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
@@ -185,6 +188,8 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -258,6 +263,7 @@ class StreamingViewModelsTest {
         val visibleSong = Song(1, "Bloom - Single", "Ichiko Aoba", "Bloom - EP", 1, sourceUri = "content://1")
         val hiddenSong = Song(2, "Hidden", "<unknown>", "Album", 1, sourceUri = "content://2")
         val music = mockk<MusicRepository> {
+            stubIdleLibrary()
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(listOf(visibleSong, hiddenSong))
             every { observeRecentlyAddedSongs(any()) } returns flowOf(emptyList())
@@ -281,6 +287,8 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -323,6 +331,7 @@ class StreamingViewModelsTest {
             coEvery { prefetchToSpec(any()) } returns InamiResult.Error(IllegalStateException("ignored"))
         }
         val music = mockk<MusicRepository> {
+            stubIdleLibrary()
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(emptyList())
@@ -349,6 +358,8 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -377,6 +388,7 @@ class StreamingViewModelsTest {
             every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
         }
         val music = mockk<MusicRepository> {
+            stubIdleLibrary()
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(emptyList())
@@ -403,6 +415,8 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -446,6 +460,7 @@ class StreamingViewModelsTest {
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
+            stubIdleLibrary()
             every { observeSongs(any<SortOrder>()) } returns flowOf(emptyList())
             every { observeArtists(any<SortOrder>()) } returns flowOf(emptyList())
         }
@@ -462,6 +477,8 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             recommendation,
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
 
         viewModel.play(track)
@@ -500,6 +517,7 @@ class StreamingViewModelsTest {
             )
         }
         val music = mockk<MusicRepository>(relaxed = true) {
+            stubIdleLibrary()
             every { observeSongs(any<SortOrder>()) } returns flowOf(emptyList())
             every { observeArtists(any<SortOrder>()) } returns flowOf(emptyList())
         }
@@ -516,6 +534,8 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             recommendation,
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
 
         viewModel.play(track)
@@ -562,6 +582,7 @@ class StreamingViewModelsTest {
             every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
         }
         val music = mockk<MusicRepository> {
+            stubIdleLibrary()
             every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
             every { search(any()) } returns flowOf(emptyList())
@@ -588,6 +609,8 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -624,4 +647,18 @@ class MainDispatcherRule(
 ) : TestWatcher() {
     override fun starting(description: Description) = Dispatchers.setMain(dispatcher)
     override fun finished(description: Description) = Dispatchers.resetMain()
+}
+
+private fun MusicRepository.stubIdleLibrary() {
+    every { observeMostPopulatedArtists(any()) } returns flowOf(emptyList())
+    every { observeArtists(any<List<Long>>()) } returns flowOf(emptyList())
+}
+
+private fun fakeSearchHistory(): SearchHistoryRepository = mockk(relaxed = true) {
+    every { observeRecentSearches() } returns MutableStateFlow(emptyList())
+}
+
+private fun fakePlayStats(): PlayStatsRepository = mockk(relaxed = true) {
+    every { observeTopArtists(any()) } returns flowOf(emptyList())
+    every { observeGenreHistogram() } returns flowOf(emptyList())
 }

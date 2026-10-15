@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.floor
@@ -55,6 +56,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 
 enum class SearchFilter(val label: String) {
     All("All"),
@@ -77,7 +83,8 @@ fun InamiSearchPresentation(
     downloadActivityStatus: String? = null,
     activeFilter: SearchFilter? = null,
     onFilterChange: ((SearchFilter) -> Unit)? = null,
-    resultContent: @Composable (SearchFilter) -> Unit,
+    onSubmit: () -> Unit = {},
+    resultContent: @Composable (filter: SearchFilter, applyQuery: (String) -> Unit) -> Unit,
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
@@ -92,6 +99,20 @@ fun InamiSearchPresentation(
     }
     val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
     val focusRequester = remember { FocusRequester() }
+    var fieldValue by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
+    LaunchedEffect(query, fieldValue.text) {
+        if (fieldValue.text == query) return@LaunchedEffect
+        // The query echoes back a frame after typing; only adopt it once it stops lagging behind.
+        delay(QUERY_RESYNC_DELAY_MS)
+        fieldValue = TextFieldValue(query, TextRange(query.length))
+    }
+    val applyQuery: (String) -> Unit = remember(onQueryChange) {
+        { value ->
+            fieldValue = TextFieldValue(value, TextRange(value.length))
+            onQueryChange(value)
+            focusRequester.requestFocus()
+        }
+    }
     LaunchedEffect(Unit) {
         // Present the search field before focus/IME work on either platform.
         androidx.compose.runtime.withFrameNanos { }
@@ -117,7 +138,13 @@ fun InamiSearchPresentation(
     }
     val searchTrailingIcon: (@Composable () -> Unit)? = when {
         query.isNotEmpty() -> {{
-            IconButton(onClick = onClearQuery, shapes = IconButtonDefaults.shapes()) {
+            IconButton(
+                onClick = {
+                    fieldValue = TextFieldValue()
+                    onClearQuery()
+                },
+                shapes = IconButtonDefaults.shapes(),
+            ) {
                 Icon(Icons.Filled.Close, contentDescription = "Clear search")
             }
         }}
@@ -133,12 +160,17 @@ fun InamiSearchPresentation(
         modifier = modifier,
     ) {
         OutlinedTextField(
-            value = query,
-            onValueChange = onQueryChange,
+            value = fieldValue,
+            onValueChange = { value ->
+                fieldValue = value
+                if (value.text != query) onQueryChange(value.text)
+            },
             placeholder = { Text("Search for tracks, artists etc.") },
             leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
             trailingIcon = searchTrailingIcon,
             singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
             shape = RoundedCornerShape(28.dp),
             modifier = Modifier
                 .fillMaxWidth()
@@ -165,7 +197,7 @@ fun InamiSearchPresentation(
             key = { page -> filters.getOrNull(page) ?: page },
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
-            filters.getOrNull(page)?.let { filter -> resultContent(filter) }
+            filters.getOrNull(page)?.let { filter -> resultContent(filter, applyQuery) }
         }
     }
 }
@@ -253,6 +285,7 @@ private fun SearchFilters(
 }
 
 private val SearchChipHeight = 32.dp
+private const val QUERY_RESYNC_DELAY_MS = 250L
 
 @Composable
 private fun ActionStatusText(status: String) {

@@ -11,8 +11,10 @@ import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.RemoteTrackLanguageFilter
 import com.tanos.inami.data.internal.SearchField
 import com.tanos.inami.data.internal.parseSearchQuery
+import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
+import com.tanos.inami.data.SearchHistoryRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
@@ -79,6 +81,8 @@ class SearchViewModel @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val recommendationRepository: RecommendationRepository,
     private val remoteTrackLanguageFilter: RemoteTrackLanguageFilter,
+    private val searchHistoryRepository: SearchHistoryRepository,
+    private val playStatsRepository: PlayStatsRepository,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -339,6 +343,58 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    private val idleArtists: Flow<Pair<List<IdleArtist>, Boolean>> = combine(
+        playStatsRepository.observeTopArtists(IDLE_ARTIST_LIMIT),
+        musicRepository.observeMostPopulatedArtists(IDLE_ARTIST_LIMIT),
+    ) { played, populated -> played to populated }
+        .distinctUntilChanged()
+        .flatMapLatest { (played, populated) ->
+            val playCounts = played.associate { it.artistId to it.playCount }
+            val ids = (played.map { it.artistId } + populated.map { it.id }).distinct().take(IDLE_ARTIST_LIMIT)
+            musicRepository.observeArtists(ids).mapLatest { artists ->
+                val byId = artists.associateBy { it.id }
+                ids.mapNotNull { id ->
+                    val artist = byId[id] ?: return@mapNotNull null
+                    IdleArtist(
+                        id = artist.id,
+                        name = artist.name,
+                        imageUri = artist.imageUri?.takeIf(String::isNotBlank)
+                            ?: musicRepository.observeArtistTracks(artist.id).first()
+                                .firstNotNullOfOrNull { song -> song.artworkUri?.takeIf(String::isNotBlank) },
+                        playCount = playCounts[id] ?: 0,
+                        trackCount = artist.trackCount,
+                    )
+                } to played.isNotEmpty()
+            }
+        }
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    private val filterSuggestions: Flow<List<FilterSuggestion>> = combine(
+        playStatsRepository.observeTopArtists(1),
+        playStatsRepository.observeGenreHistogram(),
+    ) { artists, genres ->
+        buildFilterSuggestions(
+            topArtist = artists.firstOrNull()?.name,
+            topGenre = genres.maxByOrNull { it.playCount }?.genre,
+            year = java.time.Year.now().value,
+        )
+    }
+        .distinctUntilChanged()
+        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+
+    private val idleContent: StateFlow<SearchIdleContent> = combine(
+        searchHistoryRepository.observeRecentSearches(),
+        idleArtists,
+        filterSuggestions,
+    ) { recent, (artists, fromHistory), suggestions ->
+        SearchIdleContent(
+            recentSearches = recent,
+            artists = artists,
+            artistsFromHistory = fromHistory,
+            filterSuggestions = suggestions,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchIdleContent())
+
     private val libraryState = combine(displayedLocalResults, playerController.state) { local, playback ->
         SearchLibraryState(
             localResults = local,
@@ -396,15 +452,18 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> =
         combine(
             searchState,
+            idleContent,
             message,
-            activityStatus,
-            advancedSearchSettings,
+            combine(activityStatus, advancedSearchSettings) { status, advanced ->
+                status.takeIf { advanced.showExtraInformation }
+            },
             isRefreshing,
-        ) { state, msg, status, advanced, refreshing ->
+        ) { state, idle, msg, status, refreshing ->
             state.copy(
                 message = msg,
-                activityStatus = status.takeIf { advanced.showExtraInformation },
+                activityStatus = status,
                 isRefreshing = refreshing,
+                idle = idle,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -465,6 +524,18 @@ class SearchViewModel @Inject constructor(
         query.value = ""
     }
 
+    fun submitQuery() {
+        searchHistoryRepository.record(query.value)
+    }
+
+    fun removeRecentSearch(value: String) {
+        searchHistoryRepository.remove(value)
+    }
+
+    fun clearRecentSearches() {
+        searchHistoryRepository.clear()
+    }
+
     fun refresh() {
         val current = query.value.trim()
         if (current.length < MIN_QUERY_LENGTH || isRefreshing.value) return
@@ -482,6 +553,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun play(track: RemoteTrack) {
+        submitQuery()
         if (track.backend == StreamSource.SOULSEEK) {
             streamSoulseek(track)
             return
@@ -528,6 +600,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun enqueue(track: RemoteTrack) {
+        submitQuery()
         if (track.backend == StreamSource.SOULSEEK) {
             message.value = "Soulseek results are download-only."
             return
@@ -536,6 +609,7 @@ class SearchViewModel @Inject constructor(
     }
 
     fun playLocal(song: Song) {
+        submitQuery()
         viewModelScope.launch {
             runCatching {
                 val queue = displayedLocalResults.value
@@ -746,6 +820,7 @@ class SearchViewModel @Inject constructor(
         const val LOCAL_SEARCH_DEBOUNCE_MS = 125L
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
+        const val IDLE_ARTIST_LIMIT = 30
         const val ARTIST_RESULT_LIMIT = 3
         const val TRACK_RESULT_LIMIT = 12
         const val PLAYLIST_RESULT_LIMIT = 8
@@ -799,6 +874,20 @@ private val YOUTUBE_PLAYLIST_HOSTS = setOf(
 )
 private val YOUTUBE_PLAYLIST_PATHS = setOf("/playlist", "/watch")
 private val YOUTUBE_PLAYLIST_ID = Regex("[A-Za-z0-9_-]{10,}")
+
+internal fun buildFilterSuggestions(topArtist: String?, topGenre: String?, year: Int): List<FilterSuggestion> =
+    listOfNotNull(
+        topArtist?.takeIf(String::isNotBlank)?.let {
+            FilterSuggestion("artist:${it.quotedIfSpaced()}", "Only songs by this artist")
+        },
+        FilterSuggestion("year:$year", "Released in a given year"),
+        FilterSuggestion("genre:${topGenre?.takeIf(String::isNotBlank)?.quotedIfSpaced() ?: "rock"}", "Match a genre or tag"),
+        FilterSuggestion("lang:ja", "Lyrics in a language"),
+        FilterSuggestion("album:", "Search inside album names"),
+        FilterSuggestion("title:", "Match song titles only"),
+    )
+
+private fun String.quotedIfSpaced(): String = if (any(Char::isWhitespace)) "\"$this\"" else this
 
 internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
     filters.all { (field, value) ->

@@ -22,6 +22,29 @@ data class SearchUiState(
     val matchedLyrics: Map<Long, List<String>> = emptyMap(),
     val isLyricsSearchLoading: Boolean = false,
     val isRefreshing: Boolean = false,
+    val idle: SearchIdleContent = SearchIdleContent(),
+)
+
+data class SearchIdleContent(
+    val recentSearches: List<String> = emptyList(),
+    val artists: List<IdleArtist> = emptyList(),
+    val artistsFromHistory: Boolean = false,
+    val filterSuggestions: List<FilterSuggestion> = emptyList(),
+)
+
+data class IdleArtist(
+    val id: Long,
+    val name: String,
+    val imageUri: String?,
+    val playCount: Int,
+    val trackCount: Int,
+) {
+    fun toRemoteArtist() = RemoteArtist(sourceId = id.toString(), name = name, imageUrl = imageUri)
+}
+
+data class FilterSuggestion(
+    val token: String,
+    val description: String,
 )
 
 sealed interface SearchPhase {
