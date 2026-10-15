@@ -21,7 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,6 +52,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.feature.library.R
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun HomeGenreTagCloudSection(
@@ -111,7 +117,8 @@ private fun GenreTagCloud(
     val gapPx = with(density) { TAG_GAP.roundToPx() }
     val edgePx = with(density) { EDGE_PADDING.roundToPx() }
     val seed = remember(tags) { tags.fold(17L) { acc, tag -> acc * 31 + tag.stableId.hashCode() } }
-    val cache = remember(tags) { CloudLayoutCache() }
+    val scope = rememberCoroutineScope()
+    val pending = remember { PendingCloudLayout() }
 
     var revealed by rememberSaveable { mutableStateOf(false) }
     val reveal = remember { Animatable(if (revealed) 1f else 0f) }
@@ -120,10 +127,16 @@ private fun GenreTagCloud(
     } else {
         snap()
     }
-    LaunchedEffect(Unit) {
-        if (!revealed) {
-            reveal.animateTo(1f, revealSpec)
-            revealed = true
+    val currentRevealSpec by rememberUpdatedState(revealSpec)
+    val startReveal = remember(reveal) {
+        {
+            if (!revealed && !pending.revealStarted) {
+                pending.revealStarted = true
+                scope.launch {
+                    reveal.animateTo(1f, currentRevealSpec)
+                    revealed = true
+                }
+            }
         }
     }
 
@@ -176,9 +189,24 @@ private fun GenreTagCloud(
         val childConstraints = Constraints(maxWidth = (width - edgePx * 2).coerceAtLeast(0))
         val placeables = measurables.map { it.measure(childConstraints) }
         val sizes = placeables.map { CloudTagSize(it.width, it.height) }
-        val result = cache.resolve(width, targetHeightPx, sizes) {
-            layoutGenreCloud(width, targetHeightPx, sizes, gapPx, edgePx, seed)
+        val request = CloudLayoutRequest(width, targetHeightPx, sizes, gapPx, edgePx, seed)
+        pending.version
+        val result = GenreCloudLayoutMemo[request]
+        if (result == null) {
+            // The spiral is too heavy for a frame on slow devices; pack it off the main thread and reveal once ready.
+            if (pending.request != request) {
+                pending.request = request
+                scope.launch {
+                    val computed = withContext(Dispatchers.Default) {
+                        layoutGenreCloud(width, targetHeightPx, sizes, gapPx, edgePx, seed)
+                    }
+                    GenreCloudLayoutMemo[request] = computed
+                    pending.version++
+                }
+            }
+            return@Layout layout(width, targetHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)) {}
         }
+        startReveal()
         val height = result.height.coerceIn(constraints.minHeight, constraints.maxHeight)
 
         layout(width, height) {
@@ -190,25 +218,35 @@ private fun GenreTagCloud(
     }
 }
 
-/** Plain holder so the spiral only re-runs when width, target or measured sizes change. */
-private class CloudLayoutCache {
-    private var width = -1
-    private var targetHeight = -1
-    private var sizes: List<CloudTagSize> = emptyList()
-    private var result: CloudLayoutResult? = null
+private data class CloudLayoutRequest(
+    val width: Int,
+    val targetHeight: Int,
+    val sizes: List<CloudTagSize>,
+    val gap: Int,
+    val edge: Int,
+    val seed: Long,
+)
 
-    fun resolve(width: Int, targetHeight: Int, sizes: List<CloudTagSize>, compute: () -> CloudLayoutResult): CloudLayoutResult {
-        val cached = result
-        if (cached != null && width == this.width && targetHeight == this.targetHeight && sizes == this.sizes) {
-            return cached
-        }
-        return compute().also {
-            this.width = width
-            this.targetHeight = targetHeight
-            this.sizes = sizes
-            result = it
-        }
+private class PendingCloudLayout {
+    var request: CloudLayoutRequest? = null
+    var revealStarted = false
+    var version by mutableIntStateOf(0)
+}
+
+/** Survives the lazy item leaving composition, so scrolling back to the cloud never re-packs it. */
+private object GenreCloudLayoutMemo {
+    private val entries = object : LinkedHashMap<CloudLayoutRequest, CloudLayoutResult>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<CloudLayoutRequest, CloudLayoutResult>) =
+            size > MAX_ENTRIES
     }
+
+    operator fun get(request: CloudLayoutRequest): CloudLayoutResult? = synchronized(entries) { entries[request] }
+
+    operator fun set(request: CloudLayoutRequest, result: CloudLayoutResult) {
+        synchronized(entries) { entries[request] = result }
+    }
+
+    private const val MAX_ENTRIES = 6
 }
 
 private fun cloudFontWeight(score: Float): FontWeight = when {
