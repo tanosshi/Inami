@@ -71,13 +71,18 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         status.onStart { withContext(ioDispatcher) { loadedStatus() } }.filterNotNull()
 
     override suspend fun setEnabled(kind: AutoPlaylistKind, enabled: Boolean) {
+        if (enabled) publish(kind, current(kind).copy(refreshing = true, failure = null))
+        var skipAware = false
         settingsRepository.updateListeningHabits { habits ->
+            skipAware = habits.skipAwareRanking
             habits.copy(autoPlaylists = if (enabled) habits.autoPlaylists + kind else habits.autoPlaylists - kind)
         }
-        syncSchedule()
         if (enabled) {
-            refreshInBackground(setOf(kind))
-        } else {
+            // The settings flow can still replay the old value here, so refresh this kind explicitly.
+            appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), skipAware) } }
+        }
+        syncSchedule()
+        if (!enabled) {
             // Finish removing the playlist even if the screen that asked goes away.
             withContext(ioDispatcher + NonCancellable) {
                 writeMutex.withLock {
@@ -98,12 +103,16 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     override suspend fun refresh(kinds: Set<AutoPlaylistKind>?) = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first().listeningHabits
         val targets = (kinds ?: settings.autoPlaylists).intersect(settings.autoPlaylists)
-        if (targets.isEmpty()) return@withContext
+        refreshTargets(targets, settings.skipAwareRanking)
+    }
+
+    private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, skipAware: Boolean) {
+        if (targets.isEmpty()) return
         targets.forEach { publish(it, current(it).copy(refreshing = true, failure = null)) }
         runCatching { linker.refresh() }
         targets.forEach { kind ->
             try {
-                val songIds = generate(kind, settings.skipAwareRanking)
+                val songIds = generate(kind, skipAware)
                 writeMutex.withLock { write(kind, songIds) }
             } catch (cancelled: CancellationException) {
                 publish(kind, current(kind).copy(refreshing = false))
