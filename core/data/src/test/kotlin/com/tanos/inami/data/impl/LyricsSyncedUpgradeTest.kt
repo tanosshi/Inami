@@ -1,0 +1,80 @@
+package com.tanos.inami.data.impl
+
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.data.LyricsIndexController
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
+import com.tanos.inami.data.scan.LocalLyricsReader
+import com.tanos.inami.database.MetadataCacheDao
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.EnricherBehavior
+import com.tanos.inami.model.EnrichmentContext
+import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsSource
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.Song
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class LyricsSyncedUpgradeTest {
+    private val plain = "First line\nSecond line"
+    private val synced = "[00:01.00]First line\n[00:04.00]Second line"
+
+    private fun repository(behavior: EnricherBehavior, fetcher: MetadataFetcher, dispatcher: TestDispatcher) =
+        LyricsRepositoryImpl(
+            context = mockk(relaxed = true),
+            dao = mockk<MetadataCacheDao>(relaxed = true).also { dao -> coEvery { dao.get(any()) } returns null },
+            fetcher = fetcher,
+            settingsRepository = mockk<SettingsRepository> {
+                every { observeSettings() } returns flowOf(
+                    AppSettings(
+                        lyricsSource = LyricsSource.PREFER_LOCAL,
+                        metadataEnricherOptions = setOf(MetadataEnricherOption.LYRICS_LRCLIB),
+                        enricherBehavior = behavior,
+                    ),
+                )
+            },
+            musicRepository = mockk<MusicRepository> {
+                coEvery { getSong(1) } returns Song(1, "Song", "Artist", "Album", 200_000, sourceUri = "content://1")
+            },
+            localLyricsReader = mockk<LocalLyricsReader> {
+                every { read(any(), any(), any(), any()) } returns LocalLyricsReader.LocalLyrics(plain, LocalLyricsReader.LocalLyrics.Origin.SIDECAR)
+            },
+            lyricsIndexController = mockk<LyricsIndexController>(relaxed = true),
+            ioDispatcher = dispatcher,
+        )
+
+    private fun onlineFetcher(): MetadataFetcher = mockk(relaxed = true) {
+        coEvery { fetchLyrics(any(), any(), any(), any(), any(), any(), any()) } returns OnlineLyricsResult(synced)
+        every { lyricsFitTrack(any(), any()) } returns true
+    }
+
+    @Test
+    fun `plain local lyrics are replaced by synced ones found online`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val result = repository(EnricherBehavior(), onlineFetcher(), dispatcher).load(1, "Song", "Artist", "Album")
+
+        assertTrue((result as InamiResult.Success).data is Lyrics.Synced)
+    }
+
+    @Test
+    fun `with the lyrics enricher off plain lyrics stay and nothing is looked up`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val fetcher = onlineFetcher()
+        val behavior = EnricherBehavior(contexts = EnrichmentContext.entries.toSet() - EnrichmentContext.LYRICS)
+        val result = repository(behavior, fetcher, dispatcher).load(1, "Song", "Artist", "Album")
+
+        assertTrue((result as InamiResult.Success).data is Lyrics.Plain)
+        coVerify(exactly = 0) { fetcher.fetchLyrics(any(), any(), any(), any(), any(), any(), any()) }
+    }
+}

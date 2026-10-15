@@ -7,6 +7,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Uploads from another service that are close enough to play in place of [wanted], best first. A stand-in must carry
@@ -108,3 +110,41 @@ private val VERSION_WORDS = setOf(
 
 private const val DURATION_TOLERANCE_MS = 6_000L
 private const val DURATION_TOLERANCE_PERCENT = 4L
+
+internal suspend fun <T : Any> racePrimaryWithFallbacks(
+    primary: suspend () -> T?,
+    fallbacks: List<suspend () -> T?>,
+    racedCount: Int,
+    graceMs: Long,
+    onFallbackFailure: (index: Int, error: Throwable) -> Unit = { _, _ -> },
+): Pair<T, Boolean>? = coroutineScope {
+    val raced = fallbacks.take(racedCount.coerceAtLeast(0))
+    val primaryJob = async { primary() }
+    val racedJob = async { if (raced.isEmpty()) null else firstByPriority(raced, onFallbackFailure) }
+    select<Unit> {
+        primaryJob.onAwait { }
+        racedJob.onAwait { }
+    }
+    if (primaryJob.isCompleted) {
+        primaryJob.await()?.let { value ->
+            racedJob.cancel()
+            return@coroutineScope value to false
+        }
+        racedJob.await()?.let { return@coroutineScope it to true }
+    } else {
+        val fallbackValue = racedJob.await()
+        if (fallbackValue == null) {
+            primaryJob.await()?.let { return@coroutineScope it to false }
+        } else {
+            withTimeoutOrNull(graceMs) { primaryJob.await() }?.let { return@coroutineScope it to false }
+            primaryJob.cancel()
+            return@coroutineScope fallbackValue to true
+        }
+    }
+    val remaining = fallbacks.drop(raced.size)
+    if (remaining.isEmpty()) {
+        null
+    } else {
+        firstByPriority(remaining) { index, error -> onFallbackFailure(index + raced.size, error) }?.let { it to true }
+    }
+}

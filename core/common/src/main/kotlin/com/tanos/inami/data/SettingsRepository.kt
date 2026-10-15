@@ -170,6 +170,8 @@ interface SettingsRepository {
 
     suspend fun setEnricherBehavior(behavior: com.tanos.inami.model.EnricherBehavior) = Unit
 
+    suspend fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) = Unit
+
     suspend fun setTelemetryEnabled(enabled: Boolean)
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)

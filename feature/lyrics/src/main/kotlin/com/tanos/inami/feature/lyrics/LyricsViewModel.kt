@@ -37,6 +37,7 @@ class LyricsViewModel @Inject constructor(
     private val lyricsRepository: LyricsRepository,
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
+    private val sponsorBlock: com.tanos.inami.data.SponsorBlockRepository = com.tanos.inami.data.NoSponsorBlock,
 ) : ViewModel() {
 
     val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> =
@@ -54,16 +55,23 @@ class LyricsViewModel @Inject constructor(
         .map { it.lyricsTimingOffsetMs.toLong() }
         .distinctUntilChanged()
 
+    private val skipTimeline = combine(sponsorBlock.timeline, sponsorBlock.alignsLyrics) { _, _ -> Unit }
+
     val positionMs: StateFlow<Long> =
-        combine(playerController.positionState, timingOffsetMs) { position, offset ->
-            (position.positionMs + offset).coerceAtLeast(0L)
+        combine(playerController.positionState, timingOffsetMs, skipTimeline) { position, offset, _ ->
+            (sponsorBlock.lyricsPosition(position.positionMs) + offset).coerceAtLeast(0L)
         }
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
     val livePosition: StateFlow<com.tanos.inami.model.PlaybackPositionState> =
-        combine(playerController.positionState, timingOffsetMs) { position, offset ->
-            if (offset == 0L) position else position.copy(positionMs = (position.positionMs + offset).coerceAtLeast(0L))
+        combine(playerController.positionState, timingOffsetMs, skipTimeline) { position, offset, _ ->
+            val songTime = sponsorBlock.lyricsPosition(position.positionMs)
+            if (offset == 0L && songTime == position.positionMs) {
+                position
+            } else {
+                position.copy(positionMs = (songTime + offset).coerceAtLeast(0L))
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), playerController.positionState.value)
 
     val lyricsStyle: StateFlow<LyricsStyle> = settingsRepository.observeSettings()
