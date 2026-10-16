@@ -70,7 +70,8 @@ class LyricsFetcher internal constructor(
         val requestIsVariant = isSpeedVariant(track) || isSpeedVariant(artist)
 
         fun accept(candidate: LyricsCandidate): Boolean =
-            (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
+            !com.tanos.inami.model.isRawLyricsPayload(candidate.lyrics) &&
+                (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
                 LyricsMatchGate.numbersAgree(track, candidate.title) &&
                 LyricsMatchGate.artistAgrees(artist, candidate.artist) &&
                 (requestIsVariant || LyricsMatchGate.durationAgrees(

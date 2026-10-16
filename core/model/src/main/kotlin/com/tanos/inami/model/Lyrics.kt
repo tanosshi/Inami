@@ -23,3 +23,12 @@ data class WordTiming(
     val endMs: Long,
     val text: String,
 )
+
+/**
+ * Some providers answer with their raw timed-lyrics JSON (`{"t":-1,…}`) instead of lyrics text. That is never
+ * something to show, so it counts as no lyrics.
+ */
+fun isRawLyricsPayload(raw: String?): Boolean =
+    raw != null && raw.trimStart { it.isWhitespace() || it == BYTE_ORDER_MARK }.startsWith("{\"t\"")
+
+private const val BYTE_ORDER_MARK = '\uFEFF'
