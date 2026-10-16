@@ -27,6 +27,17 @@ class TrackSelectionControllerTest {
     }
 
     @Test
+    fun `select all before the song list is known keeps the selection`() {
+        val controller = TrackSelectionController()
+        controller.toggle(7)
+
+        controller.selectAll()
+
+        assertEquals(setOf(7L), controller.selectedIds)
+        assertTrue(controller.isActive)
+    }
+
+    @Test
     fun `sync removes selections no longer present`() {
         val controller = TrackSelectionController()
         controller.syncAvailable(listOf(1, 2, 3))

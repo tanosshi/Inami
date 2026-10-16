@@ -35,7 +35,7 @@ class TrackSelectionController {
     }
 
     fun selectAll() {
-        selectedIds = availableIds.toSet()
+        if (availableIds.isNotEmpty()) selectedIds = selectedIds + availableIds
     }
 
     fun clear() {

@@ -29,7 +29,6 @@ data class SearchIdleContent(
     val recentSearches: List<String> = emptyList(),
     val artists: List<IdleArtist> = emptyList(),
     val artistsFromHistory: Boolean = false,
-    val filterSuggestions: List<FilterSuggestion> = emptyList(),
 )
 
 data class IdleArtist(
@@ -41,11 +40,6 @@ data class IdleArtist(
 ) {
     fun toRemoteArtist() = RemoteArtist(sourceId = id.toString(), name = name, imageUrl = imageUri)
 }
-
-data class FilterSuggestion(
-    val token: String,
-    val description: String,
-)
 
 sealed interface SearchPhase {
     data object Idle : SearchPhase

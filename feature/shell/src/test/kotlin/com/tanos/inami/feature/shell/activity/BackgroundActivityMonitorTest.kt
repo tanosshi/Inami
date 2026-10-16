@@ -37,6 +37,28 @@ import org.junit.Test
 class BackgroundActivityMonitorTest {
 
     @Test
+    fun `the Last fm history download shows its progress`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+
+        fixture.lastFmHistory.value = com.tanos.inami.data.LastFmHistoryImportState.Downloading(
+            username = "user",
+            downloaded = 2_500,
+            expectedTotal = 10_000,
+            completedChunks = 3,
+            currentChunkRecords = 200,
+            estimatedRemainingRequests = 40,
+            connectionLabel = "Wi-Fi",
+        )
+        runCurrent()
+        val task = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityKind.LAST_FM, task.kind)
+        assertEquals(ActivityPhase.RUNNING, task.phase)
+        assertEquals(0.25f, task.progress)
+        collector.cancel()
+    }
+
+    @Test
     fun `a finished download shows as done and clears itself`() = runTest {
         val fixture = Fixture(this)
         val collector = launch { fixture.monitor.tasks.collect {} }
@@ -145,6 +167,9 @@ class BackgroundActivityMonitorTest {
         val downloads = MutableStateFlow<List<DownloadRecord>>(emptyList())
         val scan = MutableStateFlow<ScanState>(ScanState.Idle)
         val translation = MutableStateFlow<TranslationBatchStatus>(TranslationBatchStatus.Idle)
+        val lastFmHistory = MutableStateFlow<com.tanos.inami.data.LastFmHistoryImportState>(
+            com.tanos.inami.data.LastFmHistoryImportState.NotDownloaded,
+        )
 
         val metadata = mockk<MetadataService>(relaxed = true) {
             every { state } returns enrichment
@@ -169,6 +194,9 @@ class BackgroundActivityMonitorTest {
             },
             lastFmWarmup = mockk<com.tanos.inami.data.LastFmWarmup> {
                 every { state } returns MutableStateFlow(com.tanos.inami.data.LastFmWarmupState.Idle)
+            },
+            lastFmHistory = mockk<com.tanos.inami.data.LastFmHistoryRepository> {
+                every { importState } returns lastFmHistory
             },
             appScope = scope.backgroundScope,
         )

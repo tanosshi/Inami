@@ -70,7 +70,10 @@ fun TracksScreen(
         sheetSong = if (songId == null) null else viewModel.getSong(songId)
     }
     BackHandler(enabled = selection.isActive) { selection.clear() }
-    LaunchedEffect(selection.isActive) { viewModel.setTrackListFrozen(selection.isActive) }
+    LaunchedEffect(selection.isActive) {
+        viewModel.setTrackListFrozen(selection.isActive)
+        if (selection.isActive) selection.syncAvailable(viewModel.visibleTrackIds())
+    }
     DisposableEffect(viewModel) { onDispose { viewModel.setTrackListFrozen(false) } }
 
     PagedTracksContent(

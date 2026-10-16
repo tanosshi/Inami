@@ -36,6 +36,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
@@ -139,6 +140,11 @@ class LibraryViewModel @Inject constructor(
         trackListFrozen.value = frozen
     }
 
+    private val trackRequest = MutableStateFlow<SongPagingRequest?>(null)
+
+    suspend fun visibleTrackIds(): List<Long> =
+        trackRequest.value?.let { musicRepository.songIds(it) }.orEmpty()
+
     val pagedTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
         combine(
             effectiveSortFilter,
@@ -162,6 +168,7 @@ class LibraryViewModel @Inject constructor(
             )
         }
             .distinctUntilChanged()
+            .onEach { request -> if (!trackListFrozen.value) trackRequest.value = request }
             .flatMapLatest(musicRepository::pagedSongs)
             .heldWhile(trackListFrozen)
             .cachedIn(viewModelScope)

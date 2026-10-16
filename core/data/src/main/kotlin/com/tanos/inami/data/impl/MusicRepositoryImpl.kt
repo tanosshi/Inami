@@ -117,6 +117,10 @@ internal class MusicRepositoryImpl @Inject constructor(
             }
         }
 
+    override suspend fun songIds(request: SongPagingRequest): List<Long> = withContext(defaultDispatcher) {
+        songDao.rows(request.toSqlQuery(songIds = folderSongIds(request.folderId))).map { it.id }
+    }
+
     override suspend fun queueSongs(request: SongPagingRequest): List<Song> =
         getSongs(songDao.rows(request.toSqlQuery(limit = MAX_QUEUE_SONGS, songIds = folderSongIds(request.folderId))).map { it.id })
 

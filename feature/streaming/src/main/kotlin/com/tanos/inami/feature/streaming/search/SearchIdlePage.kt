@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.FilterAlt
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
@@ -32,8 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -42,7 +39,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,12 +73,11 @@ internal fun SearchIdlePage(
         filter == SearchFilter.SoundCloud ||
         filter == SearchFilter.Soulseek
     val showRecents = filter != SearchFilter.Artists && idle.recentSearches.isNotEmpty()
-    val showFilters = (filter == SearchFilter.All || filter == SearchFilter.Library) && idle.filterSuggestions.isNotEmpty()
     val showSongs = (filter == SearchFilter.All || filter == SearchFilter.Library) && recentlyAdded.isNotEmpty()
     val showArtistRow = filter == SearchFilter.All && idle.artists.isNotEmpty()
     val showArtistList = filter == SearchFilter.Artists && idle.artists.isNotEmpty()
 
-    if (!showRecents && !showFilters && !showSongs && !showArtistRow && !showArtistList) {
+    if (!showRecents && !showSongs && !showArtistRow && !showArtistList) {
         when {
             filter == SearchFilter.Artists -> EmptyState(
                 modifier = modifier,
@@ -133,38 +128,6 @@ internal fun SearchIdlePage(
                         contentType = { "idle-artist" },
                     ) { artist ->
                         IdleArtistBubble(artist = artist, onClick = { onOpenArtist(artist.toRemoteArtist()) })
-                    }
-                }
-            }
-        }
-        if (showFilters) {
-            item(key = "idle-filters-label", contentType = "label") { SectionLabel("Try a filter") }
-            item(key = "idle-filters-hint", contentType = "hint") {
-                Text(
-                    text = "Mix filters with words, like artist:yoasobi year:2020 or lang:ja rock.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                )
-            }
-            item(key = "idle-filters", contentType = "filter-row") {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(
-                        items = idle.filterSuggestions,
-                        key = FilterSuggestion::token,
-                        contentType = { "filter-suggestion" },
-                    ) { suggestion ->
-                        FilterSuggestionChip(
-                            suggestion = suggestion,
-                            onClick = {
-                                onApplyQuery(
-                                    if (suggestion.token.endsWith(':')) suggestion.token else "${suggestion.token} ",
-                                )
-                            },
-                        )
                     }
                 }
             }
@@ -390,47 +353,6 @@ private fun ArtistFallbackIcon() {
 }
 
 @Composable
-private fun FilterSuggestionChip(
-    suggestion: FilterSuggestion,
-    onClick: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    SuggestionChip(
-        onClick = {
-            haptic.quickClick()
-            onClick()
-        },
-        icon = {
-            Icon(
-                imageVector = Icons.Filled.FilterAlt,
-                contentDescription = null,
-                modifier = Modifier.size(SuggestionChipDefaults.IconSize),
-            )
-        },
-        label = {
-            Column(modifier = Modifier.padding(vertical = 6.dp)) {
-                Text(
-                    text = suggestion.token,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = suggestion.description,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
-            }
-        },
-        shape = MaterialTheme.shapes.large,
-    )
-}
-
-@Preview(showBackground = true)
-@Composable
 private fun SearchIdlePagePreview() {
     InamiTheme {
         SearchIdlePage(
@@ -442,7 +364,6 @@ private fun SearchIdlePagePreview() {
                     IdleArtist(2, "Aimer", null, playCount = 80, trackCount = 31),
                 ),
                 artistsFromHistory = true,
-                filterSuggestions = buildFilterSuggestions("YOASOBI", "j-pop", 2026),
             ),
             recentlyAdded = emptyList(),
             favoriteSongIds = emptySet(),

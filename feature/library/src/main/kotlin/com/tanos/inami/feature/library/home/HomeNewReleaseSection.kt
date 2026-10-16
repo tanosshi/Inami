@@ -3,6 +3,14 @@ package com.tanos.inami.feature.library.home
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -78,23 +86,56 @@ internal fun NewReleaseSection(
         return
     }
     val pagerState = rememberPagerState { releases.size }
+    var counterVisible by remember { mutableStateOf(true) }
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }.collectLatest { scrolling ->
+            if (scrolling) {
+                counterVisible = true
+            } else {
+                delay(COUNTER_LINGER_MS)
+                counterVisible = false
+            }
+        }
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = HomeEdgePadding),
-            pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) { page ->
-            val release = releases[page]
-            NewReleaseCard(
-                release = release,
-                onOpenRelease = onOpenRelease,
-                onOpenArtist = onOpenArtist,
-                resolving = release.resolvingKey() in resolvingIds,
-                counter = "${page + 1} of ${releases.size}",
-            )
+        Box {
+            HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth(),
+            ) { page ->
+                val release = releases[page]
+                NewReleaseCard(
+                    release = release,
+                    onOpenRelease = onOpenRelease,
+                    onOpenArtist = onOpenArtist,
+                    resolving = release.resolvingKey() in resolvingIds,
+                    modifier = Modifier.padding(horizontal = HomeEdgePadding),
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = counterVisible,
+                enter = fadeIn(tween(COUNTER_FADE_MS)),
+                exit = fadeOut(tween(COUNTER_FADE_MS)),
+                modifier = Modifier.align(Alignment.TopEnd).padding(end = HomeEdgePadding),
+            ) {
+                PageCounter("${pagerState.currentPage + 1} of ${releases.size}")
+            }
         }
         PagerDots(count = releases.size, selected = pagerState.currentPage)
+    }
+}
+
+@Composable
+private fun PageCounter(label: String) {
+    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+        Row(
+            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(Icons.Rounded.SwipeLeft, contentDescription = null, modifier = Modifier.size(14.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
     }
 }
 
@@ -106,16 +147,11 @@ private fun NewReleaseCard(
     onOpenArtist: (String) -> Unit,
     resolving: Boolean,
     modifier: Modifier = Modifier,
-    counter: String? = null,
 ) {
     val haptic = LocalHapticController.current
     val releaseInteraction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Box(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 ArtworkImage(
                     model = release.artistImageUrl,
@@ -141,18 +177,6 @@ private fun NewReleaseCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                if (counter != null) {
-                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
-                        Row(
-                            Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(Icons.Rounded.SwipeLeft, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Text(counter, style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
                 }
             }
             Row(
@@ -331,6 +355,9 @@ internal fun NewReleaseSheet(
         }
     }
 }
+
+private const val COUNTER_LINGER_MS = 700L
+private const val COUNTER_FADE_MS = 220
 
 internal fun NewRelease.resolvingKey(): Long = onlineSongId(onlineTrackKey(title, artistName))
 

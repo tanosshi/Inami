@@ -33,6 +33,8 @@ interface MusicRepository {
     suspend fun queueSongs(request: SongPagingRequest): List<Song> =
         observeSongs(request.sortOrder).first().take(MAX_QUEUE_SONGS)
 
+    suspend fun songIds(request: SongPagingRequest): List<Long> = queueSongs(request).map(Song::id)
+
     /** Folders under [parentId] (null for the top level); empty for backends without folders. */
     fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> = flowOf(PagingData.empty())
 
