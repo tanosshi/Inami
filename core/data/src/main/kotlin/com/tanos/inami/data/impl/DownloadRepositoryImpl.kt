@@ -69,9 +69,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
             .setConstraints(NetworkWorkPolicies.downloadConstraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .setInputData(request.toWorkerInputData())
-            .addTag(downloadTag(downloadId))
-            .addTag(downloadTitleTag(request.track.title))
-            .addTag(ALL_DOWNLOADS_TAG)
+            .apply { downloadListTags(downloadId, request.track.title).forEach { addTag(it) } }
             .build()
         val maxConcurrentDownloads = settingsRepository.observeSettings().first().maxConcurrentDownloads
         val lane = nextDownloadLane(maxConcurrentDownloads)
@@ -190,12 +188,15 @@ internal class DownloadRepositoryImpl @Inject constructor(
             ?.removePrefix(DOWNLOAD_TAG_PREFIX)
             ?: id.toString()
 
-    private fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
+    internal companion object {
+        fun downloadListTags(id: String, title: String): List<String> = listOf(
+            downloadTag(id),
+            "$DOWNLOAD_TITLE_TAG_PREFIX${title.trim().take(MAX_TITLE_TAG_LENGTH)}",
+            ALL_DOWNLOADS_TAG,
+        )
 
-    private fun downloadTitleTag(title: String) =
-        "$DOWNLOAD_TITLE_TAG_PREFIX${title.trim().take(MAX_TITLE_TAG_LENGTH)}"
+        private fun downloadTag(id: String) = "$DOWNLOAD_TAG_PREFIX$id"
 
-    private companion object {
         const val ALL_DOWNLOADS_TAG = "inami_download"
         const val DOWNLOAD_TAG_PREFIX = "inami_download_id:"
         const val DOWNLOAD_TITLE_TAG_PREFIX = "inami_download_title:"
