@@ -2,12 +2,13 @@ package com.tanos.inami.data.metadata
 
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.isRawLyricsPayload
 
 object LrcParser {
     private val TIMESTAMP = Regex("""\[(\d{1,2}):(\d{2})[.:](\d{2,3})]""")
 
     fun parse(raw: String?): Lyrics {
-        if (raw.isNullOrBlank()) return Lyrics.None
+        if (raw.isNullOrBlank() || isRawLyricsPayload(raw)) return Lyrics.None
         if (raw.trim().equals("instrumental", ignoreCase = true)) return Lyrics.Instrumental
 
         val lines = mutableListOf<LyricLine>()

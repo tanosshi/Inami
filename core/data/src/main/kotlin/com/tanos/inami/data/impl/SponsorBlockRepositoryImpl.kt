@@ -77,13 +77,20 @@ class SponsorBlockRepositoryImpl @Inject internal constructor(
                     }
                     _timeline.value = loaded
                     if (loaded.segments.isEmpty()) return@collectLatest
-                    var lastSkippedStart = -1L
+                    // Each segment is skipped once. A stream seek can land on a keyframe just before the target,
+                    // still inside the segment; skipping again would pin playback there. Going back before a
+                    // segment re-arms it, and seeking into one on purpose plays it.
+                    val skipped = HashSet<Long>()
+                    var lastPositionMs = -1L
                     playerController.positionState.collect { position ->
                         val now = position.positionMs
+                        if (lastPositionMs >= 0 && now + BACKWARD_JUMP_MS < lastPositionMs) {
+                            skipped.removeAll { start -> start + REARM_MARGIN_MS >= now }
+                        }
+                        lastPositionMs = now
                         val segment = loaded.segments.firstOrNull { now >= it.startMs && now < it.endMs - END_SLACK_MS }
                             ?: return@collect
-                        if (segment.startMs == lastSkippedStart && now < segment.startMs + RESKIP_GUARD_MS) return@collect
-                        lastSkippedStart = segment.startMs
+                        if (!skipped.add(segment.startMs)) return@collect
                         playerController.seekTo(segment.endMs)
                         _skips.tryEmit(segment.category)
                     }
@@ -95,6 +102,7 @@ class SponsorBlockRepositoryImpl @Inject internal constructor(
         const val TAG = "SponsorBlock"
         const val CACHE_SIZE = 64
         const val END_SLACK_MS = 400L
-        const val RESKIP_GUARD_MS = 1_500L
+        const val REARM_MARGIN_MS = 500L
+        const val BACKWARD_JUMP_MS = 2_000L
     }
 }
