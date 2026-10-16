@@ -12,7 +12,11 @@ import com.tanos.inami.model.StreamDeliveryMethod
 import com.tanos.inami.remote.backend.RemoteUris
 
 internal fun MediaItemSpec.playbackMimeType(): String? =
-    if (deliveryMethod == StreamDeliveryMethod.HLS) MimeTypes.APPLICATION_M3U8 else mimeType
+    if (deliveryMethod == StreamDeliveryMethod.HLS || isHlsPlaylistUri(uri)) MimeTypes.APPLICATION_M3U8 else mimeType
+
+/** SoundCloud and others hand out HLS playlists without saying so; the .m3u8 path gives them away. */
+internal fun isHlsPlaylistUri(uri: String): Boolean =
+    uri.substringBefore('#').substringBefore('?').endsWith(".m3u8", ignoreCase = true)
 
 @UnstableApi
 object MediaItemMapper {

@@ -1,5 +1,10 @@
 package com.tanos.inami.playback
 
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.future
+import com.tanos.inami.data.PlayStatsRepository
+import com.tanos.inami.data.MusicRepository
+import com.google.common.util.concurrent.ListenableFuture
 import android.app.PendingIntent
 import android.content.Intent
 import android.util.Log
@@ -73,6 +78,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var externalAudioOutputCoordinator: ExternalAudioOutputCoordinator
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
+    @Inject lateinit var playStatsRepository: PlayStatsRepository
+    @Inject lateinit var musicRepository: MusicRepository
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -274,6 +281,22 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     }
 
+    // A cold start from a headset button or the system's media controls must have something to play: Android
+    // kills a media service that was started for playback but never shows its notification.
+    override fun resumptionQueue(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+        serviceScope.future {
+            val recentIds = playStatsRepository.observeRecentPlays(startSec = null, endSec = null, limit = RESUMPTION_LOOKBACK)
+                .first()
+                .map { it.songId }
+                .distinct()
+                .take(RESUMPTION_QUEUE_SIZE)
+            val byId = musicRepository.getSongs(recentIds).associateBy { it.id }
+            val songs = recentIds.mapNotNull(byId::get)
+                .ifEmpty { musicRepository.observeRecentlyAddedSongs(RESUMPTION_QUEUE_SIZE).first() }
+            check(songs.isNotEmpty()) { "Nothing to resume" }
+            MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
+        }
+
     override fun onCycleAutoplay() {
         player?.let { current ->
             current.repeatMode = when (current.repeatMode) {
@@ -465,12 +488,9 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun handleExternalAudioPlayWhenReady(playWhenReady: Boolean) {
-        if (!playWhenReady) {
-            if (!externalAudioSettings.keepConnectionWhilePaused) {
-                externalAudioManager.closeActiveStream()
-            }
-            return
-        }
+        // Pausing never closes the stream under the player: the engine just stops clocking the DAC when
+        // "Stay connected while paused" is off, and resuming continues the same stream.
+        if (!playWhenReady) return
         if (externalAudioSettings.mode == ExternalAudioMode.ANDROID_AUDIO) return
         val state = externalAudioManager.state.value
         val selected = state.devices.firstOrNull { it.id == state.selectedDeviceId } ?: return
@@ -627,6 +647,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     companion object {
+        private const val RESUMPTION_LOOKBACK = 200
+        private const val RESUMPTION_QUEUE_SIZE = 50
         const val NOTIFICATION_CHANNEL_ID = "inami_playback"
         const val SESSION_ID = "inami_session"
     }

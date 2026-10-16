@@ -19,6 +19,7 @@ import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.UnsupportedUsbFormatPolicy
 import com.tanos.inami.model.UsbBufferProfile
+import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbResamplerQuality
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
@@ -27,6 +28,8 @@ import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioLevels
 import com.tanos.inami.playback.audio.AudioPipelineMonitor
 import com.tanos.inami.playback.audio.AudioPipelineSnapshot
+import com.tanos.inami.playback.external.AndroidUsbDriver
+import com.tanos.inami.playback.external.AndroidUsbDriverState
 import com.tanos.inami.playback.external.ExternalAudioRouting
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -48,6 +51,7 @@ data class ExternalAudioUiState(
     val pipeline: AudioPipelineSnapshot = AudioPipelineSnapshot(),
     val message: String? = null,
     val profile: DacSupportProfile = DacSupportProfile.notChecked(),
+    val androidDriver: AndroidUsbDriverState = AndroidUsbDriverState(),
 )
 
 @HiltViewModel
@@ -56,17 +60,19 @@ class ExternalAudioSettingsViewModel @Inject constructor(
     private val externalAudioManager: ExternalAudioManager,
     private val outputRouteMonitor: AndroidOutputRouteMonitor,
     pipelineMonitor: AudioPipelineMonitor,
+    androidUsbDriver: AndroidUsbDriver,
     @ApplicationContext private val context: Context,
 ) : ViewModel(), ExternalAudioActions {
     private val message = MutableStateFlow<String?>(null)
     val state: StateFlow<ExternalAudioUiState> = combine(
         settingsRepository.observeSettings(),
-        externalAudioManager.state,
+        combine(externalAudioManager.state, androidUsbDriver.state, ::Pair),
         outputRouteMonitor.path,
         pipelineMonitor.snapshot,
         message,
-    ) { appSettings, live, androidPath, pipeline, currentMessage ->
+    ) { appSettings, (live, androidDriver), androidPath, pipeline, currentMessage ->
         ExternalAudioUiState(
+            androidDriver = androidDriver,
             settings = appSettings.externalAudio,
             live = live,
             androidPath = androidPath,
@@ -103,6 +109,10 @@ class ExternalAudioSettingsViewModel @Inject constructor(
     override fun setMode(value: ExternalAudioMode) = updateSettings { it.copy(mode = value) }
 
     override fun setMaxSampleRate(value: Int?) = updateSettings { it.copy(maxSampleRateHz = value) }
+
+    override fun setUsbOutputMethod(value: UsbOutputMethod) = updateSettings { it.copy(usbOutputMethod = value) }
+
+    override fun setFloatLossyDecoding(value: Boolean) = updateSettings { it.copy(floatLossyDecoding = value) }
 
     override fun setFailurePolicy(value: ExternalAudioFailurePolicy) = updateSettings { it.copy(failurePolicy = value) }
 

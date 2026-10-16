@@ -63,6 +63,7 @@ import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.UnsupportedUsbFormatPolicy
 import com.tanos.inami.model.UsbBufferProfile
+import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbResamplerQuality
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
@@ -80,6 +81,8 @@ interface ExternalAudioActions {
     fun probe(deviceId: String)
     fun setMode(value: ExternalAudioMode)
     fun setMaxSampleRate(value: Int?)
+    fun setUsbOutputMethod(value: UsbOutputMethod)
+    fun setFloatLossyDecoding(value: Boolean)
     fun setFailurePolicy(value: ExternalAudioFailurePolicy)
     fun setUnsupportedPolicy(value: UnsupportedUsbFormatPolicy)
     fun setBitPerfect(value: Boolean)
@@ -126,10 +129,14 @@ internal fun ExternalAudioSettingsSection(
     val selected = state.live.devices.firstOrNull { it.id == state.live.selectedDeviceId }
     val profile = state.profile
     // In USB DAC mode a fallback still plays through Android; show that path, not idle USB stages.
-    val fallbackPlaying = directMode && !state.live.diagnostics.directPcmActive &&
-        state.live.diagnostics.fallbackReason != null && state.androidPath.sourceRateHz != null
+    val androidPlaying = directMode && !state.live.diagnostics.directPcmActive && state.androidPath.sourceRateHz != null
+    val driverPlaying = androidPlaying && state.live.diagnostics.androidUsbDriver
+    val fallbackPlaying = androidPlaying && !driverPlaying && state.live.diagnostics.fallbackReason != null
 
-    OutputHeroCard(outputSummary(state, selected, fallbackPlaying), level = { levelState.value.loudness() })
+    OutputHeroCard(
+        outputSummary(state, selected, fallbackPlaying || driverPlaying),
+        level = { levelState.value.loudness() },
+    )
 
     ChoiceRow(
         title = "Output",
@@ -164,7 +171,7 @@ internal fun ExternalAudioSettingsSection(
     }
 
     SettingsSubheader("Diagnostics")
-    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying, levelState, actions)
+    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
 
     state.message?.let { message ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -198,6 +205,7 @@ private fun PhoneAudioSettings(
         onCheckedChange = actions::setSystemAudioEffects,
     )
     FullResolutionDecodingRow(settings.phoneSoftwareDecoder, actions::setPhoneSoftwareDecoder)
+    FloatDecodingRow(settings.floatLossyDecoding, actions::setFloatLossyDecoding)
     SettingsSubheader("DSD")
     DsdConversionRows(
         rate = settings.phoneDsdPcmRate,
@@ -237,6 +245,36 @@ private fun UsbDacSettings(
     }
     if (!profile.checked) {
         SettingsNote("Connect and allow USB access to check support. Until then every option stays available.")
+    }
+    ChoiceRow(
+        title = "Output method",
+        subtitle = when (settings.usbOutputMethod) {
+            UsbOutputMethod.AUTOMATIC ->
+                "Inami's own USB engine. If it can't run $name, Android's USB driver takes over so music keeps playing."
+            UsbOutputMethod.INAMI_ENGINE ->
+                "Only Inami's USB engine, bypassing Android completely. If it fails, the setting below decides."
+            UsbOutputMethod.ANDROID_DRIVER ->
+                "Android's USB driver, the path mpv and most players use. Android 14+ runs the DAC at each track's rate; volume, effects and other apps' sounds work as usual."
+        },
+        options = UsbOutputMethod.entries,
+        selected = settings.usbOutputMethod,
+        label = UsbOutputMethod::label,
+        onSelect = actions::setUsbOutputMethod,
+    )
+    val diagnostics = state.live.diagnostics
+    if (diagnostics.androidUsbDriver) {
+        val driver = state.androidDriver
+        SettingsNote(
+            buildString {
+                append("Playing through Android's USB driver")
+                diagnostics.androidUsbDriverReason?.let { append(" because ").append(it.replaceFirstChar(Char::lowercase)) }
+                append(". ")
+                append(
+                    driver.mixerRateHz?.let { "Android's mixer runs ${it.kHzLabel()} to match the track." }
+                        ?: "Android's mixer picks the rate; Inami matches it with libsoxr.",
+                )
+            },
+        )
     }
 
     SettingsSubheader("Sound")
@@ -353,6 +391,7 @@ private fun UsbDacSettings(
     )
 
     FullResolutionDecodingRow(settings.softwareDecoder, actions::setSoftwareDecoder)
+    FloatDecodingRow(settings.floatLossyDecoding, actions::setFloatLossyDecoding)
 
     SettingsSubheader("DSD")
     val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
@@ -513,6 +552,16 @@ private fun DsdConversionRows(
         subtitle = "DSD is mastered 6 dB below PCM full scale. Raise it to match other music; a limiter prevents clipping.",
         checked = boost,
         onCheckedChange = onBoost,
+    )
+}
+
+@Composable
+private fun FloatDecodingRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    SwitchRow(
+        title = "Float decoding for lossy formats",
+        subtitle = "Decode Vorbis, Opus, MP3 and AAC with FFmpeg in 32-bit float, like mpv. Peaks above full scale are eased down instead of clipping into crackles.",
+        checked = checked,
+        onCheckedChange = onCheckedChange,
     )
 }
 
@@ -779,6 +828,7 @@ private fun signalStages(
             buildList {
                 if (dsp.gainDb != 0f) add("ReplayGain ${"%+.1f".format(dsp.gainDb)} dB")
                 if (dsp.normalization) add("Normalization")
+                if (dsp.peakGuard) add("Peak guard")
                 if (dsp.equalizer) add("Equalizer")
             }.joinToString(" · ")
         },
@@ -1021,6 +1071,7 @@ private fun outputSummary(
             else -> "Android's mixer converts it to ${mixer.kHzLabel()}"
         },
         badges = buildList {
+            if (diagnostics.androidUsbDriver && settings.mode != ExternalAudioMode.ANDROID_AUDIO) add("Android USB driver")
             if (settings.phoneSoftwareDecoder) add("FFmpeg")
             if (settings.matchOutputRate) add("Rate matched")
             if (settings.systemAudioEffects) add("Dolby Atmos ready")
@@ -1081,6 +1132,12 @@ private fun UsbBufferProfile.label(): String = when (this) {
     UsbBufferProfile.SAFE -> "Safe"
     UsbBufferProfile.BALANCED -> "Balanced"
     UsbBufferProfile.LOW_LATENCY -> "Low latency"
+}
+
+private fun UsbOutputMethod.label(): String = when (this) {
+    UsbOutputMethod.AUTOMATIC -> "Automatic"
+    UsbOutputMethod.INAMI_ENGINE -> "Inami engine"
+    UsbOutputMethod.ANDROID_DRIVER -> "Android driver"
 }
 
 private fun ExternalAudioMode.label(): String = when (this) {

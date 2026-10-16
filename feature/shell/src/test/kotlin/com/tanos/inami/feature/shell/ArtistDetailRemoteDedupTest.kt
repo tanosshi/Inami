@@ -30,6 +30,16 @@ class ArtistDetailRemoteDedupTest {
     }
 
     @Test
+    fun `dedupe artist tracks keeps one row per upload even when metadata differs`() {
+        val tracks = listOf(
+            track(id = "the-cure-boys-dont-cry", title = "Boys Don't Cry", artist = "The Cure"),
+            track(id = "the-cure-boys-dont-cry", title = "Boys Dont Cry (Remastered)", artist = "Cure"),
+        )
+
+        assertEquals(1, tracks.dedupeArtistTracks().size)
+    }
+
+    @Test
     fun `artist songs page into groups of five`() {
         val songs = (1L..12L).map { song(it) }
 

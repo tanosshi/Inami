@@ -34,8 +34,9 @@ data class DspStage(
     val gainDb: Float = 0f,
     val normalization: Boolean = false,
     val equalizer: Boolean = false,
+    val peakGuard: Boolean = false,
 ) {
-    val transparent: Boolean get() = gainDb == 0f && !normalization && !equalizer
+    val transparent: Boolean get() = gainDb == 0f && !normalization && !equalizer && !peakGuard
 }
 
 data class MixerStage(

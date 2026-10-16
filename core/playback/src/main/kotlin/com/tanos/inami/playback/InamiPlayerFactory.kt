@@ -28,6 +28,7 @@ import com.tanos.inami.playback.audio.dsd.DsdOutputPolicy
 import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.playback.audio.PipelineReporter
 import com.tanos.inami.playback.audio.DspAudioSink
+import com.tanos.inami.playback.audio.FloatPeakGuard
 import com.tanos.inami.playback.audio.ImmersiveAudioRenderer
 import com.tanos.inami.playback.audio.OutputRatePolicy
 import com.tanos.inami.playback.audio.GainAudioProcessor
@@ -38,6 +39,8 @@ import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.audio.equalizer.ParametricEqualizerAudioProcessor
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
+import com.tanos.inami.playback.external.AndroidUsbDriver
+import com.tanos.inami.playback.external.ExternalAudioRouteDecision
 import com.tanos.inami.playback.external.InamiAudioOutputProvider
 import com.tanos.inami.playback.external.UsbSystemVolume
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
@@ -69,6 +72,7 @@ class InamiPlayerFactory @Inject constructor(
     private val externalAudioManager: ExternalAudioManager,
     private val externalAudioOutputCoordinator: ExternalAudioOutputCoordinator,
     private val usbSystemVolume: UsbSystemVolume,
+    private val androidUsbDriver: AndroidUsbDriver,
     private val outputRouteMonitor: AndroidOutputRouteMonitor,
     private val pipelineMonitor: AudioPipelineMonitor,
     private val streamMediaCache: StreamMediaCache,
@@ -84,11 +88,17 @@ class InamiPlayerFactory @Inject constructor(
 
         override fun targetRateHz(format: Format): Int? {
             // Only streams that really reach the DAC skip rate matching; a fallback to Android still gets it.
-            if (!settings.matchOutputRate ||
-                externalAudioOutputCoordinator.routesDirect(format.sampleRate, format.channelCount)
-            ) {
-                return null
+            // On Android's USB driver the mixer is first asked to run at the stream's own rate.
+            when (val route = externalAudioOutputCoordinator.preview(format.sampleRate, format.channelCount)) {
+                is ExternalAudioRouteDecision.Direct -> return null
+                is ExternalAudioRouteDecision.Android -> if (route.usbDriver && reportPath) {
+                    if (androidUsbDriver.prepare(format.sampleRate, format.channelCount, route.reason)) return null
+                } else if (reportPath) {
+                    androidUsbDriver.release()
+                }
+                is ExternalAudioRouteDecision.Stop -> Unit
             }
+            if (!settings.matchOutputRate) return null
             outputRouteMonitor.refresh()
             return outputRouteMonitor.path.value.route.mixerRateHz
         }
@@ -108,6 +118,7 @@ class InamiPlayerFactory @Inject constructor(
         gain: GainAudioProcessor,
         normalizer: VolumeNormalizationProcessor,
         equalizer: ParametricEqualizerAudioProcessor,
+        peakGuard: FloatPeakGuard,
     ) = object : PipelineReporter {
         override val levelsObserved: Boolean get() = pipelineMonitor.levelsObserved
 
@@ -118,6 +129,7 @@ class InamiPlayerFactory @Inject constructor(
                 gainDb = if (gain.isTransparent) 0f else (20 * log10(gain.currentFactor.toDouble())).toFloat(),
                 normalization = !normalizer.isTransparent,
                 equalizer = !equalizer.isTransparent,
+                peakGuard = !peakGuard.isTransparent,
             ),
         )
 
@@ -155,6 +167,9 @@ class InamiPlayerFactory @Inject constructor(
             analyzer = equalizerAnalyzer,
             captureAnalyzer = handleAudioFocus,
         )
+        val peakGuard = FloatPeakGuard {
+            externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio.floatLossyDecoding
+        }
 
         val renderersFactory = object : DefaultRenderersFactory(context) {
             override fun buildAudioSink(
@@ -173,20 +188,22 @@ class InamiPlayerFactory @Inject constructor(
                             coordinator = externalAudioOutputCoordinator,
                             externalAudioManager = externalAudioManager,
                             systemVolume = usbSystemVolume,
+                            androidUsbDriver = androidUsbDriver,
                             allowDirectOutput = handleAudioFocus,
                             isDspTransparent = {
                                 gainProcessor.isTransparent &&
                                     volumeNormalizer.isTransparent &&
-                                    equalizerProcessor.isTransparent
+                                    equalizerProcessor.isTransparent &&
+                                    peakGuard.isTransparent
                             },
                         ),
                     )
                     .build(),
-                // Order: ReplayGain/preamp, normalization, then user equalizer and safety limiter.
-                processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor),
+                // Order: ReplayGain/preamp, normalization, user equalizer and its limiter, then the float peak guard.
+                processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard),
                 ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
                 reporter = if (handleAudioFocus) {
-                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor)
+                    pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard)
                 } else {
                     null
                 },
@@ -222,13 +239,16 @@ class InamiPlayerFactory @Inject constructor(
                         eventHandler,
                         eventListener,
                         audioSink,
-                        preferDeviceDecoder = {
+                        preferDeviceDecoder = { format ->
                             val external = externalAudioOutputCoordinator.snapshot.value.appSettings.externalAudio
-                            if (externalAudioOutputCoordinator.directOutputExpected()) {
-                                !external.softwareDecoder
+                            val softwareDecoder = if (externalAudioOutputCoordinator.directOutputExpected()) {
+                                external.softwareDecoder
                             } else {
-                                !external.phoneSoftwareDecoder
+                                external.phoneSoftwareDecoder
                             }
+                            val floatLossy = external.floatLossyDecoding &&
+                                format.sampleMimeType in ImmersiveAudioRenderer.FLOAT_LOSSY_MIME_TYPES
+                            !softwareDecoder && !floatLossy
                         },
                     ),
                 )

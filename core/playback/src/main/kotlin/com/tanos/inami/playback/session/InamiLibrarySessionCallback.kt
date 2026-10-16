@@ -24,7 +24,14 @@ class InamiLibrarySessionCallback(
         fun onToggleNormalize(enabled: Boolean)
         fun onToggleShuffle()
         fun onCycleAutoplay()
+        fun resumptionQueue(): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
     }
+
+    override fun onPlaybackResumption(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        isForPlayback: Boolean,
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = handler.resumptionQueue()
 
     override fun onConnect(
         session: MediaSession,

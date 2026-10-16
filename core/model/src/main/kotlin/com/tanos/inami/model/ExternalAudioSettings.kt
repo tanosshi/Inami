@@ -38,6 +38,13 @@ enum class UsbVolumeMode {
 }
 
 @Serializable
+enum class UsbOutputMethod {
+    AUTOMATIC,
+    INAMI_ENGINE,
+    ANDROID_DRIVER,
+}
+
+@Serializable
 enum class UsbSampleRateMode {
     FOLLOW_SOURCE,
     PREFERRED_RATE,
@@ -90,6 +97,8 @@ data class ExternalAudioSettings(
     val phoneDsdPcmRate: DsdPcmRate = DsdPcmRate.RATE_176_4,
     val phoneDsdBoost: Boolean = false,
     val maxSampleRateHz: Int? = null,
+    val usbOutputMethod: UsbOutputMethod = UsbOutputMethod.AUTOMATIC,
+    val floatLossyDecoding: Boolean = true,
     val dacPreferences: Map<String, DacPreferences> = emptyMap(),
 ) {
     fun currentDacPreferences() = DacPreferences(
@@ -106,6 +115,7 @@ data class ExternalAudioSettings(
         dsdNativeDop = dsdNativeDop,
         dsdPcmRate = dsdPcmRate,
         dsdBoost = dsdBoost,
+        usbOutputMethod = usbOutputMethod,
     )
 
     fun withDacPreferences(preferences: DacPreferences) = copy(
@@ -122,6 +132,7 @@ data class ExternalAudioSettings(
         dsdNativeDop = preferences.dsdNativeDop,
         dsdPcmRate = preferences.dsdPcmRate,
         dsdBoost = preferences.dsdBoost,
+        usbOutputMethod = preferences.usbOutputMethod,
     )
 }
 
@@ -140,4 +151,5 @@ data class DacPreferences(
     val dsdNativeDop: Boolean,
     val dsdPcmRate: DsdPcmRate,
     val dsdBoost: Boolean,
+    val usbOutputMethod: UsbOutputMethod = UsbOutputMethod.AUTOMATIC,
 )

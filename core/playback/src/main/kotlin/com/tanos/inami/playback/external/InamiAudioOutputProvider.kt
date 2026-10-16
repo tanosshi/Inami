@@ -15,8 +15,7 @@ import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.ExternalAudioFailurePolicy
-import java.util.Collections
-import java.util.IdentityHashMap
+import com.tanos.inami.model.UsbOutputMethod
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,14 +34,15 @@ internal class InamiAudioOutputProvider(
     private val coordinator: ExternalAudioOutputCoordinator,
     private val externalAudioManager: ExternalAudioManager,
     private val systemVolume: UsbSystemVolume,
+    private val androidUsbDriver: AndroidUsbDriver,
     private val allowDirectOutput: Boolean,
     private val isDspTransparent: () -> Boolean,
 ) : AudioOutputProvider {
     private val androidProvider = AudioTrackAudioOutputProvider.Builder(context).build()
     private val listeners = CopyOnWriteArraySet<AudioOutputProvider.Listener>()
-    private val routes = Collections.synchronizedMap(
-        IdentityHashMap<AudioOutputProvider.OutputConfig, ExternalAudioRouteDecision.Direct>(),
-    )
+    // Media3 releases the output on every flush (each seek) and rebuilds it from the same config object, so a
+    // direct route must stay known for as long as its config is in use, not only for the first output.
+    private val routes = ArrayDeque<Pair<AudioOutputProvider.OutputConfig, ExternalAudioRouteDecision.Direct>>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var supportObserver: Job? = null
 
@@ -65,9 +65,13 @@ internal class InamiAudioOutputProvider(
     ): AudioOutputProvider.OutputConfig {
         val decision = directDecision(formatConfig) ?: return androidProvider.getOutputConfig(formatConfig)
         return when (decision) {
-            is ExternalAudioRouteDecision.Android -> androidProvider.getOutputConfig(formatConfig)
+            is ExternalAudioRouteDecision.Android -> {
+                if (decision.usbDriver) handOverToAndroidDriver() else androidUsbDriver.release()
+                androidProvider.getOutputConfig(formatConfig)
+            }
             is ExternalAudioRouteDecision.Stop -> throw AudioOutputProvider.ConfigurationException(decision.reason)
             is ExternalAudioRouteDecision.Direct -> {
+                androidUsbDriver.release()
                 val pcm = decision.streamRequest.pcm
                 val config = AudioOutputProvider.OutputConfig.Builder()
                     .setEncoding(formatConfig.format.pcmEncoding)
@@ -82,17 +86,20 @@ internal class InamiAudioOutputProvider(
                     .setUsePlaybackParameters(false)
                     .setUseOffloadGapless(false)
                     .build()
-                routes[config] = decision
+                remember(config, decision)
                 config
             }
         }
     }
 
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val decision = routes.remove(config) ?: return androidProvider.getAudioOutput(config)
+        val decision = routeFor(config) ?: return androidProvider.getAudioOutput(config)
+        if (coordinator.selectedDeviceFailed() && !decision.streamRequest.pcm.dop) {
+            return fallBackAfterFailedStart(config, decision, null)
+        }
         val failure = try {
             val stream = externalAudioManager.openDirectStream(decision.streamRequest)
-            return UsbDirectAudioOutput(stream, decision, systemVolume.gain, scope)
+            return UsbDirectAudioOutput(stream, decision, systemVolume.gain, scope, onEngineFailure = ::onEngineFailure)
         } catch (error: ExternalAudioStreamException) {
             error
         } catch (error: RuntimeException) {
@@ -102,27 +109,66 @@ internal class InamiAudioOutputProvider(
     }
 
     // A DAC that refuses to start must not leave the player silent: later streams follow the failure policy,
-    // and this one moves to Android at once when that is allowed. DoP never does, because it would play as noise.
+    // and this one moves to Android (its USB driver in Automatic mode) at once when that is allowed. DoP never
+    // does, because it would play as noise.
     private fun fallBackAfterFailedStart(
         config: AudioOutputProvider.OutputConfig,
         decision: ExternalAudioRouteDecision.Direct,
-        failure: Exception,
+        failure: Exception?,
     ): AudioOutput {
         val snapshot = coordinator.snapshot.value
-        val deviceId = snapshot.externalState.selectedDeviceId
-        val reason = "The DAC didn't start: ${(failure as? ExternalAudioStreamException)?.error ?: failure.message}"
-        if (deviceId != null) coordinator.reportDirectStartFailure(deviceId, reason)
-        listeners.forEach(AudioOutputProvider.Listener::onFormatSupportChanged)
+        val settings = snapshot.appSettings.externalAudio
+        if (failure != null) {
+            val deviceId = snapshot.externalState.selectedDeviceId
+            val reason = "Inami's USB engine couldn't start the DAC (${(failure as? ExternalAudioStreamException)?.error ?: failure.message})"
+            if (deviceId != null) coordinator.reportDirectStartFailure(deviceId, reason)
+            listeners.forEach(AudioOutputProvider.Listener::onFormatSupportChanged)
+        }
+        forget(config)
         val fallback = !decision.streamRequest.pcm.dop &&
-            snapshot.appSettings.externalAudio.failurePolicy == ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID
+            settings.failurePolicy == ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID
         if (fallback) {
+            if (settings.usbOutputMethod == UsbOutputMethod.AUTOMATIC) handOverToAndroidDriver()
             try {
                 return androidProvider.getAudioOutput(config)
             } catch (androidFailure: AudioOutputProvider.InitializationException) {
-                failure.addSuppressed(androidFailure)
+                failure?.addSuppressed(androidFailure)
+                if (failure == null) throw androidFailure
             }
         }
-        throw AudioOutputProvider.InitializationException(failure)
+        throw AudioOutputProvider.InitializationException(failure ?: IllegalStateException("USB DAC unavailable"))
+    }
+
+    private fun onEngineFailure(reason: String): Boolean {
+        val snapshot = coordinator.snapshot.value
+        if (snapshot.appSettings.externalAudio.usbOutputMethod != UsbOutputMethod.AUTOMATIC) return false
+        val deviceId = snapshot.externalState.selectedDeviceId ?: return false
+        coordinator.reportDirectStartFailure(deviceId, "Inami's USB engine stopped: $reason")
+        listeners.forEach(AudioOutputProvider.Listener::onFormatSupportChanged)
+        return true
+    }
+
+    // Android's USB driver needs the DAC's interfaces back from Inami and a moment to bring the card up; music must
+    // not start on the phone speaker in between.
+    private fun handOverToAndroidDriver() {
+        externalAudioManager.releaseToAndroid()
+        val state = externalAudioManager.state.value
+        // An unplugged DAC won't come back as an Android output, so don't hold playback waiting for it.
+        if (state.devices.any { it.id == state.selectedDeviceId }) androidUsbDriver.awaitUsbOutput(DRIVER_WAIT_MS)
+    }
+
+    private fun remember(config: AudioOutputProvider.OutputConfig, decision: ExternalAudioRouteDecision.Direct) =
+        synchronized(routes) {
+            routes.removeAll { it.first === config }
+            routes.addLast(config to decision)
+            while (routes.size > MAX_ROUTES) routes.removeFirst()
+        }
+
+    private fun routeFor(config: AudioOutputProvider.OutputConfig): ExternalAudioRouteDecision.Direct? =
+        synchronized(routes) { routes.lastOrNull { it.first === config }?.second }
+
+    private fun forget(config: AudioOutputProvider.OutputConfig) = synchronized(routes) {
+        routes.removeAll { it.first === config }
     }
 
     override fun addListener(listener: AudioOutputProvider.Listener) {
@@ -155,7 +201,8 @@ internal class InamiAudioOutputProvider(
         supportObserver?.cancel()
         supportObserver = null
         scope.cancel()
-        routes.clear()
+        synchronized(routes) { routes.clear() }
+        androidUsbDriver.release()
         listeners.clear()
         externalAudioManager.closeActiveStream()
         androidProvider.release()
@@ -204,4 +251,9 @@ internal class InamiAudioOutputProvider(
             com.tanos.inami.model.UsbBufferProfile.BALANCED -> decision.streamRequest.pcm.sampleRateHz / 4
             com.tanos.inami.model.UsbBufferProfile.LOW_LATENCY -> decision.streamRequest.pcm.sampleRateHz / 10
         }.coerceAtLeast(256)
+
+    private companion object {
+        const val MAX_ROUTES = 8
+        const val DRIVER_WAIT_MS = 3_000L
+    }
 }
