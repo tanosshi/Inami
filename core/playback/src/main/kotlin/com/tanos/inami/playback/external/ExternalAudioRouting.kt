@@ -13,6 +13,7 @@ import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.UnsupportedUsbFormatPolicy
+import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
 
@@ -42,6 +43,7 @@ object ExternalAudioRouting {
 
     fun directExpected(settings: ExternalAudioSettings, state: ExternalAudioState, session: RoutingSession): Boolean {
         if (!directWanted(settings, state, session)) return false
+        if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) return false
         val selected = selectedDevice(state) ?: return false
         return selected.hasPermission &&
             selected.supportLevel in VERIFIED_LEVELS &&
@@ -80,9 +82,13 @@ object ExternalAudioRouting {
         dspTransparent: Boolean,
     ): ExternalAudioRouteDecision {
         val selected = selectedDevice(state)
+        val driverFallback = settings.usbOutputMethod == UsbOutputMethod.AUTOMATIC && selected != null && !request.dop
         // DoP through Android's mixer is full-scale noise: anything but a direct route stops playback.
         val fail = { reason: String ->
-            if (request.dop) ExternalAudioRouteDecision.Stop(reason) else failureDecision(reason, settings.failurePolicy)
+            when {
+                request.dop -> ExternalAudioRouteDecision.Stop(reason)
+                else -> failureDecision(reason, settings.failurePolicy, driverFallback)
+            }
         }
         if (!directWanted(settings, state, session)) {
             if (request.dop) return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
@@ -95,6 +101,10 @@ object ExternalAudioRouting {
             )
         }
         if (selected == null) return fail("No USB DAC selected")
+        if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) {
+            if (request.dop) return ExternalAudioRouteDecision.Stop("Native DSD needs Inami's USB engine")
+            return ExternalAudioRouteDecision.Android(reason = null, usbDriver = true)
+        }
         if (!selected.hasPermission) return fail("USB access is needed")
         val capabilities = selected.capabilities
         if (selected.supportLevel !in VERIFIED_LEVELS || capabilities == null) {
@@ -142,6 +152,7 @@ object ExternalAudioRouting {
                 else -> "${selected.displayName} can't run ${DacSupportProfile.rateLabel(request.sampleRateHz)} and resampling is off"
             },
             settings.unsupportedFormatPolicy,
+            driverFallback,
         )
 
         val reason = bitPerfectInactiveReason(volumeMode, request, plan, dspTransparent)
@@ -190,18 +201,24 @@ object ExternalAudioRouting {
         else -> null
     }
 
-    private fun failureDecision(reason: String, policy: ExternalAudioFailurePolicy): ExternalAudioRouteDecision =
-        when (policy) {
-            ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID -> ExternalAudioRouteDecision.Android(reason)
-            ExternalAudioFailurePolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
-        }
+    private fun failureDecision(
+        reason: String,
+        policy: ExternalAudioFailurePolicy,
+        driverFallback: Boolean,
+    ): ExternalAudioRouteDecision = when (policy) {
+        ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID -> ExternalAudioRouteDecision.Android(reason, usbDriver = driverFallback)
+        ExternalAudioFailurePolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
+    }
 
-    private fun unsupportedDecision(reason: String, policy: UnsupportedUsbFormatPolicy): ExternalAudioRouteDecision =
-        when (policy) {
-            UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID,
-            UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> ExternalAudioRouteDecision.Android(reason)
-            UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
-        }
+    private fun unsupportedDecision(
+        reason: String,
+        policy: UnsupportedUsbFormatPolicy,
+        driverFallback: Boolean,
+    ): ExternalAudioRouteDecision = when (policy) {
+        UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID,
+        UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> ExternalAudioRouteDecision.Android(reason, usbDriver = driverFallback)
+        UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> ExternalAudioRouteDecision.Stop(reason)
+    }
 
     val VERIFIED_LEVELS = setOf(
         UsbAudioSupportLevel.PROBE_WORKS,

@@ -59,7 +59,10 @@ class InamiMediaSourceFactory(
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val dataSourceFactory = dataSourceFactoryFor(mediaItem)
         val policy = loadErrorHandlingPolicy
-        return if (mediaItem.localConfiguration?.mimeType == MimeTypes.APPLICATION_M3U8) {
+        val configuration = mediaItem.localConfiguration
+        val hls = configuration?.mimeType == MimeTypes.APPLICATION_M3U8 ||
+            configuration?.uri?.toString()?.let(::isHlsPlaylistUri) == true
+        return if (hls) {
             HlsMediaSource.Factory(dataSourceFactory)
                 .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
                 .createMediaSource(mediaItem)

@@ -681,6 +681,8 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "dac volume buttons software volume fixed full level",
         "native dsd dop dsd64 dsd128 dsd256 support",
         "formats the dac can't play convert resample stop",
+        "dac output method android usb driver fallback like mpv",
+        "float decoding vorbis opus mp3 aac crackling clipping overs",
     ),
     SettingsSearchId.SMART_SHUFFLE to listOf(
         "create a related queue from local genres artists albums playlists and listening history",

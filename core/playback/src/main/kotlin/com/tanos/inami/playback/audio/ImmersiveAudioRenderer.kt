@@ -17,7 +17,8 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
  * licensed decoders: FFmpeg only decodes the E-AC-3 core, dropping the Atmos (JOC) objects that
  * Samsung's Dolby decoder renders, and it cannot pass bitstreams through to an AV receiver. When
  * [preferDeviceDecoder] is true it claims every other format too, which turns software decoding off
- * at the next track selection without rebuilding the player.
+ * at the next track selection without rebuilding the player. It is asked per format, so lossy codecs
+ * can stay with FFmpeg's float decoder while lossless ones use the device codec.
  */
 @UnstableApi
 internal class ImmersiveAudioRenderer(
@@ -27,7 +28,7 @@ internal class ImmersiveAudioRenderer(
     eventHandler: Handler?,
     eventListener: AudioRendererEventListener?,
     audioSink: AudioSink,
-    private val preferDeviceDecoder: () -> Boolean,
+    private val preferDeviceDecoder: (Format) -> Boolean,
 ) : MediaCodecAudioRenderer(
     context,
     mediaCodecSelector,
@@ -39,13 +40,22 @@ internal class ImmersiveAudioRenderer(
     override fun getName(): String = "ImmersiveAudioRenderer"
 
     override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int {
-        if (format.sampleMimeType !in IMMERSIVE_MIME_TYPES && !preferDeviceDecoder()) {
+        if (format.sampleMimeType !in IMMERSIVE_MIME_TYPES && !preferDeviceDecoder(format)) {
             return RendererCapabilities.create(C.FORMAT_UNSUPPORTED_TYPE)
         }
         return super.supportsFormat(mediaCodecSelector, format)
     }
 
     companion object {
+        val FLOAT_LOSSY_MIME_TYPES = setOf(
+            MimeTypes.AUDIO_VORBIS,
+            MimeTypes.AUDIO_OPUS,
+            MimeTypes.AUDIO_MPEG,
+            MimeTypes.AUDIO_MPEG_L1,
+            MimeTypes.AUDIO_MPEG_L2,
+            MimeTypes.AUDIO_AAC,
+        )
+
         val IMMERSIVE_MIME_TYPES = setOf(
             MimeTypes.AUDIO_AC3,
             MimeTypes.AUDIO_E_AC3,

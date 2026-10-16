@@ -214,6 +214,8 @@ data class UsbAudioDiagnostics(
     val bitPerfectActive: Boolean = false,
     val bitPerfectInactiveReason: String? = null,
     val fallbackReason: String? = null,
+    val androidUsbDriver: Boolean = false,
+    val androidUsbDriverReason: String? = null,
     val lastError: ExternalAudioError? = null,
     val lastEvent: String = "External audio idle",
 )

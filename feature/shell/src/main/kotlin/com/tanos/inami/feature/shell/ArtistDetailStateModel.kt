@@ -362,8 +362,9 @@ fun artistHasMoreSongs(
     requestedLimit < maxLimit &&
     (previousSize == 0 || resultSize > previousSize)
 
+// The same upload can come back twice with different metadata; lists key rows by source, so it must stay unique.
 fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
-    distinctBy { track ->
+    distinctBy { it.backend to it.sourceId }.distinctBy { track ->
         listOf(
             track.title.normalizedArtistTrackKey(),
             track.artist.orEmpty().normalizedArtistTrackKey(),

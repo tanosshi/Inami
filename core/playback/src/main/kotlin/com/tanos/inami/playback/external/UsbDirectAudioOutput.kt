@@ -5,7 +5,9 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioOutput
+import com.tanos.inami.externalaudio.ExternalAudioError
 import com.tanos.inami.externalaudio.ExternalAudioStream
+import com.tanos.inami.externalaudio.ExternalAudioStreamException
 import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CoroutineScope
@@ -18,12 +20,15 @@ internal class UsbDirectAudioOutput(
     private val decision: ExternalAudioRouteDecision.Direct,
     systemGain: StateFlow<Float>?,
     scope: CoroutineScope,
+    private val onEngineFailure: (String) -> Boolean = { false },
 ) : AudioOutput {
     private val listeners = CopyOnWriteArraySet<AudioOutput.Listener>()
     private var playing = false
     @Volatile private var released = false
     private var positionAdvancingReported = false
     private var lastUnderrunCount = 0L
+    @Volatile private var abandoned = false
+    @Volatile private var detachedAtMs = 0L
     @Volatile private var playerVolume = 1f
     @Volatile private var mediaVolume = systemGain?.value ?: 1f
     private val gainJob = systemGain?.takeIf { decision.softwareVolume }?.let { gain ->
@@ -57,10 +62,24 @@ internal class UsbDirectAudioOutput(
         presentationTimeUs: Long,
     ): Boolean {
         if (released) throw AudioOutput.WriteException(ERROR_RELEASED, false)
+        if (abandoned) {
+            buffer.position(buffer.limit())
+            return true
+        }
+        if (detachedAtMs != 0L) return false
         try {
             stream.write(buffer)
         } catch (error: Exception) {
-            throw AudioOutput.WriteException(ERROR_NATIVE_WRITE, true)
+            if ((error as? ExternalAudioStreamException)?.error == ExternalAudioError.DeviceDetached) {
+                // An unplugged DAC is not an engine fault. Hold the audio briefly so "Pause when disconnected"
+                // pauses first; only then is the output rebuilt for wherever playback should go next.
+                detachedAtMs = System.currentTimeMillis()
+                return false
+            }
+            abandoned = onEngineFailure("the engine stopped (${error.message})")
+            if (!abandoned) throw AudioOutput.WriteException(ERROR_NATIVE_WRITE, true)
+            buffer.position(buffer.limit())
+            return true
         }
         reportRuntimeEvents()
         return !buffer.hasRemaining()
@@ -110,7 +129,13 @@ internal class UsbDirectAudioOutput(
 
     override fun getPlaybackParameters(): PlaybackParameters = PlaybackParameters.DEFAULT
 
-    override fun isStalled(): Boolean = stream.isStalled()
+    override fun isStalled(): Boolean {
+        if (abandoned) return true
+        if (detachedAtMs != 0L) return System.currentTimeMillis() - detachedAtMs > DETACH_GRACE_MS
+        if (!stream.isStalled()) return false
+        abandoned = onEngineFailure("the DAC stopped accepting audio")
+        return true
+    }
 
     override fun addListener(listener: AudioOutput.Listener) {
         listeners += listener
@@ -137,15 +162,21 @@ internal class UsbDirectAudioOutput(
             positionAdvancingReported = true
             listeners.forEach { it.onPositionAdvancing(System.currentTimeMillis()) }
         }
-        val underruns = stream.stats().underrunCount
+        val stats = stream.stats()
+        val underruns = stats.underrunCount
         if (underruns > lastUnderrunCount) {
             lastUnderrunCount = underruns
             listeners.forEach(AudioOutput.Listener::onUnderrun)
+        }
+        if (!abandoned && stats.packetErrorCount >= MAX_PACKET_ERRORS) {
+            abandoned = onEngineFailure("${stats.packetErrorCount} USB transfers failed (error ${stats.lastNativeError})")
         }
     }
 
     private companion object {
         const val ERROR_RELEASED = -20_001
         const val ERROR_NATIVE_WRITE = -20_002
+        const val MAX_PACKET_ERRORS = 64L
+        const val DETACH_GRACE_MS = 1_500L
     }
 }

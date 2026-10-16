@@ -8,10 +8,12 @@ private const val DIAGNOSTICS_WRITE_INTERVAL = 64
 
 internal class NativeUsbAudioStream(
     private val handle: Long,
-    private val request: UsbDirectStreamRequest,
-    ringBufferFrames: Int,
+    val request: UsbDirectStreamRequest,
+    val ringBufferFrames: Int,
     private val onState: (ExternalAudioConnectionState, UsbDirectStreamStats?) -> Unit,
     private val onRelease: (NativeUsbAudioStream) -> Unit,
+    /** Offered the engine on release; true when it was kept running for the next stream, which then owns it. */
+    private val onPark: (NativeUsbAudioStream, Long) -> Boolean = { _, _ -> false },
 ) : ExternalAudioStream {
     private val released = AtomicBoolean(false)
     private var writesSinceDiagnostics = 0
@@ -66,6 +68,10 @@ internal class NativeUsbAudioStream(
         if (released.get()) return
         val finalStats = stats()
         if (!released.compareAndSet(false, true)) return
+        if (onPark(this, handle)) {
+            onState(ExternalAudioConnectionState.PAUSED, finalStats)
+            return
+        }
         Native.nativeRelease(handle)
         onState(ExternalAudioConnectionState.READY, finalStats)
         onRelease(this)

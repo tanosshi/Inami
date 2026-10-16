@@ -33,7 +33,7 @@ data class ExternalAudioRuntimeSnapshot(
 )
 
 sealed interface ExternalAudioRouteDecision {
-    data class Android(val reason: String? = null) : ExternalAudioRouteDecision
+    data class Android(val reason: String? = null, val usbDriver: Boolean = false) : ExternalAudioRouteDecision
     data class Stop(val reason: String) : ExternalAudioRouteDecision
     data class Direct(
         val streamRequest: UsbDirectStreamRequest,
@@ -132,8 +132,7 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         return ExternalAudioRouting.directExpected(current.appSettings.externalAudio, current.externalState, current.session)
     }
 
-    fun routesDirect(sampleRateHz: Int, channelCount: Int): Boolean {
-        if (!directOutputExpected()) return false
+    fun preview(sampleRateHz: Int, channelCount: Int): ExternalAudioRouteDecision {
         val current = snapshot.value
         return ExternalAudioRouting.decide(
             current.appSettings.externalAudio,
@@ -141,7 +140,12 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             current.session,
             UsbPcmRequest(sampleRateHz, channelCount, UsbPcmEncoding.PCM_FLOAT),
             dspTransparent = true,
-        ) is ExternalAudioRouteDecision.Direct
+        )
+    }
+
+    fun selectedDeviceFailed(): Boolean {
+        val current = snapshot.value
+        return current.externalState.selectedDeviceId?.let(current.session.failedDevices::containsKey) == true
     }
 
     fun supportsDop(dsdRateHz: Int, channelCount: Int): Boolean {
@@ -179,12 +183,15 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         bitPerfectRequested: Boolean,
     ): ExternalAudioRouteDecision {
         val direct = decision as? ExternalAudioRouteDecision.Direct
+        val android = decision as? ExternalAudioRouteDecision.Android
         externalAudioManager.updateRoutingDiagnostics(
             bitPerfectRequested = bitPerfectRequested,
             bitPerfectActive = direct?.bitPerfectActive == true,
             bitPerfectInactiveReason = direct?.bitPerfectInactiveReason
                 ?: if (bitPerfectRequested && decision !is ExternalAudioRouteDecision.Direct) "Using Android audio" else null,
-            fallbackReason = (decision as? ExternalAudioRouteDecision.Android)?.reason,
+            fallbackReason = android?.reason?.takeUnless { android.usbDriver },
+            androidUsbDriver = android?.usbDriver == true,
+            androidUsbDriverReason = android?.reason?.takeIf { android.usbDriver },
         )
         return decision
     }

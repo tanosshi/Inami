@@ -14,6 +14,7 @@ interface ExternalAudioManager {
     @Throws(ExternalAudioStreamException::class)
     fun openDirectStream(request: UsbDirectStreamRequest): ExternalAudioStream
     fun closeActiveStream()
+    fun releaseToAndroid()
     /** Refreshes live stream counters for diagnostics; cheap and safe to call repeatedly. */
     fun pollStreamStats()
     fun updateRoutingDiagnostics(
@@ -21,6 +22,8 @@ interface ExternalAudioManager {
         bitPerfectActive: Boolean,
         bitPerfectInactiveReason: String?,
         fallbackReason: String?,
+        androidUsbDriver: Boolean = false,
+        androidUsbDriverReason: String? = null,
     )
     fun resetDeviceSelection()
     fun diagnosticsReport(): String

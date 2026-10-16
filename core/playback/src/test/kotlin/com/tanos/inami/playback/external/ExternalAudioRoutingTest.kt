@@ -14,6 +14,7 @@ import com.tanos.inami.model.ExternalAudioFailurePolicy
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.UnsupportedUsbFormatPolicy
+import com.tanos.inami.model.UsbOutputMethod
 import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
 import org.junit.Assert.assertEquals
@@ -195,12 +196,44 @@ class ExternalAudioRoutingTest {
     @Test
     fun failedStart_followsTheFailurePolicy() {
         val failed = RoutingSession(failedDevices = mapOf("dac" to "The DAC didn't start"))
-        assertEquals(ExternalAudioRouteDecision.Android("The DAC didn't start"), decide(routing = failed))
+        val engineOnly = direct.copy(usbOutputMethod = UsbOutputMethod.INAMI_ENGINE)
+        assertEquals(ExternalAudioRouteDecision.Android("The DAC didn't start"), decide(engineOnly, routing = failed))
+        assertTrue(
+            decide(engineOnly.copy(failurePolicy = ExternalAudioFailurePolicy.STOP_PLAYBACK), routing = failed) is
+                ExternalAudioRouteDecision.Stop,
+        )
+        assertFalse(ExternalAudioRouting.directExpected(direct, state, failed))
+    }
+
+    @Test
+    fun automatic_fallsBackToAndroidsUsbDriver() {
+        val failed = RoutingSession(failedDevices = mapOf("dac" to "Inami's USB engine stopped"))
+        assertEquals(
+            ExternalAudioRouteDecision.Android("Inami's USB engine stopped", usbDriver = true),
+            decide(routing = failed),
+        )
+        val unchecked = ExternalAudioRouting.decide(
+            direct,
+            state.copy(devices = listOf(dac.copy(supportLevel = UsbAudioSupportLevel.UNSUPPORTED))),
+            session,
+            UsbPcmRequest(44_100, 2, UsbPcmEncoding.PCM_24),
+            true,
+        ) as ExternalAudioRouteDecision.Android
+        assertTrue(unchecked.usbDriver)
         assertTrue(
             decide(direct.copy(failurePolicy = ExternalAudioFailurePolicy.STOP_PLAYBACK), routing = failed) is
                 ExternalAudioRouteDecision.Stop,
         )
-        assertFalse(ExternalAudioRouting.directExpected(direct, state, failed))
+        assertTrue(decide(direct.copy(fixedOutputWarningAccepted = true), dop, failed) is ExternalAudioRouteDecision.Stop)
+    }
+
+    @Test
+    fun androidDriverMethod_routesThroughAndroidAndNeverDirect() {
+        val driver = direct.copy(usbOutputMethod = UsbOutputMethod.ANDROID_DRIVER, fixedOutputWarningAccepted = true)
+        assertEquals(ExternalAudioRouteDecision.Android(null, usbDriver = true), decide(driver))
+        assertFalse(ExternalAudioRouting.directExpected(driver, state, session))
+        assertFalse(ExternalAudioRouting.supportsDop(driver, state, session, 2_822_400, 2))
+        assertTrue(decide(driver, dop) is ExternalAudioRouteDecision.Stop)
     }
 
     @Test
