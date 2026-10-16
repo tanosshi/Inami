@@ -202,12 +202,12 @@ private fun LazyListScope.homeSection(
         when (section) {
             HomeSection.MADE_FOR_YOU -> HomeSection(
                 title = "Made for you",
-                subtitle = homeMixSubtitle(state, fallback = "From what you play the most"),
+                subtitle = "Picked from what you play",
                 modifier = modifier,
             ) { SuggestionCarousel(state.suggestions, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
             HomeSection.SPEED_DIAL -> HomeSection(
                 title = "Speed dial",
-                subtitle = homeMixSubtitle(state, fallback = "The songs you reach for most"),
+                subtitle = "Your go-to songs",
                 modifier = modifier,
             ) { SpeedDialPager(state.speedDial, actions.onSongClick, resolvingIds = state.resolvingSongIds) }
             HomeSection.QUICK_PLAYLISTS -> HomeSection(title = "Your playlists", modifier = modifier) {
@@ -215,7 +215,7 @@ private fun LazyListScope.homeSection(
             }
             HomeSection.TOP_ARTISTS -> HomeSection(
                 title = "Top artists",
-                subtitle = if (state.artistsBlendLastFm) "Ranked by your plays here and on Last.fm" else null,
+                subtitle = null,
                 modifier = modifier,
             ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
             HomeSection.YOUR_TASTE -> HomeGenreTagCloudSection(
@@ -349,7 +349,12 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
 }
 
-private val SectionsWithoutPlaceholders = setOf(HomeSection.SPEED_DIAL, HomeSection.ON_THIS_DAY, HomeSection.REDISCOVER)
+private val SectionsWithoutPlaceholders = setOf(
+    HomeSection.SPEED_DIAL,
+    HomeSection.ON_THIS_DAY,
+    HomeSection.REDISCOVER,
+    HomeSection.NEW_RELEASES,
+)
 
 private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)
 

@@ -261,6 +261,7 @@ fun OnlinePlaylistScreen(
     thumbnailUrl: String?,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlineArtist: (String) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
@@ -301,6 +302,7 @@ fun OnlinePlaylistScreen(
     }
 
     PlaylistBuilderContent(
+        contentPadding = contentPadding,
         detail = detail,
         showCovers = appSettings.playlistShowCovers,
         libraryTracks = libraryTracks,

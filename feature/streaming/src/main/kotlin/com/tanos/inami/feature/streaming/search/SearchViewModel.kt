@@ -369,29 +369,14 @@ class SearchViewModel @Inject constructor(
         }
         .flowOn(kotlinx.coroutines.Dispatchers.Default)
 
-    private val filterSuggestions: Flow<List<FilterSuggestion>> = combine(
-        playStatsRepository.observeTopArtists(1),
-        playStatsRepository.observeGenreHistogram(),
-    ) { artists, genres ->
-        buildFilterSuggestions(
-            topArtist = artists.firstOrNull()?.name,
-            topGenre = genres.maxByOrNull { it.playCount }?.genre,
-            year = java.time.Year.now().value,
-        )
-    }
-        .distinctUntilChanged()
-        .flowOn(kotlinx.coroutines.Dispatchers.Default)
-
     private val idleContent: StateFlow<SearchIdleContent> = combine(
         searchHistoryRepository.observeRecentSearches(),
         idleArtists,
-        filterSuggestions,
-    ) { recent, (artists, fromHistory), suggestions ->
+    ) { recent, (artists, fromHistory) ->
         SearchIdleContent(
             recentSearches = recent,
             artists = artists,
             artistsFromHistory = fromHistory,
-            filterSuggestions = suggestions,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchIdleContent())
 
@@ -874,20 +859,6 @@ private val YOUTUBE_PLAYLIST_HOSTS = setOf(
 )
 private val YOUTUBE_PLAYLIST_PATHS = setOf("/playlist", "/watch")
 private val YOUTUBE_PLAYLIST_ID = Regex("[A-Za-z0-9_-]{10,}")
-
-internal fun buildFilterSuggestions(topArtist: String?, topGenre: String?, year: Int): List<FilterSuggestion> =
-    listOfNotNull(
-        topArtist?.takeIf(String::isNotBlank)?.let {
-            FilterSuggestion("artist:${it.quotedIfSpaced()}", "Only songs by this artist")
-        },
-        FilterSuggestion("year:$year", "Released in a given year"),
-        FilterSuggestion("genre:${topGenre?.takeIf(String::isNotBlank)?.quotedIfSpaced() ?: "rock"}", "Match a genre or tag"),
-        FilterSuggestion("lang:ja", "Lyrics in a language"),
-        FilterSuggestion("album:", "Search inside album names"),
-        FilterSuggestion("title:", "Match song titles only"),
-    )
-
-private fun String.quotedIfSpaced(): String = if (any(Char::isWhitespace)) "\"$this\"" else this
 
 internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
     filters.all { (field, value) ->

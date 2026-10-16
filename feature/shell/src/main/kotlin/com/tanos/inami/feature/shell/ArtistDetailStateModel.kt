@@ -371,6 +371,29 @@ fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
         )
     }
 
+fun List<Song>.withoutCrossSpellingDuplicates(): List<Song> {
+    val kept = ArrayList<Song>(size)
+    val byTitle = HashMap<String, MutableList<Int>>()
+    for (song in this) {
+        val key = song.title.normalizedArtistTrackKey()
+        val indexes = byTitle.getOrPut(key) { mutableListOf() }
+        val twin = indexes.firstOrNull { kotlin.math.abs(kept[it].durationMs - song.durationMs) <= DUPLICATE_DURATION_MS }
+        when {
+            twin == null -> {
+                indexes += kept.size
+                kept += song
+            }
+            song.qualityScore() > kept[twin].qualityScore() -> kept[twin] = song
+        }
+    }
+    return kept
+}
+
+private fun Song.qualityScore(): Long =
+    (bitrate ?: 0).toLong() * 1_000_000L + (sampleRate ?: 0).toLong() * 10L + sizeBytes / 1_000_000L
+
+private const val DUPLICATE_DURATION_MS = 2_500L
+
 private fun String.normalizedArtistTrackKey(): String =
     lowercase().replace(NonAlphanumericRun, " ").trim()
 

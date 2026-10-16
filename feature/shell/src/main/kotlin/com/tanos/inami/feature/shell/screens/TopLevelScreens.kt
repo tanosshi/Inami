@@ -118,6 +118,7 @@ import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEd
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.ARTIST_PAGE_SIZE
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
+import com.tanos.inami.feature.shell.withoutCrossSpellingDuplicates
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.artistSongPages
 import com.tanos.inami.feature.shell.nav.AlbumDetail
@@ -679,11 +680,16 @@ fun ArtistDetailScreen(
     val artist = (artistsState as? UiState.Content)?.data?.firstOrNull { it.id == artistId }
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, artistName) {
+    val grouped = (artist?.mergedIds?.size ?: 0) > 1
+    val songs = remember(tracks, artistName, grouped) {
         val wanted = artistName?.let(::artistMatchKey)
-        tracks.filter { song ->
-            wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist.replace(BracketedFeature, " "))
-                .any { artistMatchKey(it) == wanted }
+        if (grouped) {
+            tracks.withoutCrossSpellingDuplicates()
+        } else {
+            tracks.filter { song ->
+                wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist.replace(BracketedFeature, " "))
+                    .any { artistMatchKey(it) == wanted }
+            }
         }
     }
 

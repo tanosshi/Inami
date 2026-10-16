@@ -137,14 +137,20 @@ internal fun mergeOnlineTracks(sources: List<List<OnlineHomeTrack>>, limit: Int)
 
 internal fun blendOnlineIntoSongs(library: List<Song>, online: List<OnlineHomeTrack>, limit: Int): List<Song> {
     if (online.isEmpty()) return library.take(limit)
-    val size = library.size.coerceAtLeast(1)
-    val scored = ArrayList<Pair<Song, Float>>(library.size + online.size)
-    library.forEachIndexed { rank, song -> scored += song to (1f - rank.toFloat() / size) }
     val libraryKeys = library.mapTo(HashSet()) { onlineTrackKey(it.title, it.artist) }
-    online.forEach { track ->
-        if (track.key !in libraryKeys) scored += track.toHomeSong() to track.weight * ONLINE_SHARE
+    val picks = online.filter { it.key !in libraryKeys }.sortedByDescending { it.weight }.map { it.toHomeSong() }
+    val result = ArrayList<Song>(limit)
+    var nextLibrary = 0
+    var nextOnline = 0
+    while (result.size < limit && (nextLibrary < library.size || nextOnline < picks.size)) {
+        val onlineTurn = (result.size + 1) % ONLINE_SLOT_EVERY == 0
+        result += when {
+            onlineTurn && nextOnline < picks.size -> picks[nextOnline++]
+            nextLibrary < library.size -> library[nextLibrary++]
+            else -> picks[nextOnline++]
+        }
     }
-    return scored.sortedByDescending { it.second }.map { it.first }.distinctBy(Song::id).take(limit)
+    return result.distinctBy(Song::id)
 }
 
 private fun String.matchText(): String = lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
@@ -152,16 +158,5 @@ private fun String.matchText(): String = lowercase(Locale.ROOT).filter(Char::isL
 private const val ONLINE_ID_OFFSET = 1_000_000_000_000L
 private const val REPEAT_BONUS = 0.35f
 private const val AGREEMENT_BONUS = 0.5f
-private const val ONLINE_SHARE = 0.85f
+private const val ONLINE_SLOT_EVERY = 3
 private val YOUTUBE_VIDEO_PARAM = Regex("[?&]v=([A-Za-z0-9_-]{11})")
-
-internal fun homeMixSubtitle(state: HomeUiState, fallback: String): String {
-    val sources = buildList {
-        add("your library")
-        if (state.blendsLastFm) add("Last.fm")
-        if (HomeDataSource.YOUTUBE_MUSIC in state.onlineOrigins) add("YouTube Music")
-        if (HomeDataSource.STREAMED in state.onlineOrigins) add("what you stream")
-    }
-    if (sources.size == 1) return fallback
-    return "Mixed from " + sources.dropLast(1).joinToString(", ") + " and " + sources.last()
-}

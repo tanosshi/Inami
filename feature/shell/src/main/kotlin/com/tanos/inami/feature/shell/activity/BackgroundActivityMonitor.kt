@@ -9,6 +9,8 @@ import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.LastFmWarmup
+import com.tanos.inami.data.LastFmHistoryRepository
+import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.LibraryUpgradePhase
@@ -115,6 +117,7 @@ class BackgroundActivityMonitor @Inject constructor(
     private val translation: TranslationBatchController,
     private val lyricsIndex: LyricsIndexController,
     private val lastFmWarmup: LastFmWarmup,
+    private val lastFmHistory: LastFmHistoryRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val dismissedKeys = MutableStateFlow<Set<String>>(emptySet())
@@ -147,7 +150,10 @@ class BackgroundActivityMonitor @Inject constructor(
                 libraryRepository.observeScanState().map(::scanTask).tracked(ActivityKind.LIBRARY_SCAN),
                 translation.status.map(::translationTask).tracked(ActivityKind.TRANSLATION),
                 lyricsIndex.observeState().map(::lyricsTask).tracked(ActivityKind.LYRICS_INDEX),
-                lastFmWarmup.state.map(::lastFmTask).tracked(ActivityKind.LAST_FM),
+                // The full-history download outranks the short warm-up: it runs for minutes and has real progress.
+                combine(lastFmHistory.importState, lastFmWarmup.state) { history, warmup ->
+                    lastFmHistoryTask(history) ?: lastFmTask(warmup)
+                }.tracked(ActivityKind.LAST_FM),
             ),
         ) { tasks -> tasks.filterNotNull() }
             .combine(demoTasks) { real, demo -> real + demo }
@@ -182,8 +188,10 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.PLAYLIST_RESOLVE,
             ActivityKind.METADATA_APPLY,
             ActivityKind.LIBRARY_SCAN,
-            ActivityKind.LAST_FM,
             -> Unit
+            ActivityKind.LAST_FM -> appScope.launch {
+                historyUsername(lastFmHistory.importState.value)?.let { lastFmHistory.pauseImport(it) }
+            }
         }
     }
 
@@ -604,6 +612,75 @@ private fun lyricsTask(state: IndexState): ActivityTask? = when (state) {
         phase = ActivityPhase.ATTENTION,
         title = "Lyrics indexing failed",
         detail = state.error,
+    )
+}
+
+private fun historyUsername(state: LastFmHistoryImportState): String? = when (state) {
+    is LastFmHistoryImportState.Preparing -> state.username
+    is LastFmHistoryImportState.WaitingForNetwork -> state.username
+    is LastFmHistoryImportState.Building -> state.username
+    is LastFmHistoryImportState.Downloading -> state.username
+    is LastFmHistoryImportState.Retrying -> state.username
+    else -> null
+}
+
+private fun lastFmHistoryTask(state: LastFmHistoryImportState): ActivityTask? = when (state) {
+    LastFmHistoryImportState.NotDownloaded -> null
+    is LastFmHistoryImportState.Preparing -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.RUNNING,
+        title = "Preparing your Last.fm history",
+    )
+    is LastFmHistoryImportState.WaitingForNetwork -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.WAITING,
+        title = "Last.fm history download waiting",
+        detail = if (state.requiresUnmetered) "Waiting for Wi-Fi" else "Waiting for a connection",
+    )
+    is LastFmHistoryImportState.Downloading -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.RUNNING,
+        title = "Downloading your Last.fm history",
+        detail = state.expectedTotal?.let { "%,d of %,d scrobbles".format(state.downloaded, it) }
+            ?: "%,d scrobbles".format(state.downloaded),
+        completed = state.downloaded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
+        total = state.expectedTotal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
+        canCancel = true,
+    )
+    is LastFmHistoryImportState.Building -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.RUNNING,
+        title = "Building your Last.fm history",
+        detail = "%,d scrobbles".format(state.downloaded),
+    )
+    is LastFmHistoryImportState.Paused -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.PAUSED,
+        title = "Last.fm history download paused",
+        detail = "%,d scrobbles so far".format(state.downloaded),
+    )
+    is LastFmHistoryImportState.Retrying -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.WAITING,
+        title = "Last.fm history download retrying",
+    )
+    is LastFmHistoryImportState.Partial -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.ATTENTION,
+        title = "Last.fm history partly downloaded",
+        detail = "${state.missingRanges} gaps left",
+    )
+    is LastFmHistoryImportState.Completed -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.DONE,
+        title = "Last.fm history downloaded",
+        detail = "%,d scrobbles".format(state.downloaded),
+    )
+    is LastFmHistoryImportState.Failed -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.ATTENTION,
+        title = "Last.fm history download failed",
+        detail = state.failure.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase),
     )
 }
 
