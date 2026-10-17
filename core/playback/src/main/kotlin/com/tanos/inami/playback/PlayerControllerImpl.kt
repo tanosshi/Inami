@@ -85,8 +85,8 @@ class PlayerControllerImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val smartShuffleRepository: SmartShuffleRepository,
     onlineMixRepository: OnlineMixRepository,
-    streamMediaCache: StreamMediaCache,
-    @param:Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
+    private val streamMediaCache: StreamMediaCache,
+    @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -785,6 +785,18 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun preloadStreamHead(spec: MediaItemSpec) {
+        if (!onlineSongPreloadingEnabled || offlineMode) return
+        appScope.launch(ioDispatcher) {
+            try {
+                streamMediaCache.preloadHead(spec, ioDispatcher)
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec) {
         ensureConnected { c ->
             val index = c.currentMediaItemIndex
@@ -1094,6 +1106,7 @@ class PlayerControllerImpl @Inject constructor(
                         liveController.getMediaItemAt(index).mediaId == pendingItem.mediaId
                     ) {
                         liveController.replaceMediaItem(index, resolvedItem)
+                        preloadStreamHead(resolved.data)
                     }
                 }
             }

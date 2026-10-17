@@ -249,10 +249,13 @@ class SearchViewModel @Inject constructor(
                     .distinctUntilChangedBy { tracks -> tracks.map { it.backend to it.sourceId } }
                     .collectLatest { tracks ->
                         coroutineScope {
-                            tracks.forEach { track ->
+                            tracks.forEachIndexed { index, track ->
                                 launch {
                                     try {
-                                        streamingRepository.prefetchToSpec(track)
+                                        val resolved = streamingRepository.prefetchToSpec(track)
+                                        if (index == 0 && resolved is InamiResult.Success) {
+                                            playerController.preloadStreamHead(resolved.data)
+                                        }
                                     } catch (error: CancellationException) {
                                         throw error
                                     } catch (_: Exception) {
