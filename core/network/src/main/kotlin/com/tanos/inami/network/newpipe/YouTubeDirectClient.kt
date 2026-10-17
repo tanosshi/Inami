@@ -46,6 +46,9 @@ class YouTubeDirectClient @Inject constructor(
         runCatching { runInterruptible(ioDispatcher) { visitorData(refresh = false) } }
     }
 
+    /** The visitor identity this client asks YouTube as; PO tokens bound to it work for any client sent with it. */
+    suspend fun currentVisitorData(): String = runInterruptible(ioDispatcher) { visitorData(refresh = false) }
+
     suspend fun resolve(videoId: String, preferredItag: Int? = null): StreamResult = runInterruptible(ioDispatcher) {
         val first = requestPlayer(videoId, visitorData(refresh = false))
         // A bot check can be tied to the visitor identity rather than the address; one fresh identity is worth a try.
