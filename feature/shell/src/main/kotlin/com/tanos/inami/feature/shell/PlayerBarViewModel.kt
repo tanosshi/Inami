@@ -46,6 +46,7 @@ class PlayerBarViewModel @Inject constructor(
         )
 
     init {
+        playerController.connect()
         viewModelScope.launch {
             val playbackTarget = state
                 .map { Triple(it.currentSong, it.currentIndex, it.isPlaying) }

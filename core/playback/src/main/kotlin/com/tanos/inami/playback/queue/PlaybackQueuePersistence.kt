@@ -1,0 +1,355 @@
+package com.tanos.inami.playback.queue
+
+import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.ShuffleOrder
+import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.remote.backend.RemoteUris
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+
+class RestoredQueue(
+    val items: List<MediaItem>,
+    val startIndex: Int,
+    val startPositionMs: Long,
+    val shuffleOrder: IntArray?,
+    val shuffleEnabled: Boolean,
+    val repeatMode: Int,
+)
+
+@UnstableApi
+class PlaybackQueuePersistence @Inject constructor(
+    private val store: PlaybackQueueStore,
+    @param:LocalBackend private val musicRepository: MusicRepository,
+    private val streamingRepository: StreamingRepository,
+) {
+    private var player: Player? = null
+    private var scope: CoroutineScope? = null
+    private var saveJob: Job? = null
+    private var tickerJob: Job? = null
+    private var queueDirty = true
+    private var revision = 0L
+    private var savedIndexOf = IntArray(0)
+    private var savedMediaIds = emptyList<String>()
+
+    private val listener = object : Player.Listener {
+        override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+            if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) markQueueChanged()
+        }
+
+        override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) = markQueueChanged()
+
+        override fun onRepeatModeChanged(repeatMode: Int) = scheduleSave()
+
+        override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) = scheduleSave()
+
+        override fun onPositionDiscontinuity(
+            oldPosition: Player.PositionInfo,
+            newPosition: Player.PositionInfo,
+            reason: Int,
+        ) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) scheduleSave()
+        }
+
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            tickerJob?.cancel()
+            tickerJob = if (isPlaying) startTicker() else null
+            if (!isPlaying) scheduleSave()
+        }
+    }
+
+    fun attach(player: Player, scope: CoroutineScope) {
+        this.player = player
+        this.scope = scope
+        player.addListener(listener)
+    }
+
+    fun saveNow() {
+        saveJob?.cancel()
+        save()
+    }
+
+    fun detach() {
+        saveJob?.cancel()
+        tickerJob?.cancel()
+        player?.removeListener(listener)
+        player = null
+        scope = null
+    }
+
+    fun restoreInto(player: ExoPlayer, restored: RestoredQueue): Boolean {
+        if (player.mediaItemCount > 0) return false
+        player.setMediaItems(restored.items, restored.startIndex, restored.startPositionMs)
+        restored.shuffleOrder?.let { order ->
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, System.nanoTime()))
+        }
+        player.shuffleModeEnabled = restored.shuffleEnabled
+        player.repeatMode = restored.repeatMode
+        return true
+    }
+
+    suspend fun load(): RestoredQueue? {
+        val (queue, position) = store.load() ?: return null
+        val libraryIds = queue.entries.mapNotNull { (it as? QueueEntry.Library)?.songId }
+        val songsById = musicRepository.getPlayableSongs(libraryIds).associateBy(Song::id)
+        val items = ArrayList<MediaItem>(queue.entries.size)
+        val newIndexOf = IntArray(queue.entries.size) { -1 }
+        queue.entries.forEachIndexed { index, entry ->
+            val item = when (entry) {
+                is QueueEntry.Library -> songsById[entry.songId]?.let(MediaItemMapper::fromSong)
+                is QueueEntry.Online -> MediaItemMapper.fromSpec(entry.spec).let { item ->
+                    if (MediaItemMapper.isPendingStream(item) || MediaItemMapper.isPendingRemote(item)) {
+                        MediaItemMapper.markRestored(item)
+                    } else {
+                        item
+                    }
+                }
+            }
+            if (item != null) {
+                newIndexOf[index] = items.size
+                items += item
+            }
+        }
+        if (items.isEmpty()) return null
+
+        val savedIndex = position?.let { saved ->
+            saved.index.takeIf { queue.entries.getOrNull(it)?.mediaId == saved.mediaId }
+                ?: queue.entries.indexOfFirst { it.mediaId == saved.mediaId }
+        } ?: -1
+        val keptIndex = savedIndex.takeIf { it >= 0 }?.let { newIndexOf[it] } ?: -1
+        val (startIndex, startPositionMs) = when {
+            keptIndex >= 0 -> keptIndex to (position?.positionMs ?: 0L).coerceAtLeast(0L)
+            savedIndex >= 0 -> nextKept(newIndexOf, savedIndex, items.size) to 0L
+            else -> 0 to 0L
+        }
+        val shuffleOrder = queue.shuffleOrder
+            .map { old -> newIndexOf.getOrElse(old) { -1 } }
+            .filter { it >= 0 }
+            .takeIf { it.size == items.size && it.toSet().size == items.size }
+            ?.toIntArray()
+        return RestoredQueue(
+            items = items,
+            startIndex = startIndex,
+            startPositionMs = startPositionMs,
+            shuffleOrder = shuffleOrder,
+            shuffleEnabled = position?.shuffleEnabled ?: false,
+            repeatMode = position?.repeatMode ?: Player.REPEAT_MODE_OFF,
+        )
+    }
+
+    /**
+     * [load] for a cold start without the app's UI (headset button, system media controls): there is no
+     * controller to resolve online songs later, so the current one is resolved now and the rest are skipped.
+     */
+    suspend fun loadForHeadlessPlayback(): RestoredQueue? {
+        val restored = load() ?: return null
+        val current = restored.items[restored.startIndex]
+        val resolvedCurrent = when {
+            MediaItemMapper.isPendingStream(current) -> withTimeoutOrNull(HEADLESS_RESOLVE_TIMEOUT_MS) {
+                resolveStream(current)
+            }
+            MediaItemMapper.isPendingRemote(current) -> null
+            else -> current
+        }
+        val playable = restored.items.mapIndexedNotNull { index, item ->
+            when {
+                index == restored.startIndex -> resolvedCurrent?.let { index to it }
+                MediaItemMapper.isPendingStream(item) || MediaItemMapper.isPendingRemote(item) -> null
+                else -> index to item
+            }
+        }
+        if (playable.isEmpty()) return null
+        val startAt = playable.indexOfFirst { it.first >= restored.startIndex }.takeIf { it >= 0 } ?: 0
+        return RestoredQueue(
+            items = playable.map { it.second },
+            startIndex = startAt,
+            startPositionMs = if (resolvedCurrent != null) restored.startPositionMs else 0L,
+            shuffleOrder = null,
+            shuffleEnabled = restored.shuffleEnabled,
+            repeatMode = restored.repeatMode,
+        )
+    }
+
+    private suspend fun resolveStream(item: MediaItem): MediaItem? {
+        val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return null
+        val backend = MediaItemMapper.streamBackendOf(item)
+            ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() }
+            ?: return null
+        val track = RemoteTrack(
+            sourceId = item.mediaId,
+            sourceUrl = sourceUrl,
+            title = item.mediaMetadata.title?.toString().orEmpty(),
+            artist = item.mediaMetadata.artist?.toString(),
+            thumbnailUrl = item.mediaMetadata.artworkUri?.toString(),
+            backend = backend,
+        )
+        val resolved = streamingRepository.resolveToSpec(track) as? InamiResult.Success ?: return null
+        return MediaItemMapper.fromSpec(
+            resolved.data.copy(
+                id = item.mediaId,
+                title = track.title.ifBlank { resolved.data.title },
+                artist = track.artist.orEmpty().ifBlank { resolved.data.artist },
+                artworkUri = track.thumbnailUrl ?: resolved.data.artworkUri,
+            ),
+        )
+    }
+
+    private fun markQueueChanged() {
+        queueDirty = true
+        scheduleSave()
+    }
+
+    private fun scheduleSave() {
+        val activeScope = scope ?: return
+        saveJob?.cancel()
+        saveJob = activeScope.launch {
+            delay(SAVE_DEBOUNCE_MS)
+            save()
+        }
+    }
+
+    private fun startTicker(): Job? = scope?.launch {
+        while (isActive) {
+            delay(POSITION_SAVE_INTERVAL_MS)
+            savePosition(player ?: return@launch)
+        }
+    }
+
+    private fun save() {
+        val current = player ?: return
+        if (current.mediaItemCount == 0) {
+            if (savedMediaIds.isNotEmpty()) store.clear()
+            savedIndexOf = IntArray(0)
+            savedMediaIds = emptyList()
+            queueDirty = true
+            return
+        }
+        if (queueDirty) saveQueue(current)
+        savePosition(current)
+    }
+
+    private fun saveQueue(player: Player) {
+        val count = player.mediaItemCount
+        val indexMap = IntArray(count) { -1 }
+        val entries = ArrayList<QueueEntry>(count)
+        for (index in 0 until count) {
+            val entry = entryOf(player.getMediaItemAt(index)) ?: continue
+            indexMap[index] = entries.size
+            entries += entry
+        }
+        val shuffleOrder = if (player.shuffleModeEnabled) {
+            playOrder(player.currentTimeline).map { indexMap[it] }.filter { it >= 0 }
+        } else {
+            emptyList()
+        }
+        revision = maxOf(revision + 1, System.currentTimeMillis())
+        savedIndexOf = indexMap
+        savedMediaIds = entries.map(QueueEntry::mediaId)
+        queueDirty = false
+        store.saveQueue(SavedQueue(revision, entries, shuffleOrder))
+    }
+
+    private fun savePosition(player: Player) {
+        if (queueDirty || savedMediaIds.isEmpty()) return
+        val playerIndex = player.currentMediaItemIndex
+        val exactIndex = savedIndexOf.getOrElse(playerIndex) { -1 }
+        val index = exactIndex.takeIf { it >= 0 }
+            ?: nextKept(savedIndexOf, playerIndex, savedMediaIds.size)
+        store.savePosition(
+            SavedPosition(
+                revision = revision,
+                index = index,
+                mediaId = savedMediaIds[index],
+                positionMs = if (exactIndex >= 0) player.currentPosition.coerceAtLeast(0L) else 0L,
+                shuffleEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+            ),
+        )
+    }
+
+    private companion object {
+        const val SAVE_DEBOUNCE_MS = 750L
+        const val POSITION_SAVE_INTERVAL_MS = 10_000L
+        const val HEADLESS_RESOLVE_TIMEOUT_MS = 10_000L
+    }
+}
+
+private const val MAX_SAVED_TEXT_CHARS = 8_192
+
+private fun nextKept(indexMap: IntArray, from: Int, size: Int): Int {
+    for (index in from until indexMap.size) if (indexMap[index] >= 0) return indexMap[index]
+    for (index in (from - 1).coerceAtMost(indexMap.size - 1) downTo 0) if (indexMap[index] >= 0) return indexMap[index]
+    return (size - 1).coerceAtLeast(0)
+}
+
+internal fun playOrder(timeline: Timeline): List<Int> {
+    if (timeline.isEmpty) return emptyList()
+    val order = ArrayList<Int>(timeline.windowCount)
+    var index = timeline.getFirstWindowIndex(true)
+    while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+        order += index
+        index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
+    }
+    return order
+}
+
+@UnstableApi
+internal fun entryOf(item: MediaItem): QueueEntry? {
+    val uri = item.localConfiguration?.uri?.toString().orEmpty()
+    val metadata = item.mediaMetadata
+    fun spec(uri: String, source: SongSource) = MediaItemSpec(
+        id = item.mediaId,
+        uri = uri,
+        title = metadata.title?.toString().orEmpty(),
+        artist = metadata.artist?.toString().orEmpty(),
+        album = metadata.albumTitle?.toString().orEmpty(),
+        artworkUri = metadata.artworkUri?.toString(),
+        source = source,
+        sourceUrl = MediaItemMapper.streamSourceUrlOf(item),
+        sourceBackend = MediaItemMapper.streamBackendOf(item),
+        trackGainDb = metadata.extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_TRACK_GAIN_DB) }
+            ?.getFloat(MediaItemMapper.EXTRA_TRACK_GAIN_DB)?.toDouble(),
+        albumGainDb = metadata.extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_ALBUM_GAIN_DB) }
+            ?.getFloat(MediaItemMapper.EXTRA_ALBUM_GAIN_DB)?.toDouble(),
+    )
+    val entry = when (MediaItemMapper.sourceOf(item)) {
+        SongSource.LOCAL -> item.mediaId.toLongOrNull()?.let(QueueEntry::Library)
+            ?: uri.takeIf(::isDeviceUri)?.let { QueueEntry.Online(spec(it, SongSource.LOCAL)) }
+        SongSource.STREAM -> {
+            val sourceUrl = MediaItemMapper.streamSourceUrlOf(item)
+            val backend = MediaItemMapper.streamBackendOf(item)
+            when {
+                isDeviceUri(uri) -> QueueEntry.Online(spec(uri, SongSource.STREAM))
+                sourceUrl != null && backend != null && backend != StreamSource.SOULSEEK.name ->
+                    QueueEntry.Online(spec(sourceUrl, SongSource.STREAM))
+                else -> null
+            }
+        }
+        SongSource.REMOTE -> (MediaItemMapper.remoteOriginOf(item) ?: uri.takeIf(RemoteUris::isRemote))
+            ?.let { QueueEntry.Online(spec(it, SongSource.REMOTE)) }
+    }
+    return entry?.takeIf { it !is QueueEntry.Online || it.spec.fitsOnDisk() }
+}
+
+private fun isDeviceUri(uri: String): Boolean = uri.startsWith("content://") || uri.startsWith("file://")
+
+private fun MediaItemSpec.fitsOnDisk(): Boolean =
+    listOf(id, uri, title, artist, album, artworkUri, sourceUrl, sourceBackend)
+        .all { (it?.length ?: 0) <= MAX_SAVED_TEXT_CHARS }

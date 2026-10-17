@@ -250,7 +250,9 @@ class PlayerControllerImpl @Inject constructor(
             if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
                 rememberSuccessfulSmartSeed(mediaItem)
             }
-            if (mediaItem != null && MediaItemMapper.isPendingStream(mediaItem)) {
+            val restoredPaused = mediaItem != null && MediaItemMapper.isRestored(mediaItem) &&
+                reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
+            if (mediaItem != null && !restoredPaused && MediaItemMapper.isPendingStream(mediaItem)) {
                 controller?.let { liveController ->
                     pendingStreamMediaId = mediaItem.mediaId
                     liveController.stop()
@@ -267,7 +269,7 @@ class PlayerControllerImpl @Inject constructor(
                     }
                 }
             }
-            if (mediaItem != null && MediaItemMapper.isPendingRemote(mediaItem)) {
+            if (mediaItem != null && !restoredPaused && MediaItemMapper.isPendingRemote(mediaItem)) {
                 controller?.let { liveController ->
                     pendingStreamMediaId = mediaItem.mediaId
                     liveController.stop()
@@ -498,9 +500,29 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun connect() = ensureConnected()
+
     override fun play() = ensureConnected {
-        it.play()
+        if (!resolveRestoredCurrent(it)) it.play()
         PlaybackHaptics.playMasterPlay(context)
+    }
+
+    private fun resolveRestoredCurrent(c: MediaController): Boolean {
+        val item = c.currentMediaItem ?: return false
+        if (!MediaItemMapper.isRestored(item) || c.playbackState != Player.STATE_IDLE) return false
+        val isStream = MediaItemMapper.isPendingStream(item)
+        if (!isStream && !MediaItemMapper.isPendingRemote(item)) return false
+        if (pendingStreamMediaId == item.mediaId) return true
+        pendingStreamMediaId = item.mediaId
+        c.playWhenReady = true
+        val index = c.currentMediaItemIndex
+        val positionMs = c.currentPosition.coerceAtLeast(0L)
+        if (isStream) {
+            resolveStreamItem(index, item, positionMs, playAfter = true)
+        } else {
+            resolveRemoteItem(index, item, positionMs, playAfter = true)
+        }
+        return true
     }
 
     override fun retryCurrent() = ensureConnected {

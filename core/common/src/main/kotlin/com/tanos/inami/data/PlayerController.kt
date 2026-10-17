@@ -28,6 +28,7 @@ interface PlayerController {
     fun dismissSongRadio() = Unit
     fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
+    fun connect() = Unit
     fun play()
     fun pause()
 

@@ -24,14 +24,23 @@ class InamiLibrarySessionCallback(
         fun onToggleNormalize(enabled: Boolean)
         fun onToggleShuffle()
         fun onCycleAutoplay()
-        fun resumptionQueue(): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
+        /**
+         * What to play when a headset or the system's media controls press play with nothing queued;
+         * [isForPlayback] is false when the system only wants metadata for its resumption card.
+         */
+        fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
+        fun onControllerConnected(session: MediaSession, controller: MediaSession.ControllerInfo)
     }
 
     override fun onPlaybackResumption(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
         isForPlayback: Boolean,
-    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = handler.resumptionQueue()
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = handler.resumptionQueue(isForPlayback)
+
+    override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        handler.onControllerConnected(session, controller)
+    }
 
     override fun onConnect(
         session: MediaSession,
