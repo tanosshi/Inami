@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player.style
 // Fluid background adapted from LastWave (GPL-3.0); mesh and pre-blurred backdrops adapted from
 // BitChord (GPL-3.0). Both projects share Inami's licence.
 
+import android.content.Context
 import android.graphics.Bitmap
 import com.tanos.inami.designsystem.InamiMotion
 import android.graphics.BitmapShader
@@ -63,6 +64,7 @@ import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.tanos.inami.common.onMemoryPressure
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -410,6 +412,18 @@ private val fullBlurCache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > 8
 }
 
+private var backdropTrimRegistered = false
+
+/** Both caches are only touched on the main thread, which is also where trim callbacks arrive. */
+private fun releaseBackdropCachesUnderPressure(context: Context) {
+    if (backdropTrimRegistered) return
+    backdropTrimRegistered = true
+    context.onMemoryPressure {
+        meshCache.clear()
+        fullBlurCache.clear()
+    }
+}
+
 @Composable
 internal fun rememberArtworkMesh(artworkUri: String?): ArtworkMesh? {
     val context = LocalContext.current
@@ -417,6 +431,7 @@ internal fun rememberArtworkMesh(artworkUri: String?): ArtworkMesh? {
     var mesh by remember(artworkUri) { mutableStateOf(artworkUri?.let(meshCache::get) ?: held.value) }
     LaunchedEffect(mesh) { held.value = mesh }
     LaunchedEffect(artworkUri) {
+        releaseBackdropCachesUnderPressure(context)
         val uri = artworkUri ?: return@LaunchedEffect
         if (meshCache[uri] != null) return@LaunchedEffect
         val bitmap = withContext(Dispatchers.IO) { loadArtworkBitmap(context, uri, MeshPx) } ?: return@LaunchedEffect
@@ -432,6 +447,7 @@ internal fun rememberFullArtworkBlurImage(artworkUri: String?): ImageBitmap? {
     val context = LocalContext.current
     var image by remember(artworkUri) { mutableStateOf(artworkUri?.let(fullBlurCache::get)) }
     LaunchedEffect(artworkUri) {
+        releaseBackdropCachesUnderPressure(context)
         val uri = artworkUri ?: return@LaunchedEffect
         if (image != null) return@LaunchedEffect
         val bitmap = withContext(Dispatchers.IO) { loadArtworkBitmap(context, uri, FullBlurSourcePx) } ?: return@LaunchedEffect

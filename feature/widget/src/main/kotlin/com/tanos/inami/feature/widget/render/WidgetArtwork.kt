@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.render
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
@@ -22,6 +23,7 @@ import coil3.size.Size
 import coil3.toBitmap
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.onMemoryPressure
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -45,6 +47,14 @@ class WidgetArtwork @Inject constructor(
     private val failed = LruCache<String, Boolean>(BASE_CACHE_ENTRIES * 4)
     private val derived = object : LruCache<String, Bitmap>(DERIVED_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.allocationByteCount
+    }
+
+    init {
+        // Widgets still draw while the app is hidden, so their bitmaps are only dropped once the process is cached.
+        context.onMemoryPressure(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            derived.evictAll()
+            bases.evictAll()
+        }
     }
 
     val sample: Bitmap by lazy { drawSample() }
