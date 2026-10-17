@@ -168,7 +168,7 @@ class PlaybackTelemetry @Inject constructor(
             telemetryRepository.get().record("skip15", "song:${track.song.id}")
         }
 
-        if (completed && track.song.source == SongSource.STREAM) {
+        if (completed && track.song.source == SongSource.STREAM && !TaildriveUris.isTaildrive(track.song.sourceUri)) {
             runCatching { streamedPlays.get().record(track.song, track.startedAtSec) }
         }
         runCatching {

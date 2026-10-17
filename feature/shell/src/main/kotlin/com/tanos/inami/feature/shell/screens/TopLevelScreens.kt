@@ -131,6 +131,7 @@ import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
 import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Favourites
 import com.tanos.inami.feature.shell.nav.FolderPicker
+import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.Folders
 import com.tanos.inami.feature.shell.nav.GenreDetail
 import com.tanos.inami.feature.shell.nav.Genres
@@ -232,6 +233,7 @@ fun FoldersScreen(
     onOpenAlbum: (Long) -> Unit = {},
     onOpenProperties: (Long) -> Unit = {},
     onOpenFolderPicker: () -> Unit = {},
+    onOpenTaildrive: (() -> Unit)? = null,
 ) {
     LibraryFoldersScreen(
         modifier = modifier,
@@ -240,6 +242,7 @@ fun FoldersScreen(
         onOpenAlbum = onOpenAlbum,
         onOpenProperties = onOpenProperties,
         onOpenFolderPicker = onOpenFolderPicker,
+        onOpenTaildrive = onOpenTaildrive,
     )
 }
 
@@ -342,7 +345,14 @@ fun TabPageContent(
             onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
             contentPadding = contentPadding,
         )
-        Folders -> FoldersScreen(contentPadding = contentPadding)
+        Folders -> FoldersScreen(
+            contentPadding = contentPadding,
+            onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+            onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
+            onOpenProperties = { id -> backStack.add(SongProperties(id)) },
+            onOpenFolderPicker = { backStack.add(FolderPicker) },
+            onOpenTaildrive = { backStack.add(TaildriveBrowser) },
+        )
         Genres -> GenresScreen(
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
             contentPadding = contentPadding,

@@ -81,6 +81,7 @@ internal enum class SettingsSearchId {
     LYRICS_TIMING_OFFSET,
     LYRICS_LOOSE_FILE_MATCHING,
 }
+    TAILDRIVE,
 
 internal data class SettingsSearchEntry(
     val id: SettingsSearchId,
@@ -571,6 +572,12 @@ private val defaultSettingsSearchIds = listOf(
     SettingsSearchId.YOUTUBE_ENGINE,
     SettingsSearchId.STREAMING_ENGINE,
     SettingsSearchId.DOWNLOAD_SOURCE,
+    SettingsSearchEntry(
+        SettingsSearchId.TAILDRIVE,
+        "Library",
+        TaildriveSearchTitle,
+        "Stream or save music shared over Tailscale, and choose what tapping a song does.",
+    ),
 )
 
 internal fun searchSettings(

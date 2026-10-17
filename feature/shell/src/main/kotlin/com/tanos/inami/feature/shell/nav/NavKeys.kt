@@ -164,6 +164,9 @@ data object GenresDetail : NavKey
 data object FolderPicker : NavKey
 
 @Serializable
+data object TaildriveBrowser : NavKey
+
+@Serializable
 data object Lyrics : NavKey
 
 @Serializable

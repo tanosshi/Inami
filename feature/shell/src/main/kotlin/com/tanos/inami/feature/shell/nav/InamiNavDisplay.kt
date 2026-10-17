@@ -24,6 +24,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
 import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
+import com.tanos.inami.feature.library.taildrive.TaildriveScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
 import com.tanos.inami.feature.profile.screen.CommentsScreen
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
@@ -196,6 +197,7 @@ fun InamiNavDisplay(
                     onOpenAlbum = { id -> backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
+                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                 )
             }
             entry<Genres> {
@@ -407,6 +409,9 @@ fun InamiNavDisplay(
             entry<FolderPicker> {
                 FolderPickerScreen(onNavigateUp = { onNavigateBack() })
             }
+            entry<TaildriveBrowser> {
+                TaildriveScreen(onNavigateUp = { onNavigateBack() }, onOpenDownloads = onOpenDownloads)
+            }
 
             entry<Settings> {
                 SettingsRoute(
@@ -415,6 +420,7 @@ fun InamiNavDisplay(
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
+                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
@@ -443,6 +449,7 @@ fun InamiNavDisplay(
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
+                    onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },

@@ -527,6 +527,13 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "album artist biography bio genre composer year date track number disc number",
         "choose cover artwork and lyric information providers",
         "metadata source order provider priority fallback sources",
+    SettingsSearchId.TAILDRIVE to listOf(
+        "tailscale drive webdav music share",
+        "play music from my nas or computer",
+        "network share remote folder streaming",
+        "tailnet shared folder songs",
+        "download music from another computer",
+    ),
         "configure enrichment categories artwork lyrics tags credits",
         "fix unknown artist unknown album missing title",
         "fetch artist images album covers and song details",
@@ -1070,3 +1077,9 @@ internal val settingsSearchAliases: Map<SettingsSearchId, List<String>> =
     SettingsSearchId.entries.associateWith { id ->
         baseSettingsSearchAliases[id].orEmpty() + logicalSettingsSearchAliases[id].orEmpty()
     }
+    SettingsSearchId.TAILDRIVE to listOf(
+        "stream songs over vpn from home server",
+        "save whole album folder from shared drive",
+        "100.100.100.100 webdav address",
+        "music on another device in my tailnet",
+    ),
