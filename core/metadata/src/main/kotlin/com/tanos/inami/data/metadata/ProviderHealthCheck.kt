@@ -165,8 +165,13 @@ internal class ProviderHealthCheck(
         }
 
         MetadataEnricherOption.TAGS_MUSICBRAINZ ->
-            ArtistRelationsFetcher(http, musicBrainzRateLimit).fetch(ARTIST).mbid
-                ?.let { ProbeOutcome.Found("Artist identified · ${it.take(8)}…") }
+            ArtistRelationsFetcher(http, musicBrainzRateLimit).fetch(ARTIST)
+                .let { relations ->
+                    relations.mbid?.let { mbid ->
+                        val genres = relations.genres.take(3).joinToString(", ").takeIf(String::isNotEmpty)
+                        ProbeOutcome.Found(listOfNotNull("Artist identified · ${mbid.take(8)}…", genres?.let { "genres $it" }).joinToString(" · "))
+                    }
+                }
                 ?: ProbeOutcome.Missing()
 
         MetadataEnricherOption.TAGS_DISCOGS ->

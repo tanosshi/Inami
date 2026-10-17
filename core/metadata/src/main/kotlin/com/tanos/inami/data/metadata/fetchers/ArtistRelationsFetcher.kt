@@ -10,6 +10,7 @@ data class ArtistRelations(
     val wikidataId: String?,
     val tumblrUrl: String?,
     val bandcampUrl: String?,
+    val genres: List<String> = emptyList(),
 )
 
 class ArtistRelationsFetcher(
@@ -39,11 +40,12 @@ class ArtistRelationsFetcher(
         val mbid = bestMatch?.optStr("id") ?: return empty
 
         mbRateLimit()
-        val relUrl = "https://musicbrainz.org/ws/2/artist/$mbid?inc=url-rels&fmt=json"
+        val relUrl = "https://musicbrainz.org/ws/2/artist/$mbid?inc=url-rels+genres&fmt=json"
         val relData = http.getJson(relUrl, mapOf("User-Agent" to ua))
             ?: return ArtistRelations(mbid, null, null, null)
+        val genres = relData.genres()
         val relations = relData.optJSONArray("relations")
-            ?: return ArtistRelations(mbid, null, null, null)
+            ?: return ArtistRelations(mbid, null, null, null, genres)
 
         var wikidataId: String? = null
         var tumblrUrl: String? = null
@@ -59,6 +61,20 @@ class ArtistRelationsFetcher(
             if (resource.contains("tumblr") && tumblrUrl == null) tumblrUrl = resource
             if (resource.contains("bandcamp") && bandcampUrl == null) bandcampUrl = resource
         }
-        return ArtistRelations(mbid, wikidataId, tumblrUrl, bandcampUrl)
+        return ArtistRelations(mbid, wikidataId, tumblrUrl, bandcampUrl, genres)
+    }
+
+    private fun JSONObject.genres(): List<String> {
+        val list = optJSONArray("genres") ?: return emptyList()
+        return (0 until list.length())
+            .mapNotNull(list::optJSONObject)
+            .filter { it.optInt("count", 0) > 0 }
+            .sortedByDescending { it.optInt("count", 0) }
+            .mapNotNull { it.optStr("name") }
+            .take(MAX_GENRES)
+    }
+
+    private companion object {
+        const val MAX_GENRES = 5
     }
 }
