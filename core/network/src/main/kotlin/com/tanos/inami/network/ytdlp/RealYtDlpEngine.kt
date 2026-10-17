@@ -10,6 +10,9 @@ import com.tanos.inami.network.YtDlpInfo
 import com.tanos.inami.network.YtDlpPlaylistEntry
 import com.tanos.inami.network.YtDlpResult
 import com.tanos.inami.network.http.NetworkAccessPolicy
+import com.tanos.inami.network.potoken.PoTokenMinter
+import com.tanos.inami.network.potoken.SessionPoToken
+import com.tanos.inami.network.potoken.ytDlpPoTokenExtractorArgs
 import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLException
@@ -40,6 +43,7 @@ class RealYtDlpEngine @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val requestOptionsProvider: YtDlpRequestOptionsProvider,
     private val networkAccessPolicy: NetworkAccessPolicy,
+    private val poTokenMinter: PoTokenMinter,
 ) : YtDlpEngine {
 
     private val youtubeDlInitialized = AtomicBoolean(false)
@@ -47,6 +51,7 @@ class RealYtDlpEngine @Inject constructor(
     private val youtubeDlInitLock = Any()
     private val ffmpegInitLock = Any()
     private val youtubeCookieLock = Any()
+    @Volatile private var botCheckedAtMs = 0L
 
     override val isInitialized: Boolean
         get() = youtubeDlInitialized.get() && ffmpegInitialized.get()
@@ -87,12 +92,12 @@ class RealYtDlpEngine @Inject constructor(
             val requestOptions = currentRequestOptions()
             // Signed out first: once cookies are passed yt-dlp drops every client that cannot carry them, visionos
             // included, and visionos is the YouTube client still served without a PO token.
-            val result = withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = false) { useCookies ->
+            val result = withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = false) { useCookies, poToken ->
                 runCatchingEngine("getInfo") {
                     val request = YoutubeDLRequest(sourceUrl).apply {
                         addOption("-f", "bestaudio/best")
                         addOption("--no-playlist")
-                        applyRequestOptions(sourceUrl, requestOptions, useCookies)
+                        applyRequestOptions(sourceUrl, requestOptions, useCookies, poToken)
                     }
                     // Interruptible: a resolve that lost its race interrupts the wait, and the library then
                     // destroys the yt-dlp process instead of letting it run to the end.
@@ -133,7 +138,7 @@ class RealYtDlpEngine @Inject constructor(
                 addOption("--dump-single-json")
                 addOption("--ignore-errors")
                 if (!cookieHeader.isNullOrBlank()) addOption("--add-header", "Cookie:$cookieHeader")
-                applyRequestOptions(sourceUrl, requestOptions, useCookies = true)
+                applyRequestOptions(sourceUrl, requestOptions, useCookies = true, poToken = null)
             }
             val output = YoutubeDL.getInstance().execute(request).out.orEmpty()
             val root = playlistJson.parseToJsonElement(output) as? JsonObject
@@ -168,7 +173,7 @@ class RealYtDlpEngine @Inject constructor(
         val requestOptions = currentRequestOptions()
         // Signed in first so a linked YouTube Music account keeps its formats; signed out if that session is the
         // one YouTube bot-checks.
-        withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = true) { useCookies ->
+        withYouTubeAuthFallback(sourceUrl, requestOptions, preferCookies = true) { useCookies, poToken ->
             try {
                 val processDir = File(outputDir, processId).apply { mkdirs() }
                 val request = YoutubeDLRequest(sourceUrl).apply {
@@ -182,7 +187,7 @@ class RealYtDlpEngine @Inject constructor(
                     addOption("--no-playlist")
                     addOption("--print", "after_move:filepath")
                     addOption("-o", "${processDir.absolutePath}/%(title)s.%(ext)s")
-                    applyRequestOptions(sourceUrl, requestOptions, useCookies)
+                    applyRequestOptions(sourceUrl, requestOptions, useCookies, poToken)
                 }
                 val response = YoutubeDL.getInstance().execute(request, processId) { progress, etaSec, line ->
                     val normalizedProgress = if (progress > 1f) progress / 100f else progress
@@ -279,6 +284,7 @@ class RealYtDlpEngine @Inject constructor(
         sourceUrl: String,
         options: YtDlpRequestOptions,
         useCookies: Boolean,
+        poToken: SessionPoToken?,
     ) {
         // youtubedl-android passes --no-cache-dir otherwise, so every run re-downloads YouTube's player JS and
         // re-solves its challenges in QuickJS.
@@ -288,31 +294,58 @@ class RealYtDlpEngine @Inject constructor(
             options.youtubeCookieHeader
                 ?.takeIf { useCookies && it.isNotBlank() }
                 ?.let { addOption("--cookies", prepareYouTubeCookieFile(it).absolutePath) }
+            // Signed out only: a token is bound to its visitor, which cookies would replace.
+            if (poToken != null && !useCookies) addOption("--extractor-args", ytDlpPoTokenExtractorArgs(poToken))
         }
         addCustomArguments(options.customArguments)
     }
 
-    /**
-     * Runs [block] signed in or out as [preferCookies] asks, then once more the other way if YouTube bot-checks the
-     * first attempt and a YouTube Music session is linked: signed out can use visionos, signed in carries the
-     * account's standing, and YouTube may let either one through.
-     */
     private suspend fun <T> withYouTubeAuthFallback(
         sourceUrl: String,
         options: YtDlpRequestOptions,
         preferCookies: Boolean,
-        block: suspend (useCookies: Boolean) -> YtDlpResult<T>,
+        block: suspend (useCookies: Boolean, poToken: SessionPoToken?) -> YtDlpResult<T>,
     ): YtDlpResult<T> {
-        val first = block(preferCookies)
-        val retry = first is YtDlpResult.Err &&
-            first.message.contains("not a bot", ignoreCase = true) &&
-            !options.youtubeCookieHeader.isNullOrBlank() &&
-            isYouTubeSource(sourceUrl)
-        if (!retry) return first
+        if (!isYouTubeSource(sourceUrl)) return block(preferCookies, null)
+        val canSignIn = !options.youtubeCookieHeader.isNullOrBlank()
+        val tried = mutableSetOf<YouTubeAttempt>()
+        suspend fun attempt(useCookies: Boolean, poToken: SessionPoToken?): YtDlpResult<T> {
+            val signedIn = useCookies && canSignIn
+            tried += YouTubeAttempt(signedIn, poToken != null)
+            return block(signedIn, poToken)
+        }
+
+        val signedOutFirst = !(preferCookies && canSignIn)
+        val earlyToken = if (signedOutFirst && wasBotCheckedLately()) poTokenMinter.sessionToken() else null
+        var result = attempt(preferCookies, earlyToken)
+        if (!result.isBotCheck()) return result
+        if (earlyToken != null) poTokenMinter.invalidate()
+        botCheckedAtMs = System.currentTimeMillis()
+
+        val token = if (YouTubeAttempt(signedIn = false, withToken = true) in tried) null else poTokenMinter.sessionToken()
+        if (token != null) {
+            currentCoroutineContext().ensureActive()
+            Log.i(TAG, "YouTube bot-checked yt-dlp; retrying signed out with a PO token")
+            result = attempt(useCookies = false, poToken = token)
+            if (!result.isBotCheck()) return result
+            poTokenMinter.invalidate()
+        }
+        val next = when {
+            canSignIn && YouTubeAttempt(signedIn = true, withToken = false) !in tried -> true
+            YouTubeAttempt(signedIn = false, withToken = false) !in tried -> false
+            else -> return result
+        }
         currentCoroutineContext().ensureActive()
-        Log.i(TAG, "YouTube bot-checked yt-dlp; retrying ${if (preferCookies) "signed out" else "signed in"}")
-        return block(!preferCookies)
+        Log.i(TAG, "YouTube bot-checked yt-dlp; retrying ${if (next) "signed in" else "signed out"}")
+        return attempt(useCookies = next, poToken = null)
     }
+
+    private data class YouTubeAttempt(val signedIn: Boolean, val withToken: Boolean)
+
+    private fun wasBotCheckedLately(): Boolean = System.currentTimeMillis() - botCheckedAtMs < TOKEN_FIRST_FOR_MS
+
+    private fun YtDlpResult<*>.isBotCheck(): Boolean =
+        this is YtDlpResult.Err && BOT_CHECK_MARKERS.any { message.contains(it, ignoreCase = true) }
 
     private fun prepareYouTubeCookieFile(cookieHeader: String): File = synchronized(youtubeCookieLock) {
         val cookieFile = File(context.cacheDir, "yt-dlp/youtube-auth-cookies.txt")
@@ -343,6 +376,8 @@ class RealYtDlpEngine @Inject constructor(
 
     private companion object {
         const val TAG = "RealYtDlpEngine"
+        const val TOKEN_FIRST_FOR_MS = 30 * 60_000L
+        val BOT_CHECK_MARKERS = listOf("not a bot", "po token")
     }
 }
 
