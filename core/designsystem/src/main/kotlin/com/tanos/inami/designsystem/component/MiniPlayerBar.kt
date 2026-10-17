@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.util.fontScaledHeight
 import com.tanos.inami.model.PlaybackState
+import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
@@ -75,6 +76,8 @@ private const val MaxStretchFactor = 1.5f
 private val StretchedTopCorner = 28.dp
 
 private val MiniPlayerTopCorner = 16.dp
+
+val MiniPlayerArtworkInset = 14.dp
 
 @Composable
 fun MiniPlayerBar(
@@ -157,51 +160,24 @@ fun MiniPlayerBar(
                             indication = LocalIndication.current,
                             onClick = onClick,
                         )
-                        .padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                        .padding(start = MiniPlayerArtworkInset, end = 8.dp, top = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    val nextSong = state.visualNextSong()
                     SongSwipeContainer(
                         enabled = playbackEnabled,
-                        nextSong = state.visualNextSong(),
+                        nextSong = nextSong,
                         previousSong = state.visualPreviousSong(),
                         currentSong = song,
                         onCommit = { direction ->
                             if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                         },
                         modifier = Modifier.weight(1f),
-                        previewContent = { preview -> MiniSongSwipePreview(preview) },
+                        previewContent = { preview -> MiniPlayerSongRow(preview, preview.artist, sharedArtwork = false) },
                     ) { displayedSong ->
                         val visibleSong = displayedSong ?: song
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier ->
-                                ArtworkImage(
-                                    model = visibleSong.artworkUri,
-                                    contentDescription = null,
-                                    modifier = sharedModifier.size(52.dp),
-                                    shape = InamiArtworkShapes.thumbnail,
-                                    crossfade = false,
-                                )
-                            }
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    text = visibleSong.title,
-                                    style = MaterialTheme.typography.titleMediumEmphasized,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = state.miniPlayerSubtitle(visibleSong.artist),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                        MiniPlayerSongRow(visibleSong, state.miniPlayerSubtitle(visibleSong.artist), sharedArtwork = true)
                     }
                     FilledTonalIconButton(
                         enabled = playbackEnabled,
@@ -226,7 +202,7 @@ fun MiniPlayerBar(
                     }
                     IconButton(
                         onClick = onSkipNext,
-                        enabled = playbackEnabled,
+                        enabled = playbackEnabled && nextSong != null,
                         shapes = IconButtonDefaults.shapes(),
                         modifier = Modifier.size(48.dp),
                     ) {
@@ -277,6 +253,46 @@ fun MiniPlayerBar(
             }
         }
     }
+}
+
+@Composable
+private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (sharedArtwork) {
+            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier -> MiniPlayerArtwork(song, sharedModifier) }
+        } else {
+            MiniPlayerArtwork(song, Modifier)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = song.title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayerArtwork(song: Song, modifier: Modifier) {
+    ArtworkImage(
+        model = song.artworkUri,
+        contentDescription = null,
+        modifier = modifier.size(52.dp),
+        shape = InamiArtworkShapes.thumbnail,
+        crossfade = false,
+    )
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {

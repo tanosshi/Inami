@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpatialTracking
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
@@ -62,7 +63,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCategory>) {
     APPEARANCE(
         "Appearance",
-        listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION, SettingsCategory.HOME),
+        listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION, SettingsCategory.HOME, SettingsCategory.WIDGETS),
     ),
     PLAYBACK(
         "Playback & audio",
@@ -261,6 +262,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.PERSONALIZATION -> Icons.Filled.Palette
     SettingsCategory.THEME -> Icons.Filled.Tune
     SettingsCategory.HOME -> Icons.Filled.Home
+    SettingsCategory.WIDGETS -> Icons.Filled.Widgets
     SettingsCategory.PLAYBACK -> Icons.Filled.Bedtime
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
     SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking

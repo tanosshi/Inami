@@ -85,6 +85,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.MiniPlayerArtworkInset
 import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.model.ActivityIndicatorStyle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -113,16 +114,24 @@ class BackgroundActivityViewModel @Inject constructor(
     fun stopAllDemos() = monitor.stopAllDemos()
 }
 
-/** Where the mini player's top edge sits on screen, so activity UI can rest exactly on top of it. */
 @Stable
 class MiniPlayerAnchor {
     var topInWindow by mutableFloatStateOf(Float.NaN)
+    var leftInWindow by mutableFloatStateOf(Float.NaN)
 }
 
 val LocalMiniPlayerAnchor = staticCompositionLocalOf<MiniPlayerAnchor?> { null }
 
-fun Modifier.reportMiniPlayerTop(anchor: MiniPlayerAnchor?): Modifier =
-    if (anchor == null) this else onGloballyPositioned { anchor.topInWindow = it.boundsInWindow().top }
+fun Modifier.reportMiniPlayerBounds(anchor: MiniPlayerAnchor?): Modifier =
+    if (anchor == null) {
+        this
+    } else {
+        onGloballyPositioned {
+            val bounds = it.boundsInWindow()
+            anchor.topInWindow = bounds.top
+            anchor.leftInWindow = bounds.left
+        }
+    }
 
 /**
  * Single place background work shows up, in the style picked under Personalization. Every style opens the
@@ -141,6 +150,7 @@ fun BackgroundActivityHost(
     val anchor = LocalMiniPlayerAnchor.current
     val density = LocalDensity.current
     var hostBottom by remember { mutableFloatStateOf(Float.NaN) }
+    var hostLeft by remember { mutableFloatStateOf(Float.NaN) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val currentOnOpen by rememberUpdatedState(onOpen)
@@ -176,12 +186,21 @@ fun BackgroundActivityHost(
                     .padding(bottom = 16.dp)
             },
         )
-        .padding(horizontal = 16.dp)
+    val anchorLeft = anchor?.leftInWindow ?: Float.NaN
+    val floatingStart: Dp = if (restsOnMiniPlayer && !anchorLeft.isNaN() && !hostLeft.isNaN()) {
+        with(density) { (anchorLeft - hostLeft).toDp() } + MiniPlayerArtworkInset
+    } else {
+        16.dp
+    }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { hostBottom = it.boundsInWindow().bottom },
+            .onGloballyPositioned {
+                val bounds = it.boundsInWindow()
+                hostBottom = bounds.bottom
+                hostLeft = bounds.left
+            },
     ) {
         when {
             style == ActivityIndicatorStyle.FLOATING_BUTTON -> FloatingActivityMenu(
@@ -192,7 +211,8 @@ fun BackgroundActivityHost(
                 actions = actions,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .then(floatingPlacement),
+                    .then(floatingPlacement)
+                    .padding(start = floatingStart, end = 16.dp),
             )
             style == ActivityIndicatorStyle.MINI_PLAYER_STRIP && restsOnMiniPlayer -> MiniPlayerActivityStrip(
                 tasks = tasks,
@@ -209,7 +229,8 @@ fun BackgroundActivityHost(
                 onClick = { sheetOpen = true },
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .then(floatingPlacement),
+                    .then(floatingPlacement)
+                    .padding(horizontal = 16.dp),
             )
         }
     }

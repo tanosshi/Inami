@@ -107,7 +107,7 @@ import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
 import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
-import com.tanos.inami.feature.shell.activity.reportMiniPlayerTop
+import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
@@ -1038,7 +1038,7 @@ private fun ShellMiniPlayer(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
-    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerTop(LocalMiniPlayerAnchor.current)) {
+    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current)) {
         MiniPlayerBar(
             state = state,
             onPlayPause = viewModel::playPause,
