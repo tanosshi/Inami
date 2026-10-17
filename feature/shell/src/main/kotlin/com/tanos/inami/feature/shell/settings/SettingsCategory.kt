@@ -41,7 +41,7 @@ enum class SettingsCategory(
     ),
     LIBRARY(
         title = "Library",
-        description = "Music folders, cleanup tools, duplicates and listening habits",
+        description = "Music folders, Taildrive, cleanup tools, duplicates and listening habits",
     ),
     METADATA(
         title = "Metadata",

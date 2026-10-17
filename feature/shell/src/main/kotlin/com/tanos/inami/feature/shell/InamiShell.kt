@@ -118,6 +118,7 @@ import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.ResolveProgress
+import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import android.os.SystemClock
@@ -585,6 +586,11 @@ private fun InamiShellContent(
                     onOpenHeadGestures = { target ->
                         headGesturesTarget = target
                         showHeadGestures = true
+                    onOpenTaildrive = {
+                        showSettings = false
+                        haptic.screenTransition()
+                        backStack.add(TaildriveBrowser)
+                    },
                     },
                     onOpenBpmPredictor = { showBpmPredictor = true },
                     onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },

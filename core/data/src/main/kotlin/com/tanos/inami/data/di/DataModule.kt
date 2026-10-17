@@ -37,6 +37,7 @@ import com.tanos.inami.data.SongRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TagEditRepository
+import com.tanos.inami.data.TaildriveRepository
 import com.tanos.inami.data.ThemeRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
@@ -75,6 +76,7 @@ import com.tanos.inami.data.impl.SongRepositoryImpl
 import com.tanos.inami.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.data.impl.SyncRepositoryImpl
 import com.tanos.inami.data.impl.TagEditRepositoryImpl
+import com.tanos.inami.data.impl.TaildriveRepositoryImpl
 import com.tanos.inami.data.impl.ThemeRepositoryImpl
 import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
 import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
@@ -145,6 +147,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindNewReleaseRepository(impl: NewReleaseRepositoryImpl): NewReleaseRepository
+
+    @Binds @Singleton
+    fun bindTaildriveRepository(impl: TaildriveRepositoryImpl): TaildriveRepository
 
     @Binds @Singleton
     fun bindSponsorBlockRepository(impl: SponsorBlockRepositoryImpl): SponsorBlockRepository

@@ -446,6 +446,7 @@ fun SettingsScreen(
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
+    onOpenTaildrive: () -> Unit = {},
     onExportSyncedLyrics: () -> Unit = {},
     onCancelLyricsExport: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
@@ -969,6 +970,7 @@ fun SettingsScreen(
             onCheckedChange = onHideDuplicatesChange,
         )
         if (settings.hideDuplicatesEnabled) DuplicateRulesSettings(rules = settings.duplicateRules)
+        TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
         SettingsSubheader("Listening habits")
         UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SkipAwareRankingRow()

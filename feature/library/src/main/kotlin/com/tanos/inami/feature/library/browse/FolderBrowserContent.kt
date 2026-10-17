@@ -85,6 +85,7 @@ fun FolderBrowserContent(
     emptyHint: String? = null,
     emptyActionLabel: String? = null,
     onEmptyAction: () -> Unit = {},
+    header: @Composable () -> Unit = {},
 ) {
     val navigation = rememberFolderNavigation(music)
     val selected = navigation.selected
@@ -92,6 +93,7 @@ fun FolderBrowserContent(
     val folder by remember(music, selected) { selected?.let(music::observeFolder) ?: flowOf(null) }.collectAsState(null)
     val folderListState = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding())) {
+        if (selected == null) header()
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = navigation::root, shapes = ButtonDefaults.shapes()) { Text("Folders") }
             if (selected != null) TextButton(onClick = navigation::up, shapes = ButtonDefaults.shapes()) { Text("Up") }
