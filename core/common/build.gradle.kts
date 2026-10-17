@@ -24,4 +24,5 @@ dependencies {
     testImplementation(libs.junit4)
     testImplementation("org.json:json:20240303")
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
 }

@@ -1541,7 +1541,7 @@ fun SettingsScreen(
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.Article,
             title = "View logs",
-            subtitle = "Browse recent app logs.",
+            subtitle = "Browse recent app logs and crash reports.",
             onClick = onOpenLogs,
         )
         SettingsNavigationRow(
