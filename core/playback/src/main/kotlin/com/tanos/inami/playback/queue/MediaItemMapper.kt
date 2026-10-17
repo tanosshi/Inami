@@ -31,6 +31,7 @@ object MediaItemMapper {
     const val EXTRA_PENDING_REMOTE = "com.tanos.inami.PENDING_REMOTE"
     const val EXTRA_REMOTE_ORIGIN = "com.tanos.inami.REMOTE_ORIGIN"
     const val EXTRA_RESTORED = "com.tanos.inami.RESTORED"
+    const val EXTRA_POLISHED = "com.tanos.inami.POLISHED"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -153,6 +154,20 @@ object MediaItemMapper {
 
     fun isRestored(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_RESTORED, false) == true
+
+    fun withPolishedMetadata(item: MediaItem, title: String?, artist: String?, artworkUri: String?): MediaItem {
+        val metadata = item.mediaMetadata.buildUpon()
+        if (!title.isNullOrBlank()) metadata.setTitle(title)
+        if (!artist.isNullOrBlank()) metadata.setArtist(artist)
+        if (!artworkUri.isNullOrBlank()) metadata.setArtworkUri(Uri.parse(artworkUri))
+        metadata.setExtras(
+            android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle()).apply { putBoolean(EXTRA_POLISHED, true) },
+        )
+        return item.buildUpon().setMediaMetadata(metadata.build()).build()
+    }
+
+    fun isPolished(item: MediaItem): Boolean =
+        item.mediaMetadata.extras?.getBoolean(EXTRA_POLISHED, false) == true
 
     fun remoteOriginOf(item: MediaItem): String? = item.requestMetadata.extras?.getString(EXTRA_REMOTE_ORIGIN)
 

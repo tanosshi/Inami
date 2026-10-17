@@ -105,6 +105,7 @@ class PlayerControllerImpl @Inject constructor(
     private var activeSongObserverJob: Job? = null
     private var observedSongId: Long? = null
     private var streamPreloadJob: Job? = null
+    private var metadataPolishJob: Job? = null
     private var radioRefillJob: Job? = null
     private var lastRadioRefillAttemptMs: Long = 0L
     private var streamPreloadAnchorMediaId: String? = null
@@ -263,6 +264,7 @@ class PlayerControllerImpl @Inject constructor(
                 // that is still current once the swap has settled is one the user is waiting for.
                 mainHandler.post { startPendingItem(mediaItem, transitionIndex) }
             }
+            controller?.let(::polishUpcomingMetadata)
             maybeRefillSongRadio(player = controller ?: return)
         }
 
@@ -1117,11 +1119,12 @@ class PlayerControllerImpl @Inject constructor(
                 val track = pendingItem.toRemoteTrack() ?: return@forEachIndexed
                 val resolved = streamingRepository.prefetchToSpec(track)
                 if (resolved is InamiResult.Success) {
-                    val resolvedItem = MediaItemMapper.fromSpec(resolved.data)
                     if (
                         index in 0 until liveController.mediaItemCount &&
                         liveController.getMediaItemAt(index).mediaId == pendingItem.mediaId
                     ) {
+                        val live = liveController.getMediaItemAt(index)
+                        val resolvedItem = MediaItemMapper.fromSpec(resolved.data).keepingPolishOf(live)
                         liveController.replaceMediaItem(index, resolvedItem)
                         preloadStreamHead(resolved.data)
                     }
@@ -1600,6 +1603,60 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    private fun MediaItem.keepingPolishOf(previous: MediaItem): MediaItem =
+        if (!MediaItemMapper.isPolished(previous)) {
+            this
+        } else {
+            MediaItemMapper.withPolishedMetadata(
+                item = this,
+                title = previous.mediaMetadata.title?.toString(),
+                artist = previous.mediaMetadata.artist?.toString(),
+                artworkUri = previous.mediaMetadata.artworkUri?.toString(),
+            )
+        }
+
+    private fun polishUpcomingMetadata(player: Player) {
+        if (offlineMode || (!minimalQuickFilterEnabled && !autoEnrichMetadataEnabled)) return
+        val targets = upcomingIndices(player, UPCOMING_POLISHED_ITEMS).filter { index ->
+            val item = player.getMediaItemAt(index)
+            MediaItemMapper.sourceOf(item) == SongSource.STREAM && !MediaItemMapper.isPolished(item)
+        }
+        if (targets.isEmpty()) return
+        metadataPolishJob?.cancel()
+        metadataPolishJob = scope.launch {
+            for (index in targets) {
+                val item = controller?.takeIf { index in 0 until it.mediaItemCount }?.getMediaItemAt(index) ?: continue
+                val raw = item.toRemoteTrack() ?: continue
+                val filtered = raw.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: raw
+                val polished = if (autoEnrichMetadataEnabled) {
+                    runCatching { streamingRepository.cleanTrackMetadata(filtered) }.getOrDefault(filtered)
+                        .let { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: it }
+                } else {
+                    filtered
+                }
+                val live = controller ?: return@launch
+                if (index !in 0 until live.mediaItemCount || index == live.currentMediaItemIndex) continue
+                val current = live.getMediaItemAt(index)
+                if (current.mediaId != item.mediaId || MediaItemMapper.isPolished(current)) continue
+                live.replaceMediaItem(
+                    index,
+                    MediaItemMapper.withPolishedMetadata(current, polished.title, polished.artist, polished.thumbnailUrl),
+                )
+            }
+        }
+    }
+
+    private fun upcomingIndices(player: Player, count: Int): List<Int> = buildList {
+        val timeline = player.currentTimeline
+        var index = player.currentMediaItemIndex
+        if (timeline.isEmpty || index !in 0 until timeline.windowCount) return@buildList
+        repeat(count) {
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+            if (index == C.INDEX_UNSET) return@buildList
+            add(index)
+        }
+    }
+
     private fun resetStreamPreload() {
         streamPreloadJob?.cancel()
         streamPreloadJob = null
@@ -1718,6 +1775,7 @@ class PlayerControllerImpl @Inject constructor(
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
+        const val UPCOMING_POLISHED_ITEMS = 3
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
