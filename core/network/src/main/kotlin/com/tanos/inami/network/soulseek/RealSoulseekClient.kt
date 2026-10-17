@@ -27,6 +27,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.EOFException
 import java.io.File
+import java.io.DataInputStream
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.io.RandomAccessFile
 import java.io.IOException
 import java.net.Socket
 import java.net.SocketTimeoutException
@@ -53,6 +57,11 @@ class RealSoulseekClient @Inject constructor(
         withContext(socketDispatcher) {
             withSession(username, password) { it.login.copy(username = username) }
         }
+
+    override suspend fun warmUp(username: String, password: String) = withContext(socketDispatcher) {
+        val responsive = withSession(username, password) { it.isResponsive() }
+        if (!responsive) withSession(username, password) { }
+    }
 
     override suspend fun disconnect() {
         sessionMutex.withLock {
@@ -93,6 +102,7 @@ class RealSoulseekClient @Inject constructor(
         val search = session.startSearch(query, limit)
         Log.i(TAG, "search start token=${search.token} query=\"$query\" limit=$limit")
         val watchdog = launch { session.verifyAlive() }
+        val prefetched = HashSet<String>()
         var sentCount = -1
         try {
             while (!search.isFull) {
@@ -108,12 +118,16 @@ class RealSoulseekClient @Inject constructor(
                 if (snapshot.items.size != sentCount) {
                     send(snapshot)
                     sentCount = snapshot.items.size
+                    prefetchPeers(session, snapshot, prefetched)
                 }
                 delay(EMIT_INTERVAL)
             }
             search.failure?.let { if (sentCount <= 0) throw it }
             val final = search.snapshot()
-            if (final.items.size != sentCount) send(final)
+            if (final.items.size != sentCount) {
+                send(final)
+                prefetchPeers(session, final, prefetched)
+            }
             Log.i(
                 TAG,
                 "search done token=${search.token} users=${final.userCount} items=${final.items.size} " +
@@ -123,6 +137,22 @@ class RealSoulseekClient @Inject constructor(
             watchdog.cancel()
             session.endSearch(search)
         }
+    }
+
+    private fun prefetchPeers(session: SoulseekSession, result: SoulseekSearchResult, prefetched: MutableSet<String>) {
+        val room = PREFETCH_PEERS - prefetched.size
+        if (room <= 0) return
+        val fresh = result.items
+            .sortedByDescending { it.freeUploadSlot }
+            .asSequence()
+            .map { it.username }
+            .filter { it.isNotBlank() && it !in prefetched }
+            .distinct()
+            .take(room)
+            .toList()
+        if (fresh.isEmpty()) return
+        prefetched += fresh
+        session.prefetchAddresses(fresh)
     }
 
     override suspend fun demoSearch(
@@ -137,21 +167,28 @@ class RealSoulseekClient @Inject constructor(
         password: String,
         item: SoulseekSearchItem,
         destFile: File,
+        offset: Long,
+        keepPartial: Boolean,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): SoulseekDownloadResult = withContext(socketDispatcher) {
         require(item.username.isNotBlank()) { "Soulseek result is missing an uploader" }
         require(item.fileName.isNotBlank()) { "Soulseek result is missing a file name" }
-        Log.i(TAG, "download start user=${item.username} file=${item.fileName} size=${item.sizeBytes}")
+        require(offset >= 0L && (offset == 0L || destFile.length() >= offset)) { "Resume offset is past the received data" }
+        Log.i(TAG, "download start user=${item.username} file=${item.fileName} size=${item.sizeBytes} offset=$offset")
 
-        var received = 0L
+        var received = offset
+        val report = { bytes: Long, total: Long ->
+            received = bytes
+            onProgress(bytes, total)
+        }
         val failure = withSession(username, password) { session ->
             try {
                 received = session.withDownloadRoute(item.username) { route ->
-                    transfer(session, route, username, item, destFile, onProgress)
+                    transfer(session, route, username, item, destFile, offset, report)
                 }
                 null
             } catch (error: CancellationException) {
-                runCatching { if (destFile.exists()) destFile.delete() }
+                if (!keepPartial) runCatching { if (destFile.exists()) destFile.delete() }
                 throw error
             } catch (error: Exception) {
                 error.message ?: "Soulseek transfer failed"
@@ -159,7 +196,7 @@ class RealSoulseekClient @Inject constructor(
         }
 
         if (failure != null) {
-            runCatching { if (destFile.exists()) destFile.delete() }
+            if (!keepPartial) runCatching { if (destFile.exists()) destFile.delete() }
             Log.w(TAG, "download failed: $failure")
             SoulseekDownloadResult(ok = false, localFile = null, receivedBytes = received, message = failure)
         } else {
@@ -174,28 +211,28 @@ class RealSoulseekClient @Inject constructor(
         myUsername: String,
         item: SoulseekSearchItem,
         destFile: File,
+        offset: Long,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): Long {
-        val address = session.resolvePeerAddress(item.username)
-            ?: throw SoulseekTransferException(
-                "Could not resolve ${item.username} on Soulseek (offline or firewalled)",
-            )
-        Log.i(TAG, "resolved ${item.username} -> ${address.address.hostAddress}:${address.port}")
-
-        val peer = route.sockets.blocking { openDirectPeer(route, address, myUsername) }
-            ?: run {
-                Log.i(TAG, "direct peer connect failed; requesting indirect ConnectToPeer")
-                session.send {
-                    SoulseekCodec.writeConnectToPeer(
-                        it,
-                        route.transferToken,
-                        item.username,
-                        SoulseekCodec.PEER_CONNECTION,
-                    )
-                }
-                withTimeoutOrNull(PEER_WAIT_MS) { route.peer.await() }
+        // Direct and indirect routes race: behind NAT the uploader's connect-back is often the only one that
+        // works, and asking for it only after the direct attempt timed out cost seconds on every such peer.
+        session.send {
+            SoulseekCodec.writeConnectToPeer(it, route.transferToken, item.username, SoulseekCodec.PEER_CONNECTION)
+        }
+        val direct = scope.launch {
+            try {
+                connectDirect(session, route, myUsername, item.username)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.i(TAG, "direct route to ${item.username} unavailable: ${error.message}")
             }
-            ?: throw SoulseekTransferException("Could not open a connection to ${item.username}")
+        }
+        val peer = try {
+            withTimeoutOrNull(PEER_WAIT_MS) { route.peer.await() }
+        } finally {
+            direct.cancel()
+        } ?: throw SoulseekTransferException("Could not open a connection to ${item.username}")
 
         Log.i(TAG, "peer connected; sending QueueUpload for ${item.fileName}")
         val request = route.sockets.blocking {
@@ -214,14 +251,31 @@ class RealSoulseekClient @Inject constructor(
         Log.i(TAG, "file connection ready; receiving up to $total bytes")
 
         val received = route.sockets.blocking {
-            receiveFile(fileSocket, request.token, total, destFile, onProgress)
+            receiveFile(fileSocket, request.token, total, destFile, offset, onProgress)
         }
-        Log.i(TAG, "received $received bytes")
-        if (received <= 0L) throw SoulseekTransferException("No bytes were received")
+        Log.i(TAG, "received ${received - offset} bytes from offset $offset")
+        if (received <= offset) throw SoulseekTransferException("No bytes were received")
         if (total > 0L && received < total) {
             throw SoulseekTransferException("Transfer interrupted after $received of $total bytes")
         }
         return received
+    }
+
+    private suspend fun connectDirect(
+        session: SoulseekSession,
+        route: DownloadRoute,
+        myUsername: String,
+        peerUsername: String,
+    ) {
+        val address = session.resolvePeerAddress(peerUsername) ?: return
+        if (!address.isReachable) {
+            if (address.address.isAnyLocalAddress) {
+                route.peer.completeExceptionally(SoulseekTransferException("$peerUsername is offline"))
+            }
+            return
+        }
+        Log.i(TAG, "resolved $peerUsername -> ${address.address.hostAddress}:${address.port}")
+        openDirectPeer(route, address, myUsername)?.let(route::offerPeer)
     }
 
     private fun openDirectPeer(
@@ -270,7 +324,10 @@ class RealSoulseekClient @Inject constructor(
                     throw SoulseekTransferException("Uploader reported the upload failed")
                 SoulseekCodec.PLACE_IN_QUEUE_RESPONSE -> {
                     val place = runCatching { SoulseekCodec.parsePlaceInQueue(frame) }.getOrNull() ?: -1
-                    throw SoulseekTransferException("Queued by uploader (position $place) — no free upload slot")
+                    // Next in line usually starts within moments; only a real queue is worth giving up on.
+                    if (place !in 0..NEXT_IN_QUEUE) {
+                        throw SoulseekTransferException("Queued by uploader (position $place) — no free upload slot")
+                    }
                 }
             }
         }
@@ -282,20 +339,26 @@ class RealSoulseekClient @Inject constructor(
         uploadToken: Int,
         total: Long,
         destFile: File,
+        offset: Long,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): Long {
         socket.soTimeout = TRANSFER_READ_TIMEOUT_MS
         val input = socket.getInputStream()
         val downloadToken = runCatching { SoulseekCodec.readRawIntLe(input) }
             .onFailure { Log.w(TAG, "file transfer init not received", it) }
-            .getOrNull() ?: return 0L
+            .getOrNull() ?: return offset
         if (downloadToken != uploadToken) {
             Log.w(TAG, "Soulseek file transfer token mismatch")
-            return 0L
+            return offset
         }
-        SoulseekCodec.writeRawLongLe(socket.getOutputStream(), 0L)
-        var received = 0L
-        destFile.outputStream().use { out ->
+        val start = (offset - RESUME_OVERLAP_BYTES).coerceAtLeast(0L)
+        SoulseekCodec.writeRawLongLe(socket.getOutputStream(), start)
+        if (offset > 0L) {
+            verifyOverlap(input, destFile, start, offset)
+            RandomAccessFile(destFile, "rw").use { it.setLength(offset) }
+        }
+        var received = offset
+        FileOutputStream(destFile, offset > 0L).use { out ->
             val buffer = ByteArray(64 * 1024)
             while (total <= 0L || received < total) {
                 val toRead = if (total <= 0L) buffer.size else minOf(buffer.size.toLong(), total - received).toInt()
@@ -308,6 +371,23 @@ class RealSoulseekClient @Inject constructor(
             }
         }
         return received
+    }
+
+    /**
+     * Files of equal size from different uploaders can still hold different bytes (another rip, other tags), so a
+     * resume asks again for some bytes before [offset] and continues only if they match the ones already kept.
+     */
+    private fun verifyOverlap(input: InputStream, destFile: File, start: Long, offset: Long) {
+        val expected = ByteArray((offset - start).toInt())
+        RandomAccessFile(destFile, "r").use { file ->
+            file.seek(start)
+            file.readFully(expected)
+        }
+        val actual = ByteArray(expected.size)
+        DataInputStream(input).readFully(actual)
+        if (!actual.contentEquals(expected)) {
+            throw SoulseekTransferException("This uploader's copy differs from the part already received")
+        }
     }
 
     private suspend fun <T> withSession(
@@ -367,10 +447,13 @@ class RealSoulseekClient @Inject constructor(
         const val TRANSFER_READ_TIMEOUT_MS = 30_000
         const val PEER_WAIT_MS = 15_000L
         const val QUEUE_WAIT_MS = 20_000L
+        const val PREFETCH_PEERS = 24
+        const val RESUME_OVERLAP_BYTES = 64 * 1024L
+        const val NEXT_IN_QUEUE = 1
         const val FILE_WAIT_MS = 30_000L
         const val SEARCH_ATTEMPTS = 2
         val SEARCH_WINDOW = 12.seconds
-        val EMIT_INTERVAL = 600.milliseconds
-        val IDLE_CLOSE = 120.seconds
+        val EMIT_INTERVAL = 400.milliseconds
+        val IDLE_CLOSE = 300.seconds
     }
 }

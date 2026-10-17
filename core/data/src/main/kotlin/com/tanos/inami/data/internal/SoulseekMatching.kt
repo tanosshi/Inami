@@ -246,7 +246,12 @@ internal object SoulseekMatching {
 
     fun parseTrackInfo(fileName: String): SoulseekTrackInfo {
         val parts = fileName.split('\\', '/').filter { it.isNotBlank() }
-        val baseName = parts.lastOrNull().orEmpty().substringBeforeLast('.').let(::cleanFileTitle)
+        val rawBase = parts.lastOrNull().orEmpty().substringBeforeLast('.')
+        UNDERSCORE_TRACK.matchEntire(rawBase)?.takeUnless { match -> match.groupValues[1].all(Char::isDigit) }?.let { match ->
+            val (artist, album, title) = match.destructured
+            return SoulseekTrackInfo(artist.trim(), title.replace('_', ' ').trim(), album.trim())
+        }
+        val baseName = rawBase.let(::cleanFileTitle)
         val segments = baseName.split(DASH_SEPARATOR)
             .map { it.trim() }
             .filter { it.isNotBlank() && !it.all(Char::isDigit) && !DISC_MARKER.matches(it) }
@@ -255,14 +260,17 @@ internal object SoulseekMatching {
         val folders = parts.dropLast(1).map(::cleanFolderName).filterNot { DISC_MARKER.matches(it) }
         val parent = folders.getOrNull(folders.size - 1)?.takeUnless(::isGenericFolder)
         val grandparent = folders.getOrNull(folders.size - 2)?.takeUnless(::isGenericFolder)
-        val parentSplit = parent?.split(DASH_SEPARATOR, limit = 2)?.takeIf { it.size == 2 }
-        val folderArtist = parentSplit?.first()?.trim() ?: grandparent
-        val folderAlbum = parentSplit?.last()?.trim() ?: parent
+        val parentSplit = parent?.split(DASH_SEPARATOR, limit = 2)?.takeIf { it.size == 2 }?.map(String::trim)
+        // "1997 - OK Computer" names a year and an album; the artist is the folder above it.
+        val folderArtist = if (parentSplit != null && !YEAR.matches(parentSplit.first())) parentSplit.first() else grandparent
+        val folderAlbum = parentSplit?.last() ?: parent
         return if (segments.size >= 2) {
             SoulseekTrackInfo(artist = segments.first(), title = segments.last(), album = folderAlbum)
         } else {
+            // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
+            val artist = folderArtist ?: parent?.takeIf { parentSplit == null }
             SoulseekTrackInfo(
-                artist = folderArtist,
+                artist = artist,
                 title = segments.singleOrNull() ?: baseName.ifBlank { fileName },
                 album = folderAlbum.takeIf { folderArtist != null },
             )
@@ -293,15 +301,21 @@ internal object SoulseekMatching {
     private fun durationsAgree(first: Int?, second: Int?): Boolean =
         first == null || second == null || kotlin.math.abs(first - second) <= DURATION_TOLERANCE_SECONDS
 
+    // MP4 files may keep their index at the end, which the player then has to wait for before the first note.
     private val STREAM_ORDER = compareByDescending<SoulseekSearchItem> { it.freeUploadSlot }
         .thenBy { it.queueLength }
+        .thenBy { extensionOf(it.fileName) in MP4_EXTENSIONS }
         .thenByDescending { it.uploadSpeedBytesPerSecond }
+
+    private val MP4_EXTENSIONS = setOf("m4a", "mp4", "alac")
 
     private const val SPEED_POINT_BYTES = 25_000L
     private const val MAX_SPEED_POINTS = 120
     private const val MAX_QUEUE_PENALTY = 100
     private const val DURATION_TOLERANCE_SECONDS = 4
     private val DASH_SEPARATOR = Regex("\\s+[-–—]\\s+")
+    private val YEAR = Regex("""(?:19|20)\d{2}""")
+    private val UNDERSCORE_TRACK = Regex("""([^_]+)_([^_]+)_\d{1,3}_(.+)""")
     private val DISC_TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
     private val TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
 

@@ -186,10 +186,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val coversSincePublish = AtomicBoolean(false)
         val emitLock = Mutex()
-        suspend fun emitRanked() = emitLock.withLock {
+        suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
             val ranked = SearchResultRanking.rank(query, resultsMap).map { it.withStreamCover(streamCovers) }
             if (ranked.isNotEmpty()) send(InamiResult.Success(ranked))
+            ranked
         }
 
         coroutineScope {
@@ -221,12 +222,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
                                 if (processed.isNotEmpty()) {
                                     resultsMap[extractor.backend] = processed
+                                    val pending = if (withCovers) {
+                                        processed.filter { track ->
+                                            val info = track.coverLookupInfo() ?: return@filter false
+                                            val key = searchMetadata.keyOf(info) ?: return@filter false
+                                            val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
+                                            val known = searchMetadata.peek(info, seconds, settings)
+                                                ?.takeIf { it.artworkUrl != null }
+                                            if (known != null) streamCovers[key] = known
+                                            known == null && coverRequests.add(key)
+                                        }
+                                    } else {
+                                        emptyList()
+                                    }
                                     emitRanked()
                                     if (withCovers) {
-                                        processed.forEach { track ->
+                                        pending.forEach { track ->
                                             val info = track.coverLookupInfo() ?: return@forEach
                                             val key = searchMetadata.keyOf(info) ?: return@forEach
-                                            if (!coverRequests.add(key)) return@forEach
                                             launch {
                                                 val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
                                                 searchMetadata.resolve(info, seconds, settings)
@@ -266,7 +279,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 enrichedSincePublish.set(false)
                                 val hits = latest.map { item ->
                                     val info = infoOf(item)
-                                    val match = searchMetadata.keyOf(info)?.let(verified::get)
+                                    val match = searchMetadata.keyOf(info)?.let { key ->
+                                        verified[key] ?: searchMetadata.peek(info, item.durationSeconds, settings)
+                                            ?.also { known -> verified[key] = known }
+                                    }
                                     val cached = built[item.stableId()]
                                     if (cached != null && cached.second === match) {
                                         cached.first
@@ -274,7 +290,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                         item.toRemoteTrack(info, match, withCovers).also { built[item.stableId()] = it to match }
                                     }
                                 }
-                                if (hits.isNotEmpty()) {
+                                if (hits.isEmpty()) {
+                                    emptyList()
+                                } else {
                                     resultsMap[StreamSource.SOULSEEK] = hits
                                     emitRanked()
                                 }
@@ -289,12 +307,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 coroutineScope {
                                     soulseekRepository.get().search(query, soulseekLimit).collect { result ->
                                         latest = result.items
-                                        publish()
+                                        val ranked = publish()
                                         if (settings.networking.offlineMode) return@collect
-                                        result.items.forEach { item ->
+                                        val byRank = ranked.mapNotNull { it.soulseekItem } + result.items
+                                        byRank.forEach { item ->
                                             val info = infoOf(item)
                                             val key = searchMetadata.keyOf(info) ?: return@forEach
-                                            if (!requested.add(key)) return@forEach
+                                            if (verified.containsKey(key) || !requested.add(key)) return@forEach
                                             launch {
                                                 searchMetadata.resolve(info, item.durationSeconds, settings)?.let { match ->
                                                     verified[key] = match
@@ -927,9 +946,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         // NewPipe gives its regular YouTube search 6 s of this before retrying on YouTube Music.
         const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
-        const val SOULSEEK_SEARCH_SETTLE_MS = 600L
+        const val SOULSEEK_SEARCH_SETTLE_MS = 300L
         const val SOULSEEK_SEARCH_LIMIT = 50
-        const val SEARCH_METADATA_FLUSH_MS = 500L
+        const val SEARCH_METADATA_FLUSH_MS = 200L
         const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
         const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 15_000L
         const val FALLBACK_GRACE_MS = 2_000L

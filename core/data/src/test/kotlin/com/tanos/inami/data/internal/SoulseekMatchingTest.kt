@@ -200,6 +200,26 @@ class SoulseekMatchingTest {
         )
     }
 
+    @Test
+    fun `parseTrackInfo finds the artist behind years, generic folders and underscores`() {
+        assertEquals(
+            SoulseekTrackInfo("Radiohead", "Karma Police", "OK Computer"),
+            SoulseekMatching.parseTrackInfo("Albums\\Radiohead\\1997 - OK Computer\\06 - Karma Police.mp3"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Nirvana", "Smells Like Teen Spirit", null),
+            SoulseekMatching.parseTrackInfo("Music\\Nirvana\\01 - Smells Like Teen Spirit.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Radiohead", "Karma Police", null),
+            SoulseekMatching.parseTrackInfo("music\\Singles\\Radiohead\\Karma Police.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Radiohead", "Karma Police", "OK Computer"),
+            SoulseekMatching.parseTrackInfo("music\\Radiohead\\Radiohead_OK Computer_06_Karma Police.flac"),
+        )
+    }
+
     private fun item(
         user: String,
         file: String,

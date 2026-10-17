@@ -18,13 +18,13 @@ import kotlin.concurrent.thread
 @Singleton
 class SoulseekStreamServer @Inject constructor() {
 
-    private data class Entry(
-        val file: File,
-        val total: Long,
-        val watermark: StateFlow<Long>,
-        val completion: StateFlow<SoulseekStreamCompletion?>,
-        val contentType: String,
-    )
+    /** Read live: a stream's file and size are only settled once an uploader wins the race for the first byte. */
+    private class Entry(private val handle: SoulseekStreamHandle) {
+        val file: File get() = handle.cacheFile
+        val total: Long get() = handle.total
+        val watermark: StateFlow<Long> get() = handle.watermark
+        val completion: StateFlow<SoulseekStreamCompletion?> get() = handle.completion
+    }
 
     private val entries = ConcurrentHashMap<String, Entry>()
 
@@ -49,13 +49,7 @@ class SoulseekStreamServer @Inject constructor() {
 
     fun register(key: String, handle: SoulseekStreamHandle): String {
         val port = ensureStarted()
-        entries[key] = Entry(
-            file = handle.cacheFile,
-            total = handle.total,
-            watermark = handle.watermark,
-            completion = handle.completion,
-            contentType = contentTypeFor(handle.cacheFile.name),
-        )
+        entries[key] = Entry(handle)
         return "http://$LOOPBACK:$port/$key"
     }
 
@@ -133,7 +127,7 @@ class SoulseekStreamServer @Inject constructor() {
         val builder = StringBuilder()
         builder.append(statusLine).append(CRLF)
         builder.append("Accept-Ranges: bytes").append(CRLF)
-        builder.append("Content-Type: ").append(entry.contentType).append(CRLF)
+        builder.append("Content-Type: ").append(contentTypeFor(entry.file.name)).append(CRLF)
         builder.append("Connection: close").append(CRLF)
         if (total > 0) {
             builder.append("Content-Length: ").append(remaining).append(CRLF)

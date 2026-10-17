@@ -516,6 +516,7 @@ class SearchViewModel @Inject constructor(
             ?.let(::youtubeMusicPlaylistId)
         if (playlistId == null) {
             query.value = value
+            if (value.isNotBlank() && uiState.value.soulseekFilterEnabled) soulseekController.warmUp()
         } else {
             query.value = ""
             _playlistNavigation.tryEmit(
