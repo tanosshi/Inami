@@ -90,7 +90,7 @@ class InamiMediaSourceFactory(
         if (!headers.isNullOrEmpty()) httpFactory.setDefaultRequestProperties(headers)
         val factory = CacheDataSource.Factory()
             .setCache(streamCache)
-            .setUpstreamDataSourceFactory(httpFactory)
+            .setUpstreamDataSourceFactory(RangedStreamDataSource.Factory(httpFactory))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
         val itemUri = mediaItem.localConfiguration?.uri ?: return factory
         val stableKey = stableStreamCacheKey(itemUri.toString(), MediaItemMapper.streamSourceUrlOf(mediaItem))

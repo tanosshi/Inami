@@ -8,7 +8,6 @@ import androidx.media3.database.StandaloneDatabaseProvider
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.datasource.cache.CacheWriter
-import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.tanos.inami.model.MediaItemSpec
@@ -32,7 +31,7 @@ class StreamMediaCache @Inject constructor(
     val cache: SimpleCache by lazy {
         SimpleCache(
             context.cacheDir.resolve("media_stream_cache"),
-            LeastRecentlyUsedCacheEvictor(STREAM_CACHE_BYTES),
+            HeadProtectingCacheEvictor(STREAM_CACHE_BYTES),
             StandaloneDatabaseProvider(context),
         )
     }
@@ -83,7 +82,7 @@ class StreamMediaCache @Inject constructor(
         if (spec.httpHeaders.isNotEmpty()) http.setDefaultRequestProperties(spec.httpHeaders)
         return CacheDataSource.Factory()
             .setCache(cache)
-            .setUpstreamDataSourceFactory(http)
+            .setUpstreamDataSourceFactory(RangedStreamDataSource.Factory(http))
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
             .createDataSource()
     }
