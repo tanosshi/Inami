@@ -7,6 +7,7 @@ import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import java.io.File
 
 interface SoulseekRepository {
     fun savedUsername(): String?
@@ -15,17 +16,24 @@ interface SoulseekRepository {
 
     suspend fun logout() = Unit
 
+    suspend fun warmUp()
+
     suspend fun demoSearch(query: String, limit: Int = 20): SoulseekSearchResult
 
     fun search(query: String, limit: Int = 20): Flow<SoulseekSearchResult> = flow { emit(demoSearch(query, limit)) }
 
     suspend fun download(item: SoulseekSearchItem, destTreeUri: String? = null): SoulseekDownloadResult
 
-    fun streamDownload(
-        id: String,
+    fun streamCacheFile(name: String, item: SoulseekSearchItem): File
+
+    suspend fun streamTransfer(
         item: SoulseekSearchItem,
-        destTreeUri: String? = null,
-    ): SoulseekStreamHandle
+        file: File,
+        offset: Long,
+        onProgress: (bytes: Long, total: Long) -> Unit,
+    ): SoulseekDownloadResult
+
+    suspend fun saveStreamedFile(item: SoulseekSearchItem, file: File, destTreeUri: String?): String?
 
     fun clearStreamCache() = Unit
 

@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.LocalBackend
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
@@ -28,11 +29,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -74,8 +73,11 @@ class SoulseekDownloadController @Inject constructor(
     private var activeStreamId: String? = null
 
     @Volatile
-    private var activeHandle: SoulseekStreamHandle? = null
+    private var activeStream: SoulseekLiveStream? = null
     private var completionJob: Job? = null
+
+    @Volatile
+    private var lastWarmUpAt = 0L
     private val _picker = MutableStateFlow<SoulseekPickerState?>(null)
     val picker: StateFlow<SoulseekPickerState?> = _picker.asStateFlow()
 
@@ -117,11 +119,23 @@ class SoulseekDownloadController @Inject constructor(
     fun dismiss() {
         _picker.value = null
     }
-    /**
-     * Streams [item] while it downloads. [pool] holds the other search results: when the chosen uploader never starts
-     * sending, the same recording from another peer takes over behind the same player URL. Title, album and
-     * [artworkUri] are the ones the result row showed and stay on the song after it is saved.
-     */
+    fun warmUp() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastWarmUpAt < WARM_UP_INTERVAL_MS) return
+        lastWarmUpAt = now
+        appScope.launch(ioDispatcher) {
+            val repository = soulseek.get()
+            if (repository.savedUsername() == null) return@launch
+            try {
+                repository.warmUp()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.i(TAG, "Soulseek warm-up failed: ${error.message}")
+            }
+        }
+    }
+
     suspend fun streamItem(
         item: SoulseekSearchItem,
         title: String,
@@ -135,14 +149,25 @@ class SoulseekDownloadController @Inject constructor(
             return
         }
         stopStream()
-        withContext(ioDispatcher) { soulseek.get().clearStreamCache() }
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
         val id = "slstream-${streamCounter.incrementAndGet()}"
-        val peers = listOf(item) + SoulseekMatching.streamAlternates(item, pool, MAX_STREAM_PEERS - 1)
-        val handle = startAttempt(id, attempt = 0, peers.first(), destTreeUri) ?: return
-        val url = withContext(ioDispatcher) { streamServer.register(id, handle) }
+        val candidates = listOf(item) + SoulseekMatching.streamAlternates(item, pool, MAX_STREAM_PEERS - 1)
+        val prepared = withContext(ioDispatcher) {
+            val repository = soulseek.get()
+            if (repository.savedUsername() == null) return@withContext null
+            repository.clearStreamCache()
+            val stream = SoulseekLiveStream(id, candidates, pool, destTreeUri, repository) { notice ->
+                onStreamNotice(id, title, notice)
+            }
+            stream to streamServer.register(id, stream)
+        }
+        if (prepared == null) {
+            _status.value = "Log in to Soulseek before streaming"
+            return
+        }
+        val (stream, url) = prepared
         activeStreamId = id
-        activeHandle = handle
+        activeStream = stream
         val spec = MediaItemSpec(
             id = id,
             uri = url,
@@ -156,39 +181,16 @@ class SoulseekDownloadController @Inject constructor(
         _status.value = "Streaming \"$title\" from Soulseek..."
         player.get().setQueue(listOf(spec), startIndex = 0)
         player.get().play()
-        completionJob = appScope.launch { followStream(id, spec, title, peers, handle, destTreeUri) }
+        completionJob = appScope.launch { runStream(id, spec, title, stream) }
     }
 
-    private suspend fun followStream(
-        id: String,
-        spec: MediaItemSpec,
-        title: String,
-        peers: List<SoulseekSearchItem>,
-        firstHandle: SoulseekStreamHandle,
-        destTreeUri: String?,
-    ) {
-        var handle = firstHandle
+    private suspend fun runStream(id: String, spec: MediaItemSpec, title: String, stream: SoulseekLiveStream) {
         try {
-            var attempt = 0
-            while (!awaitFirstBytes(handle)) {
-                val reason = handle.completion.value?.message
-                handle.cancel()
-                attempt++
-                val next = peers.getOrNull(attempt)
-                if (next == null) {
-                    reportStreamFailure(id, reason ?: "no uploader started sending")
-                    return
-                }
-                Log.i(TAG, "stream $id: ${peers[attempt - 1].username} sent nothing ($reason); trying ${next.username}")
-                if (activeStreamId == id) _status.value = "Trying another Soulseek peer for \"$title\"..."
-                handle = startAttempt(id, attempt, next, destTreeUri) ?: return
-                activeHandle = handle
-                streamServer.register(id, handle)
-            }
-            val result = handle.completion.first { it != null }!!
+            stream.run()
+            val result = stream.completion.value ?: return
             when (result.status) {
                 SoulseekStreamStatus.COMPLETED -> if (activeStreamId == id) {
-                    val finalUri = result.libraryUri ?: handle.cacheFile.toUri()
+                    val finalUri = result.libraryUri ?: stream.cacheFile.toUri()
                     player.get().replaceCurrentIfStream(
                         id,
                         spec.copy(uri = finalUri, source = SongSource.LOCAL, sourceBackend = null),
@@ -199,35 +201,18 @@ class SoulseekDownloadController @Inject constructor(
                 SoulseekStreamStatus.FAILED -> reportStreamFailure(id, result.message ?: "error")
                 SoulseekStreamStatus.DOWNLOADING -> Unit
             }
-        } catch (cancelled: CancellationException) {
-            handle.cancel()
-            throw cancelled
         } finally {
             streamServer.unregister(id)
         }
     }
 
-    private suspend fun awaitFirstBytes(handle: SoulseekStreamHandle): Boolean {
-        withTimeoutOrNull(FIRST_BYTE_TIMEOUT_MS) {
-            combine(handle.watermark, handle.completion) { received, done -> received > 0L || done != null }
-                .first { it }
+    private fun onStreamNotice(id: String, title: String, notice: SoulseekStreamNotice) {
+        if (activeStreamId != id) return
+        _status.value = when (notice) {
+            SoulseekStreamNotice.SWITCHING_PEER -> "Trying another Soulseek peer for \"$title\"..."
+            SoulseekStreamNotice.RESUMING -> "Uploader dropped; resuming \"$title\" from another peer..."
         }
-        return handle.watermark.value > 0L
     }
-
-    private suspend fun startAttempt(
-        id: String,
-        attempt: Int,
-        item: SoulseekSearchItem,
-        destTreeUri: String?,
-    ): SoulseekStreamHandle? = runCatching {
-        withContext(ioDispatcher) { soulseek.get().streamDownload("$id-$attempt", item, destTreeUri) }
-    }
-        .onFailure { error ->
-            if (error is CancellationException) throw error
-            _status.value = error.toUserMessage("Could not start Soulseek stream")
-        }
-        .getOrNull()
 
     private fun reportStreamFailure(id: String, message: String) {
         if (activeStreamId != id) return
@@ -238,9 +223,9 @@ class SoulseekDownloadController @Inject constructor(
     fun stopStream() {
         completionJob?.cancel()
         completionJob = null
-        activeHandle?.cancel()
+        activeStream?.cancel()
         activeStreamId?.let { streamServer.unregister(it) }
-        activeHandle = null
+        activeStream = null
         activeStreamId = null
     }
 
@@ -391,7 +376,7 @@ class SoulseekDownloadController @Inject constructor(
 
     private companion object {
         const val TAG = "Soulseek"
-        const val MAX_STREAM_PEERS = 4
-        const val FIRST_BYTE_TIMEOUT_MS = 12_000L
+        const val MAX_STREAM_PEERS = 6
+        const val WARM_UP_INTERVAL_MS = 20_000L
     }
 }

@@ -59,6 +59,7 @@ internal class SoulseekSession private constructor(
     private val routes = ConcurrentHashMap<String, DownloadRoute>()
     private val downloadLocks = ConcurrentHashMap<String, Mutex>()
     private val addressRequests = ConcurrentHashMap<String, CompletableDeferred<SoulseekCodec.PeerAddress?>>()
+    private val addressCache = ConcurrentHashMap<String, CachedAddress>()
     private val searchPeerSlots = Semaphore(MAX_SEARCH_PEERS)
     private val inboundSlots = Semaphore(MAX_INBOUND_PEERS)
     private val searchSockets = SocketRegistry()
@@ -67,6 +68,9 @@ internal class SoulseekSession private constructor(
     private val peerDropped = AtomicInteger(0)
     private val peerResponses = AtomicInteger(0)
     private val serverFrames = AtomicInteger(0)
+
+    @Volatile
+    private var lastServerFrameAt = System.nanoTime()
 
     @Volatile
     private var closeCause: SoulseekSessionException? = null
@@ -113,11 +117,35 @@ internal class SoulseekSession private constructor(
 
     suspend fun resolvePeerAddress(peerUsername: String): SoulseekCodec.PeerAddress? {
         val key = peerUsername.lowercase()
+        cachedAddress(key)?.let { return it }
         val request = addressRequests.computeIfAbsent(key) { CompletableDeferred() }
         send { SoulseekCodec.writeGetPeerAddress(it, peerUsername) }
         val address = withTimeoutOrNull(RESOLVE_WAIT_MS) { request.await() }
         addressRequests.remove(key, request)
-        return address?.takeIf { it.port > 0 && !it.address.isAnyLocalAddress }
+        return address
+    }
+
+    fun prefetchAddresses(usernames: Collection<String>) {
+        usernames.forEach { peerUsername ->
+            val key = peerUsername.lowercase()
+            if (cachedAddress(key) != null || addressRequests.containsKey(key)) return@forEach
+            addressRequests.putIfAbsent(key, CompletableDeferred())
+            runCatching { send { SoulseekCodec.writeGetPeerAddress(it, peerUsername) } }
+        }
+    }
+
+    private fun cachedAddress(key: String): SoulseekCodec.PeerAddress? {
+        val cached = addressCache[key] ?: return null
+        if (System.nanoTime() - cached.atNanos <= ADDRESS_TTL_NANOS) return cached.address
+        addressCache.remove(key, cached)
+        return null
+    }
+
+    /** A connection quiet for a while may be a dropped NAT mapping, so it is probed before being trusted. */
+    suspend fun isResponsive(): Boolean {
+        if (!isOpen) return false
+        if (System.nanoTime() - lastServerFrameAt < QUIET_PROBE_NANOS) return true
+        return verifyAlive()
     }
 
     /**
@@ -184,12 +212,15 @@ internal class SoulseekSession private constructor(
             while (isOpen) {
                 val frame = SoulseekCodec.readFrame(input)
                 serverFrames.incrementAndGet()
+                lastServerFrameAt = System.nanoTime()
                 when (SoulseekCodec.serverCode(frame)) {
                     SoulseekCodec.CONNECT_TO_PEER ->
                         runCatching { SoulseekCodec.parseConnectToPeer(frame) }.getOrNull()?.let(::onConnectToPeer)
                     SoulseekCodec.GET_PEER_ADDRESS ->
                         runCatching { SoulseekCodec.parseGetPeerAddress(frame) }.getOrNull()?.let { address ->
-                            addressRequests.remove(address.username.lowercase())?.complete(address)
+                            val key = address.username.lowercase()
+                            if (address.isReachable) addressCache[key] = CachedAddress(address, System.nanoTime())
+                            addressRequests.remove(key)?.complete(address)
                         }
                     SoulseekCodec.RELOGGED -> {
                         close(
@@ -376,8 +407,15 @@ internal class SoulseekSession private constructor(
         private const val MAX_SEARCH_PEERS = 24
         private const val MAX_INBOUND_PEERS = 8
         private const val MAX_PEER_FRAMES = 4
+        private const val ADDRESS_TTL_NANOS = 10L * 60 * 1_000_000_000
+        private const val QUIET_PROBE_NANOS = 45L * 1_000_000_000
     }
 }
+
+private class CachedAddress(val address: SoulseekCodec.PeerAddress, val atNanos: Long)
+
+internal val SoulseekCodec.PeerAddress.isReachable: Boolean
+    get() = port > 0 && !address.isAnyLocalAddress
 
 internal class SoulseekSearch(val token: Int, private val limit: Int) {
     private val perUserLimit = (limit / PER_USER_DIVISOR).coerceAtLeast(MIN_PER_USER)

@@ -9,6 +9,8 @@ import kotlinx.coroutines.flow.Flow
 interface SoulseekClient {
     suspend fun login(username: String, password: String): SoulseekLoginResult
 
+    suspend fun warmUp(username: String, password: String)
+
     suspend fun disconnect()
 
     fun search(
@@ -30,6 +32,8 @@ interface SoulseekClient {
         password: String,
         item: SoulseekSearchItem,
         destFile: java.io.File,
+        offset: Long = 0L,
+        keepPartial: Boolean = false,
         onProgress: (bytes: Long, total: Long) -> Unit = { _, _ -> },
     ): SoulseekDownloadResult
 }
