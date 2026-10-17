@@ -61,6 +61,8 @@ interface PlayerController {
 
     fun preloadStreamHead(spec: MediaItemSpec) = Unit
 
+    fun preloadArtwork(url: String?) = Unit
+
     /**
      * Songs from another device ([com.tanos.inami.model.SongSource.REMOTE]) play only through [resolver]
      * (Play here, D1); null makes them fail closed. Players that cannot play them ignore this.
