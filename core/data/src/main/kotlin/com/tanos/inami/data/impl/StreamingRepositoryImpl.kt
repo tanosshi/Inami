@@ -18,6 +18,7 @@ import com.tanos.inami.data.internal.ResolveLaneHealth
 import com.tanos.inami.data.internal.SharedCalls
 import com.tanos.inami.data.internal.SponsorSegmentCache
 import com.tanos.inami.data.internal.StreamUrlCache
+import com.tanos.inami.data.internal.actNamedIn
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SearchMetadataResolver
 import com.tanos.inami.data.internal.SearchResultRanking
@@ -41,6 +42,7 @@ import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.invidious.InvidiousClient
@@ -369,13 +371,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
+        val visibleArtist = track.artist?.visibleTextOrNull()
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
-            track.artist.orEmpty(),
+            visibleArtist.orEmpty(),
             track.title,
         )
         // A title-only lookup credits whichever artist ranks first for that title, usually the wrong one.
         if (artist.isBlank()) {
-            return track.copy(title = title.takeIf { it.isNotBlank() } ?: track.title)
+            return track.copy(artist = visibleArtist, title = title.takeIf { it.isNotBlank() } ?: track.title)
         }
         val options = runCatching { settingsRepository.observeSettings().first().metadataEnricherOptions }
             .getOrDefault(emptySet())
@@ -383,19 +386,30 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val identity = metadataFetcher.identifyTrack(artist, title, track.durationMs, options)
             ?: com.tanos.inami.data.internal.SoulseekMatching.primaryArtist(artist)
                 ?.let { primary -> metadataFetcher.identifyTrack(primary, title, track.durationMs, options) }
+        val guests = guestsCreditedOn(artist)
         if (identity == null) {
-            return track.copy(
-                artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
-                title = title.takeIf { it.isNotBlank() } ?: track.title,
-            )
+            val (mainArtist, titled) = creditGuestsOnTitle(artist, title.ifBlank { track.title }, guests)
+            return track.copy(artist = mainArtist.ifBlank { track.artist.orEmpty() }, title = titled)
         }
         Log.i(TAG, "\"$artist - $title\" identified by ${identity.source} as \"${identity.artist} - ${identity.title}\"")
+        val (identityArtist, identityTitle) = creditGuestsOnTitle(identity.artist, identity.title, guests)
         return track.copy(
-            artist = identity.artist,
-            title = identity.title,
+            artist = identityArtist,
+            title = identityTitle,
             thumbnailUrl = identity.artworkUrl ?: track.thumbnailUrl,
         )
     }
+
+    /** "TWICE feat. Megan Thee Stallion" and "Strategy" read "TWICE" and "Strategy (feat. Megan Thee Stallion)". */
+    private fun creditGuestsOnTitle(artist: String, title: String, knownGuests: String?): Pair<String, String> {
+        val guests = guestsCreditedOn(artist) ?: knownGuests
+        val mainArtist = artist.replace(GUEST_CREDIT_IN_ARTIST, "").trim()
+        val titled = if (guests == null || GUEST_CREDIT_IN_TITLE.containsMatchIn(title)) title else "$title (feat. $guests)"
+        return mainArtist to titled
+    }
+
+    private fun guestsCreditedOn(artist: String): String? =
+        GUEST_CREDIT_IN_ARTIST.find(artist)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
 
     override suspend fun albumTracks(artist: String, album: String) =
         itunesLookup.albumTracks(artist, album)
@@ -723,7 +737,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
             InamiResult.Loading -> null
         } ?: return null
         Log.i(TAG, "Successfully resolved SoundCloud track \"${track.title}\" (${track.sourceId}) via YouTube fallback")
-        return resolved.copy(sourceUrl = youTubeTrack.sourceUrl)
+        return resolved.copy(
+            sourceUrl = youTubeTrack.sourceUrl,
+            title = youTubeTrack.title.ifBlank { resolved.title.orEmpty() }.ifBlank { null },
+            artist = youTubeTrack.artist ?: resolved.artist,
+        )
     }
 
     /**
@@ -788,7 +806,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ): InamiResult<MediaItemSpec> =
         when (val resolved = resolveWarmingSegments(track, ResolveMode.PLAY, forceRefresh)) {
             is InamiResult.Success -> {
-                val spec = resolved.data.toSpec(track)
+                val spec = resolved.data.toSpec(track, artistFor(track, resolved.data))
                 val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
                 applicationScope.launch {
                     lyricsRepository.get().load(
@@ -806,7 +824,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
         when (val resolved = resolveWarmingSegments(track, ResolveMode.PREFETCH, forceRefresh = false)) {
-            is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
+            is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track, artistFor(track, resolved.data)))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
         }
@@ -826,11 +844,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun StreamResult.toSpec(track: RemoteTrack): MediaItemSpec = MediaItemSpec(
+    private suspend fun artistFor(track: RemoteTrack, stream: StreamResult): String? {
+        track.artist?.visibleTextOrNull()?.let { return it }
+        val playsStandIn = stream.sourceUrl != null && stream.sourceUrl != track.sourceUrl
+        val act = stream.title?.takeIf { playsStandIn }?.let { actNamedIn(it, track.title) }
+            ?: return stream.artist?.visibleTextOrNull()
+        val options = runCatching { settingsRepository.observeSettings().first().metadataEnricherOptions }
+            .getOrDefault(emptySet())
+            .ifEmpty { MetadataEnricherOption.entries.toSet() }
+        val confirmed = runCatching { metadataFetcher.identifyTrack(act, track.title, track.durationMs, options) }.getOrNull()
+        return (confirmed?.artist ?: act).also { Log.i(TAG, "${track.sourceId} names nobody; credited to \"$it\" from its stand-in") }
+    }
+
+    private fun StreamResult.toSpec(track: RemoteTrack, artistLine: String?): MediaItemSpec = MediaItemSpec(
         id = track.sourceId,
         uri = url,
         title = track.title,
-        artist = track.artist ?: artist ?: "Unknown",
+        artist = artistLine ?: "Unknown",
         artworkUri = track.thumbnailUrl,
         source = SongSource.STREAM,
         httpHeaders = httpHeaders,
@@ -910,6 +940,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4
         const val REFUSED_LANE_MS = 30 * 60_000L
         const val LANE_MEMORY = 256
+        val GUEST_CREDIT_IN_ARTIST = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$""", RegexOption.IGNORE_CASE)
+        val GUEST_CREDIT_IN_TITLE = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s""", RegexOption.IGNORE_CASE)
     }
 }
 

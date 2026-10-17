@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.InamiDispatcher
@@ -421,7 +422,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         return RecommendationSeed(
             videoId = videoId,
             title = selected.title,
-            artist = selected.artist.orEmpty().ifBlank { "Unknown artist" },
+            artist = selected.artist?.visibleTextOrNull() ?: "Unknown artist",
             album = selected.album,
             sourceUrl = selected.sourceUrl,
         )

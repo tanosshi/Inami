@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.visibleTextOrNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
@@ -238,6 +239,13 @@ class SearchViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
 
+    private val discoveredArtists = MutableStateFlow<Map<String, String>>(emptyMap())
+
+    private fun SearchPhase.withDiscoveredArtists(names: Map<String, String>): SearchPhase {
+        if (this !is SearchPhase.Results || names.isEmpty()) return this
+        return copy(tracks = tracks.map { track -> names[track.sourceId]?.takeIf { track.artist == null }?.let { track.copy(artist = it) } ?: track })
+    }
+
     private val observedPhase: Flow<SearchPhase> = flow {
         coroutineScope {
             launch {
@@ -256,6 +264,11 @@ class SearchViewModel @Inject constructor(
                                 launch {
                                     try {
                                         val resolved = streamingRepository.prefetchToSpec(track)
+                                        if (track.artist == null && resolved is InamiResult.Success &&
+                                            !resolved.data.artist.equals("Unknown", ignoreCase = true)
+                                        ) {
+                                            discoveredArtists.update { it + (track.sourceId to resolved.data.artist) }
+                                        }
                                         if (index == 0 && resolved is InamiResult.Success) {
                                             playerController.preloadStreamHead(resolved.data)
                                         }
@@ -396,7 +409,7 @@ class SearchViewModel @Inject constructor(
     private val searchState =
         combine(
             debouncedLocalQuery,
-            observedPhase,
+            combine(observedPhase, discoveredArtists) { phase, names -> phase.withDiscoveredArtists(names) },
             resolvingIds,
             libraryState,
             lyricsQuery,
@@ -662,7 +675,7 @@ class SearchViewModel @Inject constructor(
                         val metadata = enrichedTrack.await()
                         val spec = result.data.copy(
                             title = metadata.title,
-                            artist = metadata.artist.orEmpty().ifBlank { result.data.artist },
+                            artist = metadata.artist?.visibleTextOrNull() ?: result.data.artist,
                             artworkUri = metadata.thumbnailUrl ?: result.data.artworkUri,
                         )
                         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L

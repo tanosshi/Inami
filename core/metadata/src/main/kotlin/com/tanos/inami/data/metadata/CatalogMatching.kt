@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.model.visibleTextOrNull
 import java.text.Normalizer
 
 fun creditsShareAct(wanted: String, candidate: String): Boolean {
@@ -23,7 +24,8 @@ fun albumsAgree(wanted: String, candidate: String): Boolean {
 }
 
 fun catalogWords(text: String): Set<String> {
-    val folded = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
+    val visible = text.visibleTextOrNull() ?: return emptySet()
+    val folded = Normalizer.normalize(visible.lowercase(), Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
     return WORD.findAll(folded).map { it.value }.toSet()
 }
 

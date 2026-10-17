@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.LocalBackend
 import android.content.ComponentName
 import android.content.Context
@@ -746,7 +747,7 @@ class PlayerControllerImpl @Inject constructor(
                             ?: track
                         val spec = resolved.data.copy(
                             title = metadata.title,
-                            artist = metadata.artist.orEmpty().ifBlank { resolved.data.artist },
+                            artist = metadata.artist?.visibleTextOrNull() ?: resolved.data.artist,
                             artworkUri = metadata.thumbnailUrl ?: resolved.data.artworkUri,
                         )
                         val newItem = MediaItemMapper.fromSpec(spec)
@@ -1622,7 +1623,8 @@ class PlayerControllerImpl @Inject constructor(
             MediaItemMapper.withPolishedMetadata(
                 item = this,
                 title = previous.mediaMetadata.title?.toString(),
-                artist = previous.mediaMetadata.artist?.toString(),
+                // A placeholder never hides a name the resolve found (a nameless upload credited from its stand-in).
+                artist = previous.mediaMetadata.artist?.toString()?.takeUnless { it.isPlaceholderArtist() },
                 artworkUri = previous.mediaMetadata.artworkUri?.toString(),
             )
         }
@@ -1657,6 +1659,9 @@ class PlayerControllerImpl @Inject constructor(
             }
         }
     }
+
+    private fun String.isPlaceholderArtist(): Boolean =
+        isBlank() || equals("Unknown", ignoreCase = true) || equals("Unknown Artist", ignoreCase = true)
 
     private fun upcomingIndices(player: Player, count: Int): List<Int> = buildList {
         val timeline = player.currentTimeline

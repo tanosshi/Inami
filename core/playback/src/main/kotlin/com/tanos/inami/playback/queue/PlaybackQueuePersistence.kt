@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.queue
 
+import com.tanos.inami.model.visibleTextOrNull
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -205,7 +206,7 @@ class PlaybackQueuePersistence @Inject constructor(
             resolved.data.copy(
                 id = item.mediaId,
                 title = track.title.ifBlank { resolved.data.title },
-                artist = track.artist.orEmpty().ifBlank { resolved.data.artist },
+                artist = track.artist?.visibleTextOrNull() ?: resolved.data.artist,
                 artworkUri = track.thumbnailUrl ?: resolved.data.artworkUri,
             ),
         )
