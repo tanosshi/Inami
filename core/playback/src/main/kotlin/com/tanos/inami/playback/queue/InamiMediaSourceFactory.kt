@@ -88,10 +88,16 @@ class InamiMediaSourceFactory(
                 key.removePrefix(HEADER_PREFIX) to (mediaItem.requestMetadata.extras?.getString(key) ?: "")
             }
         if (!headers.isNullOrEmpty()) httpFactory.setDefaultRequestProperties(headers)
-        return CacheDataSource.Factory()
+        val factory = CacheDataSource.Factory()
             .setCache(streamCache)
             .setUpstreamDataSourceFactory(httpFactory)
             .setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR)
+        val itemUri = mediaItem.localConfiguration?.uri ?: return factory
+        val stableKey = stableStreamCacheKey(itemUri.toString(), MediaItemMapper.streamSourceUrlOf(mediaItem))
+            ?: return factory
+        return factory.setCacheKeyFactory { dataSpec ->
+            dataSpec.key ?: if (dataSpec.uri == itemUri) stableKey else dataSpec.uri.toString()
+        }
     }
 
     private fun isLoopback(mediaItem: MediaItem): Boolean {

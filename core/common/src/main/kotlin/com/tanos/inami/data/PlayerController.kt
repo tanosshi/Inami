@@ -56,6 +56,8 @@ interface PlayerController {
 
     fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec)
 
+    fun preloadStreamHead(spec: MediaItemSpec) = Unit
+
     /**
      * Songs from another device ([com.tanos.inami.model.SongSource.REMOTE]) play only through [resolver]
      * (Play here, D1); null makes them fail closed. Players that cannot play them ignore this.
