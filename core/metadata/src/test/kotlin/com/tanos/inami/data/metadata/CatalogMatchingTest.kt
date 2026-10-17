@@ -39,4 +39,9 @@ class CatalogMatchingTest {
         assertTrue(albumsAgree("Songs About Jane", "Songs About Jane (10th Anniversary Deluxe Edition)"))
         assertFalse(albumsAgree("Songs About Jane", "Overexposed"))
     }
+
+    @Test
+    fun `an invisible uploader name matches no act`() {
+        assertFalse(creditsShareAct("ㅤ", "ㅤ"))
+    }
 }

@@ -2,6 +2,7 @@
 
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.model.visibleTextOrNull
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -72,7 +73,7 @@ fun RemoteSongActionsSheet(
                     ArtworkImage(track.thumbnailUrl, null, Modifier.size(52.dp))
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
                         Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(track.artist.orEmpty().ifBlank { "Unknown artist" }, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(track.artist?.visibleTextOrNull() ?: "Unknown artist", color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 HorizontalDivider()

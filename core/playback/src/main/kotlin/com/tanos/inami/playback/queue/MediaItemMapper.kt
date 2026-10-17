@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.queue
 
+import com.tanos.inami.model.visibleTextOrNull
 import android.net.Uri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -157,8 +158,8 @@ object MediaItemMapper {
 
     fun withPolishedMetadata(item: MediaItem, title: String?, artist: String?, artworkUri: String?): MediaItem {
         val metadata = item.mediaMetadata.buildUpon()
-        if (!title.isNullOrBlank()) metadata.setTitle(title)
-        if (!artist.isNullOrBlank()) metadata.setArtist(artist)
+        title?.visibleTextOrNull()?.let(metadata::setTitle)
+        artist?.visibleTextOrNull()?.let(metadata::setArtist)
         if (!artworkUri.isNullOrBlank()) metadata.setArtworkUri(Uri.parse(artworkUri))
         metadata.setExtras(
             android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle()).apply { putBoolean(EXTRA_POLISHED, true) },

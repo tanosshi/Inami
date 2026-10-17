@@ -6,6 +6,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamDeliveryMethod
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
@@ -44,7 +45,7 @@ class SoundCloudStreamExtractor @Inject constructor(
                         sourceId = cleanUrl.soundCloudId(),
                         sourceUrl = cleanUrl,
                         title = item.name.orEmpty(),
-                        artist = item.uploaderName,
+                        artist = item.uploaderName?.visibleTextOrNull(),
                         durationMs = item.duration.takeIf { it > 0 }?.times(1000L) ?: 0L,
                         thumbnailUrl = item.thumbnails.maxByOrNull { it.width }?.url,
                         backend = StreamSource.SOUNDCLOUD,
@@ -69,7 +70,7 @@ class SoundCloudStreamExtractor @Inject constructor(
             httpHeaders = streamPlaybackHeaders(),
             expiresAtMillis = expiryFromUrl(best.url),
             backend = StreamSource.SOUNDCLOUD,
-            artist = info.uploaderName?.takeIf { it.isNotBlank() },
+            artist = info.uploaderName?.visibleTextOrNull(),
         )
     }
 }
