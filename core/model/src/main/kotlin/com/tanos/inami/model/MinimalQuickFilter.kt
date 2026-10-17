@@ -5,6 +5,21 @@ private val releaseSuffix = Regex(
     option = RegexOption.IGNORE_CASE,
 )
 private val artistTitleSeparator = Regex("\\s+[|\\-–—]\\s+")
+
+/**
+ * What an upload adds around a song's title: "(Official Video)", "[Official Lyric Video]", "(Audio)", "(Music Video)",
+ * "[MV]", "(Lyrics)". Words that mark another recording, such as "(Live)" or "(Remix)", stay.
+ */
+private val bracketedUploadLabel = Regex(
+    """\s*[(\[【]\s*(?:official\s+)?(?:music\s+|lyrics?\s+|performance\s+)?""" +
+        """(?:video|audio|mv|m/v|visuali[sz]er|lyrics?)(?:\s+(?:video|ver\.?|version))?\s*[)\]】]""",
+    RegexOption.IGNORE_CASE,
+)
+
+private val trailingUploadLabel = Regex(
+    """\s*(?:[|\-–—]\s*)?official\s+(?:music\s+|lyrics?\s+)?(?:video|audio|mv|m/v|visuali[sz]er)\s*$""",
+    RegexOption.IGNORE_CASE,
+)
 private val comparisonNoise = Regex("[^\\p{L}\\p{N}]+")
 private val comparisonArticles = setOf("a", "an", "the")
 
@@ -12,6 +27,13 @@ fun String.withoutReleaseSuffix(): String {
     val filtered = replace(releaseSuffix, "").trim()
     return filtered.ifEmpty { trim() }
 }
+
+fun String.withoutUploadLabels(): String {
+    val filtered = replace(bracketedUploadLabel, "").replace(trailingUploadLabel, "").trim()
+    return filtered.ifEmpty { trim() }
+}
+
+private fun String.cleanTitle(): String = withoutUploadLabels().withoutReleaseSuffix()
 
 fun String.isUnknownArtistName(): Boolean =
     trim().equals("<unknown>", ignoreCase = true)
@@ -33,7 +55,7 @@ fun Song.applyMinimalQuickFilter(enabled: Boolean): Song? {
     if (!enabled) return this
     if (artist.isUnknownArtistName()) return null
     return copy(
-        title = title.withoutReleaseSuffix(),
+        title = title.cleanTitle().withoutMatchingArtistPrefix(artist),
         artist = artist.withoutReleaseSuffix(),
         album = album.withoutReleaseSuffix(),
     )
@@ -43,7 +65,7 @@ fun RemoteTrack.applyMinimalQuickFilter(enabled: Boolean): RemoteTrack? {
     if (!enabled) return this
     if (artist?.isUnknownArtistName() == true) return null
     val filteredArtist = artist?.withoutReleaseSuffix()
-    val filteredTitle = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtist)
+    val filteredTitle = title.cleanTitle().withoutMatchingArtistPrefix(filteredArtist)
     val filteredAlbum = album?.withoutReleaseSuffix()
     if (filteredTitle == title && filteredArtist == artist && filteredAlbum == album) return this
     return copy(title = filteredTitle, artist = filteredArtist, album = filteredAlbum)
@@ -54,7 +76,7 @@ fun RecommendationCandidate.applyMinimalQuickFilter(enabled: Boolean): Recommend
     if (artists.any(String::isUnknownArtistName)) return null
     val filteredArtists = artists.map(String::withoutReleaseSuffix)
     return copy(
-        title = title.withoutReleaseSuffix().withoutMatchingArtistPrefix(filteredArtists.firstOrNull()),
+        title = title.cleanTitle().withoutMatchingArtistPrefix(filteredArtists.firstOrNull()),
         artists = filteredArtists,
         album = album?.withoutReleaseSuffix(),
     )
@@ -70,7 +92,7 @@ fun SongListItem.applyMinimalQuickFilter(enabled: Boolean): SongListItem? {
     if (!enabled) return this
     if (artist.isUnknownArtistName()) return null
     return copy(
-        title = title.withoutReleaseSuffix(),
+        title = title.cleanTitle().withoutMatchingArtistPrefix(artist),
         artist = artist.withoutReleaseSuffix(),
         album = album.withoutReleaseSuffix(),
     )

@@ -29,6 +29,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
@@ -55,6 +56,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -103,7 +105,10 @@ class PlaylistViewModel @Inject constructor(
     val bulkImportItems: StateFlow<List<BulkPlaylistImportItem>> = _bulkImportItems.asStateFlow()
 
     private val _youtubeMusicDetail = MutableStateFlow(YouTubeMusicPlaylistDetailState())
-    val youtubeMusicDetail: StateFlow<YouTubeMusicPlaylistDetailState> = _youtubeMusicDetail.asStateFlow()
+    val youtubeMusicDetail: StateFlow<YouTubeMusicPlaylistDetailState> =
+        combine(_youtubeMusicDetail, settings.map { it.minimalQuickFilterEnabled }.distinctUntilChanged()) { detail, minimal ->
+            if (minimal) detail.copy(tracks = detail.tracks.mapNotNull { it.applyMinimalQuickFilter(true) }) else detail
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeMusicPlaylistDetailState())
 
     private val linkedPlaylistRefreshes = mutableSetOf<Long>()
     private var detailPlaylistJob: Job? = null
@@ -1018,8 +1023,9 @@ class PlaylistViewModel @Inject constructor(
                                 ?: association.fallbackDownloadState(),
                         )
                     }
+                val minimal = settings.value.minimalQuickFilterEnabled
                 update.copy(
-                    onlineTracks = update.onlineTracks + extras,
+                    onlineTracks = (update.onlineTracks + extras).mapNotNull { it.applyMinimalQuickFilter(minimal) },
                     pendingTracks = pendingItems,
                 )
             }

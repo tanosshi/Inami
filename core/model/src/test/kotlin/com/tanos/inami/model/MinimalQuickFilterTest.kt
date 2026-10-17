@@ -75,4 +75,28 @@ class MinimalQuickFilterTest {
         )
         assertEquals("Live - Berlin", track.applyMinimalQuickFilter(true)?.title)
     }
+
+    @Test
+    fun `upload labels leave online titles`() {
+        fun cleaned(title: String) = RemoteTrack(
+            sourceId = "id",
+            sourceUrl = "https://www.youtube.com/watch?v=id",
+            title = title,
+            artist = "ILLIT",
+            backend = StreamSource.NEWPIPE,
+        ).applyMinimalQuickFilter(enabled = true)?.title
+
+        assertEquals("Sunday Morning", cleaned("Sunday Morning (Official Video)"))
+        assertEquals("Sunday Morning", cleaned("Sunday Morning [Official Lyric Video]"))
+        assertEquals("Sunday Morning", cleaned("Sunday Morning (Audio)"))
+        assertEquals("Sunday Morning", cleaned("Sunday Morning (Music Video)"))
+        assertEquals("Sunday Morning", cleaned("ILLIT - Sunday Morning | Official MV"))
+        assertEquals("Sunday Morning (Live)", cleaned("Sunday Morning (Live)"))
+        assertEquals("Sunday Morning (Remix)", cleaned("Sunday Morning (Remix) (Official Audio)"))
+    }
+
+    @Test
+    fun `a title that is only a label is kept`() {
+        assertEquals("Official Video", "Official Video".withoutUploadLabels())
+    }
 }
