@@ -29,6 +29,7 @@ class MetadataEnricherOptionCategoryTest {
                 MetadataEnricherOption.COVERS_ITUNES,
                 MetadataEnricherOption.COVERS_BANDCAMP,
                 MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE,
+                MetadataEnricherOption.COVERS_DEEZER,
             ),
             grouped.getValue(CustomProviderCategory.COVERS).toSet(),
         )

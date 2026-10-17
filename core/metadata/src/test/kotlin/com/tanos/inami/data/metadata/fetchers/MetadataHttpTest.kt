@@ -56,6 +56,15 @@ class MetadataHttpTest {
     }
 
     @Test
+    fun `a not found answer is conclusive but a failing server is not`() = kotlinx.coroutines.runBlocking {
+        val notFound = MetadataHttp(clientReturning(AtomicInteger(), 404))
+        val overloaded = MetadataHttp(clientReturning(AtomicInteger(), 503))
+
+        assertEquals(RequestOutcome(null, conclusive = true), notFound.withOutcome { notFound.getText("https://lrclib.net/api/get") })
+        assertEquals(RequestOutcome(null, conclusive = false), overloaded.withOutcome { overloaded.getText("https://lrclib.net/api/get") })
+    }
+
+    @Test
     fun `406 does not defer later Lastfm requests`() {
         val calls = AtomicInteger()
         val http = MetadataHttp(clientReturning(calls, 406))

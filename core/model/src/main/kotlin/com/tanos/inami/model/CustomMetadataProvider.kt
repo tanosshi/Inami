@@ -29,6 +29,7 @@ val MetadataEnricherOption.providerCategory: CustomProviderCategory
         MetadataEnricherOption.COVERS_ITUNES,
         MetadataEnricherOption.COVERS_BANDCAMP,
         MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE,
+        MetadataEnricherOption.COVERS_DEEZER,
         -> CustomProviderCategory.COVERS
 
         MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,

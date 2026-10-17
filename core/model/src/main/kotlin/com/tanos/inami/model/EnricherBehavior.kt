@@ -13,11 +13,16 @@ enum class EnrichmentContext(val label: String, val description: String) {
     LYRICS("Lyrics", "Look up lyrics for songs without them, and upgrade plain lyrics to synced ones"),
 }
 
+/**
+ * Cover sources the user can put in order, best first by default. Custom providers stay together as one entry.
+ * Bandcamp guesses a page address from the names, so it comes after the sources that search.
+ */
 @Serializable
 enum class CoverSource(val label: String, val option: MetadataEnricherOption?) {
     ITUNES("iTunes", MetadataEnricherOption.COVERS_ITUNES),
-    BANDCAMP("Bandcamp", MetadataEnricherOption.COVERS_BANDCAMP),
+    DEEZER("Deezer", MetadataEnricherOption.COVERS_DEEZER),
     COVER_ART_ARCHIVE("Cover Art Archive", MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE),
+    BANDCAMP("Bandcamp", MetadataEnricherOption.COVERS_BANDCAMP),
     CUSTOM("Your custom providers", null),
 }
 

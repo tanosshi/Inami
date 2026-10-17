@@ -5,7 +5,9 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.data.metadata.LyricsLookup
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
+import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.data.scan.LocalLyricsReader
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.model.AppSettings
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -30,10 +34,15 @@ class LyricsSyncedUpgradeTest {
     private val plain = "First line\nSecond line"
     private val synced = "[00:01.00]First line\n[00:04.00]Second line"
 
-    private fun repository(behavior: EnricherBehavior, fetcher: MetadataFetcher, dispatcher: TestDispatcher) =
+    private fun repository(
+        behavior: EnricherBehavior,
+        fetcher: MetadataFetcher,
+        dispatcher: TestDispatcher,
+        dao: MetadataCacheDao = mockk<MetadataCacheDao>(relaxed = true).also { coEvery { it.get(any()) } returns null },
+    ) =
         LyricsRepositoryImpl(
             context = mockk(relaxed = true),
-            dao = mockk<MetadataCacheDao>(relaxed = true).also { dao -> coEvery { dao.get(any()) } returns null },
+            dao = dao,
             fetcher = fetcher,
             settingsRepository = mockk<SettingsRepository> {
                 every { observeSettings() } returns flowOf(
@@ -55,7 +64,8 @@ class LyricsSyncedUpgradeTest {
         )
 
     private fun onlineFetcher(): MetadataFetcher = mockk(relaxed = true) {
-        coEvery { fetchLyrics(any(), any(), any(), any(), any(), any(), any()) } returns OnlineLyricsResult(synced)
+        coEvery { lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) } returns
+            LyricsLookup(OnlineLyricsResult(synced), conclusive = true)
         every { lyricsFitTrack(any(), any()) } returns true
     }
 
@@ -75,6 +85,44 @@ class LyricsSyncedUpgradeTest {
         val result = repository(behavior, fetcher, dispatcher).load(1, "Song", "Artist", "Album")
 
         assertTrue((result as InamiResult.Success).data is Lyrics.Plain)
-        coVerify(exactly = 0) { fetcher.fetchLyrics(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `a search that found nothing with every source answering is not repeated on the next play`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stored = mutableListOf<MetadataCacheEntity>()
+        val dao = mockk<MetadataCacheDao>(relaxed = true)
+        coEvery { dao.get(any()) } answers { stored.lastOrNull() }
+        coEvery { dao.upsert(capture(stored)) } returns Unit
+        val fetcher = mockk<MetadataFetcher>(relaxed = true) {
+            coEvery { lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) } returns LyricsLookup(null, conclusive = true)
+        }
+        val repository = repository(EnricherBehavior(), fetcher, dispatcher, dao)
+
+        repository.load(1, "Song", "Artist", "Album")
+        repository.load(1, "Song", "Artist", "Album")
+
+        coVerify(exactly = 1) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
+        assertNotNull(stored.last().lyricsMissAtEpochMs)
+    }
+
+    @Test
+    fun `a miss while a source was failing is asked again`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val stored = mutableListOf<MetadataCacheEntity>()
+        val dao = mockk<MetadataCacheDao>(relaxed = true)
+        coEvery { dao.get(any()) } answers { stored.lastOrNull() }
+        coEvery { dao.upsert(capture(stored)) } returns Unit
+        val fetcher = mockk<MetadataFetcher>(relaxed = true) {
+            coEvery { lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) } returns LyricsLookup(null, conclusive = false)
+        }
+        val repository = repository(EnricherBehavior(), fetcher, dispatcher, dao)
+
+        repository.load(1, "Song", "Artist", "Album")
+        repository.load(1, "Song", "Artist", "Album")
+
+        coVerify(exactly = 2) { fetcher.lookUpLyrics(any(), any(), any(), any(), any(), any(), any()) }
+        assertNull(stored.lastOrNull()?.lyricsMissAtEpochMs)
     }
 }

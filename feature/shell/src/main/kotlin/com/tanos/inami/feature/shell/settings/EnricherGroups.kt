@@ -44,8 +44,9 @@ val enricherGroups = listOf(
         CustomProviderCategory.COVERS,
         listOf(
             MetadataEnricherOption.COVERS_ITUNES to "iTunes",
-            MetadataEnricherOption.COVERS_BANDCAMP to "Bandcamp",
+            MetadataEnricherOption.COVERS_DEEZER to "Deezer",
             MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE to "Cover Art Archive",
+            MetadataEnricherOption.COVERS_BANDCAMP to "Bandcamp",
         ),
     ),
     EnricherGroup(

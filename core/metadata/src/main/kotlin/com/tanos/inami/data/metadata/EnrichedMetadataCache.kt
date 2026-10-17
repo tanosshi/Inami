@@ -43,6 +43,8 @@ fun mergeEnrichedMetadata(
         translatedLyrics = old.translatedLyrics.takeUnless { lyricsChanged },
         translatedLang = old.translatedLang.takeUnless { lyricsChanged },
         translationProvider = old.translationProvider.takeUnless { lyricsChanged },
+        lyricsMissAtEpochMs = old.lyricsMissAtEpochMs.takeUnless { lyricsChanged },
+        lyricsMissSignature = old.lyricsMissSignature.takeUnless { lyricsChanged },
         translatedCommentsJson = old.translatedCommentsJson.takeUnless { commentsChanged },
         translatedCommentsLang = old.translatedCommentsLang.takeUnless { commentsChanged },
     )
