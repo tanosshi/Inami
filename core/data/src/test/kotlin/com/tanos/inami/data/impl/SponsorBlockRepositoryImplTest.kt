@@ -2,6 +2,7 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.internal.SponsorSegmentCache
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
@@ -36,8 +37,9 @@ class SponsorBlockRepositoryImplTest {
         streamSourceUrl = "https://www.youtube.com/watch?v=abcdefghijk",
     )
     private val position = MutableStateFlow(PlaybackPositionState())
+    private val playback = MutableStateFlow(PlaybackState(currentSong = song))
     private val player = mockk<PlayerController>(relaxed = true) {
-        every { state } returns MutableStateFlow(PlaybackState(currentSong = song))
+        every { state } returns playback
         every { positionState } returns position
     }
     private val settings = mockk<SettingsRepository> { every { observeSettings() } returns flowOf(AppSettings()) }
@@ -48,7 +50,7 @@ class SponsorBlockRepositoryImplTest {
     private fun TestScope.repository() = SponsorBlockRepositoryImpl(
         player,
         settings,
-        client,
+        SponsorSegmentCache(client, settings, backgroundScope),
         StandardTestDispatcher(testScheduler),
     ).also { it.attach(backgroundScope) }
 
@@ -65,7 +67,22 @@ class SponsorBlockRepositoryImplTest {
         // The stream seek lands on a keyframe before the target, still inside the segment.
         at(28_000)
         at(28_500)
-        verify(exactly = 1) { player.seekTo(30_000) }
+        verify(exactly = 1) { player.seekToExact(30_000) }
+    }
+
+    @Test
+    fun anOpeningSegmentIsSkippedOnceTheStreamIsResolvedBeforeAnyPositionArrives() = runTest {
+        coEvery { client.segments(any(), any()) } returns listOf(SponsorSegment(0, 18_700, SponsorCategory.MUSIC_OFFTOPIC))
+        repository()
+        runCurrent()
+        verify(exactly = 0) { player.seekToExact(any()) }
+
+        playback.value = PlaybackState(currentSong = song.copy(sourceUri = "https://rr1.googlevideo.com/videoplayback?itag=251"))
+        runCurrent()
+
+        verify(exactly = 1) { player.seekToExact(18_700) }
+        at(200)
+        verify(exactly = 1) { player.seekToExact(18_700) }
     }
 
     @Test
@@ -76,6 +93,6 @@ class SponsorBlockRepositoryImplTest {
         at(31_000)
         at(2_000)
         at(10_100)
-        verify(exactly = 2) { player.seekTo(30_000) }
+        verify(exactly = 2) { player.seekToExact(30_000) }
     }
 }

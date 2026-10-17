@@ -47,6 +47,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.StreamMediaCache
+import com.tanos.inami.playback.session.InamiCommands
 import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.playback.queue.MediaItemMapper
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -550,6 +551,12 @@ class PlayerControllerImpl @Inject constructor(
         val fadeTargetIndex = it.audibleCrossfadeTargetIndex()
         if (fadeTargetIndex != null) it.seekTo(fadeTargetIndex, positionMs) else it.seekTo(positionMs)
         publishPosition(it, positionMs)
+    }
+
+    override fun seekToExact(positionMs: Long) = ensureConnected {
+        // Sent ahead of the seek on the same session, so the service switches to exact seeking before it lands.
+        it.sendCustomCommand(InamiCommands.EXACT_NEXT_SEEK, Bundle.EMPTY)
+        seekTo(positionMs)
     }
 
     override fun seekToIndex(index: Int) = ensureConnected {
