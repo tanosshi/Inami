@@ -80,6 +80,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var equalizerRuntime: EqualizerRuntime
     @Inject lateinit var playStatsRepository: PlayStatsRepository
     @Inject lateinit var musicRepository: MusicRepository
+    @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -179,6 +180,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         observeExternalAudioLifecycle(exo)
         observeSystemAudioEffects()
         observeAudioPathChanges(exo)
+        sessionListeners.forEach { it.onSessionCreated(sessionPlayer) }
     }
 
     /**
@@ -234,6 +236,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     override fun onDestroy() {
+        sessionListeners.forEach(PlaybackSessionListener::onSessionReleased)
         externalAudioManager.closeActiveStream()
         equalizerRuntime.setBitPerfectForcedBypass(false)
         smartShuffleController?.release()

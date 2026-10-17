@@ -5,6 +5,7 @@ import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.network.http.OfflineModeInterceptor
+import com.tanos.inami.playback.PlaybackSessionListener
 import com.tanos.inami.playback.PlayerControllerImpl
 import com.tanos.inami.playback.analysis.WaveformRepository
 import com.tanos.inami.playback.analysis.WaveformRepositoryImpl
@@ -17,6 +18,7 @@ import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.Multibinds
 import okhttp3.Interceptor
 import com.tanos.inami.network.http.YouTubeDns
 import okhttp3.OkHttpClient
@@ -43,6 +45,9 @@ abstract class PlaybackModule {
     @Binds
     @Singleton
     abstract fun bindWaveformRepository(impl: WaveformRepositoryImpl): WaveformRepository
+
+    @Multibinds
+    abstract fun playbackSessionListeners(): Set<PlaybackSessionListener>
 }
 
 @Module
