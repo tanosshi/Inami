@@ -39,12 +39,14 @@ import androidx.room.TypeConverters
         EqualizerPresetEntity::class,
         EqualizerAssignmentEntity::class,
         LastFmSongLinkEntity::class,
+        StreamUrlCacheEntity::class,
     ],
-    version = 29,
+    version = 30,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
         AutoMigration(from = 27, to = 28),
+        AutoMigration(from = 29, to = 30),
     ],
     exportSchema = true,
 )
@@ -65,6 +67,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun telemetryDao(): TelemetryDao
     abstract fun lastFmHistoryDao(): LastFmHistoryDao
     abstract fun equalizerDao(): EqualizerDao
+    abstract fun streamUrlCacheDao(): StreamUrlCacheDao
 
     companion object {
         const val NAME = "inami.db"

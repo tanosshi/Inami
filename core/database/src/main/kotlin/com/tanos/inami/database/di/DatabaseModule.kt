@@ -19,6 +19,7 @@ import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartShuffleDao
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.StreamUrlCacheDao
 import com.tanos.inami.database.TelemetryDao
 import dagger.Module
 import dagger.Provides
@@ -66,4 +67,6 @@ object DatabaseModule {
     @Provides fun provideProviderCommentsDao(db: InamiDatabase): ProviderCommentsDao = db.providerCommentsDao()
 
     @Provides fun provideEqualizerDao(db: InamiDatabase): EqualizerDao = db.equalizerDao()
+
+    @Provides fun provideStreamUrlCacheDao(db: InamiDatabase): StreamUrlCacheDao = db.streamUrlCacheDao()
 }
