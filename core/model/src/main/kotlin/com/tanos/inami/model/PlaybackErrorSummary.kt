@@ -8,6 +8,8 @@ data class PlaybackErrorSummary(
     val canRetry: Boolean,
 ) {
     companion object {
+        const val SOULSEEK_PREFIX = "Soulseek: "
+
         private val expiredStream = PlaybackErrorSummary(
             title = "This stream has expired",
             message = "The link to this song stopped working and a fresh one couldn't be found.",
@@ -19,6 +21,13 @@ data class PlaybackErrorSummary(
             val text = raw.uppercase()
             val http = Regex("""HTTP (\d{3})""").find(raw)?.groupValues?.get(1)?.toIntOrNull()
             return when {
+                raw.startsWith(SOULSEEK_PREFIX) -> PlaybackErrorSummary(
+                    title = "No uploader could send this song",
+                    message = "Every uploader sharing it was busy, offline or refused: " +
+                        raw.removePrefix(SOULSEEK_PREFIX).replaceFirstChar(Char::lowercase) + ".",
+                    hint = "Pick another result for this song, ideally one with a free slot.",
+                    canRetry = false,
+                )
                 "SAME UNPLAYABLE" in text -> expiredStream
                 http == 403 || http == 401 -> PlaybackErrorSummary(
                     title = "The stream was refused",

@@ -59,6 +59,8 @@ interface PlayerController {
 
     fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec)
 
+    fun failStream(mediaId: String, message: String) = Unit
+
     fun preloadStreamHead(spec: MediaItemSpec) = Unit
 
     fun preloadArtwork(url: String?) = Unit

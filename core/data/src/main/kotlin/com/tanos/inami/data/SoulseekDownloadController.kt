@@ -15,6 +15,7 @@ import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekRanked
@@ -216,6 +217,7 @@ class SoulseekDownloadController @Inject constructor(
 
     private fun reportStreamFailure(id: String, message: String) {
         if (activeStreamId != id) return
+        player.get().failStream(id, PlaybackErrorSummary.SOULSEEK_PREFIX + message)
         _status.value = "Soulseek stream failed: $message"
         PlaybackHaptics.playCastSearch(context)
     }

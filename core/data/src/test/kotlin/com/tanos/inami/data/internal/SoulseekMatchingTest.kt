@@ -201,6 +201,57 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `parseTrackInfo strips the clutter real shares put around titles`() {
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Stateside", "The Official UK Top 100 Singles Chart Mp3"),
+            SoulseekMatching.parseTrackInfo(
+                "@@rwvnt\\Normal Music\\The Official UK Top 100 Singles Chart (13.03.2026) Mp3 (320kbps) [Hunter]\\" +
+                    "006. PinkPantheress - Stateside.mp3",
+            ),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Romeo + KILIMANJARO", "Fancy Some More"),
+            SoulseekMatching.parseTrackInfo("Music\\PinkPantheress\\Fancy Some More  (2025)\\10 ☆ Romeo + KILIMANJARO.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Illegal", "Fancy That"),
+            SoulseekMatching.parseTrackInfo("Music\\PinkPantheress\\Fancy That (2025)\\01 ☆ Illegal.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Blue", "Heaven Knows"),
+            SoulseekMatching.parseTrackInfo("slsk-dls\\P\\PinkPantheress\\2023 - Heaven Knows\\10 Blue.flac"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Boy's a Liar", "Take Me Home"),
+            SoulseekMatching.parseTrackInfo("Music\\MP3\\Albums\\2022 - PinkPantheress - Take Me Home\\01 - Boy's a Liar.mp3"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Illegal + Anitta", "Fancy Some More"),
+            SoulseekMatching.parseTrackInfo("@@wtqpr\\Music\\PinkPantheress\\Fancy Some More_\\1-01 Illegal + Anitta.mp3"),
+        )
+        assertEquals(
+            SoulseekTrackInfo("PinkPantheress", "Boy's a liar Pt. 2 “the boy's a liar”", null),
+            SoulseekMatching.parseTrackInfo(
+                "@@x\\Music\\PinkPantheress - Boy's a liar Pt. 2 (Visualizer - Lyrics) _the boy's a liar_ (1).mp3",
+            ),
+        )
+        assertEquals(
+            SoulseekTrackInfo("Danny L Harle", "Starlight", null),
+            SoulseekMatching.parseTrackInfo("@@x\\Music\\Danny L Harle - Starlight (2025).flac"),
+        )
+    }
+
+    @Test
+    fun `a catalog match for the original never stands in for another version`() {
+        assertTrue(SoulseekMatching.isSameRecording("Boy's a liar Pt. 2", "Boy's a liar, Pt. 2", "PinkPantheress"))
+        assertTrue(SoulseekMatching.isSameRecording("Get Lucky (feat. Pharrell Williams)", "Get Lucky", "Daft Punk"))
+        assertFalse(SoulseekMatching.isSameRecording("Illegal + Anitta", "Illegal", "PinkPantheress"))
+        assertFalse(SoulseekMatching.isSameRecording("Mosquito (Vierre Cloud Flip)", "Mosquito", "PinkPantheress"))
+        assertFalse(SoulseekMatching.isSameRecording("Stateside (Clean)", "Stateside", "PinkPantheress"))
+        assertFalse(SoulseekMatching.isSameRecording("Karma Police", "Karma Police (Live)", "Radiohead"))
+    }
+
+    @Test
     fun `parseTrackInfo finds the artist behind years, generic folders and underscores`() {
         assertEquals(
             SoulseekTrackInfo("Radiohead", "Karma Police", "OK Computer"),
