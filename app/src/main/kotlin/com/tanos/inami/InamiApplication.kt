@@ -7,6 +7,7 @@ import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.diagnostics.CrashReports
 import com.tanos.inami.data.DuplicateMaintainer
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
@@ -77,6 +78,7 @@ class InamiApplication : Application(), Configuration.Provider {
     private val postFrameMaintenanceStarted = AtomicBoolean(false)
 
     override fun onCreate() {
+        CrashReports.install(this)
         super.onCreate()
         if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
             RemoteLog.install { Log.i("InamiRemote", it) }
@@ -135,6 +137,11 @@ class InamiApplication : Application(), Configuration.Provider {
                 launch {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
+                }
+                launch {
+                    runStartupTask("Crash reports") {
+                        withContext(Dispatchers.IO) { CrashReports.collectSinceLastLaunch(this@InamiApplication) }
+                    }
                 }
                 launch {
                     runStartupTask("Lyrics index") {

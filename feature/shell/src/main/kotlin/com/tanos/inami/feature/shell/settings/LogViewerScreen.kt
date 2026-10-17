@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.diagnostics.CrashReport
 import com.tanos.inami.designsystem.component.scrollTopFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -57,10 +58,14 @@ fun LogViewerRoute(
 ) {
     val lines by viewModel.lines.collectAsStateWithLifecycle()
     val loading by viewModel.loading.collectAsStateWithLifecycle()
+    val crashReports by viewModel.crashReports.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refresh() }
     LogViewerScreen(
         lines = lines,
         loading = loading,
+        crashReports = crashReports,
+        onDeleteCrashReport = viewModel::deleteCrashReport,
+        onClearCrashReports = viewModel::clearCrashReports,
         onRefresh = viewModel::refresh,
         onClear = viewModel::clear,
         modifier = modifier,
@@ -80,6 +85,9 @@ private enum class TimeWindow(val label: String, val millis: Long) {
 fun LogViewerScreen(
     lines: List<String>,
     loading: Boolean,
+    crashReports: List<CrashReport>,
+    onDeleteCrashReport: (String) -> Unit,
+    onClearCrashReports: () -> Unit,
     onRefresh: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
@@ -125,6 +133,12 @@ fun LogViewerScreen(
             .padding(contentPadding)
             .padding(horizontal = 12.dp),
     ) {
+        CrashReportsCard(
+            reports = crashReports,
+            onDelete = onDeleteCrashReport,
+            onClearAll = onClearCrashReports,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
         OutlinedTextField(
             value = filter,
             onValueChange = { filter = it },
