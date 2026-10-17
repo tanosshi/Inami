@@ -18,6 +18,7 @@ import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.http.OfflineModeInterceptor
+import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -73,10 +74,12 @@ object MetadataModule {
         rateLimiter: MusicBrainzRateLimiter,
         artistSearchService: ArtistSearchService,
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
+        lastFmConfig: LastFmConfigProvider,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
-        lastFmApiKey = { "" },
+        // The Last.fm chips (tags, listeners, song lookup) answer only with the app's API key.
+        lastFmApiKey = { lastFmConfig.current().apiKey },
         artistSearchService = artistSearchService,
         behavior = { behaviorHolder.current },
     )

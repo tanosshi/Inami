@@ -1,5 +1,7 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.data.metadata.albumsAgree
+import com.tanos.inami.data.metadata.creditsShareAct
 import com.tanos.inami.data.metadata.isMetaUnknownArtist
 import com.tanos.inami.data.metadata.metaEncoded
 import org.json.JSONObject
@@ -12,6 +14,9 @@ data class ArtworkResult(
 )
 
 class ArtworkFetcher(private val http: MetadataHttp) {
+    private companion object {
+        const val ALBUM_CANDIDATES = 10
+    }
 
     fun fetchMatchedTrack(artist: String, title: String, album: String, durationMs: Long): String? {
         if (artist.isMetaUnknownArtist() || title.isBlank()) return null
@@ -47,10 +52,15 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         val term = "$searchArtist $album".trim()
         if (term.isBlank()) return null
         val json = http.getJson(
-            "https://itunes.apple.com/search?term=${term.metaEncoded()}&entity=album&limit=1",
+            "https://itunes.apple.com/search?term=${term.metaEncoded()}&entity=album&limit=$ALBUM_CANDIDATES",
             mapOf("User-Agent" to randomBrowserUserAgent()),
         )
-        val result = json?.optJSONArray("results")?.optJSONObject(0) ?: return null
+        val results = json?.optJSONArray("results") ?: return null
+        // The top hit is the most popular album with similar words, often another act's; it must be this one.
+        val result = (0 until results.length()).mapNotNull(results::optJSONObject).firstOrNull { candidate ->
+            albumsAgree(album, candidate.optStr("collectionName").orEmpty()) &&
+                (searchArtist.isBlank() || creditsShareAct(searchArtist, candidate.optStr("artistName").orEmpty()))
+        } ?: return null
         val artwork = result.optStr("artworkUrl100")?.replace("100x100", "1400x1400") ?: return null
         return artwork to result.optStr("releaseDate")
     }

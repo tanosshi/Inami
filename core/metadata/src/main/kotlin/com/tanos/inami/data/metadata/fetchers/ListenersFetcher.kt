@@ -6,6 +6,8 @@ import com.tanos.inami.data.metadata.optStr
 
 data class TrackInfo(
     val listeners: Long?,
+    val title: String? = null,
+    val artist: String? = null,
     val mbid: String?,
     val album: String?,
     val trackSmallInfo: String?,
@@ -25,7 +27,7 @@ class ListenersFetcher(
         val key = apiKey().trim()
         if (key.isBlank() || artist.isBlank() || track.isBlank()) return null
         val url = "https://ws.audioscrobbler.com/2.0/?method=track.getInfo&artist=${artist.metaEncoded()}" +
-            "&track=${track.metaEncoded()}&api_key=${key.metaEncoded()}&format=json"
+            "&track=${track.metaEncoded()}&autocorrect=1&api_key=${key.metaEncoded()}&format=json"
         val json = http.getJson(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return null
         val trackObj = json.optJSONObject("track") ?: return null
         val listeners = trackObj.optStr("listeners")?.toLongOrNull()
@@ -34,6 +36,8 @@ class ListenersFetcher(
         val wiki = trackObj.optJSONObject("wiki")
         return TrackInfo(
             listeners = listeners,
+            title = trackObj.optStr("name")?.takeIf(String::isNotBlank),
+            artist = trackObj.optJSONObject("artist")?.optStr("name")?.takeIf(String::isNotBlank),
             mbid = mbid,
             album = album,
             trackSmallInfo = wiki?.optStr("summary"),

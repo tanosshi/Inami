@@ -9,6 +9,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import com.tanos.inami.model.CatalogTrack
+import com.tanos.inami.data.metadata.albumsAgree
+import com.tanos.inami.data.metadata.creditsShareAct
 
 @Singleton
 class ItunesLookup @Inject constructor(
@@ -46,7 +48,8 @@ class ItunesLookup @Inject constructor(
             (0 until candidates.length()).asSequence()
                 .mapNotNull(candidates::optJSONObject)
                 .firstOrNull { candidate ->
-                    sharesSignificantTokens(cleanAlbum, candidate.optString("collectionName"))
+                    albumsAgree(cleanAlbum, candidate.optString("collectionName")) &&
+                        (cleanArtist.isBlank() || creditsShareAct(cleanArtist, candidate.optString("artistName")))
                 }
                 ?.optLong("collectionId")
                 ?.takeIf { it > 0L }
@@ -58,9 +61,10 @@ class ItunesLookup @Inject constructor(
             (0 until source.length()).mapNotNull { index ->
                 val item = source.optJSONObject(index) ?: return@mapNotNull null
                 if (item.optString("wrapperType") != "track") return@mapNotNull null
-                if (!sharesSignificantTokens(cleanAlbum, item.optString("collectionName"))) return@mapNotNull null
+                if (!albumsAgree(cleanAlbum, item.optString("collectionName"))) return@mapNotNull null
                 val title = item.optString("trackName").trim()
                 val trackArtist = item.optString("artistName").trim().ifBlank { cleanArtist }
+                if (cleanArtist.isNotBlank() && !creditsShareAct(cleanArtist, trackArtist)) return@mapNotNull null
                 if (title.isBlank()) {
                     null
                 } else {
@@ -75,47 +79,6 @@ class ItunesLookup @Inject constructor(
             )
         }
         tracks.sortedWith(compareBy<CatalogTrack> { it.trackNumber.takeIf { number -> number > 0 } ?: Int.MAX_VALUE }.thenBy { it.title })
-    }
-
-    data class VerifiedTrack(
-        val artist: String,
-        val title: String,
-        val albumName: String? = null,
-        val artworkUrl: String? = null,
-        val durationMs: Long = 0L,
-    )
-
-    suspend fun verify(artist: String, title: String): VerifiedTrack? = withContext(Dispatchers.IO) {
-        val cleanArtist = artist.trim()
-        val cleanTitle = title.trim()
-        if (cleanTitle.isBlank()) return@withContext null
-        val term = listOf(cleanArtist, cleanTitle).filter { it.isNotBlank() }.joinToString(" ")
-        val encoded = URLEncoder.encode(term, "UTF-8")
-        val url = "https://itunes.apple.com/search?term=$encoded&entity=song&limit=1"
-        val body = runCatching {
-            client.newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                response.body?.string()
-            }
-        }.getOrNull() ?: return@withContext null
-
-        val json = runCatching { JSONObject(body) }.getOrNull() ?: return@withContext null
-        val first = json.optJSONArray("results")?.optJSONObject(0) ?: return@withContext null
-        val itunesArtist = first.optString("artistName").trim()
-        val itunesTitle = first.optString("trackName").trim()
-        if (itunesTitle.isBlank() || itunesArtist.isBlank()) return@withContext null
-
-        if (!sharesSignificantTokens(cleanTitle, itunesTitle)) return@withContext null
-        val artwork = first.optString("artworkUrl100").trim()
-            .takeIf { it.isNotBlank() }
-            ?.replace("100x100", "600x600")
-        VerifiedTrack(
-            artist = itunesArtist,
-            title = itunesTitle,
-            albumName = first.optString("collectionName").trim().takeIf { it.isNotBlank() },
-            artworkUrl = artwork,
-            durationMs = first.optLong("trackTimeMillis").coerceAtLeast(0L),
-        )
     }
 
     private fun requestJson(url: String): JSONObject? {
@@ -137,3 +100,4 @@ class ItunesLookup @Inject constructor(
         return shared.toDouble() / queryTokens.size >= 0.5
     }
 }
+
