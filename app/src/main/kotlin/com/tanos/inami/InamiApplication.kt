@@ -13,6 +13,7 @@ import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
+import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.client.ActiveBackend
 import com.tanos.inami.remote.backend.RemoteArtworkInterceptor
@@ -59,6 +60,9 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var sponsorBlock: Lazy<com.tanos.inami.data.impl.SponsorBlockRepositoryImpl>
 
+    @Inject
+    lateinit var widgetSync: Lazy<WidgetSyncEngine>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -97,6 +101,9 @@ class InamiApplication : Application(), Configuration.Provider {
                 }
                 launch {
                     runStartupTask("SponsorBlock") { sponsorBlock.get().attach(applicationScope) }
+                }
+                launch {
+                    runStartupTask("Home screen widgets") { widgetSync.get().start() }
                 }
                 launch {
                     runStartupTask("Floating lyrics") {

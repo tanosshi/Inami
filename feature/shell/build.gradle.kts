@@ -10,8 +10,6 @@ dependencies {
     implementation(libs.compose.material3.adaptive.navsuite)
     // material3.adaptive.navigation3 omitted: only ships >=1.3.0 which needs compileSdk 37 / AGP 9.1.0.
     // The NavDisplay uses the plain nav3 + WindowSizeClass list-detail path (see InamiNavDisplay TODO).
-    implementation(libs.glance.appwidget)
-    implementation(libs.glance.material3)
     implementation(libs.window)
     implementation(libs.oneui.icons)
     implementation(libs.paging.compose)
@@ -27,6 +25,7 @@ dependencies {
     implementation(project(":feature:lyrics"))
     implementation(project(":feature:streaming"))
     implementation(project(":feature:profile"))
+    implementation(project(":feature:widget"))
 
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.junit)

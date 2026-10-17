@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.ui.platform.LocalContext
+import com.tanos.inami.feature.widget.WidgetIntents
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -99,6 +102,15 @@ internal fun PersonalizationSettingsContent(
         onClick = onOpenPlayerLook,
         iconContainer = MaterialTheme.colorScheme.primaryContainer,
         iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+    )
+    val context = LocalContext.current
+    SettingsNavigationRow(
+        icon = Icons.Filled.Widgets,
+        title = "Home screen widgets",
+        subtitle = "Music widgets with your own layouts, colors, fonts, shapes and spinning covers",
+        onClick = { context.startActivity(WidgetIntents.studio(context)) },
+        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
     )
 
     SettingsSubheader("Navigation")

@@ -101,6 +101,7 @@ import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
+import com.tanos.inami.feature.widget.WidgetIntents
 import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
@@ -117,12 +118,15 @@ import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.feature.shell.nav.HigherQualitySongs
-import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
+import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
@@ -299,6 +303,7 @@ private fun InamiShellContent(
         onChooseMusicFolder = { showLibrarySources = true },
     )
 
+    val playerReady by rememberUpdatedState(miniPlayerActive)
     LaunchedEffect(notificationAction) {
         when (notificationAction) {
             BatchMetadataWorker.ACTION_OPEN_ENRICHMENT -> {
@@ -318,6 +323,15 @@ private fun InamiShellContent(
                 backStack.add(TranslationProgress)
             }
             ACTION_OPEN_DOWNLOADS -> openDownloads()
+            WidgetIntents.ACTION_OPEN_PLAYER -> {
+                showSettings = false
+                // A cold start from the widget restores the queue a moment after the first frame.
+                val ready = withTimeoutOrNull(WIDGET_PLAYER_WAIT_MS) { snapshotFlow { playerReady }.first { it } }
+                if (ready == true) {
+                    haptic.playerOpen()
+                    showFullPlayer = true
+                }
+            }
             null -> return@LaunchedEffect
         }
         onNotificationActionConsumed()
@@ -572,6 +586,11 @@ private fun InamiShellContent(
                         haptic.screenTransition()
                         backStack.add(HigherQualitySongs)
                     },
+                    onOpenTaildrive = {
+                        showSettings = false
+                        haptic.screenTransition()
+                        backStack.add(TaildriveBrowser)
+                    },
                     onOpenEnrichmentProgress = {
                         showSettings = false
                         haptic.screenTransition()
@@ -586,11 +605,6 @@ private fun InamiShellContent(
                     onOpenHeadGestures = { target ->
                         headGesturesTarget = target
                         showHeadGestures = true
-                    onOpenTaildrive = {
-                        showSettings = false
-                        haptic.screenTransition()
-                        backStack.add(TaildriveBrowser)
-                    },
                     },
                     onOpenBpmPredictor = { showBpmPredictor = true },
                     onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
@@ -1160,3 +1174,5 @@ private fun FullScreenOverlay(
         }
     }
 }
+
+private const val WIDGET_PLAYER_WAIT_MS = 4_000L

@@ -171,6 +171,13 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "equalize volume differences between albums",
         "music gets louder or quieter between songs",
     ),
+    SettingsSearchId.HOME_SCREEN_WIDGETS to listOf(
+        "widget widgets home screen launcher glance",
+        "music player widget on home screen",
+        "kwgt kustom widget preset album art spin",
+        "lyrics widget queue widget up next widget",
+        "customize widget colors fonts shapes",
+    ),
     SettingsSearchId.PLAYER_LOOK to listOf(
         "now playing controls buttons lyrics layout progress artwork",
         "spotify youtube music samsung music player style preset",
@@ -520,13 +527,6 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "automatically accept pairing requests",
         "security for new devices",
     ),
-)
-
-private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
-    SettingsSearchId.CUSTOMIZE_ENRICHER to listOf(
-        "album artist biography bio genre composer year date track number disc number",
-        "choose cover artwork and lyric information providers",
-        "metadata source order provider priority fallback sources",
     SettingsSearchId.TAILDRIVE to listOf(
         "tailscale drive webdav music share",
         "play music from my nas or computer",
@@ -534,6 +534,13 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "tailnet shared folder songs",
         "download music from another computer",
     ),
+)
+
+private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
+    SettingsSearchId.CUSTOMIZE_ENRICHER to listOf(
+        "album artist biography bio genre composer year date track number disc number",
+        "choose cover artwork and lyric information providers",
+        "metadata source order provider priority fallback sources",
         "configure enrichment categories artwork lyrics tags credits",
         "fix unknown artist unknown album missing title",
         "fetch artist images album covers and song details",
@@ -1071,15 +1078,15 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "local stats source and analytics history",
         "privacy controls for behavioral records",
     ),
-)
-
-internal val settingsSearchAliases: Map<SettingsSearchId, List<String>> =
-    SettingsSearchId.entries.associateWith { id ->
-        baseSettingsSearchAliases[id].orEmpty() + logicalSettingsSearchAliases[id].orEmpty()
-    }
     SettingsSearchId.TAILDRIVE to listOf(
         "stream songs over vpn from home server",
         "save whole album folder from shared drive",
         "100.100.100.100 webdav address",
         "music on another device in my tailnet",
     ),
+)
+
+internal val settingsSearchAliases: Map<SettingsSearchId, List<String>> =
+    SettingsSearchId.entries.associateWith { id ->
+        baseSettingsSearchAliases[id].orEmpty() + logicalSettingsSearchAliases[id].orEmpty()
+    }

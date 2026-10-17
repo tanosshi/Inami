@@ -23,3 +23,6 @@
 # --- kotlinx-serialization: keep generated $serializer companions only (NOT package-wide) ---
 -keepclassmembers,allowshrinking,allowoptimization class **$$serializer { *; }
 -keepclasseswithmembers class com.tanos.inami.**$Companion { *; }
+
+# --- Home screen widgets: Glance creates action callbacks by class name through their no-arg constructor ---
+-keep class com.tanos.inami.feature.widget.glance.** implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
