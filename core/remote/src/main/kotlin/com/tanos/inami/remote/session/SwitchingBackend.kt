@@ -47,6 +47,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun dismissSongRadio() = current.dismissSongRadio()
     override fun playNext(spec: MediaItemSpec) = current.playNext(spec)
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) = current.setPendingStreamQueue(items, startIndex)
+    override fun connect() = current.connect()
     override fun play() = current.play()
     override fun pause() = current.pause()
     override fun seekTo(positionMs: Long) = current.seekTo(positionMs)

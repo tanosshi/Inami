@@ -30,6 +30,7 @@ object MediaItemMapper {
     const val EXTRA_PENDING_STREAM = "com.tanos.inami.PENDING_STREAM"
     const val EXTRA_PENDING_REMOTE = "com.tanos.inami.PENDING_REMOTE"
     const val EXTRA_REMOTE_ORIGIN = "com.tanos.inami.REMOTE_ORIGIN"
+    const val EXTRA_RESTORED = "com.tanos.inami.RESTORED"
 
     fun fromSpec(spec: MediaItemSpec): MediaItem {
         val metadata = MediaMetadata.Builder()
@@ -142,7 +143,17 @@ object MediaItemMapper {
     fun isPendingRemote(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_REMOTE, false) == true
 
-    /** The `inami-remote://` address a remote song came from, for resolving it again. */
+    fun markRestored(item: MediaItem): MediaItem = item.buildUpon()
+        .setMediaMetadata(
+            item.mediaMetadata.buildUpon()
+                .setExtras(android.os.Bundle(item.mediaMetadata.extras ?: android.os.Bundle()).apply { putBoolean(EXTRA_RESTORED, true) })
+                .build(),
+        )
+        .build()
+
+    fun isRestored(item: MediaItem): Boolean =
+        item.mediaMetadata.extras?.getBoolean(EXTRA_RESTORED, false) == true
+
     fun remoteOriginOf(item: MediaItem): String? = item.requestMetadata.extras?.getString(EXTRA_REMOTE_ORIGIN)
 
     fun withRemoteOrigin(item: MediaItem, origin: String): MediaItem = item.buildUpon()

@@ -44,9 +44,11 @@ import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.playback.analysis.LoudnessProbe
 import com.tanos.inami.playback.queue.MediaItemMapper
+import com.tanos.inami.playback.queue.PlaybackQueuePersistence
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -81,6 +83,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var playStatsRepository: PlayStatsRepository
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
+    @Inject lateinit var queuePersistence: PlaybackQueuePersistence
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -103,6 +106,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var externalAudioSettings = ExternalAudioSettings()
     private var pausedForUsbDetach = false
     private var smartShuffleController: SmartShuffleController? = null
+    private var queueRestoreJob: Job? = null
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
     @Volatile private var preAmpDb: Float = 0f
@@ -119,6 +123,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         systemAudioEffects = SystemAudioEffectsBridge(this).also { it.attach(exo) }
 
         exo.addListener(playerListener)
+        queuePersistence.attach(exo, serviceScope)
         sleepTimer.attach(exo)
 
         smartShuffleController = SmartShuffleController(
@@ -228,6 +233,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         session
 
     override fun onTaskRemoved(rootIntent: Intent?) {
+        queuePersistence.saveNow()
         val p = player
         if (p == null || !p.playWhenReady || p.mediaItemCount == 0) {
             stopSelf()
@@ -236,6 +242,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     override fun onDestroy() {
+        queuePersistence.saveNow()
+        queuePersistence.detach()
         sessionListeners.forEach(PlaybackSessionListener::onSessionReleased)
         externalAudioManager.closeActiveStream()
         equalizerRuntime.setBitPerfectForcedBypass(false)
@@ -284,10 +292,35 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         player?.let { it.shuffleModeEnabled = !it.shuffleModeEnabled }
     }
 
+    override fun onControllerConnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        if (controller.packageName != packageName || session.isMediaNotificationController(controller)) return
+        if (queueRestoreJob != null) return
+        queueRestoreJob = serviceScope.launch {
+            val restored = try {
+                queuePersistence.load()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Log.w(QUEUE_RESTORE_TAG, "saved queue could not be restored", failure)
+                null
+            } ?: return@launch
+            player?.let { queuePersistence.restoreInto(it, restored) }
+        }
+    }
+
     // A cold start from a headset button or the system's media controls must have something to play: Android
-    // kills a media service that was started for playback but never shows its notification.
-    override fun resumptionQueue(): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
+    // kills a media service that was started for playback but never shows its notification. The saved queue
+    // comes first; recent plays only stand in when there is none.
+    override fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {
+            val saved = if (isForPlayback) queuePersistence.loadForHeadlessPlayback() else queuePersistence.load()
+            if (saved != null) {
+                player?.let { exo ->
+                    exo.shuffleModeEnabled = saved.shuffleEnabled
+                    exo.repeatMode = saved.repeatMode
+                }
+                return@future MediaSession.MediaItemsWithStartPosition(saved.items, saved.startIndex, saved.startPositionMs)
+            }
             val recentIds = playStatsRepository.observeRecentPlays(startSec = null, endSec = null, limit = RESUMPTION_LOOKBACK)
                 .first()
                 .map { it.songId }
@@ -650,6 +683,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     companion object {
+        private const val QUEUE_RESTORE_TAG = "QueueRestore"
         private const val RESUMPTION_LOOKBACK = 200
         private const val RESUMPTION_QUEUE_SIZE = 50
         const val NOTIFICATION_CHANNEL_ID = "inami_playback"
