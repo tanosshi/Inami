@@ -713,8 +713,8 @@ fun MetadataEnricherSettingsScreen(
             text = {
                 Text(
                     "This includes two providers that need a little extra care:\n\n" +
-                        "• YouTube Music comments will enable and update the YouTube (NewPipe) " +
-                        "streaming engine. You are responsible for complying with the laws and " +
+                        "• YouTube Music comments will turn on YouTube and update yt-dlp. " +
+                        "You are responsible for complying with the laws and " +
                         "service terms in your region.\n\n" +
                         "• Last.fm comments are not recommended for large libraries. Last.fm is a " +
                         "comparatively small community service, so please use it sparingly and respectfully.",
@@ -746,8 +746,8 @@ fun MetadataEnricherSettingsScreen(
             title = { Text("Download $sourceName comments?") },
             text = {
                 Text(
-                    "$sourceName comments use the YouTube (NewPipe) engine. Continuing will also " +
-                        "enable and update the streaming engine. You are responsible for complying " +
+                    "$sourceName comments come from YouTube. Continuing will also " +
+                        "turn on YouTube and update yt-dlp. You are responsible for complying " +
                         "with the laws and service terms in your region.",
                 )
             },

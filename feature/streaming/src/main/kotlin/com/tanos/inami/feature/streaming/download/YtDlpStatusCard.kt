@@ -34,7 +34,7 @@ fun YtDlpStatusCard(
         ) {
             Icon(Icons.Filled.Bolt, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Streaming engine (yt-dlp)", style = MaterialTheme.typography.titleSmall)
+                Text("yt-dlp", style = MaterialTheme.typography.titleSmall)
                 Text(
                     text = status.describe(),
                     style = MaterialTheme.typography.bodyMedium,

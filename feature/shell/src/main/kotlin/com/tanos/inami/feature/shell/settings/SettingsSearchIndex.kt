@@ -101,14 +101,14 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.YOUTUBE_ENGINE,
         "Providers",
-        "Enable YouTube (NewPipe) engine",
-        "Shows the YTM search chip and enables online search and streaming.",
+        "YouTube",
+        "Search, streaming and downloads from YouTube and YouTube Music.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.STREAMING_ENGINE,
         "Providers",
-        "Streaming engine",
-        "Update the yt-dlp engine used for online playback and downloads.",
+        "yt-dlp",
+        "Downloads, playlist imports and backup playback. Updates itself when YouTube breaks it.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_SOURCE,
@@ -527,8 +527,9 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.VISIONOS_FALLBACK,
         "Providers",
-        "visionOS client fallback",
-        "When YouTube asks NewPipe to prove it is not a bot, ask again as YouTube's visionOS app.",
+        "visionOS client",
+        "Ask YouTube as its visionOS app first. One request, no bot check, so songs start sooner. " +
+            "NewPipe and yt-dlp take over whenever it is refused.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK,
