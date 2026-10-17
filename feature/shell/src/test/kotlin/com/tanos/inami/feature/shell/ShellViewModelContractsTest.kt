@@ -9,6 +9,7 @@ import com.tanos.inami.feature.shell.settings.SleepTimerViewModel
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
@@ -90,8 +91,9 @@ class ShellViewModelContractsTest {
         val playback = MutableStateFlow(
             PlaybackState(currentSong = song(1), isPlaying = true),
         )
-        val player = mockk<PlayerController> {
+        val player = mockk<PlayerController>(relaxUnitFun = true) {
             every { state } returns playback
+            every { positionState } returns MutableStateFlow(PlaybackPositionState())
         }
         val settings = MutableStateFlow(AppSettings())
         val settingsRepository = mockk<SettingsRepository> {
@@ -136,8 +138,9 @@ class ShellViewModelContractsTest {
         val playback = MutableStateFlow(
             PlaybackState(currentSong = song(1), currentIndex = 0, isPlaying = true),
         )
-        val player = mockk<PlayerController> {
+        val player = mockk<PlayerController>(relaxUnitFun = true) {
             every { state } returns playback
+            every { positionState } returns MutableStateFlow(PlaybackPositionState())
         }
         val settingsRepository = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(
