@@ -28,7 +28,6 @@ data class NetworkingSettings(
  */
 @Serializable
 data class StreamingFallbackSettings(
-    /** Asks YouTube as its visionOS app when NewPipe's regular clients are refused. */
     val directClientFallback: Boolean = true,
     /** Repeats a refused YouTube search on YouTube Music. */
     val youTubeMusicSearchFallback: Boolean = true,

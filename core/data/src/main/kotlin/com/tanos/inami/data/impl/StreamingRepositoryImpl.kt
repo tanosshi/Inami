@@ -11,14 +11,19 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
-import com.tanos.inami.data.internal.CircuitBreaker
+import com.tanos.inami.data.internal.HedgedTask
 import com.tanos.inami.data.internal.ItunesLookup
+import com.tanos.inami.data.internal.ResolveLane
+import com.tanos.inami.data.internal.ResolveLaneHealth
+import com.tanos.inami.data.internal.SharedCalls
+import com.tanos.inami.data.internal.StreamUrlCache
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SearchMetadataResolver
 import com.tanos.inami.data.internal.SearchResultRanking
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.data.internal.YtDlpAutoUpdater
 import com.tanos.inami.data.internal.firstByPriority
+import com.tanos.inami.data.internal.raceHedged
 import com.tanos.inami.data.internal.racePrimaryWithFallbacks
 import com.tanos.inami.data.internal.rankStandIns
 import com.tanos.inami.data.internal.standInQuery
@@ -36,6 +41,8 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.invidious.InvidiousClient
+import com.tanos.inami.network.newpipe.YouTubeDirectClient
+import com.tanos.inami.network.streamItagOf
 import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.common.ApplicationScope
@@ -43,14 +50,10 @@ import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
@@ -63,6 +66,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -78,22 +82,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val searchMetadata: SearchMetadataResolver,
     private val ytDlpUpdater: YtDlpAutoUpdater,
     private val invidiousClient: InvidiousClient,
+    private val directClient: YouTubeDirectClient,
+    private val urlCache: StreamUrlCache,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
-    private val resolveCircuitBreaker = CircuitBreaker()
-    private val inFlightResolves = ConcurrentHashMap<String, Deferred<InamiResult<StreamResult>>>()
+    private val laneHealth = ResolveLaneHealth()
+    private val quickResolves = SharedCalls<String, StreamResult>(applicationScope)
+    private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
-    private val streamCache = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, StreamResult>(
-        STREAM_CACHE_CAP,
-        0.75f,
-        true,
-    ) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, StreamResult>): Boolean =
-            size > STREAM_CACHE_CAP
-    })
 
     private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
         SEARCH_CACHE_CAP,
@@ -126,16 +125,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         synchronized(searchCache) { searchCache.keys.removeAll { it.startsWith(prefix) } }
     }
 
-    private val resolveOrder: List<StreamExtractor> by lazy {
-        extractors.sortedBy { ext ->
-            when (ext.backend) {
-                StreamSource.NEWPIPE -> 0
-                StreamSource.SOUNDCLOUD -> 1
-                StreamSource.YT_DLP -> 2
-                StreamSource.SOULSEEK -> 3
-            }
-        }
-    }
+    private val extractorByBackend: Map<StreamSource, StreamExtractor> by lazy { extractors.associateBy { it.backend } }
 
     private val searchOrder: List<StreamExtractor> by lazy {
         extractors.filter { it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.SOUNDCLOUD }
@@ -151,6 +141,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val enabledStreamSources = buildSet {
             if (settings.streamingEnabled) add(StreamSource.NEWPIPE)
             if (settings.soundCloudSearchEnabled) add(StreamSource.SOUNDCLOUD)
+        }
+        if (settings.streamingEnabled && settings.streamingFallbacks.directClientFallback) {
+            applicationScope.launch { directClient.warmUp() }
         }
         val includeSoulseek = settings.soulseekSearchEnabled
         if (enabledStreamSources.isEmpty() && !includeSoulseek) {
@@ -418,32 +411,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
 
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
-        resolveStream(track, onlyBackend = null)
+        resolveStream(track, ResolveMode.PLAY)
 
     private suspend fun resolveStream(
         track: RemoteTrack,
-        onlyBackend: StreamSource?,
+        mode: ResolveMode,
         forceRefresh: Boolean = false,
-    ): InamiResult<StreamResult> {
-        if (forceRefresh) return resolveStreamNow(track, onlyBackend, forceRefresh = true)
-        val key = "${track.sourceUrl}|$onlyBackend"
-        val shared = inFlightResolves.computeIfAbsent(key) {
-            applicationScope.async(ioDispatcher, start = CoroutineStart.LAZY) {
-                try {
-                    resolveStreamNow(track, onlyBackend, forceRefresh = false)
-                } finally {
-                    inFlightResolves.remove(key)
-                }
-            }
-        }
-        shared.start()
-        return shared.await()
-    }
-
-    private suspend fun resolveStreamNow(
-        track: RemoteTrack,
-        onlyBackend: StreamSource?,
-        forceRefresh: Boolean,
     ): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
@@ -464,38 +437,36 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     UserFacingException("Enable $provider in Settings > Providers to stream."),
                 )
             }
-            if (forceRefresh) {
-                streamCache.remove(track.sourceUrl)
-            } else {
-                streamCache[track.sourceUrl]
-                    ?.takeIf { stream ->
-                        val expiresAt = stream.expiresAtMillis
-                        expiresAt == null || expiresAt > System.currentTimeMillis() + CACHE_EXPIRY_MARGIN_MS
-                    }
-                    ?.let {
-                        Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
-                        return@withContext InamiResult.Success(it)
-                    }
-            }
-            val eligibleBackends = eligibleResolverBackends(track.backend, onlyBackend)
-            val ordered = resolveOrder
-                .filter { it.backend in eligibleBackends }
-                .sortedByDescending { it.backend == track.backend }
-            if (ordered.isEmpty()) {
-                return@withContext InamiResult.Error(UserFacingException("No streaming engine is available. Choose one in Settings > Providers."))
+            // A refresh keeps the format that was playing, so the bytes already cached stay usable.
+            val pinnedItag = if (forceRefresh) urlCache.invalidate(track.sourceUrl)?.url?.let(::streamItagOf) else null
+            if (!forceRefresh) {
+                urlCache.get(track.sourceUrl, playForMs = track.durationMs)?.let {
+                    Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
+                    return@withContext InamiResult.Success(it)
+                }
             }
             val fallbacks = settings.streamingFallbacks
+            val quickLanes = quickLanesFor(track, fallbacks)
+            if (mode == ResolveMode.PREFETCH) {
+                return@withContext if (quickLanes.isEmpty()) {
+                    noEngineError()
+                } else {
+                    runCatchingResolve { quickResolve(track, quickLanes, pinnedItag) }
+                }
+            }
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
-                onlyBackend == null && fallbacks.youTubeFallbackForSoundCloud
+                fallbacks.youTubeFallbackForSoundCloud
             val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
             var primaryResult: InamiResult<StreamResult> = InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
-            val stages = if (onlyBackend != null) emptyList() else fallbackStages(track, fallbacks, canFallBack)
+            val stages = fallbackStages(track, fallbacks, canFallBack)
             val outcome = racePrimaryWithFallbacks(
                 primary = {
                     if (knownProtected) {
                         null
                     } else {
-                        resolveFastest(track, ordered).also { primaryResult = it }.let { (it as? InamiResult.Success)?.data }
+                        resolveWithEngines(track, quickLanes, pinnedItag)
+                            .also { primaryResult = it }
+                            .let { (it as? InamiResult.Success)?.data }
                     }
                 },
                 fallbacks = stages.map { it.second },
@@ -517,11 +488,127 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 else -> {
                     Log.i(TAG, "Playing a fallback for ${track.sourceId}: ${outcome.first.sourceUrl ?: "Invidious"}")
                     // Cached under the song's own URL so replays skip the sources that just failed.
-                    streamCache[track.sourceUrl] = outcome.first
+                    urlCache.put(track.sourceUrl, outcome.first)
                     InamiResult.Success(outcome.first)
                 }
             }
         }
+
+    private fun quickLanesFor(track: RemoteTrack, fallbacks: StreamingFallbackSettings): List<ResolveLane> =
+        when (track.backend) {
+            StreamSource.SOUNDCLOUD -> listOf(ResolveLane.SOUNDCLOUD)
+            StreamSource.NEWPIPE, StreamSource.YT_DLP -> buildList {
+                if (fallbacks.directClientFallback && track.youTubeVideoId() != null) add(ResolveLane.DIRECT)
+                add(ResolveLane.NEWPIPE)
+            }
+            StreamSource.SOULSEEK -> emptyList()
+        }.filter { lane -> lane == ResolveLane.DIRECT || lane.backend in extractorByBackend }
+
+    private suspend fun resolveWithEngines(
+        track: RemoteTrack,
+        quickLanes: List<ResolveLane>,
+        pinnedItag: Int?,
+    ): InamiResult<StreamResult> {
+        val stages = buildList {
+            if (quickLanes.isNotEmpty()) add(HedgedTask(EngineStage.QUICK, 0L))
+            if (StreamSource.YT_DLP in extractorByBackend) add(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs(quickLanes)))
+        }
+        if (stages.isEmpty()) return noEngineError()
+        val (winner, failures) = raceHedged(
+            scope = applicationScope,
+            tasks = stages,
+            run = { stage ->
+                when (stage) {
+                    EngineStage.QUICK -> quickResolve(track, quickLanes, pinnedItag)
+                    EngineStage.YT_DLP -> ytDlpResolves.join(track.sourceUrl) {
+                        runLane(ResolveLane.YT_DLP, track, pinnedItag)
+                    }
+                }
+            },
+        )
+        if (winner != null) return InamiResult.Success(winner)
+        return laneFailureError(
+            failures.flatMap { (stage, error) ->
+                (error as? LaneFailures)?.failures ?: listOf(stage.lane to error)
+            },
+        )
+    }
+
+    private fun ytDlpStartAfterMs(quickLanes: List<ResolveLane>): Long = when {
+        quickLanes.isEmpty() || quickLanes.all(laneHealth::isOpen) -> 0L
+        laneHealth.isOpen(ResolveLane.YT_DLP) -> ONLY_WHEN_OTHERS_FAIL_MS
+        else -> laneHealth.scheduleEndMs(laneHealth.schedule(quickLanes))
+    }
+
+    private suspend fun quickResolve(track: RemoteTrack, lanes: List<ResolveLane>, pinnedItag: Int?): StreamResult =
+        quickResolves.join(track.sourceUrl) {
+            val (winner, failures) = raceHedged(
+                scope = applicationScope,
+                tasks = laneHealth.schedule(lanes),
+                run = { lane -> runLane(lane, track, pinnedItag) },
+            )
+            winner ?: throw LaneFailures(failures)
+        }
+
+    private suspend fun runLane(lane: ResolveLane, track: RemoteTrack, pinnedItag: Int?): StreamResult {
+        val startedAtNanos = System.nanoTime()
+        val stream = try {
+            withTimeoutOrNull(lane.timeoutMs) { resolveOn(lane, track, pinnedItag).requirePlayableUrl() }
+                ?: throw IOException("${lane.name} timed out after ${lane.timeoutMs / 1_000} s")
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            if (!error.isProtectedStreamFailure()) laneHealth.recordFailure(lane)
+            if (lane == ResolveLane.YT_DLP) ytDlpUpdater.onExtractionFailed()
+            Log.w(TAG, "${lane.name} failed for ${track.sourceId}", error)
+            throw error
+        }
+        val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L
+        laneHealth.recordSuccess(lane, elapsedMs)
+        urlCache.put(track.sourceUrl, stream)
+        Log.i(
+            TAG,
+            "Resolved ${track.sourceId} via ${lane.name} in ${elapsedMs} ms: " +
+                "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
+                "mime=${stream.mimeType} delivery=${stream.deliveryMethod} bitrate=${stream.bitrateKbps} " +
+                "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
+        )
+        return stream
+    }
+
+    private suspend fun resolveOn(lane: ResolveLane, track: RemoteTrack, pinnedItag: Int?): StreamResult =
+        if (lane == ResolveLane.DIRECT) {
+            directClient.resolve(track.youTubeVideoId() ?: error("No YouTube video ID in ${track.sourceUrl}"), pinnedItag)
+        } else {
+            (extractorByBackend[lane.backend] ?: error("${lane.name} is not available")).resolve(track, pinnedItag)
+        }
+
+    private fun RemoteTrack.youTubeVideoId(): String? = youtubeInfo?.videoId ?: youtubeVideoIdOf(sourceUrl)
+
+    private suspend fun runCatchingResolve(block: suspend () -> StreamResult): InamiResult<StreamResult> = try {
+        InamiResult.Success(block())
+    } catch (cancel: CancellationException) {
+        throw cancel
+    } catch (failures: LaneFailures) {
+        laneFailureError(failures.failures)
+    } catch (error: Exception) {
+        InamiResult.Error(error)
+    }
+
+    private fun laneFailureError(failures: List<Pair<ResolveLane, Throwable>>): InamiResult.Error {
+        val protectedFailure = failures.firstOrNull { (_, error) -> error.isProtectedStreamFailure() }
+        if (protectedFailure != null) {
+            return InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream, protectedFailure.second))
+        }
+        if (failures.isEmpty()) return noEngineError()
+        val attempts = failures.joinToString(" | ") { (lane, error) ->
+            "${lane.name}: ${error.message ?: error.javaClass.simpleName}"
+        }
+        return InamiResult.Error(IllegalStateException("All stream resolvers failed. $attempts", failures.last().second))
+    }
+
+    private fun noEngineError(): InamiResult.Error =
+        InamiResult.Error(UserFacingException("No streaming engine is available. Choose one in Settings > Providers."))
 
     private fun fallbackStages(
         track: RemoteTrack,
@@ -569,10 +656,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             Log.w(TAG, "YouTube fallback found no match for ${track.sourceId}")
             return null
         }
-        val ytExtractors = resolveOrder.filter {
-            it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.YT_DLP
-        }
-        val resolved = when (val result = resolveFastest(youTubeTrack, ytExtractors)) {
+        val youTubeLanes = quickLanesFor(youTubeTrack, fallbacks)
+        val resolved = when (val result = resolveWithEngines(youTubeTrack, youTubeLanes, pinnedItag = null)) {
             is InamiResult.Success -> result.data
             is InamiResult.Error -> {
                 Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", result.throwable)
@@ -644,7 +729,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         forceRefresh: Boolean,
     ): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveStream(track, onlyBackend = null, forceRefresh = forceRefresh)) {
+        when (val resolved = resolveStream(track, ResolveMode.PLAY, forceRefresh = forceRefresh)) {
             is InamiResult.Success -> {
                 val spec = resolved.data.toSpec(track)
                 val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
@@ -663,16 +748,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        when (
-            val resolved = resolveStream(
-                track,
-                onlyBackend = if (track.backend == StreamSource.SOUNDCLOUD) {
-                    null
-                } else {
-                    StreamSource.NEWPIPE
-                },
-            )
-        ) {
+        when (val resolved = resolveStream(track, ResolveMode.PREFETCH)) {
             is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
@@ -691,73 +767,6 @@ internal class StreamingRepositoryImpl @Inject constructor(
         sourceUrl = sourceUrl ?: track.sourceUrl,
         sourceBackend = backend.name,
     )
-
-    private suspend fun resolveFastest(
-        track: RemoteTrack,
-        ordered: List<StreamExtractor>,
-    ): InamiResult<StreamResult> {
-        val attempts = mutableListOf<String>()
-        val closed = ordered.filterNot { resolveCircuitBreaker.isOpen(it.backend) }
-        // The breaker only routes around a failing backend; with no alternative left, every backend gets a trial.
-        val available = closed.ifEmpty { ordered }
-        if (closed.size != ordered.size) {
-            Log.i(
-                TAG,
-                "Circuit open for ${(ordered - closed.toSet()).map { it.backend }} on ${track.sourceId}; " +
-                    if (closed.isEmpty()) "trying anyway" else "using ${closed.map { it.backend }}",
-            )
-        }
-
-        // Losing extractors keep running detached on the application scope: yt-dlp is a
-        // blocking native process that ignores cancellation, and structured concurrency
-        // would make the winner wait for it. Outcomes still feed the circuit breaker and
-        // stream cache whenever they eventually land.
-        val (winner, failures) = raceFirstSuccess(
-            scope = applicationScope,
-            tasks = available,
-            run = { extractor ->
-                withTimeout(extractor.resolveTimeoutMs()) {
-                    extractor.resolve(track).requirePlayableUrl()
-                }
-            },
-            onOutcome = { extractor, outcome ->
-                outcome
-                    .onSuccess { stream ->
-                        resolveCircuitBreaker.recordSuccess(extractor.backend)
-                        streamCache[track.sourceUrl] = stream
-                        Log.i(
-                            TAG,
-                            "Resolved ${track.sourceId} via ${extractor.backend}: " +
-                                "host=${runCatching { java.net.URI(stream.url).host }.getOrNull()} " +
-                                "mime=${stream.mimeType} delivery=${stream.deliveryMethod} " +
-                                "bitrate=${stream.bitrateKbps} " +
-                                "headers=${stream.httpHeaders.keys} expiresAt=${stream.expiresAtMillis}",
-                        )
-                    }
-                    .onFailure { error ->
-                        if (!error.isProtectedStreamFailure()) resolveCircuitBreaker.recordFailure(extractor.backend)
-                        if (extractor.backend == StreamSource.YT_DLP) ytDlpUpdater.onExtractionFailed()
-                        Log.w(TAG, "${extractor.backend} failed for ${track.sourceId}", error)
-                    }
-            },
-        )
-        if (winner != null) return InamiResult.Success(winner)
-        val protectedFailure = failures.firstOrNull { (_, error) -> error.isProtectedStreamFailure() }
-        if (protectedFailure != null) {
-            return InamiResult.Error(
-                ResolveException(ResolveError.UnsupportedProtectedStream, protectedFailure.second),
-            )
-        }
-        failures.forEach { (extractor, error) ->
-            attempts += "${extractor.backend.name}: ${error.message ?: error.javaClass.simpleName}"
-        }
-        return InamiResult.Error(
-            IllegalStateException(
-                "All stream resolvers failed. ${attempts.joinToString(" | ")}",
-                failures.lastOrNull()?.second,
-            ),
-        )
-    }
 
     private fun StreamResult.requirePlayableUrl(): StreamResult {
         val uri = runCatching { java.net.URI(url) }.getOrNull()
@@ -784,12 +793,6 @@ internal class StreamingRepositoryImpl @Inject constructor(
             current = current.cause
         }
         return false
-    }
-
-    private fun StreamExtractor.resolveTimeoutMs(): Long = when (backend) {
-        StreamSource.NEWPIPE, StreamSource.SOUNDCLOUD -> NEWPIPE_RESOLVE_TIMEOUT_MS
-        StreamSource.YT_DLP -> YT_DLP_RESOLVE_TIMEOUT_MS
-        StreamSource.SOULSEEK -> SOULSEEK_RESOLVE_TIMEOUT_MS
     }
 
     private fun SoulseekSearchItem.stableId(): String = "soulseek:$username:$fileName:$sizeBytes"
@@ -822,29 +825,29 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_SEARCH_LIMIT = 50
         const val SEARCH_METADATA_FLUSH_MS = 500L
         const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
-        const val NEWPIPE_RESOLVE_TIMEOUT_MS = 12_000L
-        const val YT_DLP_RESOLVE_TIMEOUT_MS = 30_000L
-        const val SOULSEEK_RESOLVE_TIMEOUT_MS = 1L
-        const val CACHE_EXPIRY_MARGIN_MS = 60_000L
         const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 15_000L
         const val FALLBACK_GRACE_MS = 2_000L
         const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 12_000L
         const val STAND_IN_SEARCH_LIMIT = 8
         const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
-        const val STREAM_CACHE_CAP = 12
+        const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4
     }
 }
 
+private enum class ResolveMode {
+    PLAY,
 
-internal fun eligibleResolverBackends(
-    trackBackend: StreamSource,
-    requestedBackend: StreamSource?,
-): Set<StreamSource> = requestedBackend?.let(::setOf) ?: when (trackBackend) {
-    StreamSource.SOUNDCLOUD -> setOf(StreamSource.SOUNDCLOUD, StreamSource.YT_DLP)
-    StreamSource.SOULSEEK -> emptySet()
-    StreamSource.NEWPIPE, StreamSource.YT_DLP -> setOf(StreamSource.NEWPIPE, StreamSource.YT_DLP)
+    PREFETCH,
 }
+
+private enum class EngineStage(val lane: ResolveLane) {
+    QUICK(ResolveLane.NEWPIPE),
+    YT_DLP(ResolveLane.YT_DLP),
+}
+
+private class LaneFailures(val failures: List<Pair<ResolveLane, Throwable>>) :
+    Exception(failures.joinToString(" | ") { (lane, error) -> "${lane.name}: ${error.message}" }, failures.lastOrNull()?.second)
 
 internal fun applyStrictYouTubeSearch(
     query: String,
@@ -888,36 +891,3 @@ internal fun List<RemoteTrack>.filterYouTubeMusicResults(enabled: Boolean): List
 private const val STRICT_SEARCH_FREE_RESULTS = 3
 private val SEARCH_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")
 
-/**
- * Runs every task on [scope] (detached from the caller) and returns as soon as one
- * succeeds, without waiting for tasks that ignore cancellation. Losers are cancelled
- * best-effort; every non-cancellation outcome — including late ones — is reported through [onOutcome].
- */
-internal suspend fun <K, V : Any> raceFirstSuccess(
-    scope: CoroutineScope,
-    tasks: List<K>,
-    run: suspend (K) -> V,
-    onOutcome: (K, Result<V>) -> Unit = { _, _ -> },
-): Pair<V?, List<Pair<K, Throwable>>> {
-    val results = Channel<Pair<K, Result<V>>>(tasks.size)
-    val jobs = tasks.map { task ->
-        scope.launch {
-            val outcome = runCatching { run(task) }
-            if (outcome.exceptionOrNull() !is CancellationException) {
-                runCatching { onOutcome(task, outcome) }
-            }
-            results.trySend(task to outcome)
-        }
-    }
-    val failures = mutableListOf<Pair<K, Throwable>>()
-    repeat(tasks.size) {
-        val (task, outcome) = results.receive()
-        val value = outcome.getOrNull()
-        if (value != null) {
-            jobs.forEach { it.cancel() }
-            return value to failures
-        }
-        outcome.exceptionOrNull()?.let { failures += task to it }
-    }
-    return null to failures
-}

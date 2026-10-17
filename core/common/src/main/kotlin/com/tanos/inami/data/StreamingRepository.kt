@@ -30,6 +30,5 @@ interface StreamingRepository {
         forceRefresh: Boolean = false,
     ): InamiResult<MediaItemSpec>
 
-    /** Cheap background resolve: NewPipe only, never spawns a yt-dlp process. */
     suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec>
 }

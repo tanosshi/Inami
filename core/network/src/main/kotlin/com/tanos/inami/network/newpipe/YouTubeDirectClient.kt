@@ -30,34 +30,27 @@ import okhttp3.RequestBody.Companion.toRequestBody
 
 /**
  * Asks YouTube for a video's audio as its visionOS app. That client is still served without a PO token or a
- * JavaScript challenge, so it keeps working after YouTube bot-checks NewPipe's regular clients. The request mirrors
- * NewPipe's own visionOS request (dev branch, August 2026) and does not depend on the bundled NewPipe version.
+ * JavaScript challenge, so one request returns a playable URL: no web page, no player script, no signature work.
+ * The request mirrors NewPipe's own visionOS request (dev branch, August 2026) and does not depend on the bundled
+ * NewPipe version.
  */
 @Singleton
 class YouTubeDirectClient @Inject constructor(
     private val client: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
-    @Volatile private var preferredUntilMillis = 0L
     @Volatile private var visitor: CachedVisitor? = null
+    private val visitorLock = Any()
 
-    /** True for a while after NewPipe's own clients were refused, so asking as visionOS first saves a round trip. */
-    val isPreferred: Boolean
-        get() = System.currentTimeMillis() < preferredUntilMillis
-
-    fun preferForAWhile() {
-        preferredUntilMillis = System.currentTimeMillis() + PREFERRED_FOR_MS
+    suspend fun warmUp() {
+        runCatching { runInterruptible(ioDispatcher) { visitorData(refresh = false) } }
     }
 
-    fun stopPreferring() {
-        preferredUntilMillis = 0L
-    }
-
-    suspend fun resolve(videoId: String): StreamResult = runInterruptible(ioDispatcher) {
+    suspend fun resolve(videoId: String, preferredItag: Int? = null): StreamResult = runInterruptible(ioDispatcher) {
         val first = requestPlayer(videoId, visitorData(refresh = false))
         // A bot check can be tied to the visitor identity rather than the address; one fresh identity is worth a try.
         val response = if (first.isBotCheck()) requestPlayer(videoId, visitorData(refresh = true)) else first
-        response.toStreamResult(videoId)
+        response.toStreamResult(videoId, preferredItag)
     }
 
     private fun requestPlayer(videoId: String, visitorData: String): PlayerResponse {
@@ -73,10 +66,20 @@ class YouTubeDirectClient @Inject constructor(
     }
 
     private fun visitorData(refresh: Boolean): String {
-        val cached = visitor
-        if (!refresh && cached != null && System.currentTimeMillis() < cached.expiresAtMillis) return cached.value
+        val stale = visitor
+        if (!refresh && stale != null && System.currentTimeMillis() < stale.expiresAtMillis) return stale.value
+        synchronized(visitorLock) {
+            val current = visitor
+            if (current != null && current !== stale && System.currentTimeMillis() < current.expiresAtMillis) {
+                return current.value
+            }
+            return fetchVisitorData()
+        }
+    }
+
+    private fun fetchVisitorData(): String {
         val body = requestBody(visitorData = null) {}
-        // NewPipe asks www.youtube.com; the API host answers the same call when www is cooling down after a 429.
+        // The API host first: the player request goes there too, so both share one connection.
         val value = VISITOR_ENDPOINTS.firstNotNullOfOrNull { endpoint ->
             runCatching { post("$endpoint/visitor_id?prettyPrint=false", body) }.getOrNull()
                 ?.obj("responseContext")
@@ -131,7 +134,7 @@ class YouTubeDirectClient @Inject constructor(
     private fun PlayerResponse.isBotCheck(): Boolean =
         root.obj("playabilityStatus")?.string("reason")?.contains("not a bot", ignoreCase = true) == true
 
-    private fun PlayerResponse.toStreamResult(videoId: String): StreamResult {
+    private fun PlayerResponse.toStreamResult(videoId: String, preferredItag: Int?): StreamResult {
         val playability = root.obj("playabilityStatus")
         val status = playability?.string("status")
         if (status != null && !status.equals("OK", ignoreCase = true)) {
@@ -140,7 +143,8 @@ class YouTubeDirectClient @Inject constructor(
         }
         val formats = (root.obj("streamingData")?.get("adaptiveFormats") as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.toDirectAudioFormat() }
-        val best = selectDirectAudioFormat(formats) ?: error("YouTube visionOS: no audio stream for $videoId")
+        val best = selectDirectAudioFormat(formats, preferredItag)
+            ?: error("YouTube visionOS: no audio stream for $videoId")
         val url = "${best.url}&cpn=$cpn"
         val details = root.obj("videoDetails")
         return StreamResult(
@@ -174,8 +178,7 @@ class YouTubeDirectClient @Inject constructor(
                 "like Mac OS X; US)"
 
         private const val GAPIS_ENDPOINT = "https://youtubei.googleapis.com/youtubei/v1"
-        private val VISITOR_ENDPOINTS = listOf("https://www.youtube.com/youtubei/v1", GAPIS_ENDPOINT)
-        private const val PREFERRED_FOR_MS = 30 * 60_000L
+        private val VISITOR_ENDPOINTS = listOf(GAPIS_ENDPOINT, "https://www.youtube.com/youtubei/v1")
         private const val VISITOR_TTL_MS = 30 * 60_000L
         private const val CPN_LENGTH = 16
         private const val T_PARAMETER_LENGTH = 12
@@ -191,17 +194,24 @@ class YouTubeDirectClient @Inject constructor(
 
 internal data class DirectAudioFormat(
     val url: String,
+    val itag: Int?,
     val mimeType: String,
     val bitrate: Long,
     val isDrc: Boolean,
     val isDefaultTrack: Boolean,
 )
 
-/** The best plain audio format: full dynamic range over DRC, the default dub over others, then highest bitrate. */
-internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>): DirectAudioFormat? =
-    formats.maxWithOrNull(
-        compareBy<DirectAudioFormat>({ !it.isDrc }, { it.isDefaultTrack }, { it.bitrate }),
+/**
+ * The best plain audio format: full dynamic range over DRC, the default dub over others, then highest bitrate.
+ * [preferredItag] wins when offered in full range, so a refreshed URL keeps serving the file already cached.
+ */
+internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>, preferredItag: Int? = null): DirectAudioFormat? {
+    val ranked = formats.sortedWith(
+        compareByDescending<DirectAudioFormat> { !it.isDrc }.thenByDescending { it.isDefaultTrack }.thenByDescending { it.bitrate },
     )
+    return ranked.firstOrNull { preferredItag != null && it.itag == preferredItag && !it.isDrc && it.isDefaultTrack }
+        ?: ranked.firstOrNull()
+}
 
 private fun JsonObject.toDirectAudioFormat(): DirectAudioFormat? {
     val url = string("url")?.takeIf { it.startsWith("https://") } ?: return null
@@ -213,6 +223,7 @@ private fun JsonObject.toDirectAudioFormat(): DirectAudioFormat? {
     val audioTrack = obj("audioTrack")
     return DirectAudioFormat(
         url = url,
+        itag = (get("itag") as? JsonPrimitive)?.contentOrNull?.toIntOrNull(),
         mimeType = mimeType,
         bitrate = bitrate,
         isDrc = (get("isDrc") as? JsonPrimitive)?.booleanOrNull == true,

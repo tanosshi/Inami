@@ -12,7 +12,6 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
-import com.tanos.inami.network.youtubeVideoIdOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.TimeoutCancellationException
@@ -35,7 +34,6 @@ import javax.inject.Inject
 class NewPipeStreamExtractor @Inject constructor(
     private val client: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
-    private val directClient: YouTubeDirectClient,
     private val fallbackSettings: StreamingFallbackSettingsProvider,
 ) : StreamExtractor {
 
@@ -85,45 +83,14 @@ class NewPipeStreamExtractor @Inject constructor(
                 .toList()
         }
 
-    override suspend fun resolve(track: RemoteTrack): StreamResult {
-        val videoId = (track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl))
-            ?.takeIf { fallbacks().directClientFallback }
-            ?: return resolveWithNewPipe(track)
-        if (directClient.isPreferred) {
-            try {
-                return directClient.resolve(videoId)
-            } catch (cancel: CancellationException) {
-                throw cancel
-            } catch (error: Exception) {
-                Log.i(TAG, "visionOS client failed for $videoId; back to NewPipe", error)
-                directClient.stopPreferring()
-                return resolveWithNewPipe(track)
-            }
-        }
-        val newPipeError = try {
-            return resolveWithNewPipe(track)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            error
-        }
-        Log.i(TAG, "NewPipe failed for $videoId (${newPipeError.javaClass.simpleName}); asking as visionOS")
-        return try {
-            directClient.resolve(videoId).also { directClient.preferForAWhile() }
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (directError: Exception) {
-            // NewPipe's error stays the headline: callers look for DRM, removal and bot-check wording in it.
-            throw newPipeError.apply { addSuppressed(directError) }
-        }
-    }
+    override suspend fun resolve(track: RemoteTrack): StreamResult = resolve(track, preferredItag = null)
 
-    private suspend fun resolveWithNewPipe(track: RemoteTrack): StreamResult = runInterruptible(ioDispatcher) {
+    override suspend fun resolve(track: RemoteTrack, preferredItag: Int?): StreamResult = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
         val info = StreamInfo.getInfo(youtube, track.sourceUrl)
-        val best = info.audioStreams
-            .filter { !it.content.isNullOrBlank() }
-            .maxByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: 0 }
+        val playable = info.audioStreams.filter { !it.content.isNullOrBlank() }
+        val best = playable.firstOrNull { preferredItag != null && it.itag == preferredItag }
+            ?: playable.maxByOrNull { it.averageBitrate.takeIf { b -> b > 0 } ?: 0 }
             ?: error("NewPipe: no audio stream for ${track.sourceUrl}")
 
         StreamResult(

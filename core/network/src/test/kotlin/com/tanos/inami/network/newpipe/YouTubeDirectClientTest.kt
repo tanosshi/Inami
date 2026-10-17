@@ -20,6 +20,21 @@ class YouTubeDirectClientTest {
     }
 
     @Test
+    fun `a refresh keeps the format that was playing`() {
+        val formats = listOf(format("opus", bitrate = 160_000, itag = 251), format("aac", bitrate = 128_000, itag = 140))
+
+        assertEquals(140, selectDirectAudioFormat(formats, preferredItag = 140)?.itag)
+    }
+
+    @Test
+    fun `a pinned format no longer offered falls back to the best one`() {
+        val formats = listOf(format("opus", bitrate = 160_000, itag = 251), format("drc", bitrate = 170_000, itag = 140, isDrc = true))
+
+        assertEquals(251, selectDirectAudioFormat(formats, preferredItag = 140)?.itag)
+        assertEquals(251, selectDirectAudioFormat(formats, preferredItag = 18)?.itag)
+    }
+
+    @Test
     fun `no formats means no choice`() {
         assertNull(selectDirectAudioFormat(emptyList()))
     }
@@ -27,10 +42,12 @@ class YouTubeDirectClientTest {
     private fun format(
         name: String,
         bitrate: Long,
+        itag: Int? = null,
         isDrc: Boolean = false,
         isDefaultTrack: Boolean = true,
     ) = DirectAudioFormat(
         url = "https://rr.googlevideo.com/$name",
+        itag = itag,
         mimeType = "audio/webm",
         bitrate = bitrate,
         isDrc = isDrc,
