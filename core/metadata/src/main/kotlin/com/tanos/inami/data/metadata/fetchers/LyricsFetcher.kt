@@ -7,6 +7,7 @@ import com.tanos.inami.data.metadata.isSpeedVariant
 import com.tanos.inami.data.metadata.lastLyricsTimestampMs
 import com.tanos.inami.data.metadata.metaSimilarity
 import com.tanos.inami.data.metadata.metaEncoded
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
@@ -31,6 +32,8 @@ class LyricsFetcher internal constructor(
 ) {
     constructor(http: MetadataHttp) : this(http, MusixmatchSession(http))
 
+    private val wordSynced = WordSyncedSources(http)
+    private val recordingIdentifier = RecordingIdentifier(http)
 
     suspend fun fetch(
         artist: String,
@@ -69,6 +72,18 @@ class LyricsFetcher internal constructor(
         // so only they may use candidates below the similarity floor.
         val requestIsVariant = isSpeedVariant(track) || isSpeedVariant(artist)
 
+        // Identified once, on first demand, and shared by every source that looks lyrics up by ISRC. A speed
+        // variant is never the catalog recording, so it is not identified at all.
+        val identification = async(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            if (requestIsVariant) null else runCatching {
+                recordingIdentifier.identify(artist, track, playbackDurationMs, ua)
+            }.getOrNull()
+        }
+        val recording: suspend () -> Recording? = {
+            withTimeoutOrNull(RECORDING_WAIT_MS) { identification.await() }
+        }
+        val unidentified: suspend () -> Recording? = { null }
+
         fun accept(candidate: LyricsCandidate): Boolean =
             !com.tanos.inami.model.isRawLyricsPayload(candidate.lyrics) &&
                 (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
@@ -91,7 +106,9 @@ class LyricsFetcher internal constructor(
             // per-provider deadline the select loop can observe even if the call hangs (the
             // per-call OkHttp timeout then reaps the abandoned request).
             val work = async(Dispatchers.IO) {
-                runCatching { search(provider, searchArtist, track, ua, playbackDurationMs) }.getOrNull()
+                runCatching {
+                    search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
+                }.getOrNull()
             }
             searches += ProviderSearch(
                 provider = provider,
@@ -194,6 +211,7 @@ class LyricsFetcher internal constructor(
                 it.result.cancel()
                 it.work.cancel()
             }
+            identification.cancel()
         }
     }
 
@@ -203,17 +221,25 @@ class LyricsFetcher internal constructor(
         track: String,
         ua: String,
         playbackDurationMs: Long?,
+        recording: suspend () -> Recording?,
     ): LyricsCandidate? =
         when (provider) {
             Provider.LRCLIB -> getLrcLib(artist, track, ua)
             Provider.VOCADB -> getVocaDb(artist, track, ua)
             Provider.NETEASE -> getNetease(artist, track, ua)
             Provider.QQ -> getQq(artist, track, ua)
-            Provider.MUSIXMATCH -> getMusixmatch(artist, track, ua)
+            Provider.MUSIXMATCH -> getMusixmatch(artist, track, ua, recording()?.isrc)
             Provider.KUGOU -> getKugou(artist, track, ua)
             Provider.GENIUS -> getGenius(artist, track, ua)
-            Provider.LRC_RED -> getLrcRed(artist, track, ua, playbackDurationMs)
+            Provider.LRC_RED -> getLrcRed(artist, track, ua, playbackDurationMs, recording)
+            Provider.BETTER_LYRICS -> wordSynced.betterLyrics(artist, track, playbackDurationMs, ua)?.toCandidate(provider)
+            Provider.LYRICS_PLUS -> wordSynced.lyricsPlus(artist, track, playbackDurationMs, recording()?.isrc, ua)
+                ?.toCandidate(provider)
+            Provider.APPLE_MUSIC -> wordSynced.appleMusic(artist, track, playbackDurationMs, ua)?.toCandidate(provider)
         }
+
+    private fun SourceLyrics.toCandidate(provider: Provider): LyricsCandidate =
+        LyricsCandidate(lyrics, title, durationMs, provider, artist)
 
     private fun getLrcLib(artist: String, track: String, ua: String): LyricsCandidate? {
         if (artist.isBlank() || track.isBlank()) return null
@@ -450,15 +476,35 @@ class LyricsFetcher internal constructor(
         return LyricsCandidate(lyric.cleanLyricsText(), title, durationMs, Provider.KUGOU, singer)
     }
 
-    private fun getLrcRed(artist: String, track: String, ua: String, playbackDurationMs: Long?): LyricsCandidate? {
+    private suspend fun getLrcRed(
+        artist: String,
+        track: String,
+        ua: String,
+        playbackDurationMs: Long?,
+        recording: suspend () -> Recording?,
+    ): LyricsCandidate? {
         if (track.isBlank()) return null
         val headers = mapOf("User-Agent" to ua)
+        // lrc.red files are named by ISRC, so a known recording needs no search.
+        recording()?.let { known ->
+            http.getText("https://lrc.red/s/${known.isrc}.ttml", headers, LYRIC_CALL_TIMEOUT_MS)
+                ?.let(TtmlLyrics::toEnhancedLrc)
+                ?.let { converted ->
+                    return LyricsCandidate(
+                        lyrics = converted.lyrics.cleanLyricsText(),
+                        title = known.title,
+                        durationMs = converted.durationMs ?: known.durationMs,
+                        provider = Provider.LRC_RED,
+                        artist = known.artist,
+                    )
+                }
+        }
         val query = "$track $artist".trim()
         val hits = http.getJson("https://lrc.red/search.json?q=${query.metaEncoded()}", headers, LYRIC_CALL_TIMEOUT_MS)
             ?.optJSONArray("hits") ?: return null
         val hit = (0 until minOf(hits.length(), LRC_RED_HIT_LIMIT))
             .mapNotNull(hits::optJSONObject)
-            .filter { it.optStr("isrc")?.matches(ISRC) == true }
+            .filter { it.optStr("isrc")?.matches(RecordingIdentifier.ISRC) == true }
             .maxByOrNull { entry ->
                 val durationCloseness = entry.lrcRedDurationMs()?.let { found ->
                     playbackDurationMs?.takeIf { it > 0 }?.let { wanted ->
@@ -469,10 +515,14 @@ class LyricsFetcher internal constructor(
                     metaSimilarity(artist, entry.optStr("artist").orEmpty()) * 0.5 +
                     durationCloseness * 0.3
             } ?: return null
-        val lrc = http.getText("https://lrc.red/s/${hit.optStr("isrc")}.lrc", headers, LYRIC_CALL_TIMEOUT_MS)
-            ?.lineSequence()
-            ?.joinToString("\n", transform = String::trimEnd)
-            ?.takeIf(String::isNotBlank)
+        val isrc = hit.optStr("isrc")
+        // The TTML carries lrc.red's word timings; the LRC is only line-timed.
+        val lrc = http.getText("https://lrc.red/s/$isrc.ttml", headers, LYRIC_CALL_TIMEOUT_MS)
+            ?.let(TtmlLyrics::toEnhancedLrc)?.lyrics
+            ?: http.getText("https://lrc.red/s/$isrc.lrc", headers, LYRIC_CALL_TIMEOUT_MS)
+                ?.lineSequence()
+                ?.joinToString("\n", transform = String::trimEnd)
+                ?.takeIf(String::isNotBlank)
             ?: return null
         return LyricsCandidate(
             lyrics = lrc.cleanLyricsText(),
@@ -519,15 +569,15 @@ class LyricsFetcher internal constructor(
         return LyricsCandidate(lyric.cleanLyricsText(), title, null, Provider.GENIUS, songArtist)
     }
 
-    private suspend fun getMusixmatch(artist: String, track: String, ua: String): LyricsCandidate? {
+    private suspend fun getMusixmatch(artist: String, track: String, ua: String, isrc: String?): LyricsCandidate? {
         if (track.isBlank()) return null
         val token = musixmatch.token(ua) ?: return null
-        val (candidate, unauthorized) = musixmatchAttempt(artist, track, ua, token)
+        val (candidate, unauthorized) = musixmatchAttempt(artist, track, ua, token, isrc)
         if (candidate != null || !unauthorized) return candidate
         // Expired/blocked token — invalidate and retry once with a fresh one.
         musixmatch.invalidate()
         val fresh = musixmatch.token(ua, forceRefresh = true) ?: return null
-        return musixmatchAttempt(artist, track, ua, fresh).first
+        return musixmatchAttempt(artist, track, ua, fresh, isrc).first
     }
 
     /** Returns candidate + whether the body-level status was 401 (expired/blocked token). */
@@ -536,10 +586,13 @@ class LyricsFetcher internal constructor(
         track: String,
         ua: String,
         token: String,
+        isrc: String?,
     ): Pair<LyricsCandidate?, Boolean> {
         val url = "https://apic-desktop.musixmatch.com/ws/1.1/macro.subtitles.get" +
             "?format=json&namespace=lyrics_richsynched&subtitle_format=lrc&app_id=web-desktop-app-v1.0" +
-            "&q_artist=${artist.metaEncoded()}&q_track=${track.metaEncoded()}&usertoken=$token"
+            "&q_artist=${artist.metaEncoded()}&q_track=${track.metaEncoded()}" +
+            isrc?.let { "&track_isrc=$it" }.orEmpty() +
+            "&usertoken=$token"
         val json = http.getJson(url, musixmatch.headers(ua), LYRIC_CALL_TIMEOUT_MS) ?: return null to false
         val status = json.optJSONObject("message")?.optJSONObject("header")?.optInt("status_code", 0)
         if (status == 401) return null to true
@@ -575,6 +628,9 @@ class LyricsFetcher internal constructor(
         KUGOU("Kugou", MetadataEnricherOption.LYRICS_KUGOU),
         GENIUS("Genius", MetadataEnricherOption.LYRICS_GENIUS),
         LRC_RED("lrc.red", MetadataEnricherOption.LYRICS_LRC_RED),
+        BETTER_LYRICS("BetterLyrics", MetadataEnricherOption.LYRICS_BETTER_LYRICS),
+        LYRICS_PLUS("LyricsPlus", MetadataEnricherOption.LYRICS_LYRICS_PLUS),
+        APPLE_MUSIC("Apple Music", MetadataEnricherOption.LYRICS_APPLE_MUSIC),
     }
 
     private data class ProviderSearch(
@@ -618,9 +674,13 @@ class LyricsFetcher internal constructor(
         ): Double {
             var score = metaSimilarity(requestedTitle, title.orEmpty()) * 100.0
             if (lastLyricsTimestampMs(lyrics) != null) score += 25.0
+            if (WORD_STAMP.containsMatchIn(lyrics)) score += WORD_SYNC_BONUS
             score += when (provider) {
+                Provider.APPLE_MUSIC -> 5.5
                 Provider.LRCLIB -> 5.0
+                Provider.BETTER_LYRICS -> 4.8
                 Provider.LRC_RED -> 4.5
+                Provider.LYRICS_PLUS -> 4.2
                 Provider.MUSIXMATCH -> 4.0
                 Provider.KUGOU -> 3.5
                 Provider.NETEASE -> 3.0
@@ -656,6 +716,9 @@ data class FetchedLyrics(
 /** Candidates below this title similarity are rejected unless the request is a speed variant. */
 private const val MIN_LYRICS_SIMILARITY = 0.5
 
+private const val WORD_SYNC_BONUS = 6.0
+private val WORD_STAMP = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
+
 /** Per-HTTP-call timeout for lyric providers (OkHttp watchdog aborts hung blocking calls). */
 private const val LYRIC_CALL_TIMEOUT_MS = 10_000L
 
@@ -667,7 +730,8 @@ private const val QQ_INSTRUMENTAL_MARKER = "此歌曲为没有填词的纯音乐
 
 private const val LRC_RED_HIT_LIMIT = 10
 private const val LRC_RED_DURATION_WINDOW_MS = 20_000.0
-private val ISRC = Regex("^[A-Z]{2}[A-Z0-9]{3}\\d{7}$")
+
+private const val RECORDING_WAIT_MS = 4_000L
 
 
 private val KUGOU_INSTRUMENTAL_MARKERS = listOf("纯音乐，请欣赏", "纯音乐,请欣赏", "此歌曲为没有填词的纯音乐")

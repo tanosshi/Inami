@@ -10,7 +10,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
 import java.io.IOException
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
@@ -30,6 +33,7 @@ class MetadataHttp(private val client: OkHttpClient) {
     private val failureSequence = AtomicLong(0)
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val inFlight = ConcurrentHashMap<String, CompletableFuture<String?>>()
     private val customProviderHttp = CustomProviderHttp(client)
 
     fun checkpoint(): Long = failureSequence.get()
@@ -58,17 +62,48 @@ class MetadataHttp(private val client: OkHttpClient) {
         return runCatching { JSONArray(body) }.getOrNull()
     }
 
+    /**
+     * Identical GETs running at the same time share one call: lyrics racers, cover lookups and artist pages often
+     * ask the same catalog URL at once. The user agent is left out of the match since it is picked at random.
+     */
     fun getText(
         url: String,
         headers: Map<String, String> = emptyMap(),
         callTimeoutMs: Long? = null,
     ): String? {
-        val builder = Request.Builder().url(url)
-        headers.forEach { (key, value) -> builder.header(key, value) }
         val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { url.isLastFmUrl() }
             ?: DEFAULT_CALL_TIMEOUT_MS
-        return execute(url, builder.build(), timeout) { response -> response.body?.string() }
+        val key = sharedKey(url, headers)
+        val mine = CompletableFuture<String?>()
+        inFlight.putIfAbsent(key, mine)?.let { shared -> return awaitShared(shared, timeout) }
+        var body: String? = null
+        try {
+            val builder = Request.Builder().url(url)
+            headers.forEach { (name, value) -> builder.header(name, value) }
+            body = execute(url, builder.build(), timeout) { response -> response.body?.string() }
+            return body
+        } finally {
+            inFlight.remove(key, mine)
+            mine.complete(body)
+        }
     }
+
+    private fun awaitShared(shared: CompletableFuture<String?>, timeoutMs: Long): String? = try {
+        shared.get(timeoutMs, TimeUnit.MILLISECONDS)
+    } catch (_: TimeoutException) {
+        null
+    } catch (_: InterruptedException) {
+        Thread.currentThread().interrupt()
+        null
+    } catch (_: ExecutionException) {
+        null
+    }
+
+    private fun sharedKey(url: String, headers: Map<String, String>): String =
+        headers.entries
+            .filterNot { it.key.equals("User-Agent", ignoreCase = true) }
+            .sortedBy { it.key.lowercase() }
+            .joinToString(separator = "\n", prefix = "$url\n") { "${it.key.lowercase()}:${it.value}" }
 
     internal fun getCustomProviderText(
         url: String,
