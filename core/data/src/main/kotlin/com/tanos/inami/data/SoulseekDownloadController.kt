@@ -8,6 +8,7 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.PlaybackHaptics
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.model.MetadataEnricherOption
@@ -69,7 +70,6 @@ class SoulseekDownloadController @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val streamCounter = AtomicLong(0L)
     @Volatile
     private var activeStreamId: String? = null
 
@@ -151,7 +151,7 @@ class SoulseekDownloadController @Inject constructor(
         }
         stopStream()
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
-        val id = "slstream-${streamCounter.incrementAndGet()}"
+        val id = streamIdOf(item, title, artist)
         val candidates = listOf(item) + SoulseekMatching.streamAlternates(item, pool, MAX_STREAM_PEERS - 1)
         val prepared = withContext(ioDispatcher) {
             val repository = soulseek.get()
@@ -209,6 +209,21 @@ class SoulseekDownloadController @Inject constructor(
         } finally {
             if (!keepServing) streamServer.unregister(id)
         }
+    }
+
+    /**
+     * Lyrics, comments and metadata are cached under a song's id, so a stream's id names the song itself: the same
+     * song keeps its id across uploaders and app restarts, and two songs never share one. A per-launch counter
+     * handed "slstream-1" to a different song after every restart, which then showed the old song's lyrics.
+     */
+    private fun streamIdOf(item: SoulseekSearchItem, title: String, artist: String?): String {
+        val identity = TrackMatching.normalize(artist.orEmpty()) + "|" + TrackMatching.normalize(title)
+        val source = identity.takeIf { title.isNotBlank() } ?: (item.username + "|" + item.fileName)
+        var hash = FNV_OFFSET
+        source.forEach { char ->
+            hash = (hash xor char.code.toLong()) * FNV_PRIME
+        }
+        return "slsk-" + hash.toULong().toString(16)
     }
 
     /** Library copies outside a SAF tree come back as plain paths; saved queues only keep real URIs. */
@@ -388,5 +403,7 @@ class SoulseekDownloadController @Inject constructor(
         const val TAG = "Soulseek"
         const val MAX_STREAM_PEERS = 6
         const val WARM_UP_INTERVAL_MS = 20_000L
+        const val FNV_OFFSET = -0x340d631b7bdddcdbL
+        const val FNV_PRIME = 0x100000001b3L
     }
 }

@@ -431,6 +431,8 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        // A new queue may reuse an id (the same song streamed again); an old pending swap must not land on it.
+        ensureConnected { silentSwaps.clear() }
         recommendationRepository.get().clearSongRadio()
         setQueueInternal(items, startIndex)
     }
