@@ -95,6 +95,7 @@ dependencies {
     implementation(project(":feature:lyrics"))
     implementation(project(":feature:streaming"))
     implementation(project(":feature:profile"))
+    implementation(project(":feature:widget"))
 
     implementation(libs.activity.compose)
     implementation(libs.bundles.nav3)

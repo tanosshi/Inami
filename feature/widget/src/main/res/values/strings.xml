@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_label_square">Music · Square</string>
+    <string name="widget_label_wide">Music · Wide</string>
+    <string name="widget_label_large">Music · Large</string>
+    <string name="widget_label_queue">Music · Up next</string>
+    <string name="widget_description_square">Round covers, cards, vinyl and more. Pick a layout after placing it.</string>
+    <string name="widget_description_wide">Control strips, progress bars and compact rows.</string>
+    <string name="widget_description_large">Pixel, Expressive, Glass, History, Lyrics and more.</string>
+    <string name="widget_description_queue">Now playing with your upcoming songs.</string>
+    <string name="widget_studio_label">Widget studio</string>
+</resources>

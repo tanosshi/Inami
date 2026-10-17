@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Both frames hold the same cover. Each flip starts a full turn on the incoming frame, so the
+     cover rotates continuously on the launcher's render thread with no widget updates. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/spin_flipper"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:animateFirstView="true"
+    android:autoStart="true"
+    android:flipInterval="8000"
+    android:inAnimation="@anim/widget_spin_normal">
+
+    <ImageView
+        android:id="@+id/spin_frame_a"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
+
+    <ImageView
+        android:id="@+id/spin_frame_b"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:scaleType="fitCenter" />
+</ViewFlipper>

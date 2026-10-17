@@ -18,6 +18,7 @@ internal enum class SettingsSearchId {
     CROSSFADE,
     VOLUME_NORMALIZING,
     PLAYER_LOOK,
+    HOME_SCREEN_WIDGETS,
     MINIMAL_QUICK_FILTER,
     AUTO_ENRICH_METADATA,
     STRICT_SEARCH,
@@ -80,8 +81,8 @@ internal enum class SettingsSearchId {
     LYRICS_LOOK,
     LYRICS_TIMING_OFFSET,
     LYRICS_LOOSE_FILE_MATCHING,
-}
     TAILDRIVE,
+}
 
 internal data class SettingsSearchEntry(
     val id: SettingsSearchId,
@@ -144,6 +145,12 @@ internal val settingsSearchEntries = listOf(
         "Theme",
         "Sync theme to album cover",
         "Morph the app colors to match the current song's artwork.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HOME_SCREEN_WIDGETS,
+        "Personalization",
+        "Home screen widgets",
+        "Design music widgets: layouts, colors, fonts, shapes, spinning covers and presets.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.EXPRESSIVE_VIBRATIONS,
@@ -565,6 +572,12 @@ internal val settingsSearchEntries = listOf(
         UsuallyPlayedNowTitle,
         "See whether time-of-day sorting has enough plays or Last.fm history, and how to get more.",
     ),
+    SettingsSearchEntry(
+        SettingsSearchId.TAILDRIVE,
+        "Library",
+        TaildriveSearchTitle,
+        "Stream or save music shared over Tailscale, and choose what tapping a song does.",
+    ),
 )
 
 private val defaultSettingsSearchIds = listOf(
@@ -572,12 +585,6 @@ private val defaultSettingsSearchIds = listOf(
     SettingsSearchId.YOUTUBE_ENGINE,
     SettingsSearchId.STREAMING_ENGINE,
     SettingsSearchId.DOWNLOAD_SOURCE,
-    SettingsSearchEntry(
-        SettingsSearchId.TAILDRIVE,
-        "Library",
-        TaildriveSearchTitle,
-        "Stream or save music shared over Tailscale, and choose what tapping a song does.",
-    ),
 )
 
 internal fun searchSettings(

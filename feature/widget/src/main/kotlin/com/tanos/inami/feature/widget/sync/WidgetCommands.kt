@@ -1,0 +1,61 @@
+package com.tanos.inami.feature.widget.sync
+
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.view.KeyEvent
+import androidx.media3.common.Player
+import androidx.media3.session.MediaButtonReceiver
+import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.data.PlayerController
+import com.tanos.inami.model.RepeatMode
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+enum class WidgetCommand { TOGGLE, PLAY, PAUSE, NEXT, PREVIOUS, SHUFFLE, REPEAT, JUMP }
+
+@Singleton
+class WidgetCommands @Inject constructor(
+    @param:ApplicationContext private val context: Context,
+    @param:LocalBackend private val playerController: PlayerController,
+    private val bridge: PlaybackSessionBridge,
+) {
+    suspend fun run(command: WidgetCommand, queueIndex: Int = -1) {
+        if (bridge.player.value == null) {
+            if (command in COLD_START_COMMANDS) sendMediaButton(KeyEvent.KEYCODE_MEDIA_PLAY)
+            return
+        }
+        withContext(Dispatchers.Main.immediate) {
+            when (command) {
+                WidgetCommand.TOGGLE -> if (bridge.isPlaying()) playerController.pause() else playerController.play()
+                WidgetCommand.PLAY -> playerController.play()
+                WidgetCommand.PAUSE -> playerController.pause()
+                WidgetCommand.NEXT -> playerController.skipToNext()
+                WidgetCommand.PREVIOUS -> playerController.skipToPrevious()
+                WidgetCommand.SHUFFLE -> playerController.setShuffleEnabled(!bridge.shuffleEnabled())
+                WidgetCommand.REPEAT -> playerController.setRepeatMode(nextRepeat(bridge.repeatMode()))
+                WidgetCommand.JUMP -> if (queueIndex >= 0) playerController.seekToIndex(queueIndex)
+            }
+        }
+    }
+
+    private fun nextRepeat(current: Int): RepeatMode = when (current) {
+        Player.REPEAT_MODE_OFF -> RepeatMode.ALL
+        Player.REPEAT_MODE_ALL -> RepeatMode.ONE
+        else -> RepeatMode.OFF
+    }
+
+    private fun sendMediaButton(keyCode: Int) {
+        val intent = Intent(Intent.ACTION_MEDIA_BUTTON)
+            .setComponent(ComponentName(context, MediaButtonReceiver::class.java))
+            .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        context.sendBroadcast(intent)
+    }
+
+    private companion object {
+        val COLD_START_COMMANDS = setOf(WidgetCommand.TOGGLE, WidgetCommand.PLAY, WidgetCommand.NEXT, WidgetCommand.PREVIOUS)
+    }
+}
