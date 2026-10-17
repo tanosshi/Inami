@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.tanos.inami.remote.session.*
 import com.tanos.inami.remote.ui.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
 fun SettingsConnectionFlow(
@@ -15,9 +16,9 @@ fun SettingsConnectionFlow(
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val scope = rememberCoroutineScope()
     val flow = remember(sessionManager, scope) { RemoteConnectFlow(sessionManager, scope) }
-    val screen by flow.screen.collectAsState()
-    val devices by sessionManager.knownDevices.collectAsState()
-    val retryEnabled by sessionManager.reconnectAutomatically.collectAsState()
+    val screen by flow.screen.collectAsStateWithLifecycle()
+    val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
+    val retryEnabled by sessionManager.reconnectAutomatically.collectAsStateWithLifecycle()
     LaunchedEffect(flow, initialDevice) { initialDevice?.let(flow::connect) }
     LaunchedEffect(screen) { if (screen == ConnectFlowScreen.Done) onDone() }
     when (val current = screen) {

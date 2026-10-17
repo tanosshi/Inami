@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
 import com.tanos.inami.remote.session.*
 import com.tanos.inami.remote.ui.*
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 val LocalDeviceControls = staticCompositionLocalOf<DeviceControls?> { null }
 internal val LocalRemoteHostSettings =
@@ -51,7 +52,7 @@ class DeviceSelectorState {
 fun DeviceTargetChip(modifier: Modifier = Modifier) {
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val controls = LocalDeviceControls.current ?: return
-    val session by controls.client.sessionManager.activeSession.collectAsState()
+    val session by controls.client.sessionManager.activeSession.collectAsStateWithLifecycle()
     RemoteTargetLabel(session, controls.showSelector, modifier, controls.client.thisDeviceName)
 }
 
@@ -61,7 +62,7 @@ fun DeviceControlOverflow() {
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val controls = LocalDeviceControls.current ?: return
     val playHere = LocalPlayHere.current
-    val session by controls.client.sessionManager.activeSession.collectAsState()
+    val session by controls.client.sessionManager.activeSession.collectAsStateWithLifecycle()
     val remote = session as? InamiSession.Remote
     var expanded by remember { mutableStateOf(false) }
     var choosingSource by remember { mutableStateOf(false) }

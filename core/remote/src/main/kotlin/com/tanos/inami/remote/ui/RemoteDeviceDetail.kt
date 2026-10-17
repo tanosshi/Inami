@@ -28,7 +28,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -60,6 +59,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** What the device detail shows (FOCUS §131). Cache fields are known only for the active device. */
 data class RemoteDeviceDetail(
@@ -301,9 +301,9 @@ fun RemoteDeviceDetailHost(
     onDismiss: () -> Unit,
 ) {
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
-    val devices by sessionManager.knownDevices.collectAsState()
-    val session by sessionManager.activeSession.collectAsState()
-    val services by sessionManager.activeServices.collectAsState()
+    val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
+    val session by sessionManager.activeSession.collectAsStateWithLifecycle()
+    val services by sessionManager.activeServices.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     // A failed call shows its text here and keeps the sheet open; only success closes it.
@@ -324,7 +324,7 @@ fun RemoteDeviceDetailHost(
     val active = (session as? InamiSession.Remote)?.device?.id == deviceId
     val remote = (services as? RemoteBackendServices)?.takeIf { active && it.key.deviceId == deviceId }
     val capabilitiesFlow = remember(remote) { remote?.capabilities ?: flowOf(null) }
-    val capabilities: RemoteCapabilities? by capabilitiesFlow.collectAsState(initial = remote?.capabilities?.value)
+    val capabilities: RemoteCapabilities? by capabilitiesFlow.collectAsStateWithLifecycle(initialValue = remote?.capabilities?.value)
     val syncStatesFlow = remember(remote) { remote?.context?.dao?.syncStates(deviceId) ?: flowOf(emptyList()) }
     val connected = active && session is InamiSession.RemoteConnected
     // Asked again whenever the host changes what this device may see.
@@ -338,7 +338,7 @@ fun RemoteDeviceDetailHost(
             (remote.context.transport.providers() as? RemoteResult.Success)?.value.orEmpty()
         } else emptyList()
     }
-    val syncStates by syncStatesFlow.collectAsState(initial = emptyList())
+    val syncStates by syncStatesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     // Refreshed while the sheet is open, so progress moves.
     val downloads by produceState<List<RemoteDownloadDto>?>(null, remote, connected, capabilities?.downloads, capabilities?.metadata) {
         if (remote == null || !connected || capabilities?.downloads != true || capabilities?.metadata != true) {

@@ -34,7 +34,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -70,6 +69,7 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * The shared Remote settings page on both platforms (FOCUS §125-126, D13): "Control other devices" and "Allow
@@ -102,10 +102,10 @@ fun RemoteSettingsContent(
 @Composable
 private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMode: InamiLayoutMode) {
     val manager = client.sessionManager
-    val session by manager.activeSession.collectAsState()
-    val devices by manager.knownDevices.collectAsState()
-    val restoreLast by client.restoreLastDevice.collectAsState()
-    val reconnect by client.reconnectAutomatically.collectAsState()
+    val session by manager.activeSession.collectAsStateWithLifecycle()
+    val devices by manager.knownDevices.collectAsStateWithLifecycle()
+    val restoreLast by client.restoreLastDevice.collectAsStateWithLifecycle()
+    val reconnect by client.reconnectAutomatically.collectAsStateWithLifecycle()
     val deviceControls = com.tanos.inami.app.LocalDeviceControls.current
     var detailsFor by remember { mutableStateOf<String?>(null) }
     var connecting by remember { mutableStateOf(false) }
@@ -195,7 +195,7 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
 
 @Composable
 private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Long) {
-    val state by host.state.collectAsState()
+    val state by host.state.collectAsStateWithLifecycle()
     val settings = state.settings
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }

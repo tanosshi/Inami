@@ -26,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -97,10 +97,10 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun RemotePairingApproval(controller: RemoteHostController) {
         if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
-        val settings by controller.settingsStore.settings.collectAsState()
-        val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsState()
+        val settings by controller.settingsStore.settings.collectAsStateWithLifecycle()
+        val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsStateWithLifecycle()
         // The Remote settings page shows the request itself while it is open (I12).
-        val prompt by controller.pendingPairing.collectAsState()
+        val prompt by controller.pendingPairing.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         var permissionHandled by rememberSaveable { mutableStateOf(false) }
         var explainNotifications by rememberSaveable { mutableStateOf(false) }
