@@ -20,10 +20,13 @@ import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.RadioPage
 import com.tanos.inami.model.RecommendationSeed
+import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
@@ -637,15 +640,10 @@ class SearchViewModel @Inject constructor(
                 )
             }
 
-            val radio = if (autoPlay) {
-                async {
-                    val enabled = playbackSettings.await().autoplaySimilarSongs
-                    enabled to if (enabled) {
-                        recommendationRepository.startSongRadio(track.toRecommendationSeed())
-                    } else {
-                        null
-                    }
-                }
+            val seed = track.toRecommendationSeed()
+            // A YouTube song's radio builds alongside the resolve; any other song's waits for the upload that plays.
+            val radio = if (autoPlay && seed.videoId != null) {
+                async { songRadio(playbackSettings.await(), seed) }
             } else {
                 null
             }
@@ -671,7 +669,8 @@ class SearchViewModel @Inject constructor(
                         if (autoPlay) {
                             playerController.setRadioSeed(spec)
                             playerController.play()
-                            val (radioEnabled, page) = radio?.await() ?: (false to null)
+                            val (radioEnabled, page) = radio?.await()
+                                ?: songRadio(playbackSettings.await(), seed.playedAs(spec))
                             if (page != null) {
                                 playerController.appendRadioItems(page.candidates)
                             } else if (radioEnabled) {
@@ -680,9 +679,6 @@ class SearchViewModel @Inject constructor(
                             activityStatus.value =
                                 "Resolved with ${spec.sourceBackend ?: track.backend.name} in ${elapsedMs} ms. " +
                                     "Connecting the player..."
-                            if (page != null) {
-                                message.value = "Song Radio ready"
-                            }
                         } else {
                             playerController.enqueueResolved(spec)
                             activityStatus.value = "Added \"${track.title}\" to the queue after ${elapsedMs} ms."
@@ -715,6 +711,16 @@ class SearchViewModel @Inject constructor(
             }
         }
         if (autoPlay) playJob = job
+    }
+
+    private suspend fun songRadio(settings: AppSettings, seed: RecommendationSeed): Pair<Boolean, RadioPage?> =
+        settings.autoplaySimilarSongs to
+            if (settings.autoplaySimilarSongs) recommendationRepository.startSongRadio(seed) else null
+
+    private fun RecommendationSeed.playedAs(spec: MediaItemSpec): RecommendationSeed {
+        val playedUrl = spec.sourceUrl ?: return this
+        val playedVideoId = youtubeVideoIdOf(playedUrl) ?: return this
+        return copy(videoId = playedVideoId, sourceUrl = playedUrl)
     }
 
     private fun RemoteTrack.toRecommendationSeed() = RecommendationSeed(
