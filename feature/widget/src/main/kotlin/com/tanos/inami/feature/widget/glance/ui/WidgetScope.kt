@@ -81,6 +81,13 @@ internal class WidgetScope(
 
     fun lineHeight(sizeSp: Int): Dp = (sizeSp * fontScale * LINE_SPACING).dp
 
+    fun titleSizeFor(width: Dp, text: String = title): Int {
+        val longest = text.split(' ', '\n', '-').filter { word -> word.all { it.code < WRAP_ANYWHERE_SCRIPTS } }.maxOfOrNull { it.length }
+        if (longest == null || longest == 0) return style.titleSizeSp
+        val fits = (width.value / (longest * GLYPH_WIDTH * fontScale)).toInt()
+        return fits.coerceIn(MIN_TITLE_SP.coerceAtMost(style.titleSizeSp), style.titleSizeSp)
+    }
+
     fun fitLines(available: Dp, sizeSp: Int, max: Int): Int =
         (available.value / lineHeight(sizeSp).value).toInt().coerceIn(1, max.coerceAtLeast(1))
 
@@ -121,5 +128,11 @@ internal class WidgetScope(
 }
 
 private const val LINE_SPACING = 1.22f
+
+private const val GLYPH_WIDTH = 0.6f
+private const val MIN_TITLE_SP = 12
+
+/** CJK and later blocks wrap between characters, so no word there can be split badly. */
+private const val WRAP_ANYWHERE_SCRIPTS = 0x2E80
 
 internal fun GlanceModifier.onTap(action: Action?): GlanceModifier = if (action == null) this else clickable(action)

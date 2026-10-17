@@ -29,6 +29,7 @@ import com.tanos.inami.feature.widget.model.WidgetElement.ARTWORK
 import com.tanos.inami.feature.widget.model.WidgetElement.NEXT
 import com.tanos.inami.feature.widget.model.WidgetElement.PREVIOUS
 import com.tanos.inami.feature.widget.model.WidgetElement.TIMES
+import com.tanos.inami.feature.widget.model.QueueEntry
 import com.tanos.inami.feature.widget.sync.WidgetCommand
 
 @Composable
@@ -190,25 +191,40 @@ internal fun WidgetScope.QueueLayout() = Frame {
             Box(GlanceModifier.fillMaxWidth().defaultWeight(), contentAlignment = Alignment.Center) {
                 WText(if (snapshot.hasMedia) "The queue ends after this song" else "Start a song to see what's next", TextRole.CAPTION, center = true)
             }
-        } else {
+        } else if (interactive) {
             LazyColumn(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                items(snapshot.upNext, itemId = { it.index.toLong() }) { entry ->
-                    Box(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
-                        Row(
-                            GlanceModifier.fillMaxWidth().fill(this@QueueLayout, Fill.Corner(14.dp), { it.tonal })
-                                .padding(horizontal = 12.dp, vertical = 8.dp)
-                                .onTap(command(WidgetCommand.JUMP, entry.index)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(GlanceModifier.defaultWeight()) {
-                                WText(entry.title.ifBlank { "Unknown song" }, TextRole.BODY, tone = { it.onTonal }, maxLines = 1, center = false)
-                                if (entry.artist.isNotBlank()) WText(entry.artist, TextRole.LABEL, maxLines = 1, center = false)
-                            }
-                            Glyph(R.drawable.ic_widget_play, 18.dp, { it.onTonal }, alpha = 0.7f)
-                        }
-                    }
-                }
+                items(snapshot.upNext, itemId = { it.index.toLong() }) { entry -> QueueRow(entry) }
+            }
+        } else {
+            // Collection views only fill inside a launcher's widget host, so previews lay out the rows that fit.
+            val labelLine = lineHeight((style.bodySizeSp - 3).coerceAtLeast(9))
+            val header = 70.dp + labelLine
+            val row = 22.dp + lineHeight(style.bodySizeSp) + labelLine
+            val fitting = ((innerHeight - header).value / row.value).toInt().coerceIn(1, MAX_PREVIEW_QUEUE_ROWS)
+            Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
+                snapshot.upNext.take(fitting).forEach { entry -> QueueRow(entry) }
             }
         }
     }
 }
+
+@Composable
+private fun WidgetScope.QueueRow(entry: QueueEntry) {
+    Box(GlanceModifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Row(
+            GlanceModifier.fillMaxWidth().fill(this@QueueRow, Fill.Corner(14.dp), { it.tonal })
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .onTap(command(WidgetCommand.JUMP, entry.index)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(GlanceModifier.defaultWeight()) {
+                WText(entry.title.ifBlank { "Unknown song" }, TextRole.BODY, tone = { it.onTonal }, maxLines = 1, center = false)
+                if (entry.artist.isNotBlank()) WText(entry.artist, TextRole.LABEL, maxLines = 1, center = false)
+            }
+            Glyph(R.drawable.ic_widget_play, 18.dp, { it.onTonal }, alpha = 0.7f)
+        }
+    }
+}
+
+/** Glance containers hold at most ten children. */
+private const val MAX_PREVIEW_QUEUE_ROWS = 8

@@ -119,10 +119,8 @@ internal fun StudioHomeScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = 120.dp)) {
-            item { StudioHeader("On your home screen") }
-            if (installed.isEmpty()) {
-                item { EmptyNote("No Inami widgets yet. Add one below, or long-press your home screen and pick Inami.") }
-            } else {
+            if (installed.isNotEmpty()) {
+                item { StudioHeader("On your home screen") }
                 items(installed.entries.sortedBy { it.key }.toList(), key = { "widget-${it.key}" }) { (appWidgetId, family) ->
                     val style = studio.instances[appWidgetId] ?: WidgetPresets.defaultFor(family.defaultLayout())
                     StyleCard(
@@ -234,13 +232,7 @@ internal fun StudioHomeScreen(
                     selected = studio.settings.progressRefreshSec,
                     onSelect = viewModel::setProgressRefresh,
                     label = { if (it == 0) "Off" else "${it}s" },
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                )
-                Text(
-                    "How often progress bars move while music plays and the screen is on. Times tick every second on their own.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
         }

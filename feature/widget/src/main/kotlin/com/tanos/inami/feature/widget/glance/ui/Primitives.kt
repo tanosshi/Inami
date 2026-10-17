@@ -449,14 +449,18 @@ internal fun WidgetScope.TitleBlock(
     artistTone: Tone = OnContainerVariant,
     titleLines: Int = style.titleMaxLines,
     available: Dp? = null,
+    width: Dp? = null,
 ) {
+    val titleSp = width?.let { titleSizeFor(it) } ?: style.titleSizeSp
+    val artistHeight = lineHeight(style.bodySizeSp) + 2.dp
+    // A squeezed artist line renders as a sliver of glyphs, so it goes when the title needs the room.
+    val showArtist = shows(WidgetElement.ARTIST) && (available == null || available >= lineHeight(titleSp) + artistHeight)
     val lines = available?.let { height ->
-        val artistHeight = if (shows(WidgetElement.ARTIST)) lineHeight(style.bodySizeSp) + 2.dp else 0.dp
-        fitLines(height - artistHeight, style.titleSizeSp, titleLines)
+        fitLines(height - if (showArtist) artistHeight else 0.dp, titleSp, titleLines)
     } ?: titleLines
     Column(modifier = modifier) {
-        WText(title, TextRole.TITLE, GlanceModifier.fillMaxWidth(), tone = titleTone, maxLines = lines)
-        if (shows(WidgetElement.ARTIST)) {
+        WText(title, TextRole.TITLE, GlanceModifier.fillMaxWidth(), tone = titleTone, maxLines = lines, sizeSp = titleSp)
+        if (showArtist) {
             Gap(2.dp)
             WText(artist, TextRole.BODY, GlanceModifier.fillMaxWidth(), tone = artistTone)
         }
