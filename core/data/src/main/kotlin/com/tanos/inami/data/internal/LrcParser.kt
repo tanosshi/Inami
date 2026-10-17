@@ -10,11 +10,11 @@ object LrcParser {
     private val wordStamp = Regex("<(\\d{1,2}):(\\d{2})(?:[.:](\\d{1,3}))?>")
     private val creditPrefix = Regex(
         "^\\s*(作词|作詞|作曲|编曲|編曲|制作人|词|曲|작사|작곡|편곡|프로듀서|" +
-            "lyric(s|ist)?|artist|writer|composer|producer|arrang(er|ed)|title|album)\\s*[:：]",
+            "lyric(s|ist)?|artist|(song)?writ(er|ers|ten(\\s+by)?)|words|music|composer|producer|arrang(er|ed)|title|album)\\s*[:：]",
         RegexOption.IGNORE_CASE,
     )
     private val creditLead = Regex(
-        "^\\s*(produc(e|ed|er|ers|tion)|compos(e|ed|er|ers|ition)|lyric(s|ist|ists)?)\\b",
+        "^\\s*(produc(e|ed|er|ers|tion)|compos(e|ed|er|ers|ition)|lyric(s|ist|ists)?|(written|words|music)\\s+by)\\b",
         RegexOption.IGNORE_CASE,
     )
     private val bracketed = Regex("[(\\[（【][^)\\]）】]*[)\\]）】]")

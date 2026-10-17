@@ -46,6 +46,7 @@ import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.invidious.InvidiousClient
 import com.tanos.inami.network.newpipe.YouTubeDirectClient
 import com.tanos.inami.network.streamItagOf
+import com.tanos.inami.network.streamUrlParam
 import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.network.resolver.ResolveException
 import com.tanos.inami.common.ApplicationScope
@@ -53,6 +54,8 @@ import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -98,6 +101,12 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val quickResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val refusedLanes = ConcurrentHashMap<String, Map<ResolveLane, Long>>()
+    private val laneOfUrl: MutableMap<String, ResolveLane> = Collections.synchronizedMap(
+        object : LinkedHashMap<String, ResolveLane>(LANE_MEMORY, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolveLane>) = size > LANE_MEMORY
+        },
+    )
 
     private val searchCache = object : LinkedHashMap<String, List<RemoteTrack>>(
         SEARCH_CACHE_CAP,
@@ -439,8 +448,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     UserFacingException("Enable $provider in Settings > Providers to stream."),
                 )
             }
-            // A refresh keeps the format that was playing, so the bytes already cached stay usable.
-            val pinnedItag = if (forceRefresh) urlCache.invalidate(track.sourceUrl)?.url?.let(::streamItagOf) else null
+            // A refresh keeps the format that was playing, so the bytes already cached stay usable, and asks every
+            // client but the one whose URL YouTube just refused.
+            val refused = if (forceRefresh) urlCache.invalidate(track.sourceUrl) else null
+            refused?.let { refuseLaneThatServed(track, it) }
+            val pinnedItag = refused?.url?.let(::streamItagOf)
             if (!forceRefresh) {
                 urlCache.get(track.sourceUrl, playForMs = track.durationMs)?.let {
                     Log.i(TAG, "Using cached ${it.backend} stream URL for ${track.sourceId}")
@@ -502,6 +514,25 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
         }
 
+    /**
+     * A 403 on a freshly resolved URL means YouTube refuses that client's URLs for this song (some clients lose
+     * access to some videos). The client sits this song out for a while, and its health records the failure.
+     */
+    private fun refuseLaneThatServed(track: RemoteTrack, stream: StreamResult) {
+        val lane = laneOfUrl[stream.url]
+            ?: ResolveLane.DIRECT.takeIf { streamUrlParam(stream.url, "c").equals("VISIONOS", ignoreCase = true) }
+            ?: return
+        val until = System.currentTimeMillis() + REFUSED_LANE_MS
+        listOfNotNull(track.sourceUrl, stream.sourceUrl).distinct().forEach { page ->
+            refusedLanes.merge(page, mapOf(lane to until)) { old, new -> old + new }
+        }
+        laneHealth.recordFailure(lane)
+        Log.i(TAG, "YouTube refused ${lane.name}'s URL for ${track.sourceId}; asking the other clients")
+    }
+
+    private fun isRefused(page: String, lane: ResolveLane): Boolean =
+        (refusedLanes[page]?.get(lane) ?: 0L) > System.currentTimeMillis()
+
     private fun quickLanesFor(track: RemoteTrack, fallbacks: StreamingFallbackSettings): List<ResolveLane> =
         when (track.backend) {
             StreamSource.SOUNDCLOUD -> listOf(ResolveLane.SOUNDCLOUD)
@@ -510,7 +541,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 add(ResolveLane.NEWPIPE)
             }
             StreamSource.SOULSEEK -> emptyList()
-        }.filter { lane -> lane == ResolveLane.DIRECT || lane.backend in extractorByBackend }
+        }.filter { lane ->
+            (lane == ResolveLane.DIRECT || lane.backend in extractorByBackend) && !isRefused(track.sourceUrl, lane)
+        }
 
     private suspend fun resolveWithEngines(
         track: RemoteTrack,
@@ -519,7 +552,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ): InamiResult<StreamResult> {
         val stages = buildList {
             if (quickLanes.isNotEmpty()) add(HedgedTask(EngineStage.QUICK, 0L))
-            if (StreamSource.YT_DLP in extractorByBackend) add(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs(quickLanes)))
+            if (StreamSource.YT_DLP in extractorByBackend && !isRefused(track.sourceUrl, ResolveLane.YT_DLP)) {
+                add(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs(quickLanes)))
+            }
         }
         if (stages.isEmpty()) return noEngineError()
         val (winner, failures) = raceHedged(
@@ -567,6 +602,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
+            // A lane that lost the race is interrupted mid-request; that is not a failure of the lane.
+            if (!currentCoroutineContext().isActive) throw CancellationException("${lane.name} lost the race").apply { initCause(error) }
             // A song SoundCloud cannot stream says nothing about SoundCloud's health; it is remembered instead, so
             // its plays go straight to the YouTube stand-in.
             val unplayableOnSoundCloud = lane == ResolveLane.SOUNDCLOUD && error.isSoundCloudUnplayable()
@@ -578,6 +615,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
         val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L
         laneHealth.recordSuccess(lane, elapsedMs)
+        laneOfUrl[stream.url] = lane
         urlCache.put(track.sourceUrl, stream)
         Log.i(
             TAG,
@@ -870,6 +908,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
         const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4
+        const val REFUSED_LANE_MS = 30 * 60_000L
+        const val LANE_MEMORY = 256
     }
 }
 

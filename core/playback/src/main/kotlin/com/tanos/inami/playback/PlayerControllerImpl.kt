@@ -183,6 +183,7 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile
     private var reResolvingStream = false
     private var streamRecoveryMediaId: String? = null
+    private var streamRecoveries = 0
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -219,8 +220,11 @@ class PlayerControllerImpl @Inject constructor(
                 reloadCurrentRemote()
                 return
             }
-            if (mediaId != streamRecoveryMediaId && shouldReResolveStream(error)) {
+            // Each refresh skips the client whose URL was refused, so a second one reaches the next client in line.
+            val recoveriesSoFar = if (mediaId == streamRecoveryMediaId) streamRecoveries else 0
+            if (recoveriesSoFar < MAX_STREAM_RECOVERIES && shouldReResolveStream(error)) {
                 streamRecoveryMediaId = mediaId
+                streamRecoveries = recoveriesSoFar + 1
                 reResolveCurrentStream()
                 return
             }
@@ -540,6 +544,14 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun retryCurrent() = ensureConnected {
         _state.value = _state.value.copy(playbackError = null)
+        val current = it.currentMediaItem
+        // A failed stream's URL is what failed: retrying asks for a new one instead of replaying the refused one.
+        if (it.playerError != null && current != null && MediaItemMapper.sourceOf(current) == SongSource.STREAM) {
+            streamRecoveryMediaId = null
+            streamRecoveries = 0
+            reResolveCurrentStream()
+            return@ensureConnected
+        }
         it.prepare()
         it.play()
     }
@@ -1776,6 +1788,7 @@ class PlayerControllerImpl @Inject constructor(
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 3
+        const val MAX_STREAM_RECOVERIES = 2
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L

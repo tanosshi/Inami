@@ -152,4 +152,18 @@ class LrcParserTest {
 
         assertEquals(listOf("Real line"), parsed.lines.map { it.text })
     }
+
+    @Test
+    fun `processing drops written-by credits but keeps lyrics that start with written`() {
+        val raw = """
+            [00:01.00]Written by Someone & Another
+            [00:02.00]Songwriters: Someone
+            [00:03.00]Music by a composer
+            [00:04.00]Written in the stars
+        """.trimIndent()
+
+        val parsed = LrcParser.parse(raw) as Lyrics.Synced
+
+        assertEquals(listOf("Written in the stars"), parsed.lines.map { it.text })
+    }
 }
