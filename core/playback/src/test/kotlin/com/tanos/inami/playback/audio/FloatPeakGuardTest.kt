@@ -59,4 +59,17 @@ class FloatPeakGuardTest {
         integer.queueInput(bytes)
         assertEquals(8, integer.getOutput().remaining())
     }
+
+    @Test
+    fun outputKeepsTheLittleEndianOrderTheAudioSinkRequires() {
+        val integer = FloatPeakGuard { true }.apply {
+            configure(AudioProcessor.AudioFormat(48_000, 2, C.ENCODING_PCM_24BIT))
+        }
+        integer.queueInput(ByteBuffer.allocateDirect(6).order(ByteOrder.LITTLE_ENDIAN))
+        assertEquals(ByteOrder.LITTLE_ENDIAN, integer.getOutput().order())
+
+        val float = guard()
+        float.queueInput(buffer(floatArrayOf(1.5f, -1.5f)))
+        assertEquals(ByteOrder.nativeOrder(), float.getOutput().order())
+    }
 }
