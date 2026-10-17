@@ -12,6 +12,8 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "bypass youtube bot verification",
         "newpipe android client blocked",
         "ask youtube as another app",
+        "songs take long to start streaming",
+        "faster youtube playback",
         "songs fail with not a bot message",
     ),
     SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK to listOf(
@@ -87,8 +89,10 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "enable remote songs play music not stored on device",
         "youtube music connector online engine internet audio",
         "search and play tracks from youtube without local files",
+        "enable youtube newpipe engine",
     ),
     SettingsSearchId.STREAMING_ENGINE to listOf(
+        "streaming engine",
         "yt dlp updater online playback backend downloader version repair",
         "update streaming dependency",
         "refresh video extractor binary fix online songs not playing",

@@ -1184,8 +1184,8 @@ fun SettingsScreen(
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Providers") {
         SwitchRow(
-            title = "Enable YouTube (NewPipe) engine",
-            subtitle = "Shows the YTM search chip and enables online search/streaming. You are responsible for complying with the laws in your region.",
+            title = "YouTube",
+            subtitle = "Search, streaming and downloads from YouTube and YouTube Music. You are responsible for complying with the laws in your region.",
             checked = settings.streamingEnabled,
             onCheckedChange = { wantOn ->
                 if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
@@ -2284,9 +2284,9 @@ private fun StreamingEngineRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SettingsRowIcon(title = "Streaming engine")
+        SettingsRowIcon(title = "yt-dlp")
         Column(Modifier.weight(1f)) {
-            Text("Streaming engine", style = MaterialTheme.typography.bodyLarge)
+            Text("yt-dlp", style = MaterialTheme.typography.bodyLarge)
             description?.let {
                 Text(
                     text = it,
@@ -2526,8 +2526,9 @@ private fun StreamingFallbackSettingsRows(
     SettingsSubheader("Fallbacks")
     if (settings.streamingEnabled) {
         SwitchRow(
-            title = "visionOS client fallback",
-            subtitle = "When YouTube asks NewPipe to prove it is not a bot, ask again as YouTube's visionOS app.",
+            title = "visionOS client",
+            subtitle = "Ask YouTube as its visionOS app first. One request, no bot check, so songs start sooner. " +
+                "NewPipe and yt-dlp take over whenever it is refused.",
             checked = fallbacks.directClientFallback,
             onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
         )
