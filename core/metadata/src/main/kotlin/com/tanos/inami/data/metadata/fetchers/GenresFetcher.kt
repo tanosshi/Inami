@@ -20,7 +20,7 @@ class GenresFetcher(
         val lastFmGenres = if (!useLastFm) {
             emptyList()
         } else if (key.isBlank()) {
-            notes += "Last.fm top tags skipped (no API key configured)."
+            notes += "Last.fm top tags skipped (no API key configured); other genre sources still apply."
             emptyList()
         } else {
             var genres = getGenres(artist, key)
@@ -31,9 +31,16 @@ class GenresFetcher(
             genres
         }
         val combined = LinkedHashSet<String>()
-        if (useItunes) itunesGenre?.lowercase()?.takeIf { it.isNotBlank() }?.let { combined += it }
-        combined += lastFmGenres
-        return GenresOutcome(combined.toList(), notes)
+        val sources = mutableListOf<String>()
+        if (useItunes) itunesGenre?.lowercase()?.takeIf { it.isNotBlank() }?.let {
+            combined += it
+            sources += "iTunes"
+        }
+        if (lastFmGenres.isNotEmpty()) {
+            combined += lastFmGenres
+            sources += "Last.fm"
+        }
+        return GenresOutcome(combined.toList(), notes, sources)
     }
 
     private fun getGenres(artist: String, key: String): List<String> {
@@ -58,4 +65,5 @@ class GenresFetcher(
 data class GenresOutcome(
     val genres: List<String>,
     val notes: List<String>,
+    val sources: List<String> = emptyList(),
 )

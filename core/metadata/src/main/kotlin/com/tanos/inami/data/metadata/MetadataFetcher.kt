@@ -427,7 +427,9 @@ class MetadataFetcher(
                 }
             }
             val relationsDeferred = async {
-                if (existing?.artistMbid != null || existing?.wikidataId != null) {
+                // Cached relations carry no genres, so a song still without any asks MusicBrainz again.
+                val needsGenres = MetadataEnricherOption.TAGS_MUSICBRAINZ in options && existing?.genres.isNullOrEmpty()
+                if ((existing?.artistMbid != null || existing?.wikidataId != null) && !needsGenres) {
                     ArtistRelations(
                         mbid = existing.artistMbid,
                         wikidataId = existing.wikidataId,
@@ -469,13 +471,22 @@ class MetadataFetcher(
 
         onProgress("Finalizing metadata...")
 
+        // Every genre source ran at once; they merge best first, so a missing Last.fm key just leaves the others.
         val hasGenreOption = MetadataEnricherOption.TAGS_LAST_FM in options || MetadataEnricherOption.TAGS_ITUNES in options
         var resolvedGenres = parallel.genres.genres
+        val genresFromCache = parallel.genres.notes.contains("Existing cache")
         if (hasGenreOption) {
             notes += parallel.genres.notes
             if (parallel.genres.genres.isNotEmpty()) {
-                val sourceLabel = if (parallel.genres.notes.contains("Existing cache")) "Genres (Existing cache)" else "Genres (Last.fm/iTunes)"
-                sources += sourceLabel
+                sources += if (genresFromCache) "Genres (Existing cache)" else "Genres (${parallel.genres.sources.joinToString("/")})"
+            }
+        }
+        val musicBrainzGenres = parallel.relations.genres.takeIf { MetadataEnricherOption.TAGS_MUSICBRAINZ in options && !genresFromCache }
+        if (!musicBrainzGenres.isNullOrEmpty()) {
+            val merged = (resolvedGenres + musicBrainzGenres).distinctBy(String::lowercase).take(MAX_MERGED_GENRES)
+            if (merged.size > resolvedGenres.size) {
+                resolvedGenres = merged
+                sources += "Genres (MusicBrainz)"
             }
         }
         parallel.discogs?.let { discogs ->
