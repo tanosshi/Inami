@@ -35,7 +35,8 @@ internal class FloatPeakGuard(private val enabled: () -> Boolean) : AudioProcess
     override fun isActive(): Boolean = true
 
     override fun queueInput(inputBuffer: ByteBuffer) {
-        val passThrough = inputBuffer.duplicate()
+        // duplicate() resets the order to big-endian; the audio sink rejects anything but little-endian PCM.
+        val passThrough = inputBuffer.duplicate().order(inputBuffer.order())
         inputBuffer.position(inputBuffer.limit())
         output = passThrough
         if (format.encoding != C.ENCODING_PCM_FLOAT || !enabled()) {
