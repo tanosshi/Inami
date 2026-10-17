@@ -164,7 +164,8 @@ private fun EnricherBehaviorScreen(
                 item(key = "covers") {
                     BehaviorHeader(
                         "Cover order",
-                        "Drag to choose which source is asked first. Greyed sources are off in Customize enricher.",
+                        "Drag to choose which source wins. A slow source lets the next one start early, but a cover " +
+                            "from higher up always wins. Greyed sources are off in Customize enricher.",
                     )
                 }
                 item(key = "cover-list") {

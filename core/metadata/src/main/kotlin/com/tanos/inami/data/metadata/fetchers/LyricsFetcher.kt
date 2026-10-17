@@ -106,9 +106,11 @@ class LyricsFetcher internal constructor(
             // per-provider deadline the select loop can observe even if the call hangs (the
             // per-call OkHttp timeout then reaps the abandoned request).
             val work = async(Dispatchers.IO) {
-                runCatching {
-                    search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
-                }.getOrNull()
+                http.abortOnCancel {
+                    runCatching {
+                        search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
+                    }.getOrNull()
+                }
             }
             searches += ProviderSearch(
                 provider = provider,
@@ -117,6 +119,7 @@ class LyricsFetcher internal constructor(
                 result = async {
                     withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { work.await() }
                         ?: run {
+                            if (!work.isCompleted) http.markInconclusive()
                             work.cancel()
                             null
                         }

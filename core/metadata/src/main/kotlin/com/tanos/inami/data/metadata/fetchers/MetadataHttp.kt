@@ -1,5 +1,11 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,7 +39,7 @@ class MetadataHttp(private val client: OkHttpClient) {
     private val failureSequence = AtomicLong(0)
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
-    private val inFlight = ConcurrentHashMap<String, CompletableFuture<String?>>()
+    private val inFlight = ConcurrentHashMap<String, CompletableFuture<SharedBody>>()
     private val customProviderHttp = CustomProviderHttp(client)
 
     fun checkpoint(): Long = failureSequence.get()
@@ -47,6 +53,38 @@ class MetadataHttp(private val client: OkHttpClient) {
     }
 
     internal fun activeRequestCount(): Int = activeCalls.size
+
+    /**
+     * Runs [block] so that its requests are aborted the moment its coroutine is cancelled. Calls block their thread,
+     * so without this a lookup that lost a race keeps its connection open until the call timeout ends it.
+     */
+    suspend fun <T> abortOnCancel(block: suspend () -> T): T = coroutineScope {
+        val group = CallGroup(CURRENT_GROUP.get())
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                group.abort()
+            }
+        }
+        try {
+            withContext(CURRENT_GROUP.asContextElement(group)) { block() }
+        } finally {
+            group.finished = true
+            watcher.cancel()
+        }
+    }
+
+    internal fun markInconclusive() {
+        CURRENT_GROUP.get()?.markInconclusive()
+    }
+
+    suspend fun <T> withOutcome(block: suspend () -> T): RequestOutcome<T> {
+        val group = CallGroup(CURRENT_GROUP.get())
+        val value = withContext(CURRENT_GROUP.asContextElement(group)) { block() }
+        group.finished = true
+        return RequestOutcome(value, conclusive = !group.inconclusive)
+    }
 
     fun getJson(
         url: String,
@@ -74,21 +112,37 @@ class MetadataHttp(private val client: OkHttpClient) {
         val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { url.isLastFmUrl() }
             ?: DEFAULT_CALL_TIMEOUT_MS
         val key = sharedKey(url, headers)
-        val mine = CompletableFuture<String?>()
-        inFlight.putIfAbsent(key, mine)?.let { shared -> return awaitShared(shared, timeout) }
-        var body: String? = null
-        try {
-            val builder = Request.Builder().url(url)
-            headers.forEach { (name, value) -> builder.header(name, value) }
-            body = execute(url, builder.build(), timeout) { response -> response.body?.string() }
-            return body
-        } finally {
-            inFlight.remove(key, mine)
-            mine.complete(body)
+        while (true) {
+            val mine = CompletableFuture<SharedBody>()
+            val shared = inFlight.putIfAbsent(key, mine)
+            if (shared != null) {
+                val result = awaitShared(shared, timeout) ?: run {
+                    markInconclusive()
+                    return null
+                }
+                // The caller that made the call gave up on it; this one still wants the answer.
+                if (result.abandoned) continue
+                if (result.inconclusive) CURRENT_GROUP.get()?.markInconclusive()
+                return result.body
+            }
+            var body: String? = null
+            var inconclusive = false
+            try {
+                val builder = Request.Builder().url(url)
+                headers.forEach { (name, value) -> builder.header(name, value) }
+                body = execute(url, builder.build(), timeout, onInconclusive = { inconclusive = true }) { response ->
+                    response.body?.string()
+                }
+                return body
+            } finally {
+                inFlight.remove(key, mine)
+                val abandoned = body == null && CURRENT_GROUP.get()?.aborted == true
+                mine.complete(SharedBody(body, abandoned, inconclusive))
+            }
         }
     }
 
-    private fun awaitShared(shared: CompletableFuture<String?>, timeoutMs: Long): String? = try {
+    private fun awaitShared(shared: CompletableFuture<SharedBody>, timeoutMs: Long): SharedBody? = try {
         shared.get(timeoutMs, TimeUnit.MILLISECONDS)
     } catch (_: TimeoutException) {
         null
@@ -143,15 +197,23 @@ class MetadataHttp(private val client: OkHttpClient) {
         url: String,
         request: Request,
         callTimeoutMs: Long,
+        onInconclusive: () -> Unit = {},
         read: (Response) -> T?,
     ): T? {
         val call = client.newCall(request)
+        val group = CURRENT_GROUP.get()
+        fun inconclusive() {
+            onInconclusive()
+            group?.markInconclusive()
+        }
         activeCalls += call
+        group?.join(call)
         return try {
             call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
             call.execute().use { response ->
                 if (!response.isSuccessful) {
                     val kind = if (response.code == 406 || response.code == 429 || response.code >= 500) {
+                        inconclusive()
                         MetadataHttpFailureKind.OVERLOADED
                     } else {
                         MetadataHttpFailureKind.HTTP
@@ -163,6 +225,7 @@ class MetadataHttp(private val client: OkHttpClient) {
                 }
             }
         } catch (error: IOException) {
+            inconclusive()
             val cancelled = call.isCanceled()
             recordFailure(
                 url = url,
@@ -171,9 +234,11 @@ class MetadataHttp(private val client: OkHttpClient) {
             )
             null
         } catch (error: RuntimeException) {
+            inconclusive()
             recordFailure(url, MetadataHttpFailureKind.OTHER, error.javaClass.simpleName)
             null
         } finally {
+            group?.leave(call)
             activeCalls -= call
         }
     }
@@ -200,6 +265,47 @@ class MetadataHttp(private val client: OkHttpClient) {
         const val DEFAULT_CALL_TIMEOUT_MS = 20_000L
     }
 }
+
+data class RequestOutcome<T>(val value: T, val conclusive: Boolean)
+
+internal class SharedBody(val body: String?, val abandoned: Boolean, val inconclusive: Boolean)
+
+internal class CallGroup(private val parent: CallGroup?) {
+    private val calls = ConcurrentHashMap.newKeySet<Call>()
+
+    @Volatile
+    var inconclusive = false
+        private set
+
+    fun markInconclusive() {
+        inconclusive = true
+        parent?.markInconclusive()
+    }
+
+    @Volatile
+    var finished = false
+
+    @Volatile
+    var aborted = false
+        private set
+
+    fun join(call: Call) {
+        calls += call
+        if (aborted) call.cancel()
+    }
+
+    fun leave(call: Call) {
+        calls -= call
+    }
+
+    fun abort() {
+        if (finished) return
+        aborted = true
+        calls.forEach(Call::cancel)
+    }
+}
+
+private val CURRENT_GROUP = ThreadLocal<CallGroup?>()
 
 enum class MetadataHttpFailureKind { NETWORK, OVERLOADED, HTTP, CANCELLED, OTHER }
 

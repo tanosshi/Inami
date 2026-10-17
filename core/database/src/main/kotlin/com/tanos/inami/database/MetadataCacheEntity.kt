@@ -41,6 +41,8 @@ data class MetadataCacheEntity(
     val translatedLang: String? = null,
     /** TranslationProvider enum name that produced [translatedLyrics]. */
     val translationProvider: String? = null,
+    val lyricsMissAtEpochMs: Long? = null,
+    val lyricsMissSignature: String? = null,
 )
 
 data class MetadataWithSong(

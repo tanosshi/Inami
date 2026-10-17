@@ -7,6 +7,7 @@ import com.tanos.inami.data.metadata.fetchers.ArtworkFetcher
 import com.tanos.inami.data.metadata.fetchers.CommunityCommentsFetcher
 import com.tanos.inami.data.metadata.fetchers.CoverArtArchiveFetcher
 import com.tanos.inami.data.metadata.fetchers.CustomMetadataProviderFetcher
+import com.tanos.inami.data.metadata.fetchers.DeezerCoverFetcher
 import com.tanos.inami.data.metadata.fetchers.DiscogsFetcher
 import com.tanos.inami.data.metadata.fetchers.GenresFetcher
 import com.tanos.inami.data.metadata.fetchers.LyricsFetcher
@@ -112,6 +113,9 @@ internal class ProviderHealthCheck(
         MetadataEnricherOption.COVERS_BANDCAMP ->
             ArtworkFetcher(http).fetch(BANDCAMP_ARTIST, BANDCAMP_ALBUM, useItunes = false, useBandcamp = true)
                 .imageUrl.foundCover()
+
+        MetadataEnricherOption.COVERS_DEEZER ->
+            DeezerCoverFetcher(http).fetchAlbum(ARTIST, ALBUM)?.imageUrl.foundCover()
 
         MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE ->
             CoverArtArchiveFetcher(http, musicBrainzRateLimit).fetchAlbum(ARTIST, ALBUM).imageUrl.foundCover()

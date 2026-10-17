@@ -22,6 +22,7 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.providerCategory
 import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import com.tanos.inami.data.CommentServiceAttempt
@@ -47,6 +48,8 @@ class MetadataFetcher(
     private val lyricsTranslator = LyricsTranslator(http, musixmatchSession)
     private val artworkFetcher = ArtworkFetcher(http)
     private val coverArtArchiveFetcher = CoverArtArchiveFetcher(http, musicBrainzRateLimit)
+    private val deezerCovers = DeezerCoverFetcher(http)
+    private val coverMisses = MissCache(COVER_MISS_TTL_MS, COVER_MISS_CAPACITY)
     private val discogsFetcher = DiscogsFetcher(http)
     private val genresFetcher = GenresFetcher(http, lastFmApiKey)
     private val listenersFetcher = ListenersFetcher(http, lastFmApiKey)
@@ -137,8 +140,20 @@ class MetadataFetcher(
         allowItunesDurationLookup: Boolean = false,
         onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
-    ): OnlineLyricsResult? =
-        withContext(Dispatchers.IO) {
+    ): OnlineLyricsResult? = lookUpLyrics(
+        artist, title, playbackDurationMs, knownNormalDurationMs, allowItunesDurationLookup, onLyricsUpdate, enabledOptions,
+    ).result
+
+    suspend fun lookUpLyrics(
+        artist: String,
+        title: String,
+        playbackDurationMs: Long? = null,
+        knownNormalDurationMs: Long? = null,
+        allowItunesDurationLookup: Boolean = false,
+        onLyricsUpdate: suspend (String) -> Unit = {},
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): LyricsLookup = withContext(Dispatchers.IO) {
+        val outcome = http.withOutcome {
             val cleanTitle = title.cleanTitle()
             val normalDuration = knownNormalDurationMs ?: if (allowItunesDurationLookup && isSpeedVariant(cleanTitle)) {
                 fetchNormalTrackDuration(artist.trim(), cleanTitle)
@@ -155,6 +170,8 @@ class MetadataFetcher(
             )
             detailed.lyrics?.let { OnlineLyricsResult(it, normalDuration, detailed.attempts) }
         }
+        LyricsLookup(outcome.value, outcome.conclusive)
+    }
 
     suspend fun fetch(
         input: MetadataInput,
@@ -320,7 +337,8 @@ class MetadataFetcher(
             val artworkDeferred = async {
                 val useItunesArtwork = MetadataEnricherOption.COVERS_ITUNES in options
                 val useBandcampArtwork = MetadataEnricherOption.COVERS_BANDCAMP in options
-                if (!useItunesArtwork && !useBandcampArtwork && !useCoverArtArchive) {
+                val useDeezerArtwork = MetadataEnricherOption.COVERS_DEEZER in options
+                if (!useItunesArtwork && !useBandcampArtwork && !useCoverArtArchive && !useDeezerArtwork) {
                     ArtworkResult(existing?.artworkUrl, "Existing cache", existing?.releaseDate)
                 } else {
                     val songArt = if (useItunesArtwork) {
@@ -333,7 +351,14 @@ class MetadataFetcher(
                     CoverSearch.first(
                         order = policy.orderedCoverSources,
                         race = policy.raceCovers,
+                        http = http,
                         lookups = buildMap {
+                            if (useDeezerArtwork) {
+                                put(CoverSource.DEEZER) {
+                                    deezerCovers.fetchTrack(resolvedArtist, resolvedTitle, input.durationMs)
+                                        ?: deezerCovers.fetchAlbum(resolvedArtist, resolvedAlbum)
+                                }
+                            }
                             if (useItunesArtwork) {
                                 put(CoverSource.ITUNES) {
                                     songArt?.takeIf(String::isNotBlank)?.let { ArtworkResult(it, "iTunes song artwork", null) }
@@ -469,6 +494,7 @@ class MetadataFetcher(
         var artworkUrl = parallel.artwork.imageUrl
         val hasArtworkOption = MetadataEnricherOption.COVERS_ITUNES in options ||
             MetadataEnricherOption.COVERS_BANDCAMP in options ||
+            MetadataEnricherOption.COVERS_DEEZER in options ||
             useCoverArtArchive
         if (hasArtworkOption) {
             parallel.artwork.source?.let {
@@ -746,14 +772,56 @@ class MetadataFetcher(
         input: MetadataInput,
         options: Set<MetadataEnricherOption>,
         customProviders: List<CustomMetadataProvider>,
+    ): CoverMatch? = rememberingMiss(
+        key = coverMissKey("track", input.artist, input.title, input.album, input.durationMs, options, customProviders),
+    ) { findCover(input, options, customProviders) }
+
+    suspend fun fetchAlbumCover(
+        artist: String,
+        album: String,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+    ): String? = rememberingMiss(
+        key = coverMissKey("album", artist, "", album, null, options, customProviders),
+    ) { findAlbumCover(artist, album, options, customProviders) }
+
+    private suspend fun <T : Any> rememberingMiss(key: String?, lookup: suspend () -> T?): T? = withContext(Dispatchers.IO) {
+        if (key != null && coverMisses.isFresh(key)) return@withContext null
+        val outcome = http.withOutcome { lookup() }
+        if (key != null && outcome.value == null && outcome.conclusive) coverMisses.remember(key)
+        outcome.value
+    }
+
+    /** Custom providers report failures their own way, so their misses are never trusted. */
+    private fun coverMissKey(
+        kind: String,
+        artist: String,
+        title: String,
+        album: String,
+        durationMs: Long?,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+    ): String? {
+        if (customProviders.any { it.enabled && it.category == CustomProviderCategory.COVERS }) return null
+        val sources = options.filter { it.providerCategory == CustomProviderCategory.COVERS || it.name.startsWith("TAGS_") }
+            .sorted().joinToString(",")
+        return listOf(kind, artist.trim().lowercase(), title.trim().lowercase(), album.trim().lowercase(), (durationMs ?: 0L) / 1_000L, sources)
+            .joinToString("|")
+    }
+
+    private suspend fun findCover(
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
     ): CoverMatch? = withContext(Dispatchers.IO) {
         val useItunesCovers = MetadataEnricherOption.COVERS_ITUNES in options
         val useItunesTags = MetadataEnricherOption.TAGS_ITUNES in options
         val useBandcamp = MetadataEnricherOption.COVERS_BANDCAMP in options
         val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
         val useCoverArtArchive = MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options
+        val useDeezer = MetadataEnricherOption.COVERS_DEEZER in options
         val coverProviders = customProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
-        if (!useItunesCovers && !useItunesTags && !useBandcamp && !useMusicBrainz && !useCoverArtArchive &&
+        if (!useItunesCovers && !useItunesTags && !useBandcamp && !useMusicBrainz && !useCoverArtArchive && !useDeezer &&
             coverProviders.isEmpty()
         ) {
             return@withContext null
@@ -791,7 +859,14 @@ class MetadataFetcher(
         val artwork = CoverSearch.first(
             order = policy.orderedCoverSources,
             race = policy.raceCovers,
+            http = http,
             lookups = buildMap {
+                if (useDeezer) {
+                    put(CoverSource.DEEZER) {
+                        deezerCovers.fetchTrack(coverArtist, title, input.durationMs)
+                            ?: deezerCovers.fetchAlbum(coverArtist, coverAlbum)
+                    }
+                }
                 if (useItunesCovers) {
                     put(CoverSource.ITUNES) {
                         songArt?.takeIf(String::isNotBlank)?.let { ArtworkResult(it, "iTunes song artwork", null) }
@@ -829,7 +904,7 @@ class MetadataFetcher(
         )
     }
 
-    suspend fun fetchAlbumCover(
+    private suspend fun findAlbumCover(
         artist: String,
         album: String,
         options: Set<MetadataEnricherOption>,
@@ -843,7 +918,11 @@ class MetadataFetcher(
         CoverSearch.first(
             order = policy.orderedCoverSources,
             race = policy.raceCovers,
+            http = http,
             lookups = buildMap {
+                if (MetadataEnricherOption.COVERS_DEEZER in options) {
+                    put(CoverSource.DEEZER) { deezerCovers.fetchAlbum(cleanArtist, cleanAlbum) }
+                }
                 if (MetadataEnricherOption.COVERS_ITUNES in options) {
                     put(CoverSource.ITUNES) { artworkFetcher.fetch(cleanArtist, cleanAlbum, useItunes = true, useBandcamp = false) }
                 }
@@ -895,7 +974,7 @@ class MetadataFetcher(
                 }
             }
         }
-        CoverSearch.first(CoverSource.entries, policy.raceArtistImages, lookups)?.imageUrl?.takeIf(String::isNotBlank)
+        CoverSearch.first(CoverSource.entries, policy.raceArtistImages, lookups, http)?.imageUrl?.takeIf(String::isNotBlank)
     }
 
     private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {
@@ -922,6 +1001,8 @@ class MetadataFetcher(
     }
 }
 
+data class LyricsLookup(val result: OnlineLyricsResult?, val conclusive: Boolean)
+
 data class TrackIdentity(
     val artist: String,
     val title: String,
@@ -944,6 +1025,7 @@ private fun String.serviceAndField(): Pair<String, String> {
         "boidu.dev" in value -> "BetterLyrics" to "lyrics"
         "lyricsplus" in value -> "LyricsPlus" to "lyrics"
         "paxsenix" in value -> "Apple Music" to "lyrics"
+        "api.deezer.com/search/album" in value -> "Deezer" to "artwork"
         "api.deezer.com/search?" in value -> "Deezer" to "recording"
         "coverartarchive.org" in value || "musicbrainz.org/ws/2/release-group" in value -> "Cover Art Archive" to "artwork"
         "api.discogs.com" in value -> "Discogs" to "genres"
@@ -969,6 +1051,8 @@ class CommentsFetchException(message: String) : MetadataEnrichmentException(mess
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70
 private const val COVER_MATCH_SIMILARITY = 0.5
 private const val MAX_MERGED_GENRES = 8
+private const val COVER_MISS_TTL_MS = 6 * 60 * 60_000L
+private const val COVER_MISS_CAPACITY = 1_024
 
 private data class ParallelResults(
     val genres: GenresOutcome,

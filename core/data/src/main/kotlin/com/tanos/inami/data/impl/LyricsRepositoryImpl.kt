@@ -272,8 +272,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
             }
             val unsyncedFallback = local ?: cached
 
-            val online = when (source) {
-                LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> if (!lookUpOnline) null else fetchOnline(
+            // A search that recently found nothing better, with every source answering, is not repeated on each play.
+            val missSignature = lyricsMissSignature(title, artist, song?.durationMs, settings)
+            val missedRecently = existing?.lyricsMissSignature == missSignature &&
+                existing.lyricsMissAtEpochMs?.let { System.currentTimeMillis() - it in 0 until LYRICS_MISS_TTL_MS } == true
+            val lookup = when (source) {
+                LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> if (!lookUpOnline || missedRecently) null else fetchOnline(
                     songId = songId,
                     title = title,
                     artist = artist,
@@ -285,6 +289,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 )
                 LyricsSource.LOCAL_ONLY, LyricsSource.NONE -> null
             }
+            val online = lookup?.result
 
             val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
             val selectedRaw = when {
@@ -300,7 +305,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 selectedRaw == cached && selectedRaw != online?.lyrics -> SOURCE_CACHE
                 else -> onlineAttempts.firstOrNull { it.matched }?.source
             }
-            publishReport(songId, localAttempts(localLyrics) + onlineAttempts, chosen)
+            val missAttempt = LyricsSourceAttempt(SOURCE_RECENT_MISS, matched = false, accuracyPercent = 0)
+                .takeIf { missedRecently && lookUpOnline && source != LyricsSource.LOCAL_ONLY }
+            publishReport(songId, localAttempts(localLyrics) + onlineAttempts + listOfNotNull(missAttempt), chosen)
             if (!selectedRaw.isNullOrBlank()) {
                 val selectedOrigin = if (selectedRaw == local) LyricsOrigin.LOCAL else LyricsOrigin.ONLINE
                 persist(
@@ -308,6 +315,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     selectedOrigin, online?.normalTrackDurationMs,
                 )
                 maybeAutoSaveTranslation(songId, title, artist, settings)
+            }
+            if (lookup != null && lookup.conclusive && !onlineIsSynced) {
+                rememberLyricsMiss(songId, title, artist, album, missSignature)
             }
             LrcParser.parse(selectedRaw)
         }.fold(
@@ -325,11 +335,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
         existing: MetadataCacheEntity?,
         options: Set<MetadataEnricherOption>,
         customProviders: List<CustomMetadataProvider>,
-    ) =
+    ): OnlineLookup? =
         runCatching {
             val lyricsOptions = options.filterTo(mutableSetOf()) { it.name.startsWith("LYRICS_") }
-            val builtIn = lyricsOptions.takeIf { it.isNotEmpty() }?.let {
-                fetcher.fetchLyrics(
+            val builtInLookup = lyricsOptions.takeIf { it.isNotEmpty() }?.let {
+                fetcher.lookUpLyrics(
                     artist = artist,
                     title = title,
                     playbackDurationMs = playbackDurationMs,
@@ -344,14 +354,18 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     enabledOptions = lyricsOptions,
                 )
             }
+            val builtIn = builtInLookup?.result
+            var conclusive = builtInLookup?.conclusive ?: true
             var customLyrics: String? = null
             val customAttempts = mutableListOf<LyricsSourceAttempt>()
             for (provider in customProviders) {
                 if (!provider.enabled || provider.category != CustomProviderCategory.LYRICS) continue
-                customLyrics = fetcher.testCustomProvider(
+                val custom = fetcher.testCustomProvider(
                     provider,
                     MetadataInput(title = title, artist = artist, album = album),
-                ).lyrics?.takeIf { it.isNotBlank() && fetcher.lyricsFitTrack(it, playbackDurationMs) }
+                )
+                if (custom.error != null) conclusive = false
+                customLyrics = custom.lyrics?.takeIf { it.isNotBlank() && fetcher.lyricsFitTrack(it, playbackDurationMs) }
                 customAttempts += LyricsSourceAttempt(
                     source = "${provider.name} (custom)",
                     matched = customLyrics != null,
@@ -360,8 +374,30 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 if (customLyrics != null) break
             }
             val result = builtIn ?: customLyrics?.let(::OnlineLyricsResult)
-            result?.copy(attempts = result.attempts + customAttempts)
+            OnlineLookup(result?.copy(attempts = result.attempts + customAttempts), conclusive)
         }.getOrNull()
+
+    private suspend fun rememberLyricsMiss(songId: Long, title: String, artist: String, album: String, signature: String) {
+        val current = dao.get(songId)
+        dao.upsert(
+            (current ?: MetadataCacheEntity(songId = songId, title = title, artist = artist, album = album, enriched = false))
+                .copy(lyricsMissAtEpochMs = System.currentTimeMillis(), lyricsMissSignature = signature),
+        )
+    }
+
+    private fun lyricsMissSignature(title: String, artist: String, durationMs: Long?, settings: AppSettings): String {
+        val sources = settings.metadataEnricherOptions.filter { it.name.startsWith("LYRICS_") }.map { it.name } +
+            settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.LYRICS }
+                .map { "custom:${it.id}" }
+        return listOf(
+            artist.trim().lowercase(),
+            title.trim().lowercase(),
+            ((durationMs ?: 0L) / 1_000L).toString(),
+            sources.sorted().joinToString(","),
+        ).joinToString("|")
+    }
+
+    private data class OnlineLookup(val result: OnlineLyricsResult?, val conclusive: Boolean)
 
     private suspend fun persist(
         songId: Long,
@@ -381,7 +417,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
         }
         // A cached translation belongs to the previous lyrics text — clear it when they change.
         val lyricsChanged = raw != (current ?: existing)?.lyrics
-        val merged = (current ?: existing ?: MetadataCacheEntity(songId = songId)).copy(
+        val base = current ?: existing ?: MetadataCacheEntity(songId = songId)
+        val merged = base.copy(
             title = existing?.title ?: title,
             artist = existing?.artist ?: artist,
             album = existing?.album ?: album,
@@ -393,6 +430,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
             translatedLyrics = if (lyricsChanged) null else (current ?: existing)?.translatedLyrics,
             translatedLang = if (lyricsChanged) null else (current ?: existing)?.translatedLang,
             translationProvider = if (lyricsChanged) null else (current ?: existing)?.translationProvider,
+            lyricsMissAtEpochMs = base.lyricsMissAtEpochMs.takeUnless { lyricsChanged },
+            lyricsMissSignature = base.lyricsMissSignature.takeUnless { lyricsChanged },
         )
         dao.upsert(merged)
         if (lyricsChanged) {
@@ -457,6 +496,8 @@ internal class LyricsRepositoryImpl @Inject constructor(
         const val SOURCE_LOCAL_FILE = "Local file (.lrc/.txt)"
         const val SOURCE_EMBEDDED = "Embedded tags"
         const val SOURCE_CACHE = "Cached lyrics"
+        const val SOURCE_RECENT_MISS = "Online sources (nothing found recently, asked again later)"
+        const val LYRICS_MISS_TTL_MS = 3L * 24 * 60 * 60_000L
         const val MATCHER_PREFS = "lyrics_matcher"
         const val KEY_MATCHER_VERSION = "online_lyrics_matcher_version"
 
