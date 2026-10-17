@@ -55,7 +55,12 @@ class DatabaseDaoContractTest {
         assertEquals(2, genres.single { it.name == "Rock" }.trackCount)
         assertEquals(listOf(songId, secondId), db.songDao().observeByGenre(genreId).first().map { it.id })
         assertEquals(2, db.songDao().observeFolders().first().single().trackCount)
-        assertEquals(listOf("Alpha"), db.songDao().search("Alpha*").first().map { it.title })
+        val search = roomRawQuery(
+            "SELECT s.* FROM songs s WHERE s.isDeleted = 0 AND s.isUnavailable = 0 " +
+                "AND s.id IN (SELECT docid FROM songs_fts WHERE songs_fts MATCH ?) ORDER BY s.sortTitle",
+            listOf("\"alph*\""),
+        )
+        assertEquals(listOf("Alpha"), db.songDao().observeSearch(search).first().map { it.title })
 
         val sameId = db.songDao().upsertReturningId(song("content://music/folder/a.mp3", "Renamed", artistId, albumId))
         assertEquals(songId, sameId)

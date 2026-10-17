@@ -14,8 +14,7 @@ import com.tanos.inami.data.toSqlQuery
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SongWithMatchedLyrics
 import com.tanos.inami.data.internal.LyricsSearchUtils
-import com.tanos.inami.data.internal.SearchField
-import com.tanos.inami.data.internal.matchesSearchField
+import com.tanos.inami.data.internal.buildLibrarySearchSql
 import com.tanos.inami.data.internal.parseSearchQuery
 import com.tanos.inami.data.internal.ArtistMerging
 import com.tanos.inami.data.internal.toSong
@@ -28,6 +27,7 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.database.roomRawQuery
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
@@ -136,11 +136,19 @@ internal class MusicRepositoryImpl @Inject constructor(
     override suspend fun titlePosition(letter: Char): Int =
         songDao.titlePosition(letter.uppercaseChar().toString())
 
-    override suspend fun getSongs(songIds: List<Long>): List<Song> = withContext(defaultDispatcher) {
+    override suspend fun getSongs(songIds: List<Long>): List<Song> = songsInOrder(songIds, songDao::getByIds)
+
+    override suspend fun getPlayableSongs(songIds: List<Long>): List<Song> =
+        songsInOrder(songIds, songDao::getPlayableByIds)
+
+    private suspend fun songsInOrder(
+        songIds: List<Long>,
+        fetch: suspend (List<Long>) -> List<SongEntity>,
+    ): List<Song> = withContext(defaultDispatcher) {
         if (songIds.isEmpty()) return@withContext emptyList()
         val rowsById = songIds.distinct()
             .chunked(SQLITE_BIND_LIMIT)
-            .flatMap { ids -> songDao.getByIds(ids) }
+            .flatMap { ids -> fetch(ids) }
             .associateBy(SongEntity::id)
         songIds.mapNotNull { id -> rowsById[id]?.toSong() }
     }
@@ -249,39 +257,10 @@ internal class MusicRepositoryImpl @Inject constructor(
             .flowOn(defaultDispatcher)
 
     override fun search(query: String): Flow<List<Song>> {
-        val parsed = parseSearchQuery(query)
-        val queryTerms = parsed.text.searchTerms()
-        if (queryTerms.isEmpty() && !parsed.hasFilters) return flowOf(emptyList())
-        return songDao.observeAll().map { rows ->
-            // Genres live in a join table — fetched once per search, only when filtered on.
-            val genresBySong = if (SearchField.GENRE in parsed.filters) {
-                // This is a bit heavy inside a map; ideally we'd have a suspend search or a more efficient join.
-                // But for now, we just want to get it working without allSongs.
-                // We'll use runBlocking or similar if we really have to, but better to refactor to Flow-based logic.
-                emptyMap<Long, List<String>>() 
-            } else {
-                emptyMap()
-            }
-            // ... (I'll skip language filtering for a moment to get it compiling, or use a simpler approach)
-            rows.filter { row ->
-                    metadataFilters(parsed, row) && (queryTerms.isEmpty() || row.matches(queryTerms))
-            }.map { it.toSong() }
-        }.flowOn(defaultDispatcher)
-    }
-
-    private fun metadataFilters(parsed: com.tanos.inami.data.internal.ParsedSearchQuery, row: SongEntity): Boolean {
-        val metadataFilters = parsed.filters.filterKeys { it != SearchField.LANGUAGE && it != SearchField.GENRE }
-        return metadataFilters.all { (field, value) ->
-            matchesSearchField(
-                field = field,
-                value = value,
-                title = row.title,
-                artist = row.artist,
-                album = row.album,
-                year = row.year,
-                genres = emptyList(),
-            )
-        }
+        val statement = buildLibrarySearchSql(parseSearchQuery(query)) ?: return flowOf(emptyList())
+        return songDao.observeSearch(roomRawQuery(statement.sql, statement.args))
+            .map { rows -> rows.map { it.toSong() } }
+            .flowOn(defaultDispatcher)
     }
 
     override suspend fun getSong(songId: Long): Song? = withContext(defaultDispatcher) {
@@ -403,27 +382,6 @@ private const val SONG_PAGE_SIZE = 80
 private const val SONG_PREFETCH_DISTANCE = 20
 
 private const val SQLITE_BIND_LIMIT = 900
-
-private fun String.searchTerms(): List<String> =
-    trim().lowercase().split(Regex("\\s+")).filter(String::isNotEmpty)
-
-private fun SongEntity.matches(queryTerms: List<String>): Boolean =
-    matchesSongQuery(title, artist, album, queryTerms)
-
-private fun matchesSongQuery(
-    title: String,
-    artist: String,
-    album: String,
-    queryTerms: List<String>,
-): Boolean {
-    val searchableText = "$title $artist $album".lowercase()
-    return queryTerms.all(searchableText::contains)
-}
-
-internal fun matchesSongQuery(title: String, artist: String, album: String, query: String): Boolean {
-    val queryTerms = query.searchTerms()
-    return queryTerms.isNotEmpty() && matchesSongQuery(title, artist, album, queryTerms)
-}
 
 internal fun String.artistKey(): String =
     trim().lowercase().ifBlank { UNKNOWN_ARTIST.lowercase() }

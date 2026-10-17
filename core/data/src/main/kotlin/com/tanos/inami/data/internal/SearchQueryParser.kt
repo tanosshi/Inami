@@ -108,25 +108,3 @@ private fun tokenize(raw: String): List<String> {
 }
 
 private fun unquote(value: String): String = value.trim().removeSurrounding("\"")
-
-/** Whether [value] satisfies the [field] filter against the given song fields. */
-fun matchesSearchField(
-    field: SearchField,
-    value: String,
-    title: String,
-    artist: String,
-    album: String,
-    year: Int?,
-    genres: List<String>,
-): Boolean {
-    val needle = value.lowercase()
-    return when (field) {
-        SearchField.ARTIST -> artist.lowercase().contains(needle)
-        SearchField.ALBUM -> album.lowercase().contains(needle)
-        SearchField.TITLE -> title.lowercase().contains(needle)
-        SearchField.GENRE -> genres.any { it.lowercase().contains(needle) }
-        SearchField.YEAR -> year != null && year.toString().startsWith(needle.trim())
-        // Language is applied via lyrics_index_state, not song metadata fields.
-        SearchField.LANGUAGE -> true
-    }
-}
