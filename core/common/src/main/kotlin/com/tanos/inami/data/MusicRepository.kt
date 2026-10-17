@@ -70,6 +70,8 @@ interface MusicRepository {
 
     suspend fun getSongs(songIds: List<Long>): List<Song>
 
+    suspend fun getPlayableSongs(songIds: List<Long>): List<Song> = getSongs(songIds)
+
     suspend fun recycleSongs(songIds: List<Long>): Boolean
 
     suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean = false

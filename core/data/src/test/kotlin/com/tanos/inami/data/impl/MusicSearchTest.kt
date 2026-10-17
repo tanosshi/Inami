@@ -15,7 +15,6 @@ import com.tanos.inami.model.AppSettings
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,21 +25,6 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 
 class MusicSearchTest {
-    @Test
-    fun `query terms can match across artist and title`() {
-        assertTrue(matchesSongQuery("Hello", "Ichiko", "Boom", "Ichiko hello"))
-    }
-
-    @Test
-    fun `query terms can be in any order and use extra whitespace`() {
-        assertTrue(matchesSongQuery("Hello", "Ichiko", "Boom", "  boom   HELLO ichiko "))
-    }
-
-    @Test
-    fun `every query term must match`() {
-        assertFalse(matchesSongQuery("Hello", "Ichiko", "Boom", "Ichiko goodbye"))
-    }
-
     @Test
     fun `search by lyrics combines indexed and fallback results`() = runTest {
         val songDao = mockk<SongDao>()

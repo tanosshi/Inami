@@ -582,6 +582,35 @@ val MIGRATION_26_27: Migration = object : Migration(26, 27) {
     }
 }
 
+/**
+ * Rebuilds `songs_fts` with the unicode61 tokenizer (case folding and diacritics beyond ASCII) and refills it
+ * from `songs`. The content-sync triggers are recreated too, since a rebuilt `songs` table would have lost them.
+ */
+val MIGRATION_28_29: Migration = object : Migration(28, 29) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP TABLE IF EXISTS `songs_fts`")
+        db.execSQL(
+            "CREATE VIRTUAL TABLE IF NOT EXISTS `songs_fts` USING FTS4(`title` TEXT NOT NULL, `artist` TEXT NOT NULL, " +
+                "`album` TEXT NOT NULL, `displayName` TEXT NOT NULL, tokenize=unicode61, content=`songs`)",
+        )
+        db.execSQL("INSERT INTO `songs_fts`(`songs_fts`) VALUES('rebuild')")
+        SONG_FTS_SYNC_TRIGGERS.forEach(db::execSQL)
+    }
+}
+
+private val SONG_FTS_SYNC_TRIGGERS = listOf(
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_songs_fts_BEFORE_UPDATE BEFORE UPDATE ON `songs` " +
+        "BEGIN DELETE FROM `songs_fts` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_songs_fts_BEFORE_DELETE BEFORE DELETE ON `songs` " +
+        "BEGIN DELETE FROM `songs_fts` WHERE `docid`=OLD.`rowid`; END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_songs_fts_AFTER_UPDATE AFTER UPDATE ON `songs` " +
+        "BEGIN INSERT INTO `songs_fts`(`docid`, `title`, `artist`, `album`, `displayName`) " +
+        "VALUES (NEW.`rowid`, NEW.`title`, NEW.`artist`, NEW.`album`, NEW.`displayName`); END",
+    "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_songs_fts_AFTER_INSERT AFTER INSERT ON `songs` " +
+        "BEGIN INSERT INTO `songs_fts`(`docid`, `title`, `artist`, `album`, `displayName`) " +
+        "VALUES (NEW.`rowid`, NEW.`title`, NEW.`artist`, NEW.`album`, NEW.`displayName`); END",
+)
+
 val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callback() {
     override fun onCreate(db: SupportSQLiteDatabase) {
         installSongSortTitleTriggers(db)
@@ -615,6 +644,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_24_25,
     MIGRATION_25_26,
     MIGRATION_26_27,
+    MIGRATION_28_29,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

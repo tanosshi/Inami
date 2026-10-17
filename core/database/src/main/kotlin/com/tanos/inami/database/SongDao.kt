@@ -105,6 +105,9 @@ interface SongDao {
     @Query("SELECT * FROM songs WHERE id IN (:songIds)")
     suspend fun getByIds(songIds: List<Long>): List<SongEntity>
 
+    @Query("SELECT * FROM songs WHERE id IN (:songIds) AND isDeleted = 0 AND isUnavailable = 0")
+    suspend fun getPlayableByIds(songIds: List<Long>): List<SongEntity>
+
     @Query("SELECT * FROM songs WHERE mediaUri = :mediaUri")
     suspend fun getByUri(mediaUri: String): SongEntity?
 
@@ -133,15 +136,15 @@ interface SongDao {
     fun observeByGenre(genreId: Long): Flow<List<SongEntity>>
 
 
-    @Query(
-        """
-        SELECT s.* FROM songs s
-        JOIN songs_fts fts ON fts.rowid = s.id
-        WHERE songs_fts MATCH :query AND s.isDeleted = 0 AND s.isUnavailable = 0
-        ORDER BY s.title COLLATE NOCASE ASC
-        """,
+    @RawQuery(
+        observedEntities = [
+            SongEntity::class,
+            SongGenreCrossRef::class,
+            GenreEntity::class,
+            LyricsIndexStateEntity::class,
+        ],
     )
-    fun search(query: String): Flow<List<SongEntity>>
+    fun observeSearch(query: RoomRawQuery): Flow<List<SongEntity>>
 
 
     @Query(

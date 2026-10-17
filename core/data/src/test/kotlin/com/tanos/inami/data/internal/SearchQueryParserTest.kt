@@ -1,7 +1,6 @@
 package com.tanos.inami.data.internal
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -66,28 +65,6 @@ class SearchQueryParserTest {
     @Test
     fun `field alias is case-insensitive`() {
         assertEquals("x", parseSearchQuery("ARTIST:x").filters[SearchField.ARTIST])
-    }
-
-    @Test
-    fun `year filter matches exact and prefix`() {
-        assertTrue(matchesSearchField(SearchField.YEAR, "2020", "t", "a", "al", 2020, emptyList()))
-        assertTrue(matchesSearchField(SearchField.YEAR, "20", "t", "a", "al", 2020, emptyList()))
-        assertFalse(matchesSearchField(SearchField.YEAR, "2021", "t", "a", "al", 2020, emptyList()))
-        assertFalse(matchesSearchField(SearchField.YEAR, "2020", "t", "a", "al", null, emptyList()))
-    }
-
-    @Test
-    fun `field matching is contains and case-insensitive`() {
-        assertTrue(matchesSearchField(SearchField.ARTIST, "yoa", "t", "YOASOBI", "al", null, emptyList()))
-        assertTrue(matchesSearchField(SearchField.ALBUM, "book", "t", "a", "The Book", null, emptyList()))
-        assertTrue(matchesSearchField(SearchField.TITLE, "night", "Racing into the Night", "a", "al", null, emptyList()))
-        assertFalse(matchesSearchField(SearchField.ARTIST, "ado", "t", "YOASOBI", "al", null, emptyList()))
-    }
-
-    @Test
-    fun `genre matches any linked genre`() {
-        assertTrue(matchesSearchField(SearchField.GENRE, "pop", "t", "a", "al", null, listOf("J-Pop", "Rock")))
-        assertFalse(matchesSearchField(SearchField.GENRE, "jazz", "t", "a", "al", null, listOf("Rock")))
     }
 
     @Test

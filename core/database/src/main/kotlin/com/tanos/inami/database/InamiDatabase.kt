@@ -40,7 +40,7 @@ import androidx.room.TypeConverters
         EqualizerAssignmentEntity::class,
         LastFmSongLinkEntity::class,
     ],
-    version = 28,
+    version = 29,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
