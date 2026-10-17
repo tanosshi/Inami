@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.feature.widget.WidgetIntents
+
 import com.tanos.inami.common.userMessage
 
 import android.net.Uri
@@ -418,12 +420,11 @@ fun SettingsRoute(
             onSearchActiveChange = onSearchActiveChange,
             selectedCategory = selectedCategory,
             selectedSettingId = selectedSettingId,
-            // Head gestures is a full screen of its own rather than a category list.
             onOpenCategory = { category, targetSettingId ->
-                if (category == SettingsCategory.HEAD_GESTURES) {
-                    onOpenHeadGestures(targetSettingId)
-                } else {
-                    onOpenCategory(category, targetSettingId)
+                when (category) {
+                    SettingsCategory.HEAD_GESTURES -> onOpenHeadGestures(targetSettingId)
+                    SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
+                    else -> onOpenCategory(category, targetSettingId)
                 }
             },
             onNavigateUp = onNavigateUp,

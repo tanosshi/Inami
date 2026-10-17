@@ -148,9 +148,9 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.HOME_SCREEN_WIDGETS,
-        "Personalization",
+        "Widgets",
         "Home screen widgets",
-        "Design music widgets: layouts, colors, fonts, shapes, spinning covers and presets.",
+        "Design the music widgets you place on your home screen.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.EXPRESSIVE_VIBRATIONS,
@@ -222,7 +222,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.PLAYER_LOOK,
         "Player",
         "Player look",
-        "Arrange player sections, actions and lyrics behavior.",
+        "Choose the player's style and what it shows.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.MINIMAL_QUICK_FILTER,

@@ -124,7 +124,6 @@ import coil3.compose.AsyncImagePainter
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.HERO_ARTWORK_REQUEST_PX
-import com.tanos.inami.designsystem.component.MiniSongSwipePreview
 import com.tanos.inami.designsystem.component.SongSwipeContainer
 import com.tanos.inami.designsystem.component.SwipeSkipDirection
 import com.tanos.inami.feature.shell.RichCommentText
@@ -417,37 +416,8 @@ fun SpotifyPlayerSheetContent(
                         if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                     },
                     modifier = Modifier.weight(1f),
-                    previewContent = { preview ->
-                        MiniSongSwipePreview(preview, color = Color.Transparent)
-                    },
-                ) { song ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(
-                    model = song?.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    shape = RoundedCornerShape(4.dp),
-                )
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(
-                        text = song?.title ?: "Nothing is playing",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontSize = 20.sp,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = song?.artist.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.7f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                }
-                }
+                    previewContent = { preview -> SpotifySongRow(preview) },
+                ) { song -> SpotifySongRow(song) }
                 if (showLike) {
                     IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
                         if (findingDownloadSources) {
@@ -577,6 +547,36 @@ fun SpotifyPlayerSheetContent(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SpotifySongRow(song: Song?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ArtworkImage(
+            model = song?.artworkUri,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            shape = RoundedCornerShape(4.dp),
+        )
+        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            Text(
+                text = song?.title ?: "Nothing is playing",
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = 20.sp,
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = song?.artist.orEmpty(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.7f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

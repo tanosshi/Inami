@@ -21,6 +21,7 @@ class SettingsCategoryTest {
                 "Theme",
                 "Personalization",
                 "Home",
+                "Widgets",
                 "Playback",
                 "External Audio",
                 "Head gestures",

@@ -19,6 +19,10 @@ enum class SettingsCategory(
         title = "Home",
         description = "Choose, order and preview the sections on Home",
     ),
+    WIDGETS(
+        title = "Widgets",
+        description = "Music widgets for your home screen",
+    ),
     PLAYBACK(
         title = "Playback",
         description = "Equalizer, timers, transitions and volume",

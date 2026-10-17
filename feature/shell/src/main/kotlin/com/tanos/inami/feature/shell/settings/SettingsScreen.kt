@@ -83,6 +83,7 @@ import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpatialTracking
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Tune
@@ -697,6 +698,15 @@ fun SettingsScreen(
         HomeSettingsContent(onOpenCategory = onOpenCategory)
     }
 
+    settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Widgets") {
+        SettingsNavigationRow(
+            icon = Icons.Filled.Widgets,
+            title = "Widget studio",
+            subtitle = "Design the music widgets you place on your home screen",
+            onClick = { onOpenCategory(SettingsCategory.WIDGETS, null) },
+        )
+    }
+
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -884,7 +894,7 @@ fun SettingsScreen(
         SettingsSubheader("Appearance")
         SettingsActionRow(
             title = "Player look",
-            subtitle = "Pick a layout, then arrange sections, actions and lyrics.",
+            subtitle = "Choose the player's style and what it shows.",
             actionLabel = "Customize",
             onClick = onOpenPlayerLook,
         )
