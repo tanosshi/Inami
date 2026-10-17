@@ -447,16 +447,22 @@ internal class StreamingRepositoryImpl @Inject constructor(
             }
             val fallbacks = settings.streamingFallbacks
             val quickLanes = quickLanesFor(track, fallbacks)
-            if (mode == ResolveMode.PREFETCH) {
-                return@withContext if (quickLanes.isEmpty()) {
-                    noEngineError()
-                } else {
-                    runCatchingResolve { quickResolve(track, quickLanes, pinnedItag) }
-                }
-            }
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
                 fallbacks.youTubeFallbackForSoundCloud
             val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
+            if (mode == ResolveMode.PREFETCH) {
+                if (quickLanes.isEmpty()) return@withContext noEngineError()
+                val own = if (knownProtected) null else runCatchingResolve { quickResolve(track, quickLanes, pinnedItag) }
+                // A SoundCloud song SoundCloud cannot stream is played from YouTube; a play waiting on this prefetch
+                // must get that stand-in, not a failure.
+                if (own is InamiResult.Success || !canFallBack || track.sourceUrl !in protectedSoundCloudUrls) {
+                    return@withContext own ?: noEngineError()
+                }
+                val standIn = youTubeStandInFor(track, fallbacks, quickOnly = true)
+                    ?: return@withContext own ?: InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
+                urlCache.put(track.sourceUrl, standIn)
+                return@withContext InamiResult.Success(standIn)
+            }
             var primaryResult: InamiResult<StreamResult> = InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
             val stages = fallbackStages(track, fallbacks, canFallBack)
             val outcome = racePrimaryWithFallbacks(
@@ -520,8 +526,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
             run = { stage ->
                 when (stage) {
                     EngineStage.QUICK -> quickResolve(track, quickLanes, pinnedItag)
-                    EngineStage.YT_DLP -> ytDlpResolves.join(track.sourceUrl) {
-                        runLane(ResolveLane.YT_DLP, track, pinnedItag)
+                    EngineStage.YT_DLP -> {
+                        check(track.sourceUrl !in protectedSoundCloudUrls) { "SoundCloud cannot stream this song" }
+                        ytDlpResolves.join(track.sourceUrl) { runLane(ResolveLane.YT_DLP, track, pinnedItag) }
                     }
                 }
             },
@@ -558,7 +565,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         } catch (cancel: CancellationException) {
             throw cancel
         } catch (error: Exception) {
-            if (!error.isProtectedStreamFailure()) laneHealth.recordFailure(lane)
+            // A song SoundCloud cannot stream says nothing about SoundCloud's health; it is remembered instead, so
+            // its plays go straight to the YouTube stand-in.
+            val unplayableOnSoundCloud = lane == ResolveLane.SOUNDCLOUD && error.isSoundCloudUnplayable()
+            if (unplayableOnSoundCloud) protectedSoundCloudUrls += track.sourceUrl
+            if (!unplayableOnSoundCloud && !error.isProtectedStreamFailure()) laneHealth.recordFailure(lane)
             if (lane == ResolveLane.YT_DLP) ytDlpUpdater.onExtractionFailed()
             Log.w(TAG, "${lane.name} failed for ${track.sourceId}", error)
             throw error
@@ -636,6 +647,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private suspend fun youTubeStandInFor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
+        quickOnly: Boolean = false,
     ): StreamResult? {
         val searchQuery = standInQuery(track) ?: return null
         Log.i(
@@ -657,11 +669,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return null
         }
         val youTubeLanes = quickLanesFor(youTubeTrack, fallbacks)
-        val resolved = when (val result = resolveWithEngines(youTubeTrack, youTubeLanes, pinnedItag = null)) {
+        val result = if (quickOnly) {
+            runCatchingResolve { quickResolve(youTubeTrack, youTubeLanes, pinnedItag = null) }
+        } else {
+            resolveWithEngines(youTubeTrack, youTubeLanes, pinnedItag = null)
+        }
+        val resolved = when (result) {
             is InamiResult.Success -> result.data
             is InamiResult.Error -> {
                 Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", result.throwable)
-                youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false)
+                if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false)
             }
             InamiResult.Loading -> null
         } ?: return null
@@ -779,6 +796,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
         return this
     }
+
+    private fun Throwable.isSoundCloudUnplayable(): Boolean =
+        isProtectedStreamFailure() ||
+            generateSequence(this) { it.cause }.any { it.message?.contains("Could not get any stream", ignoreCase = true) == true }
 
     private fun Throwable.isProtectedStreamFailure(): Boolean {
         var current: Throwable? = this

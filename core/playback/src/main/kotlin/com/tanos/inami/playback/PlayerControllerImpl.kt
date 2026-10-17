@@ -136,6 +136,7 @@ class PlayerControllerImpl @Inject constructor(
     private var consecutiveUnplayableSkips = 0
 
     private val scope = appScope + mainDispatcher
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val onlineMixer = SmartShuffleOnlineMixer(
         scope = scope,
         ioDispatcher = ioDispatcher,
@@ -252,36 +253,45 @@ class PlayerControllerImpl @Inject constructor(
             }
             val restoredPaused = mediaItem != null && MediaItemMapper.isRestored(mediaItem) &&
                 reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED
-            if (mediaItem != null && !restoredPaused && MediaItemMapper.isPendingStream(mediaItem)) {
-                controller?.let { liveController ->
-                    pendingStreamMediaId = mediaItem.mediaId
-                    liveController.stop()
-                    liveController.playWhenReady = true
-                    if (isSmartFallbackActive(liveController)) {
-                        prepareDemandedRemote(liveController, mediaItem)
-                    } else {
-                        resolveStreamItem(
-                            index = liveController.currentMediaItemIndex,
-                            item = mediaItem,
-                            positionMs = 0L,
-                            playAfter = true,
-                        )
-                    }
-                }
-            }
-            if (mediaItem != null && !restoredPaused && MediaItemMapper.isPendingRemote(mediaItem)) {
-                controller?.let { liveController ->
-                    pendingStreamMediaId = mediaItem.mediaId
-                    liveController.stop()
-                    liveController.playWhenReady = true
-                    val start = remoteStartAt?.takeIf { it.first == mediaItem.mediaId }?.second ?: 0L
-                    remoteStartAt = null
-                    resolveRemoteItem(liveController.currentMediaItemIndex, mediaItem, start, playAfter = true)
-                }
+            if (
+                mediaItem != null && !restoredPaused &&
+                (MediaItemMapper.isPendingStream(mediaItem) || MediaItemMapper.isPendingRemote(mediaItem))
+            ) {
+                val transitionIndex = controller?.currentMediaItemIndex ?: C.INDEX_UNSET
+                // Swapping a resolved URL into the playing item briefly makes the next item current; only an item
+                // that is still current once the swap has settled is one the user is waiting for.
+                mainHandler.post { startPendingItem(mediaItem, transitionIndex) }
             }
             maybeRefillSongRadio(player = controller ?: return)
         }
 
+    }
+
+    private fun startPendingItem(mediaItem: MediaItem, transitionIndex: Int) {
+        val liveController = controller ?: return
+        if (
+            liveController.currentMediaItemIndex != transitionIndex ||
+            liveController.currentMediaItem?.mediaId != mediaItem.mediaId
+        ) {
+            return
+        }
+        val current = liveController.currentMediaItem ?: return
+        pendingStreamMediaId = current.mediaId
+        liveController.stop()
+        liveController.playWhenReady = true
+        when {
+            MediaItemMapper.isPendingStream(current) -> if (isSmartFallbackActive(liveController)) {
+                prepareDemandedRemote(liveController, current)
+            } else {
+                resolveStreamItem(index = transitionIndex, item = current, positionMs = 0L, playAfter = true)
+            }
+            MediaItemMapper.isPendingRemote(current) -> {
+                val start = remoteStartAt?.takeIf { it.first == current.mediaId }?.second ?: 0L
+                remoteStartAt = null
+                resolveRemoteItem(transitionIndex, current, start, playAfter = true)
+            }
+            else -> pendingStreamMediaId = null
+        }
     }
 
     private val sessionListener = object : MediaController.Listener {

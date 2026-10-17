@@ -121,10 +121,12 @@ private fun isHttpUrl(value: String): Boolean =
 
 private const val BITRATE_QUALITY_BUCKET_KBPS = 32
 
+/** The uploader and track path, "artist/track": a track name alone repeats across uploaders. */
 private fun String.soundCloudId(): String =
     substringBefore('?')
         .trimEnd('/')
-        .substringAfterLast('/')
+        .substringAfter("soundcloud.com/", missingDelimiterValue = "")
+        .ifBlank { substringBefore('?').trimEnd('/').substringAfterLast('/') }
         .ifBlank { this }
 
 internal fun normalizeSoundCloudUrl(url: String): String {
