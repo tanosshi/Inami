@@ -20,6 +20,42 @@ import java.util.concurrent.atomic.AtomicInteger
 class MetadataHttpTest {
 
     @Test
+    fun `identical requests in flight together share one call`() {
+        val calls = AtomicInteger()
+        val release = CountDownLatch(1)
+        val client = OkHttpClient.Builder()
+            .addInterceptor(Interceptor { chain ->
+                calls.incrementAndGet()
+                release.await(5, TimeUnit.SECONDS)
+                Response.Builder()
+                    .request(chain.request())
+                    .protocol(Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body("""{"ok":true}""".toResponseBody("application/json".toMediaType()))
+                    .build()
+            })
+            .build()
+        val http = MetadataHttp(client)
+        val url = "https://api.deezer.com/search?q=yellow"
+        val pool = Executors.newFixedThreadPool(3)
+        try {
+            val requests = listOf("Agent A", "Agent B", "Agent C").map { agent ->
+                pool.submit<String?> { http.getText(url, mapOf("User-Agent" to agent)) }
+            }
+            Thread.sleep(200)
+            release.countDown()
+            assertEquals(List(3) { """{"ok":true}""" }, requests.map { it.get(5, TimeUnit.SECONDS) })
+            assertEquals(1, calls.get())
+
+            assertEquals("""{"ok":true}""", http.getText(url))
+            assertEquals("finished requests are not reused", 2, calls.get())
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
     fun `406 does not defer later Lastfm requests`() {
         val calls = AtomicInteger()
         val http = MetadataHttp(clientReturning(calls, 406))

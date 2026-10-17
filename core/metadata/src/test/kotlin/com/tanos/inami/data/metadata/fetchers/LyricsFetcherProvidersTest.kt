@@ -107,9 +107,10 @@ class LyricsFetcherProvidersTest {
     }
 
     @Test
-    fun `lrc red picks the version closest in length and keeps word stamps`() = runBlocking {
+    fun `lrc red picks the version closest in length and reads its word timed ttml`() = runBlocking {
         val requested = mutableListOf<String>()
         val result = fetcher { url ->
+            if (url.host == "api.deezer.com") return@fetcher """{"data":[]}"""
             requested += url.encodedPath
             when (url.encodedPath) {
                 "/search.json" -> """
@@ -119,9 +120,7 @@ class LyricsFetcherProvidersTest {
                       {"isrc":"GBAYE0000267","title":"Yellow","artist":"Coldplay","duration":266.773}
                     ],"next":null}
                 """.trimIndent()
-                "/s/GBAYE0000267.lrc" ->
-                    "[ti:Yellow]\n[length:04:26]\n\n[00:33.52]<00:33.52>Look <00:33.90>at <00:34.20>the <00:34.70>stars <00:35.90>\n" +
-                        "[00:36.26]<00:36.26>Look <00:36.80>how <00:37.10>they <00:37.40>shine <00:38.00>"
+                "/s/GBAYE0000267.ttml" -> YELLOW_TTML
                 else -> error("unexpected ${url.encodedPath}")
             }
         }.fetchDetailed(
@@ -132,8 +131,77 @@ class LyricsFetcherProvidersTest {
         )
 
         assertEquals(listOf("lrc.red"), result.providers)
-        assertEquals(listOf("/search.json", "/s/GBAYE0000267.lrc"), requested)
-        assertEquals(true, result.lyrics?.contains("[00:33.52]<00:33.52>Look <00:33.90>at <00:34.20>the <00:34.70>stars"))
+        assertEquals(listOf("/search.json", "/s/GBAYE0000267.ttml"), requested)
+        assertEquals(true, result.lyrics?.startsWith("[00:33.52]<00:33.52>Look <00:33.85>at <00:34.17>the <00:34.28>stars<00:35.78>"))
+    }
+
+    @Test
+    fun `lrc red falls back to its line lrc when the ttml is unusable`() = runBlocking {
+        val result = fetcher { url ->
+            when (url.encodedPath) {
+                "/search.json" -> """{"hits":[{"isrc":"GBAYE0000267","title":"Yellow","artist":"Coldplay","duration":266.7}]}"""
+                "/s/GBAYE0000267.ttml" -> ""
+                "/s/GBAYE0000267.lrc" -> "[ti:Yellow]\n[00:33.52]Look at the stars\n[00:36.26]Look how they shine"
+                else -> error("unexpected ${url.encodedPath}")
+            }
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_LRC_RED))
+
+        assertEquals(true, result.lyrics?.contains("[00:36.26]Look how they shine"))
+    }
+
+    @Test
+    fun `BetterLyrics turns its ttml into word stamps and takes the length from it`() = runBlocking {
+        val result = fetcher { url ->
+            assertEquals("/getLyrics", url.encodedPath)
+            assertEquals("266", url.queryParameter("d"))
+            org.json.JSONObject().put("ttml", YELLOW_TTML).toString()
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_BETTER_LYRICS))
+
+        assertEquals(listOf("BetterLyrics"), result.providers)
+        assertEquals(true, result.lyrics?.contains("[00:36.26]<00:36.26>Look <00:36.64>how<00:37.02>"))
+    }
+
+    @Test
+    fun `LyricsPlus moves to its next server only when one fails`() = runBlocking {
+        val hosts = mutableListOf<String>()
+        val result = fetcher { url ->
+            if (url.host == "api.deezer.com") return@fetcher """{"data":[]}"""
+            hosts += url.host
+            if (url.host == "lyricsplus.binimum.org") error("server down")
+            """
+                {"type":"Word","metadata":{"title":"Yellow","artist":"Coldplay"},"lyrics":[
+                  {"time":33520,"duration":2270,"text":"Look at the stars","syllabus":[
+                    {"time":33520,"duration":330,"text":"Look "},{"time":33850,"duration":320,"text":"at "},
+                    {"time":34170,"duration":110,"text":"the "},{"time":34280,"duration":1500,"text":"stars"},
+                    {"time":35000,"duration":500,"text":"(stars)","isBackground":true}]}
+                ]}
+            """.trimIndent()
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_LYRICS_PLUS))
+
+        assertEquals(listOf("lyricsplus.binimum.org", "lyricsplus.prjktla.my.id"), hosts.distinct())
+        assertEquals("[00:33.52]<00:33.52>Look <00:33.85>at <00:34.17>the <00:34.28>stars <00:35.00>(stars)<00:35.50>", result.lyrics)
+    }
+
+    @Test
+    fun `Apple Music finds the catalog id through iTunes and reads PaxSenix ttml`() = runBlocking {
+        val result = fetcher { url ->
+            when (url.host) {
+                "itunes.apple.com" -> """
+                    {"results":[
+                      {"trackId":11,"trackName":"Yellow (Live)","artistName":"Coldplay","trackTimeMillis":330000},
+                      {"trackId":22,"trackName":"Yellow","artistName":"Coldplay","trackTimeMillis":266773}
+                    ]}
+                """.trimIndent()
+                "lyrics.paxsenix.org" -> {
+                    assertEquals("22", url.queryParameter("id"))
+                    org.json.JSONObject().put("type", "Syllable").put("ttmlContent", YELLOW_TTML).toString()
+                }
+                else -> error("unexpected ${url.host}")
+            }
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_APPLE_MUSIC))
+
+        assertEquals(listOf("Apple Music"), result.providers)
+        assertEquals(true, result.lyrics?.startsWith("[00:33.52]<00:33.52>Look "))
     }
 
     @Test
@@ -174,11 +242,72 @@ class LyricsFetcherProvidersTest {
     fun `lrc red without a valid hit makes no lyrics request`() = runBlocking {
         val requested = mutableListOf<String>()
         val result = fetcher { url ->
+            if (url.host == "api.deezer.com") return@fetcher """{"data":[]}"""
             requested += url.encodedPath
             """{"hits":[{"isrc":"not-an-isrc","title":"Yellow","artist":"Coldplay"}],"next":null}"""
         }.fetchDetailed("Coldplay", "Yellow", enabledOptions = setOf(MetadataEnricherOption.LYRICS_LRC_RED))
 
         assertNull(result.lyrics)
         assertEquals(listOf("/search.json"), requested)
+    }
+
+    @Test
+    fun `lrc red reads an identified recording by its ISRC without searching`() = runBlocking {
+        val requested = mutableListOf<String>()
+        val result = fetcher { url ->
+            requested += "${url.host}${url.encodedPath}"
+            when (url.host) {
+                "api.deezer.com" -> DEEZER_YELLOW
+                "lrc.red" -> if (url.encodedPath == "/s/GBAYE0000267.ttml") YELLOW_TTML else error("unexpected ${url.encodedPath}")
+                else -> error("unexpected ${url.host}")
+            }
+        }.fetchDetailed("Coldplay", "Yellow", playbackDurationMs = 266_000L, enabledOptions = setOf(MetadataEnricherOption.LYRICS_LRC_RED))
+
+        assertEquals(listOf("api.deezer.com/search", "lrc.red/s/GBAYE0000267.ttml"), requested)
+        assertEquals(true, result.lyrics?.startsWith("[00:33.52]<00:33.52>Look "))
+    }
+
+    @Test
+    fun `ISRC sources are told the identified recording`() = runBlocking {
+        val isrcs = mutableListOf<String?>()
+        fetcher { url ->
+            when (url.host) {
+                "api.deezer.com" -> DEEZER_YELLOW
+                "apic-desktop.musixmatch.com" -> {
+                    if (url.encodedPath.endsWith("macro.subtitles.get")) isrcs += url.queryParameter("track_isrc")
+                    """{"message":{"header":{"status_code":200},"body":{"user_token":"t"}}}"""
+                }
+                else -> {
+                    isrcs += url.queryParameter("isrc")
+                    "{}"
+                }
+            }
+        }.fetchDetailed(
+            "Coldplay",
+            "Yellow",
+            playbackDurationMs = 266_000L,
+            enabledOptions = setOf(MetadataEnricherOption.LYRICS_LYRICS_PLUS, MetadataEnricherOption.LYRICS_MUSIXMATCH),
+        )
+
+        assertEquals(true, isrcs.isNotEmpty())
+        assertEquals(setOf("GBAYE0000267"), isrcs.toSet())
+    }
+
+    private companion object {
+        val DEEZER_YELLOW = """
+            {"data":[
+              {"isrc":"GBAYE0000999","title":"Yellow (Live)","duration":310,"artist":{"name":"Coldplay"}},
+              {"isrc":"USXXX0000001","title":"Yellow","duration":266,"artist":{"name":"Some Cover Band"}},
+              {"isrc":"GBAYE0000267","title":"Yellow","duration":266,"artist":{"name":"Coldplay"}}
+            ]}
+        """.trimIndent()
+
+        val YELLOW_TTML = """
+            <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word">
+            <body dur="4:26.773"><div begin="33.522" end="49.846">
+            <p begin="33.522" end="35.789" itunes:key="L1" ttm:agent="v1"><span begin="33.522" end="33.855">Look</span> <span begin="33.855" end="34.176">at</span> <span begin="34.176" end="34.284">the</span> <span begin="34.284" end="35.789">stars</span></p>
+            <p begin="36.261" end="37.028" itunes:key="L2" ttm:agent="v1"><span begin="36.261" end="36.642">Look</span> <span begin="36.642" end="37.028">how</span></p>
+            </div></body></tt>
+        """.trimIndent()
     }
 }

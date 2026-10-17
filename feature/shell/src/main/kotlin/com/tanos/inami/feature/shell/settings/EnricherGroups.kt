@@ -32,6 +32,9 @@ val enricherGroups = listOf(
             MetadataEnricherOption.LYRICS_KUGOU to "Kugou",
             MetadataEnricherOption.LYRICS_GENIUS to "Genius",
             MetadataEnricherOption.LYRICS_LRC_RED to "lrc.red",
+            MetadataEnricherOption.LYRICS_APPLE_MUSIC to "Apple Music",
+            MetadataEnricherOption.LYRICS_BETTER_LYRICS to "BetterLyrics",
+            MetadataEnricherOption.LYRICS_LYRICS_PLUS to "LyricsPlus",
         ),
     ),
     EnricherGroup(

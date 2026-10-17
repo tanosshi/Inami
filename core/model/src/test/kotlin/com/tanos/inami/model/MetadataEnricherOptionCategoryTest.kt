@@ -18,6 +18,9 @@ class MetadataEnricherOptionCategoryTest {
                 MetadataEnricherOption.LYRICS_KUGOU,
                 MetadataEnricherOption.LYRICS_GENIUS,
                 MetadataEnricherOption.LYRICS_LRC_RED,
+                MetadataEnricherOption.LYRICS_BETTER_LYRICS,
+                MetadataEnricherOption.LYRICS_LYRICS_PLUS,
+                MetadataEnricherOption.LYRICS_APPLE_MUSIC,
             ),
             grouped.getValue(CustomProviderCategory.LYRICS).toSet(),
         )
