@@ -187,12 +187,16 @@ class PlayerControllerImpl @Inject constructor(
     private var streamRecoveryMediaId: String? = null
     private var streamRecoveries = 0
 
+    /** Saved copies waiting to replace a song that still plays from its stream; main thread only. */
+    private val silentSwaps = HashMap<String, MediaItemSpec>()
+
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
             if (player.playbackState == Player.STATE_READY) {
                 streamRecoveryMediaId = null
                 consecutiveUnplayableSkips = 0
             }
+            applySilentSwaps(player)
             pushState(player)
             improveStreamArtwork(player)
             manageTicker(player)
@@ -861,6 +865,36 @@ class PlayerControllerImpl @Inject constructor(
                 c.seekTo(index, positionMs)
                 c.prepare()
                 if (wasPlaying) c.play()
+            }
+        }
+    }
+
+    override fun replaceWhenSilent(mediaId: String, spec: MediaItemSpec) {
+        ensureConnected { c ->
+            silentSwaps[mediaId] = spec
+            applySilentSwaps(c)
+        }
+    }
+
+    private fun applySilentSwaps(player: Player) {
+        if (silentSwaps.isEmpty()) return
+        val pending = silentSwaps.entries.iterator()
+        while (pending.hasNext()) {
+            val (mediaId, spec) = pending.next()
+            val index = player.indexOfMediaId(mediaId)
+            if (index == C.INDEX_UNSET) {
+                pending.remove()
+                continue
+            }
+            val isCurrent = index == player.currentMediaItemIndex
+            val state = player.playbackState
+            if (isCurrent && player.playWhenReady && state != Player.STATE_ENDED && state != Player.STATE_IDLE) continue
+            pending.remove()
+            val positionMs = player.currentPosition.coerceAtLeast(0L)
+            player.replaceMediaItem(index, MediaItemMapper.fromSpec(spec))
+            if (isCurrent && state != Player.STATE_ENDED) {
+                player.seekTo(index, positionMs)
+                player.prepare()
             }
         }
     }

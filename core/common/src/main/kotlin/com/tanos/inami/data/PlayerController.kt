@@ -59,6 +59,12 @@ interface PlayerController {
 
     fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec)
 
+    /**
+     * Swaps [mediaId] for [spec] once nobody can hear the switch: right away when it is not playing, otherwise when it
+     * pauses, ends or stops being the current song. Re-preparing a playing item is an audible gap.
+     */
+    fun replaceWhenSilent(mediaId: String, spec: MediaItemSpec) = replaceCurrentIfStream(mediaId, spec)
+
     fun failStream(mediaId: String, message: String) = Unit
 
     fun preloadStreamHead(spec: MediaItemSpec) = Unit

@@ -186,13 +186,17 @@ class SoulseekDownloadController @Inject constructor(
     }
 
     private suspend fun runStream(id: String, spec: MediaItemSpec, title: String, stream: SoulseekLiveStream) {
+        // A finished song keeps playing from the stream server, which now serves the whole file; it moves to the
+        // saved copy only when the switch can't be heard, and the server entry lives until the next stream starts.
+        var keepServing = false
         try {
             stream.run()
             val result = stream.completion.value ?: return
             when (result.status) {
                 SoulseekStreamStatus.COMPLETED -> if (activeStreamId == id) {
-                    val finalUri = result.libraryUri ?: stream.cacheFile.toUri()
-                    player.get().replaceCurrentIfStream(
+                    keepServing = true
+                    val finalUri = result.libraryUri?.let(::playableUri) ?: stream.cacheFile.toUri()
+                    player.get().replaceWhenSilent(
                         id,
                         spec.copy(uri = finalUri, source = SongSource.LOCAL, sourceBackend = null),
                     )
@@ -203,9 +207,13 @@ class SoulseekDownloadController @Inject constructor(
                 SoulseekStreamStatus.DOWNLOADING -> Unit
             }
         } finally {
-            streamServer.unregister(id)
+            if (!keepServing) streamServer.unregister(id)
         }
     }
+
+    /** Library copies outside a SAF tree come back as plain paths; saved queues only keep real URIs. */
+    private fun playableUri(location: String): String =
+        if (location.startsWith("/")) java.io.File(location).toUri() else location
 
     private fun onStreamNotice(id: String, title: String, notice: SoulseekStreamNotice) {
         if (activeStreamId != id) return
