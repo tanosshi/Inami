@@ -88,6 +88,7 @@ class PlayerControllerImpl @Inject constructor(
     private val smartShuffleRepository: SmartShuffleRepository,
     onlineMixRepository: OnlineMixRepository,
     private val streamMediaCache: StreamMediaCache,
+    private val artworkPrefetcher: com.tanos.inami.data.ArtworkPrefetcher,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlayerController {
 
@@ -817,7 +818,12 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun preloadArtwork(url: String?) {
+        if (!offlineMode) artworkPrefetcher.prefetch(url)
+    }
+
     override fun preloadStreamHead(spec: MediaItemSpec) {
+        preloadArtwork(spec.artworkUri)
         if (!onlineSongPreloadingEnabled || offlineMode) return
         appScope.launch(ioDispatcher) {
             try {
@@ -1000,12 +1006,14 @@ class PlayerControllerImpl @Inject constructor(
             artworkJob = null
             artworkItem = item
         }
-        if (!player.isPlaying || item == null || artworkJob != null ||
-            MediaItemMapper.sourceOf(item) != SongSource.STREAM) return
+        // As soon as the song's stream is known, not once it plays, so the right cover is up before the first note.
+        if (!player.playWhenReady || item == null || artworkJob != null ||
+            MediaItemMapper.sourceOf(item) != SongSource.STREAM || MediaItemMapper.isPendingStream(item)) return
         if (MediaItemMapper.streamBackendOf(item) == StreamSource.SOULSEEK.name && item.mediaMetadata.artworkUri != null) return
         artworkJob = scope.launch {
             val song = item.toSong()
             val artwork = artworkMatcher.match(song.artist, song.title, song.album, song.durationMs, artworkSettings) ?: return@launch
+            artworkPrefetcher.prefetch(artwork)
             if (player.currentMediaItem !== item ||
                 !com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings) ||
                 item.mediaMetadata.artworkUri?.toString() == artwork) return@launch
@@ -1630,7 +1638,8 @@ class PlayerControllerImpl @Inject constructor(
         }
 
     private fun polishUpcomingMetadata(player: Player) {
-        if (offlineMode || (!minimalQuickFilterEnabled && !autoEnrichMetadataEnabled)) return
+        val improvesCovers = com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings)
+        if (offlineMode || (!minimalQuickFilterEnabled && !autoEnrichMetadataEnabled && !improvesCovers)) return
         val targets = upcomingIndices(player, UPCOMING_POLISHED_ITEMS).filter { index ->
             val item = player.getMediaItemAt(index)
             MediaItemMapper.sourceOf(item) == SongSource.STREAM && !MediaItemMapper.isPolished(item)
@@ -1648,13 +1657,18 @@ class PlayerControllerImpl @Inject constructor(
                 } else {
                     filtered
                 }
+                val matchedArtwork = runCatching {
+                    artworkMatcher.match(polished.artist.orEmpty(), polished.title, polished.album.orEmpty(), 0L, artworkSettings)
+                }.getOrNull()
+                val artwork = matchedArtwork ?: polished.thumbnailUrl
+                artworkPrefetcher.prefetch(artwork)
                 val live = controller ?: return@launch
                 if (index !in 0 until live.mediaItemCount || index == live.currentMediaItemIndex) continue
                 val current = live.getMediaItemAt(index)
                 if (current.mediaId != item.mediaId || MediaItemMapper.isPolished(current)) continue
                 live.replaceMediaItem(
                     index,
-                    MediaItemMapper.withPolishedMetadata(current, polished.title, polished.artist, polished.thumbnailUrl),
+                    MediaItemMapper.withPolishedMetadata(current, polished.title, polished.artist, artwork),
                 )
             }
         }

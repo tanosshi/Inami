@@ -662,12 +662,14 @@ class SearchViewModel @Inject constructor(
             }
             val enrichedTrack = async {
                 val settings = playbackSettings.await()
-                if (settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)) {
+                val enriched = if (settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)) {
                     runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
                         .applyMinimalQuickFilter(settings.minimalQuickFilterEnabled) ?: track
                 } else {
                     track
                 }
+                if (autoPlay) playerController.preloadArtwork(enriched.thumbnailUrl)
+                enriched
             }
             try {
                 when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }) {
