@@ -7,6 +7,8 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.YouTubeRecommendationMode
+import com.tanos.inami.model.hasNextSong
+import com.tanos.inami.model.hasPreviousSong
 import com.tanos.inami.playback.SleepTimerState
 
 data class PlayerUiState(
@@ -60,17 +62,9 @@ data class PlayerUiState(
 
     val progressFraction: Float get() = playbackFraction(positionMs, durationMs)
 
-    val hasNext: Boolean
-        get() = when (repeatMode) {
-            RepeatMode.OFF -> currentIndex >= 0 && currentIndex < queue.lastIndex
-            else -> queue.isNotEmpty()
-        }
+    val hasNext: Boolean get() = playback.hasNextSong
 
-    val hasPrevious: Boolean
-        get() = when (repeatMode) {
-            RepeatMode.OFF -> currentIndex > 0
-            else -> queue.isNotEmpty()
-        }
+    val hasPrevious: Boolean get() = playback.hasPreviousSong
 
     val sleepTimerActive: Boolean get() = sleepTimer !is SleepTimerState.Inactive
 }

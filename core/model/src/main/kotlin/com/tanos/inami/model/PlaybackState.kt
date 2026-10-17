@@ -42,6 +42,10 @@ fun PlaybackState.visualNextSong(): Song? = adjacentSong(step = 1)
 /** The song a backward swipe reveals. */
 fun PlaybackState.visualPreviousSong(): Song? = adjacentSong(step = -1)
 
+val PlaybackState.hasNextSong: Boolean get() = adjacentSong(step = 1) != null
+
+val PlaybackState.hasPreviousSong: Boolean get() = adjacentSong(step = -1) != null
+
 private fun PlaybackState.adjacentSong(step: Int): Song? {
     if (queue.isEmpty() || currentIndex !in queue.indices) return null
     val order = playOrder.takeIf { it.isNotEmpty() && currentIndex in it } ?: queue.indices.toList()
