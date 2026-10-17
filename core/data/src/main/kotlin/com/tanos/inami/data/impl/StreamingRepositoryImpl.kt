@@ -28,6 +28,8 @@ import com.tanos.inami.data.internal.racePrimaryWithFallbacks
 import com.tanos.inami.data.internal.rankStandIns
 import com.tanos.inami.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteArtist
@@ -79,6 +81,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: Lazy<SoulseekRepository>,
     private val itunesLookup: ItunesLookup,
+    private val metadataFetcher: MetadataFetcher,
     private val searchMetadata: SearchMetadataResolver,
     private val ytDlpUpdater: YtDlpAutoUpdater,
     private val invidiousClient: InvidiousClient,
@@ -363,26 +366,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (artist.isBlank()) {
             return track.copy(title = title.takeIf { it.isNotBlank() } ?: track.title)
         }
-        // Retry with the first credited artist when a multi-artist string ("A & B", "A, B")
-        // finds nothing online.
-        val verified = itunesLookup.verify(artist, title)
+        val options = runCatching { settingsRepository.observeSettings().first().metadataEnricherOptions }
+            .getOrDefault(emptySet())
+            .ifEmpty { MetadataEnricherOption.entries.toSet() }
+        val identity = metadataFetcher.identifyTrack(artist, title, track.durationMs, options)
             ?: com.tanos.inami.data.internal.SoulseekMatching.primaryArtist(artist)
-                ?.let { primary -> itunesLookup.verify(primary, title) }
-        if (verified == null) {
-            // Keep the local normalization even when the online lookup fails.
+                ?.let { primary -> metadataFetcher.identifyTrack(primary, title, track.durationMs, options) }
+        if (identity == null) {
             return track.copy(
                 artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
                 title = title.takeIf { it.isNotBlank() } ?: track.title,
             )
         }
-        val wantsCover = runCatching {
-            settingsRepository.observeSettings().first().metadataEnricherOptions
-                .any { it.name.startsWith("COVERS_") }
-        }.getOrDefault(false)
+        Log.i(TAG, "\"$artist - $title\" identified by ${identity.source} as \"${identity.artist} - ${identity.title}\"")
         return track.copy(
-            artist = verified.artist,
-            title = verified.title,
-            thumbnailUrl = verified.artworkUrl?.takeIf { wantsCover } ?: track.thumbnailUrl,
+            artist = identity.artist,
+            title = identity.title,
+            thumbnailUrl = identity.artworkUrl ?: track.thumbnailUrl,
         )
     }
 

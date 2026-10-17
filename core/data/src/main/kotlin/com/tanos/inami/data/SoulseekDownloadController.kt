@@ -8,7 +8,8 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.toUserMessage
-import com.tanos.inami.data.internal.ItunesLookup
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
@@ -62,7 +63,7 @@ class SoulseekDownloadController @Inject constructor(
     private val soulseek: Lazy<SoulseekRepository>,
     private val downloads: DownloadRepository,
     private val settings: SettingsRepository,
-    private val itunesLookup: ItunesLookup,
+    private val metadataFetcher: MetadataFetcher,
     private val streamServer: SoulseekStreamServer,
     @param:LocalBackend private val player: Lazy<PlayerController>,
     @param:ApplicationScope private val appScope: CoroutineScope,
@@ -273,11 +274,14 @@ class SoulseekDownloadController @Inject constructor(
             track.title,
         )
         Log.i(TAG, "Normalized \"${track.artist.orEmpty()}\" / \"${track.title}\" -> \"$normalizedArtist\" / \"$normalizedTitle\"")
-        val verified = runCatching { itunesLookup.verify(normalizedArtist, normalizedTitle) }.getOrNull()
-        val searchArtist = verified?.artist ?: normalizedArtist
-        val searchTitle = verified?.title ?: normalizedTitle
-        if (verified != null) {
-            Log.i(TAG, "iTunes verified -> \"$searchArtist\" / \"$searchTitle\"")
+        val options = current.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
+        val identity = runCatching {
+            metadataFetcher.identifyTrack(normalizedArtist, normalizedTitle, track.durationMs, options)
+        }.getOrNull()
+        val searchArtist = identity?.artist ?: normalizedArtist
+        val searchTitle = identity?.title ?: normalizedTitle
+        if (identity != null) {
+            Log.i(TAG, "${identity.source} identified -> \"$searchArtist\" / \"$searchTitle\"")
         }
         val ranked = runCatching {
             soulseek.get().rankMatches(searchArtist, searchTitle, preferLossless = format == DownloadFormat.FLAC)

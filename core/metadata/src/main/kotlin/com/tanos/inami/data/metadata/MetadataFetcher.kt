@@ -688,6 +688,60 @@ class MetadataFetcher(
         )
     }
 
+    suspend fun identifyTrack(
+        artist: String,
+        title: String,
+        durationMs: Long,
+        options: Set<MetadataEnricherOption>,
+    ): TrackIdentity? = withContext(Dispatchers.IO) {
+        if (artist.isBlank() || title.isBlank()) return@withContext null
+        fun TrackIdentity.isWanted() = creditsShareAct(artist, this.artist) && titlesAgree(title, this.title)
+        val expectedDurationMs = durationMs.takeIf { it > 0L }
+        if (MetadataEnricherOption.TAGS_ITUNES in options) {
+            runCatching {
+                albumFromTrack.fetch(artist, title, expectedDurationMs, allowItunes = true, allowMusicBrainzFallback = false)
+            }.getOrNull()?.toIdentity("iTunes", options)?.takeIf { it.isWanted() }?.let { return@withContext it }
+        }
+        if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options) {
+            runCatching {
+                albumFromTrack.fetch(artist, title, expectedDurationMs, allowItunes = false, allowMusicBrainzFallback = true)
+            }.getOrNull()?.toIdentity("MusicBrainz", options)?.takeIf { it.isWanted() }?.let { return@withContext it }
+        }
+        if (MetadataEnricherOption.TAGS_LAST_FM in options) {
+            runCatching { listenersFetcher.fetchTrackInfo(artist, title) }.getOrNull()
+                ?.let { info ->
+                    TrackIdentity(
+                        artist = info.artist ?: return@let null,
+                        title = info.title ?: return@let null,
+                        album = info.album,
+                        artworkUrl = null,
+                        source = "Last.fm",
+                    )
+                }
+                ?.takeIf { it.isWanted() }
+                ?.let { return@withContext it }
+        }
+        null
+    }
+
+    private fun AlbumFromTrack.toIdentity(source: String, options: Set<MetadataEnricherOption>): TrackIdentity? {
+        val identityArtist = canonicalArtist?.takeIf(String::isNotBlank) ?: return null
+        val identityTitle = canonicalTitle?.takeIf(String::isNotBlank) ?: return null
+        val itunesArtwork = songResult?.optStr("artworkUrl100")
+            ?.takeIf { MetadataEnricherOption.COVERS_ITUNES in options }
+            ?.replace("100x100", "600x600")
+        val archiveArtwork = musicBrainzReleaseId
+            ?.takeIf { itunesArtwork == null && MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options }
+            ?.let { releaseId -> runCatching { coverArtArchiveFetcher.fetchRelease(releaseId).imageUrl }.getOrNull() }
+        return TrackIdentity(
+            artist = identityArtist,
+            title = identityTitle,
+            album = colName?.takeIf(String::isNotBlank),
+            artworkUrl = itunesArtwork ?: archiveArtwork,
+            source = source,
+        )
+    }
+
     suspend fun fetchCover(
         input: MetadataInput,
         options: Set<MetadataEnricherOption>,
@@ -867,6 +921,14 @@ class MetadataFetcher(
             ?.optStr("country")
     }
 }
+
+data class TrackIdentity(
+    val artist: String,
+    val title: String,
+    val album: String?,
+    val artworkUrl: String?,
+    val source: String,
+)
 
 private data class SourceFailure(val service: String, val field: String, val detail: String)
 
