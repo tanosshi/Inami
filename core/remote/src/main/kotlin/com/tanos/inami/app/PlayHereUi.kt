@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.remote.backend.playhere.OnlineMatchChoice
 import com.tanos.inami.remote.backend.playhere.PlayHereControls
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Play here's player actions for the active backend; null outside Play here. */
 val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
@@ -38,7 +38,7 @@ val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
 fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val playHere = LocalPlayHere.current ?: return
-    val current by playHere.current.collectAsState(null)
+    val current by playHere.current.collectAsStateWithLifecycle(null)
     val state = current ?: return
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
@@ -54,7 +54,7 @@ fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
 /** "Play from…" choices for the current song, then "Save to this device". */
 @Composable
 internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
-    val current by playHere.current.collectAsState(null)
+    val current by playHere.current.collectAsStateWithLifecycle(null)
     playHere.sources.forEach { source ->
         DropdownMenuItem(
             text = { Text(playHere.sourceName(source)) },
@@ -78,7 +78,7 @@ internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
 @Composable
 internal fun OnlineMatchDialog(playHere: PlayHereControls, deviceName: String) {
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
-    val choice by playHere.onlineChoice.collectAsState()
+    val choice by playHere.onlineChoice.collectAsStateWithLifecycle()
     val open: OnlineMatchChoice = choice ?: return
     AlertDialog(
         onDismissRequest = playHere::dismissOnlineChoice,

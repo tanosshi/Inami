@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -31,6 +30,7 @@ import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.session.*
 import com.tanos.inami.remote.ui.*
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** Plays [device]'s library on this device; the failure message, or null. */
 internal suspend fun playHere(manager: InamiSessionManager, device: InamiDevice): String? =
@@ -65,7 +65,7 @@ fun RemoteChrome(
         return
     }
     val manager = remoteClientSettings?.sessionManager
-    val session = manager?.activeSession?.collectAsState()?.value
+    val session = manager?.activeSession?.collectAsStateWithLifecycle()?.value
     val selector = remember { DeviceSelectorState() }
     var connecting by remember { mutableStateOf(false) }
     var initialDevice by remember { mutableStateOf<InamiDevice?>(null) }
@@ -88,7 +88,7 @@ fun RemoteChrome(
     val playHere = remote?.playHere
     val remotePlayer = remote?.remotePlayer
     val deviceName by rememberUpdatedState((session as? InamiSession.Remote)?.device?.displayName.orEmpty())
-    val capabilities by services.capabilities.collectAsState()
+    val capabilities by services.capabilities.collectAsStateWithLifecycle()
     // What the screens may offer for this library, as on desktop.
     val policy = BackendUiPolicy(services.key is BackendKey.Remote, capabilities,
         session?.let { it.backendKey == services.key && it.allowsCommands } ?: true, capabilities.artwork)
@@ -112,8 +112,8 @@ fun RemoteChrome(
         playHere?.let { OnlineMatchDialog(it, deviceName) }
         remoteHostSettings?.let { HostPairingDialog(it) }
         if (controls != null && manager != null && session != null && selector.isOpen) {
-            val devices by manager.knownDevices.collectAsState()
-            val localPlaying = (manager as? DefaultInamiSessionManager)?.localPlaying?.collectAsState()?.value == true
+            val devices by manager.knownDevices.collectAsStateWithLifecycle()
+            val localPlaying = (manager as? DefaultInamiSessionManager)?.localPlaying?.collectAsStateWithLifecycle()?.value == true
             DisposableEffect(controls.client) {
                 controls.client.setDiscoveryActive(true)
                 onDispose { controls.client.setDiscoveryActive(false) }

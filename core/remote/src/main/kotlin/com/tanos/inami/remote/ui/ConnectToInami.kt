@@ -21,7 +21,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +43,7 @@ import com.tanos.inami.remote.session.InamiDeviceStatus
 import com.tanos.inami.remote.session.InamiSessionManager
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.session.RemoteTargetValidation
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * "Connect to Inami" (FOCUS §127): nearby devices plus manual Host/IP and Port. Only a validated
@@ -239,11 +239,11 @@ fun ConnectToInamiHost(
     modifier: Modifier = Modifier,
     defaultPort: Int = RemoteSettings.DEFAULT_REMOTE_PORT,
 ) {
-    val devices by sessionManager.knownDevices.collectAsState()
-    val retryEnabled by sessionManager.reconnectAutomatically.collectAsState()
+    val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
+    val retryEnabled by sessionManager.reconnectAutomatically.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val flow = remember(sessionManager, scope) { RemoteConnectFlow(sessionManager, scope) }
-    val screen by flow.screen.collectAsState()
+    val screen by flow.screen.collectAsStateWithLifecycle()
     LaunchedEffect(screen) {
         if (screen == ConnectFlowScreen.Done) onDone()
     }

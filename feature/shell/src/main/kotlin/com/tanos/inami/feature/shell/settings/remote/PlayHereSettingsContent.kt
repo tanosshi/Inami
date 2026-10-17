@@ -16,7 +16,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -32,11 +31,12 @@ import com.tanos.inami.remote.backend.playhere.PlayHereSettingsController
 import com.tanos.inami.remote.backend.playhere.PlaybackSource
 import com.tanos.inami.remote.session.RemoteSessionMode
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /** "Playing other libraries here" (D13): how this device finds audio for another device's songs. */
 @Composable
 internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
-    val settings by controller.settings.collectAsState()
+    val settings by controller.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var used by remember { mutableStateOf<Long?>(null) }
     var dialog by remember { mutableStateOf<PlayHereDialog?>(null) }

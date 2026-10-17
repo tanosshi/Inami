@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +50,7 @@ import com.tanos.inami.remote.session.InamiDevice
 import com.tanos.inami.remote.session.InamiSessionManager
 import com.tanos.inami.remote.session.RemoteSessionMode
 import kotlinx.coroutines.launch
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
  * Device selector (FOCUS §29-30, §175-177): a sheet on compact layouts, a popover on medium and
@@ -210,8 +210,8 @@ fun RemoteDeviceSelectorHost(
     onConnectManually: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val session by sessionManager.activeSession.collectAsState()
-    val devices by sessionManager.knownDevices.collectAsState()
+    val session by sessionManager.activeSession.collectAsStateWithLifecycle()
+    val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
     val model = remember(thisDeviceName, session, devices) { deviceSelectorModel(thisDeviceName, session, devices) }
