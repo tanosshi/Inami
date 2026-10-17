@@ -16,6 +16,7 @@ import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.ResolveLane
 import com.tanos.inami.data.internal.ResolveLaneHealth
 import com.tanos.inami.data.internal.SharedCalls
+import com.tanos.inami.data.internal.SponsorSegmentCache
 import com.tanos.inami.data.internal.StreamUrlCache
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SearchMetadataResolver
@@ -87,6 +88,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val invidiousClient: InvidiousClient,
     private val directClient: YouTubeDirectClient,
     private val urlCache: StreamUrlCache,
+    private val sponsorSegments: SponsorSegmentCache,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -746,7 +748,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         forceRefresh: Boolean,
     ): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveStream(track, ResolveMode.PLAY, forceRefresh = forceRefresh)) {
+        when (val resolved = resolveWarmingSegments(track, ResolveMode.PLAY, forceRefresh)) {
             is InamiResult.Success -> {
                 val spec = resolved.data.toSpec(track)
                 val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
@@ -765,11 +767,26 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveStream(track, ResolveMode.PREFETCH)) {
+        when (val resolved = resolveWarmingSegments(track, ResolveMode.PREFETCH, forceRefresh = false)) {
             is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track))
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
         }
+
+    private suspend fun resolveWarmingSegments(
+        track: RemoteTrack,
+        mode: ResolveMode,
+        forceRefresh: Boolean,
+    ): InamiResult<StreamResult> {
+        val ownVideoId = track.youTubeVideoId()?.also(sponsorSegments::warm)
+        return resolveStream(track, mode, forceRefresh).also { result ->
+            // A stand-in plays another upload; that is the video whose segments apply.
+            (result as? InamiResult.Success)?.data?.sourceUrl
+                ?.let(::youtubeVideoIdOf)
+                ?.takeIf { it != ownVideoId }
+                ?.let(sponsorSegments::warm)
+        }
+    }
 
     private fun StreamResult.toSpec(track: RemoteTrack): MediaItemSpec = MediaItemSpec(
         id = track.sourceId,

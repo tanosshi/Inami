@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.session.CacheBitmapLoader
 import com.tanos.inami.playback.session.CachingNotificationProvider
 import androidx.media3.session.MediaLibraryService
@@ -90,6 +91,11 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
+    private val seekModeHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    // A crossfade handoff sets its own exact seeks and restores keyframe seeks when it ends.
+    private val restoreKeyframeSeeks = Runnable {
+        if (crossfade?.isAdvancing != true) player?.setSeekParameters(SeekParameters.CLOSEST_SYNC)
+    }
     private var autoSleep: AutomaticSleepTimerEngine? = null
     private var gainProcessor: GainAudioProcessor? = null
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
@@ -242,6 +248,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     override fun onDestroy() {
+        seekModeHandler.removeCallbacks(restoreKeyframeSeeks)
         queuePersistence.saveNow()
         queuePersistence.detach()
         sessionListeners.forEach(PlaybackSessionListener::onSessionReleased)
@@ -332,6 +339,18 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             check(songs.isNotEmpty()) { "Nothing to resume" }
             MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
         }
+
+    /**
+     * The seek the controller sends next lands on its position itself rather than the keyframe after it, so a skipped
+     * part never cuts into the music. Scrubbing keeps snapping to keyframes, which answers faster, once it has landed.
+     * The seek still goes through the controller, which shows the new position at once.
+     */
+    override fun onExactNextSeek() {
+        val current = player ?: return
+        seekModeHandler.removeCallbacks(restoreKeyframeSeeks)
+        current.setSeekParameters(SeekParameters.EXACT)
+        seekModeHandler.postDelayed(restoreKeyframeSeeks, EXACT_SEEK_WINDOW_MS)
+    }
 
     override fun onCycleAutoplay() {
         player?.let { current ->
@@ -686,6 +705,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         private const val QUEUE_RESTORE_TAG = "QueueRestore"
         private const val RESUMPTION_LOOKBACK = 200
         private const val RESUMPTION_QUEUE_SIZE = 50
+        private const val EXACT_SEEK_WINDOW_MS = 1_500L
         const val NOTIFICATION_CHANNEL_ID = "inami_playback"
         const val SESSION_ID = "inami_session"
     }

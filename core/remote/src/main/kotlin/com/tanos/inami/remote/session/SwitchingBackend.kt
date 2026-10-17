@@ -51,6 +51,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun play() = current.play()
     override fun pause() = current.pause()
     override fun seekTo(positionMs: Long) = current.seekTo(positionMs)
+    override fun seekToExact(positionMs: Long) = current.seekToExact(positionMs)
     override fun seekToIndex(index: Int) = current.seekToIndex(index)
     override fun moveQueueItem(from: Int, to: Int) = current.moveQueueItem(from, to)
     override fun removeQueueItem(index: Int) = current.removeQueueItem(index)

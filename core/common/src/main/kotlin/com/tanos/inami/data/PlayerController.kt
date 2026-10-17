@@ -35,6 +35,9 @@ interface PlayerController {
     /** Starts the current item again after a playback error. */
     fun retryCurrent() = play()
     fun seekTo(positionMs: Long)
+
+    /** Seeks to [positionMs] itself, not the nearest keyframe; for skips that must not cut into what follows. */
+    fun seekToExact(positionMs: Long) = seekTo(positionMs)
     fun seekToIndex(index: Int)
     fun moveQueueItem(from: Int, to: Int)
     fun removeQueueItem(index: Int)
