@@ -20,6 +20,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.URI
@@ -93,7 +94,9 @@ class RealYtDlpEngine @Inject constructor(
                         addOption("--no-playlist")
                         applyRequestOptions(sourceUrl, requestOptions, useCookies)
                     }
-                    val info = YoutubeDL.getInstance().getInfo(request)
+                    // Interruptible: a resolve that lost its race interrupts the wait, and the library then
+                    // destroys the yt-dlp process instead of letting it run to the end.
+                    val info = runInterruptible { YoutubeDL.getInstance().getInfo(request) }
                     val formats = info.formats.orEmpty()
                     val selected = formats.firstOrNull { it.url != null && it.url == info.url }
                         ?: formats.lastOrNull()

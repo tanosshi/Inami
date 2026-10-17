@@ -9,4 +9,6 @@ interface StreamExtractor {
     suspend fun search(query: String, limit: Int = 30): List<RemoteTrack>
 
     suspend fun resolve(track: RemoteTrack): StreamResult
+
+    suspend fun resolve(track: RemoteTrack, preferredItag: Int?): StreamResult = resolve(track)
 }
