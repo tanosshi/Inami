@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -38,7 +39,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import kotlin.math.min
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -67,8 +67,9 @@ internal fun WidgetPreview(
         }
     }
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val scale = min(1f, maxWidth / size.width)
-        Box(Modifier.size(size.width * scale, size.height * scale), contentAlignment = Alignment.Center) {
+        val heightScale = if (constraints.hasBoundedHeight) maxHeight / size.height else 1f
+        val scale = minOf(1f, maxWidth / size.width, heightScale)
+        Box(Modifier.size(size.width * scale, size.height * scale).clipToBounds(), contentAlignment = Alignment.Center) {
             AndroidView(
                 factory = ::PreviewHost,
                 update = { host ->

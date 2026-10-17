@@ -61,7 +61,8 @@ internal fun WidgetScope.CardLayout() = Frame {
                 }
                 Gap(10.dp)
             }
-            WText(title, TextRole.TITLE, GlanceModifier.defaultWeight(), maxLines = style.titleMaxLines)
+            val titleWidth = innerWidth - if (shows(ARTWORK)) art + 16.dp else 0.dp
+            WText(title, TextRole.TITLE, GlanceModifier.defaultWeight(), maxLines = style.titleMaxLines, sizeSp = titleSizeFor(titleWidth))
         }
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -104,10 +105,11 @@ internal fun WidgetScope.MiniLayout() = Frame {
             if (shows(TIMES)) TimeChip()
         }
         Spacer(GlanceModifier.defaultWeight())
+        val play = (innerHeight * 0.36f).coerceIn(40.dp, 56.dp)
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            TitleBlock(GlanceModifier.defaultWeight(), available = innerHeight - 38.dp)
+            TitleBlock(GlanceModifier.defaultWeight(), available = innerHeight - 38.dp, width = innerWidth - play - 8.dp)
             Gap(8.dp)
-            PlayControl((innerHeight * 0.36f).coerceIn(40.dp, 56.dp))
+            PlayControl(play)
         }
     }
 }
