@@ -207,9 +207,18 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onPlayerError(error: PlaybackException) {
+            val liveController = controller
+            val mediaItem = liveController?.currentMediaItem
+            // A Soulseek song was picked by hand and its controller explains the failure: no fallback, skip or
+            // re-resolve may replace it, and its reason must not be overwritten by the loopback's HTTP status.
+            if (mediaItem != null && MediaItemMapper.streamBackendOf(mediaItem) == StreamSource.SOULSEEK.name) {
+                if (_state.value.playbackError == null) {
+                    _state.value = _state.value.copy(playbackError = error.userFacingMessage(), playbackNotice = null)
+                }
+                return
+            }
             _state.value = _state.value.copy(playbackError = error.userFacingMessage())
-            val liveController = controller ?: return
-            val mediaItem = liveController.currentMediaItem ?: return
+            if (liveController == null || mediaItem == null) return
             val mediaId = mediaItem.mediaId
             localSongId(mediaItem)?.takeIf { it == insertedFallbackLocalSongId }?.let { failedId ->
                 smartFallbackSession.rejectLocal(failedId)
@@ -853,6 +862,15 @@ class PlayerControllerImpl @Inject constructor(
                 c.prepare()
                 if (wasPlaying) c.play()
             }
+        }
+    }
+
+    override fun failStream(mediaId: String, message: String) {
+        ensureConnected { c ->
+            if (c.currentMediaItem?.mediaId != mediaId) return@ensureConnected
+            pendingStreamMediaId = null
+            c.stop()
+            _state.value = _state.value.copy(playbackError = message, playbackNotice = null)
         }
     }
 

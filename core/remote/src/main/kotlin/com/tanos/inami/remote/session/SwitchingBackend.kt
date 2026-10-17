@@ -64,6 +64,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun enqueueResolved(spec: MediaItemSpec) = current.enqueueResolved(spec)
     override fun reResolveCurrentStream() = current.reResolveCurrentStream()
     override fun replaceCurrentIfStream(mediaId: String, spec: MediaItemSpec) = current.replaceCurrentIfStream(mediaId, spec)
+    override fun failStream(mediaId: String, message: String) = current.failStream(mediaId, message)
     override fun preloadStreamHead(spec: MediaItemSpec) = current.preloadStreamHead(spec)
     override fun preloadArtwork(url: String?) = current.preloadArtwork(url)
     override fun reloadCurrentRemote() = current.reloadCurrentRemote()

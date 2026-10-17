@@ -280,7 +280,6 @@ fun MiniPlayerBar(
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {
-    playbackNotice != null -> playbackNotice.orEmpty()
     playbackError != null -> com.tanos.inami.model.PlaybackErrorSummary.from(playbackError.orEmpty()).title
     isBufferingIndicatorVisible && currentSong?.source == SongSource.STREAM -> "Buffering stream..."
     else -> artist

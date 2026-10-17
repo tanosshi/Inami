@@ -173,6 +173,7 @@ fun InamiShell(
             libraryHandoffViewModel = libraryHandoffViewModel,
         )
         PlaybackErrorDialogHost(playerBarViewModel)
+        PlaybackNoticeHost(playerBarViewModel)
         DacRoutingPromptHost()
     }
 }

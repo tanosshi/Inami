@@ -109,6 +109,11 @@ object TrackMatching {
         .replace('—', '-')
         .trim()
 
+    fun variantsOf(title: String): Set<String> = variantsIn(normalize(title))
+
+    fun coreWords(title: String): Set<String> =
+        coreTitle(normalize(title), emptySet()).split(' ').filter(String::isNotBlank).toSet()
+
     internal fun variantsIn(normalized: String): Set<String> =
         VariantPatterns.filter { (_, pattern) -> pattern.containsMatchIn(normalized) }.keys
 

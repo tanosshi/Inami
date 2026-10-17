@@ -1,5 +1,6 @@
 package com.tanos.inami.data.internal
 
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.SoulseekSearchItem
 
 internal object SoulseekMatching {
@@ -252,30 +253,94 @@ internal object SoulseekMatching {
             return SoulseekTrackInfo(artist.trim(), title.replace('_', ' ').trim(), album.trim())
         }
         val baseName = rawBase.let(::cleanFileTitle)
-        val segments = baseName.split(DASH_SEPARATOR)
-            .map { it.trim() }
-            .filter { it.isNotBlank() && !it.all(Char::isDigit) && !DISC_MARKER.matches(it) }
-            .map { it.replaceFirst(SEGMENT_TRACK_PREFIX, "").trim() }
-            .filter { it.isNotBlank() }
         val folders = parts.dropLast(1).map(::cleanFolderName).filterNot { DISC_MARKER.matches(it) }
         val parent = folders.getOrNull(folders.size - 1)?.takeUnless(::isGenericFolder)
         val grandparent = folders.getOrNull(folders.size - 2)?.takeUnless(::isGenericFolder)
-        val parentSplit = parent?.split(DASH_SEPARATOR, limit = 2)?.takeIf { it.size == 2 }?.map(String::trim)
-        // "1997 - OK Computer" names a year and an album; the artist is the folder above it.
-        val folderArtist = if (parentSplit != null && !YEAR.matches(parentSplit.first())) parentSplit.first() else grandparent
-        val folderAlbum = parentSplit?.last() ?: parent
+        val segments = splitOutsideBrackets(baseName)
+            .filter { it.isNotBlank() && !it.all(Char::isDigit) && !DISC_MARKER.matches(it) }
+            .map { it.replaceFirst(SEGMENT_TRACK_PREFIX, "").trim() }
+            .filter { it.isNotBlank() }
+            .let { found ->
+                // Inside an album folder a lone leading number is the track number, even past 9 ("13 Boy's a liar").
+                if (found.size == 1 && parent != null) listOf(found.single().replaceFirst(BARE_TRACK_NUMBER, "")) else found
+            }
+        val parentParts = parent?.split(DASH_SEPARATOR)?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
+        // "1997 - OK Computer" names a year and an album; "2022 - Artist - Album" a year, artist and album.
+        val undated = if (parentParts.size >= 2 && YEAR.matches(parentParts.first())) parentParts.drop(1) else parentParts
+        val namesArtist = undated.size >= 2
+        val folderArtist = if (namesArtist) undated.first() else grandparent
+        val folderAlbum = when {
+            namesArtist -> undated.drop(1).joinToString(" - ")
+            undated.size == 1 -> undated.single()
+            else -> parent
+        }
         return if (segments.size >= 2) {
-            SoulseekTrackInfo(artist = segments.first(), title = segments.last(), album = folderAlbum)
+            // Chart rips name the act in brackets first: "(PinkPantheress, Ice Spice) 2023. Song - 07. Song".
+            val artist = LEADING_CREDIT.find(segments.first())?.groupValues?.get(1)?.trim() ?: segments.first()
+            SoulseekTrackInfo(artist = artist, title = tidyTitle(segments.last()), album = folderAlbum)
         } else {
             // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
-            val artist = folderArtist ?: parent?.takeIf { parentSplit == null }
+            val artist = folderArtist ?: parent?.takeIf { parentParts.size < 2 }
             SoulseekTrackInfo(
                 artist = artist,
-                title = segments.singleOrNull() ?: baseName.ifBlank { fileName },
+                title = tidyTitle(segments.singleOrNull() ?: baseName.ifBlank { fileName }),
                 album = folderAlbum.takeIf { folderArtist != null },
             )
         }
     }
+
+    /**
+     * A catalog hit for the original must not rename or re-cover a remix, live take or collaboration version: both
+     * titles need the same version markers, and every word of the file's title must appear in the match.
+     */
+    fun isSameRecording(fileTitle: String, matchTitle: String, matchArtist: String): Boolean {
+        if (TrackMatching.variantsOf(fileTitle) != TrackMatching.variantsOf(matchTitle)) return false
+        val wanted = TrackMatching.coreWords(fileTitle)
+        if (wanted.isEmpty()) return true
+        val found = TrackMatching.coreWords("$matchTitle $matchArtist")
+        val missing = wanted.count { it !in found }
+        return missing == 0 || (wanted.size >= LONG_TITLE_WORDS && missing <= 1)
+    }
+
+    private fun splitOutsideBrackets(text: String): List<String> {
+        val parts = ArrayList<String>()
+        var depth = 0
+        var start = 0
+        var index = 0
+        while (index < text.length) {
+            when (text[index]) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth = (depth - 1).coerceAtLeast(0)
+            }
+            if (depth == 0) {
+                val separator = DASH_SEPARATOR.matchAt(text, index)
+                if (separator != null) {
+                    parts += text.substring(start, index).trim()
+                    start = separator.range.last + 1
+                    index = start
+                    continue
+                }
+            }
+            index++
+        }
+        parts += text.substring(start).trim()
+        return parts
+    }
+
+    private fun tidyTitle(title: String): String = title
+        .replace(TITLE_NOISE_BRACKET, " ")
+        .replace(TRAILING_YEAR, "")
+        .replace(COPY_MARKER, "")
+        .let(::restoreUnderscores)
+        .replace(MULTISPACE, " ")
+        .trim()
+        .ifBlank { title.trim() }
+
+    /** Filenames cannot hold quotes or colons, so uploaders write `_quoted_` and `Title_ Subtitle` instead. */
+    private fun restoreUnderscores(text: String): String = text
+        .replace(UNDERSCORE_QUOTE, "“$1”")
+        .replace(UNDERSCORE_COLON, ":")
+        .trim('_', ' ')
 
     fun cleanFileTitle(name: String): String {
         val spaced = if (' ' !in name && name.count { it == '_' } > 2) name.replace('_', ' ') else name
@@ -283,12 +348,14 @@ internal object SoulseekMatching {
             .replaceFirst(DISC_TRACK_PREFIX, "")
             .replaceFirst(TRACK_PREFIX, "")
             .replaceFirst(TRACK_BEFORE_ARTIST, "")
+            .replaceFirst(TRACK_BEFORE_SYMBOL, "")
+            .replaceFirst(LEADING_SYMBOLS, "")
             .replace(MULTISPACE, " ")
             .trim()
     }
 
     private fun cleanFolderName(name: String): String =
-        MULTISPACE.replace(BRACKET_GROUP.replace(name, " "), " ").trim()
+        restoreUnderscores(MULTISPACE.replace(BRACKET_GROUP.replace(name, " "), " ")).trim(*FOLDER_EDGE_CHARS)
 
     private fun isGenericFolder(name: String): Boolean =
         name.isBlank() || name.startsWith("@@") || name.lowercase() in GENERIC_FOLDERS || DISC_MARKER.matches(name) ||
@@ -313,17 +380,29 @@ internal object SoulseekMatching {
     private const val MAX_SPEED_POINTS = 120
     private const val MAX_QUEUE_PENALTY = 100
     private const val DURATION_TOLERANCE_SECONDS = 4
+    private const val LONG_TITLE_WORDS = 5
     private val DASH_SEPARATOR = Regex("\\s+[-–—]\\s+")
     private val YEAR = Regex("""(?:19|20)\d{2}""")
     private val UNDERSCORE_TRACK = Regex("""([^_]+)_([^_]+)_\d{1,3}_(.+)""")
     private val DISC_TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*-\s*\d{1,2}\s*""")
-    private val TRACK_PREFIX = Regex("""^\s*\d{1,2}\s*(?:[.-]\s*)+""")
+    private val TRACK_PREFIX = Regex("""^\s*\d{1,3}\s*(?:[.-]\s*)+""")
+    private val TRACK_BEFORE_SYMBOL = Regex("""^\d{1,3}\s*[☆★•·♪♫|~*#]+\s*""")
+    private val LEADING_SYMBOLS = Regex("""^[☆★•·♪♫|~*#]+\s*""")
+    private val BARE_TRACK_NUMBER = Regex("""^\d{1,2}\s+(?=\S)""")
+    private val TRAILING_YEAR = Regex("""\s*[(\[](?:19|20)\d{2}[)\]]\s*$""")
+    private val COPY_MARKER = Regex("""\s+\(\d\)\s*$""")
+    private val UNDERSCORE_QUOTE = Regex("""(?<![\p{L}\p{N}])_([^_]+?)_(?![\p{L}\p{N}])""")
+    private val UNDERSCORE_COLON = Regex("""(?<=[\p{L}\p{N})\]])_(?=\s)""")
 
     private val TRACK_BEFORE_ARTIST = Regex("""^\d{1,3}\s+(?=\S.*\s[-–—]\s)""")
 
     private val DISC_MARKER = Regex("""(?i)(?:cd|disc|disk|dvd|digital media)\s*[-_.]?\s*\d{1,2}""")
 
-    private val SEGMENT_TRACK_PREFIX = Regex("""^(?:0\d|\d{1,2}[.)])\s*(?=\S)""")
+    private val SEGMENT_TRACK_PREFIX = Regex("""^(?:\d{1,3}[.)]|0\d(?=\s))\s*(?=\S)""")
+    private val LEADING_CREDIT = Regex("""^\(([^)]+)\)\s*\S""")
+
+    /** "(2023) - Heaven knows" loses its year to the bracket cleanup and must not keep the dangling dash. */
+    private val FOLDER_EDGE_CHARS = charArrayOf(' ', '-', '–', '—', '_')
     private val GENERIC_FOLDERS = setOf(
         "music", "musik", "musikk", "musica", "musique", "mp3", "flac", "audio", "downloads", "download",
         "complete", "completed", "shared", "share", "soulseek", "albums", "album", "artists", "singles",

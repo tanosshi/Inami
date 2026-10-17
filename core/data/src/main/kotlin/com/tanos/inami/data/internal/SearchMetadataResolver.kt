@@ -58,12 +58,12 @@ internal class SearchMetadataResolver @Inject constructor(
 
     fun peek(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
         val key = lookupKey(info, settings) ?: return null
-        return found[key]?.toMatch()?.takeIf { durationsAgree(durationSeconds, it.durationMs) }
+        return remembered(key, info)?.takeIf { durationsAgree(durationSeconds, it.durationMs) }
     }
 
     suspend fun resolve(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
         val key = lookupKey(info, settings) ?: return null
-        found[key]?.let { return it.toMatch().takeIf { match -> durationsAgree(durationSeconds, match.durationMs) } }
+        remembered(key, info)?.let { return it.takeIf { match -> durationsAgree(durationSeconds, match.durationMs) } }
         val options = enricherOptions(settings)
         val coverProviders = coverProviders(settings)
         val input = MetadataInput(
@@ -79,7 +79,7 @@ internal class SearchMetadataResolver @Inject constructor(
                         withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
                             runCatching { metadataFetcher.fetchCover(input, options, coverProviders) }.getOrNull()
                         }
-                    }?.takeIf { match -> sameArtist(info.artist.orEmpty(), match.artist) }
+                    }?.takeIf { match -> sameArtist(info.artist.orEmpty(), match.artist) && sameRecording(info.title, match) }
                 }
             }
         }
@@ -91,6 +91,14 @@ internal class SearchMetadataResolver @Inject constructor(
             remember(key, match)
         }
         return match?.takeIf { durationsAgree(durationSeconds, it.durationMs) }
+    }
+
+    /** A stored match, unless it was saved before remixes and other versions were told apart from the original. */
+    private fun remembered(key: String, info: SoulseekTrackInfo): CoverMatch? {
+        val match = found[key]?.toMatch() ?: return null
+        if (sameRecording(info.title, match)) return match
+        found.remove(key)
+        return null
     }
 
     private fun lookupKey(info: SoulseekTrackInfo, settings: AppSettings): String? {
@@ -148,6 +156,9 @@ internal class SearchMetadataResolver @Inject constructor(
         val actual = SoulseekMatching.tokenize(candidate).toSet()
         return wanted.count { it in actual }.toDouble() / wanted.size >= ARTIST_MATCH_RATIO
     }
+
+    private fun sameRecording(fileTitle: String, match: CoverMatch): Boolean =
+        SoulseekMatching.isSameRecording(fileTitle, match.title, match.artist)
 
     private fun durationsAgree(durationSeconds: Int?, durationMs: Long): Boolean =
         durationSeconds == null || durationSeconds <= 0 || durationMs <= 0L ||
