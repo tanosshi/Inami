@@ -47,6 +47,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -58,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -109,8 +111,8 @@ internal fun SoulseekSignInPanel(
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        "Soulseek is a network of listeners sharing their own music. Your account lets Inami search " +
-                            "it and stream lossless files straight from other people's libraries.",
+                        "Soulseek is a network of listeners sharing their own music. Sign in with the account you use " +
+                            "in your Soulseek client to search it here.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,
@@ -270,17 +272,36 @@ private fun SignInForm(
                 }
             }
         }
+        RulesAgreement()
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RulesAgreement() {
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticController.current
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
         Text(
-            "New to Soulseek? Pick any free username and a password, and the account is created on first sign-in.",
+            "Signing in means following the Soulseek rules, and sharing music back from your Soulseek client.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth(),
         )
+        TextButton(
+            onClick = {
+                haptic.quickClick()
+                uriHandler.openUri(SOULSEEK_RULES_URL)
+            },
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            Text("Read the Soulseek rules")
+        }
     }
 }
 
 private const val BADGE_TURN_MS = 24_000
+private const val SOULSEEK_RULES_URL = "https://www.slsknet.org/news/node/681"
 
 @Preview(showBackground = true)
 @Composable
