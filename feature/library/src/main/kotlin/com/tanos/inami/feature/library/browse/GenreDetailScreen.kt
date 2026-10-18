@@ -247,7 +247,7 @@ fun GenreDetailScreen(
         modifier = modifier,
         topBar = { InamiTopBar(title = if (heroScrolledAway) genreName else "", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
-        val listModifier = Modifier.padding(innerPadding).fillMaxSize()
+        val listModifier = Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize()
         if (external) {
             val sections by viewModel.online.collectAsStateWithLifecycle()
             val resolving by viewModel.resolvingKey.collectAsStateWithLifecycle()
