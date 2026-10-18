@@ -76,7 +76,6 @@ fun PushedGenresScreen(
     }
 }
 
-/** Gives a tab-root screen a back bar so it can be pushed from Home without becoming a tab. */
 @Composable
 private fun PushedScreenScaffold(
     title: String,
@@ -87,6 +86,6 @@ private fun PushedScreenScaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = { InamiTopBar(title = title, onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
-        content(Modifier.padding(innerPadding).fillMaxSize())
+        content(Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize())
     }
 }

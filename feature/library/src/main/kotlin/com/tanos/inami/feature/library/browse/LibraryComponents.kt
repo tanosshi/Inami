@@ -194,12 +194,13 @@ fun <T> LibraryStateHost(
             fadeIn(motion.effects()) togetherWith
                 fadeOut(motion.fastEffects())
         },
+        modifier = modifier,
         label = "library-state",
     ) { targetState ->
         when (targetState) {
-            UiState.Loading -> LoadingState(modifier)
-            UiState.Empty -> EmptyState(emptyMessage, modifier, emptyHint, emptyActionLabel, onEmptyAction)
-            is UiState.Error -> ErrorState(targetState.message, modifier)
+            UiState.Loading -> LoadingState()
+            UiState.Empty -> EmptyState(emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
+            is UiState.Error -> ErrorState(targetState.message)
             is UiState.Content -> content(targetState.data)
         }
     }
