@@ -1,0 +1,165 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
+
+/**
+ * Extra yt-dlp flags, an advanced setting most people never touch: a row that shows the flags in use, opening into a
+ * full-width editor so long flags never wrap mid-word beside cramped buttons.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    var showResetConfirmation by rememberSaveable { mutableStateOf(false) }
+    var draft by remember(value) { mutableStateOf(value) }
+    val validationError = remember(draft) { ytDlpArgumentsError(draft) }
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val chevronTurn by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "yt-dlp flags chevron")
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable {
+                    haptic.quickClick()
+                    expanded = !expanded
+                },
+        ) {
+            SettingsRowIcon(title = TITLE, icon = Icons.Filled.Terminal)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(TITLE, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    value.ifBlank { "None, yt-dlp runs as it comes" },
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = if (value.isBlank()) FontFamily.Default else FontFamily.Monospace,
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                Icons.Rounded.ExpandMore,
+                contentDescription = if (expanded) "Hide the flag editor" else "Edit the flags",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronTurn },
+            )
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+            exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 16.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Flags") },
+                    placeholder = { Text(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS) },
+                    isError = validationError != null,
+                    supportingText = {
+                        Text(validationError ?: "Applied to every stream and download once they pass validation.")
+                    },
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                    shape = RoundedCornerShape(16.dp),
+                    minLines = 2,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = {
+                            haptic.quickClick()
+                            showResetConfirmation = true
+                        },
+                        enabled = value != DEFAULT_YT_DLP_CUSTOM_ARGUMENTS || draft != value,
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text("Reset to defaults") }
+                    Spacer(Modifier.weight(1f))
+                    Button(
+                        onClick = {
+                            haptic.quickClick()
+                            onValueChange(draft.trim())
+                        },
+                        enabled = validationError == null && draft.trim() != value,
+                        shapes = ButtonDefaults.shapes(),
+                    ) { Text("Apply") }
+                }
+            }
+        }
+    }
+
+    if (showResetConfirmation) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirmation = false },
+            title = { Text("Reset custom yt-dlp flags?") },
+            text = { Text("Your flags are replaced with the defaults: $DEFAULT_YT_DLP_CUSTOM_ARGUMENTS") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        draft = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
+                        onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
+                        showResetConfirmation = false
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirmation = false }, shapes = ButtonDefaults.shapes()) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+}
+
+private const val TITLE = "Custom yt-dlp flags"

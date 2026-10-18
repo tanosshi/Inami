@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.common.userMessage
+import kotlinx.coroutines.CancellationException
 
 import android.content.Context
 import android.net.Uri
@@ -548,22 +549,22 @@ class SettingsViewModel @Inject constructor(
         }
         viewModelScope.launch {
             _soulseekState.value = _soulseekState.value.copy(isLoggingIn = true, status = null)
-            runCatching { soulseekRepository.get().login(username, password) }
-                .onSuccess { result ->
-                    val connectedUsername = result.username.ifBlank { username.trim() }
-                    settingsRepository.setSoulseekUsername(connectedUsername)
-                    _soulseekState.value = _soulseekState.value.copy(
-                        isLoggingIn = false,
-                        connectedUsername = connectedUsername,
-                        status = null,
-                    )
-                }
-                .onFailure { error ->
-                    _soulseekState.value = _soulseekState.value.copy(
-                        isLoggingIn = false,
-                        status = "Login failed: ${error.readableMessage()}",
-                    )
-                }
+            try {
+                val connectedUsername = soulseekDownloadController.signIn(username, password)
+                _soulseekState.value = _soulseekState.value.copy(
+                    isLoggingIn = false,
+                    connectedUsername = connectedUsername,
+                    status = null,
+                )
+            } catch (cancelled: CancellationException) {
+                _soulseekState.value = _soulseekState.value.copy(isLoggingIn = false)
+                throw cancelled
+            } catch (error: Exception) {
+                _soulseekState.value = _soulseekState.value.copy(
+                    isLoggingIn = false,
+                    status = error.userMessage ?: "Couldn't sign in to Soulseek. Try again.",
+                )
+            }
         }
     }
 
