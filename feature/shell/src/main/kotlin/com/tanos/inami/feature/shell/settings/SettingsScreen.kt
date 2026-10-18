@@ -469,6 +469,7 @@ fun SettingsScreen(
     val motion = InamiMotion.current
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
+    var showSoulseekDialog by remember { mutableStateOf(false) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
     val haptic = LocalHapticController.current
 
@@ -477,6 +478,17 @@ fun SettingsScreen(
     }
     LaunchedEffect(showManageTabs) { if (showManageTabs) haptic.sectionOpen() }
     LaunchedEffect(showStreamingDialog) { if (showStreamingDialog) haptic.sectionOpen() }
+    LaunchedEffect(showSoulseekDialog) { if (showSoulseekDialog) haptic.sectionOpen() }
+
+    if (showSoulseekDialog) {
+        SoulseekEnableDialog(
+            onConfirm = {
+                showSoulseekDialog = false
+                onSoulseekSearchEnabledChange(true)
+            },
+            onDismiss = { showSoulseekDialog = false },
+        )
+    }
 
     if (showManageTabs) {
         ModalBottomSheet(
@@ -1224,7 +1236,10 @@ fun SettingsScreen(
             title = "Enable Soulseek Engine",
             subtitle = "Shows the Soulseek search chip and uses Soulseek for direct downloads from other users.",
             checked = settings.soulseekSearchEnabled,
-            onCheckedChange = onSoulseekSearchEnabledChange,
+            onCheckedChange = { wantOn ->
+                if (wantOn) showSoulseekDialog = true else onSoulseekSearchEnabledChange(false)
+            },
+            optimistic = false,
         )
         AnimatedVisibility(
             visible = settings.soulseekSearchEnabled,
@@ -1234,6 +1249,7 @@ fun SettingsScreen(
                 shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SoulseekCommunityNotice()
                 AnimatedContent(
                     targetState = soulseekState.connectedUsername,
                     transitionSpec = fadeThroughSpec(),
