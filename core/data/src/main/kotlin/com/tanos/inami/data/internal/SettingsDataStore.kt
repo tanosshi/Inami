@@ -446,6 +446,12 @@ internal class SettingsDataStore(
             if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
         }
         fun setSoulseekUsername(username: String) { prefs[Keys.SOULSEEK_USERNAME] = username }
+        fun updateSoulseekHiddenUploaders(
+            transform: (com.tanos.inami.model.SoulseekHiddenUploaders) -> com.tanos.inami.model.SoulseekHiddenUploaders,
+        ) {
+            val current = prefs[Keys.SOULSEEK_HIDDEN_UPLOADERS].toSoulseekHiddenUploaders()
+            prefs[Keys.SOULSEEK_HIDDEN_UPLOADERS] = settingsJson.encodeToString(transform(current))
+        }
         fun setScrobblingEnabled(enabled: Boolean) { prefs[Keys.SCROBBLING] = enabled }
         fun setLastFmPreferences(preferences: com.tanos.inami.model.LastFmPreferences) {
             prefs[Keys.LASTFM_PREFERENCES] = settingsJson.encodeToString(preferences)
@@ -625,6 +631,7 @@ internal class SettingsDataStore(
         val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
         val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
+        val SOULSEEK_HIDDEN_UPLOADERS = stringPreferencesKey("soulseek_hidden_uploaders")
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
         val LASTFM_PREFERENCES = stringPreferencesKey("lastfm_preferences")
         val HOME_LAYOUT = stringPreferencesKey("home_layout")
@@ -963,6 +970,7 @@ internal class SettingsDataStore(
             ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
             ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,
+            soulseekHiddenUploaders = this[Keys.SOULSEEK_HIDDEN_UPLOADERS].toSoulseekHiddenUploaders(),
             scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,
             lastFm = this[Keys.LASTFM_PREFERENCES]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.LastFmPreferences>(encoded) }.getOrNull() }
@@ -983,3 +991,8 @@ private val settingsJson = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
 }
+
+private fun String?.toSoulseekHiddenUploaders(): com.tanos.inami.model.SoulseekHiddenUploaders =
+    this?.let { encoded ->
+        runCatching { settingsJson.decodeFromString<com.tanos.inami.model.SoulseekHiddenUploaders>(encoded) }.getOrNull()
+    } ?: com.tanos.inami.model.SoulseekHiddenUploaders()

@@ -246,6 +246,12 @@ class SearchViewModel @Inject constructor(
         return copy(tracks = tracks.map { track -> names[track.sourceId]?.takeIf { track.artist == null }?.let { track.copy(artist = it) } ?: track })
     }
 
+    /** An uploader ignored or blocked from the stream error leaves the results already on screen too. */
+    private fun SearchPhase.withoutHiddenUploaders(hidden: Set<String>): SearchPhase {
+        if (this !is SearchPhase.Results || hidden.isEmpty()) return this
+        return copy(tracks = tracks.filterNot { it.soulseekItem?.username?.lowercase() in hidden })
+    }
+
     private val observedPhase: Flow<SearchPhase> = flow {
         coroutineScope {
             launch {
@@ -409,7 +415,9 @@ class SearchViewModel @Inject constructor(
     private val searchState =
         combine(
             debouncedLocalQuery,
-            combine(observedPhase, discoveredArtists) { phase, names -> phase.withDiscoveredArtists(names) },
+            combine(observedPhase, discoveredArtists, soulseekController.hiddenUploaders) { phase, names, hidden ->
+                phase.withDiscoveredArtists(names).withoutHiddenUploaders(hidden)
+            },
             resolvingIds,
             libraryState,
             lyricsQuery,

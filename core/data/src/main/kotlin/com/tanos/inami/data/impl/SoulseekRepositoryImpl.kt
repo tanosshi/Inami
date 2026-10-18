@@ -9,6 +9,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekUploaderFilter
 import com.tanos.inami.data.internal.SoulseekCredentialStore
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.SoulseekDownloadResult
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -36,6 +38,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val client: SoulseekClient,
     private val credentialStore: SoulseekCredentialStore,
     private val libraryRepository: LibraryRepository,
+    private val uploaderFilter: SoulseekUploaderFilter,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SoulseekRepository {
     override fun savedUsername(): String? = credentialStore.get()?.username
@@ -59,8 +62,12 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override fun search(query: String, limit: Int): Flow<SoulseekSearchResult> = flow {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before searching")
+        val hidden = uploaderFilter.currentHidden()
         emitAll(
             client.search(credentials.username, credentials.password, query.trim(), limit)
+                .map { result ->
+                    if (hidden.isEmpty()) result else result.copy(items = result.items.filterNot { it.username.lowercase() in hidden })
+                }
                 .catch { error ->
                     throw if (error is SoulseekLoginException) clearInvalidSoulseekCredentials(error) else error
                 },

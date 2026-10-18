@@ -66,6 +66,7 @@ class SoulseekDownloadController @Inject constructor(
     private val settings: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
     private val streamServer: SoulseekStreamServer,
+    private val uploaderFilter: SoulseekUploaderFilter,
     @param:LocalBackend private val player: Lazy<PlayerController>,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -84,6 +85,16 @@ class SoulseekDownloadController @Inject constructor(
 
     private val _status = MutableStateFlow<String?>(null)
     val status: StateFlow<String?> = _status.asStateFlow()
+
+    @Volatile
+    private var activeUploader: String? = null
+    private val _failedUploader = MutableStateFlow<String?>(null)
+
+    /** Uploader of the song whose stream just failed, offered to the user to ignore or block. */
+    val failedUploader: StateFlow<String?> = _failedUploader.asStateFlow()
+
+    /** Lowercased uploaders to leave out of results shown right now. */
+    val hiddenUploaders: StateFlow<Set<String>> get() = uploaderFilter.hidden
 
     private val transferIds = AtomicLong(0L)
     private val _transfers = MutableStateFlow<List<SoulseekTransfer>>(emptyList())
@@ -168,6 +179,8 @@ class SoulseekDownloadController @Inject constructor(
         }
         val (stream, url) = prepared
         activeStreamId = id
+        activeUploader = item.username
+        _failedUploader.value = null
         activeStream = stream
         val spec = MediaItemSpec(
             id = id,
@@ -240,6 +253,7 @@ class SoulseekDownloadController @Inject constructor(
 
     private fun reportStreamFailure(id: String, message: String) {
         if (activeStreamId != id) return
+        _failedUploader.value = activeUploader
         player.get().failStream(id, PlaybackErrorSummary.SOULSEEK_PREFIX + message)
         _status.value = "Soulseek stream failed: $message"
         PlaybackHaptics.playCastSearch(context)

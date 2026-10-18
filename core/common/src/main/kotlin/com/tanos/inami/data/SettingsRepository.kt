@@ -255,6 +255,9 @@ interface SettingsRepository {
     suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot)
     suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
+    suspend fun updateSoulseekHiddenUploaders(
+        transform: (com.tanos.inami.model.SoulseekHiddenUploaders) -> com.tanos.inami.model.SoulseekHiddenUploaders,
+    ) = Unit
     suspend fun setScrobblingEnabled(enabled: Boolean)
     suspend fun setLastFmPreferences(preferences: com.tanos.inami.model.LastFmPreferences) = Unit
     suspend fun updateLastFmPreferences(transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences) =

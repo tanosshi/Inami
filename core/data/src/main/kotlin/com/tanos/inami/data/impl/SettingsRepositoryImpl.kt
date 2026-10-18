@@ -396,6 +396,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
         store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }
+    override suspend fun updateSoulseekHiddenUploaders(
+        transform: (com.tanos.inami.model.SoulseekHiddenUploaders) -> com.tanos.inami.model.SoulseekHiddenUploaders,
+    ) = store.edit { it.updateSoulseekHiddenUploaders(transform) }
     override suspend fun setScrobblingEnabled(enabled: Boolean) = store.edit { it.setScrobblingEnabled(enabled) }
     override suspend fun setLastFmPreferences(preferences: com.tanos.inami.model.LastFmPreferences) =
         store.edit { it.setLastFmPreferences(preferences) }
