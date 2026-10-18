@@ -256,9 +256,14 @@ internal class LyricsRepositoryImpl @Inject constructor(
                     return@runCatching parsedLocal
                 }
             }
+            // A search that recently found nothing better, with every source answering, is not repeated on each play.
+            val missSignature = lyricsMissSignature(title, artist, song?.durationMs, settings)
+            val missedRecently = existing?.lyricsMissSignature == missSignature &&
+                existing.lyricsMissAtEpochMs?.let { System.currentTimeMillis() - it in 0 until LYRICS_MISS_TTL_MS } == true
+            // Lyrics timed past the end of the song are a last resort, kept only until the next search is due.
             val cached = existing?.lyrics?.takeIf {
                 it.isNotBlank() && (source != LyricsSource.LOCAL_ONLY || existing.lyricsOrigin == "LOCAL") &&
-                    (existing.lyricsOrigin != "ONLINE" || fetcher.lyricsFitTrack(it, song?.durationMs))
+                    (existing.lyricsOrigin != "ONLINE" || missedRecently || fetcher.lyricsFitTrack(it, song?.durationMs))
             }
             val parsedCached = LrcParser.parse(cached)
             if (local == null && (parsedCached is Lyrics.Synced || parsedCached is Lyrics.Instrumental)) {
@@ -272,10 +277,6 @@ internal class LyricsRepositoryImpl @Inject constructor(
             }
             val unsyncedFallback = local ?: cached
 
-            // A search that recently found nothing better, with every source answering, is not repeated on each play.
-            val missSignature = lyricsMissSignature(title, artist, song?.durationMs, settings)
-            val missedRecently = existing?.lyricsMissSignature == missSignature &&
-                existing.lyricsMissAtEpochMs?.let { System.currentTimeMillis() - it in 0 until LYRICS_MISS_TTL_MS } == true
             val lookup = when (source) {
                 LyricsSource.PREFER_ONLINE, LyricsSource.PREFER_LOCAL -> if (!lookUpOnline || missedRecently) null else fetchOnline(
                     songId = songId,
@@ -292,8 +293,9 @@ internal class LyricsRepositoryImpl @Inject constructor(
             val online = lookup?.result
 
             val onlineIsSynced = online?.lyrics?.let(LrcParser::parse) is Lyrics.Synced
+            val onlineFits = onlineIsSynced && online?.lyrics?.let { fetcher.lyricsFitTrack(it, song?.durationMs) } == true
             val selectedRaw = when {
-                onlineIsSynced -> online?.lyrics
+                onlineFits -> online?.lyrics
                 !unsyncedFallback.isNullOrBlank() -> unsyncedFallback
                 else -> online?.lyrics
             }
@@ -316,7 +318,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 )
                 maybeAutoSaveTranslation(songId, title, artist, settings)
             }
-            if (lookup != null && lookup.conclusive && !onlineIsSynced) {
+            if (lookup != null && lookup.conclusive && !onlineFits) {
                 rememberLyricsMiss(songId, title, artist, album, missSignature)
             }
             LrcParser.parse(selectedRaw)
