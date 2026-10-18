@@ -89,11 +89,15 @@ class LyricsFetcher internal constructor(
                 (requestIsVariant || metaSimilarity(track, candidate.title.orEmpty()) >= MIN_LYRICS_SIMILARITY) &&
                 LyricsMatchGate.numbersAgree(track, candidate.title) &&
                 LyricsMatchGate.artistAgrees(artist, candidate.artist) &&
-                (requestIsVariant || LyricsMatchGate.durationAgrees(
-                    playbackDurationMs,
-                    candidate.durationMs,
-                    lastLyricsTimestampMs(candidate.lyrics),
-                ))
+                (requestIsVariant || LyricsMatchGate.durationAgrees(playbackDurationMs, candidate.durationMs, null))
+
+        // Synced lyrics that fit the song come first, then unsynced ones, and lines timed past the end of the song
+        // only when nothing else was found.
+        fun tier(candidate: LyricsCandidate): Int {
+            val lastLyricMs = lastLyricsTimestampMs(candidate.lyrics) ?: return TIER_UNSYNCED
+            val overruns = !requestIsVariant && !LyricsMatchGate.durationAgrees(playbackDurationMs, null, lastLyricMs)
+            return if (overruns) TIER_OVERRUNNING else TIER_SYNCED
+        }
 
         fun consensusDurationMs(): Long? = completedCandidates.mapNotNull { it.durationMs }
             .sorted().takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
@@ -139,10 +143,11 @@ class LyricsFetcher internal constructor(
                 searches.remove(completed)
                 if (candidate != null) {
                     completedCandidates += candidate
-                    // Progressive delivery: whenever an acceptable candidate beats everything
+                    // Progressive delivery: whenever a fitting synced candidate beats everything
                     // delivered so far, overwrite the lyrics immediately — a slower provider
-                    // with a better match wins mid-race instead of only at the end.
-                    if (accept(candidate)) {
+                    // with a better match wins mid-race instead of only at the end. Unsynced and
+                    // overrunning lyrics are held back: a synced match may still arrive.
+                    if (accept(candidate) && tier(candidate) == TIER_SYNCED) {
                         val score = candidate.score(
                             requestedTitle = track,
                             playbackDurationMs = playbackDurationMs,
@@ -171,9 +176,7 @@ class LyricsFetcher internal constructor(
             // Gate BEFORE the synced-preference fallback, otherwise ifEmpty would re-admit
             // the rejected low-similarity candidates.
             val accepted = completedCandidates.filter(::accept)
-            val selectableCandidates = accepted
-                .filter { lastLyricsTimestampMs(it.lyrics) != null }
-                .ifEmpty { accepted }
+            val selectableCandidates = accepted.groupBy(::tier).minByOrNull { it.key }?.value.orEmpty()
             val best = selectableCandidates.maxByOrNull { candidate ->
                 candidate.score(
                     requestedTitle = track,
@@ -720,6 +723,10 @@ data class FetchedLyrics(
 private const val MIN_LYRICS_SIMILARITY = 0.5
 
 private const val WORD_SYNC_BONUS = 6.0
+
+private const val TIER_SYNCED = 0
+private const val TIER_UNSYNCED = 1
+private const val TIER_OVERRUNNING = 2
 private val WORD_STAMP = Regex("""<\d{1,3}:\d{2}(?:[.:]\d{1,3})?>""")
 
 /** Per-HTTP-call timeout for lyric providers (OkHttp watchdog aborts hung blocking calls). */
