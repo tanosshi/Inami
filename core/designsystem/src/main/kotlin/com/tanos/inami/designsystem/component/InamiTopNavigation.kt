@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -135,6 +136,7 @@ fun InamiSwipeLinkedTabRow(
                             selected = index == selectedIndex,
                             onClick = { onTabClick(index) },
                             modifier = Modifier
+                                .testTag("tab_" + label.lowercase())
                                 .width(tabWidth)
                                 .fillMaxHeight()
                                 .clip(MaterialTheme.shapes.large),

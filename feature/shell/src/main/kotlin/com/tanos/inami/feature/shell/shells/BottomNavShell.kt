@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.feature.shell.nav.BOTTOM_NAV_ROUTES
@@ -43,6 +44,7 @@ fun BottomNavShell(
                     },
                     icon = { Icon(meta.icon, contentDescription = meta.label) },
                     label = { Text(meta.label) },
+                    modifier = Modifier.testTag("tab_" + meta.label.lowercase()),
                 )
             }
             item(

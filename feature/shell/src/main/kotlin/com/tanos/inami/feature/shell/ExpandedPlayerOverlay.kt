@@ -41,6 +41,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -51,11 +52,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
-/**
- * The default preset's full player, hosted in the app window instead of a modal sheet so its artwork
- * can share an element with the mini player. Keeps the sheet's behaviour: drag down (or over-scroll
- * lyrics) to dismiss, and predictive back shrinks it before closing.
- */
+// In the app window, not a modal sheet, so its artwork can share an element with the mini player.
 @Composable
 internal fun ExpandedPlayerOverlay(
     visible: Boolean,
@@ -83,7 +80,7 @@ internal fun ExpandedPlayerOverlay(
         // The exit outlives the fade while the slide and shared artwork springs settle. Clipping to an
         // empty outline once faded drops the overlay out of hit testing so the screen beneath responds.
         Box(
-            Modifier.graphicsLayer {
+            Modifier.testTag("full_player").graphicsLayer {
                 val faded = transition.targetState == EnterExitState.PostExit &&
                     alpha.value < HitTestAlphaCutoff
                 this.alpha = if (faded) 0f else alpha.value
