@@ -91,6 +91,28 @@ class SmartShuffleQueuePolicyTest {
     }
 
     @Test
+    fun `online picks play right behind their anchors and fall back to next when the anchor is gone`() {
+        val mediaIds = listOf("a", "b", "c", "d", "pick1", "pick2", "pick3")
+        // Planned: a(current) c pick2 b d pick1 pick3
+        val order = intArrayOf(0, 2, 5, 1, 3, 4, 6)
+        val anchors = linkedMapOf("pick1" to "c", "pick2" to "d", "pick3" to "missing")
+
+        val scheduled = SmartShuffleQueuePolicy.withScheduledPicks(order, currentIndex = 0, mediaIds, anchors)
+
+        assertEquals(listOf("a", "pick3", "c", "pick1", "b", "d", "pick2"), scheduled.map(mediaIds::get))
+    }
+
+    @Test
+    fun `picks that already played keep their place`() {
+        val mediaIds = listOf("a", "pick", "b")
+        val order = intArrayOf(1, 0, 2)
+
+        val scheduled = SmartShuffleQueuePolicy.withScheduledPicks(order, currentIndex = 0, mediaIds, mapOf("pick" to "b"))
+
+        assertTrue(scheduled.contentEquals(order))
+    }
+
+    @Test
     fun `corrupt restored traversal is discarded`() {
         val snapshot = SmartShuffleQueuePolicy.snapshots(listOf("a", "b", "c"))
 

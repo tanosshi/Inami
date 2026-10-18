@@ -282,7 +282,8 @@ internal object SmartShufflePlanner {
         val loudness = item.loudnessLufs ?: signals?.trackGainDb?.let(SmartShuffleLoudness::fromReplayGain)
         val namedGenres = item.genres.filterNot { it.startsWith("#") }
         val genres = signals?.genreNames?.let { namedGenres + it } ?: namedGenres
-        return SmartShuffleIntensity(loudness, SmartShuffleIntensityRules.energyTier(genres))
+        val energy = SmartShuffleIntensityRules.energyTier(genres) ?: SmartShuffleIntensityRules.calmTierFromTitle(item.title)
+        return SmartShuffleIntensity(loudness, energy)
     }
 
     private fun seedGenres(item: SmartShuffleQueueItem, signals: SmartShuffleSignalCandidate?): Set<String>? =
@@ -395,13 +396,30 @@ internal object SmartShufflePlanner {
         var lastQueueItem: SmartShuffleQueueItem? = null
             private set
 
-        /** The closest known loudness and energy, so one unknown song doesn't erase the context. */
+        /**
+         * The recent songs' loudness and energy, weighted towards the latest. One unknown song doesn't erase the
+         * context, and small steps can't add up to a drift from a loud song to ambient within a few songs.
+         */
         fun referenceIntensity(): SmartShuffleIntensity {
             if (intensities.isEmpty()) return SmartShuffleIntensity.UNKNOWN
             return SmartShuffleIntensity(
-                loudnessLufs = intensities.lastOrNull { it.loudnessLufs != null }?.loudnessLufs,
-                energyTier = intensities.lastOrNull { it.energyTier != null }?.energyTier,
+                loudnessLufs = weightedRecent { it.loudnessLufs },
+                energyTier = weightedRecent { it.energyTier },
             )
+        }
+
+        private fun weightedRecent(value: (SmartShuffleIntensity) -> Double?): Double? {
+            var total = 0.0
+            var weights = 0.0
+            var weight = 1.0
+            for (index in intensities.indices.reversed()) {
+                value(intensities[index])?.let {
+                    total += it * weight
+                    weights += weight
+                }
+                weight *= RECENT_INTENSITY_DECAY
+            }
+            return if (weights == 0.0) null else total / weights
         }
 
         fun add(item: SmartShuffleQueueItem, intensity: SmartShuffleIntensity) {
@@ -452,7 +470,8 @@ internal object SmartShufflePlanner {
     private const val MAX_EARLY_SKIP_PENALTY = 0.25
     private const val RECENCY_PENALTY_WINDOW_MS = 30L * 24 * 60 * 60 * 1_000
     private const val RECENT_TRACK_WINDOW = 20
-    private const val INTENSITY_WINDOW = 3
+    private const val INTENSITY_WINDOW = 5
+    private const val RECENT_INTENSITY_DECAY = 0.6
     private const val MAX_RELAXATION = 4
     private const val TOP_CANDIDATE_COUNT = 12
     private const val SOFTMAX_TEMPERATURE = 0.18

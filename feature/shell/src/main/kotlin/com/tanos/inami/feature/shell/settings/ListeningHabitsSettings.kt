@@ -62,9 +62,19 @@ import com.tanos.inami.data.HabitDataReadiness
 import com.tanos.inami.data.LastFmHabitSource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.model.AutoPlaylistKind
 import com.tanos.inami.model.ONLINE_MIX_INTERVALS
+import kotlin.math.roundToInt
+import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE
+import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.material3.Slider
+import androidx.compose.material.icons.rounded.Warning
 
 internal const val UsuallyPlayedNowTitle = "Usually played now"
 
@@ -512,8 +522,7 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow(
                 title = "Mix in online songs",
-                subtitle = "Every few songs, Smart Shuffle adds an online song similar to what's playing and " +
-                    "downloads it in full before it starts.",
+                subtitle = "Lines up online songs that fit what you're playing",
                 checked = mix.enabled,
                 enabled = state.loaded,
                 onCheckedChange = viewModel::setOnlineMixEnabled,
@@ -533,31 +542,15 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
 @Composable
 private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: ListeningHabitsSettingsViewModel) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     val mix = state.habits.onlineMix
     Column(
         modifier = Modifier.padding(start = 52.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnimatedVisibility(visible = state.offlineMode) {
-            Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Icon(Icons.Rounded.CloudOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Text(
-                        "Paused while offline mode is on",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    )
-                }
-            }
+            MixNotice(Icons.Rounded.CloudOff, "Paused while offline mode is on")
         }
-        Text("Online songs to add", style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MixChip(label = "Similar", selected = true, enabled = false, onClick = {})
             MixChip(
@@ -577,26 +570,91 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
                 },
             )
         }
-        Text(
-            text = buildString {
-                append("Similar songs are always included.")
-                if (mix.includeUnderplayed) append(" Underplayed: popular songs by artists you play a lot that you don't have.")
-                if (mix.includeForgotten) append(" Forgotten: old Last.fm favourites you no longer have; needs your downloaded Last.fm history.")
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        MixStepSlider(
+            title = "How often",
+            value = mix.interval.coerceIn(ONLINE_MIX_INTERVALS.first(), ONLINE_MIX_INTERVALS.last()),
+            range = ONLINE_MIX_INTERVALS.first()..ONLINE_MIX_INTERVALS.last(),
+            valueLabel = { "Every $it songs" },
+            onCommit = viewModel::setOnlineMixInterval,
         )
-        Text("Add an online song after", style = MaterialTheme.typography.labelLarge)
-        InamiConnectedChoiceGroup(
-            options = ONLINE_MIX_INTERVALS,
-            selected = mix.interval.takeIf { it in ONLINE_MIX_INTERVALS } ?: ONLINE_MIX_INTERVALS.first(),
-            onSelect = { songs ->
-                haptic.toggleSwitch()
-                viewModel.setOnlineMixInterval(songs)
+        MixStepSlider(
+            title = "Lined up ahead",
+            value = mix.lookahead.coerceIn(ONLINE_MIX_LOOKAHEAD_RANGE),
+            range = ONLINE_MIX_LOOKAHEAD_RANGE,
+            valueLabel = { if (it == 1) "1 song" else "$it songs" },
+            onCommit = viewModel::setOnlineMixLookahead,
+        ) { shown ->
+            AnimatedVisibility(
+                visible = shown > ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                MixNotice(
+                    icon = Icons.Rounded.Warning,
+                    text = "More than $ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE wastes network calls on songs you may skip past",
+                    warning = true,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MixNotice(icon: ImageVector, text: String, warning: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        color = if (warning) colors.errorContainer else colors.secondaryContainer,
+        contentColor = if (warning) colors.onErrorContainer else colors.onSecondaryContainer,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+            Text(text, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+/** A stepped slider with its value on the right; the draft holds the thumb until the stored value catches up. */
+@Composable
+private fun MixStepSlider(
+    title: String,
+    value: Int,
+    range: IntRange,
+    valueLabel: (Int) -> String,
+    onCommit: (Int) -> Unit,
+    below: @Composable (shown: Int) -> Unit = {},
+) {
+    val haptic = LocalHapticController.current
+    var dragging by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(value) { dragging = null }
+    val shown = dragging ?: value
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.weight(1f))
+            Text(valueLabel(shown), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        }
+        Slider(
+            value = shown.toFloat(),
+            onValueChange = {
+                val step = it.roundToInt().coerceIn(range)
+                if (step != shown) {
+                    haptic.infiniteScrollTick()
+                    dragging = step
+                }
             },
-            label = { songs -> "$songs songs" },
-            modifier = Modifier.fillMaxWidth(),
+            onValueChangeFinished = { dragging?.let(onCommit) },
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = (range.last - range.first - 1).coerceAtLeast(0),
+            modifier = Modifier.semantics {
+                contentDescription = title
+                stateDescription = valueLabel(shown)
+            },
         )
+        below(shown)
     }
 }
 

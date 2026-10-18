@@ -77,6 +77,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
     @Inject lateinit var loudnessProbe: LoudnessProbe
+    @Inject lateinit var onlinePickSchedule: OnlinePickSchedule
     @Inject lateinit var externalAudioManager: ExternalAudioManager
     @Inject lateinit var externalAudioOutputCoordinator: ExternalAudioOutputCoordinator
     @Inject lateinit var outputRouteMonitor: AndroidOutputRouteMonitor
@@ -138,6 +139,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             scope = serviceScope,
             defaultDispatcher = defaultDispatcher,
             loudnessProbe = loudnessProbe,
+            pickSchedule = onlinePickSchedule,
         ).also(SmartShuffleController::start)
 
         val callback = InamiLibrarySessionCallback(handler = this)

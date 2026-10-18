@@ -8,16 +8,19 @@ import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.OnlineMixPick
 import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.data.OnlineMixRequest
+import com.tanos.inami.data.OnlineMixSeed
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.history.LastFmSongLinker
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.internal.LastFmCatalogSource
+import com.tanos.inami.data.internal.SmartShuffleIntensityRules
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.model.OnlineMixKind
 import com.tanos.inami.model.RemoteTrack
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -43,15 +46,17 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     override suspend fun pick(request: OnlineMixRequest): OnlineMixPick? = withContext(ioDispatcher) {
         val random = Random(request.randomSeed)
         val owned = ownedKeys()
+        val session = sessionOf(request)
+        val sessionEnergy = sessionEnergy(session)
         val shuffled = request.kinds.shuffled(random)
-        val order = if (OnlineMixKind.SIMILAR in shuffled && random.nextBoolean()) {
+        val order = if (OnlineMixKind.SIMILAR in shuffled && random.nextDouble() < SIMILAR_FIRST_CHANCE) {
             listOf(OnlineMixKind.SIMILAR) + (shuffled - OnlineMixKind.SIMILAR)
         } else {
             shuffled
         }
         for (kind in order) {
             val ideas = try {
-                ideas(kind, request, random)
+                ideas(kind, request, session, random)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -65,39 +70,92 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
                 .shuffled(random)
                 .sortedBy { it.index / SHORTLIST_BAND }
                 .map { it.value }
-            for (idea in shortlist.take(MAX_RESOLVE_ATTEMPTS)) {
+            var resolveAttempts = 0
+            var energyChecks = 0
+            for (idea in shortlist) {
+                if (resolveAttempts >= MAX_RESOLVE_ATTEMPTS) break
+                if (sessionEnergy != null && energyChecks < MAX_ENERGY_CHECKS) {
+                    energyChecks++
+                    if (!fitsEnergy(idea.artist, sessionEnergy)) continue
+                }
+                resolveAttempts++
                 resolve(idea)?.let { track -> return@withContext OnlineMixPick(track, kind, idea.reason, idea.key) }
             }
         }
         null
     }
 
-    private suspend fun ideas(kind: OnlineMixKind, request: OnlineMixRequest, random: Random): List<Idea> = when (kind) {
-        OnlineMixKind.SIMILAR -> similar(request, random)
-        OnlineMixKind.UNDERPLAYED -> underplayed(request, random)
+    /** The seed song first, then the rest of the session, without repeats. */
+    private fun sessionOf(request: OnlineMixRequest): List<OnlineMixSeed> =
+        (listOf(OnlineMixSeed(request.seedTitle, request.seedArtist)) + request.sessionSeeds)
+            .filter { it.title.isNotBlank() && it.artist.isNotBlank() && !it.artist.equals(UNKNOWN_ARTIST, ignoreCase = true) }
+            .distinctBy { identityKey(it.artist, it.title) }
+            .take(MAX_SESSION_SEEDS)
+
+    private suspend fun ideas(
+        kind: OnlineMixKind,
+        request: OnlineMixRequest,
+        session: List<OnlineMixSeed>,
+        random: Random,
+    ): List<Idea> = when (kind) {
+        OnlineMixKind.SIMILAR -> similar(session, random)
+        OnlineMixKind.UNDERPLAYED -> underplayed(request, session, random)
         OnlineMixKind.FORGOTTEN -> forgotten()
     }
 
-    private suspend fun similar(request: OnlineMixRequest, random: Random): List<Idea> {
-        if (request.seedArtist.isBlank() || request.seedTitle.isBlank()) return emptyList()
-        val reason = "Similar to ${request.seedTitle}"
-        val tracks = catalog.similarTracks(request.seedArtist, request.seedTitle, SIMILAR_LIMIT)
-            .sortedByDescending { it.match }
+    /**
+     * Similar songs to one song of the session, leaning towards the one playing but not always it. Songs that are
+     * also similar to a second song of the session go first, since they fit the session as a whole. Now and then
+     * the pick follows an artist instead of a song.
+     */
+    private suspend fun similar(session: List<OnlineMixSeed>, random: Random): List<Idea> {
+        if (session.isEmpty()) return emptyList()
+        val primary = weightedSeed(session, random)
+        if (random.nextDouble() < ARTIST_SEED_CHANCE) {
+            soundsLike(primary.artist, random).takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val tracks = catalog.similarTracks(primary.artist, primary.title, SIMILAR_LIMIT).sortedByDescending { it.match }
+        if (tracks.isEmpty()) return soundsLike(primary.artist, random)
+        val secondary = (session - primary).takeIf { it.isNotEmpty() }?.let { weightedSeed(it, random) }
+        val alsoFits = secondary?.let { seed ->
+            catalog.similarTracks(seed.artist, seed.title, SIMILAR_LIMIT).mapTo(HashSet()) { identityKey(it.artist, it.title) }
+        }.orEmpty()
+        val reason = if (primary == session.first()) "Similar to ${primary.title}" else "Fits ${primary.title} and what's playing"
+        return tracks
             .map { Idea(it.title, it.artist, reason) }
-        if (tracks.isNotEmpty()) return tracks
-        val artist = catalog.similarArtists(request.seedArtist, SIMILAR_ARTIST_LIMIT).takeIf { it.isNotEmpty() }
-            ?.let { it[random.nextInt(it.size)] }
-            ?: return emptyList()
-        return catalog.artistTopTracks(artist.name, ARTIST_TOP_LIMIT)
-            .map { Idea(it.name, it.artist, "Sounds like ${request.seedArtist}") }
+            .sortedByDescending { it.key in alsoFits }
     }
 
-    private suspend fun underplayed(request: OnlineMixRequest, random: Random): List<Idea> {
-        val artists = (listOf(request.seedArtist) + playStatsDao.topArtists(TOP_ARTISTS).first().map { it.name })
-            .filter { it.isNotBlank() && !it.equals("<unknown>", ignoreCase = true) }
+    private suspend fun soundsLike(artist: String, random: Random): List<Idea> {
+        val similar = catalog.similarArtists(artist, SIMILAR_ARTIST_LIMIT).takeIf { it.isNotEmpty() } ?: return emptyList()
+        // The closest few artists, so "sounds like" stays close.
+        val chosen = similar.take(CLOSE_ARTISTS)[random.nextInt(minOf(CLOSE_ARTISTS, similar.size))]
+        return catalog.artistTopTracks(chosen.name, ARTIST_TOP_LIMIT)
+            .map { Idea(it.name, it.artist, "Sounds like $artist") }
+    }
+
+    private fun weightedSeed(seeds: List<OnlineMixSeed>, random: Random): OnlineMixSeed {
+        val weights = seeds.indices.map { 1.0 / (it + 1.0) }
+        var cursor = random.nextDouble() * weights.sum()
+        seeds.forEachIndexed { index, seed ->
+            cursor -= weights[index]
+            if (cursor <= 0.0) return seed
+        }
+        return seeds.last()
+    }
+
+    private suspend fun underplayed(request: OnlineMixRequest, session: List<OnlineMixSeed>, random: Random): List<Idea> {
+        val artists = (session.map(OnlineMixSeed::artist) + request.seedArtist + playStatsDao.topArtists(TOP_ARTISTS).first().map { it.name })
+            .filter { it.isNotBlank() && !it.equals(UNKNOWN_ARTIST, ignoreCase = true) }
             .distinctBy { it.lowercase() }
         if (artists.isEmpty()) return emptyList()
-        val artist = artists[random.nextInt(artists.size)]
+        // Artists of this session first: a favourite from another mood would break it.
+        val sessionArtists = session.size.coerceAtMost(artists.size)
+        val artist = if (sessionArtists > 0 && random.nextDouble() < SESSION_ARTIST_CHANCE) {
+            artists[random.nextInt(sessionArtists)]
+        } else {
+            artists[random.nextInt(artists.size)]
+        }
         return catalog.artistTopTracks(artist, ARTIST_TOP_LIMIT)
             .sortedByDescending { it.playCount }
             .map { Idea(it.name, it.artist, "Popular by $artist you haven't heard here") }
@@ -109,6 +167,30 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
             .filter { it.localSongId == null || it.localUnavailable }
             .sortedByDescending { it.confidence }
             .map { Idea(it.title, it.artist, "You used to play this a lot") }
+    }
+
+    /** How calm or intense the session is, from the Last.fm tags of its artists; null when nothing is known. */
+    private suspend fun sessionEnergy(session: List<OnlineMixSeed>): Double? {
+        val tiers = session.map(OnlineMixSeed::artist)
+            .distinctBy { it.lowercase() }
+            .take(ENERGY_SESSION_ARTISTS)
+            .mapIndexedNotNull { index, artist -> energyOf(artist)?.let { it to 1.0 / (index + 1.0) } }
+        if (tiers.isEmpty()) return null
+        return tiers.sumOf { it.first * it.second } / tiers.sumOf { it.second }
+    }
+
+    /** A loud session does not jump to ambient or piano, and a calm one does not jump to metal. */
+    private suspend fun fitsEnergy(artist: String, sessionEnergy: Double): Boolean {
+        val candidate = energyOf(artist) ?: return true
+        return abs(candidate - sessionEnergy) < MAX_ENERGY_GAP
+    }
+
+    private suspend fun energyOf(artist: String): Double? = try {
+        SmartShuffleIntensityRules.energyTier(catalog.artistTags(artist))
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     private suspend fun resolve(idea: Idea): RemoteTrack? = try {
@@ -145,13 +227,22 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     }
 
     private companion object {
+        const val UNKNOWN_ARTIST = "<unknown>"
         const val SIMILAR_LIMIT = 40
         const val SIMILAR_ARTIST_LIMIT = 8
+        const val CLOSE_ARTISTS = 4
         const val ARTIST_TOP_LIMIT = 30
         const val TOP_ARTISTS = 15
         const val SHORTLIST_SIZE = 12
         const val SHORTLIST_BAND = 4
         const val MAX_RESOLVE_ATTEMPTS = 3
+        const val MAX_ENERGY_CHECKS = 8
+        const val MAX_SESSION_SEEDS = 6
+        const val ENERGY_SESSION_ARTISTS = 4
+        const val MAX_ENERGY_GAP = 1.5
+        const val SIMILAR_FIRST_CHANCE = 0.6
+        const val ARTIST_SEED_CHANCE = 0.2
+        const val SESSION_ARTIST_CHANCE = 0.7
         const val SEARCH_LIMIT = 8
         const val MATCH_MINIMUM = 0.6f
         const val LIBRARY_KEYS_TTL_MS = 10L * 60L * 1_000L

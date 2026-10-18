@@ -91,6 +91,10 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
 
     fun setOnlineMixInterval(songs: Int) = updateOnlineMix { it.copy(interval = songs) }
 
+    fun setOnlineMixLookahead(picks: Int) = updateOnlineMix {
+        it.copy(lookahead = picks.coerceIn(com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE))
+    }
+
     private fun updateOnlineMix(transform: (OnlineMixSettings) -> OnlineMixSettings) =
         updateHabits { it.copy(onlineMix = transform(it.onlineMix)) }
 

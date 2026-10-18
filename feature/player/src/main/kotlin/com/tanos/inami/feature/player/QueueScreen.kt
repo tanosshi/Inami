@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.player
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.remember
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -86,6 +91,11 @@ fun QueueScreen(
 
         val listState = rememberLazyListState()
         val reorder = rememberReorderState()
+        // Keyed by song and occurrence so a song added mid-queue animates in instead of re-keying every row.
+        val rowKeys = remember(queue) {
+            val seen = HashMap<Long, Int>()
+            queue.map { song -> "queue-${song.id}-${seen.merge(song.id, 1, Int::plus)}" }
+        }
         val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
         LaunchedEffect(state.currentIndex) {
             if (state.currentIndex >= 0) {
@@ -121,7 +131,7 @@ fun QueueScreen(
             }
             itemsIndexed(
                 items = queue,
-                key = { index, _ -> "queue-occurrence-$index" },
+                key = { index, _ -> rowKeys[index] },
             ) { index, song ->
                 QueueRow(
                     song = song,
@@ -129,7 +139,9 @@ fun QueueScreen(
                     isPlaying = state.isPlaying,
                     mixedIn = song.id in state.playback.mixedInSongIds,
                     onClick = { onPlayIndex(index) },
-                    modifier = Modifier.reorderableRow(reorder, index),
+                    modifier = Modifier
+                        .animateItem(placementSpec = if (reorder.draggingIndex == null) QueuePlacementSpring else null)
+                        .reorderableRow(reorder, index),
                     handle = onMove?.let { move ->
                         { ReorderHandle(reorder, index, queue.size, rowHeightPx, move) }
                     },
@@ -138,6 +150,12 @@ fun QueueScreen(
         }
     }
 }
+
+internal val QueuePlacementSpring = spring<IntOffset>(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+    visibilityThreshold = IntOffset.VisibilityThreshold,
+)
 
 @Composable
 internal fun QueueRow(
