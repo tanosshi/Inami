@@ -13,10 +13,10 @@ android {
     defaultConfig {
         applicationId = "com.tanos.inami"
         testInstrumentationRunner = "com.tanos.inami.HiltTestRunner"
+        buildConfigField("boolean", "PERF_DIAGNOSTICS", "false")
     }
 
     buildFeatures {
-        // runtime; AGP 9 disables it by default.
         buildConfig = true
     }
 
@@ -52,13 +52,17 @@ android {
     buildTypes {
         release {
             signingConfig = releaseSigning
-            // AGP 9 enables R8 full mode; per-library keep rules live in proguard-rules.pro.
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
             )
+        }
+        create("releaseClone") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".release"
+            matchingFallbacks += "release"
         }
         debug {
             isMinifyEnabled = false
@@ -68,6 +72,16 @@ android {
         }
         create("nonMinifiedRelease") {
             signingConfig = signingConfigs.getByName("debug")
+        }
+        // tools/perfscope build; debug-signed so it installs over a debug build without losing data.
+        create("perf") {
+            initWith(getByName("release"))
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+            matchingFallbacks += "release"
+            proguardFile("proguard-perf.pro")
+            val diagnostics = providers.gradleProperty("inami.perfDiagnostics").orNull?.toBoolean() ?: true
+            buildConfigField("boolean", "PERF_DIAGNOSTICS", diagnostics.toString())
         }
     }
 }
@@ -107,6 +121,7 @@ dependencies {
     baselineProfile(project(":baselineprofile"))
     implementation(libs.coil.compose)
     debugImplementation(libs.compose.runtime.tracing)
+    "perfImplementation"(libs.compose.runtime.tracing)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit4)

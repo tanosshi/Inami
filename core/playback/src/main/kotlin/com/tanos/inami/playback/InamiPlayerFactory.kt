@@ -18,6 +18,8 @@ import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.util.EventLogger
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.playback.audio.AndroidOutputRouteMonitor
 import com.tanos.inami.playback.audio.AudioPipelineMonitor
@@ -262,8 +264,7 @@ class InamiPlayerFactory @Inject constructor(
                 )
             }
         }.apply {
-            // Preserve the device decoder when it works, but let Media3 try the next decoder after
-            // a genuine vendor-codec initialization failure.
+            // Fall back to the next decoder only when a vendor codec fails to initialise.
             setEnableDecoderFallback(true)
             // FFmpeg decodes lossless sources at full depth and sidesteps vendor codec post-processing.
             // Whether it is preferred is decided per track by ImmersiveAudioRenderer.
@@ -292,12 +293,13 @@ class InamiPlayerFactory @Inject constructor(
 
         exoPlayer.setSeekParameters(SeekParameters.CLOSEST_SYNC)
 
+        val playerLabel = if (handleAudioFocus) "primary" else "crossfade"
         if (handleAudioFocus) exoPlayer.addAnalyticsListener(pipelineMonitor.analyticsListener)
-        exoPlayer.addAnalyticsListener(
-            GaplessPlaybackLogger(
-                playerLabel = if (handleAudioFocus) "primary" else "crossfade",
-            ),
-        )
+        exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
+        if (PerfDiagnostics.enabled) {
+            exoPlayer.addAnalyticsListener(EventLogger("InamiExo-$playerLabel"))
+            exoPlayer.addAnalyticsListener(PerfPlaybackListener(playerLabel))
+        }
         exoPlayer.addListener(object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val name = when (playbackState) {

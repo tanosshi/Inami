@@ -8,10 +8,12 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.common.InamiConstants
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.data.metadata.EnrichmentSettings
 import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
+import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.metadata.NoOpWordTimingProvider
 import com.tanos.inami.data.metadata.WordTimingProvider
 import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
@@ -106,6 +108,7 @@ object MetadataModule {
                     .maxSizeBytes(DESKTOP_SAFE_ARTWORK_MEMORY_CACHE_BYTES)
                     .build()
             }
+            .apply { if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("metadata")) }
             .build()
     }
 

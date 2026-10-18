@@ -1,6 +1,8 @@
 package com.tanos.inami
 
 import android.app.Application
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
@@ -8,6 +10,8 @@ import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.diagnostics.CrashReports
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.DuplicateMaintainer
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
@@ -82,17 +86,19 @@ class InamiApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         CrashReports.install(this)
+        if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this)
+        if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
         if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
             RemoteLog.install { Log.i("InamiRemote", it) }
         }
-        // Another device's artwork loads through its Remote files; every other image loads as before (D12).
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
                     if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
                         components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
                     }
+                    if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }
                 .build()
         }
@@ -126,6 +132,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     fun onFirstFrameRendered() {
         if (!postFrameMaintenanceStarted.compareAndSet(false, true)) return
+        PerfDiagnostics.event("first_frame") {
+            "sinceProcessStartMs=${SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()}"
+        }
         applicationScope.launch {
             supervisorScope {
                 launch {
@@ -157,12 +166,20 @@ class InamiApplication : Application(), Configuration.Provider {
     }
 
     private suspend fun runStartupTask(name: String, block: suspend () -> Unit) {
+        val startNs = System.nanoTime()
+        var outcome = "ok"
         try {
-            block()
+            PerfDiagnostics.traceAsync("startup: $name") { block() }
         } catch (error: CancellationException) {
+            outcome = "cancelled"
             throw error
         } catch (error: Exception) {
+            outcome = "failed"
             Log.w(TAG, "$name startup failed", error)
+        } finally {
+            PerfDiagnostics.event("startup_task") {
+                "name=${PerfDiagnostics.quote(name)} ms=${PerfDiagnostics.ms(System.nanoTime() - startNs)} outcome=$outcome"
+            }
         }
     }
 
