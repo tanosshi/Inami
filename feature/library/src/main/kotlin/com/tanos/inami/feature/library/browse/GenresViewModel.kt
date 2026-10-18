@@ -5,12 +5,15 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.GenreCurator
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.home.externalGenreId
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Genre
+import com.tanos.inami.model.GenreRules
+import com.tanos.inami.model.LastFmTasteTag
 import com.tanos.inami.model.LastFmSurface
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,6 +47,7 @@ class GenresViewModel @Inject constructor(
     musicRepository: MusicRepository,
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     settingsRepository: SettingsRepository,
+    private val genreCurator: GenreCurator,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     // Resolved off Main: creating it initialises Tink, which a startup worker may already hold.
@@ -65,20 +69,24 @@ class GenresViewModel @Inject constructor(
     val state: StateFlow<UiState<GenresUiState>> =
         combine(musicRepository.observeGenres(), lastFmTags) { genres, tags ->
             val library = genres.filter { it.name.isNotBlank() }
-            val libraryKeys = library.mapTo(HashSet()) { it.name.trim().lowercase() }
+            val libraryKeys = library.mapTo(HashSet()) { GenreRules.key(it.name) }
             val lastFm = tags
-                .filter { it.trim().lowercase() !in libraryKeys }
-                .distinctBy { it.trim().lowercase() }
+                .filter { GenreRules.key(it.name) !in libraryKeys }
+                .distinctBy { GenreRules.key(it.name) }
                 .take(LAST_FM_GENRE_LIMIT)
-                .map { Genre(id = externalGenreId(it), name = it.trim(), trackCount = 0) }
+                .map { Genre(id = externalGenreId(it.name), name = it.name, trackCount = it.trackCount) }
             if (library.isEmpty() && lastFm.isEmpty()) UiState.Empty else UiState.Content(GenresUiState(library, lastFm))
         }
             .flowOn(defaultDispatcher)
             .catch { emit(UiState.Error(it.userMessage ?: "Couldn't load genres")) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
-    private suspend fun loadTasteTags(): List<String> = try {
-        lastFmRepository.await().tasteProfile()?.tags?.map { it.name }.orEmpty()
+    /** Last.fm tags that pass the genre rules, under their library spelling. */
+    private suspend fun loadTasteTags(): List<LastFmTasteTag> = try {
+        val tags = lastFmRepository.await().tasteProfile()?.tags.orEmpty()
+        val accepted = genreCurator.filter(tags.map(LastFmTasteTag::name))
+        val canonicalByKey = accepted.associateBy(GenreRules::key)
+        tags.mapNotNull { tag -> GenreRules.canonical(tag.name)?.let(GenreRules::key)?.let(canonicalByKey::get)?.let { tag.copy(name = it) } }
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

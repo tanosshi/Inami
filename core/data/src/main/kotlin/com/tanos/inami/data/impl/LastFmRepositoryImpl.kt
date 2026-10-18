@@ -474,15 +474,19 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val userTags = async { catalog.userTopTags(username, UserTagLimit) }
         val permits = Semaphore(TagLookupParallelism)
         val tagged = tagSources.entries.take(TasteTagArtists + TasteTrackTagSources).map { (artist, weight) ->
-            async { permits.withPermit { weight to catalog.artistTags(cleanArtist(artist)) } }
+            async { permits.withPermit { Triple(cleanArtist(artist), weight, catalog.artistTags(cleanArtist(artist))) } }
         }.awaitAll()
+        val artistsByTag = HashMap<String, MutableSet<String>>()
+        tagged.forEach { (artist, _, tags) ->
+            tags.forEach { tag -> artistsByTag.getOrPut(tag.trim().lowercase()) { HashSet() } += artist.lowercase() }
+        }
         val tagWeights = LinkedHashMap<String, Pair<String, Float>>()
         fun addTag(raw: String, contribution: Float) {
             val name = raw.trim()
             if (name.isEmpty() || name.lowercase() in IgnoredTags || name.length > MaxTagLength) return
             tagWeights.merge(name.lowercase(), name to contribution) { old, new -> old.first to old.second + new.second }
         }
-        tagged.forEach { (weight, tags) ->
+        tagged.forEach { (_, weight, tags) ->
             tags.forEachIndexed { index, tag -> addTag(tag, weight * (1f - index * TagRankDecay).coerceAtLeast(TagRankFloor)) }
         }
         val personal = userTags.await()
@@ -495,7 +499,15 @@ internal class LastFmRepositoryImpl @Inject constructor(
             artists = artists,
             tags = tagWeights.values
                 .sortedByDescending { it.second }
-                .map { (name, weight) -> LastFmTasteTag(name, weight / strongest) },
+                .map { (name, weight) ->
+                    val taggedArtists = artistsByTag[name.lowercase()].orEmpty()
+                    LastFmTasteTag(
+                        name = name,
+                        weight = weight / strongest,
+                        trackCount = tracks.count { cleanArtist(it.artist).lowercase() in taggedArtists },
+                        artistCount = taggedArtists.size,
+                    )
+                },
         )
     }
 

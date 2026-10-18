@@ -11,7 +11,7 @@ import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.AlbumEntity
 import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.ArtistEntity
-import com.tanos.inami.database.GenreDao
+import com.tanos.inami.data.GenreCurator
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,7 +32,7 @@ internal class LibraryIndexer @Inject constructor(
     private val songDao: SongDao,
     private val artistDao: ArtistDao,
     private val albumDao: AlbumDao,
-    private val genreDao: GenreDao,
+    private val genreCurator: GenreCurator,
     private val replayGainReader: ReplayGainReader,
     private val embeddedTagReader: EmbeddedTagReader,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -213,9 +213,7 @@ internal class LibraryIndexer @Inject constructor(
         }
     }
 
-    suspend fun linkGenres(songId: Long, genres: List<String>) = withContext(ioDispatcher) {
-        genreDao.tagAll(songId, genres)
-    }
+    suspend fun linkGenres(songId: Long, genres: List<String>) = genreCurator.tag(songId, genres)
 
     private fun splitGenres(genre: String?): List<String> = genre
         ?.split('/', ';', ',')
