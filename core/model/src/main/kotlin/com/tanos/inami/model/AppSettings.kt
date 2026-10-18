@@ -213,6 +213,7 @@ data class AppSettings(
     val ytDlpVersion: String? = null,
     val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",
+    val soulseekHiddenUploaders: SoulseekHiddenUploaders = SoulseekHiddenUploaders(),
     val scrobblingEnabled: Boolean = false,
     val lastFm: LastFmPreferences = LastFmPreferences(),
     val homeLayout: HomeLayout = HomeLayout(),

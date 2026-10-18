@@ -41,6 +41,14 @@ data class SoulseekRanked(
     val alternates: List<SoulseekSearchItem> = emptyList(),
 )
 
+/** Uploaders kept out of Soulseek results, matched without regard to case. */
+@Serializable
+data class SoulseekHiddenUploaders(
+    val blocked: Set<String> = emptySet(),
+    /** Uploader to the epoch-millis moment its hiding ends. */
+    val ignoredUntil: Map<String, Long> = emptyMap(),
+)
+
 @Serializable
 data class SoulseekConnectionState(
     val username: String? = null,

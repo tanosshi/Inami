@@ -975,7 +975,7 @@ fun SettingsScreen(
         )
         SwitchRow(
             title = "Remove duplicates",
-            subtitle = "Hide extra copies of songs and artist spellings, keeping the best one. Nothing is deleted.",
+            subtitle = "Hide extra copies of songs and artist spellings, keeping the best one. Nothing is Adeleted.",
             checked = settings.hideDuplicatesEnabled,
             onCheckedChange = onHideDuplicatesChange,
         )
@@ -1313,6 +1313,7 @@ fun SettingsScreen(
                         }
                     }
                 }
+                SoulseekBlockList()
             }
         }
         if (settings.streamingEnabled || settings.soundCloudSearchEnabled) {

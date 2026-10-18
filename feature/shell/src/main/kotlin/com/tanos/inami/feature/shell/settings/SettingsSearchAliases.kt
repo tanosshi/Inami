@@ -835,6 +835,8 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
     ),
     SettingsSearchId.SOULSEEK to listOf(
         "soulseek slsk peer to peer provider engine",
+        "blocked uploaders block list unblock soulseek user",
+        "ignored uploaders hide peer for an hour show again",
         "p2p user shared music downloads",
         "lossless flac rare album search source",
         "soulseek username password login account",

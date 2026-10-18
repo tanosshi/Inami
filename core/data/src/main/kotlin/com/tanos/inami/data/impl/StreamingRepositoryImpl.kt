@@ -20,6 +20,7 @@ import com.tanos.inami.data.internal.SponsorSegmentCache
 import com.tanos.inami.data.internal.StreamUrlCache
 import com.tanos.inami.data.internal.actNamedIn
 import com.tanos.inami.data.internal.SoulseekMatching
+import com.tanos.inami.data.internal.SoulseekNameOrientation
 import com.tanos.inami.data.internal.SearchMetadataResolver
 import com.tanos.inami.data.internal.SearchResultRanking
 import com.tanos.inami.data.internal.SoulseekTrackInfo
@@ -268,7 +269,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                             val soulseekLimit = limit.coerceAtLeast(SOULSEEK_SEARCH_LIMIT)
                             val verified = ConcurrentHashMap<String, CoverMatch>()
                             val parsed = ConcurrentHashMap<String, SoulseekTrackInfo>()
-                            val built = HashMap<String, Pair<RemoteTrack, CoverMatch?>>()
+                            val built = HashMap<String, Triple<RemoteTrack, CoverMatch?, SoulseekTrackInfo>>()
                             val requested = HashSet<String>()
                             val enrichedSincePublish = AtomicBoolean(false)
                             val publishLock = Mutex()
@@ -284,10 +285,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                             ?.also { known -> verified[key] = known }
                                     }
                                     val cached = built[item.stableId()]
-                                    if (cached != null && cached.second === match) {
+                                    if (cached != null && cached.second === match && cached.third == info) {
                                         cached.first
                                     } else {
-                                        item.toRemoteTrack(info, match, withCovers).also { built[item.stableId()] = it to match }
+                                        item.toRemoteTrack(info, match, withCovers)
+                                            .also { built[item.stableId()] = Triple(it, match, info) }
                                     }
                                 }
                                 if (hits.isEmpty()) {
@@ -307,6 +309,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 coroutineScope {
                                     soulseekRepository.get().search(query, soulseekLimit).collect { result ->
                                         latest = result.items
+                                        // Read as a list: one uploader's folder and the other results settle each name's order.
+                                        SoulseekNameOrientation.parseAll(result.items).forEachIndexed { index, info ->
+                                            parsed[result.items[index].stableId()] = info
+                                        }
                                         val ranked = publish()
                                         if (settings.networking.offlineMode) return@collect
                                         val byRank = ranked.mapNotNull { it.soulseekItem } + result.items

@@ -245,12 +245,22 @@ internal object SoulseekMatching {
         return tokens.count { it in words }.toDouble() / tokens.size
     }
 
-    fun parseTrackInfo(fileName: String): SoulseekTrackInfo {
+    /**
+     * [swapNameOrder] says whether a bare "A - B" file name reads title first ("Pain - PinkPantheress"); null leaves
+     * it to the name and its folders. [SoulseekNameOrientation] decides it across a whole result list.
+     */
+    fun parseTrackInfo(fileName: String, swapNameOrder: Boolean? = null): SoulseekTrackInfo =
+        parseName(fileName, swapNameOrder).info
+
+    /** [info] plus whether the name was a bare "A - B" that could be read either way round. */
+    internal class ParsedName(val info: SoulseekTrackInfo, val twoPart: Boolean)
+
+    internal fun parseName(fileName: String, swapNameOrder: Boolean?): ParsedName {
         val parts = fileName.split('\\', '/').filter { it.isNotBlank() }
         val rawBase = parts.lastOrNull().orEmpty().substringBeforeLast('.')
         UNDERSCORE_TRACK.matchEntire(rawBase)?.takeUnless { match -> match.groupValues[1].all(Char::isDigit) }?.let { match ->
             val (artist, album, title) = match.destructured
-            return SoulseekTrackInfo(artist.trim(), title.replace('_', ' ').trim(), album.trim())
+            return ParsedName(SoulseekTrackInfo(artist.trim(), title.replace('_', ' ').trim(), album.trim()), twoPart = false)
         }
         val baseName = rawBase.let(::cleanFileTitle)
         val folders = parts.dropLast(1).map(::cleanFolderName).filterNot { DISC_MARKER.matches(it) }
@@ -274,19 +284,50 @@ internal object SoulseekMatching {
             undated.size == 1 -> undated.single()
             else -> parent
         }
-        return if (segments.size >= 2) {
+        // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
+        val impliedArtist = folderArtist ?: parent?.takeIf { parentParts.size < 2 }
+        if (segments.size >= 2) {
+            val first = segments.first()
+            val last = segments.last()
+            val twoPart = segments.size == 2
+            if (twoPart && (swapNameOrder ?: readsTitleFirst(first, last, impliedArtist))) {
+                return ParsedName(SoulseekTrackInfo(artist = last, title = tidyTitle(first), album = folderAlbum), twoPart)
+            }
             // Chart rips name the act in brackets first: "(PinkPantheress, Ice Spice) 2023. Song - 07. Song".
-            val artist = LEADING_CREDIT.find(segments.first())?.groupValues?.get(1)?.trim() ?: segments.first()
-            SoulseekTrackInfo(artist = artist, title = tidyTitle(segments.last()), album = folderAlbum)
-        } else {
-            // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
-            val artist = folderArtist ?: parent?.takeIf { parentParts.size < 2 }
-            SoulseekTrackInfo(
-                artist = artist,
-                title = tidyTitle(segments.singleOrNull() ?: baseName.ifBlank { fileName }),
-                album = folderAlbum.takeIf { folderArtist != null },
-            )
+            val artist = LEADING_CREDIT.find(first)?.groupValues?.get(1)?.trim() ?: first
+            return ParsedName(SoulseekTrackInfo(artist = artist, title = tidyTitle(last), album = folderAlbum), twoPart)
         }
+        val info = SoulseekTrackInfo(
+            artist = impliedArtist,
+            title = tidyTitle(segments.singleOrNull() ?: baseName.ifBlank { fileName }),
+            album = folderAlbum.takeIf { folderArtist != null },
+        )
+        return ParsedName(info, twoPart = false)
+    }
+
+    /**
+     * Most shares name files "Artist - Title", some "Title - Artist". A folder naming the artist settles it; otherwise
+     * a bracketed "(feat. X)" marks the title side and a "; "-joined name list the artist side.
+     */
+    private fun readsTitleFirst(first: String, last: String, folderArtist: String?): Boolean {
+        if (folderArtist != null) {
+            val firstNamesIt = containsName(first, folderArtist)
+            val lastNamesIt = containsName(last, folderArtist)
+            if (firstNamesIt != lastNamesIt) return lastNamesIt
+        }
+        val firstCredited = FEATURE_CREDIT.containsMatchIn(first)
+        if (firstCredited != FEATURE_CREDIT.containsMatchIn(last)) return firstCredited
+        val lastListsNames = ';' in last
+        if (lastListsNames != (';' in first)) return lastListsNames
+        return false
+    }
+
+    /** True when every word of [name] appears in [text], ignoring bracketed credits such as "(feat. X)". */
+    fun containsName(text: String, name: String): Boolean {
+        val wanted = tokenize(name)
+        if (wanted.isEmpty()) return false
+        val words = tokenize(text).toSet()
+        return wanted.all { it in words }
     }
 
     /**
@@ -399,6 +440,7 @@ internal object SoulseekMatching {
     private val DISC_MARKER = Regex("""(?i)(?:cd|disc|disk|dvd|digital media)\s*[-_.]?\s*\d{1,2}""")
 
     private val SEGMENT_TRACK_PREFIX = Regex("""^(?:\d{1,3}[.)]|0\d(?=\s))\s*(?=\S)""")
+    private val FEATURE_CREDIT = Regex("""(?i)[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s""")
     private val LEADING_CREDIT = Regex("""^\(([^)]+)\)\s*\S""")
 
     /** "(2023) - Heaven knows" loses its year to the bracket cleanup and must not keep the dangling dash. */
