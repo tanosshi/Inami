@@ -59,6 +59,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
 
     @Inject
+    lateinit var genreCurator: Lazy<com.tanos.inami.data.GenreCurator>
+
+    @Inject
     lateinit var sponsorBlock: Lazy<com.tanos.inami.data.impl.SponsorBlockRepositoryImpl>
 
     @Inject
@@ -137,6 +140,7 @@ class InamiApplication : Application(), Configuration.Provider {
                 launch {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
+                    runStartupTask("Genre cleanup") { genreCurator.get().attach(applicationScope) }
                 }
                 launch {
                     runStartupTask("Crash reports") {

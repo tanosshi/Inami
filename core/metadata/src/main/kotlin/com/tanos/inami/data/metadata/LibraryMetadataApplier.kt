@@ -12,6 +12,7 @@ class LibraryMetadataApplier(
     private val artistDao: ArtistDao,
     private val albumDao: AlbumDao,
     private val genreDao: GenreDao,
+    private val tagGenres: suspend (songId: Long, genres: List<String>) -> Unit = genreDao::tagAll,
 ) {
     suspend fun apply(songId: Long, result: MetadataResult, trackNumber: Int? = null): SongEntity? {
         val row = songDao.getById(songId) ?: return null
@@ -50,7 +51,7 @@ class LibraryMetadataApplier(
             artworkUri = artwork,
         )
         if (updated != row) songDao.update(updated)
-        genreDao.tagAll(songId, result.genres)
+        tagGenres(songId, result.genres)
         return updated
     }
 }

@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -216,12 +214,8 @@ private fun GenreCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.size(2.dp))
-                if (onLastFm) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Icon(Icons.Rounded.Cloud, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Text("On Last.fm", style = MaterialTheme.typography.labelMedium)
-                    }
-                } else {
+                // Last.fm genres sit under their own heading, so the count alone says enough.
+                if (!onLastFm || genre.trackCount > 0) {
                     Text(
                         "${genre.trackCount} ${if (genre.trackCount == 1) "track" else "tracks"}",
                         style = MaterialTheme.typography.labelMedium,
@@ -244,7 +238,7 @@ private fun GenresContentPreview() {
             state = UiState.Content(
                 GenresUiState(
                     library = listOf(Genre(1, "Synthwave", 42), Genre(2, "Indie Rock", 17), Genre(3, "Hip-Hop", 8)),
-                    lastFm = listOf(Genre(-4, "Shoegaze"), Genre(-5, "Jazz")),
+                    lastFm = listOf(Genre(-4, "Shoegaze", 12), Genre(-5, "Jazz", 3)),
                 ),
             ),
             onGenreClick = { _, _ -> },

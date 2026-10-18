@@ -119,6 +119,9 @@ interface ArtistDao {
     @Query("SELECT * FROM artists WHERE name = :name")
     suspend fun getByName(name: String): ArtistEntity?
 
+    @Query("SELECT DISTINCT name FROM artists")
+    suspend fun allNames(): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(artist: ArtistEntity): Long
 
@@ -250,6 +253,32 @@ interface GenreDao {
 
     @Query("SELECT * FROM genres WHERE name = :name COLLATE NOCASE LIMIT 1")
     suspend fun getByName(name: String): GenreEntity?
+
+    @Query("SELECT * FROM genres ORDER BY id")
+    suspend fun allGenres(): List<GenreEntity>
+
+    @Query("INSERT OR IGNORE INTO song_genres (songId, genreId) SELECT songId, :toGenreId FROM song_genres WHERE genreId = :fromGenreId")
+    suspend fun copyLinks(fromGenreId: Long, toGenreId: Long)
+
+    @Query("DELETE FROM song_genres WHERE genreId = :genreId")
+    suspend fun deleteLinks(genreId: Long)
+
+    @Query("DELETE FROM genres WHERE id = :genreId")
+    suspend fun deleteGenre(genreId: Long)
+
+    /** Moves every song of one genre onto another, then drops the first. */
+    @Transaction
+    suspend fun merge(fromGenreId: Long, toGenreId: Long) {
+        copyLinks(fromGenreId, toGenreId)
+        deleteLinks(fromGenreId)
+        deleteGenre(fromGenreId)
+    }
+
+    @Transaction
+    suspend fun remove(genreId: Long) {
+        deleteLinks(genreId)
+        deleteGenre(genreId)
+    }
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insert(genre: GenreEntity): Long

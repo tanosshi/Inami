@@ -84,7 +84,13 @@ data class LastFmTasteTrack(val title: String, val artist: String, val plays: Lo
 data class LastFmTasteArtist(val name: String, val plays: Long, val weight: Float)
 
 @Serializable
-data class LastFmTasteTag(val name: String, val weight: Float)
+data class LastFmTasteTag(
+    val name: String,
+    val weight: Float,
+    /** The listener's top tracks whose artist carries this tag. */
+    val trackCount: Int = 0,
+    val artistCount: Int = 0,
+)
 
 data class LastFmTagTaste(
     val scrobbledTracks: List<LastFmTrackPlayCount> = emptyList(),

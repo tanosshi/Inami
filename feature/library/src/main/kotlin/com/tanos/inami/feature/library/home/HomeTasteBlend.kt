@@ -122,11 +122,13 @@ internal fun lastFmGenrePlays(
     tags.forEach { tag ->
         val plays = (tag.weight * scale).roundToInt()
         if (plays <= 0) return@forEach
-        val genre = genreByKey[tag.name.matchKey()]
+        // Tags that are not genres ("Music", "yyyy") never reach the cloud; spellings merge like library genres.
+        val canonical = com.tanos.inami.model.GenreRules.canonical(tag.name) ?: return@forEach
+        val genre = genreByKey[canonical.matchKey()]
         if (genre != null) {
             library += GenrePlayCount(genre.name, plays)
         } else if (external.size < MAX_EXTERNAL_GENRES) {
-            external += GenrePlayCount(tag.name.toGenreTitle(), plays)
+            external += GenrePlayCount(if (canonical == tag.name.trim()) canonical.toGenreTitle() else canonical, plays)
         }
     }
     return LastFmGenreWeights(library, external)

@@ -91,6 +91,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val rateLimiter: MusicBrainzRateLimiter,
     private val dao: MetadataCacheDao,
     private val genreDao: GenreDao,
+    private val genreCurator: com.tanos.inami.data.GenreCurator,
     private val providerCommentsDao: ProviderCommentsDao,
     private val songDao: com.tanos.inami.database.SongDao,
     private val artistDao: com.tanos.inami.database.ArtistDao,
@@ -211,7 +212,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     }
 
     private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {
-        com.tanos.inami.data.metadata.LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao)
+        com.tanos.inami.data.metadata.LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao, genreCurator::tag)
             .apply(songId, result)
     }
 

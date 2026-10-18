@@ -28,6 +28,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
     private val artistDao: ArtistDao,
     private val albumDao: AlbumDao,
     private val genreDao: GenreDao,
+    private val genreCurator: com.tanos.inami.data.GenreCurator,
     private val metadataCacheDao: MetadataCacheDao,
     private val tagWriter: TagWriter,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
@@ -51,7 +52,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
                 com.tanos.inami.data.metadata.mergeEnrichedMetadata(row.id, previous, metadata.toResult())
                     .copy(enriched = previous.enriched),
             )
-            LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao)
+            LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao, genreCurator::tag)
                 .apply(row.id, metadata.toResult(), request.newTrackNumber)
             return@withContext TagWriteResult.Success
         }
