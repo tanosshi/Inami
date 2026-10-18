@@ -124,6 +124,7 @@ import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -200,7 +201,6 @@ private fun InamiShellContent(
         postFrameWorkReady = true
     }
 
-    // Reconcile the restored/selected tab whenever Manage tabs changes the enabled set. Only the
     LaunchedEffect(tabs) {
         if (backStack.topLevelRoute !in tabs || backStack.currentTabDepth > 1) {
             backStack.switchTo(startRoute)
@@ -340,7 +340,6 @@ private fun InamiShellContent(
 
     val showProfileAction = settings.replaceSettingsWithProfile
 
-    // Telemetry does not affect the rendered shell; construct it only after the first frame.
     if (postFrameWorkReady) {
         val telemetryViewModel: TelemetryViewModel = hiltViewModel()
         LaunchedEffect(telemetryViewModel) {
@@ -377,6 +376,18 @@ private fun InamiShellContent(
         }
         LaunchedEffect(showFullPlayer, telemetryViewModel) {
             if (showFullPlayer) telemetryViewModel.pageOpened("Player")
+        }
+    }
+    if (PerfDiagnostics.enabled) {
+        LaunchedEffect(backStack) {
+            snapshotFlow {
+                when {
+                    showFullPlayer -> "Player"
+                    showSearch -> "Search"
+                    showSettings -> "Settings"
+                    else -> backStack.currentTop?.let { it::class.simpleName } ?: "Home"
+                }
+            }.collect(PerfDiagnostics::screen)
         }
     }
     LaunchedEffect(showSettings) {
@@ -870,7 +881,6 @@ private fun InamiShellContent(
         ModalBottomSheet(
             onDismissRequest = { showFullPlayer = false },
             sheetState = playerSheetState,
-            // Match the player's own background so over-dragging never exposes a different
             containerColor = MaterialTheme.colorScheme.surface,
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
