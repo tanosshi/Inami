@@ -236,6 +236,10 @@ class SoulseekMatchingTest {
             ),
         )
         assertEquals(
+            SoulseekTrackInfo("kaytranada", "lite spots", "HOUSE BANGERS"),
+            SoulseekMatching.parseTrackInfo("@@hnttf\\complete\\HOUSE BANGERS\\13-kaytranada-lite_spots-5299971a.mp3"),
+        )
+        assertEquals(
             SoulseekTrackInfo("Danny L Harle", "Starlight", null),
             SoulseekMatching.parseTrackInfo("@@x\\Music\\Danny L Harle - Starlight (2025).flac"),
         )

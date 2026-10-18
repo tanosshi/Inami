@@ -284,6 +284,12 @@ internal object SoulseekMatching {
             undated.size == 1 -> undated.single()
             else -> parent
         }
+        // Scene releases: "13-kaytranada-lite_spots-5299971a", track, artist, title and an optional group or hash.
+        SCENE_TRACK.matchEntire(rawBase)?.let { match ->
+            val (artist, title) = match.destructured
+            val info = SoulseekTrackInfo(artist.replace('_', ' ').trim(), title.replace('_', ' ').trim(), folderAlbum)
+            return ParsedName(info, twoPart = false)
+        }
         // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
         val impliedArtist = folderArtist ?: parent?.takeIf { parentParts.size < 2 }
         if (segments.size >= 2) {
@@ -440,6 +446,7 @@ internal object SoulseekMatching {
     private val DISC_MARKER = Regex("""(?i)(?:cd|disc|disk|dvd|digital media)\s*[-_.]?\s*\d{1,2}""")
 
     private val SEGMENT_TRACK_PREFIX = Regex("""^(?:\d{1,3}[.)]|0\d(?=\s))\s*(?=\S)""")
+    private val SCENE_TRACK = Regex("""(?i)\d{1,3}-([^-\s]+)-([^-\s]+)(?:-[0-9a-z]{2,12})?""")
     private val FEATURE_CREDIT = Regex("""(?i)[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s""")
     private val LEADING_CREDIT = Regex("""^\(([^)]+)\)\s*\S""")
 
