@@ -9,9 +9,16 @@ import android.media.AudioTrack
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +33,6 @@ data class AndroidOutputRoute(
     val mixerRateHz: Int = DEFAULT_MIXER_RATE_HZ,
 )
 
-/** What the Android (non-direct) output path is doing with the current stream. */
 data class AndroidAudioPath(
     val route: AndroidOutputRoute = AndroidOutputRoute(),
     val sourceRateHz: Int? = null,
@@ -36,24 +42,34 @@ data class AndroidAudioPath(
     val resampling: Boolean get() = sourceRateHz != null && deliveredRateHz != null && sourceRateHz != deliveredRateHz
 }
 
-/**
- * Tracks which device media audio is routed to (speaker, Bluetooth earbuds, wired) and the rate its
- * mixer runs at, so playback can resample once with libsoxr instead of leaving it to the mixer.
- */
+// Route and mixer rate, so playback resamples once with libsoxr instead of in the mixer.
 @Singleton
 class AndroidOutputRouteMonitor @Inject constructor(
     @ApplicationContext context: Context,
+    @ApplicationScope scope: CoroutineScope,
+    @Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
 ) {
     private val audioManager = context.getSystemService(AudioManager::class.java)
     private val mutablePath = MutableStateFlow(AndroidAudioPath(route = resolveRoute()))
     val path: StateFlow<AndroidAudioPath> = mutablePath.asStateFlow()
 
+    // Route lookup is a binder call; Bluetooth profile bursts collapse into one refresh off main.
+    private val refreshRequests = Channel<Unit>(Channel.CONFLATED)
+
     private val callback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = refresh()
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = refresh()
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            refreshRequests.trySend(Unit)
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            refreshRequests.trySend(Unit)
+        }
     }
 
     init {
+        scope.launch(ioDispatcher) {
+            for (request in refreshRequests) refresh()
+        }
         audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
     }
 
