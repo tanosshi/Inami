@@ -122,7 +122,6 @@ import com.tanos.inami.data.TranslationBatchState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.filled.Terminal
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -533,20 +532,6 @@ fun SettingsScreen(
         )
     }
 
-    var soulseekUsername by rememberSaveable(settings.soulseekUsername) {
-        mutableStateOf(settings.soulseekUsername)
-    }
-    var soulseekPassword by remember { mutableStateOf("") }
-    var showSoulseekLogin by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(soulseekState.connectedUsername) {
-        if (soulseekState.connectedUsername != null) {
-            soulseekPassword = ""
-            showSoulseekLogin = false
-        }
-    }
-    LaunchedEffect(settings.soulseekSearchEnabled) {
-        if (!settings.soulseekSearchEnabled) showSoulseekLogin = false
-    }
     AnimatedContent(
         targetState = searchActive,
         transitionSpec = fadeThroughSpec(),
@@ -1214,16 +1199,16 @@ fun SettingsScreen(
             },
             optimistic = false,
         )
-        YtDlpCustomArgumentsField(
-            value = settings.ytDlpCustomArguments,
-            onValueChange = onYtDlpCustomArgumentsChange,
-        )
         if (settings.streamingEnabled) {
             StreamingEngineRow(
                 version = settings.ytDlpVersion,
                 updatedAtMs = settings.ytDlpUpdatedAtMs,
                 isUpdating = isStreamingEngineUpdating,
                 onUpdate = onUpdateEngine,
+            )
+            YtDlpCustomFlagsRow(
+                value = settings.ytDlpCustomArguments,
+                onValueChange = onYtDlpCustomArgumentsChange,
             )
         }
         SwitchRow(
@@ -1248,89 +1233,12 @@ fun SettingsScreen(
             exit = fadeOut(InamiMotion.current.effects()) +
                 shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SoulseekCommunityNotice()
-                AnimatedContent(
-                    targetState = soulseekState.connectedUsername,
-                    transitionSpec = fadeThroughSpec(),
-                    contentKey = { it ?: "logged-out" },
-                    label = "Soulseek account state",
-                ) { connectedUsername ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = connectedUsername?.let { "Signed in as $it" } ?: "Logged out",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Text(
-                            text = if (connectedUsername == null) "Log in" else "Sign out",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.clickable {
-                                haptic.quickClick()
-                                if (connectedUsername == null) {
-                                    showSoulseekLogin = true
-                                } else {
-                                    showSoulseekLogin = false
-                                    onSoulseekSignOut()
-                                }
-                            },
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = showSoulseekLogin && soulseekState.connectedUsername == null,
-                    enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                        expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top) +
-                        slideInVertically(InamiMotion.current.spatial()) { it / 10 },
-                    exit = fadeOut(InamiMotion.current.effects()) +
-                        shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top) +
-                        slideOutVertically(InamiMotion.current.spatial()) { -it / 12 },
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = soulseekUsername,
-                            onValueChange = { soulseekUsername = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Soulseek username") },
-                            singleLine = true,
-                            enabled = !soulseekState.isLoggingIn,
-                        )
-                        OutlinedTextField(
-                            value = soulseekPassword,
-                            onValueChange = { soulseekPassword = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            label = { Text("Soulseek password") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
-                            enabled = !soulseekState.isLoggingIn,
-                        )
-                        Button(
-                            onClick = { 
-                                haptic.quickClick()
-                                onSoulseekLogin(soulseekUsername, soulseekPassword) 
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = soulseekUsername.isNotBlank() &&
-                                soulseekPassword.isNotEmpty() &&
-                                !soulseekState.isLoggingIn,
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            AnimatedContent(
-                                targetState = soulseekState.isLoggingIn,
-                                transitionSpec = fadeThroughSpec(),
-                                label = "Soulseek login progress",
-                            ) { loggingIn ->
-                                Text(if (loggingIn) "Logging in..." else "Log in")
-                            }
-                        }
-                    }
-                }
-                SoulseekBlockList()
-            }
+            SoulseekSettingsGroup(
+                account = soulseekState,
+                savedUsername = settings.soulseekUsername,
+                onSignIn = onSoulseekLogin,
+                onSignOut = onSoulseekSignOut,
+            )
         }
         if (settings.streamingEnabled || settings.soundCloudSearchEnabled) {
             StreamingFallbackSettingsRows(
@@ -2647,80 +2555,6 @@ private fun InvidiousInstancesField(
             enabled = draft.trim() != value,
             shapes = ButtonDefaults.shapes(),
         ) { Text("Apply") }
-    }
-}
-
-@Composable
-private fun YtDlpCustomArgumentsField(
-    value: String,
-    onValueChange: (String) -> Unit,
-) {
-    var showResetConfirmation by rememberSaveable { mutableStateOf(false) }
-    var draft by remember(value) { mutableStateOf(value) }
-    val validationError = remember(draft) { ytDlpArgumentsError(draft) }
-    val haptic = LocalHapticController.current
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        OutlinedTextField(
-            value = draft,
-            onValueChange = { draft = it },
-            leadingIcon = { Icon(Icons.Filled.Terminal, contentDescription = null) },
-            modifier = Modifier.weight(1f),
-            label = { Text("Custom yt-dlp flags") },
-            isError = validationError != null,
-            supportingText = {
-                Text(validationError ?: "Applied to streams and downloads after validation.")
-            },
-            minLines = 2,
-            maxLines = 4,
-        )
-        TextButton(
-            onClick = { onValueChange(draft) },
-            enabled = validationError == null && draft != value,
-            shapes = ButtonDefaults.shapes(),
-        ) { Text("Apply") }
-        IconButton(
-            onClick = {
-                haptic.quickClick()
-                showResetConfirmation = true
-            },
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Refresh,
-                contentDescription = "Reset yt-dlp flags",
-            )
-        }
-    }
-
-    if (showResetConfirmation) {
-        AlertDialog(
-            onDismissRequest = { showResetConfirmation = false },
-            title = { Text("Reset custom yt-dlp flags?") },
-            text = { Text("Are you sure you want to reset the custom yt-dlp flags to their defaults?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        haptic.quickClick()
-                        draft = DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
-                        onValueChange(DEFAULT_YT_DLP_CUSTOM_ARGUMENTS)
-                        showResetConfirmation = false
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Reset")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetConfirmation = false }, shapes = ButtonDefaults.shapes()) {
-                    Text("Cancel")
-                }
-            },
-        )
     }
 }
 
