@@ -54,6 +54,19 @@ internal object SmartShuffleIntensityRules {
         return if (matched == 0) null else total / matched
     }
 
+    /**
+     * A calm tier for untagged songs whose title says what they are ("Piano Sonata", "Rain Sounds for Sleep").
+     * Only calm words count: a title with "rock" or "house" in it says nothing about the song.
+     */
+    fun calmTierFromTitle(title: String): Double? {
+        val padded = " " + title.lowercase().replace(NON_WORD, " ").trim() + " "
+        return when {
+            CALM_TITLE_WORDS.any { padded.contains(" $it ") } -> 0.0
+            MELLOW_TITLE_WORDS.any { padded.contains(" $it ") } -> 1.0
+            else -> null
+        }
+    }
+
     private fun tierOf(genre: String): Int? {
         val padded = " " + genre.lowercase().replace(NON_WORD, " ").trim() + " "
         if (padded.isBlank()) return null
@@ -93,6 +106,12 @@ internal object SmartShuffleIntensityRules {
             "new wave", "garage", "britpop", "emo", "shoegaze", "ska",
         ),
     )
+
+    private val CALM_TITLE_WORDS = listOf(
+        "piano", "ambient", "sleep", "sleeping", "relax", "relaxing", "meditation", "lullaby", "nocturne",
+        "sonata", "etude", "rain sounds", "white noise", "calm", "healing", "asmr",
+    )
+    private val MELLOW_TITLE_WORDS = listOf("lofi", "lo fi", "acoustic", "unplugged", "chill", "chillout")
 
     private const val LOUDNESS_FREE_DB = 3.0
     private const val LOUDNESS_MAX_DB = 11.0

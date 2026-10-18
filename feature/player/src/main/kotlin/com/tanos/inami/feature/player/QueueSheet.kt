@@ -176,7 +176,10 @@ fun QueueSheet(
                         mixedIn = queue[actual].id in state.playback.mixedInSongIds,
                         onClick = { onPlayIndex(actual) },
                         onRemove = { onRemove(actual) },
-                        modifier = Modifier.reorderableRow(reorder, actual),
+                        // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
+                        modifier = Modifier
+                            .animateItem(placementSpec = if (reorder.draggingIndex == null) QueuePlacementSpring else null)
+                            .reorderableRow(reorder, actual),
                         dragHandle = {
                             if (!shuffleOn) {
                                 ReorderHandle(reorder, actual, queue.size, rowHeightPx, onMove)

@@ -15,6 +15,8 @@ data class OnlineMixSettings(
     val includeUnderplayed: Boolean = false,
     val includeForgotten: Boolean = false,
     val interval: Int = DEFAULT_ONLINE_MIX_INTERVAL,
+    /** How many online picks the queue keeps lined up ahead of the playing song. */
+    val lookahead: Int = DEFAULT_ONLINE_MIX_LOOKAHEAD,
 ) {
     val kinds: Set<OnlineMixKind>
         get() = buildSet {
@@ -52,3 +54,8 @@ enum class AutoPlaylistKind(val playlistName: String, val title: String, val des
 
 val ONLINE_MIX_INTERVALS: List<Int> = listOf(2, 3, 4, 5)
 const val DEFAULT_ONLINE_MIX_INTERVAL = 2
+val ONLINE_MIX_LOOKAHEAD_RANGE: IntRange = 1..10
+const val DEFAULT_ONLINE_MIX_LOOKAHEAD = 3
+
+/** Beyond this many picks lined up, most are found and downloaded long before they could play. */
+const val ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE = 6

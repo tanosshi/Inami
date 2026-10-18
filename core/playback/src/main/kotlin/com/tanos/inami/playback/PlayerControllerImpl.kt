@@ -86,6 +86,7 @@ class PlayerControllerImpl @Inject constructor(
     private val recommendationRepository: Lazy<RecommendationRepository>,
     private val settingsRepository: SettingsRepository,
     private val smartShuffleRepository: SmartShuffleRepository,
+    private val onlinePickSchedule: OnlinePickSchedule,
     onlineMixRepository: OnlineMixRepository,
     private val streamMediaCache: StreamMediaCache,
     private val artworkPrefetcher: com.tanos.inami.data.ArtworkPrefetcher,
@@ -147,6 +148,7 @@ class PlayerControllerImpl @Inject constructor(
         onlineMix = onlineMixRepository,
         streamingRepository = streamingRepository,
         streamCache = streamMediaCache,
+        schedule = onlinePickSchedule,
     )
     @Volatile private var onlineMixSettings = com.tanos.inami.model.OnlineMixSettings()
 
@@ -266,7 +268,7 @@ class PlayerControllerImpl @Inject constructor(
             )
             observeActiveSong(mediaItem)
             controller?.let { liveController ->
-                onlineMixer.onTransition(liveController, mediaItem, onlineMixSettings, isOnlineMixActive(liveController))
+                onlineMixer.onTransition(liveController, mediaItem, reason, onlineMixSettings, isOnlineMixActive(liveController))
                     ?.let { notice -> _state.value = _state.value.copy(playbackNotice = notice) }
             }
             if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
@@ -1142,6 +1144,7 @@ class PlayerControllerImpl @Inject constructor(
                     delay(POSITION_POLL_MS)
                     publishPosition(player)
                     maybePreloadUpcomingStreams(player)
+                    onlineMixer.onTick(player, player.currentPosition, onlineMixSettings, isOnlineMixActive(player))
                 }
             }
         } else {

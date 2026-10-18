@@ -38,7 +38,9 @@ internal class SmartShuffleController(
     private val now: () -> Long = System::currentTimeMillis,
     private val nextSeed: () -> Long = { Random.nextLong() },
     private val loudnessProbe: LoudnessProbe? = null,
+    private val pickSchedule: OnlinePickSchedule? = null,
 ) {
+    private var scheduleJob: Job? = null
     private var enabled = false
     private var queueGeneration = 0L
     private var sessionSeed = nextSeed()
@@ -89,6 +91,44 @@ internal class SmartShuffleController(
         restorePlayerTraversal()
         player.addListener(listener)
         if (player.shuffleModeEnabled) requestPlan(force = true)
+        scheduleJob = pickSchedule?.let { schedule ->
+            scope.launch { schedule.anchorsByPick.collect { applyScheduleToCurrentOrder() } }
+        }
+    }
+
+    /** A pick scheduled after the order was applied moves into place without waiting for the next plan. */
+    private fun applyScheduleToCurrentOrder() {
+        val order = currentOrder ?: return
+        if (applyingOrder || !enabled || !player.shuffleModeEnabled) return
+        val scheduled = scheduled(order)
+        if (scheduled.contentEquals(order)) return
+        applyingOrder = true
+        try {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(scheduled.copyOf(), sessionSeed))
+            currentOrder = scheduled
+        } finally {
+            applyingOrder = false
+        }
+    }
+
+    private fun applyScheduledTraversal() {
+        val order = playerTraversalOrder()
+        if (!SmartShuffleQueuePolicy.isPermutation(order, player.mediaItemCount)) return
+        val scheduled = scheduled(order)
+        if (scheduled.contentEquals(order)) return
+        applyingOrder = true
+        try {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(scheduled.copyOf(), sessionSeed))
+            currentOrder = scheduled
+        } finally {
+            applyingOrder = false
+        }
+    }
+
+    private fun scheduled(order: IntArray): IntArray {
+        val anchors = pickSchedule?.anchorsByPick?.value.orEmpty()
+        if (anchors.isEmpty()) return order
+        return SmartShuffleQueuePolicy.withScheduledPicks(order, player.currentMediaItemIndex, mediaIds(), anchors)
     }
 
     private fun restorePlayerTraversal() {
@@ -121,6 +161,8 @@ internal class SmartShuffleController(
     fun release() {
         cancelPlan()
         cancelProbe()
+        scheduleJob?.cancel()
+        scheduleJob = null
         player.removeListener(listener)
     }
 
@@ -162,6 +204,15 @@ internal class SmartShuffleController(
                     (mutation.playNextStableIds.isNotEmpty() || mutation.movedStableId != null)
                 ) {
                     applyPinnedOrderImmediately()
+                }
+                // An online pick lands at a random slot until the next plan; put it behind its anchor right away.
+                val anchors = pickSchedule?.anchorsByPick?.value.orEmpty()
+                val oldIds = old.mapTo(HashSet(), SmartShuffleQueueSnapshot::stableId)
+                if (
+                    player.shuffleModeEnabled && enabled &&
+                    updated.any { it.mediaId in anchors && it.stableId !in oldIds }
+                ) {
+                    applyScheduledTraversal()
                 }
             }
         }
@@ -384,8 +435,9 @@ internal class SmartShuffleController(
     private fun applyOrder(result: PlanResult) {
         applyingOrder = true
         try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(result.order, result.seed))
-            currentOrder = result.order.copyOf()
+            val order = scheduled(result.order)
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, result.seed))
+            currentOrder = order.copyOf()
             val prefixStart = result.order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
             smartPrefixEndExclusive = (prefixStart + 1 + result.smartPrefixLength)
                 .coerceAtMost(result.order.size)
@@ -396,11 +448,13 @@ internal class SmartShuffleController(
 
     private fun applyPinnedOrderImmediately() {
         val indexByStableId = snapshot.associate { it.stableId to it.queueIndex }
-        val order = SmartShuffleQueuePolicy.pinnedOrder(
-            size = player.mediaItemCount,
-            playedIndices = playedStableIds.mapNotNull(indexByStableId::get),
-            currentIndex = player.currentMediaItemIndex,
-            pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
+        val order = scheduled(
+            SmartShuffleQueuePolicy.pinnedOrder(
+                size = player.mediaItemCount,
+                playedIndices = playedStableIds.mapNotNull(indexByStableId::get),
+                currentIndex = player.currentMediaItemIndex,
+                pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
+            ),
         )
         applyingOrder = true
         try {
@@ -416,12 +470,14 @@ internal class SmartShuffleController(
         cancelPlan()
         val indexByStableId = snapshot.associate { it.stableId to it.queueIndex }
         val seed = nextSeed()
-        val order = SmartShuffleQueuePolicy.randomOrder(
-            size = player.mediaItemCount,
-            playedIndices = playedStableIds.mapNotNull(indexByStableId::get),
-            currentIndex = player.currentMediaItemIndex,
-            pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
-            seed = seed,
+        val order = scheduled(
+            SmartShuffleQueuePolicy.randomOrder(
+                size = player.mediaItemCount,
+                playedIndices = playedStableIds.mapNotNull(indexByStableId::get),
+                currentIndex = player.currentMediaItemIndex,
+                pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
+                seed = seed,
+            ),
         )
         applyingOrder = true
         try {
@@ -598,6 +654,36 @@ internal object SmartShuffleQueuePolicy {
             .distinct()
         val remaining = orderRemaining((0 until size).filterNot(fixed::contains))
         return (fixed + remaining).toIntArray()
+    }
+
+    /**
+     * Moves each upcoming online pick right behind its anchor song. A pick whose anchor already played, or is gone,
+     * comes next instead, in the order the picks were scheduled.
+     */
+    fun withScheduledPicks(
+        order: IntArray,
+        currentIndex: Int,
+        mediaIds: List<String>,
+        anchorsByPick: Map<String, String>,
+    ): IntArray {
+        if (anchorsByPick.isEmpty() || !isPermutation(order, mediaIds.size)) return order
+        val list = order.toMutableList()
+        val currentPosition = list.indexOf(currentIndex)
+        if (currentPosition < 0) return order
+        val upcoming = anchorsByPick.mapNotNull { (pick, anchor) ->
+            val pickIndex = mediaIds.indexOf(pick)
+            if (pickIndex < 0 || list.indexOf(pickIndex) <= currentPosition) null else pickIndex to anchor
+        }
+        if (upcoming.isEmpty()) return order
+        upcoming.forEach { (pickIndex, _) -> list.remove(pickIndex) }
+        var nextSlot = currentPosition + 1
+        upcoming.forEach { (pickIndex, anchor) ->
+            val anchorPosition = (currentPosition + 1 until list.size).firstOrNull { mediaIds[list[it]] == anchor }
+            val insertAt = anchorPosition?.plus(1) ?: nextSlot
+            list.add(insertAt, pickIndex)
+            if (insertAt <= nextSlot) nextSlot++
+        }
+        return list.toIntArray()
     }
 
     fun isPermutation(order: IntArray, size: Int): Boolean =

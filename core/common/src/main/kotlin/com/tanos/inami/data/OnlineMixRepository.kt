@@ -13,7 +13,11 @@ data class OnlineMixRequest(
     val kinds: Set<OnlineMixKind>,
     val excludedKeys: Set<String>,
     val randomSeed: Long,
+    /** Songs played or lined up around the seed, nearest first, so picks follow the session rather than one song. */
+    val sessionSeeds: List<OnlineMixSeed> = emptyList(),
 )
+
+data class OnlineMixSeed(val title: String, val artist: String)
 
 data class OnlineMixPick(
     val track: RemoteTrack,
