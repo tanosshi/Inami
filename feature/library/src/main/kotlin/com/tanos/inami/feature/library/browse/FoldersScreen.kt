@@ -2,9 +2,7 @@ package com.tanos.inami.feature.library.browse
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.ui.unit.dp
-import com.tanos.inami.feature.library.taildrive.TaildriveEntryCard
+import com.tanos.inami.feature.library.taildrive.TaildriveButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -93,13 +91,10 @@ fun FoldersScreen(
                 else "Add music folders to browse them here. You can manage them in Settings → Library.",
             emptyActionLabel = if (remote) null else "Add folder",
             onEmptyAction = onOpenFolderPicker,
-            header = {
-                if (!remote && onOpenTaildrive != null) {
-                    TaildriveEntryCard(
-                        onClick = onOpenTaildrive,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                    )
-                }
+            rootAction = if (!remote && onOpenTaildrive != null) {
+                { TaildriveButton(onClick = onOpenTaildrive) }
+            } else {
+                null
             },
         )
     }

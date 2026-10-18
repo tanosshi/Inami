@@ -4,6 +4,7 @@ import com.tanos.inami.model.LastFmSurface
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Looking back at this device's listening history, blended with the downloaded Last.fm history when the user
@@ -37,6 +38,15 @@ interface ListeningMemoriesRepository {
         reshuffle: Boolean,
         limit: Int = HOME_REDISCOVERY_COUNT,
     ): RediscoverSelection
+
+    /**
+     * Goes up whenever forgotten favourites are drawn again, by Rediscover on Home or the Forgotten favourites
+     * playlist, so the other one follows.
+     */
+    val rediscoverGeneration: StateFlow<Long>
+
+    /** Draws forgotten favourites again everywhere they show; returns the new [rediscoverGeneration]. */
+    suspend fun reshuffleRediscoveries(): Long
 
     /** Which of [songIds] were played, even partly, since [sinceEpochSec]. */
     suspend fun playedSince(songIds: List<Long>, sinceEpochSec: Long): Set<Long>

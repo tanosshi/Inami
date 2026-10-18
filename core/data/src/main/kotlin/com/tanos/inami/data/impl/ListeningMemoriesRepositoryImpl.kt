@@ -41,6 +41,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -67,6 +69,8 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
     private val selectionMutex = Mutex()
     private var homeSelection: CachedSelection? = null
     private var shown: Map<Long, Long>? = null
+    private val generation = MutableStateFlow(0L)
+    override val rediscoverGeneration: StateFlow<Long> = generation.asStateFlow()
 
     override fun observeHistoryChanges(): Flow<Long> = playStatsDao.observeLatestEventId().distinctUntilChanged()
 
@@ -97,11 +101,17 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         lastFmSurface: LastFmSurface,
         limit: Int,
     ): List<RediscoveryPick> = withContext(ioDispatcher) {
-        val random = Random(Math.floorDiv(nowEpochSec, SECONDS_PER_DAY))
-        candidatePool(nowEpochSec, lastFmSurface, limit)
-            .map { it.pick to it.score + random.nextDouble(0.0, DAILY_JITTER) }
-            .sortedByDescending { it.second }
-            .map { it.first }
+        // Stable through the day, new with every redraw, and spread across artists like the Home row.
+        val seed = Math.floorDiv(nowEpochSec, SECONDS_PER_DAY) * GENERATION_SEED_STRIDE + generation.value
+        val pool = candidatePool(nowEpochSec, lastFmSurface, limit * SELECTION_POOL_FACTOR)
+        RediscoverCurator.select(pool, emptyMap(), nowEpochSec, Random(seed), limit)
+    }
+
+    override suspend fun reshuffleRediscoveries(): Long = withContext(ioDispatcher) {
+        selectionMutex.withLock {
+            homeSelection = null
+            (generation.value + 1).also { generation.value = it }
+        }
     }
 
     override suspend fun rediscoverSelection(
@@ -113,15 +123,21 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
             val epochDay = Math.floorDiv(nowEpochSec, SECONDS_PER_DAY)
             val account = lastFmAccount(LastFmSurface.MEMORIES)
             homeSelection
-                ?.takeIf { !reshuffle && it.epochDay == epochDay && it.lastFmAccount == account && it.limit == limit }
+                ?.takeIf {
+                    !reshuffle && it.epochDay == epochDay && it.lastFmAccount == account && it.limit == limit &&
+                        it.generation == generation.value
+                }
                 ?.let { return@withLock it.selection }
+            val drawGeneration = if (reshuffle) generation.value + 1 else generation.value
             val pool = candidatePool(nowEpochSec, LastFmSurface.MEMORIES, limit * SELECTION_POOL_FACTOR)
             val shown = loadShownLocked(nowEpochSec)
             val picks = RediscoverCurator.select(pool, shown, nowEpochSec, Random(System.nanoTime() xor nowEpochSec), limit)
             if (picks.isNotEmpty()) recordShownLocked(picks.map(RediscoveryPick::songId), nowEpochSec)
             RediscoverSelection(picks, nowEpochSec).also { selection ->
                 // An empty row usually means the library or history is still loading; try again next time.
-                homeSelection = if (picks.isEmpty()) null else CachedSelection(epochDay, account, limit, selection)
+                homeSelection = if (picks.isEmpty()) null else CachedSelection(epochDay, account, limit, drawGeneration, selection)
+                // Published last, once the new row is cached, so whoever follows the generation finds it.
+                generation.value = drawGeneration
             }
         }
     }
@@ -403,6 +419,7 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         val epochDay: Long,
         val lastFmAccount: String?,
         val limit: Int,
+        val generation: Long,
         val selection: RediscoverSelection,
     )
 
@@ -428,6 +445,6 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         const val MIN_LOCAL_PLAYS = 3
         const val MIN_ACTIVE_DAYS = 2
         const val LOCAL_CANDIDATES = 200
-        const val DAILY_JITTER = 0.15
+        const val GENERATION_SEED_STRIDE = 1_000_003L
     }
 }

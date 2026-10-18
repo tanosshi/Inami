@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoMode
@@ -109,6 +110,7 @@ fun PlaylistsScreen(
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
+    val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
@@ -234,6 +236,7 @@ fun PlaylistsScreen(
                                         val playlist = item.playlist
                                         PlaylistRow(
                                             playlist = playlist,
+                                            auto = playlist.id in autoPlaylistIds,
                                             onClick = {
                                                 haptic.microDialPrecision()
                                                 if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
@@ -557,12 +560,25 @@ fun PlaylistImportStateDialog(
 @Composable
 private fun PlaylistRow(
     playlist: Playlist,
+    auto: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
     ListItem(
         modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
-        headlineContent = { Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        headlineContent = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (auto) {
+                    Icon(
+                        Icons.Rounded.AutoAwesome,
+                        contentDescription = "Auto playlist",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        },
         supportingContent = {
             Text(
                 playlist.trackCount.toString() + " " +

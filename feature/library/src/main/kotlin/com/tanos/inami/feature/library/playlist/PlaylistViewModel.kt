@@ -75,7 +75,17 @@ class PlaylistViewModel @Inject constructor(
     private val resolveController: PlaylistResolveController,
     private val libraryRepository: LibraryRepository,
     private val missingSongRecovery: MissingSongRecovery,
+    autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
 ) : ViewModel() {
+
+    /** Playlists the app keeps up to date by itself, marked with a sparkle in the list. */
+    val autoPlaylistIds: StateFlow<Set<Long>> = autoPlaylistRepository.observeStatus()
+        .map<Map<com.tanos.inami.model.AutoPlaylistKind, com.tanos.inami.data.AutoPlaylistStatus>, Set<Long>> { status ->
+            status.values.mapNotNullTo(HashSet()) { it.playlistId }
+        }
+        .distinctUntilChanged()
+        .catch { emit(emptySet()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val playbackState = playerController.state
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,43 +78,27 @@ import com.tanos.inami.model.TaildrivePath
 import com.tanos.inami.model.TaildriveTransfer
 
 @Composable
-fun TaildriveEntryCard(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun TaildriveButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticController.current
-    SegmentedListItem(
-        index = 0,
-        count = 1,
-        modifier = modifier,
+    val height = ButtonDefaults.ExtraSmallContainerHeight
+    FilledTonalButton(
         onClick = {
             haptic.screenTransition()
             onClick()
         },
-        onClickLabel = "Open Taildrive",
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shapes = ButtonDefaults.shapesFor(height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height),
+        colors = ButtonDefaults.filledTonalButtonColors(
+            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        ),
+        modifier = modifier
+            .heightIn(min = height)
+            .semantics { contentDescription = "Open Taildrive, music shared over Tailscale" },
     ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .background(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.shapes.medium),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                Icons.Rounded.FolderShared,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(22.dp),
-            )
-        }
-        Column(Modifier.weight(1f)) {
-            Text("Taildrive", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                "Stream or save music shared over Tailscale",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Icon(Icons.Rounded.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(Icons.Rounded.FolderShared, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+        Spacer(Modifier.width(ButtonDefaults.iconSpacingFor(height)))
+        Text("Taildrive", style = ButtonDefaults.textStyleFor(height))
     }
 }
 

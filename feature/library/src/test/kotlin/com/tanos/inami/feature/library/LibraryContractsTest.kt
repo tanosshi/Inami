@@ -116,6 +116,9 @@ class LibraryContractsTest {
             missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {
                 every { states } returns MutableStateFlow(emptyMap())
             },
+            autoPlaylistRepository = mockk<com.tanos.inami.data.AutoPlaylistRepository>(relaxed = true) {
+                every { observeStatus() } returns flowOf(emptyMap())
+            },
         )
         var created: Long? = null
         viewModel.createPlaylist("   ") { created = it }

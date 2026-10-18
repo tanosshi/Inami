@@ -166,6 +166,24 @@ class ListeningMemoriesRepositoryImplTest {
         assertTrue("Reshuffle repeated ${first.intersect(reshuffled.toSet())}", first.intersect(reshuffled.toSet()).size <= 2)
     }
 
+    @Test
+    fun `redrawing the playlist redraws the home row and refreshing the row moves the generation`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns List(40) { dormant(it.toLong(), plays = 10) }
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+        val repository = fixture.repository
+
+        val first = repository.rediscoverSelection(NOW, reshuffle = false, limit = 6).picks.map { it.songId }
+        val generation = repository.reshuffleRediscoveries()
+        val afterPlaylist = repository.rediscoverSelection(NOW + 60, reshuffle = false, limit = 6).picks.map { it.songId }
+
+        assertEquals(generation, repository.rediscoverGeneration.value)
+        assertTrue(first.intersect(afterPlaylist.toSet()).size <= 2)
+
+        repository.rediscoverSelection(NOW + 120, reshuffle = true, limit = 6)
+        assertEquals(generation + 1, repository.rediscoverGeneration.value)
+    }
+
     private class Fixture(
         scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
         hidden: String? = null,
