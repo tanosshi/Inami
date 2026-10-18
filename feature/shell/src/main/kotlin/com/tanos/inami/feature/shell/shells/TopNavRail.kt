@@ -6,13 +6,10 @@ import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailItem
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.feature.shell.nav.routeMeta
 
-/**
- * Library tabs as a navigation rail for medium and expanded windows. Replaces the swipe tab row there
- * so landscape phones and tablets get the vertical space back.
- */
 @Composable
 internal fun TopNavRail(
     tabs: List<NavKey>,
@@ -31,6 +28,7 @@ internal fun TopNavRail(
                 icon = { Icon(meta.icon, contentDescription = null) },
                 label = { Text(meta.label) },
                 railExpanded = false,
+                modifier = Modifier.testTag("tab_" + meta.label.lowercase()),
             )
         }
     }
