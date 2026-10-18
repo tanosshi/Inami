@@ -143,6 +143,9 @@ class BulkPlaylistImportViewModelTest {
             missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {
                 every { states } returns MutableStateFlow(emptyMap())
             },
+            autoPlaylistRepository = mockk<com.tanos.inami.data.AutoPlaylistRepository>(relaxed = true) {
+                every { observeStatus() } returns flowOf(emptyMap())
+            },
         )
         return Fixture(viewModel, playlists, youtube, downloads, crossSyncDownloads)
     }

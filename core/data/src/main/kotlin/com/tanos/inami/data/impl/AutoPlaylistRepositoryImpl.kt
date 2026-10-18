@@ -40,6 +40,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.onStart
@@ -66,6 +67,22 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
     private val status = MutableStateFlow<Map<AutoPlaylistKind, AutoPlaylistStatus>?>(null)
     private val writeMutex = Mutex()
+    @Volatile private var ownGeneration = -1L
+
+    init {
+        // Rediscover redrawn on Home: the Forgotten favourites playlist follows, unless it caused the redraw.
+        appScope.launch {
+            memories.rediscoverGeneration.drop(1).collect { generation ->
+                if (generation == ownGeneration) return@collect
+                val habits = settingsRepository.observeSettings().first().listeningHabits
+                if (AutoPlaylistKind.FORGOTTEN_FAVOURITES in habits.autoPlaylists) {
+                    withContext(ioDispatcher) {
+                        refreshTargets(setOf(AutoPlaylistKind.FORGOTTEN_FAVOURITES), habits.skipAwareRanking, redraw = false)
+                    }
+                }
+            }
+        }
+    }
 
     override fun observeStatus(): Flow<Map<AutoPlaylistKind, AutoPlaylistStatus>> =
         status.onStart { withContext(ioDispatcher) { loadedStatus() } }.filterNotNull()
@@ -79,7 +96,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         }
         if (enabled) {
             // The settings flow can still replay the old value here, so refresh this kind explicitly.
-            appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), skipAware) } }
+            appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), skipAware, redraw = false) } }
         }
         syncSchedule()
         if (!enabled) {
@@ -96,19 +113,28 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         }
     }
 
+    /** Asked for by the user, so Forgotten favourites is drawn anew and Rediscover on Home follows. */
     override fun refreshInBackground(kinds: Set<AutoPlaylistKind>?) {
-        appScope.launch { refresh(kinds) }
+        appScope.launch { refresh(kinds, redraw = true) }
     }
 
-    override suspend fun refresh(kinds: Set<AutoPlaylistKind>?) = withContext(ioDispatcher) {
+    /** The daily refresh keeps the current draw, so nothing on screen changes behind the user's back. */
+    override suspend fun refresh(kinds: Set<AutoPlaylistKind>?) = refresh(kinds, redraw = false)
+
+    private suspend fun refresh(kinds: Set<AutoPlaylistKind>?, redraw: Boolean) = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first().listeningHabits
         val targets = (kinds ?: settings.autoPlaylists).intersect(settings.autoPlaylists)
-        refreshTargets(targets, settings.skipAwareRanking)
+        refreshTargets(targets, settings.skipAwareRanking, redraw)
     }
 
-    private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, skipAware: Boolean) {
+    private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, skipAware: Boolean, redraw: Boolean) {
         if (targets.isEmpty()) return
         targets.forEach { publish(it, current(it).copy(refreshing = true, failure = null)) }
+        if (redraw && AutoPlaylistKind.FORGOTTEN_FAVOURITES in targets) {
+            // Claimed before the redraw publishes it, so the follower above never redraws this playlist twice.
+            ownGeneration = memories.rediscoverGeneration.value + 1
+            ownGeneration = memories.reshuffleRediscoveries()
+        }
         runCatching { linker.refresh() }
         targets.forEach { kind ->
             try {

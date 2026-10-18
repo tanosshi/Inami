@@ -106,11 +106,15 @@ class ListeningMemoriesViewModel @Inject constructor(
     private var consumedRefresh = 0
 
     /**
-     * The row stays as drawn until the user refreshes or the day turns; new plays or scrobbles only take out the
-     * songs that were just heard, they never redraw it.
+     * The row stays as drawn until the user refreshes it here or redraws the Forgotten favourites playlist, or the
+     * day turns; new plays or scrobbles only take out the songs that were just heard, they never redraw it.
      */
-    private val rediscoveryPicks: Flow<List<RediscoveryPick>> = combine(today, refreshToken, ::Pair)
-        .mapLatest { (_, token) ->
+    private val rediscoveryPicks: Flow<List<RediscoveryPick>> = combine(
+        today,
+        refreshToken,
+        memories.rediscoverGeneration,
+    ) { _, token, _ -> token }
+        .mapLatest { token ->
             memories.rediscoverSelection(System.currentTimeMillis() / 1_000L, reshuffle = token > consumedRefresh)
                 .also { consumedRefresh = token }
         }
