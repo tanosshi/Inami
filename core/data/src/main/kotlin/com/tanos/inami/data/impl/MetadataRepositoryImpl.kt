@@ -180,7 +180,6 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 fetcher.fetch(retryInput, retryExisting, options, customProviders, reportProgress)
             }
 
-            // Lyrics preservation logic
             val existingLocalLyrics = existing?.lyrics
                 ?.takeIf { existing.lyricsOrigin == "LOCAL" && it.isNotBlank() }
             val existingLocalIsSynced = LrcParser.parse(existingLocalLyrics) is Lyrics.Synced
@@ -216,10 +215,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             .apply(songId, result)
     }
 
-    /**
-     * The library grids bind songs/albums.artworkUri, not the metadata cache — copy a fetched
-     * cover onto rows that have no artwork of their own (never overwrites embedded/local art).
-     */
+    // Grids bind songs/albums.artworkUri, not the metadata cache: copy fetched covers onto rows without art.
     private suspend fun attachFetchedArtwork(songId: Long, artworkUrl: String?) {
         if (artworkUrl.isNullOrBlank()) return
         val row = songDao.getById(songId) ?: return
@@ -700,6 +696,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val request = ImageRequest.Builder(context)
                 .data(url)
                 .diskCacheKey(url)
+                .size(com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX)
                 .build()
             imageLoader.execute(request)
         }

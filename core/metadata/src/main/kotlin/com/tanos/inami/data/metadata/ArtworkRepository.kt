@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** ArtworkImage's row bucket; unsized requests decode iTunes/Deezer art at 1000-1400px. */
+const val LIST_ARTWORK_PREFETCH_PX = 192
+
 @Singleton
 class ArtworkRepository @Inject constructor(
     @param:ApplicationContext private val context: Context,
@@ -24,6 +27,7 @@ class ArtworkRepository @Inject constructor(
             val request = ImageRequest.Builder(context)
                 .data(artworkUrl)
                 .diskCacheKey(artworkUrl)
+                .size(LIST_ARTWORK_PREFETCH_PX)
                 .build()
             val result = runCatching { imageLoader.execute(request) }.getOrNull()
             if (result !is SuccessResult) return@withContext null
