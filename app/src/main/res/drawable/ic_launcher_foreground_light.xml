@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <path
+        android:fillColor="@color/ic_launcher_glyph_light"
+        android:pathData="M533.32,309.44c-23.56,0 -42.64,19.08 -42.64,42.64v203.43c-12.95,-7.52 -27.66,-11.5 -42.64,-11.54 -47.1,0 -85.29,38.18 -85.29,85.29s38.18,85.29 85.29,85.29 85.29,-38.18 85.29,-85.29v-213.22h74.63c29.45,0 53.3,-23.86 53.3,-53.3s-23.86,-53.3 -53.3,-53.3h-74.63Z" />
+</vector>

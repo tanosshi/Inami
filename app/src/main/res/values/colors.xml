@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Adaptive launcher icon background (Inami brand purple, matches the M3 brand seed). -->
-    <color name="ic_launcher_background">#6750A4</color>
-    <!-- Custom-logo variants (cluster 05): backgrounds for the .LauncherPink / .LauncherMono aliases. -->
+    <color name="ic_launcher_background">#EEE7C9</color>
+    <color name="ic_launcher_glyph">#4D3536</color>
+    <color name="ic_launcher_glyph_light">#EEE7C9</color>
     <color name="ic_launcher_background_pink">#E91E8C</color>
     <color name="ic_launcher_background_mono">#101014</color>
 </resources>
