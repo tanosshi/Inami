@@ -39,7 +39,13 @@ fun ArtworkImage(
     fallbackModel: Any? = null,
 ) {
     var primaryFailed by remember(model) { mutableStateOf(false) }
-    val usable = if (model == null || primaryFailed) fallbackModel else model
+    val usable = remember(model, fallbackModel, primaryFailed) {
+        when {
+            model != null && !primaryFailed && !ArtworkDecodeFailures.isKnownFailure(model) -> model
+            fallbackModel != null && !ArtworkDecodeFailures.isKnownFailure(fallbackModel) -> fallbackModel
+            else -> null
+        }
+    }
     val remoteUri = (usable as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
     val allowArtwork = com.tanos.inami.app.LocalBackendUiPolicy.current.artworkAllowed
     Box(modifier = modifier.clip(shape), contentAlignment = Alignment.Center) {
@@ -53,8 +59,7 @@ fun ArtworkImage(
                 ImageRequest.Builder(context)
                     .data(data)
                     .crossfade(crossfade)
-                    // Keep decoder/cache keys in a small set of sizes. This prevents rows with
-                    // nearly-identical dimensions from retaining separate full-resolution bitmaps.
+                    // Few size buckets, so near-identical rows share one cached bitmap.
                     .size(artworkSizeBucket(requestSizePx))
                     .build()
             }
@@ -66,9 +71,9 @@ fun ArtworkImage(
                 contentScale = contentScale,
                 onState = { state ->
                     loaded = state is AsyncImagePainter.State.Success
-                    // A broken or expired cover URL falls back to the second source once.
-                    if (state is AsyncImagePainter.State.Error && fallbackModel != null && model !== fallbackModel) {
-                        primaryFailed = true
+                    if (state is AsyncImagePainter.State.Error) {
+                        ArtworkDecodeFailures.record(model, state.result.throwable)
+                        if (fallbackModel != null && model !== fallbackModel) primaryFailed = true
                     }
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -87,7 +92,6 @@ internal fun artworkSizeBucket(requestSizePx: Int?): Int = when (requestSizePx ?
 
 private const val DEFAULT_ARTWORK_SIZE_PX = 192
 
-/** Full-player covers; the default bucket is sized for list rows and looks soft at hero size. */
 const val HERO_ARTWORK_REQUEST_PX = 1024
 
 @Composable

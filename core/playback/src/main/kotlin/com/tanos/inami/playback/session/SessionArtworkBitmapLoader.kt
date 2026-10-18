@@ -1,0 +1,98 @@
+package com.tanos.inami.playback.session
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.media3.common.MediaMetadata
+import androidx.media3.common.util.BitmapLoader
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.BitmapUtil
+import androidx.media3.datasource.DataSourceBitmapLoader
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.ListeningExecutorService
+import com.google.common.util.concurrent.MoreExecutors
+import java.util.concurrent.Executors
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+// Every session update parcels this bitmap to system_server on main: scaled to [MAX_DIMENSION_PX], ashmem-shared.
+// The next cover is prefetched so a track change publishes once, with artwork.
+@UnstableApi
+internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
+    private val executor: ListeningExecutorService = MoreExecutors.listeningDecorator(
+        Executors.newSingleThreadExecutor { task -> Thread(task, THREAD_NAME) },
+    )
+
+    // Power-of-two subsampling lands in [MAX_DIMENSION_PX, 2 * MAX_DIMENSION_PX); the exact fit happens after.
+    private val decoder = DataSourceBitmapLoader.Builder(context)
+        .setExecutorService(executor)
+        .setMaximumOutputDimension(MAX_DIMENSION_PX * 2 - 1)
+        .build()
+
+    private val byUri = object : LinkedHashMap<Uri, ListenableFuture<Bitmap>>(URI_CACHE_SIZE + 1, 1f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Uri, ListenableFuture<Bitmap>>): Boolean =
+            size > URI_CACHE_SIZE
+    }
+    private var lastData: ByteArray? = null
+    private var lastDataFuture: ListenableFuture<Bitmap>? = null
+
+    override fun supportsMimeType(mimeType: String): Boolean = decoder.supportsMimeType(mimeType)
+
+    @Synchronized
+    override fun decodeBitmap(data: ByteArray): ListenableFuture<Bitmap> {
+        val cached = lastDataFuture
+        val previous = lastData
+        if (cached != null && previous != null && !cached.failed() &&
+            (previous === data || previous.contentEquals(data))
+        ) {
+            return cached
+        }
+        return fit(decoder.decodeBitmap(data)).also {
+            lastData = data
+            lastDataFuture = it
+        }
+    }
+
+    @Synchronized
+    override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
+        byUri[uri]?.takeUnless { it.failed() }?.let { return it }
+        return fit(decoder.loadBitmap(uri)).also { byUri[uri] = it }
+    }
+
+    /** Starts loading [metadata]'s cover by address; embedded covers only exist once the song is prepared. */
+    fun prefetch(metadata: MediaMetadata) {
+        if (metadata.artworkData != null) return
+        metadata.artworkUri?.let(::loadBitmap)
+    }
+
+    fun release() {
+        executor.shutdown()
+    }
+
+    private fun fit(source: ListenableFuture<Bitmap>): ListenableFuture<Bitmap> =
+        Futures.transform(source, ::scaleAndShare, executor)
+
+    private fun scaleAndShare(bitmap: Bitmap): Bitmap {
+        val largest = max(bitmap.width, bitmap.height)
+        if (largest <= MAX_DIMENSION_PX) return BitmapUtil.makeShared(bitmap)
+        val scale = MAX_DIMENSION_PX.toFloat() / largest
+        val scaled = Bitmap.createScaledBitmap(
+            bitmap,
+            (bitmap.width * scale).roundToInt().coerceAtLeast(1),
+            (bitmap.height * scale).roundToInt().coerceAtLeast(1),
+            true,
+        )
+        if (scaled !== bitmap) bitmap.recycle()
+        return BitmapUtil.makeShared(scaled)
+    }
+
+    private fun ListenableFuture<Bitmap>.failed(): Boolean =
+        isDone && (isCancelled || runCatching { Futures.getDone(this) }.isFailure)
+
+    private companion object {
+        const val MAX_DIMENSION_PX = 512
+        const val URI_CACHE_SIZE = 3
+        const val THREAD_NAME = "InamiSessionArtwork"
+    }
+}

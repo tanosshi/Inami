@@ -50,6 +50,7 @@ class AvatarPaletteViewModel @Inject constructor(
         runCatching {
             val request = ImageRequest.Builder(context)
                 .data(url)
+                .size(128)
                 .allowHardware(false)
                 .build()
             val result = imageLoader.execute(request) as? SuccessResult ?: return@runCatching null

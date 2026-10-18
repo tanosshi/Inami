@@ -13,11 +13,10 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.datasource.DataSourceBitmapLoader
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
-import androidx.media3.session.CacheBitmapLoader
 import com.tanos.inami.playback.session.CachingNotificationProvider
+import com.tanos.inami.playback.session.SessionArtworkBitmapLoader
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.tanos.inami.common.Dispatcher
@@ -101,6 +100,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var gainProcessor: GainAudioProcessor? = null
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
+    private var artworkLoader: SessionArtworkBitmapLoader? = null
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private var smartShuffleEnabled = false
     private var appliedNotificationButtons: List<Any> =
@@ -147,14 +147,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         session = MediaLibrarySession.Builder(this, sessionPlayer, callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
-            .setBitmapLoader(
-                CacheBitmapLoader(
-                    DataSourceBitmapLoader.Builder(this)
-                        .setMaximumOutputDimension(SESSION_ARTWORK_MAX_PX)
-                        .setMakeShared(true)
-                        .build(),
-                ),
-            )
+            .setBitmapLoader(SessionArtworkBitmapLoader(this).also { artworkLoader = it })
             .setMediaButtonPreferences(NotificationMediaButtons.create(DEFAULT_NOTIFICATION_PLAYER_ACTIONS))
             .build()
 
@@ -196,11 +189,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         sessionListeners.forEach { it.onSessionCreated(sessionPlayer) }
     }
 
-    /**
-     * Decoder choice, resampling and USB stream planning are fixed when a track is prepared. When any
-     * of them changes mid-song (a setting, or earbuds connecting at a different mixer rate), the
-     * current item is re-prepared at the same position so the change is heard immediately.
-     */
+    // Decoder, resampling and USB stream plans are fixed at prepare; re-prepare in place so a change is heard at once.
     @kotlin.OptIn(FlowPreview::class)
     private fun observeAudioPathChanges(player: ExoPlayer) {
         combine(
@@ -275,6 +264,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             release()
         }
         session = null
+        artworkLoader?.release()
+        artworkLoader = null
         player = null
         gainProcessor = null
         volumeNormalizer = null
@@ -317,9 +308,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
     }
 
-    // A cold start from a headset button or the system's media controls must have something to play: Android
-    // kills a media service that was started for playback but never shows its notification. The saved queue
-    // comes first; recent plays only stand in when there is none.
+    // Android kills a playback service that never shows its notification, so a cold start from media buttons
+    // needs something to play: the saved queue, else recent plays.
     override fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {
             val saved = if (isForPlayback) queuePersistence.loadForHeadlessPlayback() else queuePersistence.load()
@@ -342,11 +332,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             MediaSession.MediaItemsWithStartPosition(songs.map(MediaItemMapper::fromSong), 0, C.TIME_UNSET)
         }
 
-    /**
-     * The seek the controller sends next lands on its position itself rather than the keyframe after it, so a skipped
-     * part never cuts into the music. Scrubbing keeps snapping to keyframes, which answers faster, once it has landed.
-     * The seek still goes through the controller, which shows the new position at once.
-     */
+    // The next controller seek is exact so a skipped part never cuts into music; scrubbing keeps faster keyframe seeks.
     override fun onExactNextSeek() {
         val current = player ?: return
         seekModeHandler.removeCallbacks(restoreKeyframeSeeks)
@@ -362,6 +348,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 else -> Player.REPEAT_MODE_OFF
             }
         }
+    }
+
+    private fun prefetchNextArtwork(player: Player) {
+        val loader = artworkLoader ?: return
+        val next = player.nextMediaItemIndex
+        if (next != C.INDEX_UNSET) loader.prefetch(player.getMediaItemAt(next).mediaMetadata)
     }
 
     private fun updateNotificationButtons(player: Player) {
@@ -481,6 +473,12 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             player?.let(::updateNotificationButtons)
+        }
+
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                prefetchNextArtwork(player)
+            }
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
@@ -736,7 +734,6 @@ internal fun shouldResumeAfterTrackGap(
         playbackState != Player.STATE_ENDED
 
 private const val AUDIO_PATH_REAPPLY_DEBOUNCE_MS = 400L
-private const val SESSION_ARTWORK_MAX_PX = 720
 private const val AUDIO_PATH_TAG = "InamiPlayback"
 
 private fun ExternalAudioSettings.audioPathKey(): List<Any?> = listOf(

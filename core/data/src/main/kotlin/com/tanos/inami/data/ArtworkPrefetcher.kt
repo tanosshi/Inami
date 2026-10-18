@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import android.content.Context
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
+import com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Collections
 import javax.inject.Inject
@@ -18,7 +19,9 @@ class ArtworkPrefetcher @Inject constructor(
         val artwork = url?.takeIf { it.startsWith("http") } ?: return
         if (!requested.add(artwork)) return
         if (requested.size > REMEMBERED) synchronized(requested) { requested.remove(requested.first()) }
-        SingletonImageLoader.get(context).enqueue(ImageRequest.Builder(context).data(artwork).build())
+        SingletonImageLoader.get(context).enqueue(
+            ImageRequest.Builder(context).data(artwork).size(LIST_ARTWORK_PREFETCH_PX).build(),
+        )
     }
 
     private companion object {

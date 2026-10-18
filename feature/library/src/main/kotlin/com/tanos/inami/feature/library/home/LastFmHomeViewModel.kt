@@ -7,6 +7,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmHomeFeed
@@ -46,7 +47,6 @@ data class LastFmHomeUiState(
     val scrobbling: Boolean = false,
     val feed: LastFmHomeFeed = LastFmHomeFeed(),
     val resolvingKeys: Set<String> = emptySet(),
-    /** Library covers for scrobbles, keyed by [LastFmLibraryBridge.coverKey]; used when Last.fm's cover fails. */
     val localCovers: Map<String, String> = emptyMap(),
 )
 
@@ -119,7 +119,7 @@ class LastFmHomeViewModel @Inject constructor(
             feed.map { it.firstScreenArtwork() }.distinctUntilChanged().collect { urls ->
                 val loader = SingletonImageLoader.get(context)
                 urls.filter(prefetchedArtwork::add).forEach { url ->
-                    loader.enqueue(ImageRequest.Builder(context).data(url).build())
+                    loader.enqueue(ImageRequest.Builder(context).data(url).size(LIST_ARTWORK_PREFETCH_PX).build())
                 }
             }
         }
