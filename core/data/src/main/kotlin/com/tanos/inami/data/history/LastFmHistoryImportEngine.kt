@@ -25,6 +25,8 @@ import kotlin.math.ceil
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerializationException
 import retrofit2.Response
 
@@ -36,6 +38,9 @@ class LastFmHistoryImportEngine @Inject constructor(
     private val pacer: LastFmRequestPacer,
     private val aggregator: LastFmHistoryAggregator,
 ) {
+    // One run at a time: a quick check and a scheduled download would otherwise fight over the same checkpoint.
+    private val runLock = Mutex()
+
     suspend fun prepare(username: String): LastFmImportEstimate {
         val normalizedUsername = username.requireValidUsername()
         pacer.awaitSlot()
@@ -76,13 +81,41 @@ class LastFmHistoryImportEngine @Inject constructor(
         onProgress = onProgress,
     )
 
+    /**
+     * Fetches the scrobbles made since the last download, newest first, without waiting for a running download
+     * and with a single retry. Returns null when another run holds the history.
+     */
+    suspend fun runQuickIncrementalImport(
+        username: String,
+        networkPolicy: LastFmImportNetworkPolicy,
+    ): LastFmImportRunResult? {
+        if (!runLock.tryLock()) return null
+        return try {
+            runImportLocked(username, networkPolicy, requestedIncremental = true, maxRetries = QUICK_MAX_RETRIES, onProgress = {})
+        } finally {
+            runLock.unlock()
+        }
+    }
+
     private suspend fun runImport(
         username: String,
         networkPolicy: LastFmImportNetworkPolicy,
         incremental: Boolean,
         onProgress: suspend (LastFmHistoryImportEntity) -> Unit,
+    ): LastFmImportRunResult = runLock.withLock {
+        runImportLocked(username, networkPolicy, incremental, MAX_RETRIES, onProgress)
+    }
+
+    private suspend fun runImportLocked(
+        username: String,
+        networkPolicy: LastFmImportNetworkPolicy,
+        requestedIncremental: Boolean,
+        maxRetries: Int,
+        onProgress: suspend (LastFmHistoryImportEntity) -> Unit,
     ): LastFmImportRunResult {
         val normalizedUsername = username.requireValidUsername()
+        // A history that was complete once only ever needs the newer scrobbles, even when resumed as a full run.
+        val incremental = requestedIncremental || dao.importFor(normalizedUsername)?.wasCompletedBefore() == true
         try {
             archive.recover(normalizedUsername)
             var checkpoint = initialCheckpoint(normalizedUsername, networkPolicy, incremental)
@@ -101,6 +134,8 @@ class LastFmHistoryImportEngine @Inject constructor(
             var pageSequence = checkpoint.downloadedCount
             var reachedEnd = false
             var exhausted = false
+            // Raised only once the catch-up finishes, so an interrupted one starts again from the same boundary.
+            var newestIncremental = checkpoint.newestStoredEpochSec
 
             while (!reachedEnd && cursor >= lowerBoundary) {
                 checkpoint = requireActiveCheckpoint(normalizedUsername, checkpoint)
@@ -109,6 +144,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                     fromEpochSec = lowerBoundary.takeIf { incremental },
                     toEpochSec = cursor,
                     checkpoint = checkpoint,
+                    maxRetries = maxRetries,
                 )
                 validatePage(page, normalizedUsername, cursor, checkpoint.snapshotUpperEpochSec)
                 if (checkpoint.expectedTotal == null && page.total != null) {
@@ -142,7 +178,11 @@ class LastFmHistoryImportEngine @Inject constructor(
                     state = STATE_DOWNLOADING,
                     updatedAtEpochMs = System.currentTimeMillis(),
                     backwardCursorEpochSec = nextCursor,
-                    newestStoredEpochSec = maxNullable(checkpoint.newestStoredEpochSec, newestAccepted),
+                    newestStoredEpochSec = if (incremental) {
+                        checkpoint.newestStoredEpochSec
+                    } else {
+                        maxNullable(checkpoint.newestStoredEpochSec, newestAccepted)
+                    },
                     oldestStoredEpochSec = minNullable(checkpoint.oldestStoredEpochSec, oldestAccepted),
                     retryCount = 0,
                     retryAtEpochMs = null,
@@ -157,6 +197,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                     currentStagingCount = pageCheckpoint.currentStagingCount + inserted,
                 )
                 pageSequence += maxOf(inserted, 1)
+                newestIncremental = maxNullable(newestIncremental, newestAccepted)
                 checkpoint = finalizeFullChunks(checkpoint)
                 onProgress(checkpoint)
                 cursor = nextCursor
@@ -164,7 +205,8 @@ class LastFmHistoryImportEngine @Inject constructor(
 
                 reachedEnd = when {
                     incremental && oldestTimestamp <= lowerBoundary -> true
-                    checkpoint.expectedTotal?.let { checkpoint.downloadedCount >= it } == true -> true
+                    // The total belongs to the first download; a catch-up runs until it meets the stored history.
+                    !incremental && checkpoint.expectedTotal?.let { checkpoint.downloadedCount >= it } == true -> true
                     else -> false
                 }
             }
@@ -185,6 +227,12 @@ class LastFmHistoryImportEngine @Inject constructor(
                 state = finalState,
                 updatedAtEpochMs = System.currentTimeMillis(),
                 completedAtEpochMs = System.currentTimeMillis().takeIf { complete },
+                newestStoredEpochSec = if (incremental && complete) newestIncremental else checkpoint.newestStoredEpochSec,
+                expectedTotal = if (incremental) {
+                    maxOf(checkpoint.expectedTotal ?: 0L, checkpoint.downloadedCount)
+                } else {
+                    checkpoint.expectedTotal
+                },
             )
             dao.upsertImport(checkpoint)
             onProgress(checkpoint)
@@ -201,19 +249,19 @@ class LastFmHistoryImportEngine @Inject constructor(
         } catch (paused: ImportPausedException) {
             return LastFmImportRunResult.Paused(paused.checkpoint)
         } catch (failure: LastFmImportException) {
-            persistFailure(normalizedUsername, failure)
+            persistFailure(normalizedUsername, failure, incremental)
             return LastFmImportRunResult.Failed(failure.failure, failure.canResume)
         } catch (storage: LastFmHistoryStorageException.StorageLow) {
             val failure = LastFmImportException(LastFmImportFailure.STORAGE_LOW, true, storage)
-            persistFailure(normalizedUsername, failure)
+            persistFailure(normalizedUsername, failure, incremental)
             return LastFmImportRunResult.Failed(failure.failure, failure.canResume)
         } catch (storage: LastFmHistoryStorageException.StorageCapReached) {
             val failure = LastFmImportException(LastFmImportFailure.STORAGE_CAP_REACHED, true, storage)
-            persistFailure(normalizedUsername, failure)
+            persistFailure(normalizedUsername, failure, incremental)
             return LastFmImportRunResult.Failed(failure.failure, failure.canResume)
         } catch (storage: LastFmHistoryStorageException) {
             val failure = LastFmImportException(LastFmImportFailure.PERMISSION_OR_FILE_FAILURE, true, storage)
-            persistFailure(normalizedUsername, failure)
+            persistFailure(normalizedUsername, failure, incremental)
             return LastFmImportRunResult.Failed(failure.failure, failure.canResume)
         }
     }
@@ -235,7 +283,7 @@ class LastFmHistoryImportEngine @Inject constructor(
             )
         }
         if (incremental) {
-            if (existing == null || existing.state != STATE_COMPLETED) {
+            if (existing == null || existing.state != STATE_COMPLETED && !existing.wasCompletedBefore()) {
                 throw LastFmImportException(LastFmImportFailure.CORRUPT_CHECKPOINT, false)
             }
             return existing.copy(
@@ -247,7 +295,6 @@ class LastFmHistoryImportEngine @Inject constructor(
                 retryCount = 0,
                 retryAtEpochMs = null,
                 lastProviderError = null,
-                completedAtEpochMs = null,
             )
         }
         return LastFmHistoryImportEntity(
@@ -344,6 +391,7 @@ class LastFmHistoryImportEngine @Inject constructor(
         fromEpochSec: Long?,
         toEpochSec: Long,
         checkpoint: LastFmHistoryImportEntity,
+        maxRetries: Int,
     ): LastFmRecentTracksPage {
         var attempt = checkpoint.retryCount.coerceAtLeast(0)
         while (true) {
@@ -354,7 +402,7 @@ class LastFmHistoryImportEngine @Inject constructor(
                 throw cancelled
             } catch (error: Throwable) {
                 val classified = classify(error)
-                if (!classified.retryable || attempt >= MAX_RETRIES) {
+                if (!classified.retryable || attempt >= maxRetries) {
                     throw LastFmImportException(classified.failure, classified.retryable, error)
                 }
                 attempt++
@@ -429,11 +477,13 @@ class LastFmHistoryImportEngine @Inject constructor(
         }
     }
 
-    private suspend fun persistFailure(username: String, failure: LastFmImportException) {
+    /** A failed catch-up leaves the complete history as it was; only a first download can fail outright. */
+    private suspend fun persistFailure(username: String, failure: LastFmImportException, incremental: Boolean) {
         dao.importFor(username)?.let { checkpoint ->
+            val keepsCompleted = incremental && checkpoint.wasCompletedBefore()
             dao.upsertImport(
                 checkpoint.copy(
-                    state = STATE_FAILED,
+                    state = if (keepsCompleted) STATE_COMPLETED else STATE_FAILED,
                     updatedAtEpochMs = System.currentTimeMillis(),
                     lastProviderError = failure.failure.name,
                     retryAtEpochMs = null,
@@ -548,12 +598,16 @@ class LastFmHistoryImportEngine @Inject constructor(
         private const val ESTIMATED_COMPRESSED_BYTES_PER_RECORD = 160L
         private const val BOUNDARY_MEMORY_SECONDS = 2L
         private const val MAX_RETRIES = 5
+        private const val QUICK_MAX_RETRIES = 1
         private const val BASE_RETRY_MS = 1_000L
         private const val MAX_RETRY_MS = 60_000L
         private const val RETRY_JITTER_MS = 500L
         private const val MAX_ERROR_BODY_CHARS = 2_048
     }
 }
+
+/** The full history finished downloading at some point; later runs only add newer scrobbles to it. */
+internal fun LastFmHistoryImportEntity.wasCompletedBefore(): Boolean = completedAtEpochMs != null
 
 object TimestampCursor {
     fun next(current: Long, oldestTimestamp: Long, repeatedBoundaryOnly: Boolean): Long =

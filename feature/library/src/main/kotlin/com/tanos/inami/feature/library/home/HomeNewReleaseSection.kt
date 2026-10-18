@@ -11,6 +11,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -44,6 +46,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -361,7 +364,31 @@ private const val COUNTER_FADE_MS = 220
 
 internal fun NewRelease.resolvingKey(): Long = onlineSongId(onlineTrackKey(title, artistName))
 
+/** A thin outlined chip-sized button: marks every release found as seen so the section clears. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun NewReleaseDismissButton(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticController.current
+    val height = ButtonDefaults.ExtraSmallContainerHeight
+    OutlinedButton(
+        onClick = {
+            haptic.quickClick()
+            onDismiss()
+        },
+        shapes = ButtonDefaults.shapesFor(height),
+        contentPadding = ButtonDefaults.contentPaddingFor(height),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        modifier = modifier
+            .heightIn(min = height)
+            .semantics { contentDescription = "Dismiss new releases" },
+    ) {
+        Text("Dismiss", style = ButtonDefaults.textStyleFor(height))
+    }
+}
+
 internal fun newReleaseHint(state: NewReleaseState, windowDays: Int): String = when {
+    state.caughtUp -> "You're all caught up. New music from your top artists shows up here."
     state.loading || !state.checked -> "Checking your top artists for new music…"
     else -> "None of your top artists released anything in the last $windowDays days."
 }

@@ -11,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -28,7 +29,11 @@ class MusicMercyViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            historyRepository.importState.drop(1).collect { refresh() }
+            // New scrobbles arriving in a complete history wait for a manual refresh instead of reloading the picks.
+            historyRepository.importState
+                .distinctUntilChanged { old, new -> old is LastFmHistoryImportState.Completed && new is LastFmHistoryImportState.Completed }
+                .drop(1)
+                .collect { refresh() }
         }
     }
 

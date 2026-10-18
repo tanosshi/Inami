@@ -86,6 +86,15 @@ fun HomeDashboardScreen(
                 is HomeEvent.PlayLocal -> currentOnSongClick(event.songId)
                 is HomeEvent.OpenAlbum -> currentOnOpenAlbum(event.albumId)
                 is HomeEvent.Message -> snackbarHostState.showSnackbar(event.text)
+                is HomeEvent.ReleasesDismissed -> {
+                    val count = event.catalogIds.size
+                    val result = snackbarHostState.showSnackbar(
+                        message = if (count == 1) "New release marked as seen" else "$count new releases marked as seen",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.restoreNewReleases(event.catalogIds)
+                }
             }
         }
     }
@@ -107,6 +116,7 @@ fun HomeDashboardScreen(
         onPlaySongs = onPlaySongs,
         onOpenOnThisDay = onOpenOnThisDay,
         onOpenRelease = viewModel::openRelease,
+        onDismissReleases = viewModel::dismissNewReleases,
         onOpenArtistByName = onOpenArtistByName,
     )
     val releaseSheet by viewModel.newReleaseSheet.collectAsStateWithLifecycle()

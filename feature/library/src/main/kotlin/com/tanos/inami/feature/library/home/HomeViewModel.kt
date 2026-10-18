@@ -62,6 +62,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -270,7 +271,9 @@ class HomeViewModel @Inject constructor(
             }
             .flowOn(Dispatchers.Default)
 
-    private val newReleases: StateFlow<NewReleaseState> = combine(
+    private var lastReleaseFetch = NewReleaseFetch()
+
+    private val newReleaseFetch: StateFlow<NewReleaseFetch> = combine(
         settings.map { it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.offlineMode }.distinctUntilChanged(),
         settings.map { it.homeLayout.newReleases }.distinctUntilChanged(),
         combine(
@@ -281,28 +284,49 @@ class HomeViewModel @Inject constructor(
     ) { enabled, config, (local, lastFm), refresh -> NewReleaseQuery(enabled, config, local, lastFm, refresh) }
         .distinctUntilChanged()
         .transformLatest { query ->
+            val config = query.config
+            val limit = if (config.showMultiple) config.maxShown else 1
             if (!query.enabled) {
-                emit(NewReleaseState())
+                emit(NewReleaseFetch())
                 return@transformLatest
             }
-            val ranked = blendArtistPlays(query.localPlays, query.lastFmArtists, query.config.artistLimit)
-                .filter { (_, plays) -> plays >= query.config.minPlays }
+            val ranked = blendArtistPlays(query.localPlays, query.lastFmArtists, config.artistLimit)
+                .filter { (_, plays) -> plays >= config.minPlays }
             if (ranked.isEmpty()) {
-                emit(NewReleaseState(checked = true, windowDays = query.config.windowDays))
+                emit(NewReleaseFetch(checked = true, windowDays = config.windowDays, limit = limit))
                 return@transformLatest
             }
-            emit(NewReleaseState(loading = true, windowDays = query.config.windowDays))
+            // Keeps the releases already on screen while checking again, so the section does not blink away.
+            val previous = lastReleaseFetch.candidates.takeIf { lastReleaseFetch.windowDays == config.windowDays }.orEmpty()
+            emit(NewReleaseFetch(candidates = previous, loading = true, checked = previous.isNotEmpty(), windowDays = config.windowDays, limit = limit))
             val names = musicRepository.observeArtists(ranked.map { it.first }).first()
                 .associateBy(Artist::id)
                 .let { byId -> ranked.mapNotNull { (id, _) -> byId[id]?.name } }
-            val releases = newReleaseRepository.latestReleases(names, query.config.windowDays, force = query.refresh > 0)
+            val releases = newReleaseRepository.latestReleases(names, config.windowDays, force = query.refresh > 0)
                 .sortedByDescending { it.releaseDate }
-                .take(if (query.config.showMultiple) query.config.maxShown else 1)
-            emit(NewReleaseState(releases = releases, checked = true, windowDays = query.config.windowDays))
+                .distinctBy(NewRelease::catalogId)
+            emit(NewReleaseFetch(candidates = releases, checked = true, windowDays = config.windowDays, limit = limit))
         }
-        .catch { emit(NewReleaseState(checked = true)) }
+        .catch { emit(NewReleaseFetch(checked = true)) }
+        .onEach { lastReleaseFetch = it }
         .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NewReleaseState())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), NewReleaseFetch())
+
+    private val newReleases: Flow<NewReleaseState> = combine(
+        newReleaseFetch,
+        newReleaseRepository.observeDismissed().catch { emit(emptySet()) },
+    ) { fetch, dismissed ->
+        val unseen = fetch.candidates.filterNot { it.catalogId in dismissed }
+        NewReleaseState(
+            releases = unseen.take(fetch.limit),
+            loading = fetch.loading,
+            checked = fetch.checked,
+            windowDays = fetch.windowDays,
+            caughtUp = fetch.checked && fetch.candidates.isNotEmpty() && unseen.isEmpty(),
+        )
+    }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.Default)
 
     private val dashboardState = combine(
         combine(recentSongs, rankedSongs, onlineBlend, ::Triple),
@@ -400,6 +424,26 @@ class HomeViewModel @Inject constructor(
             val tracks = newReleaseRepository.tracks(release)
             releaseSheet.update { current -> current?.takeIf { it.release == release }?.copy(tracks = tracks, loading = false) }
         }
+    }
+
+    /** Marks every release found in the window as seen, including any beyond the ones on screen. */
+    fun dismissNewReleases() {
+        val catalogIds = newReleaseFetch.value.candidates.map(NewRelease::catalogId)
+        if (catalogIds.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                val added = newReleaseRepository.dismiss(catalogIds)
+                if (added.isNotEmpty()) events.send(HomeEvent.ReleasesDismissed(added))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                events.send(HomeEvent.Message("Couldn't dismiss the new releases"))
+            }
+        }
+    }
+
+    fun restoreNewReleases(catalogIds: Set<Long>) {
+        viewModelScope.launch { runCatching { newReleaseRepository.restore(catalogIds) } }
     }
 
     fun dismissReleaseSheet() {
@@ -558,6 +602,16 @@ data class NewReleaseState(
     val loading: Boolean = false,
     val checked: Boolean = false,
     val windowDays: Int = NewReleaseSettings().windowDays,
+    /** Releases were found, but the user already marked all of them as seen. */
+    val caughtUp: Boolean = false,
+)
+
+internal data class NewReleaseFetch(
+    val candidates: List<NewRelease> = emptyList(),
+    val loading: Boolean = false,
+    val checked: Boolean = false,
+    val windowDays: Int = NewReleaseSettings().windowDays,
+    val limit: Int = NewReleaseSettings().maxShown,
 )
 
 data class NewReleaseSheetState(
@@ -584,6 +638,7 @@ sealed interface HomeEvent {
     data class PlayLocal(val songId: Long) : HomeEvent
     data class OpenAlbum(val albumId: Long) : HomeEvent
     data class Message(val text: String) : HomeEvent
+    data class ReleasesDismissed(val catalogIds: Set<Long>) : HomeEvent
 }
 
 data class HomeArtist(

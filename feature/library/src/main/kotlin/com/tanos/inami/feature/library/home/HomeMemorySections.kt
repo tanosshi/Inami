@@ -2,7 +2,6 @@ package com.tanos.inami.feature.library.home
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -40,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -205,22 +202,12 @@ private fun RediscoverTile(
                     onPlay()
                 },
         ) {
-            Box(Modifier.pressScale(interaction).fillMaxWidth().aspectRatio(1f)) {
-                ArtworkImage(item.song.artworkUri, null, Modifier.fillMaxSize(), InamiArtworkShapes.tile)
-                if (item.fromLastFm) {
-                    Text(
-                        "Last.fm",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                    )
-                }
-            }
+            ArtworkImage(
+                item.song.artworkUri,
+                null,
+                Modifier.pressScale(interaction).fillMaxWidth().aspectRatio(1f),
+                InamiArtworkShapes.tile,
+            )
             Column(Modifier.padding(top = 8.dp)) {
                 Text(item.song.title, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(

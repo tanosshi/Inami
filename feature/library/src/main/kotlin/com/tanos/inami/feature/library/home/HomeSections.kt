@@ -85,6 +85,7 @@ internal fun HomeSectionHeader(
     subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -109,6 +110,7 @@ internal fun HomeSectionHeader(
                 Text(actionLabel)
             }
         }
+        trailing?.invoke()
     }
 }
 
@@ -119,6 +121,7 @@ internal fun HomeSection(
     subtitle: String? = null,
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -127,6 +130,7 @@ internal fun HomeSection(
             subtitle = subtitle,
             actionLabel = actionLabel,
             onAction = onAction,
+            trailing = trailing,
             modifier = Modifier.padding(horizontal = HomeEdgePadding),
         )
         content()

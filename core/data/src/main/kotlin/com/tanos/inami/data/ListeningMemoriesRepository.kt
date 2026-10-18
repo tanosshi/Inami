@@ -19,7 +19,7 @@ interface ListeningMemoriesRepository {
     suspend fun onThisDay(date: LocalDate, zone: ZoneId): OnThisDayMemories
 
     /**
-     * Favourites that have gone quiet, best first. [lastFmSurface] is the Last.fm setting that must allow the
+     * Favourites that have gone quiet and fit what the user plays lately, best first. [lastFmSurface] is the Last.fm setting that must allow the
      * downloaded history to take part.
      */
     suspend fun rediscoveries(
@@ -28,12 +28,28 @@ interface ListeningMemoriesRepository {
         limit: Int = DEFAULT_REDISCOVERY_COUNT,
     ): List<RediscoveryPick>
 
+    /**
+     * The Home row. It is drawn once per day and kept for the rest of the session; [reshuffle] draws a new one.
+     * Songs shown in recent rows step aside so the row keeps changing.
+     */
+    suspend fun rediscoverSelection(
+        nowEpochSec: Long,
+        reshuffle: Boolean,
+        limit: Int = HOME_REDISCOVERY_COUNT,
+    ): RediscoverSelection
+
+    /** Which of [songIds] were played, even partly, since [sinceEpochSec]. */
+    suspend fun playedSince(songIds: List<Long>, sinceEpochSec: Long): Set<Long>
+
     suspend fun hideRediscovery(songId: Long)
 
     suspend fun unhideRediscovery(songId: Long)
 }
 
 const val DEFAULT_REDISCOVERY_COUNT = 40
+const val HOME_REDISCOVERY_COUNT = 12
+
+data class RediscoverSelection(val picks: List<RediscoveryPick>, val pickedAtEpochSec: Long)
 
 /** [widened] when the exact date had too little, so the days either side were included. */
 data class OnThisDayMemories(

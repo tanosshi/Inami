@@ -54,6 +54,10 @@ object LastFmTrackIdentity {
      * Looser identity for matching scrobbles to library files: only the first credited artist, no featured artists
      * or remaster/edit tags, and no punctuation. Only used when the exact [trackKey] finds nothing.
      */
+    /** The first credited artist without punctuation, so "Artist feat. Guest" and "ARTIST" group together. */
+    fun primaryArtistKey(artist: String): String? =
+        normalize(artist).split(artistSeparator, limit = 2).first().replace(nonAlphanumeric, "").takeIf(String::isNotEmpty)
+
     fun looseKey(artist: String, title: String): String? {
         val primaryArtist = normalize(artist).split(artistSeparator, limit = 2).first()
         val bareTitle = normalize(title)
