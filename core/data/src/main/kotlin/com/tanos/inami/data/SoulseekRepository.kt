@@ -12,6 +12,9 @@ import java.io.File
 interface SoulseekRepository {
     fun savedUsername(): String?
 
+    /** The signed-in account name, or null; follows sign-in, sign-out and a login the server stopped accepting. */
+    val account: Flow<String?> get() = flow { emit(savedUsername()) }
+
     suspend fun login(username: String, password: String): SoulseekLoginResult
 
     suspend fun logout() = Unit

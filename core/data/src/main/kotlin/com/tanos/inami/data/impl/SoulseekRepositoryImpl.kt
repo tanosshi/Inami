@@ -22,6 +22,8 @@ import com.tanos.inami.network.soulseek.SoulseekLoginException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -41,11 +44,23 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val uploaderFilter: SoulseekUploaderFilter,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SoulseekRepository {
+    private val accountState = MutableStateFlow<String?>(null)
+    private val accountLoaded = AtomicBoolean(false)
+
     override fun savedUsername(): String? = credentialStore.get()?.username
+
+    override val account: Flow<String?> = flow {
+        if (accountLoaded.compareAndSet(false, true)) {
+            accountState.value = credentialStore.get()?.username?.takeIf(String::isNotBlank)
+        }
+        emitAll(accountState)
+    }.flowOn(ioDispatcher)
 
     override suspend fun login(username: String, password: String): SoulseekLoginResult = try {
         client.login(username.trim(), password).also { result ->
             credentialStore.save(result.username, password)
+            accountLoaded.set(true)
+            accountState.value = result.username.ifBlank { username.trim() }
         }
     } catch (error: SoulseekLoginException) {
         throw clearInvalidSoulseekCredentials(error)
@@ -53,6 +68,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
     override suspend fun logout() {
         credentialStore.clear()
+        accountLoaded.set(true)
+        accountState.value = null
         client.disconnect()
     }
 
@@ -188,6 +205,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
     private fun clearInvalidSoulseekCredentials(error: SoulseekLoginException): IllegalStateException {
         credentialStore.clear()
+        accountLoaded.set(true)
+        accountState.value = null
         return IllegalStateException(
             "Your Soulseek login is no longer valid. Reconnect to continue.",
             error,

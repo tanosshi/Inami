@@ -57,6 +57,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import kotlinx.coroutines.flow.first
+import org.junit.Assert.assertFalse
+import com.tanos.inami.common.UserFacingException
 import org.junit.Test
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
@@ -436,6 +438,65 @@ class StreamingViewModelsTest {
     }
 
     @Test
+    fun `signing in to Soulseek from search keeps the reason a sign-in failed`() = runTest {
+        val account = MutableStateFlow<String?>(null)
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val music = mockk<MusicRepository> {
+            stubIdleLibrary()
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+            every { observeRecentlyAddedSongs(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns MutableStateFlow(AppSettings(soulseekSearchEnabled = true))
+        }
+        val soulseek = soulseekControllerMock {
+            every { status } returns MutableStateFlow(null)
+            every { soulseekAccount } returns account
+            coEvery { signIn("me", "wrong") } throws UserFacingException("Wrong password for this Soulseek account.")
+            coEvery { signIn("me", "right") } coAnswers {
+                account.value = "me"
+                "me"
+            }
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            soulseek,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.soulseekSignIn.signedIn)
+
+        viewModel.signInToSoulseek("me", "wrong")
+        advanceUntilIdle()
+        assertEquals("Wrong password for this Soulseek account.", viewModel.uiState.value.soulseekSignIn.error)
+        assertFalse(viewModel.uiState.value.soulseekSignIn.signedIn)
+
+        viewModel.signInToSoulseek("me", "right")
+        advanceUntilIdle()
+        val signIn = viewModel.uiState.value.soulseekSignIn
+        assertTrue(signIn.signedIn)
+        assertEquals(null, signIn.error)
+        assertFalse(signIn.isSigningIn)
+    }
+
+    @Test
     fun `disabled online recommendations never start radio`() = runTest {
         val track = track().copy(sourceId = "j1DnOm0DdQU")
         val seedSpec = MediaItemSpec(
@@ -666,5 +727,6 @@ private fun fakePlayStats(): PlayStatsRepository = mockk(relaxed = true) {
 private fun soulseekControllerMock(block: SoulseekDownloadController.() -> Unit = {}) =
     mockk<SoulseekDownloadController>(relaxed = true) {
         every { hiddenUploaders } returns MutableStateFlow(emptySet())
+        every { soulseekAccount } returns flowOf("me")
         block()
     }

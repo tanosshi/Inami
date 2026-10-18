@@ -167,6 +167,7 @@ fun SearchScreen(
             onRemoveRecentSearch = searchViewModel::removeRecentSearch,
             onClearRecentSearches = searchViewModel::clearRecentSearches,
             onRefresh = searchViewModel::refresh,
+            onSoulseekSignIn = searchViewModel::signInToSoulseek,
             onOpenDownloads = onOpenDownloads,
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
@@ -216,6 +217,7 @@ private fun SearchScaffoldContent(
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
+    onSoulseekSignIn: (username: String, password: String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val availableFilters = remember(
@@ -246,7 +248,8 @@ private fun SearchScaffoldContent(
         SearchRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle,
+            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle &&
+                !(filter == SearchFilter.Soulseek && !state.soulseekSignIn.signedIn),
         ) {
             StreamResultsList(
                 phase = state.phase,
@@ -269,6 +272,8 @@ private fun SearchScaffoldContent(
                 onApplyQuery = applyQuery,
                 onRemoveRecentSearch = onRemoveRecentSearch,
                 onClearRecentSearches = onClearRecentSearches,
+                soulseekSignIn = state.soulseekSignIn,
+                onSoulseekSignIn = onSoulseekSignIn,
             )
         }
     }

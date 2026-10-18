@@ -461,6 +461,12 @@ class SearchViewModel @Inject constructor(
             )
         }
 
+    private val soulseekSignInProgress = MutableStateFlow(SoulseekSignInState())
+
+    private val soulseekSignIn = combine(soulseekController.soulseekAccount, soulseekSignInProgress) { account, progress ->
+        progress.copy(signedIn = account != null)
+    }
+
     val uiState: StateFlow<SearchUiState> =
         combine(
             searchState,
@@ -469,13 +475,14 @@ class SearchViewModel @Inject constructor(
             combine(activityStatus, advancedSearchSettings) { status, advanced ->
                 status.takeIf { advanced.showExtraInformation }
             },
-            isRefreshing,
-        ) { state, idle, msg, status, refreshing ->
+            combine(isRefreshing, soulseekSignIn) { refreshing, signIn -> refreshing to signIn },
+        ) { state, idle, msg, status, (refreshing, signIn) ->
             state.copy(
                 message = msg,
                 activityStatus = status,
                 isRefreshing = refreshing,
                 idle = idle,
+                soulseekSignIn = signIn,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -547,6 +554,30 @@ class SearchViewModel @Inject constructor(
 
     fun clearRecentSearches() {
         searchHistoryRepository.clear()
+    }
+
+    /** Signs in from the Soulseek results and searches again with the same query once it works. */
+    fun signInToSoulseek(username: String, password: String) {
+        if (soulseekSignInProgress.value.isSigningIn) return
+        if (username.isBlank() || password.isEmpty()) {
+            soulseekSignInProgress.value = SoulseekSignInState(error = "Enter your Soulseek username and password.")
+            return
+        }
+        soulseekSignInProgress.value = SoulseekSignInState(isSigningIn = true)
+        viewModelScope.launch {
+            try {
+                soulseekController.signIn(username, password)
+                soulseekSignInProgress.value = SoulseekSignInState()
+                refresh()
+            } catch (cancelled: CancellationException) {
+                soulseekSignInProgress.value = SoulseekSignInState()
+                throw cancelled
+            } catch (error: Exception) {
+                soulseekSignInProgress.value = SoulseekSignInState(
+                    error = error.onlineFailureMessage("Couldn't sign in to Soulseek. Try again."),
+                )
+            }
+        }
     }
 
     fun refresh() {
