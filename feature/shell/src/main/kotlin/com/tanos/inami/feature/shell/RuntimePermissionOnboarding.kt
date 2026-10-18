@@ -18,10 +18,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun RuntimePermissionOnboarding(
@@ -30,9 +35,8 @@ internal fun RuntimePermissionOnboarding(
     onChooseMusicFolder: () -> Unit,
 ) {
     val context = LocalContext.current
-    val preferences = remember(context) {
-        context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
-    }
+    val scope = rememberCoroutineScope()
+    val markHandled: (String) -> Unit = remember(context, scope) { { key -> scope.markPromptHandled(context, key) } }
     val audioPermission = remember { requiredAudioPermission() }
 
     var audioGranted by remember {
@@ -46,7 +50,7 @@ internal fun RuntimePermissionOnboarding(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         audioGranted = granted
-        preferences.edit().putBoolean(KEY_AUDIO_PROMPT_HANDLED, true).apply()
+        markHandled(KEY_AUDIO_PROMPT_HANDLED)
         if (granted) {
             onAudioPermissionGranted()
         } else {
@@ -66,11 +70,11 @@ internal fun RuntimePermissionOnboarding(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) {
-        preferences.edit().putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, true).apply()
+        markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
     }
 
     LaunchedEffect(audioGranted) {
-        if (audioGranted || preferences.getBoolean(KEY_AUDIO_PROMPT_HANDLED, false)) return@LaunchedEffect
+        if (audioGranted || context.isPromptHandled(KEY_AUDIO_PROMPT_HANDLED)) return@LaunchedEffect
         withFrameNanos { }
         showAudioExplanation = true
     }
@@ -80,7 +84,7 @@ internal fun RuntimePermissionOnboarding(
             playbackActive &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !context.hasPermission(Manifest.permission.POST_NOTIFICATIONS) &&
-            !preferences.getBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, false)
+            !context.isPromptHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
         ) {
             showNotificationExplanation = true
         }
@@ -90,7 +94,7 @@ internal fun RuntimePermissionOnboarding(
         AlertDialog(
             onDismissRequest = {
                 showAudioExplanation = false
-                preferences.edit().putBoolean(KEY_AUDIO_PROMPT_HANDLED, true).apply()
+                markHandled(KEY_AUDIO_PROMPT_HANDLED)
             },
             title = { Text("Allow access to your music?") },
             text = {
@@ -110,7 +114,7 @@ internal fun RuntimePermissionOnboarding(
             dismissButton = {
                 TextButton(onClick = {
                     showAudioExplanation = false
-                    preferences.edit().putBoolean(KEY_AUDIO_PROMPT_HANDLED, true).apply()
+                    markHandled(KEY_AUDIO_PROMPT_HANDLED)
                     onChooseMusicFolder()
                 },
                     shapes = ButtonDefaults.shapes(),) { Text("Choose folders") }
@@ -149,7 +153,7 @@ internal fun RuntimePermissionOnboarding(
         AlertDialog(
             onDismissRequest = {
                 showNotificationExplanation = false
-                preferences.edit().putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, true).apply()
+                markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
             },
             title = { Text("Show playback controls?") },
             text = {
@@ -168,7 +172,7 @@ internal fun RuntimePermissionOnboarding(
             dismissButton = {
                 TextButton(onClick = {
                     showNotificationExplanation = false
-                    preferences.edit().putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, true).apply()
+                    markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
                 },
                     shapes = ButtonDefaults.shapes(),) { Text("Not now") }
             },
@@ -185,6 +189,15 @@ internal fun requiredAudioPermission(): String =
 
 internal fun Context.hasPermission(permission: String): Boolean =
     checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+private fun Context.onboardingPreferences() = getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE)
+
+private suspend fun Context.isPromptHandled(key: String): Boolean =
+    withContext(Dispatchers.IO) { onboardingPreferences().getBoolean(key, false) }
+
+private fun CoroutineScope.markPromptHandled(context: Context, key: String) {
+    launch(Dispatchers.IO) { context.onboardingPreferences().edit().putBoolean(key, true).apply() }
+}
 
 private fun Context.applicationSettingsIntent(): Intent =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
