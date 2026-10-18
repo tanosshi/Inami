@@ -6,6 +6,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.database.DormantSongRow
 import com.tanos.inami.database.LastFmHistoryDao
+import com.tanos.inami.database.LastFmHistoryImportEntity
 import com.tanos.inami.database.LastFmTrackAggregateEntity
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.OnThisDayPlayRow
@@ -136,6 +137,35 @@ class ListeningMemoriesRepositoryImplTest {
         coVerify(exactly = 0) { fixture.historyDao.aggregates(any()) }
     }
 
+    @Test
+    fun `music mercy picks wait until most of the history is downloaded`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns emptyList()
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+        coEvery { fixture.historyDao.importFor(USER) } returns importState("DOWNLOADING", downloaded = 1_000, expected = 10_000)
+        fixture.library(SongIdentityRow(1, "Song", "Artist"))
+        fixture.scrobbled(aggregate("text:song", "Song", "Artist", total = 100))
+
+        assertTrue(fixture.repository.rediscoveries(NOW).isEmpty())
+
+        coEvery { fixture.historyDao.importFor(USER) } returns importState("DOWNLOADING", downloaded = 9_000, expected = 10_000)
+        assertEquals(listOf(1L), fixture.repository.rediscoveries(NOW).map { it.songId })
+    }
+
+    @Test
+    fun `home row stays the same until the user reshuffles it`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns List(40) { dormant(it.toLong(), plays = 10) }
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+
+        val first = fixture.repository.rediscoverSelection(NOW, reshuffle = false, limit = 6).picks.map { it.songId }
+        val again = fixture.repository.rediscoverSelection(NOW + 60, reshuffle = false, limit = 6).picks.map { it.songId }
+        val reshuffled = fixture.repository.rediscoverSelection(NOW + 120, reshuffle = true, limit = 6).picks.map { it.songId }
+
+        assertEquals(first, again)
+        assertTrue("Reshuffle repeated ${first.intersect(reshuffled.toSet())}", first.intersect(reshuffled.toSet()).size <= 2)
+    }
+
     private class Fixture(
         scheduler: kotlinx.coroutines.test.TestCoroutineScheduler,
         hidden: String? = null,
@@ -163,6 +193,11 @@ class ListeningMemoriesRepositoryImplTest {
         }
 
         init {
+            coEvery { playStats.songPlaysSince(any()) } returns emptyList()
+            coEvery { playStats.songFacets(any()) } returns emptyList()
+            coEvery { historyDao.importFor(any()) } returns importState("COMPLETED", completedAt = 1L)
+            coEvery { historyDao.dayBucketsSince(any(), any()) } returns emptyList()
+            coEvery { historyDao.aggregatesByKeys(any(), any()) } returns emptyList()
             coEvery { historyDao.dayBucketsOn(any(), any()) } returns emptyList()
             coEvery { historyDao.aggregatedScrobbleCount(any()) } returns 0L
             coEvery { historyDao.aggregates(any()) } returns emptyList()
@@ -232,5 +267,13 @@ class ListeningMemoriesRepositoryImplTest {
         const val DAY = 86_400L
         const val NOW = 1_760_000_000L
         val DATE: LocalDate = LocalDate.of(2025, 10, 9)
+
+        fun importState(state: String, completedAt: Long? = null, downloaded: Long = 0, expected: Long? = null) =
+            mockk<LastFmHistoryImportEntity> {
+                every { this@mockk.state } returns state
+                every { completedAtEpochMs } returns completedAt
+                every { downloadedCount } returns downloaded
+                every { expectedTotal } returns expected
+            }
     }
 }

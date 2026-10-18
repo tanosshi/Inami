@@ -141,6 +141,14 @@ interface LastFmHistoryDao {
     )
     suspend fun aggregatesByKeys(username: String, trackKeys: List<String>): List<LastFmTrackAggregateEntity>
 
+    @Query(
+        """
+        SELECT * FROM lastfm_track_aggregates
+        WHERE username = :username COLLATE NOCASE AND displayArtist COLLATE NOCASE IN (:artists)
+        """,
+    )
+    suspend fun aggregatesByArtists(username: String, artists: List<String>): List<LastFmTrackAggregateEntity>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertBucket(bucket: LastFmTrackBucketEntity): Long
 

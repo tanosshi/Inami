@@ -12,6 +12,7 @@ import com.tanos.inami.data.history.LastFmHistoryImportEngine
 import com.tanos.inami.data.history.LastFmHistoryScheduler
 import com.tanos.inami.data.history.LastFmHistoryNotifications
 import com.tanos.inami.data.history.LastFmImportException
+import com.tanos.inami.data.history.wasCompletedBefore
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.database.LastFmHistoryDao
 import com.tanos.inami.database.LastFmHistoryImportEntity
@@ -194,7 +195,22 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
         newestScrobbleEpochSec = newestStoredEpochSec,
     )
 
-    private fun LastFmHistoryImportEntity.toImportState(): LastFmHistoryImportState = when (state) {
+    private fun LastFmHistoryImportEntity.toImportState(): LastFmHistoryImportState = when {
+        // Catching up on new scrobbles happens quietly: the history stays complete and usable throughout.
+        wasCompletedBefore() && state in QUIET_CATCH_UP_STATES -> completedState()
+        else -> progressState()
+    }
+
+    private fun LastFmHistoryImportEntity.completedState() = LastFmHistoryImportState.Completed(
+        username,
+        downloadedCount,
+        completedChunkCount,
+        storedBytes,
+        oldestStoredEpochSec,
+        newestStoredEpochSec,
+    )
+
+    private fun LastFmHistoryImportEntity.progressState(): LastFmHistoryImportState = when (state) {
         LastFmHistoryImportEngine.STATE_DOWNLOADING -> LastFmHistoryImportState.Downloading(
             username = username,
             downloaded = downloadedCount,
@@ -227,14 +243,7 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
             expectedTotal,
             missingRanges = 1,
         )
-        LastFmHistoryImportEngine.STATE_COMPLETED -> LastFmHistoryImportState.Completed(
-            username,
-            downloadedCount,
-            completedChunkCount,
-            storedBytes,
-            oldestStoredEpochSec,
-            newestStoredEpochSec,
-        )
+        LastFmHistoryImportEngine.STATE_COMPLETED -> completedState()
         LastFmHistoryImportEngine.STATE_CANCELLED -> LastFmHistoryImportState.Failed(
             username,
             LastFmImportFailure.CANCELLED,
@@ -256,6 +265,12 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
 
     private companion object {
         const val PAUSE_SETTLE_MS = 750L
+        val QUIET_CATCH_UP_STATES = setOf(
+            LastFmHistoryImportEngine.STATE_DOWNLOADING,
+            LastFmHistoryImportEngine.STATE_RETRYING,
+            LastFmHistoryImportEngine.STATE_BUILDING,
+            LastFmHistoryImportEngine.STATE_FAILED,
+        )
         val ACTIVE_STATES = setOf(
             LastFmHistoryImportEngine.STATE_DOWNLOADING,
             LastFmHistoryImportEngine.STATE_RETRYING,

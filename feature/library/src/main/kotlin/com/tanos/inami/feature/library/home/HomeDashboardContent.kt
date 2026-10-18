@@ -50,6 +50,7 @@ class HomeDashboardActions(
     val onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
     val onOpenOnThisDay: () -> Unit = {},
     val onOpenRelease: (com.tanos.inami.model.NewRelease) -> Unit = {},
+    val onDismissReleases: () -> Unit = {},
     val onOpenArtistByName: (String) -> Unit = {},
 )
 
@@ -270,6 +271,7 @@ private fun LazyListScope.homeSection(
             HomeSection.NEW_RELEASES -> HomeSection(
                 title = "New releases",
                 subtitle = "Fresh from the artists you play the most",
+                trailing = { NewReleaseDismissButton(actions.onDismissReleases, Modifier.padding(start = 8.dp)) },
                 modifier = modifier,
             ) {
                 NewReleaseSection(

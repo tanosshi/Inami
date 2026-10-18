@@ -210,7 +210,47 @@ interface PlayStatsDao {
 
     @Query("SELECT DISTINCT songId FROM play_events WHERE songId IN (:songIds) AND playedAtSec >= :sinceSec")
     suspend fun songsPlayedSince(songIds: List<Long>, sinceSec: Long): List<Long>
+
+    @Query(
+        """
+        SELECT songId, COUNT(id) AS playCount
+        FROM play_events
+        WHERE completed = 1 AND playedAtSec >= :sinceSec
+        GROUP BY songId
+        """,
+    )
+    suspend fun songPlaysSince(sinceSec: Long): List<SongPlaysRow>
+
+    /** One row per song and genre; [SongFacetRow.genre] is null for songs without one. */
+    @Query(
+        """
+        SELECT s.id AS songId, s.artist AS artist, g.name AS genre
+        FROM songs s
+        LEFT JOIN song_genres sg ON sg.songId = s.id
+        LEFT JOIN genres g ON g.id = sg.genreId
+        WHERE s.id IN (:songIds)
+        """,
+    )
+    suspend fun songFacets(songIds: List<Long>): List<SongFacetRow>
+
+    /** Every song by these artists that was ever started, skipped or not. */
+    @Query(
+        """
+        SELECT DISTINCT s.title AS title, s.artist AS artist, s.album AS album
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        LEFT JOIN artists a ON a.id = s.artistId
+        WHERE a.name COLLATE NOCASE IN (:artists) OR s.artist COLLATE NOCASE IN (:artists)
+        """,
+    )
+    suspend fun playedTracksByArtists(artists: List<String>): List<PlayedTrackRow>
 }
+
+data class SongPlaysRow(val songId: Long, val playCount: Int)
+
+data class SongFacetRow(val songId: Long, val artist: String, val genre: String?)
+
+data class PlayedTrackRow(val title: String, val artist: String, val album: String)
 
 data class OnThisDayPlayRow(
     val songId: Long,

@@ -18,7 +18,6 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -104,12 +103,25 @@ class ListeningMemoriesViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
-    private val rediscoveryPicks: Flow<List<RediscoveryPick>> = combine(
-        today,
-        refreshToken,
-        memories.observeHistoryChanges(),
-    ) { _, _, _ -> Unit }
-        .mapLatest { memories.rediscoveries(System.currentTimeMillis() / 1_000L) }
+    private var consumedRefresh = 0
+
+    /**
+     * The row stays as drawn until the user refreshes or the day turns; new plays or scrobbles only take out the
+     * songs that were just heard, they never redraw it.
+     */
+    private val rediscoveryPicks: Flow<List<RediscoveryPick>> = combine(today, refreshToken, ::Pair)
+        .mapLatest { (_, token) ->
+            memories.rediscoverSelection(System.currentTimeMillis() / 1_000L, reshuffle = token > consumedRefresh)
+                .also { consumedRefresh = token }
+        }
+        .flatMapLatest { selection ->
+            val songIds = selection.picks.map(RediscoveryPick::songId)
+            memories.observeHistoryChanges().mapLatest {
+                val heard = memories.playedSince(songIds, selection.pickedAtEpochSec)
+                if (heard.isEmpty()) selection.picks else selection.picks.filterNot { it.songId in heard }
+            }
+        }
+        .distinctUntilChanged()
 
     val rediscover: StateFlow<UiState<List<RediscoverItem>>> = combine(
         rediscoveryPicks,
@@ -203,20 +215,10 @@ class ListeningMemoriesViewModel @Inject constructor(
             val items = picks.mapNotNull { pick ->
                 byId[pick.songId]?.let { RediscoverItem(it, pick.plays, pick.lastPlayedEpochSec, pick.fromLastFm) }
             }
-            varied(items).takeIf { it.isNotEmpty() }?.let { UiState.Content(it) } ?: UiState.Empty
+            if (items.isEmpty()) UiState.Empty else UiState.Content(items)
         }
     }
 
-    /** Spreads the row across artists first, then fills any remaining slots in ranked order. */
-    private fun varied(items: List<RediscoverItem>): List<RediscoverItem> {
-        val picked = ArrayList<RediscoverItem>(REDISCOVER_LIMIT)
-        val artists = HashSet<String>()
-        items.forEach { item ->
-            if (picked.size < REDISCOVER_LIMIT && artists.add(item.song.artist.trim().lowercase(Locale.ROOT))) picked += item
-        }
-        items.forEach { item -> if (picked.size < REDISCOVER_LIMIT && item !in picked) picked += item }
-        return picked
-    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
@@ -225,7 +227,6 @@ class ListeningMemoriesViewModel @Inject constructor(
         const val MAX_SCROBBLE_LOOKUPS = 40
         const val LOCAL_MATCH_MINIMUM = 0.85f
         const val MAX_SONGS_PER_YEAR = 25
-        const val REDISCOVER_LIMIT = 12
         val PlaylistDate: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)
     }
 }

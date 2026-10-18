@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.history.LastFmHistoryCatchUp
 import com.tanos.inami.model.LastFmPeriod
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
@@ -11,6 +12,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +38,7 @@ sealed interface LastFmWarmupState {
 @Singleton
 class LastFmWarmup @Inject constructor(
     private val lastFmRepository: Provider<LastFmRepository>,
+    private val historyCatchUp: Provider<LastFmHistoryCatchUp>,
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -57,9 +60,21 @@ class LastFmWarmup @Inject constructor(
                     if (username == null) {
                         _state.value = LastFmWarmupState.Idle
                     } else {
-                        warm(this, repository)
+                        coroutineScope {
+                            launch { catchUpHistory(username) }
+                            warm(this, repository)
+                        }
                     }
                 }
+        }
+    }
+
+    private suspend fun catchUpHistory(username: String) {
+        try {
+            historyCatchUp.get().run(username)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
         }
     }
 
