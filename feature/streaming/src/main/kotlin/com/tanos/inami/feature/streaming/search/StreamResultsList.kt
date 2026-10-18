@@ -72,7 +72,18 @@ fun StreamResultsList(
     onApplyQuery: (String) -> Unit = {},
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
+    soulseekSignIn: SoulseekSignInState = SoulseekSignInState(),
+    onSoulseekSignIn: (username: String, password: String) -> Unit = { _, _ -> },
 ) {
+    if (filter == SearchFilter.Soulseek && !soulseekSignIn.signedIn) {
+        SoulseekSignInPanel(
+            state = soulseekSignIn,
+            onSignIn = onSoulseekSignIn,
+            modifier = modifier,
+            contentPadding = contentPadding,
+        )
+        return
+    }
     val normalizedDownloadedTitles = remember(downloadedTitles) {
         downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
     }

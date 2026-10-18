@@ -9,7 +9,11 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.UserFacingException
+import com.tanos.inami.common.causeChain
 import com.tanos.inami.common.toUserMessage
+import com.tanos.inami.network.soulseek.SoulseekLoginException
+import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.data.internal.SoulseekMatching
@@ -92,6 +96,38 @@ class SoulseekDownloadController @Inject constructor(
 
     /** Uploader of the song whose stream just failed, offered to the user to ignore or block. */
     val failedUploader: StateFlow<String?> = _failedUploader.asStateFlow()
+
+    /** The signed-in Soulseek account, or null while signed out. */
+    val soulseekAccount: Flow<String?> get() = soulseek.get().account
+
+    /**
+     * Signs in where the user is (search, settings) and remembers the account for searches and streams. Failures come
+     * back as [UserFacingException]s that say what to fix rather than the server's raw code.
+     */
+    suspend fun signIn(username: String, password: String): String {
+        val trimmed = username.trim()
+        val result = try {
+            withContext(ioDispatcher) { soulseek.get().login(trimmed, password) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            throw UserFacingException(signInFailureMessage(error), error)
+        }
+        val account = result.username.ifBlank { trimmed }
+        settings.setSoulseekUsername(account)
+        return account
+    }
+
+    private fun signInFailureMessage(error: Throwable): String {
+        val rejection = error.causeChain().firstOrNull { it is SoulseekLoginException }?.message?.uppercase()
+        return when {
+            rejection == null -> error.toUserMessage("Couldn't reach Soulseek. Check your connection and try again.")
+            "INVALIDPASS" in rejection -> "Wrong password for this Soulseek account."
+            "INVALIDUSERNAME" in rejection -> "Soulseek doesn't accept that username."
+            "SVRFULL" in rejection || "SVRPRIVATE" in rejection -> "The Soulseek server is full right now. Try again soon."
+            else -> "Soulseek turned the sign-in down. Check your username and password."
+        }
+    }
 
     /** Lowercased uploaders to leave out of results shown right now. */
     val hiddenUploaders: StateFlow<Set<String>> get() = uploaderFilter.hidden
