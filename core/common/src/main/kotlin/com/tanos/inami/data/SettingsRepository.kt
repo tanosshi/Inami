@@ -21,7 +21,6 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
-import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
@@ -61,9 +60,7 @@ interface SettingsRepository {
     suspend fun setAmoledDark(enabled: Boolean)
     suspend fun setCustomSeedColor(color: Long?)
     suspend fun setSyncThemeToAlbum(enabled: Boolean)
-    suspend fun setColorSource(source: ColorSource) = Unit
-    suspend fun setLauncherIcon(iconId: String)
-    suspend fun setAppDisplayNameOverride(name: String?)
+    suspend fun setLauncherIdentity(iconId: String, nameId: String)
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
@@ -118,7 +115,6 @@ interface SettingsRepository {
     suspend fun setCrossSyncEnabled(enabled: Boolean)
     suspend fun setCrossSyncProviders(providers: Set<SyncProvider>)
     suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy)
-    suspend fun setCrossSyncMainSource(provider: SyncProvider)
     suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger)
     suspend fun setCrossSyncMethod(method: CrossSyncMethod)
     suspend fun setCrossfadeDurationMs(ms: Int)

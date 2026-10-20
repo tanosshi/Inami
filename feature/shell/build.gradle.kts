@@ -4,6 +4,9 @@ plugins {
 
 android {
     namespace = "com.tanos.inami.feature.shell"
+    buildFeatures {
+        buildConfig = true
+    }
 }
 
 dependencies {

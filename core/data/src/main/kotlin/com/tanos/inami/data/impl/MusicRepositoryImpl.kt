@@ -44,6 +44,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import com.tanos.inami.data.internal.AlbumMerging
 import kotlinx.coroutines.flow.flow
+import com.tanos.inami.data.DeviceDeleteRequests
 import com.tanos.inami.data.RecyclingBinRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -66,6 +67,7 @@ internal class MusicRepositoryImpl @Inject constructor(
     private val genreDao: GenreDao,
     private val settingsRepository: SettingsRepository,
     private val recyclingBinRepository: RecyclingBinRepository,
+    private val deviceDeleteRequests: DeviceDeleteRequests,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     @ApplicationScope applicationScope: CoroutineScope,
     private val folderIndex: LocalFolderIndex,
@@ -271,10 +273,8 @@ internal class MusicRepositoryImpl @Inject constructor(
         recyclingBinRepository.recycle(songIds)
 
     override suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean {
-        return when (recyclingBinRepository.deleteFromDevice(songIds)) {
-            is RecyclingBinRepository.SystemDeleteOutcome.Completed -> true
-            is RecyclingBinRepository.SystemDeleteOutcome.RequiresConsent -> true // User will handle it
-        }
+        deviceDeleteRequests.delete(songIds)
+        return songIds.isNotEmpty()
     }
     override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = withContext(defaultDispatcher) {
         if (query.isBlank()) return@withContext emptyList()

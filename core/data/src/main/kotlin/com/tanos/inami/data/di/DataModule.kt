@@ -38,7 +38,6 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TaildriveRepository
-import com.tanos.inami.data.ThemeRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
@@ -68,6 +67,8 @@ import com.tanos.inami.data.impl.TelemetryRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
 import com.tanos.inami.data.impl.RecommendationRepositoryImpl
 import com.tanos.inami.data.impl.RecyclingBinRepositoryImpl
+import com.tanos.inami.data.impl.DeviceDeleteRequestsImpl
+import com.tanos.inami.data.DeviceDeleteRequests
 import com.tanos.inami.data.impl.SettingsRepositoryImpl
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.SmartShuffleRepositoryImpl
@@ -77,7 +78,6 @@ import com.tanos.inami.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.data.impl.SyncRepositoryImpl
 import com.tanos.inami.data.impl.TagEditRepositoryImpl
 import com.tanos.inami.data.impl.TaildriveRepositoryImpl
-import com.tanos.inami.data.impl.ThemeRepositoryImpl
 import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
 import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
 import com.tanos.inami.network.ytdlp.YtDlpRequestOptionsProvider
@@ -103,6 +103,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindRecyclingBinRepository(impl: RecyclingBinRepositoryImpl): RecyclingBinRepository
+
+    @Binds @Singleton
+    fun bindDeviceDeleteRequests(impl: DeviceDeleteRequestsImpl): DeviceDeleteRequests
 
     @Binds @Singleton
     @LocalBackend
@@ -181,9 +184,6 @@ internal interface DataModule {
     @Binds @Singleton
     @LocalBackend
     fun bindLyricsRepository(impl: LyricsRepositoryImpl): LyricsRepository
-
-    @Binds @Singleton
-    fun bindThemeRepository(impl: ThemeRepositoryImpl): ThemeRepository
 
     @Binds @Singleton
     fun bindEqualizerRepository(impl: EqualizerRepositoryImpl): EqualizerRepository

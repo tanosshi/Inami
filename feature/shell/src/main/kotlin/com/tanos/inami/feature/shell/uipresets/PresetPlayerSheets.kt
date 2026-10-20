@@ -137,6 +137,7 @@ import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.PlayerViewModel
+import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.AnimationSpeed
@@ -144,6 +145,7 @@ import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import androidx.compose.ui.tooling.preview.Preview
@@ -640,6 +642,7 @@ fun YtmPlayerSheet(
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val lyricsState by lyricsViewModel.uiState.collectAsStateWithLifecycle()
@@ -670,6 +673,7 @@ fun YtmPlayerSheet(
         onPlayPause = viewModel::playPause,
         onSkipToNext = viewModel::skipToNext,
         onCycleRepeatMode = viewModel::cycleRepeatMode,
+        onDownload = viewModel::downloadCurrentSong,
         onLoadComments = { songId, artist, title, sourceUrl ->
             commentsViewModel.load(songId, artist, title, sourceUrl)
         },
@@ -691,6 +695,23 @@ fun YtmPlayerSheet(
         showRepeat = showRepeat,
         showLyrics = showLyrics,
         showQueue = showQueue,
+        onOpenQueue = { showQueueSheet = true },
+    )
+    if (showQueueSheet) PresetQueueSheet(state, viewModel) { showQueueSheet = false }
+}
+
+@Composable
+private fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, onDismiss: () -> Unit) {
+    QueueSheet(
+        state = state,
+        onDismiss = onDismiss,
+        onPlayIndex = viewModel::playQueueIndex,
+        onMove = viewModel::moveQueueItem,
+        onRemove = viewModel::removeQueueItem,
+        onRetryRadio = viewModel::retrySongRadio,
+        onKeepPlaying = viewModel::dismissSongRadio,
+        onToggleShuffle = viewModel::toggleShuffle,
+        onCycleRepeat = viewModel::cycleRepeatMode,
     )
 }
 
@@ -719,6 +740,7 @@ fun YtmPlayerSheetContent(
     onLyricsTogglePlayPause: () -> Unit,
     onLyricsSeek: (Long) -> Unit,
     onLyricsLoad: () -> Unit,
+    onDownload: () -> Unit = {},
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
@@ -735,6 +757,7 @@ fun YtmPlayerSheetContent(
     showRepeat: Boolean = true,
     showLyrics: Boolean = true,
     showQueue: Boolean = true,
+    onOpenQueue: () -> Unit = {},
 ) {
     val song = state.currentSong
     val context = LocalContext.current
@@ -939,12 +962,12 @@ fun YtmPlayerSheetContent(
                             onClick = { context.shareSong(song) },
                         )
                     }
-                    if (showDownload) {
+                    if (showDownload && song?.source == SongSource.STREAM) {
                         YtmPill(
                             icon = Icons.Filled.Download,
-                            label = "Download",
+                            label = if (findingDownloadSources) "Finding…" else "Download",
                             emphasized = false,
-                            onClick = {},
+                            onClick = onDownload,
                         )
                     }
                 }
@@ -1079,7 +1102,7 @@ fun YtmPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showQueue) {
-                    TextButton(onClick = {}) {
+                    TextButton(onClick = onOpenQueue) {
                         Text(
                             "UP NEXT",
                             fontSize = 14.sp,
@@ -1098,15 +1121,6 @@ fun YtmPlayerSheetContent(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                }
-                TextButton(onClick = {}) {
-                    Text(
-                        "RELATED",
-                        fontSize = 14.sp,
-                        lineHeight = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                 }
             }
         }
@@ -1378,6 +1392,7 @@ fun SamsungPlayerSheet(
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    var showQueueSheet by rememberSaveable { mutableStateOf(false) }
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val song = state.currentSong
     val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
@@ -1409,7 +1424,9 @@ fun SamsungPlayerSheet(
         showQueue = showQueue,
         showSleepTimer = showSleepTimer,
         shrinkCoverOnPause = shrinkCoverOnPause,
+        onOpenQueue = { showQueueSheet = true },
     )
+    if (showQueueSheet) PresetQueueSheet(state, viewModel) { showQueueSheet = false }
 }
 
 @Composable
@@ -1439,6 +1456,7 @@ fun SamsungPlayerSheetContent(
     showQueue: Boolean = true,
     showSleepTimer: Boolean = true,
     shrinkCoverOnPause: Boolean = true,
+    onOpenQueue: () -> Unit = {},
 ) {
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -1681,7 +1699,7 @@ fun SamsungPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showQueue) {
-                    IconButton(onClick = { /* TODO */ }) {
+                    IconButton(onClick = onOpenQueue) {
                         Icon(
                             painter = painterResource(OneUiR.drawable.ic_oui_list_audio),
                             contentDescription = "Queue",

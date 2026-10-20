@@ -28,9 +28,3 @@ enum class ThemeMode {
     DARK,
 }
 
-@Serializable
-enum class ColorSource {
-    WALLPAPER,
-    ALBUM_COVER,
-    BRAND,
-}

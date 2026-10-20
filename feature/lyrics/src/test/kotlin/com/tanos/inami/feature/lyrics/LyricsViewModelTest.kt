@@ -211,13 +211,11 @@ class LyricsViewModelTest {
         override suspend fun setCrossSyncEnabled(enabled: Boolean) = Unit
         override suspend fun setCrossSyncProviders(providers: Set<com.tanos.inami.model.SyncProvider>) = Unit
         override suspend fun setCrossSyncStrategy(strategy: com.tanos.inami.model.CrossSyncStrategy) = Unit
-        override suspend fun setCrossSyncMainSource(provider: com.tanos.inami.model.SyncProvider) = Unit
         override suspend fun setCrossSyncTrigger(trigger: com.tanos.inami.model.CrossSyncTrigger) = Unit
         override suspend fun setCrossSyncMethod(method: com.tanos.inami.model.CrossSyncMethod) = Unit
         override suspend fun setCrossfadeDurationMs(ms: Int) = Unit
         override suspend fun setCrossfadeCurve(curve: com.tanos.inami.model.CrossfadeCurve) = Unit
-        override suspend fun setLauncherIcon(iconId: String) = Unit
-        override suspend fun setAppDisplayNameOverride(name: String?) = Unit
+        override suspend fun setLauncherIdentity(iconId: String, nameId: String) = Unit
         override suspend fun setUiPreset(preset: com.tanos.inami.model.UiPreset) = Unit
         override suspend fun setAppFont(font: com.tanos.inami.model.AppFont) = Unit
         override suspend fun setProgressBarStyle(style: com.tanos.inami.model.ProgressBarStyle) = Unit
@@ -318,7 +316,6 @@ class LyricsViewModelTest {
         override suspend fun setHideDuplicatesEnabled(enabled: Boolean) = Unit
         override suspend fun setTelemetryEnabled(enabled: Boolean) = Unit
         override suspend fun setShowTranslateIconOnLyrics(enabled: Boolean) = Unit
-        override suspend fun setColorSource(source: com.tanos.inami.model.ColorSource) = Unit
         override suspend fun setProgressBarStateStyles(
             styles: com.tanos.inami.model.ProgressBarStateStyles,
         ) = Unit

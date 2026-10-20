@@ -1,8 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
-import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,7 +28,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,19 +45,8 @@ fun RecyclingBinScreen(
     viewModel: RecyclingBinViewModel = hiltViewModel(),
 ) {
     val songs by viewModel.songs.collectAsStateWithLifecycle()
-    val pendingConsent by viewModel.pendingConsent.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.grantFolderAccess(uri.toString())
-    }
-    val deleteConsentLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartIntentSenderForResult(),
-    ) { result ->
-        viewModel.onConsentResult(result.resultCode == Activity.RESULT_OK)
-    }
-    LaunchedEffect(pendingConsent) {
-        pendingConsent?.let {
-            deleteConsentLauncher.launch(IntentSenderRequest.Builder(it.intentSender).build())
-        }
     }
 
     Scaffold(

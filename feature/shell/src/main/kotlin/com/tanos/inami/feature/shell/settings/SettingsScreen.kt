@@ -5,6 +5,7 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedContentTransitionScope
+import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -669,6 +670,7 @@ fun SettingsScreen(
             onSelectPreset = onThemePresetChange,
             onCustomSeedChange = onCustomSeedChange,
         )
+        LauncherIdentitySettings()
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
@@ -1406,6 +1408,7 @@ fun SettingsScreen(
                 Text("Import", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
             }
         }
+        LoginTransferSettings()
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {
@@ -1479,13 +1482,15 @@ fun SettingsScreen(
             subtitle = "Browse recent app logs and crash reports.",
             onClick = onOpenLogs,
         )
-        SettingsNavigationRow(
-            icon = Icons.Filled.BugReport,
-            title = "Debug",
-            subtitle = "Internal state and developer tools.",
-            onClick = onOpenDebug,
-        )
-        ActivityDemoSettings()
+        if (BuildConfig.DEBUG) {
+            SettingsNavigationRow(
+                icon = Icons.Filled.BugReport,
+                title = "Debug",
+                subtitle = "Internal state and developer tools.",
+                onClick = onOpenDebug,
+            )
+            ActivityDemoSettings()
+        }
     }
                 }
                     }
