@@ -1,4 +1,4 @@
-package com.tanos.inami.data.internal
+package com.tanos.inami.database
 
 import androidx.room.RoomRawQuery
 import androidx.sqlite.SQLiteStatement
@@ -53,8 +53,24 @@ class SmartQueryCompilerTest {
             SmartPlaylistRule(RuleField.GENRE, RuleOp.EQ, emptyList()),
         )
         val (sql, args) = capture(SmartQueryCompiler.compile(SmartPlaylistRuleSet(RuleCombine.ALL, rules)))
-        assertTrue(sql.contains("WHERE 1 = 1"))
+        assertTrue(sql.contains("WHERE songs.isDeleted = 0 AND songs.isUnavailable = 0 AND (1 = 1)"))
         assertTrue(args.isEmpty())
+
+        val negative = capture(SmartQueryCompiler.compile(SmartPlaylistRuleSet(RuleCombine.ALL, emptyList(), -2)))
+        assertEquals(listOf(0L), negative.second)
+    }
+
+    @Test
+    fun `genre rule matches curated library genres`() {
+        val (sql, args) = capture(
+            SmartQueryCompiler.compile(
+                SmartPlaylistRuleSet(RuleCombine.ALL, listOf(rule(RuleField.GENRE, RuleOp.EQ, "J-Pop"))),
+            ),
+        )
+        assertTrue(sql.contains("FROM song_genres sg JOIN genres g"))
+        assertTrue(sql.contains("g.name = ? COLLATE NOCASE"))
+        assertFalse(sql.contains("metadata_cache"))
+        assertEquals(listOf("J-Pop"), args)
     }
 
     @Test
@@ -80,7 +96,7 @@ class SmartQueryCompilerTest {
                 SmartPlaylistRuleSet(RuleCombine.ALL, listOf(rule(RuleField.RATING, RuleOp.EQ, "5"))),
             ),
         )
-        assertTrue(ratingSql.contains("WHERE (0)"))
+        assertTrue(ratingSql.contains("AND ((0))"))
         assertTrue(ratingArgs.isEmpty())
     }
 

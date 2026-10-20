@@ -1,11 +1,16 @@
 package com.tanos.inami.model
 
+/** A listen. Streamed songs carry their own [title], [artist] and [sourceUrl]; library plays copy them from the song. */
 data class PlayEvent(
     val id: Long = 0,
     val songId: Long,
     val playedAtSec: Long,
     val msPlayed: Long,
     val completed: Boolean,
+    val title: String? = null,
+    val artist: String? = null,
+    val durationMs: Long? = null,
+    val sourceUrl: String? = null,
 )
 
 data class SongPlayCount(

@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.LastFmRepository
@@ -8,11 +10,14 @@ import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.LastFmSessionStore
+import com.tanos.inami.data.internal.LoginBundleCipher
 import com.tanos.inami.data.internal.SoulseekCredentialStore
 import com.tanos.inami.model.LastFmProfile
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -23,13 +28,14 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
     private val lastFmRepository: LastFmRepository,
     private val lastFmSessionStore: LastFmSessionStore,
     private val soulseekCredentialStore: SoulseekCredentialStore,
+    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : LoginTransferRepository {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
-    override suspend fun exportAll(): Result<String> = runCatching {
+    override suspend fun exportAll(passphrase: CharArray): Result<String> = runCatching {
         val soulseek = soulseekCredentialStore.get()
         val lastFm = lastFmSessionStore.profile.value
-        json.encodeToString(
+        val plain = json.encodeToString(
             LoginBundle.serializer(),
             LoginBundle(
                 youtubeMusicCookies = youtubeMusicRepository.exportSession(),
@@ -37,12 +43,21 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
                 lastFm = lastFm?.let { LastFmSession(it.username, it.sessionKey, it.avatarUrl) },
             ),
         )
+        withContext(defaultDispatcher) { LoginBundleCipher.encrypt(plain, passphrase) }
     }.onFailure { error ->
         if (error is CancellationException) throw error
     }
 
-    override suspend fun importAll(json: String): Result<LoginImportResult> = runCatching {
-        val bundle = this.json.decodeFromString(LoginBundle.serializer(), json)
+    override fun requiresPassphrase(text: String): Boolean = LoginBundleCipher.isEncrypted(text)
+
+    override suspend fun importAll(text: String, passphrase: CharArray?): Result<LoginImportResult> = runCatching {
+        val plain = if (LoginBundleCipher.isEncrypted(text)) {
+            requireNotNull(passphrase) { "Passphrase required" }
+            withContext(defaultDispatcher) { LoginBundleCipher.decrypt(text, passphrase) }
+        } else {
+            text
+        }
+        val bundle = json.decodeFromString(LoginBundle.serializer(), plain)
         val imported = mutableListOf<String>()
         val rejected = mutableListOf<String>()
 

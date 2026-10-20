@@ -11,7 +11,10 @@ import com.tanos.inami.data.OnThisDayMemories
 import com.tanos.inami.data.OnThisDayScrobble
 import com.tanos.inami.data.RediscoverSelection
 import com.tanos.inami.data.RediscoveryPick
+import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamedPlaysRepository
+import com.tanos.inami.data.internal.HistoryTrackStreams
 import com.tanos.inami.data.history.LastFmHistoryImportEngine
 import com.tanos.inami.data.history.LastFmLibraryMatcher
 import com.tanos.inami.data.history.LastFmTrackIdentity
@@ -29,6 +32,7 @@ import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.MusicMercyFeedbackEntity
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.onlineTrackKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.LocalDate
 import java.time.ZoneId
@@ -58,6 +62,8 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
     private val habitsDao: ListeningHabitsDao,
     private val sessionStore: LastFmSessionStore,
     private val settingsRepository: SettingsRepository,
+    private val streamedPlays: StreamedPlaysRepository,
+    private val historyStreams: HistoryTrackStreams,
     @param:ApplicationContext private val context: Context,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : ListeningMemoriesRepository {
@@ -104,7 +110,7 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         // Stable through the day, new with every redraw, and spread across artists like the Home row.
         val seed = Math.floorDiv(nowEpochSec, SECONDS_PER_DAY) * GENERATION_SEED_STRIDE + generation.value
         val pool = candidatePool(nowEpochSec, lastFmSurface, limit * SELECTION_POOL_FACTOR)
-        RediscoverCurator.select(pool, emptyMap(), nowEpochSec, Random(seed), limit)
+        withStreams(RediscoverCurator.select(pool, emptyMap(), nowEpochSec, Random(seed), limit + spareFor(limit))).take(limit)
     }
 
     override suspend fun reshuffleRediscoveries(): Long = withContext(ioDispatcher) {
@@ -131,7 +137,8 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
             val drawGeneration = if (reshuffle) generation.value + 1 else generation.value
             val pool = candidatePool(nowEpochSec, LastFmSurface.MEMORIES, limit * SELECTION_POOL_FACTOR)
             val shown = loadShownLocked(nowEpochSec)
-            val picks = RediscoverCurator.select(pool, shown, nowEpochSec, Random(System.nanoTime() xor nowEpochSec), limit)
+            val drawn = RediscoverCurator.select(pool, shown, nowEpochSec, Random(System.nanoTime() xor nowEpochSec), limit + spareFor(limit))
+            val picks = withStreams(drawn).take(limit)
             if (picks.isNotEmpty()) recordShownLocked(picks.map(RediscoveryPick::songId), nowEpochSec)
             RediscoverSelection(picks, nowEpochSec).also { selection ->
                 // An empty row usually means the library or history is still loading; try again next time.
@@ -167,7 +174,15 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         }
         val account = lastFmAccount(surface)
         val lastFm = account?.let { lastFmCandidates(it, nowEpochSec) }
-        lastFm?.picks?.forEach { pick ->
+        // Forgotten favourites are rarely still in the library: removed, streamed and scrobbled songs count too.
+        val offLibrary = if (historyStreams.canStream()) {
+            val libraryKeys = habitsDao.songIdentities().mapTo(HashSet()) { onlineTrackKey(it.title, it.artist) }
+            (offLibraryPicks(nowEpochSec, dormantBefore) + lastFm?.offLibrary.orEmpty())
+                .filter { it.track != null && it.track.key !in libraryKeys }
+        } else {
+            emptyList()
+        }
+        (lastFm?.picks.orEmpty() + offLibrary).forEach { pick ->
             val existing = picks[pick.songId]
             if (existing == null || pick.score > existing.score) picks[pick.songId] = pick
         }
@@ -175,7 +190,10 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         if (picks.isEmpty()) return emptyList()
 
         val recent = recentPlays(nowEpochSec, account, lastFm)
-        val facets = facetsFor(picks.keys + recent.songPlays.keys)
+        val offLibraryFacets = picks.values.mapNotNull { pick ->
+            pick.track?.let { pick.songId to SongFacets(LastFmTrackIdentity.primaryArtistKey(it.artist), emptySet()) }
+        }.toMap()
+        val facets = facetsFor((picks.keys - offLibraryFacets.keys) + recent.songPlays.keys) + offLibraryFacets
         val taste = ListeningTaste.from(recent.songPlays, facets, recent.otherArtistPlays)
         val scored = RediscoverCurator.score(picks.values, taste, facets)
         val kept = ArrayList<RediscoverCurator.Scored>(wanted)
@@ -187,6 +205,45 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         }
         return kept.take(wanted)
     }
+
+    private suspend fun offLibraryPicks(nowEpochSec: Long, dormantBefore: Long): List<RediscoveryPick> {
+        val streamed = streamedPlays.observeTopStreamed(STREAMED_CANDIDATES).first()
+            .filter { it.playCount >= MIN_LOCAL_PLAYS && it.lastPlayedSec in 1 until dormantBefore }
+            .map { play ->
+                HistoryTrack(play.title, play.artist, play.durationMs, play.sourceUrl, play.artworkUri) to
+                    DormantSongRow(0L, play.playCount, play.lastPlayedSec, MIN_ACTIVE_DAYS)
+            }
+        val removed = playStatsDao.dormantOffLibrarySongs(MIN_LOCAL_PLAYS, MIN_ACTIVE_DAYS, dormantBefore, LOCAL_CANDIDATES)
+            .map { row ->
+                HistoryTrack(row.title, row.artist.orEmpty(), row.durationMs ?: 0L, row.sourceUrl) to
+                    DormantSongRow(0L, row.playCount, row.lastPlayedSec, row.activeDays)
+            }
+        val candidates = (streamed + removed).filter { it.first.title.isNotBlank() }.distinctBy { it.first.key }
+        val maxPlays = candidates.maxOfOrNull { it.second.playCount } ?: 0
+        return candidates.map { (track, row) ->
+            RediscoveryPick(
+                songId = track.songId,
+                plays = row.playCount.toLong(),
+                lastPlayedEpochSec = row.lastPlayedSec,
+                score = localScore(row, maxPlays, nowEpochSec),
+                fromLastFm = false,
+                track = track,
+            )
+        }
+    }
+
+    /** Off-library picks need something to stream; ones that can't be found are left out of the row. */
+    private suspend fun withStreams(picks: List<RediscoveryPick>): List<RediscoveryPick> {
+        val tracks = picks.mapNotNull(RediscoveryPick::track)
+        if (tracks.isEmpty()) return picks
+        val playable = historyStreams.playable(tracks).associateBy(HistoryTrack::key)
+        return picks.mapNotNull { pick ->
+            val track = pick.track ?: return@mapNotNull pick
+            playable[track.key]?.let { pick.copy(track = it) }
+        }
+    }
+
+    private fun spareFor(limit: Int): Int = (limit / 2).coerceAtLeast(1)
 
     private class RecentPlays(val songPlays: Map<Long, Int>, val otherArtistPlays: Map<String, Int>)
 
@@ -285,7 +342,11 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         return sessionStore.profile.value?.username?.takeIf(String::isNotBlank)
     }
 
-    private class LastFmCandidates(val picks: List<RediscoveryPick>, val songsByTrack: Map<String, List<Long>>)
+    private class LastFmCandidates(
+        val picks: List<RediscoveryPick>,
+        val songsByTrack: Map<String, List<Long>>,
+        val offLibrary: List<RediscoveryPick> = emptyList(),
+    )
 
     private suspend fun lastFmCandidates(account: String, nowEpochSec: Long): LastFmCandidates? = try {
         if (!historyReady(account)) {
@@ -332,8 +393,9 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
             habitsDao.songIdentities(),
             aggregates.map { LastFmTrackIdentityRow(it.trackKey, it.displayTitle, it.displayArtist) },
         )
-        if (matches.isEmpty()) return LastFmCandidates(emptyList(), emptyMap())
         val feedback = historyDao.mercyFeedback(account).associateBy(MusicMercyFeedbackEntity::trackKey)
+        val offLibrary = scoreOffLibrary(aggregates.filter { it.trackKey !in matches }, feedback, nowEpochSec)
+        if (matches.isEmpty()) return LastFmCandidates(emptyList(), emptyMap(), offLibrary)
         val bySong = HashMap<Long, MutableList<LastFmTrackAggregateEntity>>()
         aggregates.forEach { aggregate ->
             matches[aggregate.trackKey]?.forEach { songId -> bySong.getOrPut(songId) { ArrayList(1) } += aggregate }
@@ -354,8 +416,40 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
                 fromLastFm = true,
             )
         }
-        return LastFmCandidates(picks, matches)
+        return LastFmCandidates(picks, matches, offLibrary)
     }
+
+    private fun scoreOffLibrary(
+        aggregates: List<LastFmTrackAggregateEntity>,
+        feedback: Map<String, MusicMercyFeedbackEntity>,
+        nowEpochSec: Long,
+    ): List<RediscoveryPick> = aggregates
+        .filter { it.displayTitle.isNotBlank() && it.displayArtist.isNotBlank() }
+        .groupBy { onlineTrackKey(it.displayTitle, it.displayArtist) }
+        .values
+        .mapNotNull { group ->
+            if (group.any { feedback[it.trackKey]?.blocked == true }) return@mapNotNull null
+            val combined = group.combined()
+            val result = (
+                MusicMercyScorer.evaluate(
+                    combined,
+                    null,
+                    feedback[combined.trackKey]?.copy(lastShownEpochSec = null),
+                    nowEpochSec,
+                ) as? MercyEvaluation.Eligible
+                )?.result ?: return@mapNotNull null
+            val track = HistoryTrack(combined.displayTitle, combined.displayArtist)
+            RediscoveryPick(
+                songId = track.songId,
+                plays = result.totalScrobbles,
+                lastPlayedEpochSec = result.lastPlayedEpochSec,
+                score = (result.confidence / 100.0).coerceIn(0.0, 1.0),
+                fromLastFm = true,
+                track = track,
+            )
+        }
+        .sortedByDescending(RediscoveryPick::score)
+        .take(LAST_FM_OFF_LIBRARY_CANDIDATES)
 
     private fun List<LastFmTrackAggregateEntity>.combined(): LastFmTrackAggregateEntity {
         if (size == 1) return first()
@@ -445,6 +539,8 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         const val MIN_LOCAL_PLAYS = 3
         const val MIN_ACTIVE_DAYS = 2
         const val LOCAL_CANDIDATES = 200
+        const val STREAMED_CANDIDATES = 300
+        const val LAST_FM_OFF_LIBRARY_CANDIDATES = 300
         const val GENERATION_SEED_STRIDE = 1_000_003L
     }
 }

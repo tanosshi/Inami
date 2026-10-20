@@ -83,6 +83,28 @@ class M3uPlaylistImporterTest {
         assertNull(result.single().song)
     }
 
+    @Test
+    fun `matches titles written only in non-Latin scripts`() {
+        val library = listOf(
+            song(1, "夜に駆ける", "YOASOBI"),
+            song(2, "紅蓮華", "LiSA"),
+            song(3, "봄날", "BTS"),
+            song(4, "Кукушка", "Кино"),
+        )
+        val content = """
+            #EXTM3U
+            music/紅蓮華.flac
+            #EXTINF:200,Кино - Кукушка
+            other/track01.mp3
+            music/봄날.mp3
+            music/夜に駆ける.m4a
+            music/存在しない.mp3
+        """.trimIndent()
+
+        val result = M3uPlaylistImporter.match(content, library)
+        assertEquals(listOf(2L, 4L, 3L, 1L, null), result.map { it.song?.id })
+    }
+
     private fun song(id: Long, title: String, artist: String, displayName: String = "$title.mp3") = SongEntity(
         id = id,
         mediaUri = "content://library/$displayName",

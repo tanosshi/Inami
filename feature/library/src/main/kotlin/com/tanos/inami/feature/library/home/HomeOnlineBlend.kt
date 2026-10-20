@@ -7,7 +7,8 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
-import java.util.Locale
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
 
 data class OnlineHomeTrack(
     val key: String,
@@ -48,14 +49,6 @@ data class OnlineHomeTrack(
         )
     }
 }
-
-fun onlineTrackKey(title: String, artist: String): String =
-    "${artist.matchText()}|${title.matchText()}"
-
-/** Negative ids never collide with library rows and stay stable across refreshes. */
-fun onlineSongId(key: String): Long = -(key.hashCode().toLong() and 0x7fffffffL) - ONLINE_ID_OFFSET
-
-fun isOnlineHomeSongId(id: Long): Boolean = id <= -ONLINE_ID_OFFSET
 
 internal fun streamedHomeTracks(plays: List<StreamedPlay>): List<OnlineHomeTrack> {
     val top = plays.maxOfOrNull { it.playCount }?.coerceAtLeast(1) ?: return emptyList()
@@ -153,9 +146,6 @@ internal fun blendOnlineIntoSongs(library: List<Song>, online: List<OnlineHomeTr
     return result.distinctBy(Song::id)
 }
 
-private fun String.matchText(): String = lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
-
-private const val ONLINE_ID_OFFSET = 1_000_000_000_000L
 private const val REPEAT_BONUS = 0.35f
 private const val AGREEMENT_BONUS = 0.5f
 private const val ONLINE_SLOT_EVERY = 3

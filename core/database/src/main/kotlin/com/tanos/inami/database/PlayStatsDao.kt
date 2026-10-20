@@ -34,6 +34,70 @@ interface PlayStatsDao {
     @Insert
     suspend fun recordAll(events: List<PlayEventEntity>): List<Long>
 
+    /** Records a play with its song's details copied in, so the play keeps describing the song after it is deleted. */
+    @Query(
+        """
+        INSERT INTO play_events (songId, playedAtSec, msPlayed, completed, title, artist, durationMs)
+        SELECT :songId, :playedAtSec, :msPlayed, :completed, title, artist, durationMs FROM songs WHERE id = :songId
+        """,
+    )
+    suspend fun recordWithDetails(songId: Long, playedAtSec: Long, msPlayed: Long, completed: Boolean)
+
+    /** Copies song details into plays recorded without them (older plays, restored backups). */
+    @Query(FILL_EVENT_DETAILS)
+    suspend fun fillMissingEventDetails()
+
+    /**
+     * Songs played often that are not in the library (streamed, deleted or in the recycling bin), per title and
+     * artist, not heard since [dormantBeforeSec].
+     */
+    @Query(
+        """
+        SELECT MAX(title) AS title, MAX(artist) AS artist, MAX(durationMs) AS durationMs, MAX(sourceUrl) AS sourceUrl,
+               SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END) AS playCount,
+               MAX(playedAtSec) AS lastPlayedSec,
+               COUNT(DISTINCT playedAtSec / 86400) AS activeDays
+        FROM play_events
+        WHERE title IS NOT NULL AND songId NOT IN (SELECT id FROM songs WHERE isDeleted = 0)
+        GROUP BY lower(artist), lower(title)
+        HAVING playCount >= :minPlays AND activeDays >= :minActiveDays AND lastPlayedSec < :dormantBeforeSec
+        ORDER BY playCount DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun dormantOffLibrarySongs(minPlays: Int, minActiveDays: Int, dormantBeforeSec: Long, limit: Int): List<OffLibraryPlaysRow>
+
+    /** Like [playsOnDates], for songs not in the library, per title and artist. */
+    @Query(
+        """
+        SELECT MAX(title) AS title, MAX(artist) AS artist, MAX(durationMs) AS durationMs, MAX(sourceUrl) AS sourceUrl,
+               COUNT(id) AS playCount, MAX(playedAtSec) AS lastPlayedSec, 0 AS activeDays
+        FROM play_events
+        WHERE title IS NOT NULL AND songId NOT IN (SELECT id FROM songs WHERE isDeleted = 0)
+          AND playedAtSec < :beforeSec
+          AND strftime('%m-%d', playedAtSec, 'unixepoch', 'localtime') IN (:monthDays)
+        GROUP BY lower(artist), lower(title)
+        ORDER BY playCount DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun offLibraryPlaysOnDates(monthDays: List<String>, beforeSec: Long, limit: Int): List<OffLibraryPlaysRow>
+
+    /** Like [ListeningHabitsDao.repeatCandidates], for songs not in the library: plays since and before [recentSinceSec]. */
+    @Query(
+        """
+        SELECT MAX(title) AS title, MAX(artist) AS artist, MAX(durationMs) AS durationMs, MAX(sourceUrl) AS sourceUrl,
+               SUM(CASE WHEN playedAtSec >= :recentSinceSec AND completed = 1 THEN 1 ELSE 0 END) AS recentPlays,
+               SUM(CASE WHEN playedAtSec < :recentSinceSec AND completed = 1 THEN 1 ELSE 0 END) AS baselinePlays
+        FROM play_events
+        WHERE title IS NOT NULL AND playedAtSec >= :baselineSinceSec
+          AND songId NOT IN (SELECT id FROM songs WHERE isDeleted = 0)
+        GROUP BY lower(artist), lower(title)
+        HAVING recentPlays >= :minRecentPlays
+        """,
+    )
+    suspend fun offLibraryRepeatCandidates(recentSinceSec: Long, baselineSinceSec: Long, minRecentPlays: Int): List<OffLibraryRepeatRow>
+
     @Query("SELECT * FROM play_events ORDER BY playedAtSec, id")
     suspend fun allEvents(): List<PlayEventEntity>
 
@@ -258,6 +322,33 @@ data class OnThisDayPlayRow(
     val playCount: Int,
     val lastPlayedSec: Long,
 )
+
+data class OffLibraryPlaysRow(
+    val title: String,
+    val artist: String?,
+    val durationMs: Long?,
+    val sourceUrl: String?,
+    val playCount: Int,
+    val lastPlayedSec: Long,
+    val activeDays: Int,
+)
+
+data class OffLibraryRepeatRow(
+    val title: String,
+    val artist: String?,
+    val durationMs: Long?,
+    val sourceUrl: String?,
+    val recentPlays: Int,
+    val baselinePlays: Int,
+)
+
+internal const val FILL_EVENT_DETAILS = """
+    UPDATE play_events SET
+        title = (SELECT title FROM songs WHERE songs.id = play_events.songId),
+        artist = (SELECT artist FROM songs WHERE songs.id = play_events.songId),
+        durationMs = (SELECT durationMs FROM songs WHERE songs.id = play_events.songId)
+    WHERE title IS NULL AND songId IN (SELECT id FROM songs)
+"""
 
 data class DormantSongRow(
     val songId: Long,

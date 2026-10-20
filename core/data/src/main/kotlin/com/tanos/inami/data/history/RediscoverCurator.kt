@@ -80,6 +80,7 @@ internal object RediscoverCurator {
     private const val POOL_FACTOR = 5
     private const val FIRST_DETOUR_SLOT = 3
     private const val DETOUR_SPACING = 4
+    private const val FILL_ARTIST_SHARE = 8
 
     data class Scored(val pick: RediscoveryPick, val score: Double, val onTaste: Boolean, val artistKey: String?)
 
@@ -131,8 +132,9 @@ internal object RediscoverCurator {
         }
         drawn.forEach { take(it, artistCap = 1, respectDetours = true) }
         drawn.forEach { take(it, artistCap = 2, respectDetours = true) }
-        // Too few songs fit the current taste: a fuller row of detours beats a near-empty one.
-        drawn.forEach { take(it, artistCap = Int.MAX_VALUE, respectDetours = false) }
+        // Too few songs fit the current taste: a fuller row of detours beats a near-empty one, but one artist
+        // never fills it.
+        drawn.forEach { take(it, artistCap = (limit / FILL_ARTIST_SHARE).coerceAtLeast(2), respectDetours = false) }
 
         val row = onTaste.mapTo(ArrayList(limit)) { it.pick }
         detours.forEachIndexed { index, detour ->

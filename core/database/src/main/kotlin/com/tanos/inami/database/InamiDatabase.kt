@@ -41,13 +41,14 @@ import androidx.room.TypeConverters
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
     ],
-    version = 31,
+    version = 32,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
         AutoMigration(from = 27, to = 28),
         AutoMigration(from = 29, to = 30),
         AutoMigration(from = 30, to = 31),
+        AutoMigration(from = 31, to = 32, spec = PlayHistoryDetailsMigration::class),
     ],
     exportSchema = true,
 )

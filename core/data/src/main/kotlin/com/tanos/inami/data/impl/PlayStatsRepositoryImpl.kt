@@ -26,7 +26,14 @@ class PlayStatsRepositoryImpl @Inject constructor(
 ) : PlayStatsRepository {
 
     override suspend fun record(event: PlayEvent) {
-        withContext(ioDispatcher) { dao.record(event.toEntity()) }
+        withContext(ioDispatcher) {
+            // Streamed plays describe themselves; library plays take their details from the song row.
+            if (event.title != null) {
+                dao.record(event.toEntity())
+            } else {
+                dao.recordWithDetails(event.songId, event.playedAtSec, event.msPlayed, event.completed)
+            }
+        }
     }
 
     override fun observeTopSongs(limit: Int): Flow<List<SongPlayCount>> =

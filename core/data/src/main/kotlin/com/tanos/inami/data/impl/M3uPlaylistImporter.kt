@@ -125,13 +125,13 @@ internal object M3uPlaylistImporter {
         .replace(Regex("\\p{M}+"), "")
         .replace("&", " and ")
         .replace(Regex("(?i)\\b(feat|ft|featuring)\\.?\\s+"), " ")
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
         .trim()
         .replace(Regex("\\s+"), " ")
 
     fun similarity(a: String, b: String): Double {
-        if (a == b) return 1.0
         if (a.isEmpty() || b.isEmpty()) return 0.0
+        if (a == b) return 1.0
         val edit = 1.0 - levenshtein(a, b).toDouble() / max(a.length, b.length)
         val aTokens = a.split(' ').filter { it.length > 1 }.toSet()
         val bTokens = b.split(' ').filter { it.length > 1 }.toSet()

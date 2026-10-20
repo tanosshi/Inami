@@ -35,6 +35,8 @@ import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.model.LastFmTasteProfile
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
 import dagger.Lazy
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject

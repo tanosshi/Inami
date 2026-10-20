@@ -15,7 +15,18 @@ data class LoginImportResult(
         }
 }
 
+class WrongPassphraseException : IllegalArgumentException("Wrong passphrase")
+
 interface LoginTransferRepository {
-    suspend fun exportAll(): Result<String>
-    suspend fun importAll(json: String): Result<LoginImportResult>
+    /** Encrypted with [passphrase]; the plain JSON never leaves memory. */
+    suspend fun exportAll(passphrase: CharArray): Result<String>
+
+    fun requiresPassphrase(text: String): Boolean
+
+    /** [passphrase] is required for encrypted files; legacy plain files import without one. */
+    suspend fun importAll(text: String, passphrase: CharArray?): Result<LoginImportResult>
+
+    companion object {
+        const val MIN_PASSPHRASE_LENGTH = 8
+    }
 }

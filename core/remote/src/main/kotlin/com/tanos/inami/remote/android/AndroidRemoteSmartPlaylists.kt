@@ -82,7 +82,7 @@ class AndroidRemoteSmartPlaylists @Inject constructor(
     private suspend fun query(id: Long): RoomRawQuery {
         val rules = repository.getRuleSet(id) ?: throw RemoteServerException(RemoteErrorCode.NOT_FOUND)
         // Matches Android's existing rule semantics; deterministic ties keep paged rows stable.
-        val query = AndroidRemoteSmartQuery.compile(rules)
+        val query = SmartQueryCompiler.compile(rules)
         var sql = query.sql.replace("ORDER BY RANDOM()", "ORDER BY ((songs.id * 1103515245) % 2147483647)")
         val limitAt = sql.lastIndexOf(" LIMIT ")
         sql = if (limitAt >= 0) sql.substring(0, limitAt) + ", songs.id ASC" + sql.substring(limitAt)
