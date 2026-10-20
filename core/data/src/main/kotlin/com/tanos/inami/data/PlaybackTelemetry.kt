@@ -7,6 +7,8 @@ import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.combine
@@ -171,17 +173,31 @@ class PlaybackTelemetry @Inject constructor(
         if (completed && track.song.source == SongSource.STREAM && !TaildriveUris.isTaildrive(track.song.sourceUri)) {
             runCatching { streamedPlays.get().record(track.song, track.startedAtSec) }
         }
-        runCatching {
-            playStatsRepository.get().record(
-                PlayEvent(
-                    songId = track.song.id,
-                    playedAtSec = track.startedAtSec,
-                    msPlayed = playedMs,
-                    completed = completed,
-                ),
-            )
-        }
+        runCatching { playStatsRepository.get().record(playEventFor(track.song, track.startedAtSec, playedMs, completed)) }
         scrobbleIfDue(track, snapshot)
+    }
+
+    /**
+     * Streamed songs have no library row; their plays are kept under the same off-library id history picks use, so
+     * auto playlists and Rediscover see them by date like any other play.
+     */
+    private fun playEventFor(song: Song, playedAtSec: Long, playedMs: Long, completed: Boolean): PlayEvent {
+        val streamUrl = song.streamSourceUrl?.takeIf(String::isNotBlank) ?: song.sourceUri.takeIf { it.startsWith("http") }
+        if (song.source != SongSource.STREAM || TaildriveUris.isTaildrive(song.sourceUri) || streamUrl == null ||
+            song.title.isBlank()
+        ) {
+            return PlayEvent(songId = song.id, playedAtSec = playedAtSec, msPlayed = playedMs, completed = completed)
+        }
+        return PlayEvent(
+            songId = onlineSongId(onlineTrackKey(song.title, song.artist)),
+            playedAtSec = playedAtSec,
+            msPlayed = playedMs,
+            completed = completed,
+            title = song.title,
+            artist = song.artist,
+            durationMs = song.durationMs.takeIf { it > 0L },
+            sourceUrl = streamUrl,
+        )
     }
 
     /** Scrobbles follow the user's own rule, independent of when a play counts for local statistics. */

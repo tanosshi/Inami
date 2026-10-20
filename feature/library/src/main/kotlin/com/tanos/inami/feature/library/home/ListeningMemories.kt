@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.home
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.ListeningMemoriesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.OnThisDayMemories
@@ -11,6 +12,8 @@ import com.tanos.inami.data.RediscoveryPick
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate
@@ -61,7 +64,26 @@ data class OnThisDayUi(
 }
 
 @Immutable
-data class RediscoverItem(val song: Song, val plays: Long, val lastPlayedEpochSec: Long, val fromLastFm: Boolean)
+data class RediscoverItem(
+    val song: Song,
+    val plays: Long,
+    val lastPlayedEpochSec: Long,
+    val fromLastFm: Boolean,
+    val inLibrary: Boolean = true,
+)
+
+internal fun HistoryTrack.toStreamSong(): Song = Song(
+    id = songId,
+    title = title,
+    artist = artist,
+    album = "",
+    durationMs = durationMs,
+    artworkUri = artworkUrl,
+    sourceUri = sourceUrl.orEmpty(),
+    source = SongSource.STREAM,
+    streamSourceUrl = sourceUrl,
+    streamSourceBackend = StreamSource.NEWPIPE,
+)
 
 sealed interface MemoriesEvent {
     data class Hidden(val songId: Long, val title: String) : MemoriesEvent
@@ -214,10 +236,13 @@ class ListeningMemoriesViewModel @Inject constructor(
 
     private fun observeRediscover(picks: List<RediscoveryPick>): Flow<UiState<List<RediscoverItem>>> {
         if (picks.isEmpty()) return flowOf(UiState.Empty)
-        return musicRepository.observeSongs(picks.map(RediscoveryPick::songId)).map { songs ->
+        val libraryIds = picks.filter { it.track == null }.map(RediscoveryPick::songId)
+        val librarySongs = if (libraryIds.isEmpty()) flowOf(emptyList()) else musicRepository.observeSongs(libraryIds)
+        return librarySongs.map { songs ->
             val byId = songs.associateBy(Song::id)
             val items = picks.mapNotNull { pick ->
-                byId[pick.songId]?.let { RediscoverItem(it, pick.plays, pick.lastPlayedEpochSec, pick.fromLastFm) }
+                val song = pick.track?.toStreamSong() ?: byId[pick.songId] ?: return@mapNotNull null
+                RediscoverItem(song, pick.plays, pick.lastPlayedEpochSec, pick.fromLastFm, inLibrary = pick.track == null)
             }
             if (items.isEmpty()) UiState.Empty else UiState.Content(items)
         }

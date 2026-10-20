@@ -65,6 +65,8 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.model.NewRelease
 import com.tanos.inami.model.NewReleaseTrack
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle

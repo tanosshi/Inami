@@ -5,6 +5,8 @@ import com.tanos.inami.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.tanos.inami.model.isOnlineSongId
+import com.tanos.inami.model.onlineTrackKey
 
 class HomeOnlineBlendTest {
     private fun song(id: Long) = Song(id = id, title = "Song $id", artist = "Artist $id", album = "Album", durationMs = 0, sourceUri = "")
@@ -23,10 +25,10 @@ class HomeOnlineBlendTest {
         val blended = blendOnlineIntoSongs(library, listOf(online("A", 0.2f), online("B", 0.9f)), limit = 9)
 
         assertEquals(9, blended.size)
-        assertTrue(isOnlineHomeSongId(blended[2].id))
-        assertTrue(isOnlineHomeSongId(blended[5].id))
+        assertTrue(isOnlineSongId(blended[2].id))
+        assertTrue(isOnlineSongId(blended[5].id))
         assertEquals("B", blended[2].title)
-        assertEquals(listOf(1L, 2L, 3L, 4L), blended.filterNot { isOnlineHomeSongId(it.id) }.take(4).map(Song::id))
+        assertEquals(listOf(1L, 2L, 3L, 4L), blended.filterNot { isOnlineSongId(it.id) }.take(4).map(Song::id))
     }
 
     @Test

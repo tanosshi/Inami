@@ -2,7 +2,11 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamedPlay
+import com.tanos.inami.data.StreamedPlaysRepository
+import com.tanos.inami.data.internal.HistoryTrackStreams
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.database.DormantSongRow
 import com.tanos.inami.database.LastFmHistoryDao
@@ -11,6 +15,7 @@ import com.tanos.inami.database.LastFmTrackAggregateEntity
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.OnThisDayPlayRow
 import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.OffLibraryPlaysRow
 import com.tanos.inami.database.SongIdentityRow
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LastFmPreferences
@@ -25,6 +30,7 @@ import io.mockk.slot
 import java.time.LocalDate
 import java.time.ZoneOffset
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -112,6 +118,28 @@ class ListeningMemoriesRepositoryImplTest {
     }
 
     @Test
+    fun `forgotten favourites outside the library stream when streaming is on`() = runTest {
+        val fixture = Fixture(this.testScheduler)
+        coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns emptyList()
+        coEvery { fixture.playStats.songsPlayedSince(any(), any()) } returns emptyList()
+        coEvery { fixture.playStats.dormantOffLibrarySongs(any(), any(), any(), any()) } returns listOf(
+            OffLibraryPlaysRow("Deleted Tune", "Old Band", 200_000L, sourceUrl = null, playCount = 9, lastPlayedSec = NOW - 200L * DAY, activeDays = 7),
+        )
+        fixture.library(SongIdentityRow(1, "Kept", "Someone"))
+        fixture.scrobbled(aggregate("text:gone", "Never Owned", "Far Away", total = 80))
+        fixture.streaming(
+            StreamedPlay("Streamed Gem", "Online Act", sourceUrl = "https://youtu.be/gem", playCount = 6, lastPlayedSec = NOW - 150L * DAY),
+            StreamedPlay("Kept", "Someone", sourceUrl = "https://youtu.be/kept", playCount = 9, lastPlayedSec = NOW - 150L * DAY),
+        )
+
+        val picks = fixture.repository.rediscoveries(NOW, LastFmSurface.LISTENING_HABITS)
+
+        val titles = picks.mapNotNull { it.track?.title }.toSet()
+        assertEquals(setOf("Deleted Tune", "Never Owned", "Streamed Gem"), titles)
+        assertTrue(picks.all { it.songId < 0L && it.track?.sourceUrl != null })
+    }
+
+    @Test
     fun `a song scrobbled lately under another key is not forgotten`() = runTest {
         val fixture = Fixture(this.testScheduler)
         coEvery { fixture.playStats.dormantFavourites(any(), any(), any(), any()) } returns emptyList()
@@ -191,6 +219,10 @@ class ListeningMemoriesRepositoryImplTest {
     ) {
         val playStats = mockk<PlayStatsDao>()
         val historyDao = mockk<LastFmHistoryDao>()
+        private val streamedPlays = mockk<StreamedPlaysRepository>()
+        private val historyStreams = mockk<HistoryTrackStreams> {
+            coEvery { canStream() } returns false
+        }
         private val habitsDao = mockk<ListeningHabitsDao>()
         private val preferences = mockk<SharedPreferences>(relaxed = true) {
             every { getString("hidden_rediscoveries", null) } returns hidden
@@ -224,6 +256,7 @@ class ListeningMemoriesRepositoryImplTest {
             coEvery { habitsDao.songCount() } returns 0
             coEvery { habitsDao.maxSongId() } returns 0L
             coEvery { habitsDao.songIdentities() } returns emptyList()
+            coEvery { playStats.dormantOffLibrarySongs(any(), any(), any(), any()) } returns emptyList()
         }
 
         fun library(vararg songs: SongIdentityRow) {
@@ -240,9 +273,20 @@ class ListeningMemoriesRepositoryImplTest {
             habitsDao = habitsDao,
             sessionStore = sessionStore,
             settingsRepository = settings,
+            streamedPlays = streamedPlays,
+            historyStreams = historyStreams,
             context = context,
             ioDispatcher = StandardTestDispatcher(scheduler),
         )
+
+        /** Lets off-library songs in: everything streams, Last.fm-only songs found under a made-up link. */
+        fun streaming(vararg plays: StreamedPlay) {
+            coEvery { historyStreams.canStream() } returns true
+            every { streamedPlays.observeTopStreamed(any()) } returns flowOf(plays.toList())
+            coEvery { historyStreams.playable(any(), any()) } answers {
+                firstArg<List<HistoryTrack>>().map { it.copy(sourceUrl = it.sourceUrl ?: "https://youtu.be/${it.key}") }
+            }
+        }
     }
 
     private fun play(songId: Long, year: Int) = OnThisDayPlayRow(songId, year, playCount = 2, lastPlayedSec = 0L)

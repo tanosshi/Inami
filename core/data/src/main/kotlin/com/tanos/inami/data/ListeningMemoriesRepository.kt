@@ -1,6 +1,8 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.LastFmSurface
+import com.tanos.inami.model.onlineSongId
+import com.tanos.inami.model.onlineTrackKey
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.Flow
@@ -75,10 +77,27 @@ data class OnThisDayLocalPlay(val songId: Long, val year: Int, val plays: Int)
 
 data class OnThisDayScrobble(val title: String, val artist: String, val year: Int, val plays: Int)
 
+/**
+ * A pick that is no longer (or never was) in the library: [songId] is then [HistoryTrack.songId], a negative id that
+ * never matches a library row, and [track] says what to stream.
+ */
 data class RediscoveryPick(
     val songId: Long,
     val plays: Long,
     val lastPlayedEpochSec: Long,
     val score: Double,
     val fromLastFm: Boolean,
+    val track: HistoryTrack? = null,
 )
+
+/** A song from the listening history without a library row: scrobbled, streamed, or removed from the library. */
+data class HistoryTrack(
+    val title: String,
+    val artist: String,
+    val durationMs: Long = 0L,
+    val sourceUrl: String? = null,
+    val artworkUrl: String? = null,
+) {
+    val key: String get() = onlineTrackKey(title, artist)
+    val songId: Long get() = onlineSongId(key)
+}

@@ -2,8 +2,10 @@ package com.tanos.inami.data.di
 
 import android.content.Context
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
@@ -28,6 +30,7 @@ internal object DataStoreModule {
         @ApplicationContext context: Context,
         @Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
     ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
+        corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
         scope = CoroutineScope(ioDispatcher + SupervisorJob()),
         produceFile = { context.preferencesDataStoreFile("inami_settings") },
     )

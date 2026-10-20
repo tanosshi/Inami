@@ -2,11 +2,13 @@ package com.tanos.inami.data.impl
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.BackupMetadata
 import com.tanos.inami.data.BackupMetadataField
+import com.tanos.inami.data.BackupPlayEvent
 import com.tanos.inami.data.BackupPlayStat
 import com.tanos.inami.data.BackupTelemetryCounter
 import com.tanos.inami.data.BackupPlaylist
@@ -21,6 +23,8 @@ import com.tanos.inami.data.BackupSmartPlaylist
 import com.tanos.inami.data.LibraryBackup
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
+import com.tanos.inami.data.internal.BackupSongMatcher
+import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlayEventEntity
@@ -51,6 +55,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     private val playlistDao: PlaylistDao,
     private val smartPlaylistDao: SmartPlaylistDao,
+    private val database: InamiDatabase,
     private val playStatsDao: PlayStatsDao,
     private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
@@ -193,6 +198,21 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         }
 
+        val events = if (selection.includeStats) {
+            playStatsDao.allEvents().mapNotNull { event ->
+                val path = songById[event.songId]?.mediaUri ?: return@mapNotNull null
+                BackupPlayEvent(path, event.playedAtSec, event.msPlayed, event.completed)
+            }
+        } else null
+
+        val usedPaths = buildSet {
+            playlists?.forEach { addAll(it.songPaths) }
+            stats?.forEach { add(it.songPath) }
+            events?.forEach { add(it.songPath) }
+            metadata?.forEach { add(it.mediaUri) }
+        }
+        val songRefs = songById.values.filter { it.mediaUri in usedPaths }.map(BackupSongMatcher::refOf)
+
         val backup = LibraryBackup(
             exportedAtSec = nowSec(),
             settings = settings,
@@ -200,9 +220,11 @@ internal class SyncRepositoryImpl @Inject constructor(
             playlists = playlists,
             smartPlaylists = smart,
             playStats = stats,
+            playEvents = events,
             telemetryCounters = telemetry,
             metadata = metadata,
             metadataFields = selection.metadataFields,
+            songs = songRefs.takeIf { it.isNotEmpty() },
         )
         writeText(destDocumentUri, json.encodeToString(LibraryBackup.serializer(), backup))
         InamiResult.Success(Unit)
@@ -241,64 +263,56 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         }
 
-        backup.playlists.orEmpty().forEachIndexed { index, pl ->
-            if (index !in selection.playlistIndexes) return@forEachIndexed
-            val songIds = resolvePaths(pl.songPaths)
-            val playlistId = playlistDao.insertPlaylist(
-                PlaylistEntity(name = pl.name, createdAtSec = nowSec(), isSmart = false),
-            )
-            if (songIds.isNotEmpty()) playlistDao.insertMembers(songIds.mapIndexed { i, id ->
-                PlaylistSongEntity(playlistId = playlistId, songId = id, position = i)
-            })
-            playlistsRestored++
-        }
+        val library = songDao.observeAll().first()
+        val matcher = BackupSongMatcher(library, backup.songs.orEmpty())
 
-        backup.smartPlaylists.orEmpty().forEachIndexed { index, sp ->
-            if (index in selection.smartPlaylistIndexes) {
-                smartPlaylistDao.insert(SmartPlaylistEntity(name = sp.name, ruleSetJson = sp.ruleSetJson))
+        val playlistsToRestore = backup.playlists.orEmpty()
+            .filterIndexed { index, _ -> index in selection.playlistIndexes }
+            .map { it.name to it.songPaths.mapNotNull(matcher::resolve) }
+        val existingPlaylists = playlistDao.observePlaylists().first()
+            .filter { existing -> playlistsToRestore.any { it.first == existing.name } }
+            .map { it.name to playlistDao.observePlaylistTracks(it.id).first().map { row -> row.id } }
+            .toSet()
+        val existingSmart = smartPlaylistDao.observeAll().first().map { it.name to it.ruleSetJson }.toSet()
+
+        val existingEvents = if (selection.includeStats) playStatsDao.allEvents() else emptyList()
+        val selectedMetadata = selection.metadataFields.intersect(availableMetadataFields(backup))
+
+        database.withTransaction {
+            playlistsToRestore.forEach { restored ->
+                if (restored in existingPlaylists) return@forEach
+                val (name, songIds) = restored
+                val playlistId = playlistDao.insertPlaylist(
+                    PlaylistEntity(name = name, createdAtSec = nowSec(), isSmart = false),
+                )
+                if (songIds.isNotEmpty()) playlistDao.insertMembers(songIds.mapIndexed { i, id ->
+                    PlaylistSongEntity(playlistId = playlistId, songId = id, position = i)
+                })
                 playlistsRestored++
             }
-        }
 
-        if (selection.includeStats) {
-            val songs = songDao.observeAll().first()
-            val byUri = songs.associateBy { it.mediaUri }
-            val byTail = songs.associateBy { it.mediaUri.fileTail() }
-            backup.playStats.orEmpty().forEach { stat ->
-                val song = byUri[stat.songPath] ?: byTail[stat.songPath.fileTail()] ?: return@forEach
-                repeat(stat.playCount.coerceAtLeast(0)) { offset ->
-                    playStatsDao.record(
-                        PlayEventEntity(
-                            songId = song.id,
-                            playedAtSec = stat.lastPlayedSec - offset,
-                            msPlayed = song.durationMs,
-                            completed = true,
-                        ),
-                    )
+            backup.smartPlaylists.orEmpty().forEachIndexed { index, sp ->
+                if (index in selection.smartPlaylistIndexes && (sp.name to sp.ruleSetJson) !in existingSmart) {
+                    smartPlaylistDao.insert(SmartPlaylistEntity(name = sp.name, ruleSetJson = sp.ruleSetJson))
+                    playlistsRestored++
                 }
-                statsRestored++
             }
-        }
 
-        if (selection.includeStats) {
-            backup.telemetryCounters.orEmpty().forEach { counter ->
-                telemetryDao.upsert(
-                    TelemetryCounterEntity(counter.category, counter.key, counter.value),
-                )
-                statsRestored++
+            if (selection.includeStats) {
+                statsRestored += restorePlays(backup, matcher, existingEvents, library)
+                backup.telemetryCounters.orEmpty().forEach { counter ->
+                    telemetryDao.upsert(TelemetryCounterEntity(counter.category, counter.key, counter.value))
+                    statsRestored++
+                }
             }
-        }
 
-        val selectedMetadata = selection.metadataFields.intersect(availableMetadataFields(backup))
-        if (selectedMetadata.isNotEmpty()) {
-            val songs = songDao.observeAll().first()
-            val byUri = songs.associateBy { it.mediaUri }
-            val byTail = songs.associateBy { it.mediaUri.fileTail() }
-            backup.metadata.orEmpty().forEach { item ->
-                val song = byUri[item.mediaUri] ?: byTail[item.mediaUri.fileTail()] ?: return@forEach
-                val old = metadataDao.get(song.id) ?: MetadataCacheEntity(songId = song.id)
-                metadataDao.upsert(old.merge(item, selectedMetadata))
-                metadataRestored++
+            if (selectedMetadata.isNotEmpty()) {
+                backup.metadata.orEmpty().forEach { item ->
+                    val songId = matcher.resolve(item.mediaUri) ?: return@forEach
+                    val old = metadataDao.get(songId) ?: MetadataCacheEntity(songId = songId)
+                    metadataDao.upsert(old.merge(item, selectedMetadata))
+                    metadataRestored++
+                }
             }
         }
 
@@ -315,9 +329,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setUseDynamicColor(s.useDynamicColor)
                 settingsRepository.setAmoledDark(s.amoledDark)
                 settingsRepository.setCustomSeedColor(s.customSeedColor)
-                settingsRepository.setColorSource(s.colorSource)
-                settingsRepository.setLauncherIcon(s.launcherIconId)
-                settingsRepository.setAppDisplayNameOverride(s.appDisplayNameOverride)
+                settingsRepository.setLauncherIdentity(s.launcherIconId, s.launcherNameId)
                 settingsRepository.setUiPreset(s.uiPreset)
                 settingsRepository.setAppFont(s.appFont)
                 settingsRepository.setAnimationSpeed(s.animationSpeed)
@@ -443,7 +455,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private fun settingKeys(group: BackupSettingsGroup): Set<String> = when (group) {
         BackupSettingsGroup.APPEARANCE -> setOf(
             "navMode", "themeMode", "themePresetId", "useDynamicColor", "amoledDark",
-            "customSeedColor", "colorSource", "launcherIconId", "appDisplayNameOverride",
+            "customSeedColor", "launcherIconId", "launcherNameId",
             "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "reduceMotion", "cornerRadiusDp",
             "tabIndicatorStyle", "activityIndicatorStyle", "enabledTabs",
         )
@@ -523,16 +535,63 @@ internal class SyncRepositoryImpl @Inject constructor(
 
     private suspend fun resolvePaths(paths: List<String>): List<Long> {
         if (paths.isEmpty()) return emptyList()
-        val all = songDao.observeAll().first()
-        val byUri = all.associateBy { it.mediaUri }
-        val byTail = HashMap<String, SongEntity>(all.size)
-        for (s in all) byTail.putIfAbsent(s.mediaUri.fileTail(), s)
-        return paths.mapNotNull { p ->
-            (byUri[p] ?: byTail[p.fileTail()])?.id
-        }
+        val matcher = BackupSongMatcher(songDao.observeAll().first())
+        return paths.mapNotNull(matcher::resolve)
     }
 
-    private fun String.fileTail(): String = substringAfterLast('/').substringBefore('?').lowercase()
+    /**
+     * Exact events are merged by (song, time), so restoring the same backup again adds nothing. Older backups
+     * only hold a count per song: only the plays the library is missing are added.
+     */
+    private suspend fun restorePlays(
+        backup: LibraryBackup,
+        matcher: BackupSongMatcher,
+        existing: List<PlayEventEntity>,
+        library: List<SongEntity>,
+    ): Int {
+        val events = backup.playEvents
+        if (events != null) {
+            val known = existing.mapTo(HashSet()) { it.songId to it.playedAtSec }
+            val added = events.mapNotNull { event ->
+                val songId = matcher.resolve(event.songPath) ?: return@mapNotNull null
+                if (!known.add(songId to event.playedAtSec)) return@mapNotNull null
+                PlayEventEntity(
+                    songId = songId,
+                    playedAtSec = event.playedAtSec,
+                    msPlayed = event.msPlayed,
+                    completed = event.completed,
+                )
+            }
+            if (added.isNotEmpty()) {
+                playStatsDao.recordAll(added)
+                playStatsDao.fillMissingEventDetails()
+            }
+            return added.distinctBy { it.songId }.size
+        }
+
+        val completedCounts = existing.filter { it.completed }.groupingBy { it.songId }.eachCount().toMutableMap()
+        val durations = library.associate { it.id to it.durationMs }
+        var restored = 0
+        backup.playStats.orEmpty().forEach { stat ->
+            val songId = matcher.resolve(stat.songPath) ?: return@forEach
+            val missing = stat.playCount - (completedCounts[songId] ?: 0)
+            if (missing <= 0) return@forEach
+            playStatsDao.recordAll(
+                List(missing) { offset ->
+                    PlayEventEntity(
+                        songId = songId,
+                        playedAtSec = stat.lastPlayedSec - offset,
+                        msPlayed = durations[songId] ?: 0L,
+                        completed = true,
+                    )
+                },
+            )
+            completedCounts[songId] = stat.playCount
+            restored++
+        }
+        if (restored > 0) playStatsDao.fillMissingEventDetails()
+        return restored
+    }
 
     private fun writeText(documentUri: String, content: String) {
         context.contentResolver.openOutputStream(Uri.parse(documentUri), "wt")?.use { out ->

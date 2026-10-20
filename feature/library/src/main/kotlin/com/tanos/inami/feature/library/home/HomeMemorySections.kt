@@ -263,7 +263,7 @@ internal fun rediscoverCaption(item: RediscoverItem, nowSec: Long): String {
         else -> "a few months ago"
     }
     val plays = if (item.plays == 1L) "1 play" else "${item.plays} plays"
-    return "Last played $since · $plays"
+    return if (item.inLibrary) "Last played $since · $plays" else "Streams · last played $since · $plays"
 }
 
 internal fun yearLabel(year: Int, today: LocalDate): String {

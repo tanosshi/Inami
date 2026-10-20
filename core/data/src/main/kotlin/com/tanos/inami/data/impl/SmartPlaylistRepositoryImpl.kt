@@ -4,7 +4,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SmartPlaylistRepository
 import com.tanos.inami.data.internal.RuleSetJson
-import com.tanos.inami.data.internal.SmartQueryCompiler
+import com.tanos.inami.database.SmartQueryCompiler
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartPlaylistEntity

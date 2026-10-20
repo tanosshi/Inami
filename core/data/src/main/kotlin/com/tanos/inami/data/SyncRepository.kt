@@ -102,12 +102,26 @@ data class LibraryBackup(
     val playlists: List<BackupPlaylist>? = null,
     val smartPlaylists: List<BackupSmartPlaylist>? = null,
     val playStats: List<BackupPlayStat>? = null,
+    val playEvents: List<BackupPlayEvent>? = null,
     val telemetryCounters: List<BackupTelemetryCounter>? = null,
     val metadata: List<BackupMetadata>? = null,
     val metadataFields: Set<BackupMetadataField> = emptySet(),
+    val songs: List<BackupSongRef>? = null,
 ) {
-    companion object { const val SCHEMA_VERSION = 4 }
+    companion object { const val SCHEMA_VERSION = 5 }
 }
+
+@Serializable
+data class BackupSongRef(
+    val path: String,
+    val displayName: String? = null,
+    val title: String? = null,
+    val artist: String? = null,
+    val durationMs: Long? = null,
+)
+
+@Serializable
+data class BackupPlayEvent(val songPath: String, val playedAtSec: Long, val msPlayed: Long, val completed: Boolean)
 
 @Serializable
 data class BackupPlaylist(val name: String, val songPaths: List<String>)

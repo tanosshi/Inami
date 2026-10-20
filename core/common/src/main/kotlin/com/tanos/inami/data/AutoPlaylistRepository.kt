@@ -8,6 +8,8 @@ interface AutoPlaylistRepository {
 
     suspend fun setEnabled(kind: AutoPlaylistKind, enabled: Boolean)
 
+    suspend fun kindFor(playlistId: Long): AutoPlaylistKind?
+
     suspend fun refresh(kinds: Set<AutoPlaylistKind>? = null)
 
     fun refreshInBackground(kinds: Set<AutoPlaylistKind>? = null)

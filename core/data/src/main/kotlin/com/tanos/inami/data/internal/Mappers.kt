@@ -125,6 +125,10 @@ fun PlayEvent.toEntity(): PlayEventEntity = PlayEventEntity(
     playedAtSec = playedAtSec,
     msPlayed = msPlayed,
     completed = completed,
+    title = title,
+    artist = artist,
+    durationMs = durationMs,
+    sourceUrl = sourceUrl,
 )
 
 fun SongPlayCountRow.toModel(): SongPlayCount = SongPlayCount(
