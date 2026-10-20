@@ -70,6 +70,7 @@ class MusicRepositoryPagingTest {
         defaultDispatcher = UnconfinedTestDispatcher(testScheduler),
         applicationScope = backgroundScope,
         recyclingBinRepository = mockk(relaxed = true),
+        deviceDeleteRequests = mockk(relaxed = true),
         folderIndex = mockk(relaxed = true),
     )
 

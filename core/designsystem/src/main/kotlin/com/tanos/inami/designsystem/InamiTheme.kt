@@ -62,8 +62,7 @@ fun InamiTheme(
 }
 
 val isDynamicColorSupported: Boolean
-    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-        !Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
 
 private fun shapesFromRadius(radiusDp: Int): Shapes {
     val r = radiusDp.coerceIn(0, 48).dp

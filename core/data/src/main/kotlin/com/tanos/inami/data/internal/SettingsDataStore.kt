@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -17,7 +18,6 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.ColorSource
 import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
@@ -60,7 +60,9 @@ import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
+import java.io.IOException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -68,32 +70,36 @@ import kotlinx.serialization.json.Json
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
 ) {
-    val settings: Flow<AppSettings> = dataStore.data.map { it.toAppSettings() }
+    private val data: Flow<Preferences> = dataStore.data.catch { error ->
+        if (error is IOException) emit(emptyPreferences()) else throw error
+    }
+
+    val settings: Flow<AppSettings> = data.map { it.toAppSettings() }
 
     /** Raw preference snapshots — the telemetry diff collector counts per-key changes here. */
-    val rawPreferences: Flow<Preferences> = dataStore.data
+    val rawPreferences: Flow<Preferences> = data
 
     /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
-    val safTrees: Flow<Set<String>> = dataStore.data.map { it[Keys.SAF_TREES] ?: emptySet() }
+    val safTrees: Flow<Set<String>> = data.map { it[Keys.SAF_TREES] ?: emptySet() }
 
     /** SAF trees whose songs should be excluded from library scans. */
     val ignoredSafTrees: Flow<Set<String>> =
-        dataStore.data.map { it[Keys.IGNORED_SAF_TREES] ?: emptySet() }
+        data.map { it[Keys.IGNORED_SAF_TREES] ?: emptySet() }
 
     val debugCorruptedSongIds: Flow<Set<String>> =
-        dataStore.data.map { it[Keys.DEBUG_CORRUPTED_SONG_IDS] ?: emptySet() }
+        data.map { it[Keys.DEBUG_CORRUPTED_SONG_IDS] ?: emptySet() }
 
     /** Version of the one-shot local metadata backfill already completed (0 = never ran). */
     val metadataBackfillVersion: Flow<Int> =
-        dataStore.data.map { it[Keys.METADATA_BACKFILL_VERSION] ?: 0 }
+        data.map { it[Keys.METADATA_BACKFILL_VERSION] ?: 0 }
 
     val hideDuplicatesEnabled: Flow<Boolean> =
-        dataStore.data.map { it[Keys.HIDE_DUPLICATES] ?: true }
+        data.map { it[Keys.HIDE_DUPLICATES] ?: true }
 
     val duplicateRules: Flow<com.tanos.inami.model.DuplicateRules> =
-        dataStore.data.map { it.decodeDuplicateRules() }
+        data.map { it.decodeDuplicateRules() }
 
-    val albumSeed: Flow<Long?> = dataStore.data.map { prefs ->
+    val albumSeed: Flow<Long?> = data.map { prefs ->
         prefs[Keys.ALBUM_SEED].takeIf { it != Long.MIN_VALUE }
     }
 
@@ -118,11 +124,10 @@ internal class SettingsDataStore(
         fun setCustomSeedColor(argb: Long?) {
             if (argb == null) prefs.remove(Keys.CUSTOM_SEED) else prefs[Keys.CUSTOM_SEED] = argb
         }
-        fun setColorSource(source: ColorSource) { prefs[Keys.COLOR_SOURCE] = source.name }
         fun setSyncThemeToAlbum(enabled: Boolean) { prefs[Keys.SYNC_THEME_TO_ALBUM] = enabled }
-        fun setLauncherIcon(id: String) { prefs[Keys.LAUNCHER_ICON] = id }
-        fun setAppDisplayNameOverride(name: String?) {
-            if (name == null) prefs.remove(Keys.APP_NAME) else prefs[Keys.APP_NAME] = name
+        fun setLauncherIdentity(iconId: String, nameId: String) {
+            prefs[Keys.LAUNCHER_ICON] = iconId
+            prefs[Keys.LAUNCHER_NAME] = nameId
         }
         fun setUiPreset(preset: UiPreset) { prefs[Keys.UI_PRESET] = preset.name }
         fun setAppFont(font: AppFont) { prefs[Keys.APP_FONT] = font.name }
@@ -224,7 +229,6 @@ internal class SettingsDataStore(
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
         fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
         fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
-        fun setCrossSyncMainSource(provider: SyncProvider) { prefs[Keys.CROSS_SYNC_MAIN_SOURCE] = provider.name }
         fun setCrossSyncTrigger(trigger: CrossSyncTrigger) { prefs[Keys.CROSS_SYNC_TRIGGER] = trigger.name }
         fun setCrossSyncMethod(method: CrossSyncMethod) { prefs[Keys.CROSS_SYNC_METHOD] = method.name }
         fun setCustomCrossfadeCurveStrength(strength: Float) {
@@ -490,10 +494,9 @@ internal class SettingsDataStore(
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
         val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val CUSTOM_SEED = androidx.datastore.preferences.core.longPreferencesKey("custom_seed_argb")
-        val COLOR_SOURCE = stringPreferencesKey("color_source")
         val SYNC_THEME_TO_ALBUM = booleanPreferencesKey("sync_theme_to_album")
         val LAUNCHER_ICON = stringPreferencesKey("launcher_icon")
-        val APP_NAME = stringPreferencesKey("app_name_override")
+        val LAUNCHER_NAME = stringPreferencesKey("launcher_name")
         val NORMALIZATION = stringPreferencesKey("normalization_mode")
         val PRE_AMP_DB = floatPreferencesKey("pre_amp_db")
         val SKIP_SILENCE = booleanPreferencesKey("skip_silence")
@@ -522,7 +525,6 @@ internal class SettingsDataStore(
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
         val CROSS_SYNC_PROVIDERS = stringSetPreferencesKey("cross_sync_providers")
         val CROSS_SYNC_STRATEGY = stringPreferencesKey("cross_sync_strategy")
-        val CROSS_SYNC_MAIN_SOURCE = stringPreferencesKey("cross_sync_main_source")
         val CROSS_SYNC_TRIGGER = stringPreferencesKey("cross_sync_trigger")
         val CROSS_SYNC_METHOD = stringPreferencesKey("cross_sync_method")
         val IMPROVE_STREAMED_COVERS = booleanPreferencesKey("improve_streamed_covers")
@@ -677,9 +679,8 @@ internal class SettingsDataStore(
             amoledDark = this[Keys.AMOLED_DARK] ?: defaults.amoledDark,
             customSeedColor = this[Keys.CUSTOM_SEED],
             syncThemeToAlbum = this[Keys.SYNC_THEME_TO_ALBUM] ?: defaults.syncThemeToAlbum,
-            colorSource = enumOrDefault(this[Keys.COLOR_SOURCE], defaults.colorSource),
             launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
-            appDisplayNameOverride = this[Keys.APP_NAME],
+            launcherNameId = this[Keys.LAUNCHER_NAME] ?: defaults.launcherNameId,
             uiPreset = enumOrDefault(this[Keys.UI_PRESET], defaults.uiPreset),
             appFont = when (val savedFont = this[Keys.APP_FONT]) {
                 "SPOTIFY_CIRCULAR" -> AppFont.SPOTIFY_CIRCULAR
@@ -777,7 +778,6 @@ internal class SettingsDataStore(
                 ?.mapNotNullTo(mutableSetOf()) { runCatching { SyncProvider.valueOf(it) }.getOrNull() }
                 ?: defaults.crossSyncProviders,
             crossSyncStrategy = enumOrDefault(this[Keys.CROSS_SYNC_STRATEGY], defaults.crossSyncStrategy),
-            crossSyncMainSource = enumOrDefault(this[Keys.CROSS_SYNC_MAIN_SOURCE], defaults.crossSyncMainSource),
             crossSyncTrigger = enumOrDefault(this[Keys.CROSS_SYNC_TRIGGER], defaults.crossSyncTrigger),
             crossSyncMethod = enumOrDefault(this[Keys.CROSS_SYNC_METHOD], defaults.crossSyncMethod),
             improveStreamedAlbumCovers = this[Keys.IMPROVE_STREAMED_COVERS] ?: defaults.improveStreamedAlbumCovers,

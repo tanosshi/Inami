@@ -27,7 +27,9 @@ import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
-import com.tanos.inami.model.ColorSource
+import com.tanos.inami.data.internal.LauncherAliasSwitcher
+import com.tanos.inami.model.LauncherIcon
+import com.tanos.inami.model.LauncherName
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
@@ -65,6 +67,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     private val store: SettingsDataStore,
     private val customProviderSecretStore: CustomProviderSecretStore,
     private val networkAccessPolicy: NetworkAccessPolicy,
+    private val launcherAliasSwitcher: LauncherAliasSwitcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
 
@@ -107,9 +110,12 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
     override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
     override suspend fun setSyncThemeToAlbum(enabled: Boolean) = store.edit { it.setSyncThemeToAlbum(enabled) }
-    override suspend fun setColorSource(source: ColorSource) = store.edit { it.setColorSource(source) }
-    override suspend fun setLauncherIcon(iconId: String) = store.edit { it.setLauncherIcon(iconId) }
-    override suspend fun setAppDisplayNameOverride(name: String?) = store.edit { it.setAppDisplayNameOverride(name) }
+    override suspend fun setLauncherIdentity(iconId: String, nameId: String) {
+        val icon = LauncherIcon.fromId(iconId)
+        val name = LauncherName.fromId(nameId)
+        store.edit { it.setLauncherIdentity(icon.id, name.id) }
+        launcherAliasSwitcher.apply(icon, name)
+    }
     override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }
     override suspend fun setProgressBarStyle(style: ProgressBarStyle) =
@@ -187,7 +193,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossSyncEnabled(enabled: Boolean) = store.edit { it.setCrossSyncEnabled(enabled) }
     override suspend fun setCrossSyncProviders(providers: Set<SyncProvider>) = store.edit { it.setCrossSyncProviders(providers) }
     override suspend fun setCrossSyncStrategy(strategy: CrossSyncStrategy) = store.edit { it.setCrossSyncStrategy(strategy) }
-    override suspend fun setCrossSyncMainSource(provider: SyncProvider) = store.edit { it.setCrossSyncMainSource(provider) }
     override suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger) = store.edit { it.setCrossSyncTrigger(trigger) }
     override suspend fun setCrossSyncMethod(method: CrossSyncMethod) = store.edit { it.setCrossSyncMethod(method) }
 

@@ -2,8 +2,6 @@ package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.common.userMessage
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -25,14 +23,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.LibraryRepository
-import com.tanos.inami.data.LoginTransferRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -48,25 +44,6 @@ fun DebugRoute(
     val state by viewModel.state.collectAsStateWithLifecycle()
     var confirmCorruption by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    var confirmLoginExport by remember { mutableStateOf(false) }
-    val context = LocalContext.current
-    val loginExporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json"),
-    ) { uri ->
-        uri?.let { target ->
-            viewModel.exportLogins { text ->
-                context.contentResolver.openOutputStream(target)?.bufferedWriter()?.use { it.write(text) }
-            }
-        }
-    }
-    val loginImporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument(),
-    ) { uri ->
-        uri?.let { source ->
-            val text = context.contentResolver.openInputStream(source)?.bufferedReader()?.use { it.readText() }
-            if (text != null) viewModel.importLogins(text)
-        }
-    }
 
     Column(
         modifier = Modifier
@@ -86,28 +63,6 @@ fun DebugRoute(
                 "files are never edited or deleted.",
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text("Login session transfer", style = MaterialTheme.typography.titleLarge)
-        Text(
-            "Exports full YouTube Music, Soulseek, and Last.fm sessions when available.",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OutlinedButton(
-            onClick = { confirmLoginExport = true },
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text("Export all logins")
-        }
-        OutlinedButton(
-            onClick = { loginImporter.launch(arrayOf("application/json", "text/plain")) },
-            modifier = Modifier.fillMaxWidth(),
-            shapes = ButtonDefaults.shapes(),
-        ) {
-            Text("Import all logins")
-        }
-        state.loginMessage?.let {
-            Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
 
         OutlinedButton(
             onClick = { confirmCorruption = true },
@@ -130,29 +85,6 @@ fun DebugRoute(
             Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         HeadTrackingDebugSection()
-    }
-
-    if (confirmLoginExport) {
-        AlertDialog(
-            onDismissRequest = { confirmLoginExport = false },
-            title = { Text("Export full login sessions?") },
-            text = {
-                Text(
-                    "This file contains reusable passwords, cookies, and session keys in plain text. " +
-                        "Anyone with the file can access linked accounts. Store it securely and delete it after use.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmLoginExport = false
-                    loginExporter.launch("inami-login-sessions.json")
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Export", color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirmLoginExport = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
-        )
     }
 
     if (confirmCorruption) {
@@ -202,40 +134,15 @@ fun DebugRoute(
 data class DebugUiState(
     val busy: Boolean = false,
     val message: String? = null,
-    val loginMessage: String? = null,
 )
 
 @HiltViewModel
 class DebugViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
-    private val loginTransferRepository: LoginTransferRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow(DebugUiState())
     val state: StateFlow<DebugUiState> = _state.asStateFlow()
-
-    fun exportLogins(write: (String) -> Unit) {
-        viewModelScope.launch {
-            loginTransferRepository.exportAll()
-                .onSuccess {
-                    write(it)
-                    _state.value = _state.value.copy(loginMessage = "Login sessions exported.")
-                }
-                .onFailure {
-                    _state.value = _state.value.copy(loginMessage = "Export failed: " + (it.userMessage ?: "unknown error"))
-                }
-        }
-    }
-
-    fun importLogins(json: String) {
-        viewModelScope.launch {
-            loginTransferRepository.importAll(json)
-                .onSuccess { result -> _state.value = _state.value.copy(loginMessage = result.message) }
-                .onFailure {
-                    _state.value = _state.value.copy(loginMessage = "Import failed: " + (it.userMessage ?: "invalid file"))
-                }
-        }
-    }
-
+
     fun corruptHalf() = runAction { count ->
         val corrupted = libraryRepository.debugCorruptHalfLibrary()
         count("Corrupted $corrupted indexed song${if (corrupted == 1) "" else "s"}.")

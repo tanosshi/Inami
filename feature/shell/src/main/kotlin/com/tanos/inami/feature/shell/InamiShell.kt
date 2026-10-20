@@ -176,6 +176,7 @@ fun InamiShell(
         PlaybackErrorDialogHost(playerBarViewModel)
         PlaybackNoticeHost(playerBarViewModel)
         DacRoutingPromptHost()
+        DeviceDeleteHost()
     }
 }
 
@@ -733,7 +734,7 @@ private fun InamiShellContent(
             }
         }
 
-        AnimatedScreen(visible = showDebug) {
+        if (BuildConfig.DEBUG) AnimatedScreen(visible = showDebug) {
             FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
                 DebugRoute(contentPadding = padding)
             }
