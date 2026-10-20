@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -83,6 +84,8 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.WorkflowStatusCard
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.model.CrossSyncStrategy
+import com.tanos.inami.model.songCountLabel
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.SyncProvider
@@ -225,15 +228,27 @@ fun CrossSyncingSettingsContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
+
+                SectionTitle("How to sync", strategyDescription(settings.crossSyncStrategy))
+                InamiConnectedChoiceGroup(
+                    options = listOf(CrossSyncStrategy.MAIN_SOURCE, CrossSyncStrategy.ADDED_DATE),
+                    selected = settings.crossSyncStrategy,
+                    onSelect = viewModel::setCrossSyncStrategy,
+                    label = ::strategyLabel,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
 
     if (pickerOpen) {
-        val linkedLocal = links.mapTo(HashSet()) { it.localPlaylistId }
         val linkedRemote = links.mapTo(HashSet()) { it.remotePlaylistId }
+        val remoteNames = remotePlaylists.associate { it.id.removePrefix("VL") to it.title }
         LinkWizardSheet(
-            localPlaylists = localPlaylists.filter { it.id !in linkedLocal && !it.isSmart },
+            localPlaylists = localPlaylists,
+            linkedTo = links.associate { link ->
+                link.localPlaylistId to (remoteNames[link.remotePlaylistId.removePrefix("VL")] ?: "YouTube Music")
+            },
             remotePlaylists = remotePlaylists.filter { it.id !in linkedRemote },
             onDismiss = { pickerOpen = false },
             onLink = { draft ->
@@ -409,6 +424,7 @@ private enum class WizardStep { LOCAL, REMOTE, POLICY }
 @Composable
 private fun LinkWizardSheet(
     localPlaylists: List<Playlist>,
+    linkedTo: Map<Long, String>,
     remotePlaylists: List<YouTubeMusicPlaylist>,
     onDismiss: () -> Unit,
     onLink: (LinkDraft) -> Unit,
@@ -451,10 +467,12 @@ private fun LinkWizardSheet(
                 when (current) {
                     WizardStep.LOCAL -> PickerList(
                         items = localPlaylists,
-                        empty = "Every local playlist is already linked, or you have none yet.",
+                        empty = "Create a playlist on this device first.",
                         key = { "local-${it.id}" },
                         title = Playlist::name,
-                        subtitle = { "${it.trackCount} songs" },
+                        subtitle = { playlist ->
+                            linkedTo[playlist.id]?.let { "Synced with $it" } ?: playlist.songCountLabel()
+                        },
                         artwork = { it.customArtworkUri ?: it.artworkUris.firstOrNull() },
                         selected = { it.id == localId },
                         onPick = {
@@ -484,7 +502,12 @@ private fun LinkWizardSheet(
                                 onClick = { onLink(current) },
                                 modifier = Modifier.fillMaxWidth().heightIn(min = height),
                                 shapes = ButtonDefaults.shapesFor(height),
-                            ) { Text("Link and sync", style = ButtonDefaults.textStyleFor(height)) }
+                            ) {
+                                Text(
+                                    if (current.localPlaylistId in linkedTo) "Replace link and sync" else "Link and sync",
+                                    style = ButtonDefaults.textStyleFor(height),
+                                )
+                            }
                         }
                     }
                 }
@@ -632,6 +655,16 @@ private data class LinkDraft(
     }
 }
 
+private fun strategyLabel(strategy: CrossSyncStrategy): String = when (strategy) {
+    CrossSyncStrategy.MAIN_SOURCE -> "Mirror main side"
+    CrossSyncStrategy.ADDED_DATE -> "Merge both"
+}
+
+private fun strategyDescription(strategy: CrossSyncStrategy): String = when (strategy) {
+    CrossSyncStrategy.MAIN_SOURCE -> "Each link follows its main side, so the other side matches it."
+    CrossSyncStrategy.ADDED_DATE -> "New songs from either side are added to the other. Nothing is removed."
+}
+
 private fun triggerLabel(trigger: CrossSyncTrigger): String = when (trigger) {
     CrossSyncTrigger.MANUAL -> "Manually"
     CrossSyncTrigger.ON_LAUNCH -> "On app launch"
@@ -677,6 +710,14 @@ internal fun crossSyncWorkflow(
         icon = Icons.Filled.Sync,
         title = "Syncing playlists",
         supportingText = "Each linked playlist is processed independently.",
+    )
+    syncState is CrossSyncUiState.Complete && syncState.report.downloadsPaused > 0 -> CrossSyncWorkflow(
+        key = "downloads-paused",
+        icon = Icons.Filled.PauseCircle,
+        title = "Synced, downloads paused",
+        supportingText = syncState.report.playlistsSynced.toString() + " playlists • " +
+            syncState.report.downloadsPaused + " missing songs waiting. " +
+            syncState.report.downloadsPausedReason.orEmpty(),
     )
     syncState is CrossSyncUiState.Complete -> CrossSyncWorkflow(
         key = "complete",

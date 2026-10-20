@@ -8,7 +8,7 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.YouTubeMusicResultInfo
-import com.tanos.inami.model.visibleTextOrNull
+import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.network.expiryFromUrl
@@ -102,7 +102,7 @@ class NewPipeStreamExtractor @Inject constructor(
             httpHeaders = playbackHeadersFor(best.content),
             expiresAtMillis = expiryFromUrl(best.content),
             backend = StreamSource.NEWPIPE,
-            artist = info.uploaderName?.visibleTextOrNull(),
+            artist = info.uploaderName?.uploaderArtistOrNull(),
         )
     }
 
@@ -123,7 +123,7 @@ class NewPipeStreamExtractor @Inject constructor(
             sourceId = url.substringAfterLast('=').substringBefore('&').ifBlank { url },
             sourceUrl = url,
             title = name.orEmpty(),
-            artist = uploaderName?.visibleTextOrNull(),
+            artist = uploaderName?.uploaderArtistOrNull(),
             durationMs = durationMs,
             thumbnailUrl = thumbnails.maxByOrNull { it.width }?.url,
             backend = StreamSource.NEWPIPE,

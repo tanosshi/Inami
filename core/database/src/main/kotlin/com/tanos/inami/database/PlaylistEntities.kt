@@ -124,6 +124,7 @@ data class CrossSyncPendingDownloadEntity(
     val createdAtSec: Long,
     val terminalState: String? = null,
     val errorReason: String? = null,
+    val replacementJson: String? = null,
 )
 
 @Entity(

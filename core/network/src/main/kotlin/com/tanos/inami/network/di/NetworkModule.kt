@@ -37,10 +37,8 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient =
-        // TODO: pass enableLogging = BuildConfig.DEBUG from :app once buildConfig is on; the
-        //   logger never logs at BODY level so the Last.fm session key is never written out.
         HttpClientProvider.build(
-            enableLogging = false,
+            enableLogging = BuildConfig.DEBUG,
             extraInterceptors = listOf(offlineModeInterceptor),
         )
 

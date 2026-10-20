@@ -14,8 +14,6 @@ import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
-import com.tanos.inami.data.metadata.NoOpWordTimingProvider
-import com.tanos.inami.data.metadata.WordTimingProvider
 import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.network.ArtistSearchService
@@ -111,10 +109,6 @@ object MetadataModule {
             .apply { if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("metadata")) }
             .build()
     }
-
-    @Provides
-    @Singleton
-    fun provideWordTimingProvider(): WordTimingProvider = NoOpWordTimingProvider()
 
     @Provides
     @Singleton

@@ -81,6 +81,7 @@ import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.model.songCountLabel
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
@@ -579,12 +580,7 @@ private fun PlaylistRow(
                 Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         },
-        supportingContent = {
-            Text(
-                playlist.trackCount.toString() + " " +
-                    if (playlist.trackCount == 1) "song" else "songs",
-            )
-        },
+        supportingContent = { Text(playlist.songCountLabel()) },
         leadingContent = { PlaylistLeadingArtwork(playlist) },
         trailingContent = {
             if (playlist.isSmart) {

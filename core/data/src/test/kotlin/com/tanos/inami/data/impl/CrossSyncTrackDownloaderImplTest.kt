@@ -121,7 +121,7 @@ class CrossSyncTrackDownloaderImplTest {
         metadataRepository: MetadataRepository = mockk(relaxed = true),
     ): CrossSyncTrackDownloaderImpl {
         val controller = mockk<SoulseekDownloadController>()
-        coEvery { controller.startDownload(any(), any(), any(), any(), any()) } returnsMany downloadIds
+        coEvery { controller.startDownload(any(), any(), any(), any(), any(), any()) } returnsMany downloadIds
         val settings = mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(appSettings)
         }
@@ -142,6 +142,7 @@ class CrossSyncTrackDownloaderImplTest {
             libraryRepository = library,
             playlistRepository = playlistRepository,
             metadataRepository = metadataRepository,
+            streamingRepository = { mockk(relaxed = true) },
             appScope = backgroundScope,
         )
     }

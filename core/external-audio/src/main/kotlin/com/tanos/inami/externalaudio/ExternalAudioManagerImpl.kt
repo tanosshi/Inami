@@ -86,7 +86,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
             addAction(ACTION_USB_PERMISSION)
         }
         if (Build.VERSION.SDK_INT >= 33) {
-            context.registerReceiver(receiver, filter, Context.RECEIVER_EXPORTED)
+            context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
         } else {
             // Export flags only exist from API 33; older releases deliver USB broadcasts either way.
             @SuppressLint("UnspecifiedRegisterReceiverFlag")

@@ -2,11 +2,13 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.WordTiming
+import kotlin.math.roundToLong
 
 /**
  * Predicts word timing for lines that are only synced per line. Each line's time until the next line is split
- * across its words by estimated syllables, and the sweep is capped at a slow singing pace so a line followed by
- * an instrumental gap doesn't crawl through the silence. Space-less scripts (Chinese, Japanese) split per character.
+ * across its words by estimated syllables, with the last word held longer and short pauses at punctuation, and the
+ * sweep is capped at a slow singing pace so a line followed by an instrumental gap doesn't crawl through the
+ * silence. Space-less scripts (Chinese, Japanese) split per character.
  */
 internal object WordTimingEstimator {
 
@@ -16,20 +18,33 @@ internal object WordTimingEstimator {
     fun estimate(lines: List<LyricLine>): List<LyricLine> = lines.mapIndexed { index, line ->
         if (line.words.isNotEmpty() || line.text.isBlank()) return@mapIndexed line
         val tokens = tokenize(line.text)
-        val weights = tokens.map(::syllables)
-        val totalWeight = weights.sum()
-        if (tokens.isEmpty() || totalWeight <= 0) return@mapIndexed line
+        if (tokens.isEmpty()) return@mapIndexed line
+        val syllableCounts = tokens.map(::syllables)
+        val sung = syllableCounts.mapIndexed { i, count -> count + if (i == tokens.lastIndex) FINAL_LENGTHENING else 0.0 }
+        val pauses = tokens.mapIndexed { i, token -> if (i == tokens.lastIndex) 0.0 else pauseAfter(token) }
+        val totalWeight = sung.sum() + pauses.sum()
+        if (totalWeight <= 0.0) return@mapIndexed line
         val nextStart = lines.getOrNull(index + 1)?.startMs
-        val available = (nextStart ?: (line.startMs + totalWeight * LAST_LINE_MS_PER_SYLLABLE)) - line.startMs
-        val span = minOf((available * FILL_RATIO).toLong(), totalWeight * MAX_MS_PER_SYLLABLE)
+        val available = (nextStart ?: (line.startMs + syllableCounts.sum() * LAST_LINE_MS_PER_SYLLABLE)) - line.startMs
+        val span = minOf((available * FILL_RATIO).toLong(), (totalWeight * MAX_MS_PER_SYLLABLE).toLong())
         if (span < tokens.size * MIN_WORD_MS) return@mapIndexed line
-        var elapsedWeight = 0
-        val words = tokens.mapIndexed { tokenIndex, token ->
-            val start = line.startMs + span * elapsedWeight / totalWeight
-            elapsedWeight += weights[tokenIndex]
-            WordTiming(startMs = start, endMs = line.startMs + span * elapsedWeight / totalWeight, text = token)
+        var cursor = 0.0
+        val words = tokens.mapIndexed { i, token ->
+            val start = line.startMs + (span * cursor / totalWeight).roundToLong()
+            cursor += sung[i]
+            val end = line.startMs + (span * cursor / totalWeight).roundToLong()
+            cursor += pauses[i]
+            WordTiming(startMs = start, endMs = end, text = token)
         }
         line.copy(words = words, wordsEstimated = true)
+    }
+
+    /** Singers breathe at punctuation: the sweep holds there instead of running straight into the next word. */
+    internal fun pauseAfter(token: String): Double = when (token.trimEnd().lastOrNull()) {
+        '.', '!', '?', '。', '！', '？', '…' -> SENTENCE_PAUSE
+        ',', ';', ':', '、', '，' -> CLAUSE_PAUSE
+        '-', '–', '—' -> DASH_PAUSE
+        else -> 0.0
     }
 
     /** Tokens whose concatenation is exactly [text]; trailing spaces stay on the word they follow. */
@@ -80,6 +95,10 @@ internal object WordTimingEstimator {
 
     private fun isHangul(char: Char): Boolean = Character.UnicodeBlock.of(char) == Character.UnicodeBlock.HANGUL_SYLLABLES
 
+    private const val FINAL_LENGTHENING = 0.8
+    private const val SENTENCE_PAUSE = 0.9
+    private const val CLAUSE_PAUSE = 0.5
+    private const val DASH_PAUSE = 0.3
     private const val FILL_RATIO = 0.92
     private const val MAX_MS_PER_SYLLABLE = 450L
     private const val LAST_LINE_MS_PER_SYLLABLE = 350L

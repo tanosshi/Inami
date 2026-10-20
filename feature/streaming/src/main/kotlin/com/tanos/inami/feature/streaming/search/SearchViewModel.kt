@@ -3,6 +3,8 @@ package com.tanos.inami.feature.streaming.search
 import com.tanos.inami.model.visibleTextOrNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.network.resolver.onlineFailureMessage
@@ -52,6 +54,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
@@ -87,6 +90,7 @@ class SearchViewModel @Inject constructor(
     private val remoteTrackLanguageFilter: RemoteTrackLanguageFilter,
     private val searchHistoryRepository: SearchHistoryRepository,
     private val playStatsRepository: PlayStatsRepository,
+    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -237,7 +241,8 @@ class SearchViewModel @Inject constructor(
                 combine(trackResults.withCompletion(), artistResults, playlistResults, ::toPhase)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SearchPhase.Idle)
+        // Only uiState holds the stop grace period; a second one here would keep providers searching twice as long.
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchPhase.Idle)
 
     private val discoveredArtists = MutableStateFlow<Map<String, String>>(emptyMap())
 
@@ -320,7 +325,7 @@ class SearchViewModel @Inject constructor(
                 else -> musicRepository.search(q)
             }
         }
-        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .flowOn(defaultDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     private val displayedLocalResults: StateFlow<List<Song>> = combine(
@@ -336,7 +341,7 @@ class SearchViewModel @Inject constructor(
             (lyricsSongs + local).distinctBy { it.id }
         }
         merged.mapNotNull { it.applyMinimalQuickFilter(minimalEnabled) }
-    }.flowOn(kotlinx.coroutines.Dispatchers.Default)
+    }.flowOn(defaultDispatcher)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
@@ -392,7 +397,7 @@ class SearchViewModel @Inject constructor(
                 } to played.isNotEmpty()
             }
         }
-        .flowOn(kotlinx.coroutines.Dispatchers.Default)
+        .flowOn(defaultDispatcher)
 
     private val idleContent: StateFlow<SearchIdleContent> = combine(
         searchHistoryRepository.observeRecentSearches(),

@@ -244,6 +244,7 @@ class DownloadsViewModel @Inject constructor(
         DownloadFailureKind.DESTINATION_PERMISSION -> "Inami can't write to the download folder. Choose it again."
         DownloadFailureKind.DESTINATION_EXISTS -> "A file with the same name is already in the download folder."
         DownloadFailureKind.PROCESSING -> "The audio couldn't be converted. Try another format."
+        DownloadFailureKind.SOURCE_UNAVAILABLE -> "YouTube removed or region-blocked this upload. Pick another version of the song."
         DownloadFailureKind.UNKNOWN -> "Try again, or pick another version of the song."
     }
 

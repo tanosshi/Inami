@@ -365,6 +365,24 @@ internal class StreamingRepositoryImpl @Inject constructor(
         return SoulseekTrackInfo(artist = lead, title = title, album = album)
     }
 
+    override suspend fun withAlbumCover(track: RemoteTrack): RemoteTrack {
+        val settings = settingsRepository.observeSettings().first()
+        val normalized = track.withNormalizedDisplay()
+        if (!settings.improveStreamedAlbumCovers || settings.networking.offlineMode) return normalized
+        val info = normalized.coverLookupInfo() ?: return normalized
+        val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
+        val match = try {
+            searchMetadata.peek(info, seconds, settings) ?: searchMetadata.resolve(info, seconds, settings)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Cover lookup failed for ${track.title}", error)
+            null
+        }
+        val artwork = match?.artworkUrl ?: return normalized
+        return normalized.copy(thumbnailUrl = artwork, album = normalized.album ?: match.album)
+    }
+
     private fun RemoteTrack.withStreamCover(covers: Map<String, CoverMatch>): RemoteTrack {
         if (covers.isEmpty()) return this
         val match = coverLookupInfo()?.let(searchMetadata::keyOf)?.let(covers::get) ?: return this

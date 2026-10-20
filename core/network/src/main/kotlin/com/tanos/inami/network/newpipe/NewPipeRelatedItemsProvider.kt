@@ -4,6 +4,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.uploaderArtistOrNull
 import java.net.URI
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
@@ -38,7 +39,7 @@ class NewPipeRelatedItemsProvider @Inject constructor(
             sourceId = id,
             sourceUrl = url,
             title = name.orEmpty(),
-            artist = uploaderName,
+            artist = uploaderName?.uploaderArtistOrNull(),
             durationMs = duration * 1_000L,
             thumbnailUrl = thumbnails.maxByOrNull { it.width }?.url,
             backend = StreamSource.NEWPIPE,

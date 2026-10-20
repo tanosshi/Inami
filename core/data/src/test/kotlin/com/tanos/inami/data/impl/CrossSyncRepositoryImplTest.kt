@@ -6,6 +6,7 @@ import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncDownloadRequest
+import com.tanos.inami.data.CrossSyncRetry
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -86,6 +87,33 @@ class CrossSyncRepositoryImplTest {
     }
 
     @Test
+    fun `missing downloads pause with one reason when downloads cannot start`() = runTest {
+        val links = listOf(1L, 2L).map { id ->
+            CrossSyncPlaylistLink(
+                localPlaylistId = id,
+                remotePlaylistId = "PL$id",
+                createdAtSec = 1,
+                primary = CrossSyncPrimary.YOUTUBE_MUSIC,
+                missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
+            )
+        }
+        val downloader = FakeTrackDownloader(blockedReason = "Choose a download folder")
+
+        val report = CrossSyncRepositoryImpl(
+            FakeYouTubeMusicRepository(),
+            FakePlaylistRepository(links),
+            downloader,
+        ).syncYouTubeMusic().getOrThrow()
+
+        assertEquals(0, downloader.queued)
+        assertEquals(1, downloader.blockChecks)
+        assertEquals(0, report.downloadsQueued)
+        assertEquals(2, report.playlistsSynced)
+        assertTrue(report.downloadsPaused > 0)
+        assertEquals("Choose a download folder", report.downloadsPausedReason)
+    }
+
+    @Test
     fun `local primary pushes missing songs using stored ids with method A`() = runTest {
         val link = CrossSyncPlaylistLink(
             localPlaylistId = 1,
@@ -136,6 +164,27 @@ class CrossSyncRepositoryImplTest {
 
         assertEquals(listOf("freshVid"), youtube.addedVideoIds)
     }
+
+    @Test
+    fun `merge strategy adds both ways and removes nothing`() = runTest {
+        val link = CrossSyncPlaylistLink(
+            localPlaylistId = 1,
+            remotePlaylistId = "PL1",
+            createdAtSec = 1,
+            primary = CrossSyncPrimary.YOUTUBE_MUSIC,
+        )
+        val songs = listOf(song(1, "https://music.youtube.com/watch?v=localOnly"))
+        val youtube = FakeYouTubeMusicRepository()
+        val playlists = FakePlaylistRepository(listOf(link), mapOf(1L to songs))
+
+        val report = CrossSyncRepositoryImpl(youtube, playlists, FakeTrackDownloader())
+            .syncYouTubeMusic(CrossSyncStrategy.ADDED_DATE, CrossSyncMethod.METHOD_A)
+            .getOrThrow()
+
+        assertEquals(listOf("localOnly"), youtube.addedVideoIds)
+        assertEquals(listOf(false), playlists.replaceExisting)
+        assertEquals(1, report.playlistsSynced)
+    }
 }
 
 private fun song(
@@ -153,12 +202,15 @@ private fun song(
     streamSourceUrl = streamUrl,
 )
 
-private class FakeTrackDownloader : CrossSyncTrackDownloader {
+private class FakeTrackDownloader(private val blockedReason: String? = null) : CrossSyncTrackDownloader {
     var queued = 0
+    var blockChecks = 0
+
+    override suspend fun downloadBlockedReason(): String? = blockedReason.also { blockChecks++ }
     override suspend fun enqueue(playlistId: Long, requests: List<CrossSyncDownloadRequest>): Int =
         requests.size.also { queued += it }
 
-    override suspend fun retry(pending: PendingPlaylistTrack) = false
+    override suspend fun retry(pending: PendingPlaylistTrack, retry: CrossSyncRetry) = false
 
     override suspend fun remove(pending: PendingPlaylistTrack) = Unit
 }

@@ -14,6 +14,7 @@ import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.fetchMetadataWithPrimaryArtistRetry
 import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriter
@@ -79,7 +80,14 @@ internal class DownloadWorker @AssistedInject constructor(
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
+    private val cancellations: DownloadCancellations,
 ) : CoroutineWorker(appContext, params) {
+
+    private val downloadId: String by lazy {
+        tags.firstOrNull { it.startsWith(DownloadRepositoryImpl.DOWNLOAD_TAG_PREFIX) }
+            ?.removePrefix(DownloadRepositoryImpl.DOWNLOAD_TAG_PREFIX)
+            ?: id.toString()
+    }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sourceUrl = inputData.getString(KEY_SOURCE_URL) ?: return@withContext fail("missing source url")
@@ -91,11 +99,11 @@ internal class DownloadWorker @AssistedInject constructor(
         val album = inputData.getString(KEY_ALBUM).orEmpty()
         val embedThumb = inputData.getBoolean(KEY_EMBED_THUMB, true)
         val processId = id.toString()
+        if (downloadId in cancellations) return@withContext cancelled()
 
         Log.i(TAG, "Starting $format download $processId")
         setForeground(foregroundInfo(0f, title))
 
-        // Ensure the native runtime is up (idempotent). TODO: YoutubeDL.init(context) must
         if (!ytDlpEngine.isInitialized) {
             reportProgress(DownloadPhase.PREPARING, 0f, 0L, "Preparing download engine")
             when (val init = ytDlpEngine.init()) {
@@ -207,6 +215,7 @@ internal class DownloadWorker @AssistedInject constructor(
                     0L,
                     "Publishing completed file",
                 )
+                if (downloadId in cancellations) return@withContext cancelled()
                 val libraryUri = when (val publish = copyIntoTree(destTreeUri, cacheFile, format)) {
                     is PublishResult.Success -> publish.uri
                     is PublishResult.Failure -> return@withContext fail(
@@ -226,6 +235,9 @@ internal class DownloadWorker @AssistedInject constructor(
         } catch (cancel: CancellationException) {
             ytDlpEngine.cancel(processId)
             throw cancel
+        } catch (error: Exception) {
+            Log.w(TAG, "Download $processId crashed", error)
+            fail(error.message ?: error.javaClass.simpleName)
         } finally {
             runCatching { processDir.deleteRecursively() }
                 .onFailure { Log.w(TAG, "Could not clean temporary download files", it) }
@@ -354,6 +366,8 @@ internal class DownloadWorker @AssistedInject constructor(
     private fun failureKind(reason: String): DownloadFailureKind {
         val normalized = reason.lowercase()
         return when {
+            "requested format" !in normalized && UNAVAILABLE_SOURCE_HINTS.any(normalized::contains) ->
+                DownloadFailureKind.SOURCE_UNAVAILABLE
             listOf("no space", "enospc", "disk full", "storage full").any(normalized::contains) ->
                 DownloadFailureKind.STORAGE_FULL
             listOf("permission", "access denied", "eacces", "securityexception").any(normalized::contains) ->
@@ -380,16 +394,27 @@ internal class DownloadWorker @AssistedInject constructor(
             else -> null
         },
     ): Result {
-        val safeReason = ProviderDiagnostics.redact(reason).take(MAX_FAILURE_LENGTH)
+        // A cancelled yt-dlp process ends in an error; it is still the user's cancel, not a failure.
+        if (downloadId in cancellations) return cancelled()
+        val shownReason = if (kind == DownloadFailureKind.SOURCE_UNAVAILABLE) UNAVAILABLE_SOURCE_REASON else reason
+        val safeReason = ProviderDiagnostics.redact(shownReason).take(MAX_FAILURE_LENGTH)
         Log.e(TAG, "Download $id failed: $safeReason")
         PlaybackHaptics.playCastSearch(appContext)
-        return Result.failure(
+        // Reported as success with a failure payload: a FAILED request would also fail every download queued
+        // behind it in the same lane, and those would show no reason at all.
+        return Result.success(
             workDataOf(
                 KEY_FAILURE to safeReason,
                 KEY_FAILURE_KIND to kind.name,
                 KEY_RECOVERY_ACTION to recoveryAction.orEmpty(),
             ),
         )
+    }
+
+    private fun cancelled(): Result {
+        cancellations.consume(downloadId)
+        Log.i(TAG, "Download $downloadId cancelled")
+        return Result.success(workDataOf(KEY_CANCELLED to true))
     }
 
     private fun foregroundInfo(progress: Float, title: String): ForegroundInfo =
@@ -415,12 +440,22 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_BYTES_PER_SECOND = "bytes_per_second"
         const val KEY_LIBRARY_URI = "library_uri"
         const val KEY_FAILURE = "failure"
+        const val KEY_CANCELLED = "cancelled"
         const val KEY_FAILURE_KIND = "failure_kind"
         const val KEY_RECOVERY_ACTION = "recovery_action"
 
         private const val UNKNOWN_TOTAL_BYTES = -1L
         private const val MAX_PROGRESS_LINE_LENGTH = 240
         private const val MAX_FAILURE_LENGTH = 500
+        private const val UNAVAILABLE_SOURCE_REASON = "This YouTube upload is unavailable: removed, private or blocked in your region."
+        private val UNAVAILABLE_SOURCE_HINTS = listOf(
+            "video unavailable",
+            "video is not available",
+            "private video",
+            "has been removed",
+            "has been terminated",
+            "available in your country",
+        )
 
     }
 }

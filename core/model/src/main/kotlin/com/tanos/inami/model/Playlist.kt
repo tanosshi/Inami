@@ -9,7 +9,20 @@ data class Playlist(
     val artworkUris: List<String> = emptyList(),
     val customArtworkUri: String? = null,
     val importLog: PlaylistImportLog? = null,
+    /** Part of [trackCount] that is online entries (streamed, resolved or still downloading), not songs on this device. */
+    val onlineTrackCount: Int = 0,
 )
+
+/** "12 songs", or "2 on device · 12 online" when a playlist mixes both. */
+fun Playlist.songCountLabel(): String {
+    val online = onlineTrackCount.coerceIn(0, trackCount)
+    val onDevice = trackCount - online
+    return when {
+        online == 0 -> if (trackCount == 1) "1 song" else "$trackCount songs"
+        onDevice == 0 -> if (online == 1) "1 online song" else "$online online songs"
+        else -> "$onDevice on device · $online online"
+    }
+}
 
 data class PlaylistImportLog(
     val sourceName: String,

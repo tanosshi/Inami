@@ -22,6 +22,7 @@ import dagger.multibindings.Multibinds
 import okhttp3.Interceptor
 import com.tanos.inami.network.http.YouTubeDns
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @UnstableApi
@@ -53,12 +54,16 @@ abstract class PlaybackModule {
 @Module
 @InstallIn(SingletonComponent::class)
 object PlaybackNetworkModule {
+    private const val MEDIA_TIMEOUT_SECONDS = 10L
 
-    // TODO: promote to a shared @Singleton OkHttpClient provided by :core:network once that module
+    // Shares the pool and dispatcher; media needs a browser User-Agent, no retries and no 45 s call timeout.
     @Provides
     @Singleton
     @PlaybackHttpClient
-    fun providePlaybackOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient {
+    fun providePlaybackOkHttpClient(
+        sharedClient: OkHttpClient,
+        offlineModeInterceptor: OfflineModeInterceptor,
+    ): OkHttpClient {
         val browserHeaderInterceptor = Interceptor { chain ->
             val original = chain.request()
             val builder = original.newBuilder()
@@ -67,7 +72,12 @@ object PlaybackNetworkModule {
             }
             chain.proceed(builder.build())
         }
-        return OkHttpClient.Builder()
+        return sharedClient.newBuilder()
+            .apply { interceptors().clear(); networkInterceptors().clear() }
+            .callTimeout(0, TimeUnit.SECONDS)
+            .connectTimeout(MEDIA_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(MEDIA_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .writeTimeout(MEDIA_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)

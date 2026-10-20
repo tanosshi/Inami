@@ -19,6 +19,7 @@ import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
 import kotlin.math.abs
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.isInstrumentalPlaceholderLyrics
 
 data class OnlineLyricsResult(
     val lyrics: String,
@@ -242,6 +243,9 @@ class LyricsFetcher internal constructor(
             Provider.LYRICS_PLUS -> wordSynced.lyricsPlus(artist, track, playbackDurationMs, recording()?.isrc, ua)
                 ?.toCandidate(provider)
             Provider.APPLE_MUSIC -> wordSynced.appleMusic(artist, track, playbackDurationMs, ua)?.toCandidate(provider)
+        }?.let { candidate ->
+            // Any provider (or one relaying another) can answer an instrumental with a stand-in line.
+            if (isInstrumentalPlaceholderLyrics(candidate.lyrics)) candidate.copy(lyrics = "instrumental") else candidate
         }
 
     private fun SourceLyrics.toCandidate(provider: Provider): LyricsCandidate =
@@ -293,6 +297,15 @@ class LyricsFetcher internal constructor(
         val id = song.optLong("id", 0L).takeIf { it != 0L } ?: return null
         val lyricUrl = "https://music.163.com/api/song/lyric/v1?id=$id&lv=-1&kv=-1&tv=-1&rv=-1&yv=-1&ytv=-1&yrv=-1"
         val lyricData = http.getJson(lyricUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
+        if (lyricData.optBoolean("pureMusic", false)) {
+            return LyricsCandidate(
+                lyrics = "instrumental",
+                title = song.optStr("name") ?: track,
+                durationMs = song.optLong("duration", 0L).takeIf { it > 0L },
+                provider = Provider.NETEASE,
+                artist = song.optJSONArray("artists")?.optJSONObject(0)?.optStr("name"),
+            )
+        }
         val wordSynced = lyricData.optJSONObject("yrc")?.optStr("lyric")?.let(WordSyncedLyrics::yrcToEnhancedLrc)
         val lyric = wordSynced ?: lyricData.optJSONObject("lrc")?.optStr("lyric") ?: return null
         val hasTimestamp = listOf("[00:", "[01:", "[02:", "[03:", "[04:").any { lyric.contains(it) }

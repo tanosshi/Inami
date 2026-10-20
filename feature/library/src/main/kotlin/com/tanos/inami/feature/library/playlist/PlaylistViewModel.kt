@@ -35,6 +35,7 @@ import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncTrackDownloader
+import com.tanos.inami.data.CrossSyncRetry
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import kotlinx.coroutines.flow.first
@@ -953,8 +954,8 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.removeFromPlaylist(playlistId, songId) }
     }
 
-    fun retryPendingCrossSyncTrack(pending: PendingPlaylistTrack) {
-        viewModelScope.launch { crossSyncTrackDownloader.retry(pending) }
+    fun retryPendingCrossSyncTrack(pending: PendingPlaylistTrack, retry: CrossSyncRetry) {
+        viewModelScope.launch { crossSyncTrackDownloader.retry(pending, retry) }
     }
 
     fun removePendingCrossSyncTrack(pending: PendingPlaylistTrack) {
@@ -967,6 +968,7 @@ class PlaylistViewModel @Inject constructor(
         clearDetailObservers()
         _detail.value = PlaylistDetailState(playlistId = playlistId)
         observeDetailAvailability(playlistId)
+        resolveController.fillMissingCovers(playlistId)
 
         data class DetailStateUpdate(
             val playlist: Playlist?,

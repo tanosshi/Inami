@@ -36,12 +36,16 @@ object HttpClientProvider {
 
         if (enableLogging) {
             builder.addInterceptor(
-                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BASIC },
+                HttpLoggingInterceptor { line ->
+                    HttpLoggingInterceptor.Logger.DEFAULT.log(line.replace(SECRET_QUERY, "$1=•••"))
+                }.apply { level = HttpLoggingInterceptor.Level.BASIC },
             )
         }
         return builder.build()
     }
 }
+
+private val SECRET_QUERY = Regex("(?i)\\b(sk|api_key|api_sig|token|key|password|auth)=[^&\\s]+")
 
 internal class UserAgentInterceptor(private val userAgent: String) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): okhttp3.Response {

@@ -22,6 +22,7 @@ class PlaylistRepositoryCrossSyncSafetyTest {
             playlistDao = playlistDao,
             songDao = songDao,
             settingsRepository = mockk(relaxed = true),
+            autoPlaylists = { mockk(relaxed = true) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
         )
 

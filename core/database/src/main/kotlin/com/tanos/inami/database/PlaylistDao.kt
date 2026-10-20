@@ -369,6 +369,12 @@ interface PlaylistDao {
     )
     suspend fun backfillRemoteItemArtist(remoteTrackId: String, artist: String)
 
+    @Query(
+        "UPDATE cross_sync_remote_items SET thumbnailUrl = :thumbnailUrl " +
+            "WHERE remoteTrackId = :remoteTrackId AND (thumbnailUrl IS NULL OR thumbnailUrl = '')",
+    )
+    suspend fun backfillRemoteItemArtwork(remoteTrackId: String, thumbnailUrl: String)
+
     @Transaction
     suspend fun recordYouTubeMusicRemoteItems(
         remotePlaylistId: String,

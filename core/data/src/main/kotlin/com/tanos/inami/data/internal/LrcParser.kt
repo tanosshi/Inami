@@ -2,6 +2,7 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.isInstrumentalPlaceholderLyrics
 import com.tanos.inami.model.isRawLyricsPayload
 import com.tanos.inami.model.WordTiming
 
@@ -37,8 +38,9 @@ object LrcParser {
         wordTiming: Boolean = false,
         predictWords: Boolean = false,
     ): Lyrics {
-        if (raw.isNullOrBlank() || raw.trim().equals("null", ignoreCase = true) || isRawLyricsPayload(raw)) return Lyrics.None
-        if (instrumentalMark.matches(raw.trim())) return Lyrics.Instrumental
+        if (raw.isNullOrBlank() || raw.trim().equals("null", ignoreCase = true)) return Lyrics.None
+        if (instrumentalMark.matches(raw.trim()) || isInstrumentalPlaceholderLyrics(raw)) return Lyrics.Instrumental
+        if (isRawLyricsPayload(raw)) return Lyrics.None
 
         val header = if (process) TitleHeader.of(title, artist) else null
         var firstLyricSeen = false

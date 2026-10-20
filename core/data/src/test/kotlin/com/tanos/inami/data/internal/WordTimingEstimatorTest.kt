@@ -17,11 +17,24 @@ class WordTimingEstimatorTest {
         assertTrue(line.wordsEstimated)
         assertEquals(line.text, line.words.joinToString("") { it.text })
         assertEquals(10_000L, line.words.first().startMs)
-        assertTrue(line.words.zipWithNext().all { (a, b) -> a.endMs == b.startMs && a.startMs < b.startMs })
+        assertTrue(line.words.zipWithNext().all { (a, b) -> a.endMs <= b.startMs && a.startMs < b.startMs })
         val beautiful = line.words.first { it.text.startsWith("beautiful") }
         val the = line.words.first { it.text.startsWith("the") }
         assertTrue(beautiful.endMs - beautiful.startMs > (the.endMs - the.startMs) * 2)
         assertTrue(line.words.last().endMs <= 14_000L)
+    }
+
+    @Test
+    fun `the sweep pauses at punctuation and holds the last word`() {
+        val lines = listOf(LyricLine(0L, "Stay, stay with me"), LyricLine(4_000L, "Next"))
+
+        val words = WordTimingEstimator.estimate(lines).first().words
+
+        assertTrue(words[1].startMs > words[0].endMs)
+        assertEquals(words[1].endMs, words[2].startMs)
+        val last = words.last()
+        val middle = words[2]
+        assertTrue(last.endMs - last.startMs > middle.endMs - middle.startMs)
     }
 
     @Test
