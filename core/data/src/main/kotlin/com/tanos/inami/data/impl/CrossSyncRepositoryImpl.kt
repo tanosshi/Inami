@@ -62,6 +62,17 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         var playlistsFailed = 0
         var downloadsQueued = 0
         var tracksPushed = 0
+        var downloadsPaused = 0
+        var blockedReason: String? = null
+        var blockChecked = false
+        // Checked once per run: every playlist shares the same download folder and Soulseek account.
+        suspend fun downloadsBlocked(): Boolean {
+            if (!blockChecked) {
+                blockedReason = trackDownloader.downloadBlockedReason()
+                blockChecked = true
+            }
+            return blockedReason != null
+        }
 
         links.forEach { link ->
             val playlist = remoteById[link.remotePlaylistId]
@@ -79,8 +90,11 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                         firstLoad = firstSync,
                         loadedAtSec = syncedAtSec,
                     )
-                    if (link.primary == CrossSyncPrimary.LOCAL) {
+                    val merge = strategy == CrossSyncStrategy.ADDED_DATE
+                    if (merge || link.primary == CrossSyncPrimary.LOCAL) {
                         tracksPushed += pushLocalAdditions(link, tracks, method)
+                    }
+                    if (!merge && link.primary == CrossSyncPrimary.LOCAL) {
                         playlistRepository.markYouTubeMusicPlaylistSynced(link.localPlaylistId, syncedAtSec)
                         playlistsSynced++
                         return@onSuccess
@@ -88,7 +102,7 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                     val log = playlistRepository.syncLinkedPlaylist(
                         playlistId = link.localPlaylistId,
                         m3uContent = tracks.toM3u(),
-                        replaceExisting = true,
+                        replaceExisting = !merge,
                         firstSync = firstSync,
                         syncedAtSec = syncedAtSec,
                     )
@@ -98,13 +112,15 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
                     tracksNotFound += log.notFound.size
                     if (link.missingTrackPolicy == CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD) {
                         val missingUrls = log.notFound.mapTo(mutableSetOf()) { it.sourceEntry }
-                        downloadsQueued += trackDownloader.enqueue(
-                            playlistId = link.localPlaylistId,
-                            requests = tracks.mapIndexedNotNull { position, track ->
-                                track.takeIf { it.sourceUrl in missingUrls }
-                                    ?.let { CrossSyncDownloadRequest(it, position) }
-                            },
-                        )
+                        val requests = tracks.mapIndexedNotNull { position, track ->
+                            track.takeIf { it.sourceUrl in missingUrls }
+                                ?.let { CrossSyncDownloadRequest(it, position) }
+                        }
+                        if (requests.isNotEmpty() && downloadsBlocked()) {
+                            downloadsPaused += requests.size
+                        } else if (requests.isNotEmpty()) {
+                            downloadsQueued += trackDownloader.enqueue(link.localPlaylistId, requests)
+                        }
                     }
                 }
                 .onFailure { playlistsFailed++ }
@@ -120,6 +136,8 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
             playlistsFailed = playlistsFailed,
             downloadsQueued = downloadsQueued,
             tracksPushed = tracksPushed,
+            downloadsPaused = downloadsPaused,
+            downloadsPausedReason = blockedReason.takeIf { downloadsPaused > 0 },
         )
     }
 

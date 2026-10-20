@@ -17,6 +17,22 @@ class LrcParserTest {
     }
 
     @Test
+    fun `provider stand-ins for instrumentals are instrumental with or without processing`() {
+        val netEase = "{\"t\":0,\"c\":[{\"tx\":\"作曲: \"},{\"tx\":\"Shamar Henderson\"}]}\n" +
+            "[00:01.00]作词: Shamar Henderson\n[00:05.00]纯音乐，请欣赏\n"
+        assertEquals(Lyrics.Instrumental, LrcParser.parse(netEase))
+        assertEquals(Lyrics.Instrumental, LrcParser.parse(netEase, process = false))
+        assertEquals(Lyrics.Instrumental, LrcParser.parse("纯音乐,请欣赏"))
+        assertEquals(Lyrics.Instrumental, LrcParser.parse("[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏"))
+    }
+
+    @Test
+    fun `a stand-in inside real lyrics stays a lyric line`() {
+        val parsed = LrcParser.parse("[00:01.00]纯音乐，请欣赏\n[00:04.00]then the words begin")
+        assertTrue(parsed is Lyrics.Synced)
+    }
+
+    @Test
     fun `processing drops credit and section lines from synced lyrics`() {
         val raw = """
             [00:01.00]作词：someone

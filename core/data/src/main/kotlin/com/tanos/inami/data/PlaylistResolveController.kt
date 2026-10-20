@@ -20,6 +20,7 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamSource
 import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -28,6 +29,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
@@ -92,6 +95,9 @@ class PlaylistResolveController @Inject constructor(
 ) {
     private val diagnosticsPrefs =
         context.applicationContext.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+
+    private val coverLookups: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val coverLookupGate = Semaphore(COVER_LOOKUP_CONCURRENCY)
 
     private val _status = MutableStateFlow<ResolveStatus>(ResolveStatus.Idle)
     val status: StateFlow<ResolveStatus> = _status.asStateFlow()
@@ -463,17 +469,63 @@ class PlaylistResolveController @Inject constructor(
         // Search results often carry no artist (NewPipe uploader gaps) — fall back to the
         // artist parsed from the import entry so the row shows a real name.
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
-        val enriched = if (track.artist.isNullOrBlank() && !parsed.artist.isNullOrBlank()) {
+        val named = if (track.artist.isNullOrBlank() && !parsed.artist.isNullOrBlank()) {
             track.copy(artist = parsed.artist)
         } else {
             track
         }
+        val enriched = withOnlineDetails(named)
         val existing = playlists.observeResolvedOnlineTracks(playlistId).first().map { it.sourceId }.toSet()
         if (enriched.sourceId !in existing) {
             playlists.addResolvedOnlineTracks(playlistId, listOf(enriched))
         }
         updateItem(item.id) { ResolveItemState.AddedOnline }
         log("Added online: ${item.displayTitle}")
+    }
+
+    // Search publishes covers after its first results, which resolve never waits for, so the row asks for one itself.
+    private suspend fun withOnlineDetails(track: RemoteTrack): RemoteTrack {
+        val current = settings.observeSettings().first()
+        if (current.networking.offlineMode) return track
+        val identified = if (current.autoEnrichEnabled) {
+            runCatchingCancellable { streaming.get().cleanTrackMetadata(track) } ?: track
+        } else {
+            track
+        }
+        if (identified.thumbnailUrl != track.thumbnailUrl && !identified.thumbnailUrl.isNullOrBlank()) return identified
+        return runCatchingCancellable { streaming.get().withAlbumCover(identified) } ?: identified
+    }
+
+    /** Each row is looked up once per app run; a found cover is saved, so it is never fetched again. */
+    fun fillMissingCovers(playlistId: Long) {
+        appScope.launch {
+            val current = settings.observeSettings().first()
+            if (current.networking.offlineMode || !current.improveStreamedAlbumCovers) return@launch
+            val rows = playlists.observeResolvedOnlineTracks(playlistId).first() +
+                playlists.observeCrossSyncOnlineTracks(playlistId).first()
+            rows.filter { it.thumbnailUrl.isNullOrBlank() && coverLookups.add(it.sourceId) }.forEach { row ->
+                launch {
+                    coverLookupGate.withPermit {
+                        val covered = runCatchingCancellable { streaming.get().withAlbumCover(row) } ?: return@withPermit
+                        covered.thumbnailUrl?.takeIf { it.isNotBlank() }
+                            ?.let { playlists.backfillOnlineTrackArtwork(row.sourceId, it) }
+                        if (row.artist.isNullOrBlank()) {
+                            covered.artist?.takeIf { it.isNotBlank() }
+                                ?.let { playlists.backfillOnlineTrackArtist(row.sourceId, it) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private suspend fun <T> runCatchingCancellable(block: suspend () -> T): T? = try {
+        block()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "Online details lookup failed", error)
+        null
     }
 
     private fun finishRun() {
@@ -530,6 +582,7 @@ class PlaylistResolveController @Inject constructor(
 
     private companion object {
         const val TAG = "PlaylistResolve"
+        const val COVER_LOOKUP_CONCURRENCY = 3
         const val MAX_LOGS = 100
         const val RESOLVE_SEARCH_LIMIT = 15
         // Same scale as M3uPlaylistImporter.similarity (confident 0.82 / fallback 0.74).

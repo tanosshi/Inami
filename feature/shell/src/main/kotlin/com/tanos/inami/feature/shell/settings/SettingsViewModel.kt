@@ -9,6 +9,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.ProviderDiagnostics
+import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.LibraryRepository
@@ -80,6 +81,7 @@ import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -107,6 +109,7 @@ class SettingsViewModel @Inject constructor(
     private val lyricsIndexController: LyricsIndexController,
     private val telemetryRepository: TelemetryRepository,
     private val recommendationRepository: RecommendationRepository,
+    private val autoPlaylistRepository: AutoPlaylistRepository,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
 
@@ -156,8 +159,14 @@ class SettingsViewModel @Inject constructor(
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
     private val _crossSyncState = MutableStateFlow<CrossSyncUiState>(CrossSyncUiState.Idle)
     val crossSyncState: StateFlow<CrossSyncUiState> = _crossSyncState.asStateFlow()
-    val localPlaylists: StateFlow<List<Playlist>> = playlistRepository.observePlaylists()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    // Auto playlists are rebuilt by Inami on every refresh, so a sync would be overwritten; smart ones have no fixed songs.
+    val localPlaylists: StateFlow<List<Playlist>> = combine(
+        playlistRepository.observePlaylists(),
+        autoPlaylistRepository.observeStatus(),
+    ) { playlists, autoStatus ->
+        val autoIds = autoStatus.values.mapNotNullTo(HashSet()) { it.playlistId }
+        playlists.filterNot { it.isSmart || it.id in autoIds }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
         playlistRepository.observeCrossSyncLinks()
             .map { links -> links.filterNot { it.autoLinked } }
@@ -685,9 +694,6 @@ class SettingsViewModel @Inject constructor(
     fun setCrossSyncStrategy(strategy: CrossSyncStrategy) =
         launchUpdate { settingsRepository.setCrossSyncStrategy(strategy) }
 
-    fun setCrossSyncMainSource(provider: SyncProvider) =
-        launchUpdate { settingsRepository.setCrossSyncMainSource(provider) }
-
     fun setCrossSyncTrigger(trigger: CrossSyncTrigger) =
         launchUpdate { settingsRepository.setCrossSyncTrigger(trigger) }
 
@@ -1028,6 +1034,8 @@ class SettingsViewModel @Inject constructor(
         var queued = 0
         var matched = 0
         var failed = 0
+        var paused = 0
+        var pausedReason: String? = null
         selected.forEach { playlist ->
             val existing = linksByRemoteId[playlist.id]
             val localPlaylistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
@@ -1046,6 +1054,8 @@ class SettingsViewModel @Inject constructor(
             ).onSuccess { report ->
                 queued += report.downloadsQueued
                 matched += report.tracksMatched
+                paused += report.downloadsPaused
+                pausedReason = pausedReason ?: report.downloadsPausedReason
             }.onFailure {
                 failed++
             }
@@ -1053,6 +1063,7 @@ class SettingsViewModel @Inject constructor(
         _userMessage.value = buildString {
             append("Queued $queued downloads; $matched existing local tracks rewired.")
             if (failed > 0) append(" $failed playlists failed.")
+            if (paused > 0) append(" $paused downloads paused: ${pausedReason.orEmpty()}")
         }
     }
 

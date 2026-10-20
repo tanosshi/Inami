@@ -313,21 +313,24 @@ class SoulseekDownloadController @Inject constructor(
         embedThumbnail: Boolean = true,
         fallbackToYtDlpIfNoMatch: Boolean = false,
         pickFirstMatch: Boolean = false,
+        quiet: Boolean = false,
     ): String? {
+        // Batch callers (cross-sync) report one summary; per-track toasts and pickers would flood the screen.
+        val status: (String) -> Unit = { if (!quiet) _status.value = it }
         val current = settings.observeSettings().first()
         if (track.backend == StreamSource.SOULSEEK) {
             val item = track.soulseekItem
             if (item == null) {
-                _status.value = "Soulseek download failed: missing search result details"
+                status("Soulseek download failed: missing search result details")
                 return null
             }
-            downloadSoulseekItem(track.title, item, current.downloadTreeUri, beginTransfer(track.title, SoulseekTransferPhase.DOWNLOADING))
+            downloadSoulseekItem(track.title, item, current.downloadTreeUri, beginTransfer(track.title, SoulseekTransferPhase.DOWNLOADING), status)
             return null
         }
         if (current.streamLikeDownloadSource != StreamLikeDownloadSource.SOULSEEK) {
-            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
+            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
         }
-        _status.value = "Searching Soulseek for \"${track.title}\"..."
+        status("Searching Soulseek for \"${track.title}\"...")
         val transferId = beginTransfer(track.title, SoulseekTransferPhase.SEARCHING)
         val (normalizedArtist, normalizedTitle) = SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
@@ -351,13 +354,14 @@ class SoulseekDownloadController @Inject constructor(
         }
         val selected = ranked.best ?: ranked.items.firstOrNull().takeIf { pickFirstMatch }
         if (selected != null) {
-            downloadSoulseekItem(track.title, selected, current.downloadTreeUri, transferId)
+            downloadSoulseekItem(track.title, selected, current.downloadTreeUri, transferId, status)
             return null
         }
         updateTransfer(transferId, phase = null)
         if (fallbackToYtDlpIfNoMatch) {
-            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri)
+            return enqueueYtDlp(track, format, embedThumbnail, current.downloadTreeUri, status)
         }
+        if (quiet) return null
         if (ranked.items.isEmpty()) {
             _status.value = "No Soulseek results for \"$searchArtist $searchTitle\""
         }
@@ -392,8 +396,9 @@ class SoulseekDownloadController @Inject constructor(
         item: SoulseekSearchItem,
         destTreeUri: String?,
         transferId: Long,
+        status: (String) -> Unit = { _status.value = it },
     ) {
-        _status.value = "Downloading \"$title\" from Soulseek..."
+        status("Downloading \"$title\" from Soulseek...")
         updateTransfer(transferId, SoulseekTransferPhase.DOWNLOADING)
         val result = try {
             soulseek.get().download(item, destTreeUri)
@@ -405,11 +410,11 @@ class SoulseekDownloadController @Inject constructor(
             null
         }
         if (result?.ok == true) {
-            _status.value = "Saved \"$title\" from Soulseek"
+            status("Saved \"$title\" from Soulseek")
             updateTransfer(transferId, SoulseekTransferPhase.SAVED)
         } else {
             val reason = result?.message ?: "error"
-            _status.value = "Soulseek download failed: $reason"
+            status("Soulseek download failed: $reason")
             updateTransfer(transferId, SoulseekTransferPhase.FAILED, reason)
         }
         PlaybackHaptics.playCastSearch(context)
@@ -427,10 +432,11 @@ class SoulseekDownloadController @Inject constructor(
         format: DownloadFormat,
         embedThumbnail: Boolean,
         downloadTreeUri: String?,
+        status: (String) -> Unit = { _status.value = it },
     ): String? {
         val tree = downloadTreeUri?.takeIf { it.isNotBlank() }
         if (tree == null) {
-            _status.value = "Choose a download folder in Settings to use yt-dlp"
+            status("Choose a download folder in Settings to use yt-dlp")
             return null
         }
         return runCatching {
@@ -443,9 +449,9 @@ class SoulseekDownloadController @Inject constructor(
                 ),
             )
         }.onSuccess {
-            _status.value = "yt-dlp download started for \"${track.title}\""
+            status("yt-dlp download started for \"${track.title}\"")
         }.onFailure {
-            _status.value = "Download failed: ${it.message ?: it.javaClass.simpleName}"
+            status("Download failed: ${it.message ?: it.javaClass.simpleName}")
         }.getOrNull()
     }
 

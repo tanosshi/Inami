@@ -42,7 +42,7 @@ internal class InamiAudioOutputProvider(
     private val listeners = CopyOnWriteArraySet<AudioOutputProvider.Listener>()
     // Media3 releases the output on every flush (each seek) and rebuilds it from the same config object, so a
     // direct route must stay known for as long as its config is in use, not only for the first output.
-    private val routes = ArrayDeque<Pair<AudioOutputProvider.OutputConfig, ExternalAudioRouteDecision.Direct>>()
+    private val routes = ArrayDeque<Route>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var supportObserver: Job? = null
 
@@ -86,16 +86,17 @@ internal class InamiAudioOutputProvider(
                     .setUsePlaybackParameters(false)
                     .setUseOffloadGapless(false)
                     .build()
-                remember(config, decision)
+                remember(Route(config, decision, formatConfig))
                 config
             }
         }
     }
 
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val decision = routeFor(config) ?: return androidProvider.getAudioOutput(config)
+        val route = routeFor(config) ?: return androidProvider.getAudioOutput(config)
+        val decision = route.decision
         if (coordinator.selectedDeviceFailed() && !decision.streamRequest.pcm.dop) {
-            return fallBackAfterFailedStart(config, decision, null)
+            return fallBackAfterFailedStart(route, null)
         }
         val failure = try {
             val stream = externalAudioManager.openDirectStream(decision.streamRequest)
@@ -105,17 +106,14 @@ internal class InamiAudioOutputProvider(
         } catch (error: RuntimeException) {
             error
         }
-        return fallBackAfterFailedStart(config, decision, failure)
+        return fallBackAfterFailedStart(route, failure)
     }
 
     // A DAC that refuses to start must not leave the player silent: later streams follow the failure policy,
     // and this one moves to Android (its USB driver in Automatic mode) at once when that is allowed. DoP never
     // does, because it would play as noise.
-    private fun fallBackAfterFailedStart(
-        config: AudioOutputProvider.OutputConfig,
-        decision: ExternalAudioRouteDecision.Direct,
-        failure: Exception?,
-    ): AudioOutput {
+    private fun fallBackAfterFailedStart(route: Route, failure: Exception?): AudioOutput {
+        val (config, decision) = route
         val snapshot = coordinator.snapshot.value
         val settings = snapshot.appSettings.externalAudio
         if (failure != null) {
@@ -130,7 +128,7 @@ internal class InamiAudioOutputProvider(
         if (fallback) {
             if (settings.usbOutputMethod == UsbOutputMethod.AUTOMATIC) handOverToAndroidDriver()
             try {
-                return androidProvider.getAudioOutput(config)
+                return androidProvider.getAudioOutput(androidConfigFor(route))
             } catch (androidFailure: AudioOutputProvider.InitializationException) {
                 failure?.addSuppressed(androidFailure)
                 if (failure == null) throw androidFailure
@@ -157,19 +155,41 @@ internal class InamiAudioOutputProvider(
         if (state.devices.any { it.id == state.selectedDeviceId }) androidUsbDriver.awaitUsbOutput(DRIVER_WAIT_MS)
     }
 
-    private fun remember(config: AudioOutputProvider.OutputConfig, decision: ExternalAudioRouteDecision.Direct) =
+    // The direct engine's config asks for its own large buffer, which Android's AudioTrack can refuse (seen as
+    // repeated float AudioTrack init failures on a CX31993). Android sizes its own track; the PCM format the sink
+    // already produces must stay the same, so Android's config is only taken when it matches.
+    private fun androidConfigFor(route: Route): AudioOutputProvider.OutputConfig {
+        val direct = route.config
+        val android = runCatching { androidProvider.getOutputConfig(route.formatConfig) }.getOrNull()
+        return if (
+            android != null && android.encoding == direct.encoding &&
+            android.sampleRate == direct.sampleRate && android.channelMask == direct.channelMask
+        ) {
+            android
+        } else {
+            direct
+        }
+    }
+
+    private fun remember(route: Route) =
         synchronized(routes) {
-            routes.removeAll { it.first === config }
-            routes.addLast(config to decision)
+            routes.removeAll { it.config === route.config }
+            routes.addLast(route)
             while (routes.size > MAX_ROUTES) routes.removeFirst()
         }
 
-    private fun routeFor(config: AudioOutputProvider.OutputConfig): ExternalAudioRouteDecision.Direct? =
-        synchronized(routes) { routes.lastOrNull { it.first === config }?.second }
+    private fun routeFor(config: AudioOutputProvider.OutputConfig): Route? =
+        synchronized(routes) { routes.lastOrNull { it.config === config } }
 
     private fun forget(config: AudioOutputProvider.OutputConfig) = synchronized(routes) {
-        routes.removeAll { it.first === config }
+        routes.removeAll { it.config === config }
     }
+
+    private data class Route(
+        val config: AudioOutputProvider.OutputConfig,
+        val decision: ExternalAudioRouteDecision.Direct,
+        val formatConfig: AudioOutputProvider.FormatConfig,
+    )
 
     override fun addListener(listener: AudioOutputProvider.Listener) {
         listeners += listener

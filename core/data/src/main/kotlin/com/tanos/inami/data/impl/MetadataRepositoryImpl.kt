@@ -212,7 +212,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
 
     private suspend fun applyEnrichedLibraryMetadata(songId: Long, result: MetadataResult) {
         com.tanos.inami.data.metadata.LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao, genreCurator::tag)
-            .apply(songId, result)
+            .apply(songId, result, keepExistingArtwork = true)
     }
 
     // Grids bind songs/albums.artworkUri, not the metadata cache: copy fetched covers onto rows without art.

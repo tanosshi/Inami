@@ -55,6 +55,7 @@ class PlaylistCrossSyncViewModelTest {
         val playlists = mockk<PlaylistRepository>(relaxed = true)
         every { playlists.observePlaylist(7) } returns flowOf(Playlist(7, "Local", 1))
         every { playlists.observeCrossSyncLinks() } returns linkFlow
+        every { playlists.observePendingCrossSyncDownloads(7) } returns flowOf(emptyList())
         coEvery { playlists.updateCrossSyncPrimary(7, CrossSyncPrimary.LOCAL) } just runs
 
         val youtube = mockk<YouTubeMusicRepository>(relaxed = true)

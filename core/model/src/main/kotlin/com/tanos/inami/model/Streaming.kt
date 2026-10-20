@@ -106,6 +106,7 @@ enum class DownloadFailureKind {
     DESTINATION_PERMISSION,
     DESTINATION_EXISTS,
     PROCESSING,
+    SOURCE_UNAVAILABLE,
     UNKNOWN,
 }
 

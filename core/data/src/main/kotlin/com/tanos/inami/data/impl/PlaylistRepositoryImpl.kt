@@ -1,6 +1,8 @@
 package com.tanos.inami.data.impl
 
 import android.content.Context
+import com.tanos.inami.data.AutoPlaylistRepository
+import dagger.Lazy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.common.Dispatcher
@@ -31,6 +33,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.uploaderArtistOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -43,6 +46,7 @@ import kotlinx.coroutines.withContext
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.json.Json
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @Singleton
@@ -51,6 +55,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val playlistDao: PlaylistDao,
     private val songDao: SongDao,
     private val settingsRepository: SettingsRepository,
+    private val autoPlaylists: Lazy<AutoPlaylistRepository>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
 
@@ -165,6 +170,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 downloadId = downloadId,
                 position = request.position,
                 createdAtSec = Instant.now().epochSecond,
+                replacementJson = request.replacement?.let { PendingReplacementJson.encodeToString(RemoteTrack.serializer(), it) },
             ),
         )
     }
@@ -209,7 +215,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     addedAtSec = nowSec,
                     sourceUrl = track.sourceUrl,
                     title = track.title,
-                    artist = track.artist,
+                    artist = track.artist?.uploaderArtistOrNull(),
                     durationMs = track.durationMs,
                     thumbnailUrl = track.thumbnailUrl,
                 )
@@ -255,6 +261,12 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         withContext(ioDispatcher) {
             if (remoteTrackId.isBlank() || artist.isBlank()) return@withContext
             playlistDao.backfillRemoteItemArtist(remoteTrackId, artist)
+        }
+
+    override suspend fun backfillOnlineTrackArtwork(remoteTrackId: String, thumbnailUrl: String): Unit =
+        withContext(ioDispatcher) {
+            if (remoteTrackId.isBlank() || thumbnailUrl.isBlank()) return@withContext
+            playlistDao.backfillRemoteItemArtwork(remoteTrackId, thumbnailUrl)
         }
 
     private fun resolvedKey(playlistId: Long): String = "local:$playlistId"
@@ -506,6 +518,11 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     }
 
     override suspend fun deletePlaylist(playlistId: Long) = withContext(ioDispatcher) {
+        // Deleting an auto playlist switches it off; otherwise the next refresh would bring it back.
+        autoPlaylists.get().kindFor(playlistId)?.let { kind ->
+            autoPlaylists.get().setEnabled(kind, enabled = false)
+            return@withContext
+        }
         val existing = playlistDao.observePlaylist(playlistId).firstOrNull() ?: return@withContext
         // No FK cascade covers resolved online rows — remove them with their playlist.
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))
@@ -559,6 +576,7 @@ internal fun playlistSummary(
     pendingCount: Int = 0,
 ): Playlist = entity.toPlaylist(
     trackCount = localTracks.size + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
+    onlineTrackCount = pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     artworkUris = (
         localTracks.mapNotNull { it.artworkUri } + onlineTracks.mapNotNull { it.thumbnailUrl }
         ).distinct().take(4),
@@ -568,6 +586,7 @@ private fun PlaylistEntity.toPlaylist(
     trackCount: Int = 0,
     artworkUris: List<String> = emptyList(),
     importLog: PlaylistImportLog? = null,
+    onlineTrackCount: Int = 0,
 ): Playlist = Playlist(
     id = id,
     name = name,
@@ -577,6 +596,7 @@ private fun PlaylistEntity.toPlaylist(
     artworkUris = artworkUris,
     customArtworkUri = customArtworkUri,
     importLog = importLog,
+    onlineTrackCount = onlineTrackCount,
 )
 
 private fun SongEntity.toSong(): Song = Song(
@@ -625,7 +645,12 @@ private fun CrossSyncPendingDownloadEntity.toModel(remote: CrossSyncRemoteItemEn
             ?.let { value -> runCatching { PendingCrossSyncState.valueOf(value) }.getOrNull() }
             ?: PendingCrossSyncState.ACTIVE,
         errorReason = errorReason,
+        replacement = replacementJson?.let { json ->
+            runCatching { PendingReplacementJson.decodeFromString(RemoteTrack.serializer(), json) }.getOrNull()
+        },
     )
+
+private val PendingReplacementJson = Json { ignoreUnknownKeys = true }
 
 private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
     val safeSourceId = remoteTrackId.ifBlank {
@@ -640,7 +665,8 @@ private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
         sourceId = safeSourceId,
         sourceUrl = safeSourceUrl,
         title = title.ifBlank { "YouTube Music track" },
-        artist = artist?.takeIf { it.isNotBlank() },
+        // Rows saved before uploader names were cleaned can still read "Artist - Topic".
+        artist = artist?.uploaderArtistOrNull(),
         durationMs = durationMs,
         thumbnailUrl = thumbnailUrl,
         backend = StreamSource.NEWPIPE,

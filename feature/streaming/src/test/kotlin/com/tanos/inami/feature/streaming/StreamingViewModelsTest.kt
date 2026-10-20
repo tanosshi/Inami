@@ -192,6 +192,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -201,11 +202,7 @@ class StreamingViewModelsTest {
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.phase is SearchPhase.Empty)
 
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            kotlinx.coroutines.withTimeout(5_000) {
-                viewModel.uiState.first { it.localResults.size == localResults.size }
-            }
-        }
+        assertEquals(localResults.size, viewModel.uiState.value.localResults.size)
         viewModel.playLocal(nextLocalSong)
         viewModel.enqueue(track().copy(backend = StreamSource.SOULSEEK))
         advanceUntilIdle()
@@ -291,6 +288,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -298,11 +296,7 @@ class StreamingViewModelsTest {
         advanceTimeBy(351)
         advanceUntilIdle()
 
-        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            kotlinx.coroutines.withTimeout(5_000) {
-                viewModel.uiState.first { it.localResults.map { song -> song.title } == listOf("Bloom") }
-            }
-        }
+        assertEquals(listOf("Bloom"), viewModel.uiState.value.localResults.map { it.title })
         val filteredPhase = viewModel.uiState.value.phase as SearchPhase.Results
         assertEquals(listOf("Bloom"), filteredPhase.tracks.map { it.title })
         assertEquals(listOf("Ichiko Aoba"), filteredPhase.artists.map { it.name })
@@ -362,6 +356,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -419,6 +414,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -478,6 +474,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
@@ -540,6 +537,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
 
         viewModel.play(track)
@@ -597,6 +595,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
 
         viewModel.play(track)
@@ -672,6 +671,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")

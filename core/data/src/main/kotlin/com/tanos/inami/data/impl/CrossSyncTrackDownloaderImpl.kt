@@ -2,8 +2,10 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.CrossSyncDownloadRequest
+import com.tanos.inami.data.CrossSyncRetry
 import com.tanos.inami.data.CrossSyncTrackDownloader
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
@@ -13,8 +15,11 @@ import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.internal.pickAnotherCopy
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamLikeDownloadSource
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -31,6 +36,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private val libraryRepository: LibraryRepository,
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val metadataRepository: MetadataRepository,
+    private val streamingRepository: dagger.Lazy<StreamingRepository>,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : CrossSyncTrackDownloader {
 
@@ -38,21 +44,38 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         appScope.launch { reconcilePendingDownloads() }
     }
 
+    override suspend fun downloadBlockedReason(): String? {
+        val settings = settingsRepository.observeSettings().first()
+        return when {
+            settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK ->
+                "Sign in to Soulseek to download the missing songs."
+                    .takeIf { downloadController.soulseekAccount.first() == null }
+            settings.downloadTreeUri.isNullOrBlank() ->
+                "Choose a download folder in Settings, Downloads to download the missing songs."
+            else -> null
+        }
+    }
+
     override suspend fun enqueue(
         playlistId: Long,
         requests: List<CrossSyncDownloadRequest>,
     ): Int {
-        val format = settingsRepository.observeSettings().first().defaultDownloadFormat
+        val settings = settingsRepository.observeSettings().first()
+        val format = settings.defaultDownloadFormat
         requests.forEach { request ->
+            val download = request.replacement ?: request.track
             val downloadId = downloadController.startDownload(
-                track = request.track,
+                track = download,
                 format = format,
-                fallbackToYtDlpIfNoMatch = true,
+                // Soulseek saves into app storage without a folder; yt-dlp can't, so it only backs Soulseek up then.
+                fallbackToYtDlpIfNoMatch = !settings.downloadTreeUri.isNullOrBlank(),
+                quiet = true,
             )
             if (downloadId == null) {
                 addDownloadedTrackToPlaylist(
                     playlistId = playlistId,
                     track = request.track,
+                    downloaded = download,
                     pendingDownloadId = null,
                 )
             } else {
@@ -72,6 +95,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                         downloadId = downloadId,
                         position = request.position,
                         createdAtSec = Instant.now().epochSecond,
+                        replacement = request.replacement,
                     ),
                 )
             }
@@ -79,16 +103,45 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         return requests.size
     }
 
-    override suspend fun retry(pending: PendingPlaylistTrack): Boolean =
-        enqueue(
+    override suspend fun retry(pending: PendingPlaylistTrack, retry: CrossSyncRetry): Boolean {
+        val replacement = when (retry) {
+            CrossSyncRetry.SameCopy -> pending.replacement
+            is CrossSyncRetry.AnotherCopy -> {
+                val copy = findAnotherCopy(pending) ?: run {
+                    playlistRepository.markPendingCrossSyncDownloadTerminal(
+                        downloadId = pending.downloadId,
+                        state = PendingCrossSyncState.FAILED,
+                        errorReason = "No other copy of this song was found.",
+                    )
+                    return false
+                }
+                if (retry.keepDetails) {
+                    copy.copy(
+                        title = pending.remoteTrack.title,
+                        artist = pending.remoteTrack.artist ?: copy.artist,
+                        album = pending.remoteTrack.album ?: copy.album,
+                        thumbnailUrl = pending.remoteTrack.thumbnailUrl ?: copy.thumbnailUrl,
+                    )
+                } else {
+                    copy
+                }
+            }
+        }
+        return enqueue(
             playlistId = pending.playlistId,
-            requests = listOf(
-                CrossSyncDownloadRequest(
-                    track = pending.remoteTrack,
-                    position = pending.position,
-                ),
-            ),
+            requests = listOf(CrossSyncDownloadRequest(pending.remoteTrack, pending.position, replacement)),
         ) == 1
+    }
+
+    private suspend fun findAnotherCopy(pending: PendingPlaylistTrack): RemoteTrack? {
+        val original = pending.remoteTrack
+        val failedIds = setOfNotNull(original.sourceId, pending.replacement?.sourceId)
+        val query = listOfNotNull(original.artist?.takeIf(String::isNotBlank), original.title).joinToString(" ")
+        val results = streamingRepository.get().search(query, ANOTHER_COPY_SEARCH_LIMIT)
+            .first { it !is InamiResult.Loading }
+        val candidates = (results as? InamiResult.Success)?.data.orEmpty()
+        return pickAnotherCopy(original, candidates, failedIds)
+    }
 
     override suspend fun remove(pending: PendingPlaylistTrack) {
         runCatching { downloadRepository.cancel(pending.downloadId) }
@@ -129,6 +182,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                     addDownloadedTrackToPlaylist(
                         playlistId = pending.playlistId,
                         track = pending.remoteTrack,
+                        downloaded = pending.replacement ?: pending.remoteTrack,
                         pendingDownloadId = pending.downloadId,
                     )
                 }
@@ -163,13 +217,15 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
     private suspend fun addDownloadedTrackToPlaylist(
         playlistId: Long,
         track: RemoteTrack,
+        downloaded: RemoteTrack,
         pendingDownloadId: String?,
     ): Boolean {
         libraryRepository.rescanAndAwaitSettled()
-        val m3uContent = singleTrackM3u(track.title, track.artist, track.durationMs, track.sourceUrl)
+        // The file carries the downloaded copy's details; the playlist row stays keyed to the original track.
+        val m3uContent = singleTrackM3u(downloaded.title, downloaded.artist, downloaded.durationMs, downloaded.sourceUrl)
         val localSongId = playlistRepository.matchLinkedPlaylistEntry(m3uContent)
             .added.singleOrNull()?.matchedSongId ?: return false
-        metadataRepository.enrichDownloadedTrack(settingsRepository.observeSettings().first(), localSongId, track)
+        metadataRepository.enrichDownloadedTrack(settingsRepository.observeSettings().first(), localSongId, downloaded)
         return if (pendingDownloadId == null) {
             playlistRepository.replaceOnlineTrackWithLocal(
                 playlistId = playlistId,
@@ -186,3 +242,5 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         }
     }
 }
+
+private const val ANOTHER_COPY_SEARCH_LIMIT = 15

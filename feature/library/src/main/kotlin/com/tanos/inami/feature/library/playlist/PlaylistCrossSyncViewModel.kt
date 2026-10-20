@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.common.userMessage
 
 import androidx.lifecycle.ViewModel
@@ -23,9 +25,11 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -112,7 +116,10 @@ class PlaylistCrossSyncViewModel @Inject constructor(
                 method = settings.crossSyncMethod,
             )
         }
-        return combine(base, runState, primaryUpdating) { current, run, updating ->
+        val failedDownloads = playlistRepository.observePendingCrossSyncDownloads(id)
+            .map { pending -> pending.filter { it.state != PendingCrossSyncState.ACTIVE } }
+            .distinctUntilChanged()
+        return combine(base, runState, primaryUpdating, failedDownloads) { current, run, updating, failed ->
             PlaylistCrossSyncUiState(
                 playlistId = current.playlistId,
                 playlistName = current.playlist?.name ?: "Local playlist",
@@ -123,6 +130,7 @@ class PlaylistCrossSyncViewModel @Inject constructor(
                 method = current.method,
                 runState = run,
                 primaryUpdating = updating,
+                failedDownloads = failed,
             )
         }
     }
@@ -159,6 +167,7 @@ data class PlaylistCrossSyncUiState(
     val method: CrossSyncMethod = CrossSyncMethod.METHOD_A,
     val runState: PlaylistCrossSyncRunState = PlaylistCrossSyncRunState.Idle,
     val primaryUpdating: Boolean = false,
+    val failedDownloads: List<PendingPlaylistTrack> = emptyList(),
 )
 
 sealed interface PlaylistCrossSyncRunState {

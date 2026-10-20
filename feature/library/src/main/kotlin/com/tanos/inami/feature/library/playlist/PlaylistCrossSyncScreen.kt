@@ -3,6 +3,7 @@ package com.tanos.inami.feature.library.playlist
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -30,6 +32,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.CrossSyncPrimary
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.WorkflowSection
@@ -155,6 +159,21 @@ internal fun PlaylistCrossSyncContent(
                     }
                 }
             }
+            if (state.failedDownloads.isNotEmpty()) {
+                item(key = "download-errors") {
+                    WorkflowSection(
+                        title = "Download errors",
+                        supportingText = "Songs this playlist couldn't download. Retry or remove them from the playlist.",
+                        animationSpeed = state.animationSpeed,
+                    ) {
+                        SelectionContainer {
+                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                state.failedDownloads.forEach { failed -> DownloadErrorEntry(failed) }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -226,6 +245,15 @@ internal fun playlistCrossSyncPresentation(state: PlaylistCrossSyncUiState): Pla
         },
         supportingText = "${state.playlistName} and ${state.remotePlaylistName} are being reconciled.",
     )
+    state.runState is PlaylistCrossSyncRunState.Complete && state.runState.report.downloadsPaused > 0 ->
+        PlaylistCrossSyncPresentation(
+            key = "downloads-paused",
+            icon = Icons.Filled.PauseCircle,
+            title = "Synced, downloads paused",
+            supportingText = with(state.runState.report) {
+                "$tracksMatched matched · $downloadsPaused missing songs waiting. ${downloadsPausedReason.orEmpty()}"
+            },
+        )
     state.runState is PlaylistCrossSyncRunState.Complete -> PlaylistCrossSyncPresentation(
         key = "complete",
         icon = Icons.Filled.CheckCircle,
@@ -246,6 +274,29 @@ internal fun playlistCrossSyncPresentation(state: PlaylistCrossSyncUiState): Pla
         title = "Ready to sync",
         supportingText = "Choose the source of truth, then sync this playlist pair.",
     )
+}
+
+@Composable
+private fun DownloadErrorEntry(failed: PendingPlaylistTrack) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = failed.remoteTrack.title,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            text = listOfNotNull(failed.remoteTrack.artist, "Tried ${formatLastSync(failed.createdAtSec)}").joinToString(" · "),
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = when (failed.state) {
+                PendingCrossSyncState.CANCELLED -> "Download cancelled"
+                else -> failed.errorReason ?: "The download failed without a reason."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
 }
 
 private fun formatLastSync(epochSec: Long?): String = epochSec?.let {

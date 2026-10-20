@@ -15,6 +15,7 @@ import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.internal.YtDlpAutoUpdater
+import com.tanos.inami.data.work.DownloadCancellations
 import com.tanos.inami.data.work.DownloadWorker
 import com.tanos.inami.data.work.NetworkWorkPolicies
 import com.tanos.inami.model.DownloadFailureKind
@@ -27,8 +28,8 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -53,6 +54,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
     private val ytDlpEngine: YtDlpEngine,
     private val settingsRepository: SettingsRepository,
     private val ytDlpUpdater: YtDlpAutoUpdater,
+    private val cancellations: DownloadCancellations,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
 
@@ -82,19 +84,23 @@ internal class DownloadRepositoryImpl @Inject constructor(
     }
 
     override fun observeDownload(downloadId: String): Flow<DownloadState> =
-        workManager.getWorkInfosByTagFlow(downloadTag(downloadId)).map { infos ->
-            infos.firstOrNull()?.toDownloadState() ?: DownloadState.Queued
-        }
+        combine(workManager.getWorkInfosByTagFlow(downloadTag(downloadId)), cancellations.cancelled) { infos, cancelled ->
+            infos.firstOrNull()?.toDownloadState(cancelled) ?: DownloadState.Queued
+        }.distinctUntilChanged()
 
     override fun observeAllDownloads(): Flow<List<DownloadRecord>> =
-        combine(workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG), clearedIds) { infos, hiddenIds ->
+        combine(
+            workManager.getWorkInfosByTagFlow(ALL_DOWNLOADS_TAG),
+            clearedIds,
+            cancellations.cancelled,
+        ) { infos, hiddenIds, cancelled ->
             infos.filterNot { info -> info.inamiDownloadId() in hiddenIds }.map { info ->
                 val id = info.inamiDownloadId()
                 val title = info.tags.firstOrNull { it.startsWith(DOWNLOAD_TITLE_TAG_PREFIX) }
                     ?.removePrefix(DOWNLOAD_TITLE_TAG_PREFIX)
                     ?.takeIf(String::isNotBlank)
                     ?: "Previous download"
-                DownloadRecord(id = id, title = title, state = info.toDownloadState())
+                DownloadRecord(id = id, title = title, state = info.toDownloadState(cancelled))
             }
         }
 
@@ -109,13 +115,17 @@ internal class DownloadRepositoryImpl @Inject constructor(
                     ),
                 )
                 .build(),
-        ).map { infos -> infos.size }
+        ).combine(cancellations.cancelled) { infos, cancelled ->
+            infos.count { it.inamiDownloadId() !in cancelled }
+        }.distinctUntilChanged()
 
+    // Never cancelled through WorkManager: that would also cancel every download queued behind it in its lane.
     override suspend fun cancel(downloadId: String) = withContext(ioDispatcher) {
-        workManager.getWorkInfosByTag(downloadTag(downloadId)).get()
+        val works = workManager.getWorkInfosByTag(downloadTag(downloadId)).get()
+        if (works.all { it.state.isFinished }) return@withContext
+        cancellations.cancel(downloadId)
+        works.filter { it.state == WorkInfo.State.RUNNING }
             .forEach { work -> ytDlpEngine.cancel(work.id.toString()) }
-        workManager.cancelAllWorkByTag(downloadTag(downloadId))
-        Unit
     }
 
     override suspend fun clearCompleted() = withContext(ioDispatcher) {
@@ -137,9 +147,10 @@ internal class DownloadRepositoryImpl @Inject constructor(
         }
     }
 
-    private fun WorkInfo.toDownloadState(): DownloadState = when (state) {
-        WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED -> DownloadState.Queued
-        WorkInfo.State.RUNNING -> DownloadState.Running(
+    private fun WorkInfo.toDownloadState(cancelled: Set<String>): DownloadState = when (state) {
+        WorkInfo.State.ENQUEUED, WorkInfo.State.BLOCKED ->
+            if (inamiDownloadId() in cancelled) DownloadState.Cancelled else DownloadState.Queued
+        WorkInfo.State.RUNNING -> if (inamiDownloadId() in cancelled) DownloadState.Cancelled else DownloadState.Running(
             progress = progress.getFloat(DownloadWorker.KEY_PROGRESS, 0f),
             etaSeconds = progress.getLong(DownloadWorker.KEY_ETA, -1L),
             line = progress.getString(DownloadWorker.KEY_LINE).orEmpty(),
@@ -150,9 +161,11 @@ internal class DownloadRepositoryImpl @Inject constructor(
             totalBytes = progress.getLong(DownloadWorker.KEY_TOTAL_BYTES, -1L).takeIf { it >= 0L },
             bytesPerSecond = progress.getLong(DownloadWorker.KEY_BYTES_PER_SECOND, 0L),
         )
-        WorkInfo.State.SUCCEEDED -> DownloadState.Completed(
-            libraryUri = outputData.getString(DownloadWorker.KEY_LIBRARY_URI).orEmpty(),
-        )
+        WorkInfo.State.SUCCEEDED -> when {
+            outputData.getBoolean(DownloadWorker.KEY_CANCELLED, false) -> DownloadState.Cancelled
+            outputData.getString(DownloadWorker.KEY_FAILURE) != null -> outputData.toFailedDownloadState()
+            else -> DownloadState.Completed(libraryUri = outputData.getString(DownloadWorker.KEY_LIBRARY_URI).orEmpty())
+        }
         WorkInfo.State.FAILED -> outputData.toFailedDownloadState()
         WorkInfo.State.CANCELLED -> DownloadState.Cancelled
     }

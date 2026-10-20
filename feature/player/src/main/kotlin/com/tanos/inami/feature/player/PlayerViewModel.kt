@@ -158,8 +158,12 @@ class PlayerViewModel @Inject constructor(
         val song = state.currentSong ?: return
         val favorite = song.id !in state.favoriteSongIds
         playerController.setFavorite(song.id, favorite = favorite)
+        if (favorite) downloadCurrentSong()
+    }
 
-        if (favorite && song.source == SongSource.STREAM && song.streamSourceUrl != null) {
+    fun downloadCurrentSong() {
+        val song = playerController.state.value.currentSong ?: return
+        if (song.source == SongSource.STREAM && song.streamSourceUrl != null && !_findingDownloadSources.value) {
             viewModelScope.launch {
                 val settings = settingsRepository.observeSettings().first()
                 when (settings.streamLikeDownloadSource) {

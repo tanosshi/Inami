@@ -19,6 +19,9 @@ interface StreamingRepository {
 
     suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack
 
+    /** [track] with its matched album cover, as search shows it; unchanged when covers are off, offline or unmatched. */
+    suspend fun withAlbumCover(track: RemoteTrack): RemoteTrack = track
+
     fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack = track
 
     suspend fun albumTracks(artist: String, album: String): List<CatalogTrack>

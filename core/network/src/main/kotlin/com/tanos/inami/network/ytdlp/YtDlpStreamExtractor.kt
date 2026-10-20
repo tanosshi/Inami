@@ -4,9 +4,11 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
+import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpInfo
+import com.tanos.inami.network.YtDlpPlaylistEntry
 import com.tanos.inami.network.YtDlpResult
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
@@ -19,12 +21,29 @@ class YtDlpStreamExtractor @Inject constructor(
     override val backend: StreamSource = StreamSource.YT_DLP
 
     override suspend fun search(query: String, limit: Int): List<RemoteTrack> {
-        // TODO: yt-dlp flat `ytsearch` returns a playlist of entries. The narrow
         val searchUrl = "ytsearch$limit:$query"
+        val flat = engine.getFlatPlaylist(searchUrl)
+        if (flat is YtDlpResult.Ok) return flat.value.mapNotNull { it.toRemoteTrackOrNull() }.take(limit)
         return when (val r = engine.getInfo(searchUrl)) {
             is YtDlpResult.Ok -> listOfNotNull(r.value.toRemoteTrackOrNull(searchUrl))
             is YtDlpResult.Err -> throw IllegalStateException("yt-dlp search failed: ${r.message}", r.cause)
         }
+    }
+
+    private fun YtDlpPlaylistEntry.toRemoteTrackOrNull(): RemoteTrack? {
+        val videoId = id.videoIdOrNull() ?: id.takeIf { VIDEO_ID.matches(it) } ?: return null
+        val watchUrl = "https://www.youtube.com/watch?v=$videoId"
+        return RemoteTrack(
+            sourceId = watchUrl,
+            sourceUrl = watchUrl,
+            title = title,
+            artist = artist,
+            album = album,
+            durationMs = (durationSec ?: 0L) * 1000L,
+            thumbnailUrl = thumbnailUrl,
+            backend = StreamSource.YT_DLP,
+            youtubeInfo = YouTubeMusicResultInfo(videoId = videoId),
+        )
     }
 
     override suspend fun resolve(track: RemoteTrack): StreamResult =
@@ -53,12 +72,16 @@ class YtDlpStreamExtractor @Inject constructor(
             sourceId = sourceUrl,
             sourceUrl = url ?: sourceUrl,
             title = resolvedTitle,
-            artist = uploader,
+            artist = uploader?.uploaderArtistOrNull(),
             durationMs = (durationSec ?: 0L) * 1000L,
             thumbnailUrl = thumbnailUrl,
             backend = StreamSource.YT_DLP,
             youtubeInfo = YouTubeMusicResultInfo(videoId = (url ?: sourceUrl).videoIdOrNull()),
         )
+    }
+
+    private companion object {
+        val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
     }
 
     private fun String.videoIdOrNull(): String? = when {

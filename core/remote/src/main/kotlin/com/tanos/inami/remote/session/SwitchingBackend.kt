@@ -135,6 +135,7 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override suspend fun replacePendingCrossSyncDownload(playlistId: Long, remoteTrackId: String, localSongId: Long, downloadId: String) =
         current.replacePendingCrossSyncDownload(playlistId, remoteTrackId, localSongId, downloadId)
     override suspend fun backfillOnlineTrackArtist(remoteTrackId: String, artist: String) = current.backfillOnlineTrackArtist(remoteTrackId, artist)
+    override suspend fun backfillOnlineTrackArtwork(remoteTrackId: String, thumbnailUrl: String) = current.backfillOnlineTrackArtwork(remoteTrackId, thumbnailUrl)
     override suspend fun crossSyncLinks() = current.crossSyncLinks()
     override suspend fun linkYouTubeMusicPlaylist(
         localPlaylistId: Long,
