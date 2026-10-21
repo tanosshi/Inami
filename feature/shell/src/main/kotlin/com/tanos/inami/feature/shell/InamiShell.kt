@@ -102,6 +102,7 @@ import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.LogViewerRoute
 import com.tanos.inami.feature.shell.settings.FloatingLyricsCustomizerRoute
 import com.tanos.inami.feature.widget.WidgetIntents
+import com.tanos.inami.ambience.AmbienceIntents
 import com.tanos.inami.feature.shell.settings.LyricsAppearanceRoute
 import com.tanos.inami.feature.shell.activity.ActivityKind
 import com.tanos.inami.feature.shell.activity.BackgroundActivityHost
@@ -325,6 +326,11 @@ private fun InamiShellContent(
                 backStack.add(TranslationProgress)
             }
             ACTION_OPEN_DOWNLOADS -> openDownloads()
+            AmbienceIntents.ACTION_OPEN_AMBIENCE -> {
+                showSettings = false
+                showFullPlayer = false
+                backStack.add(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
+            }
             WidgetIntents.ACTION_OPEN_PLAYER -> {
                 showSettings = false
                 // A cold start from the widget restores the queue a moment after the first frame.
@@ -509,6 +515,12 @@ private fun InamiShellContent(
                 showSectionSeparator = settings.playerShowSectionSeparator,
                 actionOrder = settings.playerActionOrder,
                 playerStyle = settings.playerStyle,
+                showAmbience = settings.ambience.showInPlayer,
+                ambiencePosition = settings.ambience.playerPosition,
+                onOpenAmbienceSettings = {
+                    onBack()
+                    backStack.add(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
+                },
                 // The player's own top bar handles status-bar insets so edge-to-edge covers can sit behind it.
                 modifier = Modifier.fillMaxSize(),
             )

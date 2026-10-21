@@ -872,6 +872,10 @@ fun SettingsScreen(
         }
     }
 
+    settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Ambience") {
+        AmbienceCategoryContent(onOpenNotificationStyle = onOpenNotificationStyle)
+    }
+
     settingsSection(
         visibleCategory = visibleCategory,
         onOpenCategory = onOpenCategory,

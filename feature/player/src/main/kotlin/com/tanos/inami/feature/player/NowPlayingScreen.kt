@@ -96,6 +96,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
@@ -219,6 +220,9 @@ fun NowPlayingScreen(
     shufflePosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_START,
     repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
+    showAmbience: Boolean = false,
+    ambiencePosition: PlayerActionPosition = PlayerActionPosition.HIDDEN,
+    onOpenAmbience: () -> Unit = {},
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     waveform: WaveformData? = null,
@@ -284,6 +288,7 @@ fun NowPlayingScreen(
         if (showShuffle && backendPolicy.playback) add(PlayerCustomAction.SHUFFLE to shufflePosition)
         if (showRepeat && backendPolicy.playback) add(PlayerCustomAction.REPEAT to repeatPosition)
         if (commentButtonEnabled && backendPolicy.localFiles) add(PlayerCustomAction.COMMENTS to commentsPosition)
+        if (showAmbience && backendPolicy.localFiles) add(PlayerCustomAction.AMBIENCE to ambiencePosition)
     }.sortedBy { (action, _) -> actionOrder.indexOf(action).takeIf { it >= 0 } ?: Int.MAX_VALUE }
     val topActions = configuredActions.filter { it.second == PlayerActionPosition.TOP_BAR }.map { it.first }
     val actionClick: (PlayerCustomAction) -> Unit = { action ->
@@ -296,6 +301,7 @@ fun NowPlayingScreen(
             PlayerCustomAction.SHUFFLE -> onToggleShuffle()
             PlayerCustomAction.REPEAT -> onCycleRepeat()
             PlayerCustomAction.COMMENTS -> onOpenComments()
+            PlayerCustomAction.AMBIENCE -> onOpenAmbience()
         }
     }
     var showLyricsSources by remember { mutableStateOf(false) }
@@ -1208,11 +1214,13 @@ private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (t
     PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+    PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
 }
 
 internal fun PlayerCustomAction.isActive(state: PlayerUiState, lyricsShown: Boolean): Boolean = when (this) {
     PlayerCustomAction.LIKE -> state.isLiked
     PlayerCustomAction.SLEEP_TIMER -> state.sleepTimerActive
+    PlayerCustomAction.AMBIENCE -> state.ambienceOn
     PlayerCustomAction.LYRICS -> lyricsShown
     PlayerCustomAction.SHUFFLE -> state.shuffleEnabled
     PlayerCustomAction.REPEAT -> state.repeatMode != RepeatMode.OFF
@@ -1232,6 +1240,7 @@ internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: 
     }
     PlayerCustomAction.REPEAT -> "Repeat"
     PlayerCustomAction.COMMENTS -> "Comments"
+    PlayerCustomAction.AMBIENCE -> if (state.ambienceOn) "Ambience on" else "Ambience"
 }
 
 @Composable

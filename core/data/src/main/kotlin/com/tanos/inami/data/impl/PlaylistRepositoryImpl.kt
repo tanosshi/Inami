@@ -103,6 +103,15 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             }
         }
 
+    override fun observePlaylistOpens(): Flow<Map<Long, Pair<Int, Long>>> =
+        playlistDao.observePlaylistOpens()
+            .map { rows -> rows.associate { it.playlistId to (it.openCount to it.lastOpenedAtSec) } }
+            .distinctUntilChanged()
+
+    override suspend fun recordPlaylistOpened(playlistId: Long) = withContext(ioDispatcher) {
+        playlistDao.recordPlaylistOpened(playlistId, System.currentTimeMillis() / 1_000)
+    }
+
     override fun observeUnavailableSongIds(playlistId: Long): Flow<Set<Long>> =
         playlistDao.observeUnavailablePlaylistSongIds(playlistId)
             .map { ids -> ids.toSet() }

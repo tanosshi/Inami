@@ -17,6 +17,24 @@ data class PlaylistEntity(
     val customArtworkUri: String? = null,
 )
 
+/** How often a playlist was opened; its own table so counting an open doesn't invalidate every playlist observer. */
+@Entity(
+    tableName = "playlist_opens",
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["playlistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class PlaylistOpenEntity(
+    @PrimaryKey val playlistId: Long,
+    val openCount: Int,
+    val lastOpenedAtSec: Long,
+)
+
 @Entity(
     tableName = "playlist_songs",
     primaryKeys = ["playlistId", "songId"],

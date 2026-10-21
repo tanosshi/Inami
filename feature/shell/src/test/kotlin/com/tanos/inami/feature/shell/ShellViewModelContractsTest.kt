@@ -203,7 +203,7 @@ class ShellViewModelContractsTest {
             every { observeGenreTracks(any()) } returns flowOf(songs)
         }
         val player = mockk<PlayerController>(relaxed = true)
-        val viewModel = LibraryHandoffViewModel(music, player)
+        val viewModel = LibraryHandoffViewModel(music, player, mockk(relaxed = true))
 
         viewModel.playSong(2)
         viewModel.playAlbum(3)

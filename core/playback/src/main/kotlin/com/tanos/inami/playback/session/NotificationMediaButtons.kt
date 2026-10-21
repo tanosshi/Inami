@@ -14,6 +14,7 @@ internal object NotificationMediaButtons {
         shuffleEnabled: Boolean = false,
         smartShuffleEnabled: Boolean = false,
         repeatMode: Int = Player.REPEAT_MODE_OFF,
+        ambienceOn: Boolean = false,
     ): List<CommandButton> {
         val normalized = normalizeNotificationPlayerActions(actions)
         val slots = slotsFor(normalized.size)
@@ -23,6 +24,7 @@ internal object NotificationMediaButtons {
                 shuffleEnabled = shuffleEnabled,
                 smartShuffleEnabled = smartShuffleEnabled,
                 repeatMode = repeatMode,
+                ambienceOn = ambienceOn,
             )
         }
     }
@@ -55,6 +57,7 @@ internal object NotificationMediaButtons {
         shuffleEnabled: Boolean,
         smartShuffleEnabled: Boolean,
         repeatMode: Int,
+        ambienceOn: Boolean,
     ): CommandButton {
         val builder = when (this) {
             NotificationPlayerAction.SHUFFLE -> CommandButton.Builder(
@@ -87,6 +90,12 @@ internal object NotificationMediaButtons {
                     },
                 )
                 .setSessionCommand(InamiCommands.CYCLE_AUTOPLAY)
+            NotificationPlayerAction.AMBIENCE -> CommandButton.Builder(CommandButton.ICON_UNDEFINED)
+                .setCustomIconResId(
+                    if (ambienceOn) R.drawable.ic_notification_ambience_on else R.drawable.ic_notification_ambience_off,
+                )
+                .setDisplayName(if (ambienceOn) "Ambience on" else "Ambience off")
+                .setSessionCommand(InamiCommands.TOGGLE_AMBIENCE)
         }
         return builder.setSlots(slot, CommandButton.SLOT_OVERFLOW).build()
     }

@@ -14,6 +14,7 @@ import com.tanos.inami.playback.SleepTimerState
 data class PlayerUiState(
     val playback: PlaybackState = PlaybackState(),
     val sleepTimer: SleepTimerState = SleepTimerState.Inactive,
+    val ambienceOn: Boolean = false,
     val isLiked: Boolean = false,
 ) {
     val currentSong: Song? get() = playback.currentSong

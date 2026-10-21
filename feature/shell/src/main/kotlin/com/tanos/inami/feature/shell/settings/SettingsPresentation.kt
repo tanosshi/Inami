@@ -36,6 +36,7 @@ import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpatialTracking
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Translate
@@ -69,6 +70,7 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
         "Playback & audio",
         listOf(
             SettingsCategory.PLAYBACK,
+            SettingsCategory.AMBIENCE,
             SettingsCategory.EXTERNAL_AUDIO,
             SettingsCategory.HEAD_GESTURES,
             SettingsCategory.PLAYER,
@@ -264,6 +266,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.HOME -> Icons.Filled.Home
     SettingsCategory.WIDGETS -> Icons.Filled.Widgets
     SettingsCategory.PLAYBACK -> Icons.Filled.Bedtime
+    SettingsCategory.AMBIENCE -> Icons.Filled.Waves
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
     SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow

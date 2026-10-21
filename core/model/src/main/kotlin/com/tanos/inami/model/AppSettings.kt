@@ -136,6 +136,7 @@ data class AppSettings(
     val duplicateRules: DuplicateRules = DuplicateRules(),
     val enricherBehavior: EnricherBehavior = EnricherBehavior(),
     val sponsorBlock: SponsorBlockSettings = SponsorBlockSettings(),
+    val ambience: AmbienceSettings = AmbienceSettings(),
     val telemetryEnabled: Boolean = true,
     val playerCommentButtonEnabled: Boolean = false,
     val playerTopShowBack: Boolean = true,
@@ -462,6 +463,7 @@ enum class PlayerCustomAction {
     SHUFFLE,
     REPEAT,
     COMMENTS,
+    AMBIENCE,
 }
 
 @Serializable
@@ -471,6 +473,7 @@ enum class NotificationPlayerAction {
     STOP,
     NEXT,
     AUTOPLAY,
+    AMBIENCE,
 }
 
 val DEFAULT_NOTIFICATION_PLAYER_ACTIONS: List<NotificationPlayerAction> = listOf(

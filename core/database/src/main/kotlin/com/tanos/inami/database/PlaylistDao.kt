@@ -67,6 +67,22 @@ interface PlaylistDao {
     @Query("SELECT * FROM playlists WHERE isSmart = 0 ORDER BY name COLLATE NOCASE ASC")
     fun observePlaylists(): Flow<List<PlaylistEntity>>
 
+    @Query("SELECT * FROM playlist_opens")
+    fun observePlaylistOpens(): Flow<List<PlaylistOpenEntity>>
+
+    @Query("INSERT OR IGNORE INTO playlist_opens(playlistId, openCount, lastOpenedAtSec) SELECT id, 0, 0 FROM playlists WHERE id = :playlistId")
+    suspend fun ensurePlaylistOpenRow(playlistId: Long)
+
+    @Query("UPDATE playlist_opens SET openCount = openCount + 1, lastOpenedAtSec = :nowSec WHERE playlistId = :playlistId")
+    suspend fun incrementPlaylistOpen(playlistId: Long, nowSec: Long)
+
+    // Two statements instead of an upsert: SQLite before Android 11 has no ON CONFLICT DO UPDATE.
+    @Transaction
+    suspend fun recordPlaylistOpened(playlistId: Long, nowSec: Long) {
+        ensurePlaylistOpenRow(playlistId)
+        incrementPlaylistOpen(playlistId, nowSec)
+    }
+
     @Query(
         """
         SELECT p.id, p.name, p.createdAtSec, p.isSmart, p.customArtworkUri,

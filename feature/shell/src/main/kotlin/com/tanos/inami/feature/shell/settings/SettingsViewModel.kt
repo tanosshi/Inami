@@ -255,6 +255,7 @@ class SettingsViewModel @Inject constructor(
             com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShowShuffle(visible)
             com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerShowRepeat(visible)
             com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(visible)
+            com.tanos.inami.model.PlayerCustomAction.AMBIENCE -> settingsRepository.updateAmbience { it.copy(showInPlayer = visible) }
         }
         if (position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START ||
             position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END
@@ -267,6 +268,7 @@ class SettingsViewModel @Inject constructor(
             if (current.playerShufflePosition == position && action != com.tanos.inami.model.PlayerCustomAction.SHUFFLE) settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
             if (current.playerRepeatPosition == position && action != com.tanos.inami.model.PlayerCustomAction.REPEAT) settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
             if (current.playerCommentsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.COMMENTS) settingsRepository.setPlayerCommentsPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
+            if (current.ambience.playerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.AMBIENCE) settingsRepository.updateAmbience { it.copy(playerPosition = com.tanos.inami.model.PlayerActionPosition.HIDDEN) }
         }
         when (action) {
             com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerLikePosition(position)
@@ -276,6 +278,7 @@ class SettingsViewModel @Inject constructor(
             com.tanos.inami.model.PlayerCustomAction.SHUFFLE -> settingsRepository.setPlayerShufflePosition(position)
             com.tanos.inami.model.PlayerCustomAction.REPEAT -> settingsRepository.setPlayerRepeatPosition(position)
             com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentsPosition(position)
+            com.tanos.inami.model.PlayerCustomAction.AMBIENCE -> settingsRepository.updateAmbience { it.copy(playerPosition = position) }
         }
     }
     fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) =

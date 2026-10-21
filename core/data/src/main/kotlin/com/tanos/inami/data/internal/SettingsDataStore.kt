@@ -477,6 +477,13 @@ internal class SettingsDataStore(
         fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) {
             prefs[Keys.SPONSOR_BLOCK] = settingsJson.encodeToString(settings)
         }
+        fun updateAmbience(transform: (com.tanos.inami.model.AmbienceSettings) -> com.tanos.inami.model.AmbienceSettings) {
+            val current = prefs[Keys.AMBIENCE]
+                ?.let { runCatching { settingsJson.decodeFromString<com.tanos.inami.model.AmbienceSettings>(it) }.getOrNull() }
+                ?: com.tanos.inami.model.AmbienceSettings()
+            val updated = transform(current)
+            if (updated != current) prefs[Keys.AMBIENCE] = settingsJson.encodeToString(updated)
+        }
         fun setReplaceSettingsWithProfile(enabled: Boolean) {
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
@@ -640,6 +647,7 @@ internal class SettingsDataStore(
         val DUPLICATE_RULES = stringPreferencesKey("duplicate_rules")
         val ENRICHER_BEHAVIOR = stringPreferencesKey("enricher_behavior")
         val SPONSOR_BLOCK = stringPreferencesKey("sponsor_block")
+        val AMBIENCE = stringPreferencesKey("ambience")
         val REPLACE_SETTINGS_WITH_PROFILE = booleanPreferencesKey("replace_settings_with_profile")
         val ALBUM_SEED = androidx.datastore.preferences.core.longPreferencesKey("album_seed_argb")
         val SAF_TREES = stringSetPreferencesKey("saf_trees")
@@ -836,6 +844,9 @@ internal class SettingsDataStore(
             sponsorBlock = this[Keys.SPONSOR_BLOCK]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.SponsorBlockSettings>(encoded) }.getOrNull() }
                 ?: com.tanos.inami.model.SponsorBlockSettings(),
+            ambience = this[Keys.AMBIENCE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<com.tanos.inami.model.AmbienceSettings>(encoded) }.getOrNull() }
+                ?: com.tanos.inami.model.AmbienceSettings(),
             telemetryEnabled = this[Keys.TELEMETRY_ENABLED] ?: defaults.telemetryEnabled,
             playerSwipeMode = enumOrDefault(this[Keys.PLAYER_SWIPE_MODE], defaults.playerSwipeMode),
             showTranslateIconOnLyrics = this[Keys.SHOW_TRANSLATE_ICON_ON_LYRICS]

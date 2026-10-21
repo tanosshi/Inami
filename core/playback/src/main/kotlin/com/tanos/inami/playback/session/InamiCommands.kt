@@ -12,6 +12,7 @@ object InamiCommands {
     const val ACTION_TOGGLE_SHUFFLE = "com.tanos.inami.TOGGLE_SHUFFLE"
     const val ACTION_CYCLE_AUTOPLAY = "com.tanos.inami.CYCLE_AUTOPLAY"
     const val ACTION_EXACT_NEXT_SEEK = "com.tanos.inami.EXACT_NEXT_SEEK"
+    const val ACTION_TOGGLE_AMBIENCE = "com.tanos.inami.TOGGLE_AMBIENCE"
 
     const val KEY_DURATION_MS = "duration_ms"
     const val KEY_FADE_OUT = "fade_out"
@@ -25,6 +26,7 @@ object InamiCommands {
     val TOGGLE_SHUFFLE = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
     val CYCLE_AUTOPLAY = SessionCommand(ACTION_CYCLE_AUTOPLAY, Bundle.EMPTY)
     val EXACT_NEXT_SEEK = SessionCommand(ACTION_EXACT_NEXT_SEEK, Bundle.EMPTY)
+    val TOGGLE_AMBIENCE = SessionCommand(ACTION_TOGGLE_AMBIENCE, Bundle.EMPTY)
 
     val ALL: List<SessionCommand> = listOf(
         SLEEP_START,
@@ -35,5 +37,6 @@ object InamiCommands {
         TOGGLE_SHUFFLE,
         CYCLE_AUTOPLAY,
         EXACT_NEXT_SEEK,
+        TOGGLE_AMBIENCE,
     )
 }

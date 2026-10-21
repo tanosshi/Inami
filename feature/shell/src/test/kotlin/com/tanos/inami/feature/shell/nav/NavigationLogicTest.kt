@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.nav
 
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.model.LibraryTab
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +68,8 @@ class NavigationLogicTest {
             HigherQualitySongs,
             ResolveProgress,
             TranslationProgress,
+            SettingsCategoryDetail(SettingsCategory.AMBIENCE),
+            SettingsCategoryDetail(SettingsCategory.SEARCH, "lyrics|index"),
         )
         keys.forEach { key -> assertEquals("key=$key", key, resolveKey(keyId(key))) }
         assertNull(resolveKey("playlist:not-a-number"))

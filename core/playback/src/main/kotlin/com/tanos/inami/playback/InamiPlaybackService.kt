@@ -2,6 +2,7 @@ package com.tanos.inami.playback
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
+import com.tanos.inami.data.AmbienceToggle
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.MusicRepository
 import com.google.common.util.concurrent.ListenableFuture
@@ -85,6 +86,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var musicRepository: MusicRepository
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
     @Inject lateinit var queuePersistence: PlaybackQueuePersistence
+    @Inject lateinit var ambienceToggle: AmbienceToggle
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -104,7 +106,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private var smartShuffleEnabled = false
     private var appliedNotificationButtons: List<Any> =
-        listOf(DEFAULT_NOTIFICATION_PLAYER_ACTIONS, false, false, Player.REPEAT_MODE_OFF)
+        listOf(DEFAULT_NOTIFICATION_PLAYER_ACTIONS, false, false, Player.REPEAT_MODE_OFF, false)
     private val loudnessEnhancer = LoudnessEnhancerController()
     private var systemAudioEffects: SystemAudioEffectsBridge? = null
     private var becomingNoisy: BecomingNoisyReceiver? = null
@@ -340,6 +342,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         seekModeHandler.postDelayed(restoreKeyframeSeeks, EXACT_SEEK_WINDOW_MS)
     }
 
+    override fun onToggleAmbience() {
+        ambienceToggle.toggle()
+    }
+
     override fun onCycleAutoplay() {
         player?.let { current ->
             current.repeatMode = when (current.repeatMode) {
@@ -357,7 +363,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     private fun updateNotificationButtons(player: Player) {
-        val key = listOf(notificationActions, player.shuffleModeEnabled, smartShuffleEnabled, player.repeatMode)
+        val ambienceOn = NotificationPlayerAction.AMBIENCE in notificationActions && ambienceToggle.isOn.value
+        val key = listOf(notificationActions, player.shuffleModeEnabled, smartShuffleEnabled, player.repeatMode, ambienceOn)
         if (key == appliedNotificationButtons) return
         appliedNotificationButtons = key
         session?.setMediaButtonPreferences(
@@ -366,6 +373,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 shuffleEnabled = player.shuffleModeEnabled,
                 smartShuffleEnabled = smartShuffleEnabled,
                 repeatMode = player.repeatMode,
+                ambienceOn = ambienceOn,
             ),
         )
     }
@@ -410,6 +418,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 notificationActions = actions
                 updateNotificationButtons(player)
             }
+            .launchIn(serviceScope)
+
+        ambienceToggle.isOn
+            .onEach { updateNotificationButtons(player) }
             .launchIn(serviceScope)
     }
 

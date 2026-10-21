@@ -9,6 +9,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.feature.shell.settings.SettingsCategory
 
 class TopLevelBackStack(
     startRoute: NavKey,
@@ -132,6 +133,7 @@ fun keyId(key: NavKey): String = when (key) {
     NotificationStyle -> "notificationStyle"
     ProgressBarStyles -> "progressStyles"
     is HeadGestures -> "headGestures:${encodeRoutePart(key.targetSettingId.orEmpty())}"
+    is SettingsCategoryDetail -> "settingsCategory:${key.category.name}|${encodeRoutePart(key.targetSettingId.orEmpty())}"
     Downloads -> "downloads"
     Search -> "search"
     Help -> "help"
@@ -203,6 +205,11 @@ fun resolveKey(id: String): NavKey? = when {
     id == "notificationStyle" -> NotificationStyle
     id == "progressStyles" -> ProgressBarStyles
     id.startsWith("headGestures:") -> HeadGestures(decodeOptionalRoutePart(id.removePrefix("headGestures:")))
+    id.startsWith("settingsCategory:") -> id.removePrefix("settingsCategory:").split('|').let { parts ->
+        SettingsCategory.entries.firstOrNull { it.name == parts[0] }?.let { category ->
+            SettingsCategoryDetail(category, decodeOptionalRoutePart(parts.getOrNull(1)))
+        }
+    }
     id == "downloads" -> Downloads
     id == "search" -> Search
     id == "help" -> Help

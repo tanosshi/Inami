@@ -29,6 +29,10 @@ android {
         }
     }
 
+    androidResources {
+        noCompress += "opus"
+    }
+
     packaging {
         jniLibs {
             useLegacyPackaging = true
@@ -100,6 +104,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:playback"))
     implementation(project(":core:remote"))
+    implementation(project(":core:ambience"))
     implementation(project(":core:metadata"))
     implementation(project(":core:network"))
 

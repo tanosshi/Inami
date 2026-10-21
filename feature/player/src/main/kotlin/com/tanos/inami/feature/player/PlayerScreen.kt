@@ -6,7 +6,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import com.tanos.inami.feature.player.ambience.AmbienceSheet
+import com.tanos.inami.feature.player.ambience.AmbienceViewModel
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -83,11 +86,17 @@ fun PlayerScreen(
     showSectionSeparator: Boolean = false,
     actionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     playerStyle: PlayerStyle = PlayerStyle(),
+    showAmbience: Boolean = false,
+    ambiencePosition: PlayerActionPosition = PlayerActionPosition.HIDDEN,
+    onOpenAmbienceSettings: (() -> Unit)? = null,
     viewModel: PlayerViewModel = hiltViewModel(),
+    ambienceViewModel: AmbienceViewModel = hiltViewModel(),
     lyricsViewModel: LyricsViewModel = hiltViewModel(),
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.screenState.collectAsStateWithLifecycle()
+    val playerState by viewModel.screenState.collectAsStateWithLifecycle()
+    val ambience by ambienceViewModel.state.collectAsStateWithLifecycle()
+    val uiState = remember(playerState, ambience.isOn) { playerState.copy(ambienceOn = ambience.isOn) }
     val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
     val palette by appearanceViewModel.palette.collectAsStateWithLifecycle()
     val audioQuality by appearanceViewModel.audioQuality.collectAsStateWithLifecycle()
@@ -96,6 +105,7 @@ fun PlayerScreen(
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
+    var showAmbienceSheet by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticController.current
 
     LaunchedEffect(Unit) {
@@ -132,6 +142,9 @@ fun PlayerScreen(
             shufflePosition = shufflePosition,
             repeatPosition = repeatPosition,
             commentsPosition = commentsPosition,
+            showAmbience = showAmbience,
+            ambiencePosition = ambiencePosition,
+            onOpenAmbience = { showAmbienceSheet = true },
             artworkTapShowsLyrics = artworkTapShowsLyrics,
             playerSwipeMode = playerSwipeMode,
             waveform = waveform,
@@ -172,6 +185,14 @@ fun PlayerScreen(
             defaultPlayerLayout = defaultPlayerLayout,
             fluidProgressEnabled = fluidProgressEnabled,
             modifier = modifier,
+        )
+    }
+
+    if (showAmbienceSheet) {
+        AmbienceSheet(
+            onDismiss = { showAmbienceSheet = false },
+            onOpenSettings = onOpenAmbienceSettings,
+            viewModel = ambienceViewModel,
         )
     }
 
@@ -234,6 +255,9 @@ internal fun PlayerScreenContent(
     shufflePosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_START,
     repeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     commentsPosition: PlayerActionPosition = PlayerActionPosition.TRACK_INFO,
+    showAmbience: Boolean = false,
+    ambiencePosition: PlayerActionPosition = PlayerActionPosition.HIDDEN,
+    onOpenAmbience: () -> Unit = {},
     artworkTapShowsLyrics: Boolean = false,
     playerSwipeMode: PlayerSwipeMode = PlayerSwipeMode.ARTWORK,
     waveform: WaveformData? = null,
@@ -296,6 +320,9 @@ internal fun PlayerScreenContent(
         shufflePosition = shufflePosition,
         repeatPosition = repeatPosition,
         commentsPosition = commentsPosition,
+        showAmbience = showAmbience,
+        ambiencePosition = ambiencePosition,
+        onOpenAmbience = onOpenAmbience,
         artworkTapShowsLyrics = artworkTapShowsLyrics,
         playerSwipeMode = playerSwipeMode,
         waveform = waveform,
