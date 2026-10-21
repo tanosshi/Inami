@@ -10,6 +10,11 @@ import kotlinx.coroutines.flow.flowOf
 interface PlaylistRepository {
     fun observePlaylists(): Flow<List<Playlist>>
 
+    /** Open count and last-opened time (epoch seconds) per playlist id; playlists never opened are absent. */
+    fun observePlaylistOpens(): Flow<Map<Long, Pair<Int, Long>>> = flowOf(emptyMap())
+
+    suspend fun recordPlaylistOpened(playlistId: Long) = Unit
+
     fun observePlaylist(playlistId: Long): Flow<Playlist?>
 
     fun observePlaylistTracks(playlistId: Long): Flow<List<Song>>

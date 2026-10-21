@@ -25,6 +25,7 @@ class InamiLibrarySessionCallback(
         fun onToggleShuffle()
         fun onCycleAutoplay()
         fun onExactNextSeek()
+        fun onToggleAmbience()
         /**
          * What to play when a headset or the system's media controls press play with nothing queued;
          * [isForPlayback] is false when the system only wants metadata for its resumption card.
@@ -85,6 +86,7 @@ class InamiLibrarySessionCallback(
             InamiCommands.ACTION_TOGGLE_SHUFFLE -> handler.onToggleShuffle()
             InamiCommands.ACTION_CYCLE_AUTOPLAY -> handler.onCycleAutoplay()
             InamiCommands.ACTION_EXACT_NEXT_SEEK -> handler.onExactNextSeek()
+            InamiCommands.ACTION_TOGGLE_AMBIENCE -> handler.onToggleAmbience()
             else -> return Futures.immediateFuture(
                 SessionResult(SessionError.ERROR_NOT_SUPPORTED),
             )

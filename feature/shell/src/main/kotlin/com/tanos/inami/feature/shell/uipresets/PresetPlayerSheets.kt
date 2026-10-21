@@ -136,6 +136,7 @@ import com.tanos.inami.feature.lyrics.YoutubeLyricsPanel
 import com.tanos.inami.feature.lyrics.rememberCurrentLyricLine
 import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
+import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
@@ -304,6 +305,8 @@ fun SpotifyPlayerSheetContent(
                 }
                 var menuOpen by remember { mutableStateOf(false) }
                 var songOptionsOpen by remember { mutableStateOf(false) }
+                var ambienceOpen by remember { mutableStateOf(false) }
+                if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White)
@@ -319,6 +322,10 @@ fun SpotifyPlayerSheetContent(
                                 onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
                             )
                         }
+                        DropdownMenuItem(
+                            text = { Text("Ambience") },
+                            onClick = { menuOpen = false; ambienceOpen = true },
+                        )
                         if (showSleepTimer) {
                             DropdownMenuItem(
                                 text = {
@@ -840,6 +847,8 @@ fun YtmPlayerSheetContent(
                 }
                 Spacer(Modifier.weight(1f))
                 var menuOpen by remember { mutableStateOf(false) }
+                var ambienceOpen by remember { mutableStateOf(false) }
+                if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
                     IconButton(onClick = { menuOpen = true }) {
                         if (!avatarUrl.isNullOrBlank()) {
@@ -869,6 +878,10 @@ fun YtmPlayerSheetContent(
                         DropdownMenuItem(
                             text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
                             onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ambience") },
+                            onClick = { menuOpen = false; ambienceOpen = true },
                         )
                     }
                 }
@@ -1590,6 +1603,8 @@ fun SamsungPlayerSheetContent(
                 )
                 Spacer(Modifier.width(6.dp))
                 var menuOpen by remember { mutableStateOf(false) }
+                var ambienceOpen by remember { mutableStateOf(false) }
+                if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
                     IconButton(
                         onClick = { menuOpen = true },
@@ -1605,6 +1620,10 @@ fun SamsungPlayerSheetContent(
                         DropdownMenuItem(
                             text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
                             onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Ambience") },
+                            onClick = { menuOpen = false; ambienceOpen = true },
                         )
                         if (showSleepTimer) {
                             DropdownMenuItem(

@@ -27,6 +27,10 @@ enum class SettingsCategory(
         title = "Playback",
         description = "Equalizer, timers, transitions and volume",
     ),
+    AMBIENCE(
+        title = "Ambience",
+        description = "Rain, ocean, stream and noise to play alone or under music",
+    ),
     EXTERNAL_AUDIO(
         title = "External Audio",
         description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",

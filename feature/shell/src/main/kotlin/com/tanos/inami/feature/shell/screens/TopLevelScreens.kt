@@ -64,6 +64,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.feature.library.detail.ArtistDetailPresentation
@@ -428,6 +429,13 @@ fun PlaylistDetailScreen(
     onOpenCrossSync: (Long) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
+    var openCounted by rememberSaveable(key.id) { mutableStateOf(false) }
+    LaunchedEffect(key.id) {
+        if (!openCounted) {
+            openCounted = true
+            handoff.recordPlaylistOpened(key.id)
+        }
+    }
     Box(modifier.fillMaxSize()) {
         LibraryPlaylistBuilderScreen(
             playlistId = key.id,

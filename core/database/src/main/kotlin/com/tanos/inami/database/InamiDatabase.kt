@@ -14,6 +14,7 @@ import androidx.room.TypeConverters
         GenreEntity::class,
         SongGenreCrossRef::class,
         PlaylistEntity::class,
+        PlaylistOpenEntity::class,
         PlaylistSongEntity::class,
         CrossSyncPlaylistLinkEntity::class,
         CrossSyncRemoteItemEntity::class,
@@ -41,7 +42,7 @@ import androidx.room.TypeConverters
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
     ],
-    version = 32,
+    version = 34,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -49,6 +50,7 @@ import androidx.room.TypeConverters
         AutoMigration(from = 29, to = 30),
         AutoMigration(from = 30, to = 31),
         AutoMigration(from = 31, to = 32, spec = PlayHistoryDetailsMigration::class),
+        AutoMigration(from = 33, to = 34),
     ],
     exportSchema = true,
 )

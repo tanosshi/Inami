@@ -28,7 +28,7 @@ class LibraryHandoffPlaylistTest {
     private val playlistTracks = listOf(song(10), song(11), song(12))
 
     private fun viewModel(controller: PlayerController) =
-        LibraryHandoffViewModel(mockk<MusicRepository>(relaxed = true), controller)
+        LibraryHandoffViewModel(mockk<MusicRepository>(relaxed = true), controller, mockk(relaxed = true))
 
     @Test
     fun `playPlaylist queues only the playlist tracks starting at the tapped song`() {

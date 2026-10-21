@@ -248,8 +248,10 @@ class HomeViewModel @Inject constructor(
         .flatMapLatest(::songsInOrder)
         .flowOn(Dispatchers.Default)
 
-    private val quickPlaylists: Flow<List<Playlist>> = playlistRepository.observePlaylists()
-        .map { playlists -> playlists.take(QUICK_PLAYLIST_LIMIT) }
+    private val quickPlaylists: Flow<List<Playlist>> = combine(
+        playlistRepository.observePlaylists(),
+        playlistRepository.observePlaylistOpens(),
+    ) { playlists, opens -> mostOpenedFirst(playlists, opens).take(QUICK_PLAYLIST_LIMIT) }
         .catch { emit(emptyList()) }
         .distinctUntilChanged()
 
@@ -553,6 +555,16 @@ class HomeViewModel @Inject constructor(
         const val LIKED_PLAYLIST = "LM"
     }
 }
+
+/** Most opened first, then most recently opened; playlists never opened keep their usual order after them. */
+internal fun mostOpenedFirst(playlists: List<Playlist>, opens: Map<Long, Pair<Int, Long>>): List<Playlist> =
+    playlists.withIndex()
+        .sortedWith(
+            compareByDescending<IndexedValue<Playlist>> { opens[it.value.id]?.first ?: 0 }
+                .thenByDescending { opens[it.value.id]?.second ?: 0L }
+                .thenBy { it.index },
+        )
+        .map { it.value }
 
 internal fun distinctAlbumSuggestions(songs: List<Song>, limit: Int): List<Song> {
     val seenKeys = mutableSetOf<String>()

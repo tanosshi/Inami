@@ -598,6 +598,18 @@ val MIGRATION_28_29: Migration = object : Migration(28, 29) {
     }
 }
 
+/**
+ * Version 32 changed during development: databases created by early builds lack `play_events.sourceUrl`.
+ * Same schema as 32 otherwise, so a proper version-32 database passes through unchanged.
+ */
+val MIGRATION_32_33: Migration = object : Migration(32, 33) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        if ("sourceUrl" !in db.tableColumns("play_events")) {
+            db.execSQL("ALTER TABLE `play_events` ADD COLUMN `sourceUrl` TEXT")
+        }
+    }
+}
+
 private val SONG_FTS_SYNC_TRIGGERS = listOf(
     "CREATE TRIGGER IF NOT EXISTS room_fts_content_sync_songs_fts_BEFORE_UPDATE BEFORE UPDATE ON `songs` " +
         "BEGIN DELETE FROM `songs_fts` WHERE `docid`=OLD.`rowid`; END",
@@ -645,6 +657,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_25_26,
     MIGRATION_26_27,
     MIGRATION_28_29,
+    MIGRATION_32_33,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

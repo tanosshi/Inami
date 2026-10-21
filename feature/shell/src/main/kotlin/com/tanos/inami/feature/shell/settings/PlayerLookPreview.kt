@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -564,6 +565,7 @@ internal fun PlayerCustomAction.label(): String = when (this) {
     PlayerCustomAction.SHUFFLE -> "Shuffle"
     PlayerCustomAction.REPEAT -> "Repeat"
     PlayerCustomAction.COMMENTS -> "Comments"
+    PlayerCustomAction.AMBIENCE -> "Ambience"
 }
 
 internal fun PlayerCustomAction.icon(): ImageVector = when (this) {
@@ -574,6 +576,7 @@ internal fun PlayerCustomAction.icon(): ImageVector = when (this) {
     PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
     PlayerCustomAction.REPEAT -> Icons.Filled.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+    PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
 }
 
 internal fun PlayerActionPosition.label(): String = when (this) {
@@ -606,6 +609,7 @@ internal fun AppSettings.positionOf(action: PlayerCustomAction): PlayerActionPos
     PlayerCustomAction.SHUFFLE -> playerShufflePosition
     PlayerCustomAction.REPEAT -> playerRepeatPosition
     PlayerCustomAction.COMMENTS -> playerCommentsPosition
+    PlayerCustomAction.AMBIENCE -> ambience.playerPosition
 }
 
 internal fun AppSettings.isActionEnabled(action: PlayerCustomAction): Boolean = when (action) {
@@ -616,6 +620,7 @@ internal fun AppSettings.isActionEnabled(action: PlayerCustomAction): Boolean = 
     PlayerCustomAction.SHUFFLE -> playerShowShuffle
     PlayerCustomAction.REPEAT -> playerShowRepeat
     PlayerCustomAction.COMMENTS -> playerCommentButtonEnabled
+    PlayerCustomAction.AMBIENCE -> ambience.showInPlayer
 }
 
 /** Effective placement: an action switched off reads as hidden wherever it was last placed. */

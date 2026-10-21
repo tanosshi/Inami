@@ -264,6 +264,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) =
         store.edit { it.setSponsorBlock(settings) }
 
+    override suspend fun updateAmbience(
+        transform: (com.tanos.inami.model.AmbienceSettings) -> com.tanos.inami.model.AmbienceSettings,
+    ) = store.edit { it.updateAmbience(transform) }
+
     override suspend fun setTelemetryEnabled(enabled: Boolean) =
         store.edit { it.setTelemetryEnabled(enabled) }
 

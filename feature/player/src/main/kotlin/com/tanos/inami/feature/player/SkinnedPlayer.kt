@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.filled.Comment
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.RepeatOne
@@ -441,6 +443,7 @@ private fun PlayerCustomAction.glassIcon(state: PlayerUiState, active: Boolean):
     PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+    PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
 }
 
 @Composable
@@ -723,6 +726,7 @@ private fun PlayerCustomAction.plainIcon(state: PlayerUiState, active: Boolean):
     PlayerCustomAction.SHUFFLE -> ReferenceIcons.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else ReferenceIcons.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Rounded.Comment
+    PlayerCustomAction.AMBIENCE -> Icons.Rounded.Waves
 }
 
 @Composable

@@ -23,6 +23,7 @@ class SettingsCategoryTest {
                 "Home",
                 "Widgets",
                 "Playback",
+                "Ambience",
                 "External Audio",
                 "Head gestures",
                 "Player",

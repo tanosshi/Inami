@@ -1,2 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest />
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <activity
+            android:name=".ambience.AmbienceQuickActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Ambience"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/Theme.InamiAmbienceQuick">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="com.tanos.inami.action.AMBIENCE_QUICK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

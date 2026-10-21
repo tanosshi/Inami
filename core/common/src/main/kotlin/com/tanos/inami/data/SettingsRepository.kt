@@ -168,6 +168,8 @@ interface SettingsRepository {
 
     suspend fun setSponsorBlock(settings: com.tanos.inami.model.SponsorBlockSettings) = Unit
 
+    suspend fun updateAmbience(transform: (com.tanos.inami.model.AmbienceSettings) -> com.tanos.inami.model.AmbienceSettings) = Unit
+
     suspend fun setTelemetryEnabled(enabled: Boolean)
 
     suspend fun setShowTranslateIconOnLyrics(enabled: Boolean)

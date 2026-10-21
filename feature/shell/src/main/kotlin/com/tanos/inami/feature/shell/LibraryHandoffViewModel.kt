@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SortOrder
@@ -16,7 +17,12 @@ import javax.inject.Inject
 class LibraryHandoffViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playerController: PlayerController,
+    private val playlistRepository: PlaylistRepository,
 ) : ViewModel() {
+
+    fun recordPlaylistOpened(playlistId: Long) {
+        viewModelScope.launch { playlistRepository.recordPlaylistOpened(playlistId) }
+    }
 
     fun playSong(songId: Long) {
         viewModelScope.launch {

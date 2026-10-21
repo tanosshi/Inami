@@ -9,9 +9,10 @@ android {
 dependencies {
     implementation(project(":core:remote"))
     implementation(project(":core:playback"))
-    implementation(project(":core:playback"))
+    implementation(project(":core:ambience"))
     implementation(libs.bundles.media3)
     implementation(libs.kyant.backdrop)
+    implementation(libs.activity.compose)
     implementation(project(":feature:lyrics"))
 
     androidTestImplementation(libs.compose.ui.test.junit4)
