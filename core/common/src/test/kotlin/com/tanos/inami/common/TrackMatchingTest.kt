@@ -53,6 +53,16 @@ class TrackMatchingTest {
     }
 
     @Test
+    fun `fan re-uploads and previews are rejected`() {
+        assertNull(score("Espresso (Official Instrumental) Male Pitch", artist = "TheQueen48"))
+        assertNull(score("Espresso Male Pitch", artist = "Sabrina Carpenter"))
+        assertNull(score("Espresso", artist = "Kaylee"))
+        assertNull(score("Espresso [Edit Audio]"))
+        assertNull(score("Espresso", duration = 30_000L))
+        assertNotNull(score("Espresso", artist = "SabrinaCarpenterVEVO", duration = 176_000L))
+    }
+
+    @Test
     fun `unrelated titles do not match`() {
         assertNull(score("Please Please Please"))
     }

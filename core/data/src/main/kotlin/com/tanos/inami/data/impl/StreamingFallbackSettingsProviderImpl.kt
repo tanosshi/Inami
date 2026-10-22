@@ -12,5 +12,5 @@ internal class StreamingFallbackSettingsProviderImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : StreamingFallbackSettingsProvider {
     override suspend fun get(): StreamingFallbackSettings =
-        settingsRepository.observeSettings().first().streamingFallbacks
+        settingsRepository.observeSettings().first().streamingFallbacks.effective()
 }

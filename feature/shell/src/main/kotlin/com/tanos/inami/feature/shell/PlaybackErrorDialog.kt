@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.widget.Toast
+import kotlinx.coroutines.delay
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.PlaybackErrorSummary
 
@@ -63,11 +64,17 @@ internal fun PlaybackErrorDialogHost(
     val error = state.playbackError
     val key = error?.let { "${state.currentSong?.id}|$it" }
     var dismissedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var heldBackKey by remember { mutableStateOf<String?>(null) }
     val haptic = LocalHapticController.current
+    // A failed source is often replaced by the next one within a moment; only an error that outlives
+    // the hold is worth interrupting the user for.
     LaunchedEffect(key) {
-        if (key != null && key != dismissedKey) haptic.elasticBounce()
+        if (key == null || key == dismissedKey) return@LaunchedEffect
+        delay(ERROR_HOLD_MS)
+        heldBackKey = key
+        haptic.elasticBounce()
     }
-    if (error == null || key == dismissedKey) return
+    if (error == null || key == dismissedKey || key != heldBackKey) return
     val summary = remember(error) { PlaybackErrorSummary.from(error) }
     val uploader = failedUploader?.takeIf { error.startsWith(PlaybackErrorSummary.SOULSEEK_PREFIX) }
     PlaybackErrorDialog(
@@ -96,6 +103,8 @@ internal fun PlaybackErrorDialogHost(
         },
     )
 }
+
+private const val ERROR_HOLD_MS = 1_000L
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable

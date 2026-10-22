@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,7 +49,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.Song
 
-private const val RECENT_SEARCHES_SHOWN = 8
+private const val RECENT_SEARCHES_SHOWN = 20
 private const val TOP_ARTISTS_SHOWN = 12
 
 @Composable
@@ -179,7 +177,6 @@ internal fun SearchIdlePage(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.recentSearchesSection(
     recentSearches: List<String>,
     onApplyQuery: (String) -> Unit,
@@ -203,12 +200,14 @@ private fun LazyListScope.recentSearchesSection(
     }
     item(key = "idle-recents", contentType = "recents") {
         val haptic = LocalHapticController.current
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        LazyRow(
+            modifier = Modifier.fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            recentSearches.take(RECENT_SEARCHES_SHOWN).forEach { recent ->
+            items(recentSearches.distinct().take(RECENT_SEARCHES_SHOWN), key = { it }) { recent ->
                 InputChip(
+                    modifier = Modifier.animateItem(),
                     selected = false,
                     onClick = {
                         haptic.quickClick()

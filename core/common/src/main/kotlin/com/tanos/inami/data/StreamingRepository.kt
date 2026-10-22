@@ -13,6 +13,9 @@ interface StreamingRepository {
 
     fun invalidateSearch(query: String) = Unit
 
+    /** Completions for a half-typed search; empty when online search is off or nothing comes back. */
+    suspend fun searchSuggestions(query: String): List<String> = emptyList()
+
     fun searchArtists(query: String, limit: Int = 3): Flow<InamiResult<List<RemoteArtist>>>
 
     suspend fun canonicalizeArtistName(name: String): String?

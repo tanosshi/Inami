@@ -10,6 +10,7 @@ import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.data.OnlineMixRequest
 import com.tanos.inami.data.OnlineMixSeed
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.settledSearch
 import com.tanos.inami.data.history.LastFmSongLinker
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.internal.LastFmCatalogSource
@@ -194,9 +195,7 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     }
 
     private suspend fun resolve(idea: Idea): RemoteTrack? = try {
-        val hits = streamingRepository.search("${idea.artist} ${idea.title}", SEARCH_LIMIT)
-            .first { it !is InamiResult.Loading }
-            .let { (it as? InamiResult.Success)?.data.orEmpty() }
+        val hits = streamingRepository.settledSearch("${idea.artist} ${idea.title}", SEARCH_LIMIT)
         TrackMatching.best(
             targetTitle = idea.title,
             targetArtist = idea.artist,

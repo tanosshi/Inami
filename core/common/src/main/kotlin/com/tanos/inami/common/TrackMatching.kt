@@ -35,11 +35,14 @@ object TrackMatching {
         }
 
         val candidateArtistText = normalize(listOfNotNull(candidateArtist, candidateTitle).joinToString(" "))
+        // An upload that names neither the artist as uploader nor in its title is a fan re-upload
+        // (pitched, instrumental with the tag stripped), never the recording itself.
         val artistScore = when {
             artistTokens.isEmpty() -> 0.5f
             artistTokens.any { it in candidateArtistText } -> 1f
-            else -> 0f
+            else -> return null
         }
+        if (candidateDurationMs in 1..PreviewMaxMs && targetDurationMs !in 1..PreviewMaxMs) return null
 
         val durationScore = if (targetDurationMs > 0L && candidateDurationMs > 0L) {
             val difference = abs(targetDurationMs - candidateDurationMs)
@@ -163,6 +166,9 @@ object TrackMatching {
         "demo" to Regex("\\bdemo\\b"),
         "clean" to Regex("\\bclean\\s*(version)?\\b"),
         "tiktok" to Regex("\\btik\\s*tok\\b"),
+        "pitch" to Regex("\\bpitch(ed)?\\b|\\b(male|female)\\s*version\\b"),
+        "edit" to Regex("\\bedit\\s*audio\\b|\\baudio\\s*edit\\b"),
+        "preview" to Regex("\\bpreview\\b|\\bsnippet\\b"),
     )
 
     private val NeutralPatterns = listOf(
@@ -177,5 +183,6 @@ object TrackMatching {
 
     private const val MinTitleOverlap = 0.6f
     private const val MaxDurationDrift = 0.08f
-    private const val DefaultMinimum = 0.5f
+    const val DefaultMinimum = 0.5f
+    private const val PreviewMaxMs = 45_000L
 }

@@ -5,6 +5,7 @@ import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.findRecording
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import java.util.Locale
@@ -97,14 +98,13 @@ class LastFmLibraryBridge @Inject constructor(
             ?.first
     }
 
-    private suspend fun findOnline(title: String, artist: String, durationMs: Long): RemoteTrack? {
-        for (query in listOf("$artist $title", "$artist $title official audio")) {
-            val result = streamingRepository.search(query, limit = 10).first { it !is InamiResult.Loading }
-            val hits = (result as? InamiResult.Success)?.data.orEmpty()
-            TrackMatching.best(title, artist, durationMs, hits, { it.title }, { it.artist }, { it.durationMs })?.let { return it }
-        }
-        return null
-    }
+    private suspend fun findOnline(title: String, artist: String, durationMs: Long): RemoteTrack? =
+        streamingRepository.findRecording(
+            title = title,
+            artist = artist,
+            durationMs = durationMs,
+            queries = listOf("$artist $title", "$artist $title official audio"),
+        )
 
     private class LocalMatch(val songId: Long?, val artworkUri: String?)
 
