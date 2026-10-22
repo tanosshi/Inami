@@ -193,6 +193,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -289,6 +290,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -357,6 +359,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -415,6 +418,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -475,6 +479,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.uiState.launchIn(backgroundScope)
         advanceUntilIdle()
@@ -538,6 +543,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
 
         viewModel.play(track)
@@ -596,6 +602,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
 
         viewModel.play(track)
@@ -672,6 +679,7 @@ class StreamingViewModelsTest {
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")

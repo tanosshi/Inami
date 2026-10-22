@@ -35,7 +35,7 @@ class PlaybackTelemetry @Inject constructor(
 ) {
 
     private class Tracking(
-        val song: Song,
+        var song: Song,
         val startedAtSec: Long,
         var lastPositionMs: Long,
         var listenedMs: Long = 0L,
@@ -118,6 +118,11 @@ class PlaybackTelemetry @Inject constructor(
         if (active == null) {
             active = Tracking(song = song, startedAtSec = nowSec(), lastPositionMs = snapshot.positionMs)
             tracking = active
+        } else if (active.song != song) {
+            // A streamed song is identified while it plays; the scrobble and "now playing" carry the clean names.
+            val renamed = active.song.title != song.title || active.song.artist != song.artist
+            active.song = song
+            if (renamed && !active.scrobbled) active.nowPlayingSent = false
         }
 
         val delta = snapshot.positionMs - active.lastPositionMs

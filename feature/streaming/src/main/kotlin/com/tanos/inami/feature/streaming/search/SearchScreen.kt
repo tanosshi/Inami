@@ -151,6 +151,7 @@ fun SearchScreen(
         )
     }
 
+    val suggestions by searchViewModel.suggestions.collectAsStateWithLifecycle()
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0),
@@ -164,6 +165,8 @@ fun SearchScreen(
             onQueryChange = searchViewModel::onQueryChange,
             onClearQuery = searchViewModel::clearQuery,
             onSubmit = searchViewModel::submitQuery,
+            suggestions = suggestions,
+            onSuggestion = searchViewModel::applySuggestion,
             onRemoveRecentSearch = searchViewModel::removeRecentSearch,
             onClearRecentSearches = searchViewModel::clearRecentSearches,
             onRefresh = searchViewModel::refresh,
@@ -218,6 +221,8 @@ private fun SearchScaffoldContent(
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onSoulseekSignIn: (username: String, password: String) -> Unit = { _, _ -> },
+    suggestions: List<String> = emptyList(),
+    onSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val availableFilters = remember(
@@ -240,6 +245,8 @@ private fun SearchScaffoldContent(
         onClearQuery = onClearQuery,
         onOpenDownloads = onOpenDownloads,
         onSubmit = onSubmit,
+        suggestions = suggestions,
+        onSuggestionClick = onSuggestion,
         filters = availableFilters,
         activityStatus = state.activityStatus,
         downloadActivityStatus = downloadActivityStatus,

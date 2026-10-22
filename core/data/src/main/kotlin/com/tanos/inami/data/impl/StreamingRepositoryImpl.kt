@@ -144,6 +144,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private val extractorByBackend: Map<StreamSource, StreamExtractor> by lazy { extractors.associateBy { it.backend } }
 
+    override suspend fun searchSuggestions(query: String): List<String> {
+        val trimmed = query.trim()
+        if (trimmed.length < MIN_SUGGESTION_QUERY) return emptyList()
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.streamingEnabled || settings.networking.offlineMode) return emptyList()
+        return try {
+            kotlinx.coroutines.withTimeoutOrNull(SUGGESTION_TIMEOUT_MS) {
+                extractorByBackend[StreamSource.NEWPIPE]?.suggestions(trimmed)
+            }.orEmpty()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Search suggestions failed", error)
+            emptyList()
+        }
+    }
+
     private val searchOrder: List<StreamExtractor> by lazy {
         extractors.filter { it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.SOUNDCLOUD }
     }
@@ -159,7 +176,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             if (settings.streamingEnabled) add(StreamSource.NEWPIPE)
             if (settings.soundCloudSearchEnabled) add(StreamSource.SOUNDCLOUD)
         }
-        if (settings.streamingEnabled && settings.streamingFallbacks.directClientFallback) {
+        if (settings.streamingEnabled && settings.streamingFallbacks.effective().directClientFallback) {
             applicationScope.launch { directClient.warmUp() }
         }
         val includeSoulseek = settings.soulseekSearchEnabled
@@ -496,7 +513,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val providerEnabled = when (track.backend) {
                 // SoundCloud stand-ins for YouTube songs must keep playing when the SoundCloud chip is off.
                 StreamSource.SOUNDCLOUD ->
-                    settings.soundCloudSearchEnabled || settings.streamingFallbacks.soundCloudFallback
+                    settings.soundCloudSearchEnabled || settings.streamingFallbacks.effective().soundCloudFallback
                 else -> settings.streamingEnabled
             }
             if (!providerEnabled) {
@@ -516,7 +533,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     return@withContext InamiResult.Success(it)
                 }
             }
-            val fallbacks = settings.streamingFallbacks
+            val fallbacks = settings.streamingFallbacks.effective()
             val quickLanes = quickLanesFor(track, fallbacks)
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
                 fallbacks.youTubeFallbackForSoundCloud
@@ -969,6 +986,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val TAG = "StreamingRepository"
         // NewPipe gives its regular YouTube search 6 s of this before retrying on YouTube Music.
         const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L
+        const val SUGGESTION_TIMEOUT_MS = 3_000L
+        const val MIN_SUGGESTION_QUERY = 2
         const val ARTIST_SEARCH_TIMEOUT_MS = 8_000L
         const val SOULSEEK_SEARCH_SETTLE_MS = 300L
         const val SOULSEEK_SEARCH_LIMIT = 50

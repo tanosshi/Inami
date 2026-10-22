@@ -65,6 +65,8 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -91,6 +93,7 @@ class SearchViewModel @Inject constructor(
     private val searchHistoryRepository: SearchHistoryRepository,
     private val playStatsRepository: PlayStatsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
+    private val lastFmRepositoryProvider: javax.inject.Provider<com.tanos.inami.data.LastFmRepository>,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
@@ -373,14 +376,54 @@ class SearchViewModel @Inject constructor(
         }
     }
 
+    /** All-time Last.fm top artists (cached chart), so years of scrobbles count, not only plays on this device. */
+    private val lastFmTopArtists: Flow<List<com.tanos.inami.model.LastFmArtistPlayCount>> = settingsRepository.observeSettings()
+        .map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+        .distinctUntilChanged()
+        .mapLatest { enabled ->
+            if (!enabled) return@mapLatest emptyList()
+            try {
+                lastFmRepositoryProvider.get().topArtists(com.tanos.inami.model.LastFmPeriod.OVERALL, LAST_FM_IDLE_ARTIST_LIMIT)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+        }
+        .onStart { emit(emptyList()) }
+
+    // Library artists matched to Last.fm names; only built once Last.fm has something to match.
+    private val lastFmArtistPlays: Flow<Map<Long, Int>> = lastFmTopArtists
+        .flatMapLatest { top ->
+            if (top.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                musicRepository.observeArtists().map { artists ->
+                    val byName = artists.associateBy { it.name.idleArtistKey() }
+                    buildMap {
+                        top.forEach { entry ->
+                            val artist = byName[entry.name.idleArtistKey()] ?: return@forEach
+                            put(artist.id, maxOf(get(artist.id) ?: 0, entry.playCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()))
+                        }
+                    }
+                }
+            }
+        }
+        .distinctUntilChanged()
+
     private val idleArtists: Flow<Pair<List<IdleArtist>, Boolean>> = combine(
         playStatsRepository.observeTopArtists(IDLE_ARTIST_LIMIT),
         musicRepository.observeMostPopulatedArtists(IDLE_ARTIST_LIMIT),
-    ) { played, populated -> played to populated }
+        lastFmArtistPlays,
+    ) { played, populated, scrobbled -> Triple(played, populated, scrobbled) }
         .distinctUntilChanged()
-        .flatMapLatest { (played, populated) ->
-            val playCounts = played.associate { it.artistId to it.playCount }
-            val ids = (played.map { it.artistId } + populated.map { it.id }).distinct().take(IDLE_ARTIST_LIMIT)
+        .flatMapLatest { (localPlayed, populated, scrobbled) ->
+            // Plays here are scrobbled too, so the larger count wins, never the sum.
+            val playCounts = HashMap<Long, Int>()
+            localPlayed.forEach { playCounts[it.artistId] = it.playCount }
+            scrobbled.forEach { (id, plays) -> playCounts[id] = maxOf(playCounts[id] ?: 0, plays) }
+            val played = playCounts.entries.sortedByDescending { it.value }.map { it.key }
+            val ids = (played + populated.map { it.id }).distinct().take(IDLE_ARTIST_LIMIT)
             musicRepository.observeArtists(ids).mapLatest { artists ->
                 val byId = artists.associateBy { it.id }
                 ids.mapNotNull { id ->
@@ -549,7 +592,41 @@ class SearchViewModel @Inject constructor(
         query.value = ""
     }
 
+    private val pickedSuggestion = MutableStateFlow<String?>(null)
+
+    /**
+     * Up to two completions for what is being typed: matching past searches first, then what YouTube suggests.
+     * They wait a moment after typing stops, and step aside once one was picked or the query was searched.
+     */
+    val suggestions: StateFlow<List<String>> = combine(
+        query.debounce(SUGGESTION_DELAY_MS).map(String::trim).distinctUntilChanged(),
+        pickedSuggestion,
+    ) { typed, picked -> typed.takeUnless { it.length < MIN_SUGGESTION_QUERY || it.equals(picked, ignoreCase = true) } }
+        .distinctUntilChanged()
+        .mapLatest { typed ->
+            if (typed == null) return@mapLatest emptyList()
+            val needle = typed.lowercase()
+            val history = searchHistoryRepository.observeRecentSearches().first()
+                .filter { past -> past.lowercase().let { it != needle && it.startsWith(needle) } }
+            val online = streamingRepository.searchSuggestions(typed)
+            (history + online)
+                .map(String::trim)
+                .filter { it.isNotEmpty() && !it.equals(typed, ignoreCase = true) }
+                .distinctBy(String::lowercase)
+                .take(SUGGESTIONS_SHOWN)
+        }
+        .catch { emit(emptyList()) }
+        .flowOn(defaultDispatcher)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
+
+    fun applySuggestion(suggestion: String) {
+        pickedSuggestion.value = suggestion.trim()
+        onQueryChange(suggestion)
+        searchHistoryRepository.record(suggestion)
+    }
+
     fun submitQuery() {
+        pickedSuggestion.value = query.value.trim()
         searchHistoryRepository.record(query.value)
     }
 
@@ -875,6 +952,14 @@ class SearchViewModel @Inject constructor(
         const val MIN_QUERY_LENGTH = 2
         const val IDLE_LIBRARY_RESULTS = 12
         const val IDLE_ARTIST_LIMIT = 30
+        const val LAST_FM_IDLE_ARTIST_LIMIT = 100
+        const val SUGGESTION_DELAY_MS = 300L
+        const val MIN_SUGGESTION_QUERY = 2
+        const val SUGGESTIONS_SHOWN = 2
+
+        private val NonAlphanumeric = Regex("[^\\p{L}\\p{N}]+")
+
+        fun String.idleArtistKey(): String = lowercase().replace(NonAlphanumeric, "")
         const val ARTIST_RESULT_LIMIT = 3
         const val TRACK_RESULT_LIMIT = 12
         const val PLAYLIST_RESULT_LIMIT = 8

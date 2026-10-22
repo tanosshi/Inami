@@ -5,11 +5,13 @@ import com.tanos.inami.common.userMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.findRecording
+import com.tanos.inami.data.settledSearch
+import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.MediaItemSpec
@@ -84,17 +86,12 @@ class AlbumMissingViewModel @Inject constructor(
             if (catalogTracks.isEmpty()) loadedKey = null
             if (missing.isEmpty()) return@launch
 
-            val onlineResult = try {
-                streamingRepository.search("$artist $album", limit = 30)
-                    .first { it !is InamiResult.Loading }
+            val online = try {
+                streamingRepository.settledSearch("$artist $album", limit = 30)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 return@launch
-            }
-            val online = when (onlineResult) {
-                is InamiResult.Success -> onlineResult.data
-                is InamiResult.Error, InamiResult.Loading -> emptyList()
             }
             val matches = missing.mapNotNull { catalog ->
                 catalog.bestOf(online)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
@@ -188,18 +185,10 @@ class AlbumMissingViewModel @Inject constructor(
             "${track.artist} ${track.title} official audio",
             "${track.title} ${track.artist} $currentAlbum",
         )
-        for (query in queries) {
-            val result = streamingRepository.search(query, limit = 12).first { it !is InamiResult.Loading }
-            val hits = when (result) {
-                is InamiResult.Success -> result.data
-                is InamiResult.Error, InamiResult.Loading -> emptyList()
-            }
-            val hit = track.bestOf(hits) ?: continue
-            val enriched = hit.enrichedBy(track)
-            _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
-            return enriched
-        }
-        return null
+        val hit = streamingRepository.findRecording(track.title, track.artist, track.durationMs, queries) ?: return null
+        val enriched = hit.enrichedBy(track)
+        _state.update { it.copy(streamMatches = it.streamMatches + (key to enriched)) }
+        return enriched
     }
 
     private fun CatalogTrack.bestOf(candidates: List<RemoteTrack>): RemoteTrack? = TrackMatching.best(

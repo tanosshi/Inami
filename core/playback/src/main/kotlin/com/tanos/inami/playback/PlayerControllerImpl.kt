@@ -184,8 +184,9 @@ class PlayerControllerImpl @Inject constructor(
             .launchIn(scope)
     }
 
-    @Volatile
-    private var reResolvingStream = false
+    private var streamResolveJob: Job? = null
+    private var streamResolveMediaId: String? = null
+    private val reResolvingStream: Boolean get() = streamResolveJob?.isActive == true
     private var streamRecoveryMediaId: String? = null
     private var streamRecoveries = 0
 
@@ -443,7 +444,14 @@ class PlayerControllerImpl @Inject constructor(
         setQueueInternal(listOf(seed), startIndex = 0)
     }
 
+    private fun cancelStreamResolve() {
+        streamResolveJob?.cancel()
+        streamResolveJob = null
+        streamResolveMediaId = null
+    }
+
     private fun setQueueInternal(items: List<MediaItemSpec>, startIndex: Int) {
+        cancelStreamResolve()
         onlineMixer.reset()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
@@ -498,6 +506,7 @@ class PlayerControllerImpl @Inject constructor(
 
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
         recommendationRepository.get().clearSongRadio()
+        cancelStreamResolve()
         onlineMixer.reset()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
@@ -730,14 +739,17 @@ class PlayerControllerImpl @Inject constructor(
         playAfter: Boolean,
         forceRefresh: Boolean = false,
     ) {
-        if (reResolvingStream) return
+        // A resolve for another item is stale (the user moved on): dropping the new request instead left the
+        // tapped song stopped, and the stale one's failure handling could skip within the new queue.
+        if (reResolvingStream && streamResolveMediaId == item.mediaId) return
         run {
             val sourceUrl = MediaItemMapper.streamSourceUrlOf(item) ?: return
             val backend = MediaItemMapper.streamBackendOf(item)
                 ?.let { runCatching { StreamSource.valueOf(it) }.getOrNull() }
                 ?: return
-            reResolvingStream = true
-            scope.launch {
+            streamResolveJob?.cancel()
+            streamResolveMediaId = item.mediaId
+            streamResolveJob = scope.launch {
                 try {
                     val rawTrack = RemoteTrack(
                         sourceId = item.mediaId,
@@ -748,8 +760,12 @@ class PlayerControllerImpl @Inject constructor(
                         backend = backend,
                     )
                     val track = rawTrack.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: rawTrack
+                    // Not a child of this resolve: playback starts without waiting for it, and its names land afterwards.
                     val enriched = if (autoEnrichMetadataEnabled) {
-                        async { runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track) }
+                        scope.async {
+                            runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
+                                .let { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: it }
+                        }
                     } else {
                         null
                     }
@@ -760,9 +776,7 @@ class PlayerControllerImpl @Inject constructor(
                         )
                     }.await()
                     if (resolved is InamiResult.Success) {
-                        val metadata = enriched?.await()
-                            ?.applyMinimalQuickFilter(minimalQuickFilterEnabled)
-                            ?: track
+                        val metadata = enriched?.takeIf { it.isCompleted }?.await() ?: track
                         val spec = resolved.data.copy(
                             title = metadata.title,
                             artist = metadata.artist?.visibleTextOrNull() ?: resolved.data.artist,
@@ -792,6 +806,9 @@ class PlayerControllerImpl @Inject constructor(
                                 ctrl.prepare()
                                 if (playAfter) ctrl.play()
                             }
+                        }
+                        if (enriched != null && !enriched.isCompleted) {
+                            scope.launch { applyLateMetadata(item.mediaId, enriched.await()) }
                         }
                     } else if (resolved is InamiResult.Error) {
                         _state.value = _state.value.copy(
@@ -828,11 +845,20 @@ class PlayerControllerImpl @Inject constructor(
                             ),
                         )
                     }
-                } finally {
-                    reResolvingStream = false
                 }
             }
         }
+    }
+
+    private fun applyLateMetadata(mediaId: String, metadata: RemoteTrack) {
+        val live = controller ?: return
+        val index = live.indexOfMediaId(mediaId).takeIf { it != C.INDEX_UNSET } ?: return
+        val current = live.getMediaItemAt(index)
+        if (MediaItemMapper.isPendingStream(current)) return
+        live.replaceMediaItem(
+            index,
+            MediaItemMapper.withPolishedMetadata(current, metadata.title, metadata.artist, metadata.thumbnailUrl),
+        )
     }
 
     override fun preloadArtwork(url: String?) {
@@ -860,6 +886,14 @@ class PlayerControllerImpl @Inject constructor(
                 ?: return@ensureConnected
             val current = c.currentMediaItem ?: c.getMediaItemAt(index)
             if (current.mediaId != mediaId) return@ensureConnected
+            // The controller may have resolved and started this item itself while the caller was still
+            // identifying it; swapping the URL then restarts the song, so only the names and cover change.
+            val alreadyPlayable = !MediaItemMapper.isPendingStream(current) &&
+                c.playbackState != Player.STATE_IDLE && c.playerError == null
+            if (alreadyPlayable) {
+                c.replaceMediaItem(index, MediaItemMapper.withPolishedMetadata(current, spec.title, spec.artist, spec.artworkUri))
+                return@ensureConnected
+            }
             pendingStreamMediaId = null
             val positionMs = c.currentPosition.coerceAtLeast(0L)
             val wasPlaying = c.playWhenReady

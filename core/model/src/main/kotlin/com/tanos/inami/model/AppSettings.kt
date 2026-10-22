@@ -45,7 +45,23 @@ data class StreamingFallbackSettings(
     /** Updates yt-dlp from nightly builds, which carry YouTube fixes days before stable releases. */
     val ytDlpNightly: Boolean = false,
     val parallelFallbacks: Int = 1,
+    /** Off turns every fallback source off at once while keeping each choice for when it comes back on. */
+    val enabled: Boolean = true,
 ) {
+    /** What resolving actually uses: the saved choices, or none of the fallback sources while [enabled] is off. */
+    fun effective(): StreamingFallbackSettings = if (enabled) {
+        this
+    } else {
+        copy(
+            directClientFallback = false,
+            youTubeMusicSearchFallback = false,
+            invidiousFallback = false,
+            soundCloudFallback = false,
+            youTubeFallbackForSoundCloud = false,
+            parallelFallbacks = 1,
+        )
+    }
+
     companion object {
         val ParallelFallbacksRange = 1..2
     }
@@ -222,6 +238,7 @@ data class AppSettings(
     val appFunctionsEnabled: Boolean = false,
     val recycleBinRetentionDays: Int = 3,
     val playlistShowCovers: Boolean = false,
+    val libraryDisplay: LibraryDisplaySettings = LibraryDisplaySettings(),
     val crossSyncEnabled: Boolean = false,
     val crossSyncProviders: Set<SyncProvider> = emptySet(),
     val crossSyncStrategy: CrossSyncStrategy = CrossSyncStrategy.MAIN_SOURCE,

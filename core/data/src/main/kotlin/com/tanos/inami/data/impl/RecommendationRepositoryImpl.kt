@@ -8,6 +8,7 @@ import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.settledSearch
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.BoredDetector
 import com.tanos.inami.data.internal.DailyScoreCalculator
@@ -533,9 +534,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         picks.map { identity ->
             async {
                 runCatching {
-                    val hits = streamingRepository.search("${identity.artist} ${identity.title}", limit = 8)
-                        .first { it !is InamiResult.Loading }
-                        .let { (it as? InamiResult.Success)?.data.orEmpty() }
+                    val hits = streamingRepository.settledSearch("${identity.artist} ${identity.title}", limit = 8)
                     TrackMatching.best(
                         targetTitle = identity.title,
                         targetArtist = identity.artist,

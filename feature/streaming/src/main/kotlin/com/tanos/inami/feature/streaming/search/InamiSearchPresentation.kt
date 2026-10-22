@@ -41,6 +41,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import androidx.compose.material.icons.automirrored.filled.CallMade
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -84,8 +103,12 @@ fun InamiSearchPresentation(
     activeFilter: SearchFilter? = null,
     onFilterChange: ((SearchFilter) -> Unit)? = null,
     onSubmit: () -> Unit = {},
+    suggestions: List<String> = emptyList(),
+    onSuggestionClick: (String) -> Unit = {},
     resultContent: @Composable (filter: SearchFilter, applyQuery: (String) -> Unit) -> Unit,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val scope = rememberCoroutineScope()
@@ -183,6 +206,17 @@ fun InamiSearchPresentation(
                 unfocusedBorderColor = Color.Transparent,
             ),
         )
+        SearchSuggestions(
+            suggestions = suggestions,
+            query = query,
+            onClick = { suggestion ->
+                haptic.quickClick()
+                fieldValue = TextFieldValue(suggestion, TextRange(suggestion.length))
+                keyboard?.hide()
+                focusManager.clearFocus()
+                onSuggestionClick(suggestion)
+            },
+        )
         SearchFilters(
             pagerState = pagerState,
             filters = filters,
@@ -198,6 +232,64 @@ fun InamiSearchPresentation(
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { page ->
             filters.getOrNull(page)?.let { filter -> resultContent(filter, applyQuery) }
+        }
+    }
+}
+
+/** Completions under the field; the part already typed stays plain and the rest is bold, so the new words stand out. */
+@Composable
+private fun SearchSuggestions(suggestions: List<String>, query: String, onClick: (String) -> Unit) {
+    val motion = InamiMotion.current
+    var shown by remember { mutableStateOf(suggestions) }
+    if (suggestions.isNotEmpty()) shown = suggestions
+    AnimatedVisibility(
+        visible = suggestions.isNotEmpty() && query.isNotBlank(),
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+        ) {
+            shown.forEachIndexed { index, suggestion ->
+                SegmentedListItem(
+                    index = index,
+                    count = shown.size,
+                    onClick = { onClick(suggestion) },
+                    onClickLabel = "Search for $suggestion",
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(
+                        text = suggestionText(suggestion, query),
+                        style = MaterialTheme.typography.bodyLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        Icons.AutoMirrored.Filled.CallMade,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = -90f },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun suggestionText(suggestion: String, query: String): AnnotatedString {
+    val typed = query.trim()
+    val prefix = typed.isNotEmpty() && suggestion.startsWith(typed, ignoreCase = true)
+    return buildAnnotatedString {
+        if (prefix) {
+            append(suggestion.substring(0, typed.length))
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(suggestion.substring(typed.length)) }
+        } else {
+            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(suggestion) }
         }
     }
 }
