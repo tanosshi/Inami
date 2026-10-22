@@ -261,5 +261,9 @@ interface SettingsRepository {
     suspend fun updateLastFmPreferences(transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences) =
         setLastFmPreferences(transform(observeSettings().first().lastFm))
     suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = Unit
+
+    suspend fun updateLibraryDisplay(
+        transform: (com.tanos.inami.model.LibraryDisplaySettings) -> com.tanos.inami.model.LibraryDisplaySettings,
+    ) = Unit
     suspend fun setReplaceSettingsWithProfile(enabled: Boolean) = Unit
 }

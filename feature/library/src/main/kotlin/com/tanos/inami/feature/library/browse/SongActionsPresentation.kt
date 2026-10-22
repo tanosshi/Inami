@@ -482,8 +482,12 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
 private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Move song to recycling bin?") },
-        text = { Text(song.title) },
+        title = {
+            Text(if (com.tanos.inami.app.LocalRecycleBinEnabled.current) "Move song to recycling bin?" else "Delete song for good?")
+        },
+        text = {
+            Text("“${song.title}”. ${com.tanos.inami.app.deleteOutcomeText(1, com.tanos.inami.app.LocalRecycleBinEnabled.current)}")
+        },
         confirmButton = { Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text("Delete") } },
         dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )

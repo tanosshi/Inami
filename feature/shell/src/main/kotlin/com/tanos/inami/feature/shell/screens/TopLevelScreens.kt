@@ -319,6 +319,7 @@ fun TabPageContent(
             onOpenRecentlyPlayed = { backStack.openHomeDestination(RecentlyPlayed) },
             onOpenMostPlayed = { backStack.openHomeDestination(MostPlayed) },
             onOpenRecentlyAdded = { backStack.openHomeDestination(RecentlyAdded) },
+            onOpenOnThisDay = { backStack.openHomeDestination(com.tanos.inami.feature.shell.nav.OnThisDay) },
             onOpenFavourites = { backStack.openHomeDestination(FavouritesDetail) },
             onGenreClick = { id, name -> backStack.add(GenreDetail(id, name)) },
             onOpenGenres = { backStack.openHomeDestination(GenresDetail) },
@@ -672,6 +673,7 @@ fun ArtistDetailScreen(
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
     artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
+    artistLookViewModel: com.tanos.inami.feature.shell.ArtistLookViewModel = hiltViewModel(),
 ) {
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
@@ -728,18 +730,69 @@ fun ArtistDetailScreen(
             }
     }
 
+    val pageTitle = (onlineState.displayName ?: artistName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist"
+    val pageSubtitle = artistDetailSubtitle(
+        albumCount = artist?.albumCount ?: 0,
+        localSongCount = songs.size,
+        onlineSongCount = onlineState.songs.size,
+        showOnline = onlineState.settingsLoaded && !onlineState.offlineMode,
+    )
+    LaunchedEffect(pageTitle, backdropUri) { artistLookViewModel.show(pageTitle.takeIf { artistName != null }, backdropUri) }
+    val look by artistLookViewModel.look.collectAsStateWithLifecycle()
+    val artistFooter: (@Composable () -> Unit)? = (onlineState.displayName ?: artistName)?.takeIf(String::isNotBlank)?.let { name ->
+        { com.tanos.inami.feature.library.lastfm.LastFmArtistCard(artist = name, onOpenArtist = onOpenArtistByName) }
+    }
+
     Box(modifier.fillMaxSize()) {
-        ArtistDetailPresentation(
+        val currentLook = look
+        if (currentLook == null) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        } else if (currentLook.style == com.tanos.inami.model.ArtistPageStyle.APPLE) {
+            val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
+            val artistAlbums = remember(albumsState, artist, artistName) {
+                val ids = artist?.let { it.mergedIds.toSet() + it.id }.orEmpty()
+                val wanted = artistName?.let(::artistMatchKey)
+                (albumsState as? UiState.Content)?.data.orEmpty().filter { album ->
+                    album.artistId in ids || (wanted != null && artistMatchKey(album.artistName) == wanted)
+                }
+            }
+            com.tanos.inami.feature.library.detail.ArtistApplePresentation(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = contentPadding,
+                backdropUri = currentLook.photoUrl ?: backdropUri,
+                title = pageTitle,
+                subtitle = pageSubtitle,
+                logoUrl = currentLook.logoUrl,
+                pageColor = currentLook.pageColor,
+                accentColor = currentLook.accentColor,
+                songs = songs,
+                favoriteSongIds = favoriteSongIds,
+                albums = artistAlbums,
+                onlineSongs = onlineState.songs,
+                onlineLoading = onlineState.isLoading,
+                onlineHasMore = onlineState.hasMoreSongs,
+                onPlay = { artistDetailViewModel.playAll(songs) },
+                onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
+                onSongClick = { handoff.playSong(it.id) },
+                onSongSelect = { sheetSong = it },
+                onSongOptions = { sheetSong = it },
+                onOpenLocalSongs = {
+                    if (artistId != null && artistName != null) onOpenLocalSongs(artistId, artistName)
+                },
+                onOpenAlbum = onOpenAlbum,
+                onOnlineSongClick = artistDetailViewModel::play,
+                onOnlineSongOptions = { onlineOptions = it },
+                onOpenOnlineSongs = { onOpenOnlineSongs(onlineState.displayName ?: artistName ?: key.artistName.orEmpty()) },
+                onlineResolvingIds = onlineState.resolvingIds,
+                onNavigateUp = onNavigateUp,
+                footer = artistFooter,
+            )
+        } else ArtistDetailPresentation(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
             backdropUri = backdropUri,
-            title = (onlineState.displayName ?: artistName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist",
-            subtitle = artistDetailSubtitle(
-                albumCount = artist?.albumCount ?: 0,
-                localSongCount = songs.size,
-                onlineSongCount = onlineState.songs.size,
-                showOnline = onlineState.settingsLoaded && !onlineState.offlineMode,
-            ),
+            title = pageTitle,
+            subtitle = pageSubtitle,
             onPlay = { artistDetailViewModel.playAll(songs) },
             onRadio = { artistDetailViewModel.playAll(songs, shuffle = true) },
             songs = songs,
@@ -759,9 +812,7 @@ fun ArtistDetailScreen(
             onOpenOnlineSongs = { onOpenOnlineSongs(onlineState.displayName ?: artistName ?: key.artistName.orEmpty()) },
             onlineResolvingIds = onlineState.resolvingIds,
             onNavigateUp = onNavigateUp,
-            footer = (onlineState.displayName ?: artistName)?.takeIf(String::isNotBlank)?.let { name ->
-                { com.tanos.inami.feature.library.lastfm.LastFmArtistCard(artist = name, onOpenArtist = onOpenArtistByName) }
-            },
+            footer = artistFooter,
         )
     }
     onlineOptions?.let { track ->

@@ -102,6 +102,10 @@ internal class ListeningMemoriesRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun streamable(tracks: List<HistoryTrack>): List<HistoryTrack> = withContext(ioDispatcher) {
+        historyStreams.playable(tracks, maxLookups = tracks.size)
+    }
+
     override suspend fun rediscoveries(
         nowEpochSec: Long,
         lastFmSurface: LastFmSurface,

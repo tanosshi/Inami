@@ -5,6 +5,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,7 @@ internal fun PlaylistRefreshBox(
     isRefreshing: Boolean,
     onRefresh: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    indicatorPadding: PaddingValues = PaddingValues(),
     content: @Composable () -> Unit,
 ) {
     if (onRefresh == null) {
@@ -54,7 +56,7 @@ internal fun PlaylistRefreshBox(
             PullToRefreshDefaults.LoadingIndicator(
                 state = pullState,
                 isRefreshing = isRefreshing,
-                modifier = Modifier.align(Alignment.TopCenter),
+                modifier = Modifier.align(Alignment.TopCenter).padding(indicatorPadding),
             )
         },
     ) {

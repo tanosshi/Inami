@@ -38,6 +38,7 @@ internal fun combinedPlaylistItems(
     favoriteLocalIds: Set<Long>,
     state: LibrarySortFilterState,
     habitScores: Map<Long, Double> = emptyMap(),
+    autoPlaylistIds: Set<Long> = emptySet(),
     shuffle: (List<PlaylistListItem>) -> List<PlaylistListItem> = { it.shuffled() },
 ): List<PlaylistListItem> {
     val linksByRemoteId = links.associateBy { it.remotePlaylistId.normalizedRemoteId() }
@@ -86,7 +87,10 @@ internal fun combinedPlaylistItems(
     } else {
         sorted
     }
-    return ordered.withLikedSongsFirst()
+    val withLiked = ordered.withLikedSongsFirst()
+    if (!state.pinAutoPlaylists || autoPlaylistIds.isEmpty()) return withLiked
+    val (auto, rest) = withLiked.partition { it is PlaylistListItem.Local && it.playlist.id in autoPlaylistIds }
+    return auto + rest
 }
 
 private fun List<PlaylistListItem>.withLikedSongsFirst(): List<PlaylistListItem> {

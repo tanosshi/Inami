@@ -984,6 +984,8 @@ fun SettingsScreen(
         )
         if (settings.hideDuplicatesEnabled) DuplicateRulesSettings(rules = settings.duplicateRules)
         TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
+        SettingsSubheader("Look")
+        LibraryLayoutSettings()
         SettingsSubheader("Listening habits")
         UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SkipAwareRankingRow()
@@ -1126,12 +1128,12 @@ fun SettingsScreen(
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
-        SwitchRow(
-            title = "Show album covers",
-            subtitle = "Show each song's cover in playlists instead of its number.",
-            checked = settings.playlistShowCovers,
-            onCheckedChange = onPlaylistShowCoversChange,
+        SettingsSubheader("Look")
+        PlaylistDisplaySettings(
+            showCovers = settings.playlistShowCovers,
+            onShowCoversChange = onPlaylistShowCoversChange,
         )
+        SettingsSubheader("Auto playlists")
         AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
     }
 
@@ -1246,13 +1248,13 @@ fun SettingsScreen(
                 onSignOut = onSoulseekSignOut,
             )
         }
+        if (settings.streamingEnabled) SponsorBlockSettingsRows(settings.sponsorBlock)
         if (settings.streamingEnabled || settings.soundCloudSearchEnabled) {
             StreamingFallbackSettingsRows(
                 settings = settings,
                 onChange = onStreamingFallbacksChange,
             )
         }
-        if (settings.streamingEnabled) SponsorBlockSettingsRows(settings.sponsorBlock)
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Networking") {
@@ -1417,6 +1419,8 @@ fun SettingsScreen(
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {
         SettingsNote("Deleted songs are kept here before being removed for good.")
+        RecycleBinToggle()
+        FallbackRowVisibility(settings.libraryDisplay.recycleBinEnabled) {
         Column {
             Text(
                 "Keep deleted songs for ${settings.recycleBinRetentionDays} " +
@@ -1432,6 +1436,7 @@ fun SettingsScreen(
                 valueRange = 1f..14f,
                 steps = 12,
             )
+        }
         }
         OutlinedButton(onClick = { haptic.quickClick(); onOpenRecyclingBin() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
             Text("Open recycling bin")
@@ -2467,51 +2472,79 @@ private fun StreamingFallbackSettingsRows(
     onChange: ((StreamingFallbackSettings) -> StreamingFallbackSettings) -> Unit,
 ) {
     val fallbacks = settings.streamingFallbacks
+    val on = fallbacks.enabled
     SettingsSubheader("Fallbacks")
+    SwitchRow(
+        title = "Use fallbacks",
+        subtitle = if (on) {
+            "When a song's own source fails, other clients and services step in."
+        } else {
+            "Songs only play from their own source. Your fallback choices are kept for later."
+        },
+        checked = on,
+        onCheckedChange = { enabled -> onChange { it.copy(enabled = enabled) } },
+    )
+    // Each row folds on its own so the rest of the group keeps its connected corners.
     if (settings.streamingEnabled) {
-        SwitchRow(
-            title = "visionOS client",
-            subtitle = "Ask YouTube as its visionOS app first. One request, no bot check, so songs start sooner. " +
-                "NewPipe and yt-dlp take over whenever it is refused.",
-            checked = fallbacks.directClientFallback,
-            onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
-        )
-        SwitchRow(
-            title = "YouTube Music search fallback",
-            subtitle = "Repeat a refused YouTube search on YouTube Music.",
-            checked = fallbacks.youTubeMusicSearchFallback,
-            onCheckedChange = { enabled -> onChange { it.copy(youTubeMusicSearchFallback = enabled) } },
-        )
-        SwitchRow(
-            title = "SoundCloud fallback",
-            subtitle = "Play the closest SoundCloud upload when no YouTube source can play a song. " +
-                "Only uploads with the same title, artist and length are used.",
-            checked = fallbacks.soundCloudFallback,
-            onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
-        )
-        SwitchRow(
-            title = "Invidious fallback",
-            subtitle = "Stream YouTube through Invidious instances so YouTube never sees your address. " +
-                "The instance can see what you play.",
-            checked = fallbacks.invidiousFallback,
-            onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
-        )
-        AnimatedVisibility(
-            visible = fallbacks.invidiousFallback,
-            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-            exit = fadeOut(InamiMotion.current.effects()) +
-                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-        ) {
+        FallbackRowVisibility(on) {
+            SwitchRow(
+                title = "visionOS client",
+                subtitle = "Ask YouTube as its visionOS app first. One request, no bot check, so songs start sooner. " +
+                    "NewPipe and yt-dlp take over whenever it is refused.",
+                checked = fallbacks.directClientFallback,
+                onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
+            )
+        }
+        FallbackRowVisibility(on) {
+            SwitchRow(
+                title = "YouTube Music search fallback",
+                subtitle = "Repeat a refused YouTube search on YouTube Music.",
+                checked = fallbacks.youTubeMusicSearchFallback,
+                onCheckedChange = { enabled -> onChange { it.copy(youTubeMusicSearchFallback = enabled) } },
+            )
+        }
+        FallbackRowVisibility(on) {
+            SwitchRow(
+                title = "SoundCloud fallback",
+                subtitle = "Play the closest SoundCloud upload when no YouTube source can play a song. " +
+                    "Only uploads with the same title, artist and length are used.",
+                checked = fallbacks.soundCloudFallback,
+                onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
+            )
+        }
+        FallbackRowVisibility(on) {
+            SwitchRow(
+                title = "Invidious fallback",
+                subtitle = "Stream YouTube through Invidious instances so YouTube never sees your address. " +
+                    "The instance can see what you play.",
+                checked = fallbacks.invidiousFallback,
+                onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
+            )
+        }
+        FallbackRowVisibility(on && fallbacks.invidiousFallback) {
             InvidiousInstancesField(
                 value = fallbacks.invidiousInstances,
                 onValueChange = { instances -> onChange { it.copy(invidiousInstances = instances) } },
             )
         }
-        ParallelFallbacksRow(
-            value = fallbacks.parallelFallbacks,
-            onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
-        )
+        FallbackRowVisibility(on) {
+            ParallelFallbacksRow(
+                value = fallbacks.parallelFallbacks,
+                onValueChange = { count -> onChange { it.copy(parallelFallbacks = count) } },
+            )
+        }
+    }
+    if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
+        FallbackRowVisibility(on) {
+            SwitchRow(
+                title = "YouTube fallback for SoundCloud",
+                subtitle = "Look for a SoundCloud song on YouTube when SoundCloud can't stream it.",
+                checked = fallbacks.youTubeFallbackForSoundCloud,
+                onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
+            )
+        }
+    }
+    if (settings.streamingEnabled) {
         SwitchRow(
             title = "yt-dlp nightly builds",
             subtitle = "Update yt-dlp from nightly builds, which get YouTube fixes days before stable releases. " +
@@ -2520,20 +2553,24 @@ private fun StreamingFallbackSettingsRows(
             onCheckedChange = { enabled -> onChange { it.copy(ytDlpNightly = enabled) } },
         )
     }
-    if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
-        SwitchRow(
-            title = "YouTube fallback for SoundCloud",
-            subtitle = "Look for a SoundCloud song on YouTube when SoundCloud can't stream it.",
-            checked = fallbacks.youTubeFallbackForSoundCloud,
-            onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
-        )
-    }
     SwitchRow(
         title = "Skip songs that can't play",
         subtitle = "Move on to the next song with a notice when no source can play one, instead of stopping.",
         checked = fallbacks.skipUnplayable,
         onCheckedChange = { enabled -> onChange { it.copy(skipUnplayable = enabled) } },
     )
+}
+
+@Composable
+private fun FallbackRowVisibility(visible: Boolean, content: @Composable () -> Unit) {
+    val motion = InamiMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+    ) {
+        content()
+    }
 }
 
 @Composable

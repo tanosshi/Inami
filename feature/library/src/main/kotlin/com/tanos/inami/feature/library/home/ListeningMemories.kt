@@ -181,7 +181,7 @@ class ListeningMemoriesViewModel @Inject constructor(
             try {
                 val name = "On this day · ${memory.date.format(PlaylistDate)}"
                 val playlistId = playlistRepository.createPlaylist(name)
-                playlistRepository.addToPlaylist(playlistId, memory.songs.map(Song::id))
+                playlistRepository.addToPlaylist(playlistId, memory.songs.map(Song::id).filter { it > 0L })
                 events.send(MemoriesEvent.Saved(name))
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -198,29 +198,65 @@ class ListeningMemoriesViewModel @Inject constructor(
         val widened: Boolean,
         val plays: List<YearPlay>,
         val blendsLastFm: Boolean,
+        /** Scrobbled songs not in the library that can be streamed, keyed by their negative song id. */
+        val streamed: Map<Long, Song> = emptyMap(),
     )
 
     private data class YearPlay(val songId: Long, val year: Int, val plays: Int)
 
-    /** Local plays plus the scrobbles that match a library song; one entry per song and year, the larger count wins. */
+    /**
+     * Local plays plus scrobbles, one entry per song and year, the larger count wins. Scrobbles are looked at a few
+     * per year in turn, so a busy recent year never crowds out the older ones; those not in the library are streamed.
+     */
     private suspend fun resolveOnThisDay(memory: OnThisDayMemories): ResolvedOnThisDay? {
         if (memory.isEmpty) return null
         val merged = LinkedHashMap<Pair<Long, Int>, Int>()
         memory.local.forEach { merged.merge(it.songId to it.year, it.plays, ::maxOf) }
         var matchedScrobbles = 0
-        memory.lastFm.take(MAX_SCROBBLE_LOOKUPS).forEach { scrobble ->
-            val song = bridge.findLocal(scrobble.title, scrobble.artist, LOCAL_MATCH_MINIMUM) ?: return@forEach
+        val unmatched = ArrayList<com.tanos.inami.data.OnThisDayScrobble>()
+        interleaveByYear(memory.lastFm).take(MAX_SCROBBLE_LOOKUPS).forEach { scrobble ->
+            val song = bridge.findLocal(scrobble.title, scrobble.artist, LOCAL_MATCH_MINIMUM)
+            if (song == null) {
+                unmatched += scrobble
+                return@forEach
+            }
             matchedScrobbles++
             merged.merge(song.id to scrobble.year, scrobble.plays, ::maxOf)
         }
+        val streamed = HashMap<Long, Song>()
+        val wanted = unmatched.groupBy { it.year }.values.flatMap { it.take(MAX_STREAMED_PER_YEAR) }.take(MAX_STREAMED)
+        if (wanted.isNotEmpty()) {
+            val found = memories.streamable(wanted.map { HistoryTrack(it.title, it.artist) }).associateBy(HistoryTrack::key)
+            wanted.forEach { scrobble ->
+                val track = found[HistoryTrack(scrobble.title, scrobble.artist).key] ?: return@forEach
+                streamed[track.songId] = track.toStreamSong()
+                merged.merge(track.songId to scrobble.year, scrobble.plays, ::maxOf)
+                matchedScrobbles++
+            }
+        }
         if (merged.isEmpty()) return null
         val plays = merged.map { (key, count) -> YearPlay(key.first, key.second, count) }
-        return ResolvedOnThisDay(memory.date, memory.widened, plays, matchedScrobbles > 0)
+        return ResolvedOnThisDay(memory.date, memory.widened, plays, matchedScrobbles > 0, streamed)
     }
 
-    private fun observeOnThisDay(resolved: ResolvedOnThisDay): Flow<UiState<OnThisDayUi>> =
-        musicRepository.observeSongs(resolved.plays.map(YearPlay::songId).distinct()).map { songs ->
-            val byId = songs.associateBy(Song::id)
+    private fun interleaveByYear(
+        scrobbles: List<com.tanos.inami.data.OnThisDayScrobble>,
+    ): List<com.tanos.inami.data.OnThisDayScrobble> {
+        val byYear = scrobbles.groupBy { it.year }.toSortedMap(compareByDescending { it }).values.map { it.sortedByDescending { s -> s.plays } }
+        val result = ArrayList<com.tanos.inami.data.OnThisDayScrobble>(scrobbles.size)
+        var round = 0
+        while (result.size < scrobbles.size) {
+            byYear.forEach { year -> year.getOrNull(round)?.let(result::add) }
+            round++
+        }
+        return result
+    }
+
+    private fun observeOnThisDay(resolved: ResolvedOnThisDay): Flow<UiState<OnThisDayUi>> {
+        val libraryIds = resolved.plays.map(YearPlay::songId).filter { it !in resolved.streamed }.distinct()
+        val librarySongs = if (libraryIds.isEmpty()) flowOf(emptyList()) else musicRepository.observeSongs(libraryIds)
+        return librarySongs.map { songs ->
+            val byId = songs.associateBy(Song::id) + resolved.streamed
             val years = resolved.plays
                 .groupBy(YearPlay::year)
                 .toSortedMap(compareByDescending { it })
@@ -233,6 +269,7 @@ class ListeningMemoriesViewModel @Inject constructor(
                 }
             if (years.isEmpty()) UiState.Empty else UiState.Content(OnThisDayUi(resolved.date, resolved.widened, years, resolved.blendsLastFm))
         }
+    }
 
     private fun observeRediscover(picks: List<RediscoveryPick>): Flow<UiState<List<RediscoverItem>>> {
         if (picks.isEmpty()) return flowOf(UiState.Empty)
@@ -253,7 +290,9 @@ class ListeningMemoriesViewModel @Inject constructor(
         const val STOP_TIMEOUT_MS = 5_000L
         const val MIN_TICK_MS = 1_000L
         const val MIDNIGHT_SLACK_MS = 500L
-        const val MAX_SCROBBLE_LOOKUPS = 40
+        const val MAX_SCROBBLE_LOOKUPS = 60
+        const val MAX_STREAMED_PER_YEAR = 3
+        const val MAX_STREAMED = 18
         const val LOCAL_MATCH_MINIMUM = 0.85f
         const val MAX_SONGS_PER_YEAR = 25
         val PlaylistDate: DateTimeFormatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)

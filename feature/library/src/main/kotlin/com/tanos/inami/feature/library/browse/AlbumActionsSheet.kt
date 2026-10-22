@@ -76,7 +76,7 @@ fun AlbumActionsSheet(
         declaredTrackCount = album.trackCount,
         emptyMessage = "No songs in this album",
         deleteTitle = "Delete album?",
-        deleteMessage = { count -> "All $count songs will be moved to the recycle bin." },
+        deleteMessage = { count -> "All $count songs in this album." },
         onLoadSongs = { onLoaded -> viewModel.loadAlbumSongs(album.id, onLoaded) },
         onDismiss = onDismiss,
         viewModel = viewModel,
@@ -100,7 +100,7 @@ fun ArtistActionsSheet(
         emptyMessage = "No songs by this artist",
         deleteTitle = "Delete artist?",
         deleteMessage = { count ->
-            "All $count songs by ${artist.name} will be moved to the recycle bin."
+            "All $count songs by ${artist.name}."
         },
         onLoadSongs = { onLoaded -> viewModel.loadArtistSongs(artist.id, onLoaded) },
         onDismiss = onDismiss,
@@ -266,7 +266,12 @@ private fun LibraryCollectionActionsSheet(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text(deleteTitle) },
-            text = { Text(deleteMessage(loadedSongs.size)) },
+            text = {
+                Text(
+                    deleteMessage(loadedSongs.size) + " " +
+                        com.tanos.inami.app.deleteOutcomeText(loadedSongs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {

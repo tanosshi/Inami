@@ -7,6 +7,8 @@ data class ListeningHabitsSettings(
     val skipAwareRanking: Boolean = false,
     val autoPlaylists: Set<AutoPlaylistKind> = emptySet(),
     val onlineMix: OnlineMixSettings = OnlineMixSettings(),
+    val autoPlaylistExcludedArtists: Set<String> = emptySet(),
+    val autoPlaylistExcludedGenres: Set<String> = emptySet(),
 )
 
 @Serializable

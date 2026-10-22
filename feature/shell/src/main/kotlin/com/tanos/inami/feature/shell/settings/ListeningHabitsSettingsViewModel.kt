@@ -21,6 +21,14 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.tanos.inami.data.MusicRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+
+private const val EXCLUSION_REFRESH_DELAY_MS = 800L
 
 data class ListeningHabitsUiState(
     val loaded: Boolean = false,
@@ -37,7 +45,23 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val autoPlaylistRepository: AutoPlaylistRepository,
     habitsRepository: ListeningHabitsRepository,
-) : ViewModel() {
+    musicRepository: MusicRepository,
+) : ViewModel(), ExclusionSource {
+
+    private var exclusionRefresh: Job? = null
+
+    /** Library artists, most songs first; only read while the picker is open. */
+    override val artistSuggestions: StateFlow<List<String>> = musicRepository.observeArtists()
+        .map { artists -> artists.sortedByDescending { it.trackCount }.map { it.name }.filter(String::isNotBlank).distinct() }
+        .flowOn(Dispatchers.Default)
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    override val genreSuggestions: StateFlow<List<String>> = musicRepository.observeGenres()
+        .map { genres -> genres.sortedByDescending { it.trackCount }.map { it.name }.filter(String::isNotBlank).distinct() }
+        .flowOn(Dispatchers.Default)
+        .catch { emit(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val readiness: StateFlow<HabitDataReadiness?> =
         habitsRepository.observeReadiness()
@@ -93,6 +117,28 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
 
     fun setOnlineMixLookahead(picks: Int) = updateOnlineMix {
         it.copy(lookahead = picks.coerceIn(com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_RANGE))
+    }
+
+    override fun addExclusion(artist: Boolean, value: String) = updateExclusions(artist) { it + value.trim() }
+
+    override fun removeExclusion(artist: Boolean, value: String) = updateExclusions(artist) { it - value }
+
+    private fun updateExclusions(artist: Boolean, transform: (Set<String>) -> Set<String>) {
+        viewModelScope.launch {
+            settingsRepository.updateListeningHabits { habits ->
+                if (artist) {
+                    habits.copy(autoPlaylistExcludedArtists = transform(habits.autoPlaylistExcludedArtists).filterTo(LinkedHashSet(), String::isNotBlank))
+                } else {
+                    habits.copy(autoPlaylistExcludedGenres = transform(habits.autoPlaylistExcludedGenres).filterTo(LinkedHashSet(), String::isNotBlank))
+                }
+            }
+            // A few quick picks redraw once, and keep the current Forgotten favourites draw.
+            exclusionRefresh?.cancel()
+            exclusionRefresh = launch {
+                delay(EXCLUSION_REFRESH_DELAY_MS)
+                autoPlaylistRepository.refreshInBackground(redraw = false)
+            }
+        }
     }
 
     private fun updateOnlineMix(transform: (OnlineMixSettings) -> OnlineMixSettings) =

@@ -76,17 +76,29 @@ class PlaylistViewModel @Inject constructor(
     private val resolveController: PlaylistResolveController,
     private val libraryRepository: LibraryRepository,
     private val missingSongRecovery: MissingSongRecovery,
-    autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
+    private val autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
 ) : ViewModel() {
 
+    private val autoPlaylistStatus: StateFlow<Map<com.tanos.inami.model.AutoPlaylistKind, com.tanos.inami.data.AutoPlaylistStatus>> =
+        autoPlaylistRepository.observeStatus()
+            .catch { emit(emptyMap()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Playlists the app keeps up to date by itself, marked with a sparkle in the list. */
-    val autoPlaylistIds: StateFlow<Set<Long>> = autoPlaylistRepository.observeStatus()
-        .map<Map<com.tanos.inami.model.AutoPlaylistKind, com.tanos.inami.data.AutoPlaylistStatus>, Set<Long>> { status ->
-            status.values.mapNotNullTo(HashSet()) { it.playlistId }
+    val autoPlaylistIds: StateFlow<Set<Long>> = autoPlaylistStatus
+        .map { status -> status.values.mapNotNullTo(HashSet()) { it.playlistId } }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** All-time plays per row of the open playlist when it is On repeat lately; empty otherwise. */
+    fun autoPlaylistPlayCounts(playlistId: Long): kotlinx.coroutines.flow.Flow<Map<String, Int>> = autoPlaylistStatus
+        .map { status ->
+            status[com.tanos.inami.model.AutoPlaylistKind.ON_REPEAT]
+                ?.takeIf { it.playlistId == playlistId }
+                ?.playCounts
+                .orEmpty()
         }
         .distinctUntilChanged()
-        .catch { emit(emptySet()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     val playbackState = playerController.state
     val settings: StateFlow<AppSettings> = settingsRepository.observeSettings()
@@ -162,6 +174,9 @@ class PlaylistViewModel @Inject constructor(
             try {
                 coroutineScope {
                     launch { libraryRepository.rescan() }
+                    autoPlaylistRepository.kindFor(playlistId)?.let { kind ->
+                        launch { autoPlaylistRepository.refresh(setOf(kind), redraw = true) }
+                    }
                     val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
                     if (link != null) {
                         launch {

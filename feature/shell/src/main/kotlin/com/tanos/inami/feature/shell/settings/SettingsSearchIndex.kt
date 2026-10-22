@@ -67,6 +67,7 @@ internal enum class SettingsSearchId {
     REMOTE_AUDIO_SHARING,
     REMOTE_REQUIRE_APPROVAL,
     VISIONOS_FALLBACK,
+    USE_FALLBACKS,
     YOUTUBE_MUSIC_SEARCH_FALLBACK,
     SOUNDCLOUD_FALLBACK,
     INVIDIOUS_FALLBACK,
@@ -87,6 +88,10 @@ internal enum class SettingsSearchId {
     LYRICS_TIMING_OFFSET,
     LYRICS_LOOSE_FILE_MATCHING,
     TAILDRIVE,
+    PLAYLIST_PAGE_STYLE,
+    LIBRARY_TAB_LAYOUT,
+    ARTIST_PAGE_STYLE,
+    ARTIST_LOGOS,
 }
 
 internal data class SettingsSearchEntry(
@@ -560,6 +565,12 @@ internal val settingsSearchEntries = listOf(
         "Allow each new device here, with the same code shown on both devices.",
     ),
     SettingsSearchEntry(
+        SettingsSearchId.USE_FALLBACKS,
+        "Providers",
+        "Use fallbacks",
+        "Turn every fallback source on or off at once.",
+    ),
+    SettingsSearchEntry(
         SettingsSearchId.VISIONOS_FALLBACK,
         "Providers",
         "visionOS client",
@@ -613,6 +624,30 @@ internal val settingsSearchEntries = listOf(
         "Library",
         TaildriveSearchTitle,
         "Stream or save music shared over Tailscale, and choose what tapping a song does.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.PLAYLIST_PAGE_STYLE,
+        "Playlists",
+        "Playlist page",
+        "Show opened playlists as Classic or Poster.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LIBRARY_TAB_LAYOUT,
+        "Library",
+        "Albums and artists tab layout",
+        "Show albums and artists as a list, cards or a grid.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ARTIST_PAGE_STYLE,
+        "Library",
+        "Artist page",
+        "Show artists in the Material You or Apple Music style.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ARTIST_LOGOS,
+        "Library",
+        "Artist logos",
+        "Show the artist's logo or signature over their photo.",
     ),
 )
 

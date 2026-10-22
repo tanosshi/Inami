@@ -77,6 +77,8 @@ import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibrarySortField
 import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
+import com.tanos.inami.feature.library.browse.LibraryCollection
+import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
@@ -112,6 +114,8 @@ fun PlaylistsScreen(
     var showCreate by remember { mutableStateOf(false) }
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
     val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
+    val display by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
+    val playlistsLayout = display?.playlistsLayout ?: CollectionLayout.LIST
     val context = LocalContext.current
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
@@ -141,22 +145,26 @@ fun PlaylistsScreen(
             .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
     )
     val playlistItems = if (sortFilter.field == LibrarySortField.SHUFFLED) {
-        remember(entries, crossSyncLinks, favoriteIds, sortFilter) {
+        remember(entries, crossSyncLinks, favoriteIds, sortFilter, autoPlaylistIds) {
             combinedPlaylistItems(
                 entries = entries,
                 links = crossSyncLinks,
                 favoriteLocalIds = favoriteIds,
                 state = sortFilter,
+                autoPlaylistIds = autoPlaylistIds,
             )
         }
     } else {
-        combinedPlaylistItems(
-            entries = entries,
-            links = crossSyncLinks,
-            favoriteLocalIds = favoriteIds,
-            state = sortFilter,
-            habitScores = habitScores,
-        )
+        remember(entries, crossSyncLinks, favoriteIds, sortFilter, habitScores, autoPlaylistIds) {
+            combinedPlaylistItems(
+                entries = entries,
+                links = crossSyncLinks,
+                favoriteLocalIds = favoriteIds,
+                state = sortFilter,
+                habitScores = habitScores,
+                autoPlaylistIds = autoPlaylistIds,
+            )
+        }
     }
     val filteredEmpty = sortFilter.filters.isNotEmpty() &&
         playlistItems.isEmpty() &&
@@ -179,8 +187,6 @@ fun PlaylistsScreen(
         },
     ) { innerPadding ->
         val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
-        val listState = rememberLazyListState()
-        ScrollToTopOnSortChange(sortFilter, playlistItems, listState)
         val locale = LocalConfiguration.current.locales[0]
         var refreshing by remember { mutableStateOf(false) }
         val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
@@ -200,9 +206,8 @@ fun PlaylistsScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (playlistItems.isNotEmpty()) {
-                    Box(Modifier.fillMaxSize()) {
-                    InamiFastScrollbar(
-                        listState = listState,
+                    LibraryCollection(
+                        layout = playlistsLayout,
                         items = playlistItems,
                         itemKey = PlaylistListItem::key,
                         labelForItem = { item, index, totalCount ->
@@ -215,60 +220,72 @@ fun PlaylistsScreen(
                                 locale = locale,
                             )
                         },
+                        sortKey = sortFilter,
                         contentPadding = listPadding,
-                        modifier = Modifier.fillMaxSize(),
-                    ) {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .scrollTopFade(listState),
-                        contentPadding = listPadding,
-                    ) {
-                        items(
-                            items = playlistItems,
-                            key = PlaylistListItem::key,
-                            contentType = { item -> item::class },
-                        ) { item ->
-                            Box(Modifier) {
-                                val haptic = LocalHapticController.current
-                                when (item) {
-                                    is PlaylistListItem.Local -> {
-                                        val playlist = item.playlist
-                                        PlaylistRow(
-                                            playlist = playlist,
-                                            auto = playlist.id in autoPlaylistIds,
-                                            onClick = {
-                                                haptic.microDialPrecision()
-                                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
-                                                else onOpenPlaylist(playlist.id)
-                                            },
-                                            onOptions = {
-                                                haptic.sectionOpen()
-                                                if (playlist.isSmart) onOpenSmartPlaylist(playlist.id)
-                                                else selectedPlaylist = playlist
-                                            },
-                                        )
-                                    }
-                                    is PlaylistListItem.Online -> {
-                                        val playlist = item.playlist
-                                        YouTubeMusicPlaylistRow(
-                                            playlist = playlist,
-                                            onClick = {
-                                                haptic.microDialPrecision()
-                                                onOpenOnlinePlaylist(playlist)
-                                            },
-                                            onOptions = {
-                                                haptic.sectionOpen()
-                                                selectedOnlinePlaylist = playlist
-                                            },
-                                        )
-                                    }
+                        fadeInset = 0.dp,
+                        contentType = { item -> item::class },
+                    ) { item, index ->
+                        val haptic = LocalHapticController.current
+                        when (item) {
+                            is PlaylistListItem.Local -> {
+                                val playlist = item.playlist
+                                val open: () -> Unit = {
+                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                                }
+                                val options: () -> Unit = {
+                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else selectedPlaylist = playlist
+                                }
+                                if (playlistsLayout == CollectionLayout.LIST) {
+                                    PlaylistRow(
+                                        playlist = playlist,
+                                        auto = playlist.id in autoPlaylistIds,
+                                        onClick = {
+                                            haptic.microDialPrecision()
+                                            open()
+                                        },
+                                        onOptions = {
+                                            haptic.sectionOpen()
+                                            options()
+                                        },
+                                    )
+                                } else {
+                                    PlaylistCollectionTile(
+                                        playlist = playlist,
+                                        auto = playlist.id in autoPlaylistIds,
+                                        layout = playlistsLayout,
+                                        index = index,
+                                        count = playlistItems.size,
+                                        onClick = open,
+                                        onOptions = options,
+                                    )
+                                }
+                            }
+                            is PlaylistListItem.Online -> {
+                                val playlist = item.playlist
+                                if (playlistsLayout == CollectionLayout.LIST) {
+                                    YouTubeMusicPlaylistRow(
+                                        playlist = playlist,
+                                        onClick = {
+                                            haptic.microDialPrecision()
+                                            onOpenOnlinePlaylist(playlist)
+                                        },
+                                        onOptions = {
+                                            haptic.sectionOpen()
+                                            selectedOnlinePlaylist = playlist
+                                        },
+                                    )
+                                } else {
+                                    OnlinePlaylistCollectionTile(
+                                        playlist = playlist,
+                                        layout = playlistsLayout,
+                                        index = index,
+                                        count = playlistItems.size,
+                                        onClick = { onOpenOnlinePlaylist(playlist) },
+                                        onOptions = { selectedOnlinePlaylist = playlist },
+                                    )
                                 }
                             }
                         }
-                    }
-                    }
                     }
                 } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -57,6 +57,7 @@ import com.tanos.inami.model.normalizeMaxConcurrentDownloads
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
+import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -226,6 +227,12 @@ internal class SettingsDataStore(
             prefs[Keys.LISTENING_HABITS_SETTINGS] = settingsJson.encodeToString(transform(current))
         }
         fun setPlaylistShowCovers(enabled: Boolean) { prefs[Keys.PLAYLIST_SHOW_COVERS] = enabled }
+        fun updateLibraryDisplay(transform: (LibraryDisplaySettings) -> LibraryDisplaySettings) {
+            val current = prefs[Keys.LIBRARY_DISPLAY_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<LibraryDisplaySettings>(encoded) }.getOrNull() }
+                ?: AppSettings().libraryDisplay
+            prefs[Keys.LIBRARY_DISPLAY_SETTINGS] = settingsJson.encodeToString(transform(current))
+        }
         fun setCrossSyncEnabled(enabled: Boolean) { prefs[Keys.CROSS_SYNC_ENABLED] = enabled }
         fun setCrossSyncProviders(providers: Set<SyncProvider>) { prefs[Keys.CROSS_SYNC_PROVIDERS] = providers.mapTo(mutableSetOf()) { it.name } }
         fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
@@ -527,6 +534,7 @@ internal class SettingsDataStore(
         val HEAD_GESTURE_SETTINGS = stringPreferencesKey("head_gesture_settings")
         val STREAMING_FALLBACK_SETTINGS = stringPreferencesKey("streaming_fallback_settings")
         val LISTENING_HABITS_SETTINGS = stringPreferencesKey("listening_habits_settings")
+        val LIBRARY_DISPLAY_SETTINGS = stringPreferencesKey("library_display_settings")
         val RECYCLE_RETENTION_DAYS = androidx.datastore.preferences.core.intPreferencesKey("recycle_bin_retention_days")
         val PLAYLIST_SHOW_COVERS = androidx.datastore.preferences.core.booleanPreferencesKey("playlist_show_covers")
         val CROSS_SYNC_ENABLED = booleanPreferencesKey("cross_sync_enabled")
@@ -781,6 +789,9 @@ internal class SettingsDataStore(
                 ?: defaults.listeningHabits,
             recycleBinRetentionDays = this[Keys.RECYCLE_RETENTION_DAYS] ?: defaults.recycleBinRetentionDays,
             playlistShowCovers = this[Keys.PLAYLIST_SHOW_COVERS] ?: defaults.playlistShowCovers,
+            libraryDisplay = this[Keys.LIBRARY_DISPLAY_SETTINGS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<LibraryDisplaySettings>(encoded) }.getOrNull() }
+                ?: defaults.libraryDisplay,
             crossSyncEnabled = this[Keys.CROSS_SYNC_ENABLED] ?: defaults.crossSyncEnabled,
             crossSyncProviders = this[Keys.CROSS_SYNC_PROVIDERS]
                 ?.mapNotNullTo(mutableSetOf()) { runCatching { SyncProvider.valueOf(it) }.getOrNull() }
@@ -1000,6 +1011,7 @@ internal class SettingsDataStore(
 
 private val settingsJson = Json {
     ignoreUnknownKeys = true
+    coerceInputValues = true
     encodeDefaults = true
 }
 

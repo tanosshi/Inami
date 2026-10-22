@@ -97,7 +97,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -145,6 +147,19 @@ import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.model.RemoteTrack
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.distinctUntilChanged
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.Dp
+import com.tanos.inami.model.PlaylistScreenStyle
 import kotlin.math.roundToInt
 
 @Composable
@@ -182,7 +197,14 @@ fun PlaylistBuilderScreen(
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val resolveLogs by viewModel.resolveLogs.collectAsStateWithLifecycle()
     val resolveEnginesAvailable = appSettings.streamingEnabled || appSettings.soulseekSearchEnabled
+    val playCounts by remember(playlistId) { viewModel.autoPlaylistPlayCounts(playlistId) }
+        .collectAsStateWithLifecycle(emptyMap())
+    val screenStyle = appSettings.libraryDisplay.playlistScreenStyle
 
+    CompositionLocalProvider(
+        LocalAutoPlaylistPlays provides playCounts,
+        LocalPlaylistScreenStyle provides screenStyle,
+    ) {
     PlaylistBuilderContent(
         detail = detail,
         contentPadding = contentPadding,
@@ -246,6 +268,15 @@ fun PlaylistBuilderScreen(
             ?.let { log -> { viewModel.startResolveNotFound(playlistId, log) } },
         modifier = modifier,
     )
+    }
+}
+
+/** All-time plays per row of On repeat lately, keyed like [com.tanos.inami.data.AutoPlaylistStatus.playCounts]. */
+private val LocalAutoPlaylistPlays = compositionLocalOf { emptyMap<String, Int>() }
+
+private fun StringBuilder.appendPlays(plays: Int?) {
+    if (plays == null) return
+    append(if (plays == 1) "1 play · " else "$plays plays · ")
 }
 
 internal fun currentOnlinePlaylistState(
@@ -302,6 +333,9 @@ fun OnlinePlaylistScreen(
         )
     }
 
+    val screenStyle = appSettings.libraryDisplay.playlistScreenStyle
+
+    CompositionLocalProvider(LocalPlaylistScreenStyle provides screenStyle) {
     PlaylistBuilderContent(
         contentPadding = contentPadding,
         detail = detail,
@@ -357,6 +391,7 @@ fun OnlinePlaylistScreen(
         onToggleOnlinePlaylistLibrary = viewModel::toggleYouTubeMusicPlaylistLibrary,
         modifier = modifier,
     )
+    }
 }
 
 internal fun shouldShowPlaylistCrossSync(link: com.tanos.inami.data.CrossSyncPlaylistLink?): Boolean =
@@ -503,6 +538,12 @@ private fun PlaylistBuilderContent(
         showShareOptions = false
     }
 
+    val screenStyle = LocalPlaylistScreenStyle.current
+    val immersive = screenStyle.immersive
+    val headerCollapse = remember { mutableFloatStateOf(0f) }
+    val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val layoutDirection = LocalLayoutDirection.current
+    val barFill = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -510,6 +551,13 @@ private fun PlaylistBuilderContent(
                 targetState = selectionActive,
                 transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
                 label = "playlistSelectionHeader",
+                modifier = if (immersive) {
+                    Modifier.drawBehind {
+                        drawRect(barFill, alpha = if (selectionActive) 1f else headerCollapse.floatValue)
+                    }
+                } else {
+                    Modifier
+                },
             ) { selecting ->
                 Row(
                     modifier = Modifier
@@ -541,8 +589,30 @@ private fun PlaylistBuilderContent(
                             Icon(Icons.Filled.Close, contentDescription = "Close selection")
                         }
                     } else {
-                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(
+                            onClick = onNavigateUp,
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = if (immersive) {
+                                IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                )
+                            } else {
+                                IconButtonDefaults.iconButtonColors()
+                            },
+                        ) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                        if (immersive) {
+                            Text(
+                                text = detail.playlist?.name.orEmpty(),
+                                style = MaterialTheme.typography.titleLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 8.dp, end = 16.dp)
+                                    .graphicsLayer { alpha = headerCollapse.floatValue },
+                            )
                         }
                     }
                 }
@@ -550,7 +620,16 @@ private fun PlaylistBuilderContent(
         },
     ) { innerPadding ->
         Box(Modifier.fillMaxSize()) {
-        val content = Modifier.padding(innerPadding).fillMaxSize()
+        val bodyPadding = if (immersive) {
+            PaddingValues(
+                start = innerPadding.calculateStartPadding(layoutDirection),
+                end = innerPadding.calculateEndPadding(layoutDirection),
+                bottom = innerPadding.calculateBottomPadding(),
+            )
+        } else {
+            innerPadding
+        }
+        val content = Modifier.padding(bodyPadding).fillMaxSize()
         val staticContent = content.padding(bottom = contentPadding.calculateBottomPadding())
         when {
             !detail.loaded -> LoadingState(staticContent)
@@ -561,6 +640,12 @@ private fun PlaylistBuilderContent(
             )
             else -> PlaylistTrackList(
                 playlist = detail.playlist,
+                headerTopInset = if (immersive) statusBarTop + PlaylistTopBarHeight else 0.dp,
+                onHeaderCollapse = if (immersive) {
+                    { fraction -> headerCollapse.floatValue = fraction }
+                } else {
+                    null
+                },
                 tracks = shownTracks,
                 showCovers = showCovers,
                 onlineTracks = shownOnlineTracks,
@@ -1169,6 +1254,8 @@ private data class PlaylistFastScrollEntry(
 @Composable
 private fun PlaylistTrackList(
     playlist: Playlist,
+    headerTopInset: Dp,
+    onHeaderCollapse: ((Float) -> Unit)?,
     tracks: List<Song>,
     showCovers: Boolean,
     onlineTracks: List<RemoteTrack>,
@@ -1234,9 +1321,19 @@ private fun PlaylistTrackList(
     val locale = LocalConfiguration.current.locales[0]
     val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
+    if (onHeaderCollapse != null) {
+        val listState = reorderState.listState
+        val report by rememberUpdatedState(onHeaderCollapse)
+        LaunchedEffect(listState) {
+            snapshotFlow { headerCollapseFraction(listState) }
+                .distinctUntilChanged()
+                .collect { report(it) }
+        }
+    }
     PlaylistRefreshBox(
         isRefreshing = isRefreshing,
         onRefresh = onRefresh?.takeIf { reorderState.draggingIndex == null && !selectionActive },
+        indicatorPadding = PaddingValues(top = headerTopInset),
         modifier = modifier,
     ) {
     InamiFastScrollbar(
@@ -1255,7 +1352,7 @@ private fun PlaylistTrackList(
         state = reorderState.listState,
         contentPadding = listPadding,
     ) {
-        item {
+        item(key = "playlist_header") {
             PlaylistHeader(
                 playlist = playlist,
                 tracks = tracks,
@@ -1442,123 +1539,35 @@ private fun PlaylistHeader(
     hasResolveLogs: Boolean = false,
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
-    val motion = InamiMotion.current
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
     val liked = playlist.id in favoritePlaylistIds
     var showActionsSheet by remember { mutableStateOf(false) }
     val totalTracks = tracks.size + onlineTrackCount
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Bottom,
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            ArtworkImage(
-                model = playlist.customArtworkUri
-                    ?: playlist.artworkUris.firstOrNull()
-                    ?: tracks.firstOrNull()?.artworkUri
-                    ?: onlineTracks.firstOrNull()?.thumbnailUrl,
-                contentDescription = "${playlist.name} artwork",
-                modifier = Modifier.size(160.dp),
-                shape = InamiArtworkShapes.tile,
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    text = "$totalTracks ${if (totalTracks == 1) "song" else "songs"}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.offset(x = (-12).dp)) {
-                    IconButton(
-                        onClick = { favouritesViewModel.togglePlaylist(playlist.id) },
-                        enabled = !selectionActive,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(
-                            imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                            contentDescription = if (liked) "Unlike playlist" else "Like playlist",
-                        )
-                    }
-                    IconButton(onClick = onAddMusic, enabled = !selectionActive, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Add, contentDescription = "Add music")
-                    }
-                    IconButton(onClick = { showActionsSheet = true }, enabled = !selectionActive, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = onPlay,
-                enabled = totalTracks > 0 && !selectionActive,
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(21.dp),
-            ) {
-                Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Play", fontSize = 16.sp)
-            }
-            if (onlinePlaylistInLibrary != null) {
-                val haptic = LocalHapticController.current
-                OutlinedButton(
-                    onClick = {
-                        haptic.successPulse()
-                        onToggleOnlinePlaylistLibrary()
-                    },
-                    enabled = !onlinePlaylistLibraryUpdating && !selectionActive,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(21.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(),
-                ) {
-                    AnimatedContent(
-                        targetState = onlinePlaylistInLibrary,
-                        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                        label = "online playlist library state",
-                    ) { isInLibrary ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (isInLibrary) Icons.Filled.Check else Icons.Filled.LibraryAdd,
-                                contentDescription = null,
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (isInLibrary) "In Library" else "Add", fontSize = 16.sp)
-                        }
-                    }
-                }
-            } else {
-                AnimatedVisibility(
-                    visible = !fastScrollDragging,
-                    enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial(), initialScale = 0.92f),
-                    exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    OutlinedButton(
-                        onClick = onShuffle,
-                        enabled = totalTracks > 0 && !selectionActive,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(21.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(),
-                    ) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", fontSize = 16.sp)
-                    }
-                }
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+    val durationMs = remember(tracks, onlineTracks) {
+        tracks.sumOf { it.durationMs.coerceAtLeast(0L) } + onlineTracks.sumOf { it.durationMs.coerceAtLeast(0L) }
     }
+    val ui = PlaylistHeaderUi(
+        title = playlist.name,
+        artwork = playlistCoverModel(playlist, tracks, onlineTracks),
+        trackCount = totalTracks,
+        durationMs = durationMs,
+        liked = liked,
+        enabled = !selectionActive,
+        fastScrollDragging = fastScrollDragging,
+        onlineInLibrary = onlinePlaylistInLibrary,
+        onlineLibraryUpdating = onlinePlaylistLibraryUpdating,
+    )
+    val actions = remember(playlist.id, onPlay, onShuffle, onAddMusic, onToggleOnlinePlaylistLibrary) {
+        PlaylistHeaderActions(
+            onPlay = onPlay,
+            onShuffle = onShuffle,
+            onToggleLike = { favouritesViewModel.togglePlaylist(playlist.id) },
+            onAddMusic = onAddMusic,
+            onMore = { showActionsSheet = true },
+            onToggleOnlineLibrary = onToggleOnlinePlaylistLibrary,
+        )
+    }
+    StyledPlaylistHeader(ui, actions)
     if (showActionsSheet) {
         if (isOnlineOnly) {
             OnlinePlaylistActionsSheet(
@@ -1658,32 +1667,13 @@ internal fun PlaylistTrackRow(
             .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .width(if (showCover) 62.dp else 44.dp)
-                .graphicsLayer { alpha = contentAlpha },
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            when {
-                showCover -> ArtworkImage(
-                    model = song.artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.size(50.dp),
-                    shape = InamiArtworkShapes.thumbnail,
-                )
-                else -> Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    if (isCurrent) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = "Currently playing",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    } else {
-                        Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
+        PlaylistRowLeading(
+            index = index,
+            artwork = song.artworkUri,
+            showCover = showCover,
+            isCurrent = isCurrent,
+            modifier = Modifier.graphicsLayer { alpha = contentAlpha },
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = song.title,
@@ -1694,8 +1684,10 @@ internal fun PlaylistTrackRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.graphicsLayer { alpha = contentAlpha },
             )
+            val plays = LocalAutoPlaylistPlays.current[com.tanos.inami.data.AutoPlaylistStatus.playCountKey(song.id)]
             Text(
                 text = buildString {
+                    appendPlays(plays)
                     append(song.artist)
                     if (song.durationMs > 0L) append(" · ${formatDuration(song.durationMs)}")
                 },
@@ -1983,31 +1975,12 @@ private fun OnlineTrackRow(
             .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.width(if (showCover) 62.dp else 44.dp),
-            contentAlignment = Alignment.CenterStart,
-        ) {
-            if (showCover) {
-                ArtworkImage(
-                    model = track.thumbnailUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(50.dp),
-                    shape = InamiArtworkShapes.thumbnail,
-                )
-            } else {
-                Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    if (isCurrent) {
-                        Icon(
-                            Icons.Filled.PlayArrow,
-                            contentDescription = "Currently playing",
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    } else {
-                        Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-        }
+        PlaylistRowLeading(
+            index = index,
+            artwork = track.thumbnailUrl,
+            showCover = showCover,
+            isCurrent = isCurrent,
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = track.title,
@@ -2017,8 +1990,10 @@ private fun OnlineTrackRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+            val plays = LocalAutoPlaylistPlays.current[com.tanos.inami.data.AutoPlaylistStatus.onlinePlayCountKey(track.sourceId)]
             Text(
                 text = buildString {
+                    appendPlays(plays)
                     append(track.artist ?: "YouTube Music")
                     if (track.durationMs > 0L) append(" · ${formatDuration(track.durationMs)}")
                 },

@@ -46,6 +46,7 @@ data class LibrarySortFilterState(
     val direction: LibrarySortDirection = LibrarySortDirection.ASCENDING,
     val filters: Set<LibraryFilterOption> = emptySet(),
     val filterMode: LibraryFilterMode = LibraryFilterMode.AND,
+    val pinAutoPlaylists: Boolean = false,
 ) {
     fun toSortOrder(): SortOrder = when (field) {
         LibrarySortField.TITLE -> direction.choose(SortOrder.TITLE_ASC, SortOrder.TITLE_DESC)

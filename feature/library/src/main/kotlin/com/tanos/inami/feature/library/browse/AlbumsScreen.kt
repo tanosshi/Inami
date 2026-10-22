@@ -11,6 +11,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.library.model.mapContent
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.CollectionLayout
 
 @Composable
 fun AlbumsScreen(
@@ -23,6 +24,7 @@ fun AlbumsScreen(
     val rawState by viewModel.albums.collectAsStateWithLifecycle()
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
     val favoriteIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
+    val display by viewModel.libraryDisplay.collectAsStateWithLifecycle()
     var selectedAlbum by remember { mutableStateOf<Album?>(null) }
     val likedOnly = LibraryFilterOption.LIKED in sortFilter.filters
     val state = remember(rawState, likedOnly, favoriteIds) {
@@ -34,6 +36,7 @@ fun AlbumsScreen(
         onAlbumLongClick = { selectedAlbum = it },
         sortField = sortFilter.field,
         sortKey = sortFilter,
+        layout = display?.albumsLayout ?: CollectionLayout.GRID,
         modifier = modifier,
         contentPadding = contentPadding,
     )

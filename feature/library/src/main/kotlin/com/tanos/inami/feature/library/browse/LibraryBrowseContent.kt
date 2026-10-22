@@ -80,6 +80,7 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.data.LibraryManagementState
 import com.tanos.inami.data.LibraryScanPhase
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -270,45 +271,78 @@ fun InamiAlbumsContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     sortKey: Any = sortField,
+    layout: CollectionLayout = CollectionLayout.GRID,
 ) {
     LibraryStateHost(state, "No albums yet", modifier) { albums ->
-        val gridState = rememberLazyGridState()
-        ScrollToTopOnSortChange(sortKey, albums, gridState)
-        val gridPadding = PaddingValues(
-            start = 12.dp,
-            end = 12.dp,
-            top = contentPadding.calculateTopPadding() + 12.dp,
-            bottom = contentPadding.calculateBottomPadding() + 12.dp,
-        )
-        InamiFastGridScrollbar(
-            gridState = gridState,
+        LibraryCollection(
+            layout = layout,
             items = albums,
             itemKey = Album::id,
-            labelForItem = { album, index, totalCount ->
-                albumScrollLabel(album, sortField, index, totalCount)
-            },
-            contentPadding = gridPadding,
-            modifier = Modifier.fillMaxSize().testTag("albums_grid"),
-        ) {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 168.dp),
-                state = gridState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollTopFade(gridState, contentPadding.calculateTopPadding()),
-                contentPadding = gridPadding,
-            ) {
-                items(albums, key = Album::id) { album ->
-                    AlbumTile(
-                        album = album,
-                        onClick = { onAlbumClick(album.id) },
-                        onLongClick = { onAlbumLongClick(album) },
-                        modifier = Modifier.padding(4.dp),
+            labelForItem = { album, index, totalCount -> albumScrollLabel(album, sortField, index, totalCount) },
+            sortKey = sortKey,
+            contentPadding = contentPadding,
+            testTag = "albums_grid",
+        ) { album, index ->
+            val subtitle = albumSubtitle(album)
+            when (layout) {
+                CollectionLayout.GRID -> AlbumTile(
+                    album = album,
+                    onClick = { onAlbumClick(album.id) },
+                    onLongClick = { onAlbumLongClick(album) },
+                )
+                CollectionLayout.COMPACT_GRID -> CaptionedCoverTile(
+                    artwork = album.artworkUri,
+                    title = album.name,
+                    subtitle = album.artistName,
+                    circle = false,
+                    compact = true,
+                    onClick = { onAlbumClick(album.id) },
+                    onLongClick = { onAlbumLongClick(album) },
+                )
+                CollectionLayout.CARDS -> CollectionCard(
+                    index = index,
+                    count = albums.size,
+                    onClick = { onAlbumClick(album.id) },
+                    onLongClick = { onAlbumLongClick(album) },
+                ) {
+                    CardArtwork(album.artworkUri, circle = false)
+                    CollectionCardText(album.name, subtitle, Modifier.weight(1f))
+                }
+                CollectionLayout.LIST -> {
+                    val haptic = LocalHapticController.current
+                    IconRow(
+                        title = album.name,
+                        subtitle = subtitle,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                haptic.microDialPrecision()
+                                onAlbumClick(album.id)
+                            },
+                            onLongClick = {
+                                haptic.screenTransition()
+                                onAlbumLongClick(album)
+                            },
+                        ),
+                        leadingIcon = {
+                            ArtworkImage(
+                                model = album.artworkUri,
+                                contentDescription = null,
+                                shape = InamiArtworkShapes.thumbnail,
+                                modifier = Modifier.size(48.dp),
+                                crossfade = false,
+                            )
+                        },
                     )
                 }
             }
         }
     }
+}
+
+private fun albumSubtitle(album: Album): String = buildString {
+    append(album.artistName)
+    album.year?.takeIf { it > 0 }?.let { append(" · ").append(it) }
+    if (album.trackCount > 0) append(" · ${album.trackCount} ${if (album.trackCount == 1) "song" else "songs"}")
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -320,52 +354,14 @@ fun AlbumTile(
     modifier: Modifier = Modifier,
     subtitle: String = album.artistName,
 ) {
-    val haptic = LocalHapticController.current
-    val shape = InamiArtworkShapes.tile
-    val interactionSource = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier.fillMaxWidth().aspectRatio(1f).pressScale(interactionSource).clip(shape).combinedClickable(
-            interactionSource = interactionSource,
-            indication = LocalIndication.current,
-            onClick = {
-                haptic.microDialPrecision()
-                onClick()
-            },
-            onLongClick = {
-                haptic.screenTransition()
-                onLongClick()
-            },
-        ),
-    ) {
-        ArtworkImage(
-            model = album.artworkUri,
-            contentDescription = album.name,
-            contentScale = ContentScale.Crop,
-            shape = shape,
-            modifier = Modifier.fillMaxSize(),
-            crossfade = false,
-        )
-        Column(
-            modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter).background(
-                Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.88f))),
-            ).padding(horizontal = 10.dp, vertical = 9.dp),
-        ) {
-            Text(
-                album.name,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = Color.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.78f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
+    OverlayCoverTile(
+        artwork = album.artworkUri,
+        title = album.name,
+        subtitle = subtitle,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -377,31 +373,45 @@ fun InamiArtistsContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     sortKey: Any = sortField,
+    layout: CollectionLayout = CollectionLayout.LIST,
 ) {
     LibraryStateHost(state, "No artists yet", modifier) { artists ->
-        val listState = rememberLazyListState()
-        ScrollToTopOnSortChange(sortKey, artists, listState)
-        InamiFastScrollbar(
-            listState = listState,
+        LibraryCollection(
+            layout = layout,
             items = artists,
             itemKey = Artist::id,
-            labelForItem = { artist, index, totalCount ->
-                artistScrollLabel(artist, sortField, index, totalCount)
-            },
+            labelForItem = { artist, index, totalCount -> artistScrollLabel(artist, sortField, index, totalCount) },
+            sortKey = sortKey,
             contentPadding = contentPadding,
-            modifier = Modifier.fillMaxSize(),
-        ) {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .scrollTopFade(listState, contentPadding.calculateTopPadding()),
-                contentPadding = contentPadding,
-            ) {
-                items(artists, key = Artist::id) { artist ->
+        ) { artist, index ->
+            val name = com.tanos.inami.model.ArtistCredit.primary(artist.name)
+            val personIcon: @Composable () -> Unit = {
+                Icon(Icons.Filled.Person, contentDescription = null, modifier = Modifier.fillMaxSize().padding(12.dp))
+            }
+            when (layout) {
+                CollectionLayout.GRID, CollectionLayout.COMPACT_GRID -> CaptionedCoverTile(
+                    artwork = artist.imageUri,
+                    title = name,
+                    subtitle = if (layout == CollectionLayout.GRID) artistSubtitle(artist) else null,
+                    circle = true,
+                    compact = layout == CollectionLayout.COMPACT_GRID,
+                    onClick = { onArtistClick(artist.id) },
+                    onLongClick = { onArtistLongClick(artist) },
+                    fallbackIcon = personIcon,
+                )
+                CollectionLayout.CARDS -> CollectionCard(
+                    index = index,
+                    count = artists.size,
+                    onClick = { onArtistClick(artist.id) },
+                    onLongClick = { onArtistLongClick(artist) },
+                ) {
+                    CardArtwork(artist.imageUri, circle = true, fallbackIcon = personIcon)
+                    CollectionCardText(name, artistSubtitle(artist), Modifier.weight(1f))
+                }
+                CollectionLayout.LIST -> {
                     val haptic = LocalHapticController.current
                     IconRow(
-                        title = com.tanos.inami.model.ArtistCredit.primary(artist.name),
+                        title = name,
                         subtitle = artistSubtitle(artist),
                         modifier = Modifier.combinedClickable(
                             onClick = {

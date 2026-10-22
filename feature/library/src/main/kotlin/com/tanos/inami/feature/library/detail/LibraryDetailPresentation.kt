@@ -512,7 +512,7 @@ private fun LazyListScope.missingSongItems(
 }
 
 @Composable
-private fun CollectionSongRow(
+internal fun CollectionSongRow(
     index: Int,
     song: Song,
     showCover: Boolean,
@@ -599,7 +599,7 @@ private fun CollectionSongRow(
 }
 
 @Composable
-private fun ArtistOnlineSongRow(
+internal fun ArtistOnlineSongRow(
     track: RemoteTrack,
     resolving: Boolean,
     onClick: () -> Unit,
@@ -658,7 +658,7 @@ private fun ArtistOnlineSongRow(
     }
 }
 
-private const val ARTIST_ONLINE_PREVIEW = 8
+internal const val ARTIST_ONLINE_PREVIEW = 8
 
 /** A song row: 50dp artwork plus padding. Drag distance is converted to positions with it. */
 private val DETAIL_ROW_HEIGHT = 68.dp
@@ -1060,7 +1060,7 @@ private fun ArtistDetailColumn(
             item {
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxWidth().height((pages.firstOrNull()?.size.orZero() * 78).dp),
+                    modifier = Modifier.fillMaxWidth().height((pages.firstOrNull()?.size.orZero() * ARTIST_SONG_ROW_HEIGHT_DP).dp),
                     beyondViewportPageCount = 1,
                 ) { page ->
                     Column {
@@ -1119,14 +1119,12 @@ private fun ArtistDetailColumn(
                 )
             }
         } else if (onlineLoading) {
-            items(ARTIST_ONLINE_PREVIEW, key = { "online-skeleton-$it" }) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                        .height(64.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+            item(key = "online-loading") {
+                Text(
+                    "Looking for songs by $title…",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
@@ -1136,9 +1134,9 @@ private fun ArtistDetailColumn(
 }
 
 @Composable
-private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?, loading: Boolean = false) {
+internal fun ArtistSectionHeader(title: String, onClick: (() -> Unit)?, loading: Boolean = false) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 10.dp, bottom = 2.dp).heightIn(min = 48.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 12.dp).heightIn(min = 40.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.titleLargeEmphasized, modifier = Modifier.weight(1f))
@@ -1159,6 +1157,9 @@ internal fun rankedArtistSongs(songs: List<Song>, favoriteSongIds: Set<Long>): L
 )
 
 private fun Int?.orZero(): Int = this ?: 0
+
+// CollectionSongRow with a cover: 50 dp art, 14 dp inner and 4 dp outer padding, plus room for a larger font.
+private const val ARTIST_SONG_ROW_HEIGHT_DP = 70
 
 private fun formatDuration(durationMs: Long): String {
     val seconds = durationMs / 1_000

@@ -419,7 +419,8 @@ fun ArtistLibraryScreen(
             title = { Text("Remove all songs?") },
             text = {
                 Text(
-                    "All ${state.songs.size} songs by $artistName will move to the recycling bin. You can restore them later.",
+                    "All ${state.songs.size} songs by $artistName. " +
+                        com.tanos.inami.app.deleteOutcomeText(state.songs.size, com.tanos.inami.app.LocalRecycleBinEnabled.current),
                 )
             },
             confirmButton = {

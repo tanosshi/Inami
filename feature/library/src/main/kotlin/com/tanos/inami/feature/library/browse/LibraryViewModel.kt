@@ -25,6 +25,7 @@ import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.Genre
+import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
@@ -72,7 +73,21 @@ class LibraryViewModel @Inject constructor(
     val sortOrder: StateFlow<SortOrder> = _sortOrder.asStateFlow()
 
     private val _sortFilterState = MutableStateFlow(LibrarySortFilterState())
-    val sortFilterState: StateFlow<LibrarySortFilterState> = _sortFilterState.asStateFlow()
+
+    // Saved, unlike the rest of the sort state; kept out of _sortFilterState so toggling it re-sorts nothing else.
+    private val pinAutoPlaylists: Flow<Boolean> = settingsRepository.observeSettings()
+        .map { it.libraryDisplay.pinAutoPlaylists }
+        .distinctUntilChanged()
+
+    val sortFilterState: StateFlow<LibrarySortFilterState> =
+        combine(_sortFilterState, pinAutoPlaylists) { state, pinned -> state.copy(pinAutoPlaylists = pinned) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySortFilterState())
+
+    /** Saved tab layouts and page styles; null until read so no tab flashes its default first. */
+    val libraryDisplay: StateFlow<LibraryDisplaySettings?> = settingsRepository.observeSettings()
+        .map { it.libraryDisplay }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val shuffleSeed = System.nanoTime()
 
@@ -251,7 +266,12 @@ class LibraryViewModel @Inject constructor(
     }
 
     fun applySortFilter(state: LibrarySortFilterState) {
-        _sortFilterState.value = state
+        if (state.pinAutoPlaylists != sortFilterState.value.pinAutoPlaylists) {
+            viewModelScope.launch {
+                settingsRepository.updateLibraryDisplay { it.copy(pinAutoPlaylists = state.pinAutoPlaylists) }
+            }
+        }
+        _sortFilterState.value = state.copy(pinAutoPlaylists = false)
         setSortOrder(state.toSortOrder())
         if (state.field == LibrarySortField.USUALLY_PLAYED_NOW) {
             viewModelScope.launch { runCatching { habitsRepository.refreshLastFmLinks() } }
