@@ -10,7 +10,6 @@ import com.tanos.inami.model.LastFmSimilarTrack
 import com.tanos.inami.model.LastFmTrackInfo
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.network.LastFmApi
-import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.largest
 import com.tanos.inami.network.lastFmBoolean
 import com.tanos.inami.network.lastFmDouble
@@ -32,7 +31,6 @@ import kotlinx.coroutines.sync.withLock
 @Singleton
 internal class LastFmCatalogSource @Inject constructor(
     private val api: LastFmApi,
-    private val deezer: DeezerArtistSearchService,
 ) {
     private class Entry<T>(val value: T, val expiresAt: Long)
 
@@ -102,7 +100,7 @@ internal class LastFmCatalogSource @Inject constructor(
             LastFmArtistInfo(
                 name = dto.name.ifBlank { artist },
                 url = dto.url,
-                imageUrl = dto.image.largest() ?: deezerImage(dto.name.ifBlank { artist }),
+                imageUrl = dto.image.largest(),
                 listeners = dto.stats?.listeners.lastFmLong(),
                 playCount = dto.stats?.playcount.lastFmLong(),
                 userPlayCount = dto.stats?.userplaycount.lastFmLong(),
@@ -198,7 +196,7 @@ internal class LastFmCatalogSource @Inject constructor(
                 LastFmArtistPlayCount(
                     name = artist.name,
                     playCount = artist.playcount?.toLongOrNull() ?: 0L,
-                    artworkUrl = artist.image.largest() ?: deezerImage(artist.name),
+                    artworkUrl = artist.image.largest(),
                 )
             }
         }.orEmpty()
@@ -247,11 +245,6 @@ internal class LastFmCatalogSource @Inject constructor(
         cache.keys.filter { (it.startsWith("recent|") || it.startsWith("topTracks|") || it.startsWith("topArtists|")) && it.endsWith(marker) }
             .forEach(cache::remove)
     }
-
-    private suspend fun deezerImage(artist: String): String? = runCatching {
-        val target = key(artist)
-        deezer.search(query = artist, limit = 3).firstOrNull { key(it.name) == target }?.imageUrl
-    }.getOrNull()
 
     private fun key(value: String): String = value.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
 

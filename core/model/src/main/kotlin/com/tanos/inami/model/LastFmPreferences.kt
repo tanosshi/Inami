@@ -10,6 +10,7 @@ data class LastFmPreferences(
     val scrobbleAfterSeconds: Int = 240,
     val scrobbleRule: ScrobbleRule = ScrobbleRule.WHICHEVER_FIRST,
     val hiddenSurfaces: Set<LastFmSurface> = emptySet(),
+    val libraryImport: LastFmLibraryImport = LastFmLibraryImport(),
 ) {
     fun shows(surface: LastFmSurface): Boolean = surface !in hiddenSurfaces
 

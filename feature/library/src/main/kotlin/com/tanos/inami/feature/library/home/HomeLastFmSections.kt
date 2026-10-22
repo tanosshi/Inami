@@ -31,6 +31,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
@@ -62,7 +63,38 @@ class LastFmHomeActions(
     val onRefresh: () -> Unit,
     val onRetrySending: () -> Unit,
     val onConnect: () -> Unit,
+    val onEnableScrobbling: () -> Unit = {},
 )
+
+@Composable
+internal fun EnableScrobblingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    val haptic = com.tanos.inami.designsystem.LocalHapticController.current
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.GraphicEq, contentDescription = null) },
+        title = { Text("Turn on scrobbling?") },
+        text = {
+            Text(
+                "Every song you finish here is sent to your Last.fm profile. " +
+                    "Plays made offline wait and are sent once you're back online.",
+            )
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(
+                onClick = {
+                    haptic.successPulse()
+                    onConfirm()
+                },
+                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
+            ) { Text("Turn on") }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {
+                Text("Not now")
+            }
+        },
+    )
+}
 
 @Composable
 internal fun LastFmConnectCard(onConnect: () -> Unit, modifier: Modifier = Modifier) {

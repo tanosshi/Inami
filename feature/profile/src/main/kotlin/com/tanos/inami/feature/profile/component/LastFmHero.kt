@@ -49,7 +49,7 @@ import androidx.graphics.shapes.RoundedPolygon
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.ArtworkImage
 
-enum class LastFmStage { CONNECT, OPENING, APPROVE, VERIFY, ACCOUNT, ERROR }
+enum class LastFmStage { CONNECT, OPENING, APPROVE, VERIFY, ERROR }
 
 private enum class HeroContent { CONNECT, BROWSER, LOADING, AVATAR, ERROR }
 
@@ -91,7 +91,7 @@ fun LastFmHero(
             LastFmStage.CONNECT -> colors.primaryContainer
             LastFmStage.OPENING -> colors.secondaryContainer
             LastFmStage.APPROVE -> colors.tertiaryContainer
-            LastFmStage.VERIFY, LastFmStage.ACCOUNT -> colors.surfaceContainerHighest
+            LastFmStage.VERIFY -> colors.surfaceContainerHighest
             LastFmStage.ERROR -> colors.errorContainer
         },
         animationSpec = motion.effects(),
@@ -100,7 +100,7 @@ fun LastFmHero(
     val content = when {
         stage == LastFmStage.ERROR -> HeroContent.ERROR
         busy || stage == LastFmStage.OPENING -> HeroContent.LOADING
-        stage == LastFmStage.VERIFY || stage == LastFmStage.ACCOUNT -> HeroContent.AVATAR
+        stage == LastFmStage.VERIFY -> HeroContent.AVATAR
         stage == LastFmStage.APPROVE -> HeroContent.BROWSER
         else -> HeroContent.CONNECT
     }
@@ -160,13 +160,12 @@ private fun LastFmStage.polygon(): RoundedPolygon = when (this) {
     LastFmStage.CONNECT -> MaterialShapes.Cookie9Sided
     LastFmStage.OPENING -> MaterialShapes.SoftBurst
     LastFmStage.APPROVE -> MaterialShapes.Clover8Leaf
-    LastFmStage.VERIFY, LastFmStage.ACCOUNT -> MaterialShapes.Cookie12Sided
+    LastFmStage.VERIFY -> MaterialShapes.Cookie12Sided
     LastFmStage.ERROR -> MaterialShapes.Cookie6Sided
 }
 
 private fun LastFmStage.heroSize(): Dp = when (this) {
     LastFmStage.VERIFY -> 176.dp
-    LastFmStage.ACCOUNT -> 128.dp
     else -> 148.dp
 }
 
@@ -174,7 +173,7 @@ private fun LastFmStage.description(): String = when (this) {
     LastFmStage.CONNECT -> "Last.fm"
     LastFmStage.OPENING -> "Opening Last.fm"
     LastFmStage.APPROVE -> "Waiting for approval in your browser"
-    LastFmStage.VERIFY, LastFmStage.ACCOUNT -> "Last.fm profile picture"
+    LastFmStage.VERIFY -> "Last.fm profile picture"
     LastFmStage.ERROR -> "Connection problem"
 }
 
