@@ -21,6 +21,11 @@ import com.tanos.inami.data.internal.HistoryTrackStreams
 import com.tanos.inami.data.internal.spreadByArtist
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.history.LastFmSongLinker
+import com.tanos.inami.data.history.LastFmHistoryCatchUp
+import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.ListeningHabitsSettings
+import javax.inject.Provider
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.data.work.AutoPlaylistWorker
 import com.tanos.inami.database.LastFmHistoryDao
 import com.tanos.inami.database.LastFmSongLinkEntity
@@ -68,6 +73,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private val linker: LastFmSongLinker,
     private val settingsRepository: SettingsRepository,
     private val historyStreams: HistoryTrackStreams,
+    private val historyCatchUp: Provider<LastFmHistoryCatchUp>,
     @param:LocalBackend private val playlists: Lazy<PlaylistRepository>,
     private val workManager: Lazy<WorkManager>,
     @param:ApplicationContext private val context: Context,
@@ -87,7 +93,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                 val habits = settingsRepository.observeSettings().first().listeningHabits
                 if (AutoPlaylistKind.FORGOTTEN_FAVOURITES in habits.autoPlaylists) {
                     withContext(ioDispatcher) {
-                        refreshTargets(setOf(AutoPlaylistKind.FORGOTTEN_FAVOURITES), habits.skipAwareRanking, redraw = false)
+                        refreshTargets(setOf(AutoPlaylistKind.FORGOTTEN_FAVOURITES), habits, redraw = false)
                     }
                 }
             }
@@ -99,14 +105,14 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun setEnabled(kind: AutoPlaylistKind, enabled: Boolean) {
         if (enabled) publish(kind, current(kind).copy(refreshing = true, failure = null))
-        var skipAware = false
+        var updated = ListeningHabitsSettings()
         settingsRepository.updateListeningHabits { habits ->
-            skipAware = habits.skipAwareRanking
             habits.copy(autoPlaylists = if (enabled) habits.autoPlaylists + kind else habits.autoPlaylists - kind)
+                .also { updated = it }
         }
         if (enabled) {
             // The settings flow can still replay the old value here, so refresh this kind explicitly.
-            appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), skipAware, redraw = false) } }
+            appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), updated, redraw = false) } }
         }
         syncSchedule()
         if (!enabled) {
@@ -117,7 +123,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                         runCatching { playlists.get().clearResolvedOnlineTracks(id) }
                         playlistDao.observePlaylist(id).firstOrNull()?.let { playlistDao.deletePlaylist(it) }
                     }
-                    prefs.edit { remove(keyId(kind)).remove(keyUpdated(kind)).remove(keyCount(kind)) }
+                    prefs.edit { remove(keyId(kind)).remove(keyUpdated(kind)).remove(keyCount(kind)).remove(keyPlays(kind)) }
                     publish(kind, AutoPlaylistStatus())
                 }
             }
@@ -128,23 +134,22 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         AutoPlaylistKind.entries.firstOrNull { playlistIdFor(it) == playlistId }
     }
 
-    /** Asked for by the user, so Forgotten favourites is drawn anew and Rediscover on Home follows. */
-    override fun refreshInBackground(kinds: Set<AutoPlaylistKind>?) {
-        appScope.launch { refresh(kinds, redraw = true) }
+    override fun refreshInBackground(kinds: Set<AutoPlaylistKind>?, redraw: Boolean) {
+        appScope.launch { refresh(kinds, redraw) }
     }
 
     /** The daily refresh keeps the current draw, so nothing on screen changes behind the user's back. */
-    override suspend fun refresh(kinds: Set<AutoPlaylistKind>?) = refresh(kinds, redraw = false)
-
-    private suspend fun refresh(kinds: Set<AutoPlaylistKind>?, redraw: Boolean) = withContext(ioDispatcher) {
+    override suspend fun refresh(kinds: Set<AutoPlaylistKind>?, redraw: Boolean) = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first().listeningHabits
         val targets = (kinds ?: settings.autoPlaylists).intersect(settings.autoPlaylists)
-        refreshTargets(targets, settings.skipAwareRanking, redraw)
+        refreshTargets(targets, settings, redraw)
     }
 
-    private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, skipAware: Boolean, redraw: Boolean) {
+    private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, habits: ListeningHabitsSettings, redraw: Boolean) {
         if (targets.isEmpty()) return
         targets.forEach { publish(it, current(it).copy(refreshing = true, failure = null)) }
+        // A refresh the user asked for counts the scrobbles made since the last catch-up too.
+        if (redraw) catchUpScrobbles()
         if (redraw && AutoPlaylistKind.FORGOTTEN_FAVOURITES in targets) {
             // Claimed before the redraw publishes it, so the follower above never redraws this playlist twice.
             ownGeneration = memories.rediscoverGeneration.value + 1
@@ -153,8 +158,8 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         runCatching { linker.refresh() }
         targets.forEach { kind ->
             try {
-                val ranked = generate(kind, skipAware)
-                writeMutex.withLock { write(kind, ranked) }
+                val ranked = generate(kind, habits.skipAwareRanking)
+                writeMutex.withLock { write(kind, ranked, habits) }
             } catch (cancelled: CancellationException) {
                 publish(kind, current(kind).copy(refreshing = false))
                 throw cancelled
@@ -340,12 +345,23 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         }
     }
 
-    private suspend fun write(kind: AutoPlaylistKind, ranked: Ranked) {
+    private suspend fun write(kind: AutoPlaylistKind, ranked: Ranked, habits: ListeningHabitsSettings) {
         val streams = historyStreams.playable(ranked.ids.mapNotNull(ranked.tracks::get)).associateBy(HistoryTrack::songId)
-        val available = ranked.ids.filter { it > 0L || it in streams }
-        val libraryArtists = available.filter { it > 0L }.chunked(MAX_SQL_ARGS)
+        val facets = ranked.ids.filter { it > 0L }.chunked(MAX_SQL_ARGS)
             .flatMap { playStatsDao.songFacets(it) }
-            .associate { it.songId to it.artist }
+            .associateBy { it.songId }
+        val libraryArtists = facets.mapValues { it.value.artist }
+        val excludedArtists = habits.autoPlaylistExcludedArtists.mapNotNullTo(HashSet(), LastFmTrackIdentity::primaryArtistKey)
+        val excludedGenres = habits.autoPlaylistExcludedGenres.mapTo(HashSet(), ::genreKey)
+        val available = ranked.ids.filter { id ->
+            if (id <= 0L && id !in streams) return@filter false
+            val artist = libraryArtists[id] ?: streams[id]?.artist
+            val artistExcluded = excludedArtists.isNotEmpty() && artist != null &&
+                ArtistCredit.split(artist).any { credit -> LastFmTrackIdentity.primaryArtistKey(credit)?.let(excludedArtists::contains) == true }
+            val genreExcluded = excludedGenres.isNotEmpty() &&
+                facets[id]?.genre?.split(GENRE_SEPARATORS)?.any { genreKey(it) in excludedGenres } == true
+            !artistExcluded && !genreExcluded
+        }
         val entries = spreadByArtist(
             ranked = available,
             artistOf = { id -> (libraryArtists[id] ?: streams[id]?.artist)?.let(LastFmTrackIdentity::primaryArtistKey) },
@@ -353,7 +369,13 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             limit = PLAYLIST_SIZE,
         )
         val songIds = entries.filter { it > 0L }
-        val online = entries.mapNotNull { streams[it]?.toRemoteTrack() }
+        val onlineBySong = entries.mapNotNull { id -> streams[id]?.toRemoteTrack()?.let { id to it } }
+        val online = onlineBySong.map { it.second }
+        val playCounts = if (kind == AutoPlaylistKind.ON_REPEAT) {
+            allTimePlays(songIds, onlineBySong.map { (id, track) -> Triple(id, track, streams.getValue(id)) })
+        } else {
+            emptyMap()
+        }
         val existing = playlistIdFor(kind)?.let { playlistDao.observePlaylist(it).firstOrNull() }
         val playlistId = existing?.id ?: if (entries.isEmpty()) {
             null
@@ -372,9 +394,65 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             if (playlistId != null) putLong(keyId(kind), playlistId) else remove(keyId(kind))
             putLong(keyUpdated(kind), updatedAt)
             putInt(keyCount(kind), entries.size)
+            putString(keyPlays(kind), encodePlayCounts(playCounts))
         }
-        publish(kind, AutoPlaylistStatus(playlistId, entries.size, updatedAt, refreshing = false))
+        publish(kind, AutoPlaylistStatus(playlistId, entries.size, updatedAt, refreshing = false, playCounts = playCounts))
     }
+
+    /** Plays here are scrobbled too, so the larger of the local and Last.fm totals, never the sum. */
+    private suspend fun allTimePlays(
+        songIds: List<Long>,
+        online: List<Triple<Long, RemoteTrack, HistoryTrack>>,
+    ): Map<String, Int> {
+        val username = linker.activeAccount()
+        val result = HashMap<String, Int>()
+        val local = songIds.chunked(MAX_SQL_ARGS).flatMap { playStatsDao.completedPlayCounts(it) }
+            .associate { it.songId to it.playCount }
+        val scrobbled = HashMap<Long, Long>()
+        if (username != null && songIds.isNotEmpty()) {
+            val links = songIds.chunked(MAX_SQL_ARGS).flatMap { habitsDao.linksForSongs(it) }
+            val totals = links.map { it.trackKey }.distinct().chunked(MAX_SQL_ARGS)
+                .flatMap { historyDao.aggregatesByKeys(username, it) }
+                .associate { it.trackKey to it.totalScrobbles }
+            links.forEach { link -> totals[link.trackKey]?.let { scrobbled.merge(link.songId, it, Long::plus) } }
+        }
+        songIds.forEach { id ->
+            val plays = maxOf(local[id] ?: 0, (scrobbled[id] ?: 0L).toInt())
+            if (plays > 0) result[AutoPlaylistStatus.playCountKey(id)] = plays
+        }
+        online.forEach { (_, track, history) ->
+            val here = playStatsDao.completedPlaysOf(history.title, history.artist)
+            val lastFm = username?.let { user ->
+                historyDao.aggregatesByKeys(user, listOf(LastFmTrackIdentity.trackKey(null, history.artist, history.title)))
+                    .sumOf { it.totalScrobbles }.toInt()
+            } ?: 0
+            val plays = maxOf(here, lastFm)
+            if (plays > 0) result[AutoPlaylistStatus.onlinePlayCountKey(track.sourceId)] = plays
+        }
+        return result
+    }
+
+    private suspend fun catchUpScrobbles() {
+        val username = linker.activeAccount() ?: return
+        try {
+            withTimeoutOrNull(CATCH_UP_TIMEOUT_MS) { historyCatchUp.get().run(username) }
+            linker.refresh()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun genreKey(genre: String): String = genre.trim().lowercase(Locale.ROOT)
+
+    private fun encodePlayCounts(counts: Map<String, Int>): String =
+        counts.entries.joinToString(ENTRY_SEPARATOR) { "${it.key}$VALUE_SEPARATOR${it.value}" }
+
+    private fun decodePlayCounts(encoded: String?): Map<String, Int> =
+        encoded?.split(ENTRY_SEPARATOR)?.mapNotNull { entry ->
+            val key = entry.substringBeforeLast(VALUE_SEPARATOR, missingDelimiterValue = "")
+            entry.substringAfterLast(VALUE_SEPARATOR).toIntOrNull()?.takeIf { key.isNotEmpty() }?.let { key to it }
+        }?.toMap().orEmpty()
 
     private fun playlistIdFor(kind: AutoPlaylistKind): Long? = prefs.getLong(keyId(kind), -1L).takeIf { it > 0 }
 
@@ -382,6 +460,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         playlistId = playlistIdFor(kind),
         songCount = prefs.getInt(keyCount(kind), 0),
         updatedAtMs = prefs.getLong(keyUpdated(kind), -1L).takeIf { it > 0 },
+        playCounts = decodePlayCounts(prefs.getString(keyPlays(kind), null)),
     )
 
     private fun loadedStatus(): Map<AutoPlaylistKind, AutoPlaylistStatus> {
@@ -399,6 +478,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private fun keyId(kind: AutoPlaylistKind) = "${kind.name}_id"
     private fun keyUpdated(kind: AutoPlaylistKind) = "${kind.name}_updated"
     private fun keyCount(kind: AutoPlaylistKind) = "${kind.name}_count"
+    private fun keyPlays(kind: AutoPlaylistKind) = "${kind.name}_plays"
 
     private fun HistoryTrack.toRemoteTrack(): RemoteTrack? {
         val url = sourceUrl?.takeIf(String::isNotBlank) ?: return null
@@ -430,5 +510,9 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         const val LAST_FM_PLAY_WEIGHT = 0.6
         const val MAX_SQL_ARGS = 900
         const val MIN_PLAYS_FOR_SKIP_RATE = 3
+        const val CATCH_UP_TIMEOUT_MS = 20_000L
+        const val ENTRY_SEPARATOR = "\u0001"
+        const val VALUE_SEPARATOR = "\u0002"
+        val GENRE_SEPARATORS = Regex("[;,/]")
     }
 }

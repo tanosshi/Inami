@@ -147,6 +147,24 @@ class CombinedPlaylistSortFilterTest {
     }
 
     @Test
+    fun `pinned auto playlists lead in their sorted order`() {
+        val entries = PlaylistListEntries(
+            local = listOf(playlist(1, "Alpha", 10), playlist(2, "On repeat", 20), playlist(3, "Forgotten favourites", 30)),
+            online = emptyList(),
+        )
+        fun titles(pinned: Boolean) = combinedPlaylistItems(
+            entries = entries,
+            links = emptyList(),
+            favoriteLocalIds = emptySet(),
+            state = LibrarySortFilterState(field = LibrarySortField.TITLE, pinAutoPlaylists = pinned),
+            autoPlaylistIds = setOf(2L, 3L),
+        ).map(PlaylistListItem::title)
+
+        assertEquals(listOf("Forgotten favourites", "On repeat", "Alpha"), titles(pinned = true))
+        assertEquals(listOf("Alpha", "Forgotten favourites", "On repeat"), titles(pinned = false))
+    }
+
+    @Test
     fun `shuffle receives both playlist sources`() {
         val result = combinedPlaylistItems(
             entries = PlaylistListEntries(

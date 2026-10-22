@@ -21,3 +21,14 @@ data class BackendUiPolicy(
 }
 
 val LocalBackendUiPolicy = staticCompositionLocalOf { BackendUiPolicy() }
+
+/** False when deleting a song removes it from the device straight away instead of moving it to the recycling bin. */
+val LocalRecycleBinEnabled = staticCompositionLocalOf { true }
+
+/** What a delete confirmation tells the user happens to [count] songs. */
+fun deleteOutcomeText(count: Int, binEnabled: Boolean): String = when {
+    binEnabled && count == 1 -> "It moves to the recycling bin, where you can restore it."
+    binEnabled -> "They move to the recycling bin, where you can restore them."
+    count == 1 -> "It is deleted from this device for good. This can't be undone."
+    else -> "They are deleted from this device for good. This can't be undone."
+}

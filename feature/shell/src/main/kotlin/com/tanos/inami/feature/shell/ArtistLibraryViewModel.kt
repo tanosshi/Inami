@@ -123,7 +123,7 @@ class ArtistLibraryViewModel @Inject constructor(
         viewModelScope.launch {
             // Through the library being shown: another device's songs go to its recycle bin, never this phone's.
             runCatching { musicRepository.recycleSongs(songIds) }
-                .onSuccess { moved -> message.value = if (moved) "Moved ${songIds.size} songs to the recycling bin" else "Could not remove songs from library" }
+                .onSuccess { moved -> message.value = if (moved) "Removed ${songIds.size} songs from your library" else "Could not remove songs from library" }
                 .onFailure { message.value = com.tanos.inami.app.actionFailureText(it, it.userMessage ?: "Could not remove songs from library") }
         }
     }

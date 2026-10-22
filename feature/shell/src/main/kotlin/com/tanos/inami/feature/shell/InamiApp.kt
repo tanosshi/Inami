@@ -80,13 +80,17 @@ fun InamiAppContent(
             RemoteChrome(remoteClient, services, InamiLayoutMode.Compact, modifier.fillMaxSize()) {
                 // Each library gets fresh screens; the previous device's state never shows (D12).
                 BackendViewModelScope(services.key) {
-                    InamiShell(
-                        settings = settings,
-                        notificationAction = notificationAction,
-                        onNotificationActionConsumed = onNotificationActionConsumed,
-                        onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
-                        modifier = Modifier.fillMaxSize(),
-                    )
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        com.tanos.inami.app.LocalRecycleBinEnabled provides settings.libraryDisplay.recycleBinEnabled,
+                    ) {
+                        InamiShell(
+                            settings = settings,
+                            notificationAction = notificationAction,
+                            onNotificationActionConsumed = onNotificationActionConsumed,
+                            onAudioPermissionGranted = appViewModel::onAudioPermissionGranted,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 }
             }
         }

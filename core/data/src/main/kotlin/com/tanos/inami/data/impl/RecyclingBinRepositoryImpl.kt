@@ -82,6 +82,7 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 }
             }
 
+            if (deleted.isNotEmpty()) playerController.get().removeRecycledSongs(deleted.toSet())
             if (mediaStoreRows.isEmpty()) {
                 return@withContext SystemDeleteOutcome.Completed(deleted, failed)
             }
@@ -115,7 +116,10 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 }
             }
             SystemDeleteOutcome.Completed(deleted, failed).also {
-                if (deleted.isNotEmpty()) PlaybackHaptics.playDeleteItem(context)
+                if (deleted.isNotEmpty()) {
+                    playerController.get().removeRecycledSongs(deleted.toSet())
+                    PlaybackHaptics.playDeleteItem(context)
+                }
             }
         }
 
@@ -132,7 +136,10 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
                 songDao.purgeRecycled(listOf(id))
                 purgedAny = true
             }
-            if (purgedAny) PlaybackHaptics.playDeleteItem(context)
+            if (purgedAny) {
+                playerController.get().removeRecycledSongs(songIds.toSet())
+                PlaybackHaptics.playDeleteItem(context)
+            }
         }
 
     override suspend fun emptyExpired(retentionDays: Int): ExpiredCleanupResult =

@@ -75,6 +75,32 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.material3.Slider
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.ui.text.input.ImeAction
+import kotlinx.coroutines.flow.StateFlow
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListItem
 
 internal const val UsuallyPlayedNowTitle = "Usually played now"
 
@@ -302,61 +328,74 @@ internal fun AutoPlaylistsSettings(
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val lastFmHistoryActive = readiness?.lastFm == LastFmHabitSource.READY
+    val anyEnabled = state.habits.autoPlaylists.isNotEmpty()
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Auto playlists", style = MaterialTheme.typography.titleSmall)
-        Text(
-            "Made from your plays and Last.fm history, updated daily.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        AutoPlaylistKind.entries.forEach { kind ->
-            val enabled = kind in state.habits.autoPlaylists
-            val status = state.autoPlaylists[kind] ?: AutoPlaylistStatus()
-            Column {
-                SwitchRow(
-                    title = kind.title,
-                    subtitle = kind.description,
-                    checked = enabled,
-                    enabled = state.loaded,
-                    onCheckedChange = { viewModel.setAutoPlaylistEnabled(kind, it) },
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("Auto playlists", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Made from your plays and Last.fm history, updated daily. Edits are replaced on each update.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                AnimatedVisibility(
-                    visible = enabled,
-                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            }
+            AnimatedVisibility(
+                visible = anyEnabled,
+                enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
+            ) {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        viewModel.refreshAutoPlaylists()
+                    },
+                    enabled = !state.anyAutoPlaylistRefreshing,
+                    shapes = IconButtonDefaults.shapes(),
                 ) {
-                    AutoPlaylistStatusLine(
-                        kind = kind,
-                        status = status,
-                        suggestLastFm = kind.usesLastFmHistory && readiness != null && !lastFmHistoryActive,
-                        onOpenLastFm = onOpenLastFm,
-                        onRetry = { viewModel.refreshAutoPlaylist(kind) },
-                    )
+                    AnimatedContent(
+                        targetState = state.anyAutoPlaylistRefreshing,
+                        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                        label = "autoPlaylistRefreshAll",
+                    ) { refreshing ->
+                        if (refreshing) {
+                            LoadingIndicator(Modifier.size(24.dp))
+                        } else {
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh auto playlists")
+                        }
+                    }
                 }
             }
         }
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            AutoPlaylistKind.entries.forEachIndexed { index, kind ->
+                AutoPlaylistCard(
+                    index = index,
+                    count = AutoPlaylistKind.entries.size,
+                    kind = kind,
+                    enabled = kind in state.habits.autoPlaylists,
+                    loaded = state.loaded,
+                    status = state.autoPlaylists[kind] ?: AutoPlaylistStatus(),
+                    suggestLastFm = kind.usesLastFmHistory && readiness != null && !lastFmHistoryActive,
+                    onToggle = { enabled ->
+                        haptic.toggleSwitch()
+                        viewModel.setAutoPlaylistEnabled(kind, enabled)
+                    },
+                    onOpenLastFm = onOpenLastFm,
+                    onRetry = { viewModel.refreshAutoPlaylist(kind) },
+                )
+            }
+        }
         AnimatedVisibility(
-            visible = state.habits.autoPlaylists.isNotEmpty(),
+            visible = anyEnabled,
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
             exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
         ) {
-            OutlinedButton(
-                onClick = {
-                    haptic.quickClick()
-                    viewModel.refreshAutoPlaylists()
-                },
-                enabled = !state.anyAutoPlaylistRefreshing,
-                shapes = ButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Refresh now", modifier = Modifier.padding(start = 8.dp))
-            }
+            AutoPlaylistExclusions(
+                artists = state.habits.autoPlaylistExcludedArtists,
+                genres = state.habits.autoPlaylistExcludedGenres,
+                viewModel = viewModel,
+            )
         }
-        Text(
-            "Edits to these playlists are replaced on each update.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
@@ -378,15 +417,17 @@ private val AutoPlaylistKind.emptyHint: String
     }
 
 private sealed interface AutoPlaylistLine {
+    data object Off : AutoPlaylistLine
     data object Updating : AutoPlaylistLine
     data class Failed(val message: String) : AutoPlaylistLine
     data object Empty : AutoPlaylistLine
     data class Filled(val songCount: Int, val updatedAtMs: Long) : AutoPlaylistLine
 }
 
-private fun AutoPlaylistStatus.line(): AutoPlaylistLine {
+private fun AutoPlaylistStatus.line(enabled: Boolean): AutoPlaylistLine {
     val updated = updatedAtMs
     return when {
+        !enabled -> AutoPlaylistLine.Off
         refreshing || updated == null -> AutoPlaylistLine.Updating
         failure != null -> AutoPlaylistLine.Failed(failure.orEmpty())
         songCount == 0 -> AutoPlaylistLine.Empty
@@ -394,120 +435,286 @@ private fun AutoPlaylistStatus.line(): AutoPlaylistLine {
     }
 }
 
+/** One auto playlist as a connected row: the switch, and a status line that replaces the description once it is on. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AutoPlaylistStatusLine(
+private fun AutoPlaylistCard(
+    index: Int,
+    count: Int,
     kind: AutoPlaylistKind,
+    enabled: Boolean,
+    loaded: Boolean,
     status: AutoPlaylistStatus,
     suggestLastFm: Boolean,
+    onToggle: (Boolean) -> Unit,
     onOpenLastFm: () -> Unit,
     onRetry: () -> Unit,
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
-    AnimatedContent(
-        targetState = status.line(),
-        contentKey = { it::class },
-        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) using SizeTransform(clip = false) },
-        label = "autoPlaylistStatus",
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 6.dp, bottom = 4.dp)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) { line ->
-        when (line) {
-            AutoPlaylistLine.Updating -> Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text("Updating…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
-            is AutoPlaylistLine.Failed -> Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    "Couldn't update: ${line.message}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onRetry()
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Retry") }
-            }
-            AutoPlaylistLine.Empty -> AutoPlaylistEmptyCard(kind, suggestLastFm, onOpenLastFm)
-            is AutoPlaylistLine.Filled -> Row(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    "${line.songCount} songs · updated ${
-                        DateUtils.getRelativeTimeSpanString(line.updatedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                    }",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    val iconContainer by animateColorAsState(
+        if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        motion.effects(),
+        label = "autoPlaylistIconContainer",
+    )
+    val iconColor by animateColorAsState(
+        if (enabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        motion.effects(),
+        label = "autoPlaylistIconColor",
+    )
+    SegmentedListItem(
+        index = index,
+        count = count,
+        enabled = loaded,
+        onClick = { onToggle(!enabled) },
+        onClickLabel = if (enabled) "Turn off" else "Turn on",
+    ) {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .background(iconContainer, MaterialShapes.Cookie9Sided.toShape()),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(kind.icon, contentDescription = null, tint = iconColor)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(kind.title, style = MaterialTheme.typography.titleMedium)
+            AnimatedContent(
+                targetState = status.line(enabled),
+                contentKey = { it::class },
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) using SizeTransform(clip = false) },
+                label = "autoPlaylistStatus",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) { line ->
+                when (line) {
+                    AutoPlaylistLine.Off -> SupportingLine(kind.description)
+                    AutoPlaylistLine.Updating -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        SupportingLine("Updating…")
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
+                    is AutoPlaylistLine.Failed -> Column {
+                        SupportingLine("Couldn't update: ${line.message}", color = MaterialTheme.colorScheme.error)
+                        TextButton(
+                            onClick = {
+                                haptic.quickClick()
+                                onRetry()
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text("Try again", modifier = Modifier.padding(start = 6.dp))
+                        }
+                    }
+                    AutoPlaylistLine.Empty -> Column {
+                        SupportingLine(kind.emptyHint)
+                        if (suggestLastFm) {
+                            TextButton(
+                                onClick = {
+                                    haptic.quickClick()
+                                    onOpenLastFm()
+                                },
+                                shapes = ButtonDefaults.shapes(),
+                                contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                            ) {
+                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Text("Fill it from Last.fm history", modifier = Modifier.padding(start = 6.dp))
+                            }
+                        }
+                    }
+                    is AutoPlaylistLine.Filled -> SupportingLine(
+                        "${line.songCount} songs · ${
+                            DateUtils.getRelativeTimeSpanString(line.updatedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+                        }",
+                    )
+                }
             }
         }
+        Switch(checked = enabled, onCheckedChange = null, enabled = loaded)
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun AutoPlaylistEmptyCard(kind: AutoPlaylistKind, suggestLastFm: Boolean, onOpenLastFm: () -> Unit) {
+private fun SupportingLine(text: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
+    Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+}
+
+private enum class ExclusionKind(val title: String, val addLabel: String, val emptyLabel: String) {
+    ARTISTS("Artists", "Add artist", "No artists left out"),
+    GENRES("Genres", "Add genre", "No genres left out"),
+}
+
+/** Where an artist and genre exclusion list reads its suggestions and saves its picks. */
+interface ExclusionSource {
+    val artistSuggestions: StateFlow<List<String>>
+    val genreSuggestions: StateFlow<List<String>>
+
+    fun addExclusion(artist: Boolean, value: String)
+
+    fun removeExclusion(artist: Boolean, value: String)
+}
+
+@Composable
+private fun AutoPlaylistExclusions(artists: Set<String>, genres: Set<String>, viewModel: ExclusionSource) {
+    ExclusionChips(
+        title = "Leave out",
+        description = "Songs by these artists or in these genres never show up in your auto playlists.",
+        artists = artists,
+        genres = genres,
+        source = viewModel,
+    )
+}
+
+/** Artists and genres to leave out, as removable chips with an add button that opens a searchable picker. */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ExclusionChips(
+    title: String,
+    description: String,
+    artists: Set<String>,
+    genres: Set<String>,
+    source: ExclusionSource,
+) {
+    val viewModel = source
     val haptic = LocalHapticController.current
-    Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth(),
+    var picking by remember { mutableStateOf<ExclusionKind?>(null) }
+    Column(
+        modifier = Modifier.padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(kind.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Nothing here yet", style = MaterialTheme.typography.titleSmall)
-                Text(kind.emptyHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (suggestLastFm) {
-                    TextButton(
-                        onClick = {
-                            haptic.quickClick()
-                            onOpenLastFm()
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                        contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 2.dp))
+        Text(
+            description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
+        ExclusionKind.entries.forEachIndexed { index, kind ->
+            val values = if (kind == ExclusionKind.ARTISTS) artists else genres
+            SegmentedListItem(index = index, count = ExclusionKind.entries.size) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Text("Fill it from Last.fm history", modifier = Modifier.padding(start = 6.dp))
+                        values.sortedBy { it.lowercase() }.forEach { value ->
+                            InputChip(
+                                selected = true,
+                                onClick = {
+                                    haptic.quickClick()
+                                    viewModel.removeExclusion(kind == ExclusionKind.ARTISTS, value)
+                                },
+                                label = { Text(value) },
+                                trailingIcon = {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Stop leaving out $value", modifier = Modifier.size(18.dp))
+                                },
+                                shape = RoundedCornerShape(32.dp),
+                            )
+                        }
+                        AssistChip(
+                            onClick = {
+                                haptic.sectionOpen()
+                                picking = kind
+                            },
+                            label = { Text(kind.addLabel) },
+                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                            shape = RoundedCornerShape(32.dp),
+                        )
+                    }
+                    if (values.isEmpty()) SupportingLine(kind.emptyLabel)
+                }
+            }
+        }
+    }
+    picking?.let { kind ->
+        ExclusionPickerSheet(
+            kind = kind,
+            excluded = if (kind == ExclusionKind.ARTISTS) artists else genres,
+            viewModel = viewModel,
+            onDismiss = { picking = null },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExclusionPickerSheet(
+    kind: ExclusionKind,
+    excluded: Set<String>,
+    viewModel: ExclusionSource,
+    onDismiss: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val artists = kind == ExclusionKind.ARTISTS
+    val suggestions by (if (artists) viewModel.artistSuggestions else viewModel.genreSuggestions).collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf("") }
+    val excludedKeys = remember(excluded) { excluded.mapTo(HashSet()) { it.lowercase() } }
+    val shown = remember(suggestions, query, excludedKeys) {
+        val needle = query.trim().lowercase()
+        suggestions.asSequence()
+            .filter { it.lowercase() !in excludedKeys && (needle.isEmpty() || needle in it.lowercase()) }
+            .take(MAX_EXCLUSION_SUGGESTIONS)
+            .toList()
+    }
+    val typed = query.trim()
+    val canAddTyped = typed.isNotEmpty() && typed.lowercase() !in excludedKeys && shown.none { it.equals(typed, ignoreCase = true) }
+    fun pick(value: String) {
+        haptic.successPulse()
+        viewModel.addExclusion(artists, value)
+        onDismiss()
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(kind.addLabel, style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                placeholder = { Text(if (artists) "Type an artist" else "Type a genre") },
+                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (canAddTyped) pick(typed) }),
+                shape = RoundedCornerShape(28.dp),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+            ) {
+                val rows = (if (canAddTyped) listOf(typed) else emptyList()) + shown
+                if (rows.isEmpty()) {
+                    item(key = "empty") {
+                        SupportingLine(
+                            if (suggestions.isEmpty()) "Nothing in your library yet, type a name instead." else "No match, keep typing.",
+                        )
+                    }
+                }
+                itemsIndexed(rows, key = { index, value -> if (index == 0 && canAddTyped) "typed" else value }) { index, value ->
+                    SegmentedListItem(
+                        index = index,
+                        count = rows.size,
+                        onClick = { pick(value) },
+                        modifier = Modifier.animateItem(),
+                    ) {
+                        Icon(
+                            if (index == 0 && canAddTyped) Icons.Rounded.Add else if (artists) Icons.Rounded.Person else Icons.Rounded.MusicNote,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            if (index == 0 && canAddTyped) "Leave out “$value”" else value,
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
             }
         }
     }
 }
+
+private const val MAX_EXCLUSION_SUGGESTIONS = 60
 
 @Composable
 internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsViewModel = hiltViewModel()) {

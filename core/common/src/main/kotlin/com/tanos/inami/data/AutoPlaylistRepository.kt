@@ -10,9 +10,13 @@ interface AutoPlaylistRepository {
 
     suspend fun kindFor(playlistId: Long): AutoPlaylistKind?
 
-    suspend fun refresh(kinds: Set<AutoPlaylistKind>? = null)
+    /**
+     * [redraw] is for a refresh the user asked for: Forgotten favourites is drawn anew (Rediscover on Home follows)
+     * and scrobbles made since the last catch-up count too.
+     */
+    suspend fun refresh(kinds: Set<AutoPlaylistKind>? = null, redraw: Boolean = false)
 
-    fun refreshInBackground(kinds: Set<AutoPlaylistKind>? = null)
+    fun refreshInBackground(kinds: Set<AutoPlaylistKind>? = null, redraw: Boolean = true)
 
     suspend fun syncSchedule()
 }
@@ -23,4 +27,12 @@ data class AutoPlaylistStatus(
     val updatedAtMs: Long? = null,
     val refreshing: Boolean = false,
     val failure: String? = null,
-)
+    /** All-time plays per entry for On repeat, keyed by [playCountKey]; the larger of local plays and scrobbles. */
+    val playCounts: Map<String, Int> = emptyMap(),
+) {
+    companion object {
+        fun playCountKey(songId: Long): String = "local:$songId"
+
+        fun onlinePlayCountKey(sourceId: String): String = "online:$sourceId"
+    }
+}

@@ -415,6 +415,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
         transform: (com.tanos.inami.model.LastFmPreferences) -> com.tanos.inami.model.LastFmPreferences,
     ) = store.edit { it.updateLastFmPreferences(transform) }
     override suspend fun setHomeLayout(layout: com.tanos.inami.model.HomeLayout) = store.edit { it.setHomeLayout(layout) }
+    override suspend fun updateLibraryDisplay(
+        transform: (com.tanos.inami.model.LibraryDisplaySettings) -> com.tanos.inami.model.LibraryDisplaySettings,
+    ) = store.edit { it.updateLibraryDisplay(transform) }
     override suspend fun setReplaceSettingsWithProfile(enabled: Boolean) =
         store.edit { it.setReplaceSettingsWithProfile(enabled) }
 }

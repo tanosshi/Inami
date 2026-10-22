@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.Switch
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -160,6 +164,7 @@ fun LibrarySortFilterSheet(
                         choices = entityType.availableSortFields(skipAwareRanking),
                         state = staged,
                         onStateChange = { staged = it },
+                        showAutoPlaylistPin = entityType == LibraryEntityType.PLAYLISTS,
                         habitDataMissing = habitReadiness?.isEnough == false,
                         onFixHabitData = onFixHabitData?.let { fix ->
                             {
@@ -212,6 +217,7 @@ private fun SortChoices(
     onStateChange: (LibrarySortFilterState) -> Unit,
     habitDataMissing: Boolean,
     onFixHabitData: (() -> Unit)?,
+    showAutoPlaylistPin: Boolean = false,
 ) {
     val motion = InamiMotion.current
     val haptics = LocalHapticController.current
@@ -310,6 +316,33 @@ private fun SortChoices(
                     )
                 }
             }
+        }
+
+        if (showAutoPlaylistPin) {
+            ListItem(
+                headlineContent = { Text("Keep auto playlists on top") },
+                supportingContent = {
+                    Text(
+                        "On repeat, Forgotten favourites and the rest stay first, whatever the sort",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                leadingContent = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
+                trailingContent = { Switch(checked = state.pinAutoPlaylists, onCheckedChange = null) },
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .toggleable(
+                        value = state.pinAutoPlaylists,
+                        role = Role.Switch,
+                        onValueChange = { pinned ->
+                            haptics.toggleSwitch()
+                            onStateChange(state.copy(pinAutoPlaylists = pinned))
+                        },
+                    ),
+            )
         }
 
         if (state.field.hasDirection) {

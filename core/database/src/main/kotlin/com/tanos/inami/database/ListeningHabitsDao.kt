@@ -60,6 +60,9 @@ interface ListeningHabitsDao {
     @Query("SELECT * FROM lastfm_song_links WHERE trackKey IN (:trackKeys)")
     suspend fun linksForTracks(trackKeys: List<String>): List<LastFmSongLinkEntity>
 
+    @Query("SELECT * FROM lastfm_song_links WHERE songId IN (:songIds)")
+    suspend fun linksForSongs(songIds: List<Long>): List<LastFmSongLinkEntity>
+
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class, LastFmSongLinkEntity::class])
     suspend fun songScores(query: RoomRawQuery): List<SongHabitScoreRow>
 

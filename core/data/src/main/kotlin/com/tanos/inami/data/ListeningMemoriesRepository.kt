@@ -21,6 +21,9 @@ interface ListeningMemoriesRepository {
 
     suspend fun onThisDay(date: LocalDate, zone: ZoneId): OnThisDayMemories
 
+    /** Which of [tracks] (songs not in the library) can be streamed, each with its link and cover. */
+    suspend fun streamable(tracks: List<HistoryTrack>): List<HistoryTrack> = emptyList()
+
     /**
      * Favourites that have gone quiet and fit what the user plays lately, best first. [lastFmSurface] is the Last.fm setting that must allow the
      * downloaded history to take part.

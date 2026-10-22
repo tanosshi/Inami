@@ -11,6 +11,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.model.Album
 import com.tanos.inami.model.Artist
+import com.tanos.inami.model.CollectionLayout
 import java.util.Locale
 
 @Composable
@@ -22,6 +23,7 @@ fun ArtistsScreen(
 ) {
     val state by viewModel.artistsWithArtwork.collectAsStateWithLifecycle()
     val sortFilter by viewModel.sortFilterState.collectAsStateWithLifecycle()
+    val display by viewModel.libraryDisplay.collectAsStateWithLifecycle()
     var selectedArtist by remember { mutableStateOf<Artist?>(null) }
     InamiArtistsContent(
         state = state,
@@ -29,6 +31,7 @@ fun ArtistsScreen(
         onArtistLongClick = { selectedArtist = it },
         sortField = sortFilter.field,
         sortKey = sortFilter,
+        layout = display?.artistsLayout ?: CollectionLayout.LIST,
         modifier = modifier,
         contentPadding = contentPadding,
     )

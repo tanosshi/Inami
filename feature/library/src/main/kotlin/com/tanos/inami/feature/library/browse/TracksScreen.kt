@@ -161,7 +161,7 @@ fun TracksScreen(
         AlertDialog(
             onDismissRequest = { showDeleteConfirmation = false },
             title = { Text("Delete selected songs?") },
-            text = { Text("The selected songs will be moved to the recycling bin.") },
+            text = { Text(com.tanos.inami.app.deleteOutcomeText(selection.selectedIds.size, com.tanos.inami.app.LocalRecycleBinEnabled.current)) },
             confirmButton = {
                 TextButton(
                     onClick = {

@@ -269,8 +269,10 @@ internal class MusicRepositoryImpl @Inject constructor(
         songDao.getById(songId)?.toSong()
     }
 
-    override suspend fun recycleSongs(songIds: List<Long>): Boolean =
-        recyclingBinRepository.recycle(songIds)
+    override suspend fun recycleSongs(songIds: List<Long>): Boolean {
+        val binEnabled = settingsRepository.observeSettings().first().libraryDisplay.recycleBinEnabled
+        return if (binEnabled) recyclingBinRepository.recycle(songIds) else deleteSongsFromDevice(songIds)
+    }
 
     override suspend fun deleteSongsFromDevice(songIds: List<Long>): Boolean {
         deviceDeleteRequests.delete(songIds)

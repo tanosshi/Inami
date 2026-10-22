@@ -139,22 +139,13 @@ internal fun PendingTrackRow(
             .padding(start = 8.dp, end = 6.dp, top = 9.dp, bottom = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.width(if (showCover) 62.dp else 44.dp), contentAlignment = Alignment.CenterStart) {
-            if (showCover) {
-                ArtworkImage(
-                    model = track.thumbnailUrl,
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(50.dp)
-                        .graphicsLayer { alpha = if (stopped) 0.55f else 1f },
-                    shape = InamiArtworkShapes.thumbnail,
-                )
-            } else {
-                Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-                    Text(text = (index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
+        PlaylistRowLeading(
+            index = index,
+            artwork = track.thumbnailUrl,
+            showCover = showCover,
+            isCurrent = false,
+            modifier = Modifier.graphicsLayer { alpha = if (stopped) 0.55f else 1f },
+        )
         Column(Modifier.weight(1f)) {
             Text(
                 text = track.title,

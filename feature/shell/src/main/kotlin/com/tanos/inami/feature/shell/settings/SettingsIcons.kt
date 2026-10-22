@@ -101,6 +101,12 @@ import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.ViewInAr
+import androidx.compose.material.icons.automirrored.filled.ManageSearch
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.automirrored.filled.CallSplit
+import androidx.compose.material.icons.filled.NightsStay
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -164,6 +170,15 @@ private fun ColorScheme.iconTone(index: Int): Pair<Color, Color> = when (index) 
 // Lambdas keep icon construction lazy: only rows that are actually shown build their vector.
 private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "AMOLED dark (pure black)" to { Icons.Filled.Contrast },
+    "Use fallbacks" to { Icons.Filled.AltRoute },
+    "visionOS client" to { Icons.Filled.ViewInAr },
+    "YouTube Music search fallback" to { Icons.AutoMirrored.Filled.ManageSearch },
+    "SoundCloud fallback" to { Icons.Filled.Cloud },
+    "Invidious fallback" to { Icons.Filled.Shield },
+    "Parallel fallbacks" to { Icons.AutoMirrored.Filled.CallSplit },
+    "yt-dlp nightly builds" to { Icons.Filled.NightsStay },
+    "YouTube fallback for SoundCloud" to { Icons.Filled.SwapHoriz },
+    "Skip songs that can't play" to { Icons.Filled.SkipNext },
     "Material You dynamic color" to { Icons.Filled.ColorLens },
     "Sync theme to album cover" to { Icons.Filled.Album },
     "Expressive vibrations" to { Icons.Filled.Vibration },
