@@ -57,7 +57,6 @@ fun PlayerLookRoute(
             undoSnapshot?.let(settingsViewModel::restorePlayerLook)
             undoSnapshot = null
         },
-        onLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onPresetSelected = { rememberUndo(); settingsViewModel.applyPlayerLookPreset(it) },
         onStyleChange = { transform -> rememberUndo(); settingsViewModel.updatePlayerStyle(transform) },
         onTopBarStyleChange = { rememberUndo(); settingsViewModel.setPlayerTopBarStyle(it) },
@@ -76,7 +75,6 @@ fun PlayerLookRoute(
         onDragHandleChange = { rememberUndo(); settingsViewModel.setPlayerShowDragHandle(it) },
         onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
         onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
-        onFallbackChange = { rememberUndo(); settingsViewModel.setPlayerBottomPrefAutoArtworkFallback(it) },
         onFluidChange = { rememberUndo(); settingsViewModel.setFluidProgressEnabled(it) },
         onVendorToggle = { toggle, shown -> rememberUndo(); settingsViewModel.setVendorPlayerToggle(toggle, shown) },
         onVendorAnimationSpeedChange = settingsViewModel::setVendorAnimationSpeed,

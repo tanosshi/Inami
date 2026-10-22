@@ -29,6 +29,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.MAX_DIM_PERCENT
+import com.tanos.inami.model.HEADER_SCALE_RANGE
+import com.tanos.inami.model.HEADER_WEIGHT_RANGE
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
@@ -185,7 +187,7 @@ internal fun StyleSectionControls(
 
 @Composable
 internal fun HeaderControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit) {
-    LookChoice(
+    LookChips(
         title = "Title",
         options = PlayerHeaderStyle.entries,
         selected = style.header,
@@ -194,10 +196,42 @@ internal fun HeaderControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) ->
                 PlayerHeaderStyle.NONE -> "None"
                 PlayerHeaderStyle.NOW_PLAYING -> "Now playing"
                 PlayerHeaderStyle.PLAYING_FROM -> "Playing from"
+                PlayerHeaderStyle.NAME_ONLY -> "Name only"
             }
         },
         onSelect = { header -> onStyleChange { it.copy(header = header) } },
+        supporting = if (style.header == PlayerHeaderStyle.NAME_ONLY) "Just the album, or the artist when there is none" else null,
     )
+    if (style.header != PlayerHeaderStyle.NONE) {
+        LookPercentSlider(
+            title = "Header size",
+            value = style.headerScalePercent,
+            range = HEADER_SCALE_RANGE,
+            onDraft = {},
+            onCommit = { value -> onStyleChange { it.copy(headerScalePercent = value) } },
+        )
+        LookStepSlider(
+            title = "Header weight",
+            value = style.headerWeight,
+            range = HEADER_WEIGHT_RANGE,
+            valueLabel = ::headerWeightLabel,
+            onDraft = {},
+            onCommit = { value -> onStyleChange { it.copy(headerWeight = value) } },
+        )
+    }
+}
+
+private fun headerWeightLabel(step: Int): String = when (step) {
+    0 -> "Look's own"
+    1 -> "Thin"
+    2 -> "Extra light"
+    3 -> "Light"
+    4 -> "Regular"
+    5 -> "Medium"
+    6 -> "Semibold"
+    7 -> "Bold"
+    8 -> "Extra bold"
+    else -> "Black"
 }
 
 @Composable
@@ -299,16 +333,18 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
 
 @Composable
 internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit) {
-    LookChoice(
+    LookChips(
         title = "Output device position",
         options = OutputDevicePosition.entries,
         selected = style.outputDevicePosition,
         label = {
             when (it) {
                 OutputDevicePosition.TOP_BAR -> "Top bar"
-                OutputDevicePosition.TRACK_INFO -> "Title"
-                OutputDevicePosition.UNDER_PROGRESS -> "Progress"
-                OutputDevicePosition.BOTTOM -> "Bottom"
+                OutputDevicePosition.TRACK_INFO -> "By title"
+                OutputDevicePosition.UNDER_PROGRESS -> "Under progress"
+                OutputDevicePosition.BOTTOM -> "Bottom centre"
+                OutputDevicePosition.BOTTOM_LEFT -> "Bottom left"
+                OutputDevicePosition.BOTTOM_RIGHT -> "Bottom right"
             }
         },
         onSelect = { position -> onStyleChange { it.copy(outputDevicePosition = position) } },

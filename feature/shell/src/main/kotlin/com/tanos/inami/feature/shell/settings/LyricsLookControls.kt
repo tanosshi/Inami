@@ -94,7 +94,18 @@ internal fun <T> LookChips(
                             onSelect(option)
                         }
                     },
-                    label = { Text(label(option)) },
+                    label = { Text(label(option), maxLines = 1) },
+                    leadingIcon = if (option == selected) {
+                        {
+                            androidx.compose.material3.Icon(
+                                androidx.compose.material.icons.Icons.Filled.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(androidx.compose.material3.FilterChipDefaults.IconSize),
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }

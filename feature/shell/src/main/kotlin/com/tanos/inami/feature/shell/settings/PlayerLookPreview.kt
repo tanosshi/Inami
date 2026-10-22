@@ -322,7 +322,8 @@ internal fun PlayerLookPreview(
                 val overflowInBottom = overflow == PlayerOverflowPosition.BOTTOM ||
                     (!settings.playerTopShowSongProperties && bottomActions.isNotEmpty())
                 val outputInBottom = style.showOutputDevice && style.outputDevicePosition == OutputDevicePosition.BOTTOM
-                val hasCenter = outputInBottom || overflowInBottom ||
+                val outputAtEdge = style.showOutputDevice && style.outputDevicePosition.inBottomRow && !outputInBottom
+                val hasCenter = outputInBottom || outputAtEdge || overflowInBottom ||
                     (badgeLabel != null && style.qualityBadgePosition == QualityBadgePosition.BOTTOM)
                 Row(
                     Modifier.fillMaxWidth().height(32.dp),
@@ -337,11 +338,13 @@ internal fun PlayerLookPreview(
                         )
                     } else {
                         val half = (bottomActions.size + 1) / 2
+                        outputAt(OutputDevicePosition.BOTTOM_LEFT)
                         bottomActions.take(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
                         badgeAt(QualityBadgePosition.BOTTOM)
                         outputAt(OutputDevicePosition.BOTTOM)
                         if (overflowInBottom) PreviewIcon(Icons.Filled.MoreHoriz, style.controlStyle)
                         bottomActions.drop(half).forEach { PreviewIcon(it.icon(), style.controlStyle) }
+                        outputAt(OutputDevicePosition.BOTTOM_RIGHT)
                     }
                 }
                 if (outputInBottom && style.outputDeviceLook == OutputDeviceLook.MATCH_BUTTONS) {
@@ -528,6 +531,13 @@ private fun PreviewHeader(header: PlayerHeaderStyle, source: String) {
             "Playing from $source",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        PlayerHeaderStyle.NAME_ONLY -> Text(
+            source,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

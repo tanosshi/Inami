@@ -19,6 +19,9 @@ data class LyricsStyle(
     val blurUpcoming: Boolean = false,
     val blurStrengthPercent: Int = DEFAULT_LYRICS_BLUR_STRENGTH_PERCENT,
     val blurReachLines: Int = DEFAULT_LYRICS_BLUR_REACH_LINES,
+    val wordStyle: LyricsWordStyle = LyricsWordStyle.SWEEP,
+    /** With no background behind them, how far the lyrics reach left past their usual edge, in dp. */
+    val leftShiftDp: Int = 0,
 ) {
     fun normalized(): LyricsStyle = copy(
         inactiveOpacityPercent = inactiveOpacityPercent.coerceIn(
@@ -28,6 +31,7 @@ data class LyricsStyle(
         backgroundOpacityPercent = backgroundOpacityPercent.coerceIn(0, 100),
         blurStrengthPercent = blurStrengthPercent.coerceIn(LYRICS_BLUR_STRENGTH_MIN_PERCENT, 100),
         blurReachLines = blurReachLines.coerceIn(LYRICS_BLUR_REACH_MIN_LINES, LYRICS_BLUR_REACH_MAX_LINES),
+        leftShiftDp = leftShiftDp.coerceIn(0, LYRICS_LEFT_SHIFT_MAX_DP),
     )
 }
 
@@ -55,6 +59,27 @@ enum class LyricsBackground { PRESET, CARD, TINTED, NONE }
 
 @Serializable
 enum class LyricsAnimation { PRESET, SMOOTH, BOUNCY, SNAPPY, NONE }
+
+/** How each word of a word-timed line comes alive as it is sung. */
+@Serializable
+enum class LyricsWordStyle {
+    /** A soft edge fills the words in reading order. */
+    SWEEP,
+
+    /** Each word hops up and lands as it is sung. */
+    BOUNCE,
+
+    /** Each word swells a little and settles. */
+    POP,
+
+    /** Each word lights up with a soft halo. */
+    GLOW,
+
+    /** Each word fades in whole. */
+    FADE,
+}
+
+const val LYRICS_LEFT_SHIFT_MAX_DP = 32
 
 const val DEFAULT_LYRICS_INACTIVE_OPACITY_PERCENT = 45
 const val LYRICS_INACTIVE_OPACITY_MIN_PERCENT = 10

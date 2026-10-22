@@ -77,6 +77,8 @@ import com.tanos.inami.model.LyricsSpacing
 import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsTextColor
 import com.tanos.inami.model.LyricsWeight
+import com.tanos.inami.model.LyricsWordStyle
+import com.tanos.inami.model.LYRICS_LEFT_SHIFT_MAX_DP
 import com.tanos.inami.model.LYRICS_BLUR_REACH_MAX_LINES
 import com.tanos.inami.model.LYRICS_BLUR_REACH_MIN_LINES
 import com.tanos.inami.model.LYRICS_BLUR_STRENGTH_MIN_PERCENT
@@ -351,12 +353,13 @@ private fun ColumnScope.LyricsSectionControls(
                 onDraft = onFontDraft,
                 onCommit = onFontScaleChange,
             )
-            LookChips(
+            LookStepSlider(
                 title = "Weight",
-                options = LyricsWeight.entries,
-                selected = style.weight,
-                label = { it.label() },
-                onSelect = { weight -> onStyleChange { it.copy(weight = weight) } },
+                value = style.weight.ordinal,
+                range = LyricsWeight.entries.indices,
+                valueLabel = { LyricsWeight.entries[it].label() },
+                onDraft = { step -> onStyleDraft { it.copy(weight = LyricsWeight.entries[step]) } },
+                onCommit = { step -> onStyleChange { it.copy(weight = LyricsWeight.entries[step]) } },
                 supporting = "Auto lets ${look.label} pick, so the current line can stand out in bold.",
             )
             LookChoice(
@@ -416,6 +419,17 @@ private fun ColumnScope.LyricsSectionControls(
                     onCommit = { value -> onStyleChange { it.copy(backgroundOpacityPercent = value) } },
                 )
             }
+            LookReveal(style.hasNoBackground(look)) {
+                LookStepSlider(
+                    title = "Reach left",
+                    supporting = "With nothing behind them, the lyrics can start further left than the card would allow.",
+                    value = style.leftShiftDp / LEFT_SHIFT_STEP_DP,
+                    range = 0..(LYRICS_LEFT_SHIFT_MAX_DP / LEFT_SHIFT_STEP_DP),
+                    valueLabel = { if (it == 0) "Off" else "${it * LEFT_SHIFT_STEP_DP} dp" },
+                    onDraft = { step -> onStyleDraft { it.copy(leftShiftDp = step * LEFT_SHIFT_STEP_DP) } },
+                    onCommit = { step -> onStyleChange { it.copy(leftShiftDp = step * LEFT_SHIFT_STEP_DP) } },
+                )
+            }
         }
 
         LyricsLookSection.LAYOUT -> LookGroup {
@@ -437,14 +451,36 @@ private fun ColumnScope.LyricsSectionControls(
         }
 
         LyricsLookSection.MOTION -> LookGroup {
-            LookChips(
-                title = "Animation",
-                options = LyricsAnimation.entries,
-                selected = style.animation,
-                label = { it.label() },
-                onSelect = { animation -> onStyleChange { it.copy(animation = animation) } },
-                supporting = look.animationHint(),
-            )
+            LookItem {
+                Text("Line movement", style = MaterialTheme.typography.titleSmall)
+                Text(look.animationHint(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                MotionChoiceGrid(
+                    options = LyricsAnimation.entries,
+                    selected = style.animation,
+                    label = { it.label() },
+                    description = { it.description() },
+                    preview = { option, modifier -> LineMotionPreview(option, modifier) },
+                    onSelect = { animation -> onStyleChange { it.copy(animation = animation) } },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
+            LookItem {
+                Text("Word by word", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "How each word lights up on word-timed lyrics. Karaoke and predicted timing use it too.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                MotionChoiceGrid(
+                    options = LyricsWordStyle.entries,
+                    selected = style.wordStyle,
+                    label = { it.label() },
+                    description = { it.description() },
+                    preview = { option, modifier -> WordStylePreview(option, modifier) },
+                    onSelect = { word -> onStyleChange { it.copy(wordStyle = word) } },
+                    modifier = Modifier.padding(top = 12.dp),
+                )
+            }
             LookSwitch(
                 title = "Grow the current line",
                 supporting = "Other lines shrink slightly until they're sung.",

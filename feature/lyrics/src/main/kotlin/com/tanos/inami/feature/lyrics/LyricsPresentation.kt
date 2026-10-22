@@ -52,6 +52,9 @@ internal class LyricsPresentation(
     val blurUpcoming: Boolean,
     val maxBlur: Dp,
     val blurReachLines: Int,
+    val wordStyle: com.tanos.inami.model.LyricsWordStyle,
+    /** How far past their usual left edge the lyrics reach; only with no background, where there is no card to keep inside. */
+    val leftShift: Dp,
 ) {
     val fadeEdges: Boolean get() = surfaceColor.alpha == 0f
     val wheel: Boolean get() = look == LyricsLook.CIRCLE
@@ -184,6 +187,8 @@ internal fun rememberLyricsPresentation(
             blurUpcoming = style.blurUpcoming,
             maxBlur = MaxLyricBlur * (style.blurStrengthPercent / 100f),
             blurReachLines = style.blurReachLines.coerceAtLeast(1),
+            wordStyle = style.wordStyle,
+            leftShift = if (surface.alpha == 0f) style.leftShiftDp.coerceIn(0, com.tanos.inami.model.LYRICS_LEFT_SHIFT_MAX_DP).dp else 0.dp,
         )
     }
 }

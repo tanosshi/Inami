@@ -490,7 +490,7 @@ private fun InamiShellContent(
                 showShuffle = settings.playerShowShuffle,
                 showRepeat = settings.playerShowRepeat,
                 showLike = settings.playerShowLike,
-                autoArtworkFallback = settings.playerBottomPrefAutoArtworkFallback,
+                autoArtworkFallback = true,
                 topBarStyle = settings.playerTopBarStyle,
                 likePosition = settings.playerLikePosition,
                 sleepTimerPosition = settings.playerSleepTimerPosition,

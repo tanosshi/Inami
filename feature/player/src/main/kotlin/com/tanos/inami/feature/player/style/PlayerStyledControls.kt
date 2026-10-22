@@ -383,12 +383,16 @@ internal fun <T> SplitRow(
     modifier: Modifier = Modifier,
     center: (@Composable RowScope.() -> Unit)? = null,
     arrangement: Arrangement.Horizontal = Arrangement.SpaceEvenly,
+    start: (@Composable RowScope.() -> Unit)? = null,
+    end: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val half = (items.size + 1) / 2
     Row(modifier.fillMaxWidth(), horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+        start?.invoke(this)
         items.take(half).forEach { item(it) }
         center?.invoke(this)
         items.drop(half).forEach { item(it) }
+        end?.invoke(this)
     }
 }
 

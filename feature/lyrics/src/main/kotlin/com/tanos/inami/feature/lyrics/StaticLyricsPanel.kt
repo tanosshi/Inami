@@ -81,6 +81,7 @@ internal fun StaticLyricsPanel(
                         sungColor = presentation.sungColor,
                         unsungColor = presentation.unsungColor,
                         modifier = currentModifier,
+                        wordStyle = presentation.wordStyle,
                     )
                 } else {
                     Text(

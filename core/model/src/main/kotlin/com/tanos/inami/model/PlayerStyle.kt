@@ -6,6 +6,7 @@ import kotlinx.serialization.Serializable
 data class PlayerStyle(
     val backdrop: PlayerBackdrop = PlayerBackdrop.THEME,
     val coverStyle: PlayerCoverStyle = PlayerCoverStyle.CARD,
+    val coverShape: PlayerCoverShape = PlayerCoverShape.ROUNDED,
     val coverFadePercent: Int = DEFAULT_COVER_FADE_PERCENT,
     val blurPercent: Int = DEFAULT_BLUR_PERCENT,
     val dimPercent: Int = DEFAULT_DIM_PERCENT,
@@ -14,6 +15,10 @@ data class PlayerStyle(
     val playButtonStyle: PlayButtonStyle = PlayButtonStyle.SHAPE,
     val transportIcons: TransportIconStyle = TransportIconStyle.SKIP,
     val header: PlayerHeaderStyle = PlayerHeaderStyle.NONE,
+    /** Header text size against the look's own, in percent. */
+    val headerScalePercent: Int = DEFAULT_HEADER_SCALE_PERCENT,
+    /** Header font weight in hundreds (1 thin … 9 black); 0 keeps the look's own weight. */
+    val headerWeight: Int = 0,
     val overflowPosition: PlayerOverflowPosition = PlayerOverflowPosition.TOP_BAR,
     val titleSize: PlayerTitleSize = PlayerTitleSize.REGULAR,
     val marqueeTitle: Boolean = false,
@@ -26,6 +31,8 @@ data class PlayerStyle(
     val outputDevicePosition: OutputDevicePosition = OutputDevicePosition.BOTTOM,
     val outputDeviceLook: OutputDeviceLook = OutputDeviceLook.MATCH_BUTTONS,
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
+    /** Bottom buttons stand apart with gaps and no shared background, instead of joined in one pill. */
+    val separatedBottomActions: Boolean = false,
 ) {
     val immersive: Boolean get() = backdrop != PlayerBackdrop.THEME
 
@@ -51,6 +58,12 @@ enum class OutputDevicePosition {
     TRACK_INFO,
     UNDER_PROGRESS,
     BOTTOM,
+    BOTTOM_LEFT,
+    BOTTOM_RIGHT,
+    ;
+
+    /** Somewhere in the row of buttons at the bottom: its middle, or one of its two ends. */
+    val inBottomRow: Boolean get() = this == BOTTOM || this == BOTTOM_LEFT || this == BOTTOM_RIGHT
 }
 
 @Serializable
@@ -86,6 +99,14 @@ enum class PlayerCoverStyle {
     FULL_BLEED,
 }
 
+/** Outline of a card cover; an edge-to-edge cover always fills the width. */
+@Serializable
+enum class PlayerCoverShape {
+    ROUNDED,
+    SQUARE,
+    CIRCLE,
+}
+
 @Serializable
 enum class PlayerControlStyle {
     MATERIAL,
@@ -119,6 +140,9 @@ enum class PlayerHeaderStyle {
     NOW_PLAYING,
 
     PLAYING_FROM,
+
+    /** Only the name of what is playing (album, or artist when there is none), without a label. */
+    NAME_ONLY,
 }
 
 @Serializable
@@ -163,6 +187,9 @@ enum class QualityBadgePosition {
 }
 
 const val DEFAULT_COVER_FADE_PERCENT = 35
+const val DEFAULT_HEADER_SCALE_PERCENT = 100
+val HEADER_SCALE_RANGE = 70..170
+val HEADER_WEIGHT_RANGE = 0..9
 const val DEFAULT_BLUR_PERCENT = 60
 const val DEFAULT_DIM_PERCENT = 25
 const val MAX_DIM_PERCENT = 80
