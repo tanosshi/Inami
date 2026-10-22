@@ -8,6 +8,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.LastFmAlbumPlayCount
@@ -74,6 +75,7 @@ internal class LastFmArtworkResolver @Inject constructor(
     private val metadataFetcher: MetadataFetcher,
     private val catalog: LastFmCatalogSource,
     private val settingsRepository: SettingsRepository,
+    private val metadataCacheDao: MetadataCacheDao,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -86,6 +88,11 @@ internal class LastFmArtworkResolver @Inject constructor(
 
     @Volatile
     private var preferences: SharedPreferences? = null
+
+    private val libraryMutex = Mutex()
+
+    @Volatile
+    private var libraryImages: Pair<Long, Map<String, String>>? = null
 
     suspend fun cached(targets: Collection<CoverTarget>): Map<String, String> {
         if (targets.isEmpty()) return emptyMap()
@@ -116,6 +123,12 @@ internal class LastFmArtworkResolver @Inject constructor(
         if (target.artist.isBlank() || (!target.artistPhoto && target.title.isNullOrBlank() && target.album.isNullOrBlank())) return null
         val store = store()
         store[target.key]?.takeUnless { it.startsWith(MISS) }?.let { return it }
+        if (target.artistPhoto) {
+            libraryArtistImage(target.artist)?.let { url ->
+                remember(target.key, url)
+                return url
+            }
+        }
         val settings = settingsRepository.observeSettings().first()
         if (settings.networking.offlineMode) return null
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
@@ -209,6 +222,24 @@ internal class LastFmArtworkResolver @Inject constructor(
         return null
     }
 
+    /** Photos the enricher already found for library artists, so a Last.fm artist the user owns costs no request. */
+    private suspend fun libraryArtistImage(artist: String): String? {
+        val now = System.currentTimeMillis()
+        val images = libraryImages?.takeIf { now - it.first < LIBRARY_IMAGES_TTL_MS }?.second
+            ?: libraryMutex.withLock {
+                libraryImages?.takeIf { now - it.first < LIBRARY_IMAGES_TTL_MS }?.second
+                    ?: withContext(ioDispatcher) {
+                        runCatching { metadataCacheDao.observeArtistImages().first() }
+                            .onFailure { if (it is CancellationException) throw it }
+                            .getOrDefault(emptyList())
+                            .associate { artistKey(it.artist) to it.imageUrl }
+                    }.also { libraryImages = now to it }
+            }
+        return images[artistKey(artist)]?.takeIf(String::isNotBlank)
+    }
+
+    private fun artistKey(value: String): String = value.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
+
     private suspend fun store(): ConcurrentHashMap<String, String> {
         entries?.let { return it }
         return loadMutex.withLock {
@@ -267,6 +298,7 @@ internal class LastFmArtworkResolver @Inject constructor(
         const val LOOKUP_TIMEOUT_MS = 12_000L
         const val MISS_RETRY_MS = 6 * 60 * 60 * 1_000L
         const val ARTIST_MATCH_RATIO = 0.5
+        const val LIBRARY_IMAGES_TTL_MS = 10 * 60 * 1_000L
     }
 }
 

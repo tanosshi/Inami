@@ -108,7 +108,6 @@ fun LastFmConnectScreen(
 ) {
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val storedProfile by viewModel.profile.collectAsStateWithLifecycle()
-    val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val seedColor by paletteViewModel.seedColor.collectAsStateWithLifecycle()
     val visibleProfile = (authState as? LastFmAuthState.Verification)?.data?.profile ?: storedProfile
     val context = LocalContext.current
@@ -148,7 +147,6 @@ fun LastFmConnectScreen(
         authState = authState,
         storedProfile = storedProfile,
         seedColor = seedColor,
-        isRefreshing = isRefreshing,
         snackbarHostState = snackbarHostState,
         actions = LastFmConnectActions(
             onBack = {
@@ -161,9 +159,7 @@ fun LastFmConnectScreen(
             onConfirm = viewModel::confirmConnection,
             onNotMe = viewModel::startOver,
             onCancelFlow = viewModel::startOver,
-            onRefresh = viewModel::refreshProfile,
-            onOpenProfile = { username -> profileUrl(username)?.let { openUrl(context, it) } },
-            onSignOut = viewModel::signOut,
+            onAlreadyConnected = onConnected,
         ),
         modifier = modifier,
     )
@@ -177,9 +173,7 @@ internal class LastFmConnectActions(
     val onConfirm: () -> Unit,
     val onNotMe: () -> Unit,
     val onCancelFlow: () -> Unit,
-    val onRefresh: () -> Unit,
-    val onOpenProfile: (String) -> Unit,
-    val onSignOut: () -> Unit,
+    val onAlreadyConnected: () -> Unit,
 )
 
 private data class FlowScreen(val stage: LastFmStage, val auth: LastFmAuthState)
@@ -190,15 +184,18 @@ private fun LastFmConnectContent(
     authState: LastFmAuthState,
     storedProfile: ProfileUiState,
     seedColor: Long?,
-    isRefreshing: Boolean,
     snackbarHostState: SnackbarHostState,
     actions: LastFmConnectActions,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
+    // Already signed in: there is nothing to connect, so the screen hands straight back.
+    val alreadyConnected = storedProfile.isLoggedIn &&
+        authState !is LastFmAuthState.Verification && authState !is LastFmAuthState.Connected
+    LaunchedEffect(alreadyConnected) { if (alreadyConnected) actions.onAlreadyConnected() }
+    if (alreadyConnected) return
     val stage = when {
-        storedProfile.isLoggedIn && authState !is LastFmAuthState.Verification -> LastFmStage.ACCOUNT
         authState is LastFmAuthState.Requesting -> LastFmStage.OPENING
         authState is LastFmAuthState.AwaitingApproval -> LastFmStage.APPROVE
         authState is LastFmAuthState.Verification || authState is LastFmAuthState.Connected -> LastFmStage.VERIFY
@@ -207,7 +204,6 @@ private fun LastFmConnectContent(
     }
     val heroProfile = (authState as? LastFmAuthState.Verification)?.data?.profile ?: storedProfile
     val checking = (authState as? LastFmAuthState.AwaitingApproval)?.isChecking == true
-    var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var lastVerification by remember { mutableStateOf<LastFmAuthState.Verification?>(null) }
     if (authState is LastFmAuthState.Verification) lastVerification = authState
     // While the screen closes after confirming, keep showing the confirmed account instead of a blank step.
@@ -226,32 +222,16 @@ private fun LastFmConnectContent(
         ?: MaterialTheme.colorScheme
     MaterialTheme(colorScheme = profileColors, typography = MaterialTheme.typography, shapes = MaterialTheme.shapes) {
         val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
-        val pullState = rememberPullToRefreshState()
         Scaffold(
             modifier = modifier.fillMaxSize().nestedScroll(scrollBehavior.nestedScrollConnection),
             containerColor = MaterialTheme.colorScheme.surface,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
-                    title = { Text(if (stage == LastFmStage.ACCOUNT) "Your Last.fm" else "Last.fm") },
+                    title = { Text("Last.fm") },
                     navigationIcon = {
                         IconButton(onClick = actions.onBack, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                        }
-                    },
-                    actions = {
-                        if (stage == LastFmStage.ACCOUNT) {
-                            IconButton(
-                                onClick = actions.onRefresh,
-                                enabled = !isRefreshing,
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                if (isRefreshing) {
-                                    LoadingIndicator(modifier = Modifier.size(24.dp))
-                                } else {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh profile")
-                                }
-                            }
                         }
                     },
                     scrollBehavior = scrollBehavior,
@@ -265,16 +245,7 @@ private fun LastFmConnectContent(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(padding)
-                    .pullToRefresh(
-                        isRefreshing = isRefreshing,
-                        state = pullState,
-                        enabled = stage == LastFmStage.ACCOUNT,
-                        onRefresh = {
-                            haptic.pullRefreshRelease()
-                            actions.onRefresh()
-                        },
-                    ),
+                    .padding(padding),
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Column(
@@ -318,48 +289,11 @@ private fun LastFmConnectContent(
                                 onRetry = actions.onRequestAuth,
                                 onCancel = actions.onBack,
                             )
-                            LastFmStage.ACCOUNT -> LastFmAccountContent(
-                                profile = storedProfile,
-                                onOpenProfile = { actions.onOpenProfile(storedProfile.username) },
-                                onLogout = { confirmLogout = true },
-                            )
                         }
                     }
                     Spacer(Modifier.height(16.dp))
                 }
-                PullToRefreshDefaults.LoadingIndicator(
-                    state = pullState,
-                    isRefreshing = isRefreshing,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                )
             }
-        }
-
-        if (confirmLogout) {
-            AlertDialog(
-                onDismissRequest = { confirmLogout = false },
-                icon = { Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null) },
-                title = { Text("Log out of Last.fm?") },
-                text = {
-                    Text(
-                        "Scrobbling stops and Made for you, Top artists and genres go back to this device's plays. " +
-                            "Your history stays safe on Last.fm.",
-                    )
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            confirmLogout = false
-                            actions.onSignOut()
-                        },
-                        shapes = ButtonDefaults.shapes(),
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    ) { Text("Log out") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { confirmLogout = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                },
-            )
         }
     }
 }
@@ -534,11 +468,6 @@ private fun Benefit(icon: ImageVector, title: String, body: String, container: C
     }
 }
 
-private fun profileUrl(username: String): String? {
-    val name = username.trim().takeIf(String::isNotEmpty) ?: return null
-    return "https://www.last.fm/user/" + URLEncoder.encode(name, Charsets.UTF_8.name()).replace("+", "%20")
-}
-
 private fun openUrl(context: Context, url: String) {
     runCatching {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -548,7 +477,7 @@ private fun openUrl(context: Context, url: String) {
 private const val SLIDE_DIVISOR = 6
 private val MAX_CONTENT_WIDTH = 640.dp
 
-private val PreviewActions = LastFmConnectActions({}, {}, {}, {}, {}, {}, {}, {}, {}, {})
+private val PreviewActions = LastFmConnectActions({}, {}, {}, {}, {}, {}, {}, {})
 
 @Preview(showBackground = true)
 @Composable
@@ -558,7 +487,6 @@ private fun LastFmConnectPreview() {
             authState = LastFmAuthState.Idle,
             storedProfile = ProfileUiState(),
             seedColor = null,
-            isRefreshing = false,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,
         )
@@ -573,7 +501,6 @@ private fun LastFmApprovePreview() {
             authState = LastFmAuthState.AwaitingApproval(AuthRequest("token", "https://last.fm"), notApprovedYet = true),
             storedProfile = ProfileUiState(),
             seedColor = null,
-            isRefreshing = false,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,
         )
@@ -588,22 +515,6 @@ private fun LastFmVerifyPreview() {
             authState = LastFmAuthState.Verification(LastFmVerification(PreviewProfile)),
             storedProfile = ProfileUiState(),
             seedColor = null,
-            isRefreshing = false,
-            snackbarHostState = remember { SnackbarHostState() },
-            actions = PreviewActions,
-        )
-    }
-}
-
-@Preview(showBackground = true, heightDp = 1600)
-@Composable
-private fun LastFmAccountPreview() {
-    InamiTheme(darkTheme = true) {
-        LastFmConnectContent(
-            authState = LastFmAuthState.Idle,
-            storedProfile = PreviewProfile,
-            seedColor = null,
-            isRefreshing = false,
             snackbarHostState = remember { SnackbarHostState() },
             actions = PreviewActions,
         )

@@ -179,6 +179,9 @@ internal fun LastFmSettingsContent(
         )
     }
 
+    SettingsSubheader("Your Last.fm favourites")
+    LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
+
     SettingsSubheader("Recommendations & profile")
     SwitchRow(
         title = "Improve Song Radio with Last.fm",

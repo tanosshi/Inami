@@ -59,7 +59,7 @@ sealed interface LastFmHomeEvent {
 class LastFmHomeViewModel @Inject constructor(
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     private val bridge: LastFmLibraryBridge,
-    settingsRepository: SettingsRepository,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) defaultDispatcher: CoroutineDispatcher,
     @ApplicationContext private val context: Context,
 ) : ViewModel() {
@@ -133,6 +133,15 @@ class LastFmHomeViewModel @Inject constructor(
 
     fun refresh() {
         viewModelScope.launch { lastFmRepository.await().refreshHomeFeed(force = true) }
+    }
+
+    /** Turns scrobbling on and sends whatever was played while it was off and is still waiting. */
+    fun enableScrobbling() {
+        viewModelScope.launch {
+            settingsRepository.setScrobblingEnabled(true)
+            runCatching { lastFmRepository.await().flushPendingScrobbles() }
+            events.send(LastFmHomeEvent.Message("Scrobbling is on"))
+        }
     }
 
     fun retrySending() {

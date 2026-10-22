@@ -60,6 +60,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var lastFmWarmup: Lazy<LastFmWarmup>
 
     @Inject
+    lateinit var lastFmLibraryImporter: Lazy<com.tanos.inami.data.LastFmLibraryImporter>
+
+    @Inject
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
 
     @Inject
@@ -148,6 +151,7 @@ class InamiApplication : Application(), Configuration.Provider {
                 }
                 launch {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
+                    runStartupTask("Last.fm library import") { lastFmLibraryImporter.get().attach(applicationScope) }
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
                     runStartupTask("Genre cleanup") { genreCurator.get().attach(applicationScope) }
                 }

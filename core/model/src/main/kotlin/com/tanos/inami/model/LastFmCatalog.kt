@@ -63,6 +63,7 @@ enum class LastFmPeriod(val apiValue: String, val label: String) {
     WEEK("7day", "This week"),
     MONTH("1month", "This month"),
     QUARTER("3month", "Last 3 months"),
+    HALF_YEAR("6month", "Last 6 months"),
     YEAR("12month", "This year"),
     OVERALL("overall", "All time"),
 }

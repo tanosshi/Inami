@@ -65,9 +65,14 @@ interface LastFmRepository {
 
     suspend fun tasteProfile(force: Boolean = false): LastFmTasteProfile? = null
 
+    /** Taste from one chart period only, so a Home section can follow its own time range. */
+    suspend fun tasteProfile(period: LastFmPeriod, force: Boolean): LastFmTasteProfile? = tasteProfile(force)
+
     suspend fun lovedTracks(limit: Int = 200): List<LastFmTrackPlayCount> = emptyList()
 
     suspend fun topTracks(period: LastFmPeriod, limit: Int = 100): List<LastFmTrackPlayCount> = emptyList()
+
+    suspend fun topArtists(period: LastFmPeriod, limit: Int = 100): List<com.tanos.inami.model.LastFmArtistPlayCount> = emptyList()
 
     suspend fun recentScrobbles(limit: Int = 100): List<LastFmRecentTrack> = emptyList()
 
