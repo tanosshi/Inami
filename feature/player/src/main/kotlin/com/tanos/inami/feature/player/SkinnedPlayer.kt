@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.layout.RowScope
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -92,6 +95,8 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.expandedPlayerArtwork
 import com.tanos.inami.feature.player.style.playerInk
+import com.tanos.inami.feature.player.style.headerSized
+import com.tanos.inami.feature.player.style.headerWeightOr
 import com.tanos.inami.feature.player.style.AppleScrubber
 import com.tanos.inami.feature.player.style.AppleTransportRow
 import com.tanos.inami.feature.player.style.AppleVolumeRow
@@ -227,20 +232,25 @@ private fun GlassPortrait(
             }
             if (style.header != PlayerHeaderStyle.NONE) {
                 Column(Modifier.align(Alignment.Center).padding(horizontal = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        when {
-                            model.lyricsInRegion -> "LYRICS"
-                            style.header == PlayerHeaderStyle.PLAYING_FROM -> "PLAYING FROM"
-                            else -> "NOW PLAYING"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = playerInk.copy(alpha = 0.95f),
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.9.sp,
-                    )
+                    if (style.header != PlayerHeaderStyle.NAME_ONLY || model.lyricsInRegion) {
+                        Text(
+                            when {
+                                model.lyricsInRegion -> "LYRICS"
+                                style.header == PlayerHeaderStyle.PLAYING_FROM -> "PLAYING FROM"
+                                else -> "NOW PLAYING"
+                            },
+                            style = style.headerSized(MaterialTheme.typography.labelMedium),
+                            color = playerInk.copy(alpha = 0.95f),
+                            fontWeight = style.headerWeightOr(FontWeight.Bold),
+                            letterSpacing = 0.9.sp,
+                        )
+                    }
                     Text(
                         if (model.lyricsInRegion) "${song.title} • ${song.artist}" else song.album.ifBlank { song.artist },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = style.headerSized(
+                            if (style.header == PlayerHeaderStyle.NAME_ONLY) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
+                        ),
+                        fontWeight = if (style.header == PlayerHeaderStyle.NAME_ONLY) style.headerWeightOr(FontWeight.SemiBold) else null,
                         color = playerInk.copy(alpha = 0.70f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -379,10 +389,20 @@ private fun GlassPortrait(
             val bottom = model.at(PlayerActionPosition.BOTTOM)
             val badge = style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == QualityBadgePosition.BOTTOM
             val route = model.outputRoute.placedAt(style, OutputDevicePosition.BOTTOM)
+            val routeLeft = model.outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_LEFT)
+            val routeRight = model.outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_RIGHT)
             val overflowInBottom = model.overflowPosition == PlayerOverflowPosition.BOTTOM || model.overflowFallbackInBottom
-            if (bottom.isNotEmpty() || badge || route != null || overflowInBottom) {
+            if (bottom.isNotEmpty() || badge || route != null || routeLeft != null || routeRight != null || overflowInBottom) {
                 val half = (bottom.size + 1) / 2
+                val edgeDevice: @Composable RowScope.(com.tanos.inami.playback.audio.AndroidOutputRoute) -> Unit = { edge ->
+                    if (style.outputDeviceUsesButton) {
+                        GlassModeButton(edge.icon(), "Audio output: ${edge.name}", active = false, onClick = { context.openOutputSwitcher() }, modifier = Modifier.weight(1f))
+                    } else {
+                        OutputDevice(edge, style.outputDeviceLook, iconButton = {})
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    routeLeft?.let { edgeDevice(it) }
                     bottom.take(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
                     if (badge) QualityTag(model.audioQuality, style, QualityBadgePosition.BOTTOM, Modifier.weight(1.8f), widePill = true)
                     if (route != null) {
@@ -398,6 +418,7 @@ private fun GlassPortrait(
                         GlassModeButton(Icons.Filled.MoreVert, "Song options", active = false, onClick = callbacks.onOpenSongOptions, modifier = Modifier.weight(1f))
                     }
                     bottom.drop(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
+                    routeRight?.let { edgeDevice(it) }
                 }
                 if (route != null && style.outputCaptionUnderBottomRow()) {
                     Spacer(Modifier.height(6.dp))
@@ -472,9 +493,11 @@ private fun PlainPortrait(
                 Text(
                     text = when (style.header) {
                         PlayerHeaderStyle.PLAYING_FROM -> "Playing from ${song.album.ifBlank { song.artist }}"
+                        PlayerHeaderStyle.NAME_ONLY -> song.album.ifBlank { song.artist }
                         else -> "Now playing • ${song.album.ifBlank { song.artist }}"
                     },
-                    style = MaterialTheme.typography.labelMedium,
+                    style = style.headerSized(MaterialTheme.typography.labelMedium),
+                    fontWeight = style.headerWeightOr(FontWeight.Normal),
                     color = playerInk.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -640,14 +663,28 @@ private fun PlainActionRow(model: SkinModel, callbacks: SkinCallbacks) {
     val placed = model.outputRoute.placedAt(model.style, OutputDevicePosition.BOTTOM)
     val route = placed?.takeIf { model.style.outputDeviceUsesButton }
     val routeTag = placed?.takeIf { !model.style.outputDeviceUsesButton }
+    val routeLeft = model.outputRoute.placedAt(model.style, OutputDevicePosition.BOTTOM_LEFT)
+    val routeRight = model.outputRoute.placedAt(model.style, OutputDevicePosition.BOTTOM_RIGHT)
+
     val overflowInBottom = model.overflowPosition == PlayerOverflowPosition.BOTTOM || model.overflowFallbackInBottom
     val badge = model.style.qualityBadge != QualityBadgeStyle.HIDDEN && model.style.qualityBadgePosition == QualityBadgePosition.BOTTOM
-    if (left == null && right == null && middle.isEmpty() && placed == null && !overflowInBottom && !badge) {
+    if (left == null && right == null && middle.isEmpty() && placed == null && routeLeft == null && routeRight == null && !overflowInBottom && !badge) {
         Spacer(Modifier.height(44.dp))
         return
     }
     val pill: @Composable () -> Unit = {
-        if (middle.isNotEmpty() || route != null || overflowInBottom) {
+        if (model.style.separatedBottomActions && (middle.isNotEmpty() || route != null || overflowInBottom)) {
+            // Each button stands on its own, slightly faint, so the bottom row reads lighter than the transport.
+            Row(
+                Modifier.alpha(SeparatedActionAlpha),
+                horizontalArrangement = Arrangement.spacedBy(SeparatedActionGap),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (route != null) BottomGlyph(route.icon(), "Audio output: ${route.name}", { context.openOutputSwitcher() })
+                middle.forEach { action -> PlainBottomAction(action, model, callbacks) }
+                if (overflowInBottom) BottomGlyph(Icons.Rounded.MoreHoriz, "Song options", callbacks.onOpenSongOptions)
+            }
+        } else if (middle.isNotEmpty() || route != null || overflowInBottom) {
             ControlPill {
                 var first = true
                 fun divider(): Boolean = if (first) {
@@ -677,9 +714,15 @@ private fun PlainActionRow(model: SkinModel, callbacks: SkinCallbacks) {
         routeTag?.let { OutputDevice(it, model.style.outputDeviceLook, iconButton = {}) }
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        if (left != null) PlainBottomAction(left, model, callbacks) else Spacer(Modifier.size(44.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            PlainOutputDevice(model, OutputDevicePosition.BOTTOM_LEFT, disc = false)
+            if (left != null) PlainBottomAction(left, model, callbacks) else if (routeLeft == null) Spacer(Modifier.size(44.dp))
+        }
         pill()
-        if (right != null) PlainBottomAction(right, model, callbacks) else Spacer(Modifier.size(44.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (right != null) PlainBottomAction(right, model, callbacks) else if (routeRight == null) Spacer(Modifier.size(44.dp))
+            PlainOutputDevice(model, OutputDevicePosition.BOTTOM_RIGHT, disc = false)
+        }
     }
 }
 
@@ -857,7 +900,11 @@ private fun CoverRegion(
                         ),
                         label = "skinCardScale",
                     )
-                    val shape = RoundedCornerShape(cardCorner)
+                    val shape = when (model.style.coverShape) {
+                        com.tanos.inami.model.PlayerCoverShape.ROUNDED -> RoundedCornerShape(cardCorner)
+                        com.tanos.inami.model.PlayerCoverShape.SQUARE -> androidx.compose.ui.graphics.RectangleShape
+                        com.tanos.inami.model.PlayerCoverShape.CIRCLE -> androidx.compose.foundation.shape.CircleShape
+                    }
                     ArtworkImage(
                         model = model.song.artworkUri,
                         contentDescription = "Album art for ${model.song.title}",
@@ -892,6 +939,8 @@ private fun glassTitleStyle(size: PlayerTitleSize): TextStyle = when (size) {
 }
 
 private val GlassTitleBase = TextStyle(letterSpacing = (-0.35).sp, fontWeight = FontWeight.ExtraBold)
+private const val SeparatedActionAlpha = 0.72f
+private val SeparatedActionGap = 18.dp
 
 private fun plainTitleSize(size: PlayerTitleSize): TextUnit = when (size) {
     PlayerTitleSize.COMPACT -> 17.sp

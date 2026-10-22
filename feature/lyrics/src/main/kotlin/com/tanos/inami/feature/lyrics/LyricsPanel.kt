@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.layout
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiTheme
@@ -59,6 +60,23 @@ import com.tanos.inami.model.LyricsStyle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlin.math.abs
+
+/** Widens the content by [shift] to the left while keeping its own slot, so it can run past the edge it sits in. */
+private fun Modifier.reachLeft(shift: androidx.compose.ui.unit.Dp): Modifier =
+    if (shift == 0.dp) {
+        this
+    } else {
+        layout { measurable, constraints ->
+            val extra = shift.roundToPx()
+            val widened = if (constraints.hasBoundedWidth) {
+                constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra)
+            } else {
+                constraints
+            }
+            val placeable = measurable.measure(widened)
+            layout((placeable.width - extra).coerceAtLeast(0), placeable.height) { placeable.place(-extra, 0) }
+        }
+    }
 
 @Composable
 fun EmbeddedLyricsContent(
@@ -78,7 +96,7 @@ fun EmbeddedLyricsContent(
 ) {
     val presentation = rememberLyricsPresentation(look, style, fontScale, textColor, accentColor, containerColor)
     Surface(
-        modifier = modifier,
+        modifier = modifier.reachLeft(presentation.leftShift),
         shape = RoundedCornerShape(if (presentation.fadeEdges) 0.dp else 16.dp),
         color = presentation.surfaceColor,
     ) {
@@ -383,6 +401,7 @@ private fun LyricRow(
             sungColor = presentation.sungColor,
             unsungColor = presentation.unsungColor,
             modifier = rowModifier,
+            wordStyle = presentation.wordStyle,
         )
     } else {
         Text(

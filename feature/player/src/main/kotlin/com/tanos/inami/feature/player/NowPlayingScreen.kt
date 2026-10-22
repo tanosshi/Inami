@@ -314,7 +314,11 @@ fun NowPlayingScreen(
         },
         label = "artworkPlaybackScale",
     )
-    val heroArtworkShape = InamiArtworkShapes.hero
+    val heroArtworkShape = when (style.coverShape) {
+        com.tanos.inami.model.PlayerCoverShape.ROUNDED -> InamiArtworkShapes.hero
+        com.tanos.inami.model.PlayerCoverShape.SQUARE -> RectangleShape
+        com.tanos.inami.model.PlayerCoverShape.CIRCLE -> CircleShape
+    }
     val styledActionButton: @Composable (PlayerCustomAction, ActionButtonVariant, Modifier) -> Unit = { action, variant, buttonModifier ->
         PlayerActionButton(
             action = action,
@@ -530,7 +534,7 @@ fun NowPlayingScreen(
                 }
                 PlayerStyleTheme(style, forceImmersive = overArtwork) {
                 CenterAlignedTopAppBar(
-                    title = { PlayerHeaderTitle(style.header, state.currentSong) },
+                    title = { PlayerHeaderTitle(style, state.currentSong) },
                     modifier = Modifier.padding(top = 8.dp),
                     navigationIcon = {
                         if (navigateUp != null) {
@@ -1093,8 +1097,10 @@ fun NowPlayingScreen(
                 val badgeInBottom = style.qualityBadge != QualityBadgeStyle.HIDDEN &&
                     style.qualityBadgePosition == QualityBadgePosition.BOTTOM
                 val route = outputRoute.placedAt(style, OutputDevicePosition.BOTTOM)
+                val routeAtEnd = outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_LEFT)
+                    ?: outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_RIGHT)
                 val glassRow = style.controlStyle == PlayerControlStyle.GLASS
-                if (bottomActions.isNotEmpty() || overflowInBottom || badgeInBottom || route != null) {
+                if (bottomActions.isNotEmpty() || overflowInBottom || badgeInBottom || route != null || routeAtEnd != null) {
                     Spacer(Modifier.height(if (style.showVolumeSlider) 12.dp else 22.dp))
                     SplitRow(
                         items = bottomActions,
@@ -1106,6 +1112,8 @@ fun NowPlayingScreen(
                             }
                         },
                         arrangement = if (glassRow) Arrangement.spacedBy(10.dp) else Arrangement.SpaceEvenly,
+                        start = { outputDevice(OutputDevicePosition.BOTTOM_LEFT, false) },
+                        end = { outputDevice(OutputDevicePosition.BOTTOM_RIGHT, false) },
                         center = {
                             if (badgeInBottom) qualityBadge(QualityBadgePosition.BOTTOM)
                             if (route != null) outputDevice(OutputDevicePosition.BOTTOM, false)

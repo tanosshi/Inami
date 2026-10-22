@@ -210,8 +210,9 @@ internal fun AppleScrubber(
             },
             enabled = durationMs > 0L,
         )
+        // The centre label sizes the row, so a taller tag between the times is never clipped to their height.
         Box(Modifier.fillMaxWidth().offset(y = (-9).dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth().align(Alignment.Center), horizontalArrangement = Arrangement.SpaceBetween) {
                 val timeStyle = MaterialTheme.typography.labelMedium
                 Text(formatTime(shownMs), style = timeStyle, color = playerInk.copy(alpha = 0.55f))
                 Text(
@@ -220,7 +221,7 @@ internal fun AppleScrubber(
                     color = playerInk.copy(alpha = 0.55f),
                 )
             }
-            Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) { centerLabel() }
+            Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) { centerLabel() }
         }
     }
 }

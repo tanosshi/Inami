@@ -79,6 +79,10 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.DEFAULT_HEADER_SCALE_PERCENT
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.isSpecified
+import androidx.compose.foundation.layout.heightIn
 import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.PlayerHeaderStyle
@@ -278,7 +282,8 @@ private fun PlayerQualityBadge(
         enter = fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.9f),
         exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.9f),
     ) {
-        val shape = if (glass) CircleShape else RoundedCornerShape(6.dp)
+        val shape = CircleShape
+        val chipInk = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = ChipContentAlpha)
         AnimatedContent(
             targetState = label.orEmpty() to (quality?.lossless == true),
             transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
@@ -291,10 +296,11 @@ private fun PlayerQualityBadge(
                         if (glass) {
                             Modifier.glass(shape)
                         } else {
-                            Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f), shape)
+                            Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = ChipFillAlpha), shape)
                         },
                     )
-                    .padding(horizontal = if (glass) 14.dp else 7.dp, vertical = if (glass) 8.dp else 3.dp)
+                    .heightIn(min = if (glass) 34.dp else 26.dp)
+                    .padding(horizontal = if (glass) 14.dp else 10.dp, vertical = if (glass) 8.dp else 4.dp)
                     .semantics { contentDescription = "Audio quality: $text" },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
@@ -307,19 +313,22 @@ private fun PlayerQualityBadge(
                     },
                     contentDescription = null,
                     modifier = Modifier.size(if (glass) 18.dp else 14.dp),
-                    tint = if (glass) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (glass) MaterialTheme.colorScheme.onSurface else chipInk,
                 )
                 Text(
                     text = text,
                     style = if (glass) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = if (glass) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (glass) MaterialTheme.colorScheme.onSurface else chipInk,
                     maxLines = 1,
                 )
             }
         }
     }
 }
+
+private const val ChipFillAlpha = 0.08f
+private const val ChipContentAlpha = 0.8f
 
 internal fun AndroidOutputRoute.icon() = when (kind) {
     AndroidOutputKind.SPEAKER, AndroidOutputKind.OTHER -> PlayerGlyphs.AudioOutput
@@ -371,8 +380,21 @@ internal fun OutputDeviceCaption(route: AndroidOutputRoute, modifier: Modifier =
     }
 }
 
+internal fun PlayerStyle.headerSized(base: TextStyle): TextStyle {
+    if (headerScalePercent == DEFAULT_HEADER_SCALE_PERCENT) return base
+    val scale = headerScalePercent / 100f
+    return base.copy(
+        fontSize = if (base.fontSize.isSpecified) base.fontSize * scale else base.fontSize,
+        lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * scale else base.lineHeight,
+    )
+}
+
+internal fun PlayerStyle.headerWeightOr(default: FontWeight): FontWeight =
+    if (headerWeight in 1..9) FontWeight(headerWeight * 100) else default
+
 @Composable
-internal fun PlayerHeaderTitle(header: PlayerHeaderStyle, song: Song?, lyricsMode: Boolean = false) {
+internal fun PlayerHeaderTitle(style: PlayerStyle, song: Song?, lyricsMode: Boolean = false) {
+    val header = style.header
     val source = song?.album?.takeIf(String::isNotBlank) ?: song?.artist.orEmpty()
     val ink = LocalContentColor.current
     when (header) {
@@ -385,8 +407,8 @@ internal fun PlayerHeaderTitle(header: PlayerHeaderStyle, song: Song?, lyricsMod
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = if (lyrics) "LYRICS" else "NOW PLAYING",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.ExtraBold,
+                    style = style.headerSized(MaterialTheme.typography.labelLarge),
+                    fontWeight = style.headerWeightOr(FontWeight.ExtraBold),
                     letterSpacing = 1.8.sp,
                     color = ink,
                 )
@@ -394,7 +416,7 @@ internal fun PlayerHeaderTitle(header: PlayerHeaderStyle, song: Song?, lyricsMod
                 if (subtitle.isNotEmpty()) {
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = style.headerSized(MaterialTheme.typography.bodyMedium),
                         color = ink.copy(alpha = 0.7f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -404,9 +426,17 @@ internal fun PlayerHeaderTitle(header: PlayerHeaderStyle, song: Song?, lyricsMod
         }
         PlayerHeaderStyle.PLAYING_FROM -> Text(
             text = if (source.isEmpty()) "Playing from your library" else "Playing from $source",
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.Medium,
+            style = style.headerSized(MaterialTheme.typography.labelLarge),
+            fontWeight = style.headerWeightOr(FontWeight.Medium),
             color = ink.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        PlayerHeaderStyle.NAME_ONLY -> Text(
+            text = if (lyricsMode && song != null) song.title else source.ifEmpty { "Your library" },
+            style = style.headerSized(MaterialTheme.typography.titleSmall),
+            fontWeight = style.headerWeightOr(FontWeight.SemiBold),
+            color = ink.copy(alpha = 0.9f),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )

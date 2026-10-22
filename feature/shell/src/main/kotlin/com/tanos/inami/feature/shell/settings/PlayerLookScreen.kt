@@ -77,7 +77,9 @@ import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
-import com.tanos.inami.model.DefaultPlayerLayout
+import com.tanos.inami.model.PlayerCoverShape
+import com.tanos.inami.model.PlayerCoverStyle
+import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.LyricLinePosition
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
@@ -103,7 +105,6 @@ internal fun PlayerLookScreen(
     onOpenProgressStyles: () -> Unit,
     canUndo: Boolean,
     onUndo: () -> Unit,
-    onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onPresetSelected: (PlayerLookPreset) -> Unit,
     onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
     onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
@@ -122,7 +123,6 @@ internal fun PlayerLookScreen(
     onDragHandleChange: (Boolean) -> Unit,
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
-    onFallbackChange: (Boolean) -> Unit,
     onFluidChange: (Boolean) -> Unit,
     onVendorToggle: (VendorPlayerToggle, Boolean) -> Unit,
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit,
@@ -195,9 +195,7 @@ internal fun PlayerLookScreen(
             onDragHandleChange = onDragHandleChange,
             onBackChange = onBackChange,
             onSongPropertiesChange = onSongPropertiesChange,
-            onFallbackChange = onFallbackChange,
             onFluidChange = onFluidChange,
-            onLayoutChange = onLayoutChange,
             onStyleDraft = { styleDraft = it },
             onStyleChange = { transform ->
                 styleDraft = styleDraft?.let(transform)
@@ -441,9 +439,7 @@ private fun SectionControls(
     onDragHandleChange: (Boolean) -> Unit,
     onBackChange: (Boolean) -> Unit,
     onSongPropertiesChange: (Boolean) -> Unit,
-    onFallbackChange: (Boolean) -> Unit,
     onFluidChange: (Boolean) -> Unit,
-    onLayoutChange: (DefaultPlayerLayout) -> Unit,
     onStyleDraft: (PlayerStyle) -> Unit,
     onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
 ) {
@@ -481,16 +477,25 @@ private fun SectionControls(
         }
         PlayerLookSection.ARTWORK -> LookGroup {
             LookChoice(
-                title = "Layout",
-                options = DefaultPlayerLayout.entries,
-                selected = settings.defaultPlayerLayout,
-                label = { it.label() },
-                onSelect = onLayoutChange,
-                supporting = "Lyrics first opens on lyrics and uses a compact transport",
+                title = "Shape",
+                options = PlayerCoverShape.entries,
+                selected = style.coverShape,
+                label = {
+                    when (it) {
+                        PlayerCoverShape.ROUNDED -> "Rounded"
+                        PlayerCoverShape.SQUARE -> "Square"
+                        PlayerCoverShape.CIRCLE -> "Circle"
+                    }
+                },
+                onSelect = { shape -> onStyleChange { it.copy(coverShape = shape) } },
+                supporting = if (style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
+                    "Used once the cover is a card again; an edge-to-edge cover fills the width"
+                } else {
+                    null
+                },
             )
             LookSwitch("Tap cover for lyrics", "Swap the artwork for synced lyrics", settings.playerArtworkTapShowsLyrics, onArtworkTapLyricsChange)
             LookSwitch("Start with lyrics", "Open the player on lyrics instead of artwork", settings.playerAlwaysShowLyrics, onAlwaysLyricsChange)
-            LookSwitch("Artwork when lyrics are missing", "Lyrics-first layout falls back to the cover", settings.playerBottomPrefAutoArtworkFallback, onFallbackChange)
         }
         PlayerLookSection.TRACK_INFO -> {
             LookGroup {
@@ -585,6 +590,13 @@ private fun SectionControls(
                 LookReveal(style.showOutputDevice) {
                     OutputDeviceControls(style, onStyleChange)
                 }
+            }
+            if (style.controlStyle == PlayerControlStyle.PLAIN) LookGroup {
+                LookSwitch(
+                    "Separate bottom buttons",
+                    "Buttons stand apart, a little faint, instead of sharing one pill",
+                    style.separatedBottomActions,
+                ) { enabled -> onStyleChange { it.copy(separatedBottomActions = enabled) } }
             }
             LookGroup {
                 PlayerCustomAction.entries.forEach { actionRow(it) }
@@ -798,9 +810,4 @@ private fun ActionPlacementRow(
             }
         }
     }
-}
-
-private fun DefaultPlayerLayout.label(): String = when (this) {
-    DefaultPlayerLayout.CLASSIC -> "Artwork first"
-    DefaultPlayerLayout.BOTTOM_PREF -> "Lyrics first"
 }
