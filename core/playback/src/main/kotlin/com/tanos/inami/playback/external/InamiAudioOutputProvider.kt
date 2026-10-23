@@ -234,11 +234,7 @@ internal class InamiAudioOutputProvider(
         val format = config.format
         val dopStream = format.codecs == Dsd.CODECS_DOP
         val snapshot = coordinator.snapshot.value
-        val directWanted = ExternalAudioRouting.directWanted(
-            snapshot.appSettings.externalAudio,
-            snapshot.externalState,
-            snapshot.session,
-        )
+        val directWanted = ExternalAudioRouting.directWanted(snapshot.appSettings.externalAudio)
         // DoP played through Android's mixer is full-scale noise: it may only ever go to the DAC.
         if (dopStream && (!allowDirectOutput || !directWanted)) {
             return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")

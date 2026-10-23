@@ -6,6 +6,7 @@ import androidx.media3.common.MediaMetadata
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.SongSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -37,6 +38,7 @@ class SavedQueueTest {
                         sourceBackend = "NEWPIPE",
                         trackGainDb = -3.5,
                     ),
+                    polished = true,
                 ),
             ),
             shuffleOrder = listOf(1, 0),
@@ -67,6 +69,15 @@ class SavedQueueTest {
         ) as QueueEntry.Online
         assertEquals("https://youtube.com/watch?v=abc", stream.spec.uri)
         assertTrue(MediaItemMapper.isPendingStream(MediaItemMapper.fromSpec(stream.spec)))
+        assertFalse(stream.polished)
+    }
+
+    @Test
+    fun `cleaned up names are remembered so a restore doesn't look them up again`() {
+        val polished = MediaItemMapper.markPolished(
+            item("abc", "https://cdn.example/expiring.m4a", SongSource.STREAM, "https://youtube.com/watch?v=abc", "NEWPIPE"),
+        )
+        assertTrue((entryOf(polished) as QueueEntry.Online).polished)
     }
 
     @Test

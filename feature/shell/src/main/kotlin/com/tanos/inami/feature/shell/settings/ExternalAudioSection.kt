@@ -127,7 +127,6 @@ internal fun ExternalAudioSettingsSection(
     val settings = state.settings
     val directMode = settings.mode != ExternalAudioMode.ANDROID_AUDIO
     val selected = state.live.devices.firstOrNull { it.id == state.live.selectedDeviceId }
-    val profile = state.profile
     // In USB DAC mode a fallback still plays through Android; show that path, not idle USB stages.
     val androidPlaying = directMode && !state.live.diagnostics.directPcmActive && state.androidPath.sourceRateHz != null
     val driverPlaying = androidPlaying && state.live.diagnostics.androidUsbDriver
@@ -138,17 +137,38 @@ internal fun ExternalAudioSettingsSection(
         level = { levelState.value.loudness() },
     )
 
+    ExternalAudioOutputSettings(state, selected, directMode, fallbackPlaying, actions)
+
+    SettingsSubheader("Diagnostics")
+    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
+
+    state.message?.let { message ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            TextButton(onClick = actions::clearMessage, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
+        }
+    }
+}
+
+@Composable
+private fun ExternalAudioOutputSettings(
+    state: ExternalAudioUiState,
+    selected: UsbAudioDeviceInfo?,
+    directMode: Boolean,
+    fallbackPlaying: Boolean,
+    actions: ExternalAudioActions,
+) {
+    val settings = state.settings
+    val profile = state.profile
     ChoiceRow(
         title = "Output",
         subtitle = when (settings.mode) {
             ExternalAudioMode.DIRECT_WHEN_AVAILABLE ->
                 "Music goes straight to the USB DAC, bypassing Android's mixer and Samsung processing."
-            ExternalAudioMode.ASK_WHEN_CONNECTED ->
-                "When a DAC is plugged in, Inami asks whether to play through it directly."
             ExternalAudioMode.ANDROID_AUDIO ->
                 "Speakers, Bluetooth and wired headphones through Android, with Inami's quality path."
         },
-        options = listOf(ExternalAudioMode.ANDROID_AUDIO, ExternalAudioMode.DIRECT_WHEN_AVAILABLE, ExternalAudioMode.ASK_WHEN_CONNECTED),
+        options = ExternalAudioMode.entries,
         selected = settings.mode,
         label = ExternalAudioMode::label,
         onSelect = actions::setMode,
@@ -168,16 +188,6 @@ internal fun ExternalAudioSettingsSection(
         }
     } else {
         PhoneAudioSettings(state, actions)
-    }
-
-    SettingsSubheader("Diagnostics")
-    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
-
-    state.message?.let { message ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            TextButton(onClick = actions::clearMessage, shapes = ButtonDefaults.shapes()) { Text("Dismiss") }
-        }
     }
 }
 
@@ -1143,7 +1153,6 @@ private fun UsbOutputMethod.label(): String = when (this) {
 private fun ExternalAudioMode.label(): String = when (this) {
     ExternalAudioMode.ANDROID_AUDIO -> "Phone audio"
     ExternalAudioMode.DIRECT_WHEN_AVAILABLE -> "USB DAC"
-    ExternalAudioMode.ASK_WHEN_CONNECTED -> "Ask"
 }
 
 private fun UnsupportedUsbFormatPolicy.label(): String = when (this) {

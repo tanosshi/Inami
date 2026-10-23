@@ -12,7 +12,8 @@ sealed interface QueueEntry {
         override val mediaId: String get() = songId.toString()
     }
 
-    data class Online(val spec: MediaItemSpec) : QueueEntry {
+    /** [polished]: the names and cover were already cleaned up online, so a restore reuses them as saved. */
+    data class Online(val spec: MediaItemSpec, val polished: Boolean = false) : QueueEntry {
         override val mediaId: String get() = spec.id
     }
 }
@@ -35,7 +36,8 @@ data class SavedPosition(
 internal object SavedQueueCodec {
     private const val QUEUE_MAGIC = 0x494E5121
     private const val POSITION_MAGIC = 0x494E5050
-    private const val VERSION = 1
+    private const val VERSION = 2
+    private const val FIRST_VERSION = 1
     private const val TYPE_LIBRARY: Byte = 0
     private const val TYPE_ONLINE: Byte = 1
 
@@ -53,6 +55,7 @@ internal object SavedQueueCodec {
                 is QueueEntry.Online -> {
                     out.writeByte(TYPE_ONLINE.toInt())
                     out.writeSpec(entry.spec)
+                    out.writeBoolean(entry.polished)
                 }
             }
         }
@@ -61,12 +64,14 @@ internal object SavedQueueCodec {
     }
 
     fun readQueue(input: DataInputStream): SavedQueue? {
-        if (input.readInt() != QUEUE_MAGIC || input.readInt() != VERSION) return null
+        if (input.readInt() != QUEUE_MAGIC) return null
+        val version = input.readInt()
+        if (version !in FIRST_VERSION..VERSION) return null
         val revision = input.readLong()
         val entries = List(input.readInt()) {
             when (input.readByte()) {
                 TYPE_LIBRARY -> QueueEntry.Library(input.readLong())
-                TYPE_ONLINE -> QueueEntry.Online(input.readSpec())
+                TYPE_ONLINE -> QueueEntry.Online(input.readSpec(), polished = version >= 2 && input.readBoolean())
                 else -> return null
             }
         }
@@ -86,7 +91,7 @@ internal object SavedQueueCodec {
     }
 
     fun readPosition(input: DataInputStream): SavedPosition? {
-        if (input.readInt() != POSITION_MAGIC || input.readInt() != VERSION) return null
+        if (input.readInt() != POSITION_MAGIC || input.readInt() !in FIRST_VERSION..VERSION) return null
         return SavedPosition(
             revision = input.readLong(),
             index = input.readInt(),

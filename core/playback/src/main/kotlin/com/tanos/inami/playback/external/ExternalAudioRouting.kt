@@ -18,7 +18,6 @@ import com.tanos.inami.model.UsbSampleRateMode
 import com.tanos.inami.model.UsbVolumeMode
 
 data class RoutingSession(
-    val askChoices: Map<String, Boolean> = emptyMap(),
     val failedDevices: Map<String, String> = emptyMap(),
 )
 
@@ -33,16 +32,11 @@ object ExternalAudioRouting {
     fun effectiveVolumeMode(settings: ExternalAudioSettings): UsbVolumeMode =
         if (settings.volumeMode == UsbVolumeMode.HARDWARE) UsbVolumeMode.SOFTWARE else settings.volumeMode
 
-    fun directWanted(settings: ExternalAudioSettings, state: ExternalAudioState, session: RoutingSession): Boolean =
-        when (settings.mode) {
-            ExternalAudioMode.ANDROID_AUDIO -> false
-            ExternalAudioMode.DIRECT_WHEN_AVAILABLE -> true
-            ExternalAudioMode.ASK_WHEN_CONNECTED ->
-                selectedDevice(state)?.let { session.askChoices[it.id] } == true
-        }
+    fun directWanted(settings: ExternalAudioSettings): Boolean =
+        settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE
 
     fun directExpected(settings: ExternalAudioSettings, state: ExternalAudioState, session: RoutingSession): Boolean {
-        if (!directWanted(settings, state, session)) return false
+        if (!directWanted(settings)) return false
         if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) return false
         val selected = selectedDevice(state) ?: return false
         return selected.hasPermission &&
@@ -90,15 +84,9 @@ object ExternalAudioRouting {
                 else -> failureDecision(reason, settings.failurePolicy, driverFallback)
             }
         }
-        if (!directWanted(settings, state, session)) {
+        if (!directWanted(settings)) {
             if (request.dop) return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
-            return ExternalAudioRouteDecision.Android(
-                if (settings.mode == ExternalAudioMode.ASK_WHEN_CONNECTED && selected != null) {
-                    "Waiting for your choice for ${selected.displayName}"
-                } else {
-                    null
-                },
-            )
+            return ExternalAudioRouteDecision.Android()
         }
         if (selected == null) return fail("No USB DAC selected")
         if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) {

@@ -116,10 +116,11 @@ class PlaybackQueuePersistence @Inject constructor(
             val item = when (entry) {
                 is QueueEntry.Library -> songsById[entry.songId]?.let(MediaItemMapper::fromSong)
                 is QueueEntry.Online -> MediaItemMapper.fromSpec(entry.spec).let { item ->
-                    if (MediaItemMapper.isPendingStream(item) || MediaItemMapper.isPendingRemote(item)) {
-                        MediaItemMapper.markRestored(item)
+                    val kept = if (entry.polished) MediaItemMapper.markPolished(item) else item
+                    if (MediaItemMapper.isPendingStream(kept) || MediaItemMapper.isPendingRemote(kept)) {
+                        MediaItemMapper.markRestored(kept)
                     } else {
-                        item
+                        kept
                     }
                 }
             }
@@ -202,7 +203,7 @@ class PlaybackQueuePersistence @Inject constructor(
             backend = backend,
         )
         val resolved = streamingRepository.resolveToSpec(track) as? InamiResult.Success ?: return null
-        return MediaItemMapper.fromSpec(
+        val resolvedItem = MediaItemMapper.fromSpec(
             resolved.data.copy(
                 id = item.mediaId,
                 title = track.title.ifBlank { resolved.data.title },
@@ -210,6 +211,7 @@ class PlaybackQueuePersistence @Inject constructor(
                 artworkUri = track.thumbnailUrl ?: resolved.data.artworkUri,
             ),
         )
+        return if (MediaItemMapper.isPolished(item)) MediaItemMapper.markPolished(resolvedItem) else resolvedItem
     }
 
     private fun markQueueChanged() {
@@ -330,6 +332,7 @@ internal fun entryOf(item: MediaItem): QueueEntry? {
         albumGainDb = metadata.extras?.takeIf { it.containsKey(MediaItemMapper.EXTRA_ALBUM_GAIN_DB) }
             ?.getFloat(MediaItemMapper.EXTRA_ALBUM_GAIN_DB)?.toDouble(),
     )
+    val polished = MediaItemMapper.isPolished(item)
     val entry = when (MediaItemMapper.sourceOf(item)) {
         SongSource.LOCAL -> item.mediaId.toLongOrNull()?.let(QueueEntry::Library)
             ?: uri.takeIf(::isDeviceUri)?.let { QueueEntry.Online(spec(it, SongSource.LOCAL)) }
@@ -337,9 +340,9 @@ internal fun entryOf(item: MediaItem): QueueEntry? {
             val sourceUrl = MediaItemMapper.streamSourceUrlOf(item)
             val backend = MediaItemMapper.streamBackendOf(item)
             when {
-                isDeviceUri(uri) -> QueueEntry.Online(spec(uri, SongSource.STREAM))
+                isDeviceUri(uri) -> QueueEntry.Online(spec(uri, SongSource.STREAM), polished)
                 sourceUrl != null && backend != null && backend != StreamSource.SOULSEEK.name ->
-                    QueueEntry.Online(spec(sourceUrl, SongSource.STREAM))
+                    QueueEntry.Online(spec(sourceUrl, SongSource.STREAM), polished)
                 else -> null
             }
         }
