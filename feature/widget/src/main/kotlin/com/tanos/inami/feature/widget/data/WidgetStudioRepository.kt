@@ -131,6 +131,14 @@ class WidgetStudioRepository @Inject constructor(
         store.updateData { state -> state.copy(trash = emptyList()) }
     }
 
+    /** Saved styles from a backup replace those with the same id; the rest stay. The options are taken as they are. */
+    suspend fun restoreBackup(presets: List<WidgetStyle>, settings: WidgetStudioSettings) {
+        store.updateData { state ->
+            val incoming = presets.mapTo(HashSet(), WidgetStyle::id)
+            state.copy(presets = presets + state.presets.filterNot { it.id in incoming }, settings = settings)
+        }
+    }
+
     suspend fun updateSettings(transform: (WidgetStudioSettings) -> WidgetStudioSettings) {
         store.updateData { state -> state.copy(settings = transform(state.settings)) }
     }

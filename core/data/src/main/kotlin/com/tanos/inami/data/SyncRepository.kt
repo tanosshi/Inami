@@ -2,6 +2,7 @@ package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 
 interface SyncRepository {
@@ -25,15 +26,35 @@ interface SyncRepository {
 
 @Serializable
 enum class BackupSettingsGroup {
-    APPEARANCE, PLAYER, METADATA_AND_LYRICS, CUSTOM_PROVIDERS, DOWNLOADS, SERVICES;
+    APPEARANCE, PLAYER, PLAYBACK, LIBRARY, WIDGETS, METADATA_AND_LYRICS, CUSTOM_PROVIDERS, DOWNLOADS, SERVICES;
 
     val label: String get() = when (this) {
         APPEARANCE -> "Appearance & navigation"
-        PLAYER -> "Playback & player controls"
-        METADATA_AND_LYRICS -> "Metadata & lyrics"
+        PLAYER -> "Player look & controls"
+        PLAYBACK -> "Playback & audio"
+        LIBRARY -> "Library & Home"
+        WIDGETS -> "Widgets"
+        METADATA_AND_LYRICS -> "Lyrics & metadata"
         CUSTOM_PROVIDERS -> "Custom metadata providers"
         DOWNLOADS -> "Downloads"
         SERVICES -> "Streaming & services"
+    }
+
+    val description: String get() = when (this) {
+        APPEARANCE -> "Theme, colours, font, motion, tabs and app icon"
+        PLAYER -> "Player look and preset, buttons and where they sit, progress bar, notification buttons, head gestures"
+        PLAYBACK -> "Equalizer and your presets, crossfade, gapless, normalisation, sleep timer, USB DAC, SponsorBlock, Ambience"
+        WIDGETS -> "Saved widget styles and Widget Studio options. Widgets are added to the home screen again"
+        LIBRARY -> "Tab and playlist layouts, Home sections, duplicates, listening habits, cross-syncing, recycling bin"
+        METADATA_AND_LYRICS -> "Lyrics look and style, floating lyrics, translation, enrichment"
+        CUSTOM_PROVIDERS -> "Your providers with their headers"
+        DOWNLOADS -> "Format, parallel downloads and auto-download rules. The download folder is picked again on each device"
+        SERVICES -> "Networking, fallbacks, search sources, Last.fm and Soulseek options. No passwords or sign-ins"
+    }
+
+    companion object {
+        /** Groups that backups made before full-settings export (schema 5 and older) can hold. */
+        val legacy: Set<BackupSettingsGroup> = setOf(APPEARANCE, PLAYER, METADATA_AND_LYRICS, CUSTOM_PROVIDERS, DOWNLOADS, SERVICES)
     }
 }
 
@@ -99,6 +120,10 @@ data class LibraryBackup(
     val exportedAtSec: Long,
     val settings: JsonObject? = null,
     val settingsGroups: Set<BackupSettingsGroup> = emptySet(),
+    /** Every stored setting of the chosen groups by its storage key; null in backups older than schema 6. */
+    val preferences: Map<String, JsonElement>? = null,
+    /** Data of each [BackupContributor] by its id. */
+    val extras: Map<String, JsonElement>? = null,
     val playlists: List<BackupPlaylist>? = null,
     val smartPlaylists: List<BackupSmartPlaylist>? = null,
     val playStats: List<BackupPlayStat>? = null,
@@ -108,7 +133,7 @@ data class LibraryBackup(
     val metadataFields: Set<BackupMetadataField> = emptySet(),
     val songs: List<BackupSongRef>? = null,
 ) {
-    companion object { const val SCHEMA_VERSION = 5 }
+    companion object { const val SCHEMA_VERSION = 6 }
 }
 
 @Serializable

@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.widget.di
 
 import android.content.Context
+import com.tanos.inami.data.BackupContributor
+import com.tanos.inami.feature.widget.data.WidgetBackupContributor
 import com.tanos.inami.feature.widget.data.WidgetStudioRepository
 import com.tanos.inami.feature.widget.render.WidgetArtwork
 import com.tanos.inami.feature.widget.sync.PlaybackSessionBridge
@@ -21,6 +23,10 @@ abstract class WidgetModule {
     @Binds
     @IntoSet
     abstract fun bindSessionBridge(bridge: PlaybackSessionBridge): PlaybackSessionListener
+
+    @Binds
+    @IntoSet
+    abstract fun bindBackup(contributor: WidgetBackupContributor): BackupContributor
 }
 
 /** Glance receivers, sessions and action callbacks are created by the framework, not Hilt. */
