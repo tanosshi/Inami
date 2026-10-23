@@ -151,8 +151,13 @@ class LastFmHistoryImportEngine @Inject constructor(
                     checkpoint = checkpoint.copy(expectedTotal = page.total)
                 }
                 if (page.tracks.isEmpty()) {
-                    // Rows that exist but can't be read are a format problem, never the end of the history.
-                    if (page.unreadableCount > 0) throw LastFmImportException(LastFmImportFailure.CORRUPT_RESPONSE, true)
+                    // Last.fm's total counts a few rows it only ever returns without a date or name. When those are all
+                    // that is left the history is done; unreadable rows short of the total are a format problem.
+                    val onlyUnreadableTailLeft = checkpoint.expectedTotal
+                        ?.let { checkpoint.downloadedCount + page.unreadableCount >= it } ?: true
+                    if (page.unreadableCount > 0 && !onlyUnreadableTailLeft) {
+                        throw LastFmImportException(LastFmImportFailure.CORRUPT_RESPONSE, true)
+                    }
                     reachedEnd = true
                     exhausted = true
                     continue

@@ -141,6 +141,13 @@ interface LastFmHistoryDao {
     )
     suspend fun aggregatesByKeys(username: String, trackKeys: List<String>): List<LastFmTrackAggregateEntity>
 
+    /** Exact-username twin of [aggregatesByKeys] for the aggregator, so the primary key index is used. */
+    @Query("SELECT * FROM lastfm_track_aggregates WHERE username = :username AND trackKey IN (:trackKeys)")
+    suspend fun aggregatesByKeysExact(username: String, trackKeys: List<String>): List<LastFmTrackAggregateEntity>
+
+    @Query("SELECT trackKey FROM lastfm_track_aggregates WHERE username = :username AND aggregateVersion < :aggregateVersion")
+    suspend fun trackKeysNeedingDerived(username: String, aggregateVersion: Int): List<String>
+
     @Query(
         """
         SELECT * FROM lastfm_track_aggregates
@@ -155,7 +162,7 @@ interface LastFmHistoryDao {
     @Query(
         """
         UPDATE lastfm_track_buckets SET playCount = playCount + :additionalPlays
-        WHERE username = :username COLLATE NOCASE AND trackKey = :trackKey
+        WHERE username = :username AND trackKey = :trackKey
             AND period = :period AND bucketStart = :bucketStart
         """,
     )
@@ -185,7 +192,7 @@ interface LastFmHistoryDao {
     @Query(
         """
         SELECT * FROM lastfm_track_buckets
-        WHERE username = :username COLLATE NOCASE AND trackKey IN (:trackKeys) AND period = 'DAY'
+        WHERE username = :username AND trackKey IN (:trackKeys) AND period = 'DAY'
         ORDER BY trackKey, bucketStart
         """,
     )
@@ -219,7 +226,7 @@ interface LastFmHistoryDao {
             recent90DayPlays = :recent90DayPlays,
             recent180DayPlays = :recent180DayPlays,
             aggregateVersion = :aggregateVersion
-        WHERE username = :username COLLATE NOCASE AND trackKey = :trackKey
+        WHERE username = :username AND trackKey = :trackKey
         """,
     )
     suspend fun updateDerivedAggregate(
