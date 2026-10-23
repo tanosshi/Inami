@@ -229,6 +229,7 @@ interface SettingsRepository {
     suspend fun setMaxConcurrentDownloads(value: Int)
     suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource)
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
+    suspend fun setSetupCompleted(completed: Boolean) = Unit
 
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
     suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit

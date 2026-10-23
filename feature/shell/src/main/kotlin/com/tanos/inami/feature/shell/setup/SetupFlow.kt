@@ -1,0 +1,140 @@
+package com.tanos.inami.feature.shell.setup
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlin.math.absoluteValue
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
+
+/**
+ * The first-run setup: a page per topic, each applying its choices as they are made so the app around it
+ * (theme, colours, haptics) changes live. Skipping keeps what was already chosen.
+ */
+@Composable
+internal fun SetupFlow(
+    onAudioPermissionGranted: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: SetupViewModel = hiltViewModel(),
+    importViewModel: SetupImportViewModel = hiltViewModel(),
+    lastFm: LastFmConnectViewModel = hiltViewModel(),
+) {
+    val settingsState by viewModel.settings.collectAsStateWithLifecycle()
+    val page by viewModel.page.collectAsStateWithLifecycle()
+    val importState by importViewModel.state.collectAsStateWithLifecycle()
+    val profile by lastFm.profile.collectAsStateWithLifecycle()
+    val songCount by viewModel.songCount.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val motion = InamiMotion.current
+    val haptic = LocalHapticController.current
+    var finishing by rememberSaveable { mutableStateOf(false) }
+    var lastPage by remember { mutableStateOf(page) }
+
+    LaunchedEffect(page) {
+        if (page != lastPage) haptic.screenTransition()
+        lastPage = page
+    }
+    BackHandler(enabled = !page.isFirst && !finishing) { viewModel.back() }
+
+    val pagerState = rememberPagerState(initialPage = page.ordinal) { SetupPage.entries.size }
+    // Buttons, back and the roundup rows move the ViewModel's page; the pager follows it.
+    LaunchedEffect(page) {
+        if (pagerState.targetPage == page.ordinal) return@LaunchedEffect
+        if (motion.enabled) pagerState.animateScrollToPage(page.ordinal, animationSpec = motion.slowSpatial())
+        else pagerState.scrollToPage(page.ordinal)
+    }
+    // A swipe that settles on another page moves the ViewModel's page.
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.settledPage }.collect { settled -> viewModel.goTo(SetupPage.entries[settled]) }
+    }
+
+    val settings = settingsState
+    // The Surface provides onSurface as the content colour; without it untinted text falls back to black.
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Box(Modifier.fillMaxSize()) {
+            if (settings == null) return@Box
+            val complete = {
+                if (!finishing) {
+                    finishing = true
+                    haptic.successPulse()
+                    viewModel.complete()
+                }
+            }
+            SetupBackdrop(page)
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
+                SetupTopBar(page = page, onBack = viewModel::back, onSkip = complete, enabled = !finishing)
+                HorizontalPager(
+                    state = pagerState,
+                    userScrollEnabled = !finishing,
+                    key = { it },
+                    modifier = Modifier.weight(1f),
+                ) { index ->
+                    val target = SetupPage.entries[index]
+                    val pageModifier = Modifier.graphicsLayer {
+                        val distance = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
+                            .absoluteValue
+                            .coerceIn(0f, 1f)
+                        alpha = 1f - distance * 0.6f
+                        scaleX = 1f - distance * 0.06f
+                        scaleY = 1f - distance * 0.06f
+                    }
+                    Box(pageModifier) {
+                        when (target) {
+                            SetupPage.WELCOME -> SetupWelcomePage()
+                            SetupPage.LIBRARY -> SetupLibraryPage(viewModel, onAudioPermissionGranted)
+                            SetupPage.IMPORT -> SetupImportPage(importViewModel, onNext = viewModel::next)
+                            SetupPage.ENGINES -> SetupEnginesPage(settings, viewModel)
+                            SetupPage.LAST_FM -> SetupLastFmPage(settings, viewModel, lastFm, onNext = viewModel::next)
+                            SetupPage.PERSONALIZE -> SetupPersonalizePage(settings, viewModel)
+                            SetupPage.LAYOUT -> SetupLayoutPage(settings, viewModel)
+                            SetupPage.ENRICHER -> SetupEnricherPage(settings, viewModel)
+                            SetupPage.ROUNDUP -> SetupRoundupPage(settings, viewModel, importState, profile)
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    SetupPrimaryButton(
+                        label = when (page) {
+                            SetupPage.WELCOME -> "Get started"
+                            SetupPage.LIBRARY -> if (songCount > 0 || folders.isNotEmpty()) "Continue" else "Skip for now"
+                            SetupPage.IMPORT -> if (importState.receipts.isEmpty()) "Skip" else "Continue"
+                            SetupPage.LAST_FM -> if (profile.isLoggedIn) "Continue" else "Not now"
+                            SetupPage.ROUNDUP -> "Finish setup"
+                            else -> "Continue"
+                        },
+                        onClick = { if (page.isLast) complete() else viewModel.next() },
+                        enabled = !finishing,
+                    )
+                }
+            }
+        }
+    }
+}

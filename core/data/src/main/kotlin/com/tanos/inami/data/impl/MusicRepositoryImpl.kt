@@ -72,6 +72,8 @@ internal class MusicRepositoryImpl @Inject constructor(
     @ApplicationScope applicationScope: CoroutineScope,
     private val folderIndex: LocalFolderIndex,
 ) : MusicRepository {
+    override fun observeSongCount(): Flow<Int> = songDao.observeVisibleCount().distinctUntilChanged()
+
     override fun observeSongs(sortOrder: SortOrder): Flow<List<Song>> =
         songDao.observeAll()
             .map { rows ->

@@ -908,6 +908,8 @@ class SettingsViewModel @Inject constructor(
     fun setTelemetryEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setTelemetryEnabled(enabled) }
 
+    fun runSetupAgain() = launchUpdate { settingsRepository.setSetupCompleted(false) }
+
     /** "Most opened settings section" counter. */
     fun recordSectionOpened(title: String) = telemetryRepository.record("settingsSection", title)
 

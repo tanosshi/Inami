@@ -589,9 +589,15 @@ fun AlbumDetailScreen(
         snackbarHostState.showSnackbar(message)
     }
 
+    val libraryDisplay by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
+
     Box(modifier.fillMaxSize()) {
-            CollectionDetailPresentation(
+        val display = libraryDisplay
+        if (display == null) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+        } else CollectionDetailPresentation(
                 kind = CollectionDetailKind.Album,
+                poster = display.playlistScreenStyle == com.tanos.inami.model.PlaylistScreenStyle.POSTER,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = contentPadding,
                 artworkUri = album?.artworkUri,

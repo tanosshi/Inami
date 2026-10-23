@@ -629,7 +629,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.PLAYLIST_PAGE_STYLE,
         "Playlists",
         "Playlist page",
-        "Show opened playlists as Classic or Poster.",
+        "Show opened playlists and albums as Classic or Poster.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LIBRARY_TAB_LAYOUT,

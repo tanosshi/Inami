@@ -590,6 +590,7 @@ fun SettingsRoute(
             onNeedDownloadFolder = { showDownloadFolderPrompt = true },
             onExportBackup = { haptic.quickClick(); viewModel.openBackupSheet() },
             onImportBackup = { haptic.quickClick(); backupImporter.launch(arrayOf("application/json")) },
+            onRunSetupAgain = viewModel::runSetupAgain,
         )
         }
     }
@@ -822,7 +823,7 @@ fun SettingsRoute(
 }
 
 @Composable
-private fun YouTubeMusicLoginSheet(
+internal fun YouTubeMusicLoginSheet(
     onDismiss: () -> Unit,
     onUseLogin: (String) -> Unit,
 ) {

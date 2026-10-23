@@ -1,0 +1,166 @@
+package com.tanos.inami.feature.shell.setup
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Celebration
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.isDynamicColorSupported
+import com.tanos.inami.feature.shell.settings.enricherGroups
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.feature.shell.settings.activeLook
+import com.tanos.inami.feature.shell.settings.name
+import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.model.ThemeMode
+import java.text.NumberFormat
+
+private val roundupSatellites = listOf(
+    OrbitSatellite(Icons.Rounded.MusicNote, MaterialShapes.Cookie6Sided),
+    OrbitSatellite(Icons.Rounded.Favorite, MaterialShapes.Heart),
+    OrbitSatellite(Icons.Rounded.Celebration, MaterialShapes.Clover4Leaf),
+)
+
+@Composable
+internal fun SetupRoundupPage(
+    settings: AppSettings,
+    viewModel: SetupViewModel,
+    importState: ImportUiState,
+    lastFmProfile: ProfileUiState,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    val songCount by viewModel.songCount.collectAsStateWithLifecycle()
+    val folders by viewModel.folders.collectAsStateWithLifecycle()
+    val pendingAutoEnrich by viewModel.autoEnrich.collectAsStateWithLifecycle()
+    val currentPage by viewModel.page.collectAsStateWithLifecycle()
+    val formatter = remember { NumberFormat.getIntegerInstance() }
+    val rows = SetupPage.entries.filter { it != SetupPage.WELCOME && it != SetupPage.ROUNDUP }
+    val summary: (SetupPage) -> String = { page ->
+        when (page) {
+            SetupPage.LIBRARY -> listOfNotNull(
+                if (songCount > 0) "${formatter.format(songCount)} songs" else "No songs yet",
+                plural(folders.size, "folder").takeIf { folders.isNotEmpty() },
+            ).joinToString(" · ")
+            SetupPage.IMPORT -> importState.receipts.joinToString(" · ") { it.title }.ifEmpty { "Nothing imported" }
+            SetupPage.ENGINES -> listOfNotNull(
+                "YouTube Music".takeIf { settings.streamingEnabled },
+                "SoundCloud".takeIf { settings.soundCloudSearchEnabled },
+                "Soulseek".takeIf { settings.soulseekSearchEnabled },
+            ).joinToString(", ").ifEmpty { "Local library only" }
+            SetupPage.LAST_FM -> if (lastFmProfile.isLoggedIn) {
+                "Logged in as ${lastFmProfile.username}" + if (settings.scrobblingEnabled) " · scrobbling" else ""
+            } else {
+                "Not logged in"
+            }
+            SetupPage.PERSONALIZE -> listOfNotNull(
+                when (settings.themeMode) {
+                    ThemeMode.SYSTEM -> "Device theme"
+                    ThemeMode.LIGHT -> "Light"
+                    ThemeMode.DARK -> "Dark"
+                },
+                "AMOLED".takeIf { settings.amoledDark && settings.themeMode != ThemeMode.LIGHT },
+                "Material You".takeIf { settings.useDynamicColor && isDynamicColorSupported },
+                "album colours".takeIf { settings.syncThemeToAlbum },
+                "vibrations".takeIf { settings.expressiveVibrationsEnabled },
+                "smart shuffle".takeIf { settings.smartShuffleEnabled },
+                "gapless".takeIf { settings.gaplessPlaybackEnabled },
+                "crossfade".takeIf { settings.crossfadeEnabled },
+                "normalizing".takeIf { settings.volumeNormalizationEnabled },
+            ).joinToString(" · ")
+            SetupPage.LAYOUT -> listOf(
+                if (settings.navMode == NavMode.BOTTOM) "Bottom bar" else "Top tabs",
+                "${settings.activeLook().name()} player",
+                when (settings.animationSpeed) {
+                    AnimationSpeed.FAST -> "lively motion"
+                    AnimationSpeed.SLOW -> "calm motion"
+                    AnimationSpeed.NONE -> "no motion"
+                },
+            ).joinToString(" · ")
+            SetupPage.ENRICHER -> listOfNotNull(
+                enricherGroups.filter { it.isOn(settings.metadataEnricherOptions) }
+                    .joinToString(", ") { it.title }
+                    .ifEmpty { "Nothing to enrich" },
+                if (pendingAutoEnrich ?: settings.autoEnrichEnabled) "automatic" else null,
+                "lyrics: ${lyricsSourceLabel(settings.lyricsSource).lowercase()}",
+            ).joinToString(" · ")
+            SetupPage.WELCOME, SetupPage.ROUNDUP -> ""
+        }
+    }
+
+    Box(modifier.fillMaxSize()) {
+        // The pager composes this page while it is still being swiped to; celebrate only once it is shown.
+        if (currentPage == SetupPage.ROUNDUP) ConfettiRain()
+        SetupPageLayout(
+            page = SetupPage.ROUNDUP,
+            title = "You're all set",
+            subtitle = "Here's what you picked. Tap a step to change it.",
+            hero = { compact ->
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    val size = if (compact) HeroMainSizeCompact * 0.8f else HeroMainSize * 0.8f
+                    SetupOrbitHero(
+                        mainShape = MaterialShapes.VerySunny,
+                        mainSize = size,
+                        satellites = roundupSatellites,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Done,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(size * 0.42f),
+                        )
+                    }
+                }
+            },
+        ) {
+            SetupSegmentedColumn {
+                rows.forEachIndexed { index, page ->
+                    SegmentedListItem(
+                        index = index,
+                        count = rows.size,
+                        onClick = {
+                            haptic.quickClick()
+                            viewModel.goTo(page)
+                        },
+                        onClickLabel = "Change ${page.shortTitle}",
+                        contentPadding = SetupRowPadding,
+                    ) {
+                        SetupIconBadge(page.icon)
+                        Column(Modifier.weight(1f)) {
+                            Text(page.shortTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                summary(page),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
