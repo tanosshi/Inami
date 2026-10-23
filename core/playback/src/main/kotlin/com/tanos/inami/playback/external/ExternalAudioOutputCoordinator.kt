@@ -6,13 +6,11 @@ import com.tanos.inami.externalaudio.DacSupportProfile
 import com.tanos.inami.externalaudio.ExternalAudioConnectionState
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioState
-import com.tanos.inami.externalaudio.UsbAudioDeviceInfo
 import com.tanos.inami.externalaudio.UsbDirectStreamRequest
 import com.tanos.inami.externalaudio.UsbOutputPlan
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.ExternalAudioMode
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -68,18 +66,6 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         .map { ExternalAudioRouting.profile(it.appSettings.externalAudio, it.externalState) }
         .stateIn(applicationScope, SharingStarted.Eagerly, DacSupportProfile.notChecked())
 
-    val pendingAsk: StateFlow<UsbAudioDeviceInfo?> = snapshot
-        .map { current ->
-            val selected = ExternalAudioRouting.selectedDevice(current.externalState)
-            selected?.takeIf {
-                current.appSettings.externalAudio.mode == ExternalAudioMode.ASK_WHEN_CONNECTED &&
-                    it.hasPermission &&
-                    it.supportLevel in ExternalAudioRouting.VERIFIED_LEVELS &&
-                    it.id !in current.session.askChoices
-            }
-        }
-        .stateIn(applicationScope, SharingStarted.Eagerly, null)
-
     init {
         rememberSettingsPerDac(applicationScope)
         // A failed start is retried once the DAC is re-checked or reconnected.
@@ -92,12 +78,7 @@ class ExternalAudioOutputCoordinator @Inject constructor(
                     } else {
                         current.failedDevices.filterKeys(present::contains)
                     }
-                    val asked = current.askChoices.filterKeys(present::contains)
-                    if (failed == current.failedDevices && asked == current.askChoices) {
-                        current
-                    } else {
-                        current.copy(failedDevices = failed, askChoices = asked)
-                    }
+                    if (failed == current.failedDevices) current else current.copy(failedDevices = failed)
                 }
             }
         }
@@ -168,10 +149,6 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         val settings = current.appSettings.externalAudio
         val decision = ExternalAudioRouting.decide(settings, current.externalState, current.session, request, dspTransparent)
         return report(decision, settings.bitPerfectEnabled)
-    }
-
-    fun answerAsk(deviceId: String, direct: Boolean) {
-        session.update { it.copy(askChoices = it.askChoices + (deviceId to direct)) }
     }
 
     fun reportDirectStartFailure(deviceId: String, reason: String) {

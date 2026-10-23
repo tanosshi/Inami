@@ -5,7 +5,6 @@ import kotlinx.serialization.Serializable
 @Serializable
 enum class ExternalAudioMode {
     ANDROID_AUDIO,
-    ASK_WHEN_CONNECTED,
     DIRECT_WHEN_AVAILABLE,
 }
 

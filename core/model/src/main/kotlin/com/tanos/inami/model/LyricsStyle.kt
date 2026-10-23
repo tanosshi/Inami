@@ -11,17 +11,17 @@ data class LyricsStyle(
     val textColor: LyricsTextColor = LyricsTextColor.PLAYER,
     val customTextColor: Long? = null,
     val inactiveOpacityPercent: Int = DEFAULT_LYRICS_INACTIVE_OPACITY_PERCENT,
-    val background: LyricsBackground = LyricsBackground.PRESET,
+    val background: LyricsBackground = LyricsBackground.NONE,
     val backgroundOpacityPercent: Int = DEFAULT_LYRICS_BACKGROUND_OPACITY_PERCENT,
     val animation: LyricsAnimation = LyricsAnimation.PRESET,
     val growActiveLine: Boolean = false,
-    val blurPassed: Boolean = false,
-    val blurUpcoming: Boolean = false,
+    val blurPassed: Boolean = true,
+    val blurUpcoming: Boolean = true,
     val blurStrengthPercent: Int = DEFAULT_LYRICS_BLUR_STRENGTH_PERCENT,
     val blurReachLines: Int = DEFAULT_LYRICS_BLUR_REACH_LINES,
     val wordStyle: LyricsWordStyle = LyricsWordStyle.SWEEP,
     /** With no background behind them, how far the lyrics reach left past their usual edge, in dp. */
-    val leftShiftDp: Int = 0,
+    val leftShiftDp: Int = DEFAULT_LYRICS_LEFT_SHIFT_DP,
 ) {
     fun normalized(): LyricsStyle = copy(
         inactiveOpacityPercent = inactiveOpacityPercent.coerceIn(
@@ -79,7 +79,8 @@ enum class LyricsWordStyle {
     FADE,
 }
 
-const val LYRICS_LEFT_SHIFT_MAX_DP = 32
+const val LYRICS_LEFT_SHIFT_MAX_DP = 20
+const val DEFAULT_LYRICS_LEFT_SHIFT_DP = 12
 
 const val DEFAULT_LYRICS_INACTIVE_OPACITY_PERCENT = 45
 const val LYRICS_INACTIVE_OPACITY_MIN_PERCENT = 10

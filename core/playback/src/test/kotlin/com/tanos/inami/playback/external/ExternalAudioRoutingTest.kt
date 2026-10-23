@@ -124,14 +124,9 @@ class ExternalAudioRoutingTest {
     }
 
     @Test
-    fun askMode_waitsForTheAnswer() {
-        val ask = direct.copy(mode = ExternalAudioMode.ASK_WHEN_CONNECTED)
-        assertEquals(
-            ExternalAudioRouteDecision.Android("Waiting for your choice for Test DAC"),
-            decide(ask),
-        )
-        assertTrue(decide(ask, routing = RoutingSession(askChoices = mapOf("dac" to true))) is ExternalAudioRouteDecision.Direct)
-        assertTrue(decide(ask, routing = RoutingSession(askChoices = mapOf("dac" to false))) is ExternalAudioRouteDecision.Android)
+    fun phoneAudio_routesThroughAndroid() {
+        assertEquals(ExternalAudioRouteDecision.Android(), decide(direct.copy(mode = ExternalAudioMode.ANDROID_AUDIO)))
+        assertTrue(decide(direct) is ExternalAudioRouteDecision.Direct)
     }
 
     @Test

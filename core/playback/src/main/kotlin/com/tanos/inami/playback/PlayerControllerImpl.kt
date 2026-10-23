@@ -760,8 +760,10 @@ class PlayerControllerImpl @Inject constructor(
                         backend = backend,
                     )
                     val track = rawTrack.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: rawTrack
+                    // Names already cleaned up (also before the app was closed) are reused instead of looked up again.
+                    val alreadyPolished = MediaItemMapper.isPolished(item)
                     // Not a child of this resolve: playback starts without waiting for it, and its names land afterwards.
-                    val enriched = if (autoEnrichMetadataEnabled) {
+                    val enriched = if (autoEnrichMetadataEnabled && !alreadyPolished) {
                         scope.async {
                             runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
                                 .let { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: it }
@@ -776,13 +778,19 @@ class PlayerControllerImpl @Inject constructor(
                         )
                     }.await()
                     if (resolved is InamiResult.Success) {
-                        val metadata = enriched?.takeIf { it.isCompleted }?.await() ?: track
+                        val enrichedNow = enriched?.takeIf { it.isCompleted }?.await()
+                        val metadata = enrichedNow ?: track
                         val spec = resolved.data.copy(
                             title = metadata.title,
                             artist = metadata.artist?.visibleTextOrNull() ?: resolved.data.artist,
                             artworkUri = metadata.thumbnailUrl ?: resolved.data.artworkUri,
                         )
-                        val newItem = MediaItemMapper.fromSpec(spec)
+                        val resolvedItem = MediaItemMapper.fromSpec(spec)
+                        val newItem = when {
+                            alreadyPolished -> resolvedItem.keepingPolishOf(item)
+                            enrichedNow != null -> MediaItemMapper.markPolished(resolvedItem)
+                            else -> resolvedItem
+                        }
                         if (
                             forceRefresh &&
                             item.localConfiguration?.uri == newItem.localConfiguration?.uri &&

@@ -763,7 +763,6 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "external audio routing hardware diagnostics",
         "dac sample rates it can play greyed out unsupported",
         "highest sample rate limit cap 384 khz glitches",
-        "ask when a usb dac is plugged in",
         "dac volume buttons software volume fixed full level",
         "native dsd dop dsd64 dsd128 dsd256 support",
         "formats the dac can't play convert resample stop",

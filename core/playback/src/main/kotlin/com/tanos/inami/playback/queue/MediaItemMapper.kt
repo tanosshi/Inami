@@ -167,6 +167,8 @@ object MediaItemMapper {
         return item.buildUpon().setMediaMetadata(metadata.build()).build()
     }
 
+    fun markPolished(item: MediaItem): MediaItem = withPolishedMetadata(item, title = null, artist = null, artworkUri = null)
+
     fun isPolished(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_POLISHED, false) == true
 

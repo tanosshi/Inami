@@ -176,7 +176,6 @@ fun InamiShell(
         )
         PlaybackErrorDialogHost(playerBarViewModel)
         PlaybackNoticeHost(playerBarViewModel)
-        DacRoutingPromptHost()
         DeviceDeleteHost()
     }
 }
