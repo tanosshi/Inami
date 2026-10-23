@@ -52,6 +52,8 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.toPlayerLook
+import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.withPlayerLookOf
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
@@ -336,9 +338,63 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
-        val current = settings.value
-        if (PlayerLookPreset.detect(current) == null) customLook.value = current
+        keepCustomLook()
         settingsRepository.updatePlayerLook(preset::applyTo)
+    }
+
+    fun applySavedPlayerLook(saved: com.tanos.inami.model.SavedPlayerLook) = launchUpdate {
+        keepCustomLook()
+        settingsRepository.updatePlayerLook { it.withPlayerLook(saved.look) }
+    }
+
+    /** Back to the look a fresh install has (Artwork first); saved looks stay. */
+    fun resetPlayerLook() = launchUpdate {
+        keepCustomLook()
+        settingsRepository.updatePlayerLook { it.withPlayerLookOf(AppSettings()) }
+    }
+
+    /** Saves the current look under [name]; a saved look with the same name (any case) is replaced. */
+    fun saveCurrentPlayerLook(name: String) = saveLook(name, settings.value.toPlayerLook())
+
+    /** Adds a look shared from another install; a saved look with the same name (any case) is replaced. */
+    fun importPlayerLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) = saveLook(name, look)
+
+    fun renameSavedPlayerLook(id: String, name: String) = launchUpdate {
+        val trimmed = name.trim().take(com.tanos.inami.model.SAVED_PLAYER_LOOK_NAME_MAX)
+        if (trimmed.isEmpty()) return@launchUpdate
+        settingsRepository.updateSavedPlayerLooks { looks ->
+            if (looks.any { it.id != id && it.name.equals(trimmed, ignoreCase = true) }) looks
+            else looks.map { if (it.id == id) it.copy(name = trimmed) else it }
+        }
+    }
+
+    fun deleteSavedPlayerLook(id: String) = launchUpdate {
+        settingsRepository.updateSavedPlayerLooks { looks -> looks.filterNot { it.id == id } }
+    }
+
+    private fun saveLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) = launchUpdate {
+        val trimmed = name.trim().take(com.tanos.inami.model.SAVED_PLAYER_LOOK_NAME_MAX)
+        if (trimmed.isEmpty()) return@launchUpdate
+        settingsRepository.updateSavedPlayerLooks { looks ->
+            val replaced = looks.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+            val saved = com.tanos.inami.model.SavedPlayerLook(
+                id = replaced?.id ?: java.util.UUID.randomUUID().toString(),
+                name = trimmed,
+                look = look,
+                savedAtMs = System.currentTimeMillis(),
+            )
+            listOf(saved) + looks.filterNot { it.id == saved.id }
+        }
+    }
+
+    fun clearSavedPlayerLooks() = launchUpdate {
+        settingsRepository.updateSavedPlayerLooks { emptyList() }
+    }
+
+    private fun keepCustomLook() {
+        val current = settings.value
+        val known = PlayerLookPreset.detect(current) != null || current.savedPlayerLooks.any { it.matches(current) }
+        if (!known) customLook.value = current
     }
 
     fun updatePlayerStyle(transform: (PlayerStyle) -> PlayerStyle) = launchUpdate {

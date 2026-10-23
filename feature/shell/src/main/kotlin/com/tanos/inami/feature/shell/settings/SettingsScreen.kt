@@ -901,6 +901,7 @@ fun SettingsScreen(
             actionLabel = "Customize",
             onClick = onOpenPlayerLook,
         )
+        ManagePlayerStyleRow()
         SettingsActionRow(
             title = "Progress bar style",
             subtitle = "Choose how playback progress is drawn throughout the player.",

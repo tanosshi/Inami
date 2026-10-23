@@ -7,6 +7,7 @@ import com.tanos.inami.data.TagEditRequest
 import com.tanos.inami.data.TagWriteResult
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.data.metadata.LibraryMetadataApplier
+import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.toResult
 import com.tanos.inami.database.AlbumDao
 import com.tanos.inami.database.ArtistDao
@@ -17,6 +18,11 @@ import com.tanos.inami.data.internal.TagEdit
 import com.tanos.inami.data.internal.TagWriteOutcome
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.SongEntity
+import android.content.Context
+import android.net.Uri
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -24,6 +30,7 @@ import javax.inject.Singleton
 
 @Singleton
 internal class TagEditRepositoryImpl @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val songDao: SongDao,
     private val artistDao: ArtistDao,
     private val albumDao: AlbumDao,
@@ -48,6 +55,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
                 releaseDate = request.newYear?.takeIf { it > 0 }?.toString() ?: previous.releaseDate,
                 lyrics = request.newLyrics ?: previous.lyrics,
             )
+            if (request.userEdit && request.newGenre != null) genreDao.clearLinksForSong(row.id)
             metadataCacheDao.upsert(
                 com.tanos.inami.data.metadata.mergeEnrichedMetadata(row.id, previous, metadata.toResult())
                     .copy(enriched = previous.enriched),
@@ -74,6 +82,10 @@ internal class TagEditRepositoryImpl @Inject constructor(
 
         when (outcome) {
             is TagWriteOutcome.Success -> {
+                if (request.userEdit) {
+                    applyUserEdit(row, request)
+                    return@withContext TagWriteResult.Success
+                }
                 songDao.update(
                     row.copy(
                         title = request.newTitle?.takeIf { it.isNotBlank() } ?: row.title,
@@ -88,5 +100,46 @@ internal class TagEditRepositoryImpl @Inject constructor(
             is TagWriteOutcome.NeedsSafGrant -> TagWriteResult.NeedsSafGrant(outcome.hint)
             is TagWriteOutcome.Failed -> TagWriteResult.Failed(outcome.reason)
         }
+    }
+
+    // Goes through the applier so a changed artist or album relinks the song; typed genres skip the curator.
+    private suspend fun applyUserEdit(row: SongEntity, request: TagEditRequest) {
+        val genres = request.newGenre
+            ?.split(',', ';')
+            ?.map(String::trim)
+            ?.filter(String::isNotEmpty)
+        if (!genres.isNullOrEmpty()) genreDao.clearLinksForSong(row.id)
+        val cover = request.newArtworkPath?.let { persistEditedCover(row.id, it) }
+        LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao).apply(
+            songId = row.id,
+            result = MetadataResult(
+                title = request.newTitle,
+                artist = request.newArtist,
+                album = request.newAlbum,
+                artworkUrl = cover,
+                lyrics = null,
+                releaseDate = request.newYear?.takeIf { it > 0 }?.toString(),
+                genres = genres.orEmpty(),
+                artistMbid = null,
+                artistCountry = null,
+                sources = emptyList(),
+                notes = emptyList(),
+            ),
+            trackNumber = request.newTrackNumber,
+        )
+    }
+
+    // A fresh name per edit so image caches never serve the previous cover.
+    private fun persistEditedCover(songId: Long, sourcePath: String): String? = runCatching {
+        val source = File(sourcePath).takeIf(File::isFile) ?: return null
+        val dir = File(context.filesDir, EDITED_COVERS_DIR).apply { mkdirs() }
+        dir.listFiles { file -> file.name.startsWith("$songId-") }?.forEach(File::delete)
+        val target = File(dir, "$songId-${System.currentTimeMillis()}.img")
+        source.copyTo(target, overwrite = true)
+        Uri.fromFile(target).toString()
+    }.getOrNull()
+
+    private companion object {
+        const val EDITED_COVERS_DIR = "edited-covers"
     }
 }

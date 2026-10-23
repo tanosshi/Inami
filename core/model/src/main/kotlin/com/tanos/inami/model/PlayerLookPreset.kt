@@ -103,7 +103,7 @@ enum class PlayerLookPreset(
  * The look with values that change nothing on screen set aside: where Comments sits follows the comment button
  * setting outside Player look, and the lyric line's position only matters while the line is shown.
  */
-private fun AppSettings.lookIdentity(): AppSettings = copy(
+internal fun AppSettings.lookIdentity(): AppSettings = copy(
     playerCommentsPosition = PlayerActionPosition.HIDDEN,
     playerStyle = if (playerShowOneLineLyric) playerStyle else playerStyle.copy(lyricLinePosition = LyricLinePosition.ABOVE_TITLE),
 )
@@ -184,41 +184,4 @@ private fun PlayerStyle.losslessChip(): PlayerStyle = copy(
     qualityBadgeLook = QualityBadgeLook.CHIP,
 )
 
-fun AppSettings.withPlayerLookOf(source: AppSettings): AppSettings = copy(
-    uiPreset = source.uiPreset,
-    defaultPlayerLayout = source.defaultPlayerLayout,
-    progressBarStyle = source.progressBarStyle,
-    fluidProgressEnabled = source.fluidProgressEnabled,
-    playerTopBarStyle = source.playerTopBarStyle,
-    playerTopShowBack = source.playerTopShowBack,
-    playerTopShowSongProperties = source.playerTopShowSongProperties,
-    playerTopShowSleepTimer = source.playerTopShowSleepTimer,
-    playerTopShowLyrics = source.playerTopShowLyrics,
-    playerTopShowQueue = source.playerTopShowQueue,
-    playerShowShuffle = source.playerShowShuffle,
-    playerShowRepeat = source.playerShowRepeat,
-    playerShowLike = source.playerShowLike,
-    playerShowLyrics = source.playerShowLyrics,
-    playerCommentButtonEnabled = source.playerCommentButtonEnabled,
-    playerBottomPrefAutoArtworkFallback = source.playerBottomPrefAutoArtworkFallback,
-    playerLikePosition = source.playerLikePosition,
-    playerSleepTimerPosition = source.playerSleepTimerPosition,
-    playerLyricsPosition = source.playerLyricsPosition,
-    playerQueuePosition = source.playerQueuePosition,
-    playerShufflePosition = source.playerShufflePosition,
-    playerRepeatPosition = source.playerRepeatPosition,
-    playerCommentsPosition = source.playerCommentsPosition,
-    playerArtworkTapShowsLyrics = source.playerArtworkTapShowsLyrics,
-    playerAlwaysShowLyrics = source.playerAlwaysShowLyrics,
-    playerCenterTrackInfo = source.playerCenterTrackInfo,
-    playerPlayButtonCornerRadiusDp = source.playerPlayButtonCornerRadiusDp,
-    playerPlayButtonWide = source.playerPlayButtonWide,
-    playerPlayButtonAnimateRadius = source.playerPlayButtonAnimateRadius,
-    playerPlayButtonPlayingRadiusDp = source.playerPlayButtonPlayingRadiusDp,
-    playerShowOneLineLyric = source.playerShowOneLineLyric,
-    playerOneLineLyricsFontScalePercent = source.playerOneLineLyricsFontScalePercent,
-    playerShowSectionSeparator = source.playerShowSectionSeparator,
-    playerShowDragHandle = source.playerShowDragHandle,
-    playerActionOrder = source.playerActionOrder,
-    playerStyle = source.playerStyle,
-)
+fun AppSettings.withPlayerLookOf(source: AppSettings): AppSettings = withPlayerLook(source.toPlayerLook())

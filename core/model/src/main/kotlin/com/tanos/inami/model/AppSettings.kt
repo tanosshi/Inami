@@ -192,6 +192,7 @@ data class AppSettings(
     val playerShowDragHandle: Boolean = true,
     val playerActionOrder: List<PlayerCustomAction> = PlayerCustomAction.entries,
     val playerStyle: PlayerStyle = PlayerStyle(),
+    val savedPlayerLooks: List<SavedPlayerLook> = emptyList(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
     val samsungShrinkCoverOnPause: Boolean = true,
 

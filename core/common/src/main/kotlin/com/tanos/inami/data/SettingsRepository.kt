@@ -68,6 +68,10 @@ interface SettingsRepository {
     suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)
 
     suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings)
+
+    suspend fun updateSavedPlayerLooks(
+        transform: (List<com.tanos.inami.model.SavedPlayerLook>) -> List<com.tanos.inami.model.SavedPlayerLook>,
+    ) = Unit
     suspend fun setFluidProgressEnabled(enabled: Boolean)
     suspend fun setAnimationSpeed(speed: AnimationSpeed)
     suspend fun setVendorAnimationSpeed(speed: AnimationSpeed)

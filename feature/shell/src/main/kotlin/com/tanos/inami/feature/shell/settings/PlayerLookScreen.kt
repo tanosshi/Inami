@@ -79,6 +79,7 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.PlayerCoverShape
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerControlStyle
@@ -111,6 +112,9 @@ internal fun PlayerLookScreen(
     onPresetSelected: (PlayerLookPreset) -> Unit,
     customLook: AppSettings?,
     onCustomSelected: (AppSettings) -> Unit,
+    onSavedSelected: (SavedPlayerLook) -> Unit,
+    onRenameSaved: (String, String) -> Unit,
+    onDeleteSaved: (String) -> Unit,
     onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
     onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
     onPlayerLayoutChange: (DefaultPlayerLayout) -> Unit,
@@ -229,6 +233,9 @@ internal fun PlayerLookScreen(
             onPresetSelected = onPresetSelected,
             customLook = customLook,
             onCustomSelected = onCustomSelected,
+            onSavedSelected = onSavedSelected,
+            onRenameSaved = onRenameSaved,
+            onDeleteSaved = onDeleteSaved,
             onUndo = onUndo,
             contentPadding = padding,
         )

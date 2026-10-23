@@ -79,6 +79,43 @@ class PlayerLookPresetTest {
     }
 
     @Test
+    fun `a look snapshot carries every look setting and nothing else`() {
+        val glass = PlayerLookPreset.GLASS.applyTo(AppSettings(themeMode = ThemeMode.DARK))
+        val restored = AppSettings().withPlayerLook(glass.toPlayerLook())
+        assertEquals(PlayerLookPreset.GLASS, PlayerLookPreset.detect(restored))
+        assertEquals(ThemeMode.SYSTEM, restored.themeMode)
+    }
+
+    @Test
+    fun `a saved look matches until it is tweaked`() {
+        val tweaked = PlayerLookPreset.FROSTED.applyTo(AppSettings()).let {
+            it.copy(playerStyle = it.playerStyle.copy(showVolumeSlider = false, blurPercent = 30))
+        }
+        val saved = SavedPlayerLook(id = "a", name = "Mine", look = tweaked.toPlayerLook())
+        assertEquals(true, saved.matches(tweaked))
+        assertEquals(false, saved.matches(tweaked.copy(playerStyle = tweaked.playerStyle.copy(blurPercent = 40))))
+        assertEquals(true, saved.matches(AppSettings().withPlayerLook(saved.look)))
+    }
+
+    @Test
+    fun `a shared look file brings back the exact look`() {
+        val glass = PlayerLookPreset.GLASS.applyTo(AppSettings()).let {
+            it.copy(playerStyle = it.playerStyle.copy(blurPercent = 70, headerWeight = 7))
+        }
+        val saved = SavedPlayerLook(id = "x", name = "  Night glass  ", look = glass.toPlayerLook())
+        val decoded = PlayerLookFile.decode(PlayerLookFile.encode(saved))
+        assertEquals(saved.look, decoded?.look)
+        assertEquals("Night glass", decoded?.name)
+    }
+
+    @Test
+    fun `files that are not player looks are refused`() {
+        assertNull(PlayerLookFile.decode("""{"format":"something-else","name":"x","look":{}}"""))
+        assertNull(PlayerLookFile.decode("not json"))
+        assertEquals(PlayerLookSnapshot(), PlayerLookFile.decode("""{"format":"inami-player-look","name":"Old","look":{}}""")?.look)
+    }
+
+    @Test
     fun `presets keep comments hidden unless the user enabled them`() {
         PlayerLookPreset.entries.forEach { preset ->
             assertEquals(PlayerActionPosition.HIDDEN, preset.applyTo(AppSettings()).playerCommentsPosition)

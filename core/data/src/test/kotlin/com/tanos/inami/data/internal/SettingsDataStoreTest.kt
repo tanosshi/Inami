@@ -8,6 +8,7 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.StoredQuaternion
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.toPlayerLook
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +95,23 @@ class SettingsDataStoreTest {
             ),
             saved.progressBarStateStyles,
         )
+    }
+
+    @Test
+    fun `saved player looks persist and a preset resets the lyric line size`() = runTest {
+        val file = File(createTempDirectory("inami-saved-looks").toFile(), "settings.preferences_pb")
+        val store = SettingsDataStore(PreferenceDataStoreFactory.create(scope = backgroundScope, produceFile = { file }))
+        store.edit { it.setPlayerOneLineLyricsFontScalePercent(150) }
+        store.updatePlayerLook(com.tanos.inami.model.PlayerLookPreset.GLASS::applyTo)
+        val glass = store.settings.first()
+        assertEquals(com.tanos.inami.model.DEFAULT_PLAYER_ONE_LINE_LYRICS_FONT_SCALE_PERCENT, glass.playerOneLineLyricsFontScalePercent)
+
+        val saved = com.tanos.inami.model.SavedPlayerLook(id = "mine", name = "Mine", look = glass.toPlayerLook())
+        store.updateSavedPlayerLooks { listOf(saved) }
+        assertEquals(listOf(saved), store.settings.first().savedPlayerLooks)
+
+        store.updateSavedPlayerLooks { emptyList() }
+        assertTrue(store.settings.first().savedPlayerLooks.isEmpty())
     }
 
     @Test

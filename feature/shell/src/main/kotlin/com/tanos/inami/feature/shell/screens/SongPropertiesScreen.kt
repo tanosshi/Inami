@@ -1,274 +1,98 @@
 package com.tanos.inami.feature.shell.screens
 
-import com.tanos.inami.common.userMessage
-
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.MusicOff
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import com.tanos.inami.data.MetadataRepository
-import com.tanos.inami.data.MusicRepository
-import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.StreamingRepository
-import com.tanos.inami.data.metadata.MetadataInput
-import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.Song
-import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.StreamSource
-import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.feature.library.lastfm.LastFmTrackCard
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
-data class SongPropertiesState(
-    val title: String = "",
-    val artist: String? = null,
-    val album: String? = null,
-    val artworkModel: Any? = null,
-    val details: List<Pair<String, String>> = emptyList(),
-    val enriched: MetadataResult? = null,
-    val enrichedRows: List<Triple<String, String, String>> = emptyList(),
-    val fetching: Boolean = false,
-    val isLocalFile: Boolean = false,
-    val selectiveEnriching: Boolean = false,
-    val selectiveMessage: String? = null,
-    val selectiveFailed: Boolean = false,
-)
-
-@HiltViewModel
-class SongPropertiesViewModel @Inject constructor(
-    private val musicRepository: MusicRepository,
-    private val metadataRepository: MetadataRepository,
-    private val streamingRepository: StreamingRepository,
-    private val settingsRepository: SettingsRepository,
-) : ViewModel() {
-
-    private val _state = MutableStateFlow(SongPropertiesState())
-    val state: StateFlow<SongPropertiesState> = _state.asStateFlow()
-
-    fun loadLocal(songId: Long) {
-        viewModelScope.launch {
-            val song = musicRepository.getSong(songId) ?: return@launch
-            _state.value = SongPropertiesState(
-                title = song.title,
-                artist = song.artist,
-                album = song.album,
-                artworkModel = song.artworkUri,
-                details = song.detailRows(),
-                isLocalFile = song.source == SongSource.LOCAL,
-            )
-            runCatching { metadataRepository.observe(songId).first() }
-                .getOrNull()
-                ?.let { result ->
-                    _state.value = _state.value.copy(
-                        enriched = result,
-                        enrichedRows = enrichedRows(song, result),
-                    )
-                }
-        }
-    }
-
-    fun enrichLocal(songId: Long) {
-        if (_state.value.selectiveEnriching) return
-        viewModelScope.launch {
-            val song = musicRepository.getSong(songId)
-            if (song == null || song.source != SongSource.LOCAL) {
-                _state.value = _state.value.copy(
-                    selectiveMessage = "Metadata download is only available for local files",
-                    selectiveFailed = true,
-                )
-                return@launch
-            }
-            val settings = settingsRepository.observeSettings().first()
-            val options = settings.metadataEnricherOptions
-            val hasCustomProvider = settings.customMetadataProviders.any { it.enabled }
-            if (options.isEmpty() && !hasCustomProvider) {
-                _state.value = _state.value.copy(
-                    selectiveMessage = "Customize the metadata enricher before downloading metadata",
-                    selectiveFailed = true,
-                )
-                return@launch
-            }
-
-            _state.value = _state.value.copy(
-                selectiveEnriching = true,
-                selectiveMessage = "Preparing metadata download…",
-                selectiveFailed = false,
-            )
-            try {
-                val (result, differences) = metadataRepository.enrich(
-                    songId = song.id,
-                    input = MetadataInput(
-                        title = song.title,
-                        artist = song.artist,
-                        album = song.album,
-                        durationMs = song.durationMs,
-                        sourceUrl = song.streamSourceUrl,
-                    ),
-                    options = options,
-                    onProgress = { _, step ->
-                        _state.value = _state.value.copy(selectiveMessage = step)
-                    },
-                )
-                val refreshed = musicRepository.getSong(songId) ?: song
-                _state.value = _state.value.copy(
-                    title = refreshed.title,
-                    artist = refreshed.artist,
-                    album = refreshed.album,
-                    artworkModel = refreshed.artworkUri ?: result.artworkUrl,
-                    details = refreshed.detailRows(),
-                    enriched = result,
-                    enrichedRows = enrichedRows(refreshed, result),
-                    selectiveEnriching = false,
-                    selectiveMessage = if (differences.isEmpty()) {
-                        "Metadata is already up to date"
-                    } else {
-                        "Metadata downloaded"
-                    },
-                    selectiveFailed = false,
-                )
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Throwable) {
-                _state.value = _state.value.copy(
-                    selectiveEnriching = false,
-                    selectiveMessage = error.userMessage?.takeIf { it.isNotBlank() }
-                        ?: "Metadata download failed",
-                    selectiveFailed = true,
-                )
-            }
-        }
-    }
-
-    fun loadOnline(title: String, artist: String?, artworkUrl: String?, sourceUrl: String, durationMs: Long) {
-        _state.value = SongPropertiesState(
-            title = title,
-            artist = artist,
-            artworkModel = artworkUrl,
-            details = buildList {
-                if (durationMs > 0) add("Duration" to formatDurationMs(durationMs))
-                add("Source" to sourceUrl)
-                add("Type" to "Online stream")
-            },
-        )
-        viewModelScope.launch {
-            val settings = settingsRepository.observeSettings().first()
-            if (settings.metadataEnricherOptions.isEmpty()) return@launch
-            _state.value = _state.value.copy(fetching = true)
-            val fetched = runCatching {
-                streamingRepository.cleanTrackMetadata(
-                    RemoteTrack(
-                        sourceId = sourceUrl.substringAfter("watch?v=").substringBefore('&'),
-                        sourceUrl = sourceUrl,
-                        title = title,
-                        artist = artist,
-                        durationMs = durationMs,
-                        thumbnailUrl = artworkUrl,
-                        backend = StreamSource.NEWPIPE,
-                    ),
-                )
-            }.getOrNull()
-            _state.value = _state.value.copy(
-                fetching = false,
-                enrichedRows = fetched?.let { track ->
-                    buildList {
-                        if (track.title != title) add(Triple("Title", title, track.title))
-                        val fetchedArtist = track.artist
-                        if (fetchedArtist != null && fetchedArtist != artist) {
-                            add(Triple("Artist", artist.orEmpty(), fetchedArtist))
-                        }
-                        if (track.thumbnailUrl != null && track.thumbnailUrl != artworkUrl) {
-                            add(Triple("Cover", "Original", "Fetched"))
-                        }
-                    }
-                }.orEmpty(),
-            )
-        }
-    }
-}
-
-private fun Song.detailRows(): List<Pair<String, String>> = buildList {
-    if (album.isNotBlank()) add("Album" to album)
-    if (durationMs > 0) add("Duration" to formatDurationMs(durationMs))
-    if (trackNumber > 0) add("Track number" to trackNumber.toString())
-    if (discNumber > 0) add("Disc" to discNumber.toString())
-    if (year > 0) add("Year" to year.toString())
-    if (genres.isNotEmpty()) add("Genres" to genres.joinToString(", "))
-    mimeType?.let { add("Format" to it) }
-    bitrate?.takeIf { it > 0 }?.let { add("Bitrate" to "${it / 1000} kbps") }
-    sampleRate?.takeIf { it > 0 }?.let { add("Sample rate" to sampleRateLabel(it, mimeType)) }
-    if (sizeBytes > 0) add("File size" to formatBytes(sizeBytes))
-    trackGainDb?.let { add("Track gain" to "${"%.2f".format(it)} dB") }
-    albumGainDb?.let { add("Album gain" to "${"%.2f".format(it)} dB") }
-    streamSourceBackend?.let { add("Stream backend" to it.name) }
-    add("Path" to (streamSourceUrl ?: sourceUri))
-}
-
-private fun formatBytes(bytes: Long): String = when {
-    bytes >= 1_073_741_824 -> "%.2f GB".format(bytes / 1_073_741_824.0)
-    bytes >= 1_048_576 -> "%.1f MB".format(bytes / 1_048_576.0)
-    bytes >= 1_024 -> "%.0f KB".format(bytes / 1_024.0)
-    else -> "$bytes B"
-}
-
-private fun enrichedRows(song: Song, result: MetadataResult): List<Triple<String, String, String>> = buildList {
-    result.title?.takeIf { it.isNotBlank() }?.let { add(Triple("Title", song.title, it)) }
-    result.artist?.takeIf { it.isNotBlank() }?.let { add(Triple("Artist", song.artist, it)) }
-    result.album?.takeIf { it.isNotBlank() }?.let { add(Triple("Album", song.album, it)) }
-    result.releaseDate?.takeIf { it.isNotBlank() }?.let {
-        add(Triple("Release date", song.year.takeIf { y -> y > 0 }?.toString().orEmpty(), it))
-    }
-    if (result.genres.isNotEmpty()) {
-        add(Triple("Genres", song.genres.joinToString(", "), result.genres.joinToString(", ")))
-    }
-    if (!result.lyrics.isNullOrBlank()) add(Triple("Lyrics", "Not embedded", "Fetched"))
-    if (!result.artworkUrl.isNullOrBlank()) add(Triple("Cover", "Original", "Fetched"))
-    if (result.sources.isNotEmpty()) add(Triple("Sources", "", result.sources.joinToString(", ")))
-}
-
-private fun formatDurationMs(durationMs: Long): String {
-    val totalSec = durationMs / 1_000
-    val minutes = totalSec / 60
-    val seconds = totalSec % 60
-    return "%d:%02d".format(minutes, seconds)
-}
+internal val PropertiesCoverShape = RoundedCornerShape(36.dp)
+internal val PropertiesCoverSize = 224.dp
 
 @Composable
 fun SongPropertiesScreen(
@@ -280,10 +104,16 @@ fun SongPropertiesScreen(
     onlineDurationMs: Long = 0L,
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
     viewModel: SongPropertiesViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
     LaunchedEffect(songId, onlineSourceUrl) {
         when {
             songId != null -> viewModel.loadLocal(songId)
@@ -296,145 +126,346 @@ fun SongPropertiesScreen(
             )
         }
     }
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { event ->
+            val text = when (event) {
+                is SongPropertiesEvent.Message -> event.text
+                is SongPropertiesEvent.Saved -> {
+                    haptic.successPulse()
+                    event.text
+                }
+            }
+            snackbarHostState.currentSnackbarData?.dismiss()
+            scope.launch { snackbarHostState.showSnackbar(text) }
+        }
+    }
+
+    val editor = state.editor
+    val lastEditor = remember { mutableStateOf<SongTagEditorState?>(null) }
+    SideEffect { if (editor != null) lastEditor.value = editor }
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+    val leaveEditing = {
+        if (editor?.hasChanges == true) {
+            confirmDiscard = true
+        } else {
+            haptic.sectionClose()
+            viewModel.cancelEditing()
+        }
+    }
+    BackHandler(enabled = editor != null && !editor.saving) { leaveEditing() }
+
+    val writeRequestLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result -> viewModel.onStorageAccessResult(result.resultCode == Activity.RESULT_OK) }
+    val folderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        val granted = uri != null && runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }.isSuccess
+        viewModel.onStorageAccessResult(granted)
+    }
+    val coverPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) viewModel.pickCover(uri)
+    }
+    LaunchedEffect(state.storageAccess) {
+        val request = state.storageAccess ?: return@LaunchedEffect
+        viewModel.storageAccessLaunched()
+        val launched = runCatching {
+            when (request) {
+                is StorageAccessRequest.MediaStoreWrite -> {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) error("MediaStore write requests need Android 11")
+                    val sender = MediaStore.createWriteRequest(context.contentResolver, listOf(Uri.parse(request.uri)))
+                        .intentSender
+                    writeRequestLauncher.launch(IntentSenderRequest.Builder(sender).build())
+                }
+                StorageAccessRequest.FolderGrant -> folderLauncher.launch(null)
+            }
+        }.isSuccess
+        if (!launched) viewModel.onStorageAccessResult(false)
+    }
+
+    val bottomInset = maxOf(
+        contentPadding.calculateBottomPadding(),
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+    )
 
     Scaffold(
         modifier = modifier,
         topBar = {
             InamiTopBar(
-                title = "Song properties",
-                onNavigateUp = onNavigateUp,
+                title = if (editor != null) "Edit tags" else "Song properties",
+                onNavigateUp = if (editor != null) {
+                    { if (!editor.saving) leaveEditing() }
+                } else {
+                    onNavigateUp
+                },
+                navigationIcon = if (editor != null) Icons.Filled.Close else Icons.AutoMirrored.Filled.ArrowBack,
                 actions = {
-                    if (state.isLocalFile && songId != null) {
+                    AnimatedVisibility(
+                        visible = editor == null && state.canEdit && songId != null,
+                        enter = scaleIn(motion.fastSpatial()) + fadeIn(motion.fastEffects()),
+                        exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+                    ) {
                         IconButton(
                             onClick = {
-                                haptic.quickClick()
-                                viewModel.enrichLocal(songId)
+                                haptic.sectionOpen()
+                                viewModel.startEditing()
                             },
-                            enabled = !state.selectiveEnriching,
                             shapes = IconButtonDefaults.shapes(),
                         ) {
-                            if (state.selectiveEnriching) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp,
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Filled.Download,
-                                    contentDescription = "Download metadata",
-                                )
-                            }
+                            Icon(Icons.Outlined.Edit, contentDescription = "Edit tags")
                         }
                     }
                 },
             )
         },
+        snackbarHost = {
+            SnackbarHost(
+                snackbarHostState,
+                modifier = Modifier.padding(bottom = if (editor != null) EditorToolbarClearance else bottomInset),
+            )
+        },
+        contentWindowInsets = WindowInsets(0.dp),
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.padding(innerPadding).fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding()),
         ) {
-            item(key = "hero") {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        ArtworkImage(
-                            model = state.artworkModel,
-                            contentDescription = null,
-                            modifier = Modifier.size(88.dp),
-                            shape = RoundedCornerShape(16.dp),
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                state.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            state.artist?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, style = MaterialTheme.typography.bodyMedium)
+            AnimatedContent(
+                targetState = editor != null,
+                transitionSpec = {
+                    (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.96f))
+                        .togetherWith(fadeOut(motion.fastEffects()))
+                },
+                label = "propertiesMode",
+            ) { editing ->
+                val shownEditor = editor ?: lastEditor.value
+                if (editing && shownEditor != null) {
+                    SongTagEditorContent(
+                        editor = shownEditor,
+                        canChangeCover = state.canChangeCover,
+                        bottomPadding = bottomInset + EditorToolbarClearance,
+                        onFieldChange = viewModel::updateField,
+                        onRevertField = viewModel::revertField,
+                        onPickCover = {
+                            coverPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        onResetCover = viewModel::resetCover,
+                        onUseSuggestedCover = viewModel::useSuggestedCover,
+                        onEmbedLyricsChange = viewModel::setEmbedLyrics,
+                    )
+                } else {
+                    SongPropertiesContent(
+                        state = state,
+                        bottomPadding = bottomInset + 24.dp,
+                        onEdit = {
+                            haptic.sectionOpen()
+                            viewModel.startEditing()
+                        },
+                        onEnrich = {
+                            haptic.quickClick()
+                            viewModel.startEditing(enrichNow = true)
+                        },
+                        onCopy = { label, value ->
+                            haptic.quickClick()
+                            copyToClipboard(context, label, value)
+                            scope.launch {
+                                snackbarHostState.currentSnackbarData?.dismiss()
+                                snackbarHostState.showSnackbar("$label copied")
                             }
-                            state.album?.takeIf { it.isNotBlank() }?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            state.artist?.takeIf { it.isNotBlank() }?.let { artist ->
-                item(key = "lastfm-track") {
-                    com.tanos.inami.feature.library.lastfm.LastFmTrackCard(artist = artist, title = state.title, inset = 0.dp)
-                }
-            }
-            state.selectiveMessage?.let { message ->
-                item(key = "selective-enrichment-status") {
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (state.selectiveFailed) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
                         },
                     )
                 }
             }
-            if (state.details.isNotEmpty()) {
-                item(key = "details-header") {
-                    Text("Details", style = MaterialTheme.typography.titleMedium)
-                }
-                items(state.details.size, key = { "detail_$it" }) { index ->
-                    val (label, value) = state.details[index]
-                    PropertyRow(label = label, value = value)
-                }
-            }
-            if (state.fetching) {
-                item(key = "fetching") {
-                    Text(
-                        "Fetching enriched data…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+            AnimatedVisibility(
+                visible = editor != null,
+                modifier = Modifier.align(Alignment.BottomCenter),
+                enter = slideInVertically(motion.spatial()) { it } + fadeIn(motion.effects()),
+                exit = slideOutVertically(motion.fastSpatial()) { it } + fadeOut(motion.fastEffects()),
+            ) {
+                val shownEditor = editor ?: lastEditor.value
+                if (shownEditor != null) {
+                    SongTagEditorToolbar(
+                        editor = shownEditor,
+                        bottomInset = bottomInset,
+                        onRevertAll = {
+                            haptic.quickClick()
+                            viewModel.revertAll()
+                        },
+                        onEnrich = {
+                            haptic.quickClick()
+                            viewModel.enrich()
+                        },
+                        onStopEnriching = {
+                            haptic.quickClick()
+                            viewModel.stopEnriching()
+                        },
+                        onSave = {
+                            haptic.quickClick()
+                            viewModel.save()
+                        },
                     )
                 }
             }
-            if (state.enrichedRows.isNotEmpty()) {
-                item(key = "enriched-header") {
-                    Column {
-                        HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                        Text("Enriched data", style = MaterialTheme.typography.titleMedium)
+        }
+    }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard changes?") },
+            text = {
+                Text(
+                    if (editor?.enrichedThisSession == true) {
+                        "The file stays as it is. What the enricher found is already in your library."
+                    } else {
+                        "Your edits won't be saved."
+                    },
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDiscard = false
+                        haptic.sectionClose()
+                        viewModel.cancelEditing()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }, shapes = ButtonDefaults.shapes()) {
+                    Text("Keep editing")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun SongPropertiesContent(
+    state: SongPropertiesState,
+    bottomPadding: Dp,
+    onEdit: () -> Unit,
+    onEnrich: () -> Unit,
+    onCopy: (label: String, value: String) -> Unit,
+) {
+    when {
+        state.loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        state.notFound -> MissingSong()
+        else -> LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = bottomPadding),
+        ) {
+            item(key = "hero") {
+                PropertiesHero(state = state, onEdit = onEdit, onEnrich = onEnrich)
+            }
+            state.artist?.takeIf { it.isNotBlank() }?.let { artist ->
+                item(key = "lastfm-track") {
+                    LastFmTrackCard(
+                        artist = artist,
+                        title = state.title,
+                        inset = 0.dp,
+                        modifier = Modifier.padding(top = 20.dp),
+                    )
+                }
+            }
+            state.sections.forEach { section -> propertySection(section, onCopy) }
+            if (state.fetching) {
+                item(key = "fetching") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LoadingIndicator(Modifier.size(32.dp))
                         Text(
-                            "What the metadata enricher found compared to the original.",
-                            style = MaterialTheme.typography.bodySmall,
+                            "Looking for better metadata…",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
-                items(state.enrichedRows.size, key = { "enriched_$it" }) { index ->
-                    val (label, old, new) = state.enrichedRows[index]
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Text(label, style = MaterialTheme.typography.labelLarge)
-                        if (old.isNotBlank() && old != new) {
-                            Text(
-                                old,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough,
-                            )
-                        }
-                        Text(new, style = MaterialTheme.typography.bodyMedium)
-                    }
+            }
+            enrichedSection(state.enrichedEntries)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PropertiesHero(state: SongPropertiesState, onEdit: () -> Unit, onEnrich: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        ArtworkImage(
+            model = state.artworkModel,
+            contentDescription = null,
+            modifier = Modifier.size(PropertiesCoverSize),
+            shape = PropertiesCoverShape,
+        )
+        Spacer(Modifier.size(20.dp))
+        Text(
+            state.title,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            textAlign = TextAlign.Center,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis,
+        )
+        state.artist?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        state.album?.takeIf { it.isNotBlank() }?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (state.highlights.isNotEmpty()) {
+            FlowRow(
+                modifier = Modifier.padding(top = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                state.highlights.forEach { HighlightChip(it) }
+            }
+        }
+        if (state.canEdit) {
+            Row(
+                modifier = Modifier.padding(top = 20.dp).widthIn(max = 420.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onEdit,
+                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
+                    Spacer(Modifier.size(ButtonDefaults.MediumIconSpacing))
+                    Text("Edit", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                }
+                Button(
+                    onClick = onEnrich,
+                    modifier = Modifier.weight(1f).heightIn(min = ButtonDefaults.MediumContainerHeight),
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                ) {
+                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(ButtonDefaults.MediumIconSize))
+                    Spacer(Modifier.size(ButtonDefaults.MediumIconSpacing))
+                    Text("Enrich", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
                 }
             }
         }
@@ -442,29 +473,139 @@ fun SongPropertiesScreen(
 }
 
 @Composable
-private fun PropertyRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+private fun HighlightChip(text: String) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Text(
-            label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyMedium,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 24.dp).weight(1f, fill = false),
+            text,
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
         )
     }
 }
 
-private fun sampleRateLabel(sampleRate: Int, mimeType: String?): String {
-    val dsd = mimeType?.lowercase()?.let { "dsf" in it || "dff" in it || "dsd" in it } == true || sampleRate > 1_000_000
-    if (!dsd) return "${"%.1f".format(sampleRate / 1000.0)} kHz"
-    val multiple = if (sampleRate % 44_100 == 0) sampleRate / 44_100 else sampleRate / 48_000
-    return "DSD$multiple · ${"%.4f".format(sampleRate / 1_000_000.0)} MHz"
+private fun LazyListScope.propertySection(section: PropertySection, onCopy: (String, String) -> Unit) {
+    item(key = "section_${section.title}") { SegmentedListHeader(section.title) }
+    section.entries.forEachIndexed { index, entry ->
+        item(key = "section_${section.title}_${entry.label}") {
+            SegmentedListItem(
+                index = index,
+                count = section.entries.size,
+                onClick = if (entry.copyable) {
+                    { onCopy(entry.label, entry.value) }
+                } else {
+                    null
+                },
+                onClickLabel = if (entry.copyable) "Copy ${entry.label.lowercase()}" else null,
+            ) {
+                Text(
+                    entry.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    entry.value,
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.End,
+                    maxLines = if (entry.copyable) 3 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                if (entry.copyable) {
+                    Icon(
+                        Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.enrichedSection(entries: List<EnrichedEntry>) {
+    if (entries.isEmpty()) return
+    item(key = "enriched_header") { SegmentedListHeader("Found by the enricher") }
+    entries.forEachIndexed { index, entry ->
+        item(key = "enriched_${entry.label}") {
+            SegmentedListItem(index = index, count = entries.size) {
+                Text(
+                    entry.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    if (entry.before.isNotBlank() && entry.before != entry.after) {
+                        Text(
+                            entry.before,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textDecoration = TextDecoration.LineThrough,
+                            textAlign = TextAlign.End,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        entry.after,
+                        style = MaterialTheme.typography.bodyLarge,
+                        textAlign = TextAlign.End,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MissingSong() {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(96.dp)
+                .padding(4.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                shape = MaterialShapes.Cookie9Sided.toShape(),
+                color = MaterialTheme.colorScheme.secondaryContainer,
+            ) {}
+            Icon(
+                Icons.Outlined.MusicOff,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.size(40.dp),
+            )
+        }
+        Text(
+            "Song not found",
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.padding(top = 20.dp),
+        )
+        Text(
+            "It may have been removed from your library.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+private fun copyToClipboard(context: android.content.Context, label: String, value: String) {
+    val manager = context.getSystemService(android.content.ClipboardManager::class.java) ?: return
+    manager.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
 }

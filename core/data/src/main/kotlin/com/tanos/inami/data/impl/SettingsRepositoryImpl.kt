@@ -124,6 +124,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setProgressBarStateStyles(styles) }
     override suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout) =
         store.edit { it.setDefaultPlayerLayout(layout) }
+    override suspend fun updateSavedPlayerLooks(
+        transform: (List<com.tanos.inami.model.SavedPlayerLook>) -> List<com.tanos.inami.model.SavedPlayerLook>,
+    ) = store.updateSavedPlayerLooks(transform)
+
     override suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) =
         store.updatePlayerLook(transform)
     override suspend fun setFluidProgressEnabled(enabled: Boolean) =
