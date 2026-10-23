@@ -64,6 +64,7 @@ import com.tanos.inami.model.UiPreset
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -106,6 +107,14 @@ internal class SettingsDataStore(
 
     suspend fun edit(block: suspend (MutablePreferencesScope) -> Unit) {
         dataStore.edit { prefs -> block(MutablePreferencesScope(prefs)) }
+    }
+
+    /** Every stored key as written, for backups. */
+    suspend fun rawSnapshot(): Preferences = data.first()
+
+    /** Writes backed-up keys straight into the store; [SettingsBackupKeys] guards names and types. */
+    suspend fun editRaw(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        dataStore.edit { prefs -> block(prefs) }
     }
 
     suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) {

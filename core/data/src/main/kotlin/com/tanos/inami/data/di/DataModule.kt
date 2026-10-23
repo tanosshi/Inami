@@ -204,6 +204,9 @@ internal interface DataModule {
     @Binds @Singleton
     fun bindSyncRepository(impl: SyncRepositoryImpl): SyncRepository
 
+    @Binds @dagger.multibindings.IntoSet
+    fun bindEqualizerBackup(impl: com.tanos.inami.data.equalizer.io.EqualizerBackupContributor): com.tanos.inami.data.BackupContributor
+
     @Binds @Singleton
     fun bindCrossSyncRepository(impl: CrossSyncRepositoryImpl): CrossSyncRepository
 

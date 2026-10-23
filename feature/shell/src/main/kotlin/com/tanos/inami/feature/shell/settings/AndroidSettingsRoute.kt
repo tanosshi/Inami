@@ -958,7 +958,7 @@ private fun ExportBackupContent(
             totalCount = availableSettings.size,
         ) {
             availableSettings.forEach { item ->
-                BackupChoice(item.label, item in settings) { 
+                BackupChoice(item.label, item in settings, supporting = item.description) { 
                     haptic.microDialPrecision()
                     settings = settings.toggle(item) 
                 }
@@ -1043,7 +1043,9 @@ private fun ImportBackupContent(
             selectedCount = settings.size,
             totalCount = preview.settingsGroups.size,
         ) {
-            preview.settingsGroups.forEach { item -> BackupChoice(item.label, item in settings) { haptic.microDialPrecision(); settings = settings.toggle(item) } }
+            preview.settingsGroups.forEach { item ->
+                BackupChoice(item.label, item in settings, supporting = item.description) { haptic.microDialPrecision(); settings = settings.toggle(item) }
+            }
         }
         if (preview.playlists.isNotEmpty() || preview.smartPlaylists.isNotEmpty()) BackupGroup(
             title = "Playlists",
@@ -1183,10 +1185,15 @@ private fun BackupGroup(
 
 
 @Composable
-private fun BackupChoice(label: String, checked: Boolean, onClick: () -> Unit) {
+private fun BackupChoice(label: String, checked: Boolean, supporting: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
         Checkbox(checked, onCheckedChange = { onClick() })
-        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+            if (supporting != null) {
+                Text(supporting, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
     }
 }
 

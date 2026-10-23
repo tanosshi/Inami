@@ -13,6 +13,7 @@ import com.tanos.inami.data.BackupPlayStat
 import com.tanos.inami.data.BackupTelemetryCounter
 import com.tanos.inami.data.BackupPlaylist
 import com.tanos.inami.data.BackupCatalog
+import com.tanos.inami.data.BackupContributor
 import com.tanos.inami.data.BackupCatalogItem
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
@@ -24,6 +25,8 @@ import com.tanos.inami.data.LibraryBackup
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.internal.BackupSongMatcher
+import com.tanos.inami.data.internal.SettingsBackupKeys
+import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
@@ -60,6 +63,8 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
     private val settingsRepository: SettingsRepository,
+    private val settingsStore: SettingsDataStore,
+    private val contributors: Set<@JvmSuppressWildcards BackupContributor>,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SyncRepository {
 
@@ -131,12 +136,24 @@ internal class SyncRepositoryImpl @Inject constructor(
     ): InamiResult<Unit> = io {
         val songById = songDao.observeAll().first().associateBy { it.id }
 
-        val settings = selection.settingsGroups.takeIf { it.isNotEmpty() }?.let { groups ->
+        val storedGroups = selection.settingsGroups - BackupSettingsGroup.CUSTOM_PROVIDERS
+        val preferences = storedGroups.takeIf { it.isNotEmpty() }?.let { groups ->
+            SettingsBackupKeys.export(settingsStore.rawSnapshot(), groups)
+        }
+        val extras = contributors
+            .filter { it.group in selection.settingsGroups }
+            .mapNotNull { contributor -> contributor.export()?.let { contributor.id to it } }
+            .toMap()
+            .takeIf { it.isNotEmpty() }
+        // Provider header secrets live outside the settings store, so providers travel decoded, headers included.
+        val settings = if (BackupSettingsGroup.CUSTOM_PROVIDERS in selection.settingsGroups) {
             val element = json.encodeToJsonElement(
                 AppSettings.serializer(),
                 settingsRepository.observeSettings().first(),
             ).jsonObject
-            JsonObject(element.filterKeys { key -> groups.any { key in settingKeys(it) } })
+            JsonObject(element.filterKeys { it == CUSTOM_PROVIDERS_KEY })
+        } else {
+            null
         }
 
         val playlists = selection.playlistIds.takeIf { it.isNotEmpty() }?.let { ids ->
@@ -217,6 +234,8 @@ internal class SyncRepositoryImpl @Inject constructor(
             exportedAtSec = nowSec(),
             settings = settings,
             settingsGroups = selection.settingsGroups,
+            preferences = preferences,
+            extras = extras,
             playlists = playlists,
             smartPlaylists = smart,
             playStats = stats,
@@ -254,12 +273,39 @@ internal class SyncRepositoryImpl @Inject constructor(
         var statsRestored = 0
         var metadataRestored = 0
 
-        backup.settings?.let { objectValue ->
-            val s = json.decodeFromJsonElement(AppSettings.serializer(), objectValue)
-            val present = (objectValue as? JsonObject)?.keys.orEmpty()
-            selection.settingsGroups.intersect(availableSettingsGroups(backup)).forEach { group ->
-                restoreSettingsGroup(group, s, present)
+        val settingsGroups = selection.settingsGroups.intersect(availableSettingsGroups(backup))
+        val storedPreferences = backup.preferences
+        if (storedPreferences != null) {
+            val storedGroups = settingsGroups - BackupSettingsGroup.CUSTOM_PROVIDERS
+            if (storedGroups.isNotEmpty()) {
+                val restored = HashSet<BackupSettingsGroup>()
+                settingsStore.editRaw { prefs -> restored += SettingsBackupKeys.restore(prefs, storedPreferences, storedGroups) }
+                contributors.forEach { contributor ->
+                    if (contributor.group !in storedGroups) return@forEach
+                    val data = backup.extras?.get(contributor.id) ?: return@forEach
+                    contributor.restore(data)
+                    restored += contributor.group
+                }
+                settingsGroupsRestored += restored.size
+                // The launcher alias is a component switch, not a stored value, so it is applied again.
+                if (BackupSettingsGroup.APPEARANCE in restored) {
+                    val current = settingsStore.settings.first()
+                    settingsRepository.setLauncherIdentity(current.launcherIconId, current.launcherNameId)
+                }
+            }
+            val providers = backup.settings
+            if (BackupSettingsGroup.CUSTOM_PROVIDERS in settingsGroups && providers != null) {
+                val s = json.decodeFromJsonElement(AppSettings.serializer(), providers)
+                restoreSettingsGroup(BackupSettingsGroup.CUSTOM_PROVIDERS, s, providers.keys)
                 settingsGroupsRestored++
+            }
+        } else {
+            backup.settings?.let { objectValue ->
+                val s = json.decodeFromJsonElement(AppSettings.serializer(), objectValue)
+                settingsGroups.forEach { group ->
+                    restoreSettingsGroup(group, s, objectValue.keys)
+                    settingsGroupsRestored++
+                }
             }
         }
 
@@ -319,9 +365,13 @@ internal class SyncRepositoryImpl @Inject constructor(
         InamiResult.Success(BackupResult(playlistsRestored, settingsGroupsRestored, statsRestored, metadataRestored))
     }
 
-    /** [present] holds the keys the backup really contains, so settings added after it was made keep their values. */
+    /**
+     * Restores a group from decoded settings, the format of backups before schema 6 and of custom providers.
+     * [present] holds the keys the backup really contains, so settings added after it was made keep their values.
+     */
     private suspend fun restoreSettingsGroup(group: BackupSettingsGroup, s: AppSettings, present: Set<String>) {
         when (group) {
+            BackupSettingsGroup.PLAYBACK, BackupSettingsGroup.LIBRARY, BackupSettingsGroup.WIDGETS -> Unit
             BackupSettingsGroup.APPEARANCE -> {
                 settingsRepository.setNavMode(s.navMode)
                 settingsRepository.setThemeMode(s.themeMode)
@@ -441,63 +491,18 @@ internal class SyncRepositoryImpl @Inject constructor(
     }
 
     private fun availableSettingsGroups(backup: LibraryBackup): Set<BackupSettingsGroup> = when {
+        backup.preferences != null -> backup.settingsGroups.filterTo(HashSet()) { group ->
+            if (group == BackupSettingsGroup.CUSTOM_PROVIDERS) backup.settings?.containsKey(CUSTOM_PROVIDERS_KEY) == true else true
+        }
         backup.settings == null -> emptySet()
-        backup.settingsGroups.isNotEmpty() -> backup.settingsGroups
-        else -> BackupSettingsGroup.entries.toSet() // schema v2 backups contained all settings
+        backup.settingsGroups.isNotEmpty() -> backup.settingsGroups intersect BackupSettingsGroup.legacy
+        else -> BackupSettingsGroup.legacy // schema v2 backups contained all settings
     }
 
     private fun availableMetadataFields(backup: LibraryBackup): Set<BackupMetadataField> = when {
         backup.metadata == null -> emptySet()
         backup.metadataFields.isNotEmpty() -> backup.metadataFields
         else -> BackupMetadataField.entries.toSet() // schema v2 metadata was one indivisible category
-    }
-
-    private fun settingKeys(group: BackupSettingsGroup): Set<String> = when (group) {
-        BackupSettingsGroup.APPEARANCE -> setOf(
-            "navMode", "themeMode", "themePresetId", "useDynamicColor", "amoledDark",
-            "customSeedColor", "launcherIconId", "launcherNameId",
-            "uiPreset", "appFont", "animationSpeed", "vendorAnimationSpeed", "reduceMotion", "cornerRadiusDp",
-            "tabIndicatorStyle", "activityIndicatorStyle", "enabledTabs",
-        )
-        BackupSettingsGroup.PLAYER -> setOf(
-            "progressBarStyle", "defaultPlayerLayout", "fluidProgressEnabled", "normalizationMode",
-            "preAmpDb", "skipSilence", "automaticSleepTimerEnabled",
-            "automaticSleepTimerSchedule", "automaticSleepTimerBedtimeMinutes",
-            "automaticSleepTimerInactivityChecks", "smartShuffleEnabled", "playerCommentButtonEnabled",
-            "playerTopShowBack", "playerTopShowSongProperties", "playerTopShowSleepTimer",
-            "playerTopShowLyrics", "playerTopShowQueue",
-            "playerShowShuffle", "playerShowRepeat", "playerShowLike", "playerShowShare",
-            "playerShowDownload", "playerShowLyrics", "playerBottomPrefAutoArtworkFallback",
-            "playerTopBarStyle", "playerLikePosition", "playerSleepTimerPosition",
-            "playerLyricsPosition", "playerQueuePosition", "playerShufflePosition",
-            "playerRepeatPosition", "playerCommentsPosition",
-            "playerArtworkTapShowsLyrics", "playerAlwaysShowLyrics",
-            "playerCenterTrackInfo", "playerPlayButtonCornerRadiusDp", "playerShowSectionSeparator",
-            "playerShowDragHandle", "playerStyle",
-            "playerActionOrder",
-            "notificationPlayerActions",
-            "samsungShrinkCoverOnPause",
-            "headGestures",
-        )
-        BackupSettingsGroup.METADATA_AND_LYRICS -> setOf(
-            "autoEnrichEnabled", "autoEnrichOnlineOnly", "metadataEnricherOptions",
-            "floatingLyricsEnabled", "lyricsSource", "lyricsLook", "lyricsStyle", "playerLyricsFontScalePercent",
-            "lyricsTimingOffsetMs", "lyricsLooseFileMatching",
-            "translationProvidersEnabled", "translationProviderOrder",
-            "translationTargetLanguage", "autoTranslateLyrics", "autoSaveTranslations", "showTranslateIconOnLyrics",
-        )
-        BackupSettingsGroup.CUSTOM_PROVIDERS -> setOf("customMetadataProviders")
-        BackupSettingsGroup.DOWNLOADS -> setOf(
-            "downloadTreeUri", "defaultDownloadFormat", "maxConcurrentDownloads", "streamLikeDownloadSource",
-            "legalDisclaimerAccepted",
-        )
-        BackupSettingsGroup.SERVICES -> setOf(
-            "networking", "streamingFallbacks", "soulseekSearchEnabled", "streamingEnabled", "strictYouTubeSearchEnabled",
-            "ensureYouTubeMusicResults",
-            "newPipeResolveAmount", "showExtraSearchInformation",
-            "deezerArtistSearchEnabled", "ytDlpVersion", "ytDlpUpdatedAtMs", "soulseekUsername",
-            "scrobblingEnabled", "lastFm", "homeLayout", "replaceSettingsWithProfile",
-        )
     }
 
     private fun MetadataCacheEntity.merge(
@@ -610,4 +615,8 @@ internal class SyncRepositoryImpl @Inject constructor(
 
     private suspend inline fun <T> io(crossinline block: suspend () -> InamiResult<T>): InamiResult<T> =
         withContext(ioDispatcher) { runCatching { block() }.getOrElse { InamiResult.Error(it) } }
+
+    private companion object {
+        const val CUSTOM_PROVIDERS_KEY = "customMetadataProviders"
+    }
 }
