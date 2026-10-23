@@ -283,6 +283,7 @@ internal class LastFmHistoryRepositoryImpl @Inject constructor(
             LastFmImportFailure.STORAGE_LOW,
             LastFmImportFailure.STORAGE_CAP_REACHED,
             LastFmImportFailure.CORRUPT_CHECKPOINT,
+            LastFmImportFailure.CORRUPT_RESPONSE,
             LastFmImportFailure.PERMISSION_OR_FILE_FAILURE,
             LastFmImportFailure.UNKNOWN_RECOVERABLE,
         )

@@ -2,6 +2,11 @@ package com.tanos.inami.network
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 @Serializable
 data class LastFmHistoryResponseDto(
@@ -12,9 +17,17 @@ data class LastFmHistoryResponseDto(
 
 @Serializable
 data class LastFmHistoryTracksDto(
+    @Serializable(with = SingleOrListTracksSerializer::class)
     @SerialName("track") val tracks: List<LastFmHistoryTrackDto> = emptyList(),
     @SerialName("@attr") val attr: LastFmHistoryPageAttrDto? = null,
 )
+
+/** Last.fm sends `track` as a bare object instead of a list when a page holds only one item. */
+internal object SingleOrListTracksSerializer :
+    JsonTransformingSerializer<List<LastFmHistoryTrackDto>>(ListSerializer(LastFmHistoryTrackDto.serializer())) {
+    override fun transformDeserialize(element: JsonElement): JsonElement =
+        if (element is JsonObject) JsonArray(listOf(element)) else element
+}
 
 @Serializable
 data class LastFmHistoryTrackDto(

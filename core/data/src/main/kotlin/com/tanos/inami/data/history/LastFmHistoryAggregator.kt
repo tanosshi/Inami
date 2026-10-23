@@ -23,26 +23,35 @@ class LastFmHistoryAggregator @Inject constructor(
 
     suspend fun applyPending(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) =
         mutex.withLock {
-            if (dao.hasOutdatedAggregates(username, AGGREGATE_VERSION)) {
-                rebuildLocked(username, nowEpochSec)
+            val stored = storedUsername(username)
+            if (dao.hasOutdatedAggregates(stored, AGGREGATE_VERSION)) {
+                rebuildLocked(stored, nowEpochSec)
             } else {
-                applyPendingLocked(username, nowEpochSec)
+                applyPendingLocked(stored, nowEpochSec)
             }
         }
 
+    /**
+     * Counts a chunk's plays as it lands during a download. The derived stats (active days, peaks, gaps) need
+     * every chunk, so they are left stale here and computed once by [applyPending] at the end.
+     */
     suspend fun applyChunk(
         username: String,
         chunk: LastFmHistoryChunkEntity,
-        nowEpochSec: Long = System.currentTimeMillis() / 1_000L,
-    ) = mutex.withLock { applyChunkLocked(username, chunk, nowEpochSec) }
+    ) = mutex.withLock { applyChunkLocked(storedUsername(username), chunk) }
 
     suspend fun rebuild(username: String, nowEpochSec: Long = System.currentTimeMillis() / 1_000L) =
-        mutex.withLock { rebuildLocked(username, nowEpochSec) }
+        mutex.withLock { rebuildLocked(storedUsername(username), nowEpochSec) }
+
+    // Rows are written with the account name exactly as stored, so exact matches can use the indexes;
+    // a case-insensitive match would scan the whole table on every lookup.
+    private suspend fun storedUsername(username: String): String = dao.importFor(username)?.username ?: username
 
     private suspend fun applyPendingLocked(username: String, nowEpochSec: Long) {
         dao.chunksNeedingAggregation(username, AGGREGATE_VERSION).forEach { chunk ->
-            applyChunkLocked(username, chunk, nowEpochSec)
+            applyChunkLocked(username, chunk)
         }
+        refreshDerived(username, dao.trackKeysNeedingDerived(username, AGGREGATE_VERSION), nowEpochSec)
     }
 
     private suspend fun rebuildLocked(username: String, nowEpochSec: Long) {
@@ -58,7 +67,6 @@ class LastFmHistoryAggregator @Inject constructor(
     private suspend fun applyChunkLocked(
         username: String,
         chunk: LastFmHistoryChunkEntity,
-        nowEpochSec: Long,
     ) {
         if (chunk.aggregateVersion >= AGGREGATE_VERSION) return
         val contributions = linkedMapOf<String, TrackContribution>()
@@ -92,7 +100,7 @@ class LastFmHistoryAggregator @Inject constructor(
             return
         }
         val existing = contributions.keys.chunked(SQL_BIND_BATCH_SIZE)
-            .flatMap { dao.aggregatesByKeys(username, it) }
+            .flatMap { dao.aggregatesByKeysExact(username, it) }
             .associateBy(LastFmTrackAggregateEntity::trackKey)
         val merged = contributions.values.map { contribution ->
             contribution.merge(username, existing[contribution.trackKey])
@@ -105,7 +113,6 @@ class LastFmHistoryAggregator @Inject constructor(
             dao.mergeBuckets(bucketEntities)
             dao.markChunkAggregated(username, chunk.generation, chunk.chunkIndex, AGGREGATE_VERSION)
         }
-        refreshDerived(username, contributions.keys.toList(), nowEpochSec)
     }
 
     private suspend fun refreshDerived(username: String, trackKeys: List<String>, nowEpochSec: Long) {

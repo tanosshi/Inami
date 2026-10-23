@@ -10,6 +10,29 @@ import org.junit.Test
 class LastFmHistoryModelsTest {
 
     @Test
+    fun parsesPageWhereLastFmSendsTheOnlyTrackAsAnObject() {
+        val response = LastFmApiFactory.json.decodeFromString<LastFmHistoryResponseDto>(
+            """
+            {
+              "recenttracks": {
+                "track": {
+                  "name": "My Ordinary Life (Sped Up)",
+                  "artist": {"#text": "10x", "mbid": ""},
+                  "album": {"#text": "My Ordinary Life", "mbid": ""},
+                  "@attr": {"nowplaying": "true"}
+                },
+                "@attr": {"user": "tanosshi", "page": "1", "perPage": "200", "totalPages": "0", "total": "0"}
+              }
+            }
+            """.trimIndent(),
+        ).toRecentTracksPage("tanosshi")
+
+        assertTrue(response.tracks.isEmpty())
+        assertTrue(response.hasNowPlaying)
+        assertEquals(0, response.unreadableCount)
+    }
+
+    @Test
     fun parsesExtendedHistoryAndDropsNowPlayingItem() {
         val response = LastFmApiFactory.json.decodeFromString<LastFmHistoryResponseDto>(
             """
