@@ -51,10 +51,31 @@ class PlayerLookPresetTest {
         val spotify = PlayerLookPreset.SPOTIFY.applyTo(glass)
         assertEquals(UiPreset.SPOTIFY, spotify.uiPreset)
         assertEquals(glass.playerStyle, spotify.playerStyle)
-        assertEquals(PlayerLookPreset.SPOTIFY, PlayerLookPreset.detect(spotify.copy(progressBarStyle = ProgressBarStyle.SLIM)))
+        assertEquals(PlayerLookPreset.SPOTIFY, PlayerLookPreset.detect(spotify))
         val back = PlayerLookPreset.ARTWORK_FIRST.applyTo(spotify)
         assertEquals(UiPreset.DEFAULT, back.uiPreset)
         assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(back))
+    }
+
+    @Test
+    fun `a vendor look with its progress bar changed reads as customised, like any other look`() {
+        val spotify = PlayerLookPreset.SPOTIFY.applyTo(AppSettings())
+        assertNull(PlayerLookPreset.detect(spotify.copy(progressBarStyle = ProgressBarStyle.SLIM)))
+    }
+
+    @Test
+    fun `turning the comment button on elsewhere keeps the look detected`() {
+        val frosted = PlayerLookPreset.FROSTED.applyTo(AppSettings())
+        assertEquals(PlayerLookPreset.FROSTED, PlayerLookPreset.detect(frosted.copy(playerCommentButtonEnabled = true)))
+        assertEquals(PlayerLookPreset.FROSTED, PlayerLookPreset.detect(frosted.copy(playerCommentsPosition = PlayerActionPosition.TOP_BAR)))
+    }
+
+    @Test
+    fun `the lyric line position only counts while the line is shown`() {
+        val spotlight = PlayerLookPreset.SPOTLIGHT.applyTo(AppSettings())
+        val moved = spotlight.copy(playerStyle = spotlight.playerStyle.copy(lyricLinePosition = LyricLinePosition.ABOVE_TITLE))
+        assertEquals(PlayerLookPreset.SPOTLIGHT, PlayerLookPreset.detect(moved))
+        assertNull(PlayerLookPreset.detect(moved.copy(playerShowOneLineLyric = true)))
     }
 
     @Test

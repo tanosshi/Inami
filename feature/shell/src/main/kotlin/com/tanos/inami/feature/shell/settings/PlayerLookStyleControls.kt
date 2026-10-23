@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -10,6 +11,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
@@ -21,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -55,10 +61,15 @@ internal fun <T> LookChoice(
     label: (T) -> String,
     onSelect: (T) -> Unit,
     supporting: String? = null,
+    disabledReason: String? = null,
 ) {
     val haptic = LocalHapticController.current
     LookItem {
-        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(
+            title,
+            style = MaterialTheme.typography.titleSmall,
+            color = if (disabledReason == null) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         if (supporting != null) {
             Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
@@ -73,7 +84,23 @@ internal fun <T> LookChoice(
             },
             label = label,
             modifier = Modifier.padding(top = 8.dp),
+            disabledReason = { disabledReason },
         )
+    }
+}
+
+@Composable
+internal fun LookNote(text: String) {
+    LookItem {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -84,6 +111,7 @@ internal fun LookPercentSlider(
     range: IntRange,
     onDraft: (Int) -> Unit,
     onCommit: (Int) -> Unit,
+    steps: Int = 0,
 ) {
     // The draft outlives the drag until the stored value catches up, so the thumb never jumps back.
     var dragging by remember { mutableStateOf<Float?>(null) }
@@ -108,6 +136,7 @@ internal fun LookPercentSlider(
                 dragging?.let { onCommit(it.roundToInt()) }
             },
             valueRange = range.first.toFloat()..range.last.toFloat(),
+            steps = steps,
             modifier = Modifier.semantics { contentDescription = title },
         )
     }
@@ -131,6 +160,20 @@ internal fun StyleSectionControls(
     onStyleDraft: (PlayerStyle) -> Unit,
     onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
 ) {
+    val modernEffects = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    LookGroup {
+        LookChoice(
+            title = "Layout",
+            options = PlayerControlStyle.entries,
+            selected = style.controlStyle,
+            label = { it.label() },
+            onSelect = { controls -> onStyleChange { it.copy(controlStyle = controls) } },
+            supporting = style.controlStyle.hint(modernEffects),
+        )
+        LookReveal(style.controlStyle != PlayerControlStyle.MATERIAL || style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
+            LookNote("In landscape the player uses the Material layout with a card cover.")
+        }
+    }
     LookGroup {
         LookChoice(
             title = "Background",
@@ -159,9 +202,20 @@ internal fun StyleSectionControls(
         LookReveal(style.backdrop == PlayerBackdrop.FLUID) {
             LookSwitch(
                 "Flowing motion",
-                "Keeps the background moving while music plays (Android 12+)",
-                style.animatedBackdrop,
+                if (modernEffects) "Keeps the background moving while music plays" else "Needs Android 12",
+                style.animatedBackdrop && modernEffects,
+                enabled = modernEffects,
             ) { enabled -> onStyleChange { it.copy(animatedBackdrop = enabled) } }
+        }
+        LookReveal(style.backdrop == PlayerBackdrop.BLUR || style.backdrop == PlayerBackdrop.FLUID) {
+            LookPercentSlider(
+                title = "Blur",
+                value = style.blurPercent,
+                range = 0..100,
+                steps = 9,
+                onDraft = { onStyleDraft(style.copy(blurPercent = it)) },
+                onCommit = { value -> onStyleChange { it.copy(blurPercent = value) } },
+            )
         }
         LookReveal(style.backdrop != PlayerBackdrop.THEME) {
             LookPercentSlider(
@@ -173,20 +227,14 @@ internal fun StyleSectionControls(
             )
         }
     }
-    LookGroup {
-        LookChoice(
-            title = "Buttons",
-            options = PlayerControlStyle.entries,
-            selected = style.controlStyle,
-            label = { it.label() },
-            onSelect = { controls -> onStyleChange { it.copy(controlStyle = controls) } },
-            supporting = style.controlStyle.hint(),
-        )
-    }
 }
 
 @Composable
-internal fun HeaderControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit) {
+internal fun HeaderControls(
+    style: PlayerStyle,
+    onStyleDraft: (PlayerStyle) -> Unit,
+    onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
+) {
     LookChips(
         title = "Title",
         options = PlayerHeaderStyle.entries,
@@ -207,7 +255,7 @@ internal fun HeaderControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) ->
             title = "Header size",
             value = style.headerScalePercent,
             range = HEADER_SCALE_RANGE,
-            onDraft = {},
+            onDraft = { onStyleDraft(style.copy(headerScalePercent = it)) },
             onCommit = { value -> onStyleChange { it.copy(headerScalePercent = value) } },
         )
         LookStepSlider(
@@ -215,7 +263,7 @@ internal fun HeaderControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) ->
             value = style.headerWeight,
             range = HEADER_WEIGHT_RANGE,
             valueLabel = ::headerWeightLabel,
-            onDraft = {},
+            onDraft = { onStyleDraft(style.copy(headerWeight = it)) },
             onCommit = { value -> onStyleChange { it.copy(headerWeight = value) } },
         )
     }
@@ -314,7 +362,7 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
             selected = style.qualityBadgeLook,
             label = {
                 when (it) {
-                    QualityBadgeLook.MATCH_BUTTONS -> "Buttons"
+                    QualityBadgeLook.MATCH_BUTTONS -> "Auto"
                     QualityBadgeLook.CHIP -> "Chip"
                     QualityBadgeLook.GLASS -> "Glass"
                     QualityBadgeLook.TEXT -> "Text"
@@ -322,7 +370,7 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
             },
             onSelect = { look -> onStyleChange { it.copy(qualityBadgeLook = look) } },
             supporting = when (style.qualityBadgeLook) {
-                QualityBadgeLook.MATCH_BUTTONS -> "Follows the buttons style"
+                QualityBadgeLook.MATCH_BUTTONS -> "Follows the layout: a chip on Material, text or glass on Poster, text on Desktop"
                 QualityBadgeLook.CHIP -> "A tonal tag"
                 QualityBadgeLook.GLASS -> "A frosted glass pill"
                 QualityBadgeLook.TEXT -> "Bare text with a headphone glyph"
@@ -355,7 +403,7 @@ internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerSty
         selected = style.outputDeviceLook,
         label = {
             when (it) {
-                OutputDeviceLook.MATCH_BUTTONS -> "Buttons"
+                OutputDeviceLook.MATCH_BUTTONS -> "Auto"
                 OutputDeviceLook.ICON -> "Icon"
                 OutputDeviceLook.CHIP -> "Chip"
                 OutputDeviceLook.GLASS -> "Glass"
@@ -417,12 +465,17 @@ private fun PlayerBackdrop.hint(): String = when (this) {
 
 private fun PlayerControlStyle.label(): String = when (this) {
     PlayerControlStyle.MATERIAL -> "Material"
-    PlayerControlStyle.GLASS -> "Glass"
-    PlayerControlStyle.PLAIN -> "Plain"
+    PlayerControlStyle.GLASS -> "Poster"
+    PlayerControlStyle.PLAIN -> "Desktop"
 }
 
-private fun PlayerControlStyle.hint(): String = when (this) {
-    PlayerControlStyle.MATERIAL -> "Tonal shapes that morph when pressed"
-    PlayerControlStyle.GLASS -> "Poster layout with liquid-glass controls"
+private fun PlayerControlStyle.hint(glassCapable: Boolean): String = when (this) {
+    PlayerControlStyle.MATERIAL -> "Card layout with tonal buttons that morph when pressed"
+    PlayerControlStyle.GLASS ->
+        if (glassCapable) {
+            "Big poster cover with liquid-glass buttons"
+        } else {
+            "Big poster cover; liquid glass needs Android 12, so the buttons are tinted here"
+        }
     PlayerControlStyle.PLAIN -> "Desktop-class layout with bare glyphs and a volume bar"
 }

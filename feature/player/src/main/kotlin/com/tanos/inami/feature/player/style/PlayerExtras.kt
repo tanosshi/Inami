@@ -380,7 +380,7 @@ internal fun OutputDeviceCaption(route: AndroidOutputRoute, modifier: Modifier =
     }
 }
 
-internal fun PlayerStyle.headerSized(base: TextStyle): TextStyle {
+fun PlayerStyle.headerSized(base: TextStyle): TextStyle {
     if (headerScalePercent == DEFAULT_HEADER_SCALE_PERCENT) return base
     val scale = headerScalePercent / 100f
     return base.copy(
@@ -389,7 +389,7 @@ internal fun PlayerStyle.headerSized(base: TextStyle): TextStyle {
     )
 }
 
-internal fun PlayerStyle.headerWeightOr(default: FontWeight): FontWeight =
+fun PlayerStyle.headerWeightOr(default: FontWeight): FontWeight =
     if (headerWeight in 1..9) FontWeight(headerWeight * 100) else default
 
 @Composable

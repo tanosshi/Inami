@@ -104,7 +104,7 @@ internal fun PlayerBackdropLayer(
                 mesh = rememberArtworkMesh(artworkUri),
                 seam = if (fullBleed) heroBottom else 0.dp,
             )
-            PlayerBackdrop.BLUR -> FullArtworkBlurBackdrop(rememberFullArtworkBlurImage(artworkUri))
+            PlayerBackdrop.BLUR -> FullArtworkBlurBackdrop(rememberFullArtworkBlurImage(artworkUri, style.blurPercent))
             PlayerBackdrop.FLUID -> {
                 FluidArtworkBackground(
                     artworkUri = artworkUri,
@@ -112,7 +112,8 @@ internal fun PlayerBackdropLayer(
                     extraBlur = focusLyrics,
                     animate = animate,
                     running = running,
-                    fallback = { AmbientArtworkFallback(artworkUri, colors, extraBlur = focusLyrics) },
+                    blurScale = fluidBlurScale(style.blurPercent),
+                    fallback = { AmbientArtworkFallback(artworkUri, colors, extraBlur = focusLyrics, blurPercent = style.blurPercent) },
                 )
                 ContrastScrim()
             }

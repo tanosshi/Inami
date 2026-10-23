@@ -62,6 +62,7 @@ import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.UiPreset
 
 @Composable
 internal fun PlayerLookPresetPicker(
@@ -70,6 +71,8 @@ internal fun PlayerLookPresetPicker(
     palette: ArtworkPalette?,
     canUndo: Boolean,
     onPresetSelected: (PlayerLookPreset) -> Unit,
+    customLook: AppSettings?,
+    onCustomSelected: (AppSettings) -> Unit,
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
@@ -77,10 +80,12 @@ internal fun PlayerLookPresetPicker(
     val haptic = LocalHapticController.current
     val active = remember(settings) { PlayerLookPreset.detect(settings) }
     val presetStyles = remember(settings) { PlayerLookPreset.entries.associateWith { it.applyTo(settings).playerStyle } }
+    // The current look while it matches no preset, otherwise the last one that didn't.
+    val custom = if (active == null) settings else customLook
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
         val index = active?.ordinal ?: return@LaunchedEffect
-        listState.scrollToItem(index)
+        listState.scrollToItem(index + if (custom != null) 1 else 0)
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -90,7 +95,7 @@ internal fun PlayerLookPresetPicker(
             Column(Modifier.weight(1f)) {
                 Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
-                    text = active?.description ?: "Customised. Pick a preset to start over.",
+                    text = active?.description ?: "Your own look. Trying a preset keeps it under Custom.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -113,9 +118,29 @@ internal fun PlayerLookPresetPicker(
             contentPadding = contentPadding,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (custom != null) {
+                item(key = "custom") {
+                    PresetCard(
+                        title = "Custom",
+                        vendor = custom.uiPreset,
+                        style = custom.playerStyle,
+                        artworkUri = artworkUri,
+                        palette = palette,
+                        selected = active == null,
+                        onClick = {
+                            if (active != null) {
+                                haptic.successPulse()
+                                onCustomSelected(custom)
+                            }
+                        },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
             items(PlayerLookPreset.entries, key = { it.name }) { preset ->
                 PresetCard(
-                    preset = preset,
+                    title = preset.title,
+                    vendor = preset.vendor,
                     style = presetStyles.getValue(preset),
                     artworkUri = artworkUri,
                     palette = palette,
@@ -126,6 +151,7 @@ internal fun PlayerLookPresetPicker(
                             onPresetSelected(preset)
                         }
                     },
+                    modifier = Modifier.animateItem(),
                 )
             }
         }
@@ -134,12 +160,14 @@ internal fun PlayerLookPresetPicker(
 
 @Composable
 private fun PresetCard(
-    preset: PlayerLookPreset,
+    title: String,
+    vendor: UiPreset,
     style: PlayerStyle,
     artworkUri: String?,
     palette: ArtworkPalette?,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val motion = InamiMotion.current
     val corner by animateDpAsState(if (selected) 28.dp else 18.dp, motion.fastSpatial(), label = "presetCorner")
@@ -151,10 +179,10 @@ private fun PresetCard(
     )
     val shape = RoundedCornerShape(corner)
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(ThumbWidth)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = "${preset.title} preset" },
+            .semantics { contentDescription = "$title preset" },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -169,8 +197,8 @@ private fun PresetCard(
         ) {
             val thumbShape = RoundedCornerShape(corner - 3.dp)
             val thumbModifier = Modifier.width(ThumbWidth - 6.dp).height(ThumbHeight)
-            if (preset.isVendor) {
-                VendorPresetThumbnail(preset.vendor, artworkUri, thumbModifier.clip(thumbShape))
+            if (vendor != UiPreset.DEFAULT) {
+                VendorPresetThumbnail(vendor, artworkUri, thumbModifier.clip(thumbShape))
             } else {
                 PlayerStylePreviewSurface(
                     style = style,
@@ -202,7 +230,7 @@ private fun PresetCard(
             }
         }
         Text(
-            text = preset.title,
+            text = title,
             style = if (selected) MaterialTheme.typography.labelLargeEmphasized else MaterialTheme.typography.labelLarge,
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

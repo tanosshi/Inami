@@ -78,6 +78,8 @@ import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
 import com.tanos.inami.feature.player.style.PlayerStylePreviewSurface
+import com.tanos.inami.feature.player.style.headerSized
+import com.tanos.inami.feature.player.style.headerWeightOr
 import com.tanos.inami.feature.player.style.playerGlass
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.shape.CircleShape
@@ -162,9 +164,11 @@ internal fun PlayerLookPreview(
                 Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (settings.playerTopShowBack) PreviewIcon(Icons.Filled.ExpandMore, style.controlStyle)
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                        PreviewHeader(style.header, songArtist)
+                        PreviewHeader(style, songArtist)
                     }
-                    when (settings.playerTopBarStyle) {
+                    // Only the Material layout collapses its top actions.
+                    val collapsible = settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE && style.controlStyle == PlayerControlStyle.MATERIAL
+                    when (if (collapsible) PlayerTopBarStyle.COLLAPSIBLE else PlayerTopBarStyle.ACTIONS) {
                         PlayerTopBarStyle.COLLAPSIBLE -> PreviewIcon(Icons.Filled.ChevronLeft, style.controlStyle)
                         PlayerTopBarStyle.ACTIONS,
                         PlayerTopBarStyle.OVERFLOW,
@@ -517,27 +521,28 @@ private fun PreviewOutput(style: PlayerStyle) {
 }
 
 @Composable
-private fun PreviewHeader(header: PlayerHeaderStyle, source: String) {
-    when (header) {
+private fun PreviewHeader(style: PlayerStyle, source: String) {
+    when (style.header) {
         PlayerHeaderStyle.NONE -> Unit
         PlayerHeaderStyle.NOW_PLAYING -> Text(
             "NOW PLAYING",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
+            style = style.headerSized(MaterialTheme.typography.labelSmall),
+            fontWeight = style.headerWeightOr(FontWeight.Bold),
             letterSpacing = 1.2.sp,
             maxLines = 1,
         )
         PlayerHeaderStyle.PLAYING_FROM -> Text(
             "Playing from $source",
-            style = MaterialTheme.typography.labelSmall,
+            style = style.headerSized(MaterialTheme.typography.labelSmall),
+            fontWeight = style.headerWeightOr(FontWeight.Normal),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         PlayerHeaderStyle.NAME_ONLY -> Text(
             source,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
+            style = style.headerSized(MaterialTheme.typography.labelMedium),
+            fontWeight = style.headerWeightOr(FontWeight.SemiBold),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -610,6 +615,9 @@ internal fun PlayerActionPosition.supportsOrdering(): Boolean = when (this) {
     PlayerActionPosition.TRANSPORT_END,
     -> false
 }
+
+internal fun PlayerActionPosition.isTransportSide(): Boolean =
+    this == PlayerActionPosition.TRANSPORT_START || this == PlayerActionPosition.TRANSPORT_END
 
 internal fun AppSettings.positionOf(action: PlayerCustomAction): PlayerActionPosition = when (action) {
     PlayerCustomAction.LIKE -> playerLikePosition

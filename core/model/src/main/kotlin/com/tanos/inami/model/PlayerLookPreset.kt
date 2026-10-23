@@ -85,14 +85,28 @@ enum class PlayerLookPreset(
         }
     }
 
-    // Vendor sheets keep their own layout, so only the sheet choice identifies them.
-    fun matches(settings: AppSettings): Boolean =
-        if (isVendor) settings.uiPreset == vendor else applyTo(settings) == settings
+    fun matches(settings: AppSettings): Boolean {
+        val applied = applyTo(settings)
+        return if (isVendor) {
+            settings.uiPreset == vendor && settings.progressBarStyle == applied.progressBarStyle
+        } else {
+            applied.lookIdentity() == settings.lookIdentity()
+        }
+    }
 
     companion object {
         fun detect(settings: AppSettings): PlayerLookPreset? = entries.firstOrNull { it.matches(settings) }
     }
 }
+
+/**
+ * The look with values that change nothing on screen set aside: where Comments sits follows the comment button
+ * setting outside Player look, and the lyric line's position only matters while the line is shown.
+ */
+private fun AppSettings.lookIdentity(): AppSettings = copy(
+    playerCommentsPosition = PlayerActionPosition.HIDDEN,
+    playerStyle = if (playerShowOneLineLyric) playerStyle else playerStyle.copy(lyricLinePosition = LyricLinePosition.ABOVE_TITLE),
+)
 
 private fun AppSettings.materialLook(classic: Boolean): AppSettings {
     val utility = if (classic) PlayerActionPosition.TOP_BAR else PlayerActionPosition.BOTTOM

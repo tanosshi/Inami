@@ -134,10 +134,12 @@ internal fun ColumnScope.VendorLookControls(
     onToggle: (VendorPlayerToggle, Boolean) -> Unit,
     onAnimationSpeedChange: (AnimationSpeed) -> Unit,
     onShrinkCoverChange: (Boolean) -> Unit,
+    onDragHandleChange: (Boolean) -> Unit,
 ) {
     val vendor = settings.uiPreset
     Text(
-        "${vendor.displayName()} keeps its own layout. Pick an Inami preset above to edit every section.",
+        "${vendor.displayName()} keeps its own layout, so Inami's style options are set aside. " +
+            "They come back unchanged when you pick an Inami preset above.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -146,6 +148,7 @@ internal fun ColumnScope.VendorLookControls(
         vendor.vendorToggles().forEach { toggle ->
             LookSwitch(toggle.title, null, settings.isShown(toggle)) { onToggle(toggle, it) }
         }
+        LookSwitch("Drag handle", DragHandleHint, settings.playerShowDragHandle, onDragHandleChange)
     }
     LookGroup {
         LookItem(interaction = Modifier.clickable(onClick = onOpenProgressStyles)) {

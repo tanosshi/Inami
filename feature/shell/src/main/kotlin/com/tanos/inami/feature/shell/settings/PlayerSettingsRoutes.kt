@@ -42,6 +42,7 @@ fun PlayerLookRoute(
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val palette by appearanceViewModel.previewPalette.collectAsStateWithLifecycle()
+    val customLook by settingsViewModel.customPlayerLook.collectAsStateWithLifecycle()
     var undoSnapshot by remember { mutableStateOf<AppSettings?>(null) }
     fun rememberUndo() { undoSnapshot = settings }
     PlayerLookScreen(
@@ -58,8 +59,11 @@ fun PlayerLookRoute(
             undoSnapshot = null
         },
         onPresetSelected = { rememberUndo(); settingsViewModel.applyPlayerLookPreset(it) },
+        customLook = customLook,
+        onCustomSelected = { rememberUndo(); settingsViewModel.restorePlayerLook(it) },
         onStyleChange = { transform -> rememberUndo(); settingsViewModel.updatePlayerStyle(transform) },
         onTopBarStyleChange = { rememberUndo(); settingsViewModel.setPlayerTopBarStyle(it) },
+        onPlayerLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
         onActionPositionChange = { action, position -> rememberUndo(); settingsViewModel.setPlayerActionPosition(action, position) },
         onMoveAction = { action, direction -> rememberUndo(); settingsViewModel.movePlayerAction(action, direction) },
         onArtworkTapLyricsChange = { rememberUndo(); settingsViewModel.setPlayerArtworkTapShowsLyrics(it) },
