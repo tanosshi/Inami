@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
@@ -23,6 +25,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import com.tanos.inami.model.HomeRange
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.layout
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
@@ -77,6 +98,8 @@ fun HomeDashboardContent(
     lastFmActions: LastFmHomeActions? = null,
     memories: HomeMemoriesState? = null,
     snackbarHostState: SnackbarHostState? = null,
+    rangeOverride: HomeRange? = null,
+    onClearRangeOverride: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val localMemories = memories.takeUnless { LocalBackendUiPolicy.current.remote }
@@ -125,6 +148,39 @@ fun HomeDashboardContent(
             item(key = "home-greeting") {
                 HomeGreeting(Modifier.homeSection(this).padding(horizontal = HomeEdgePadding))
             }
+            if (rangeOverride != null) {
+                item(key = "home-range-override") {
+                    Box(
+                        modifier = Modifier
+                            .homeSection(this)
+                            .trimSectionSpacing(top = RangeChipTrimTop, bottom = 0.dp)
+                            .fillMaxWidth()
+                            .padding(horizontal = HomeEdgePadding),
+                    ) {
+                        InputChip(
+                            selected = true,
+                            onClick = {
+                                haptic.quickClick()
+                                onClearRangeOverride()
+                            },
+                            label = { Text("Every section: ${rangeOverride.label}") },
+                            leadingIcon = {
+                                Crossfade(state.settlingSections.isNotEmpty(), animationSpec = InamiMotion.current.effects(), label = "homeRangeSettling") { settling ->
+                                    if (settling) {
+                                        LoadingIndicator(Modifier.size(InputChipDefaults.IconSize))
+                                    } else {
+                                        Icon(Icons.Rounded.DateRange, contentDescription = null, modifier = Modifier.size(InputChipDefaults.IconSize))
+                                    }
+                                }
+                            },
+                            trailingIcon = {
+                                Icon(Icons.Rounded.Close, contentDescription = "Back to each section's own range", modifier = Modifier.size(InputChipDefaults.IconSize))
+                            },
+                            shape = RoundedCornerShape(32.dp),
+                        )
+                    }
+                }
+            }
             when {
                 !state.isLoaded -> item(key = "home-loading") {
                     HomeLoadingSkeleton(Modifier.homeSection(this))
@@ -162,9 +218,20 @@ private fun LazyListScope.shortcuts(actions: HomeDashboardActions) {
             onOpenRecentlyAdded = actions.onOpenRecentlyAdded,
             onOpenMostPlayed = actions.onOpenMostPlayed,
             onOpenFavourites = actions.onOpenFavourites,
-            modifier = Modifier.homeSection(this).padding(horizontal = HomeEdgePadding - 4.dp),
+            modifier = Modifier
+                .homeSection(this)
+                .trimSectionSpacing(top = ShortcutSpacingTrimTop, bottom = ShortcutSpacingTrimBottom)
+                .padding(horizontal = HomeEdgePadding - 4.dp),
         )
     }
+}
+
+/** The compact chip row sits closer to its neighbours than full sections do; reports a shorter height, draws in place. */
+private fun Modifier.trimSectionSpacing(top: Dp, bottom: Dp): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    val trimTop = top.roundToPx()
+    val height = (placeable.height - trimTop - bottom.roundToPx()).coerceAtLeast(0)
+    layout(placeable.width, height) { placeable.place(0, -trimTop) }
 }
 
 private fun LazyListScope.homeSection(
@@ -199,7 +266,7 @@ private fun LazyListScope.homeSection(
         return
     }
     item(key = "home-${section.name}") {
-        val modifier = Modifier.homeSection(this)
+        val modifier = Modifier.homeSection(this).settlingFade(section in state.settlingSections)
         when (section) {
             HomeSection.MADE_FOR_YOU -> HomeSection(
                 title = "Made for you",
@@ -309,7 +376,17 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
     if (feed.recentTracks.isNotEmpty() || feed.nowPlaying != null) {
         item(key = "lastfm-recent") {
-            val status = lastFmStatus(state, actions)
+            var confirmScrobbling by rememberSaveable { mutableStateOf(false) }
+            val status = lastFmStatus(state, actions) { confirmScrobbling = true }
+            if (confirmScrobbling) {
+                EnableScrobblingDialog(
+                    onConfirm = {
+                        confirmScrobbling = false
+                        actions.onEnableScrobbling()
+                    },
+                    onDismiss = { confirmScrobbling = false },
+                )
+            }
             HomeSection(
                 title = "Recently scrobbled",
                 subtitle = status.message,
@@ -351,20 +428,21 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
 }
 
+// New releases only ever appears with something new in it: a "checking" card that then vanishes reads as a glitch.
 private val SectionsWithoutPlaceholders = setOf(
+    HomeSection.NEW_RELEASES,
     HomeSection.SPEED_DIAL,
     HomeSection.ON_THIS_DAY,
     HomeSection.REDISCOVER,
-    HomeSection.NEW_RELEASES,
 )
 
 private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)
 
-private fun lastFmStatus(state: LastFmHomeUiState, actions: LastFmHomeActions): LastFmStatus {
+private fun lastFmStatus(state: LastFmHomeUiState, actions: LastFmHomeActions, onTurnOnScrobbling: () -> Unit): LastFmStatus {
     val feed = state.feed
     return when {
         feed.error != null -> LastFmStatus(feed.error.orEmpty(), "Retry", actions.onRefresh)
-        !state.scrobbling -> LastFmStatus("Scrobbling is off", "Turn on", actions.onConnect)
+        !state.scrobbling -> LastFmStatus("Scrobbling is off", "Turn on", onTurnOnScrobbling)
         feed.pendingScrobbles > 0 -> LastFmStatus(
             if (feed.pendingScrobbles == 1) "1 scrobble waiting to send" else "${feed.pendingScrobbles} scrobbles waiting to send",
             "Send now",
@@ -389,6 +467,17 @@ private fun Modifier.homeSection(scope: LazyItemScope): Modifier {
         .fillMaxWidth()
 }
 
+/** Dims a section while it still shows an earlier range, so the swap to the new one reads as a refresh. */
+@Composable
+private fun Modifier.settlingFade(settling: Boolean): Modifier {
+    val alpha by animateFloatAsState(if (settling) SettlingAlpha else 1f, InamiMotion.current.effects(), label = "homeSectionSettling")
+    return graphicsLayer { this.alpha = alpha }
+}
+
+private const val SettlingAlpha = 0.45f
 private val SectionSpacing = 28.dp
+private val ShortcutSpacingTrimTop = 8.dp
+private val RangeChipTrimTop = 16.dp
+private val ShortcutSpacingTrimBottom = 6.dp
 private val MaxHomeWidth = 1080.dp
 internal val HomeEdgePadding = 16.dp

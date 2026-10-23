@@ -3,19 +3,47 @@ package com.tanos.inami.model
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class HomeSection(val label: String, val description: String, val defaultVisible: Boolean = true) {
+enum class HomeSection(
+    val label: String,
+    val description: String,
+    val defaultVisible: Boolean = true,
+    /** The listening window the section ranks from by default; null for sections without one. */
+    val defaultRange: HomeRange? = null,
+) {
     SHORTCUTS("Shortcuts", "Recently played, added, most played and favourites"),
-    NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false),
-    ON_THIS_DAY("On this day", "What you played on this date in earlier years"),
-    REDISCOVER("Rediscover", "Old favourites you haven't played in a while"),
-    SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most"),
+    NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false, defaultRange = HomeRange.YEAR),
+    ON_THIS_DAY("On this day", "What you played on this date in earlier years", defaultVisible = false),
+    REDISCOVER("Rediscover", "Old favourites you haven't played in a while", defaultVisible = false),
+    SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most", defaultRange = HomeRange.MONTH),
     QUICK_PLAYLISTS("Quick playlists", "Jump straight into your playlists", defaultVisible = false),
-    MADE_FOR_YOU("Made for you", "A carousel of picks from what you play the most"),
+    MADE_FOR_YOU("Made for you", "A carousel of picks from what you play the most", defaultRange = HomeRange.THREE_MONTHS),
     QUICK_PICKS("Quick picks", "Songs you played recently, ready to go again", defaultVisible = false),
-    TOP_ARTISTS("Top artists", "Artists you listen to the most"),
-    YOUR_TASTE("Your taste", "Genre cloud weighted by your listening"),
+    TOP_ARTISTS("Top artists", "Artists you listen to the most", defaultRange = HomeRange.SIX_MONTHS),
+    YOUR_TASTE("Your taste", "Genre cloud weighted by your listening", defaultRange = HomeRange.MONTH),
     RECENTLY_ADDED("Recently added", "Newest songs in your library"),
     LAST_FM("Last.fm", "Scrobbles, weekly charts, discover and loved tracks"),
+    ;
+
+    val hasRange: Boolean get() = defaultRange != null
+}
+
+/** How far back a Home section looks at your listening, here and on Last.fm. */
+@Serializable
+enum class HomeRange(val label: String, val shortLabel: String, val days: Long?, val lastFmPeriod: LastFmPeriod) {
+    WEEK("This week", "Week", 7, LastFmPeriod.WEEK),
+    MONTH("This month", "Month", 30, LastFmPeriod.MONTH),
+    THREE_MONTHS("Last 3 months", "3 months", 90, LastFmPeriod.QUARTER),
+    SIX_MONTHS("Last 6 months", "6 months", 182, LastFmPeriod.HALF_YEAR),
+    YEAR("This year", "Year", 365, LastFmPeriod.YEAR),
+    ALL_TIME("All time", "All time", null, LastFmPeriod.OVERALL),
+    ;
+
+    /** Start of the window in epoch seconds, or null for all time. */
+    fun sinceSec(nowSec: Long): Long? = days?.let { nowSec - it * SECONDS_PER_DAY }
+
+    private companion object {
+        const val SECONDS_PER_DAY = 86_400L
+    }
 }
 
 @Serializable
@@ -35,7 +63,10 @@ data class HomeLayout(
     val showPlaceholders: Boolean = true,
     val dataSources: Set<HomeDataSource> = HomeDataSource.entries.toSet(),
     val newReleases: NewReleaseSettings = NewReleaseSettings(),
+    val ranges: Map<HomeSection, HomeRange> = emptyMap(),
 ) {
+    fun rangeOf(section: HomeSection): HomeRange? = section.defaultRange?.let { ranges[section] ?: it }
+
     /**
      * Saved order plus any section added in a newer version, so updates never lose a section. A new section lands
      * right after the section it follows by default, rather than at the bottom.

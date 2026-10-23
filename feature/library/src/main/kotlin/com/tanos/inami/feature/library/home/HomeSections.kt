@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -43,6 +44,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.carousel.CarouselItemDrawInfo
 import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.toShape
@@ -266,6 +268,7 @@ internal fun SuggestionCarousel(
     resolvingIds: Set<Long> = emptySet(),
 ) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     val itemCount by rememberUpdatedState(songs.size)
     val state = rememberCarouselState { itemCount }
     val shape = InamiArtworkShapes.hero
@@ -279,7 +282,10 @@ internal fun SuggestionCarousel(
         ) { index ->
             val song = songs.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val drawInfo = carouselItemDrawInfo
-            Box(
+            AnimatedContent(
+                targetState = song,
+                contentKey = Song::id,
+                transitionSpec = { homeTileSwap(motion, index) },
                 modifier = Modifier
                     .fillMaxSize()
                     .maskClip(shape)
@@ -288,52 +294,60 @@ internal fun SuggestionCarousel(
                         haptic.quickClick()
                         onSongClick(song.id)
                     },
-            ) {
-                ArtworkImage(song.artworkUri, null, Modifier.fillMaxSize(), RectangleShape)
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))),
-                )
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .graphicsLayer {
-                            val range = drawInfo.maxSize - drawInfo.minSize
-                            val fraction = if (range <= 0f) 1f else (drawInfo.size - drawInfo.minSize) / range
-                            alpha = ((fraction - 0.55f) / 0.45f).coerceIn(0f, 1f)
-                            translationX = drawInfo.maskRect.left
-                        }
-                        .padding(16.dp),
-                ) {
-                    Text(
-                        song.title,
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        song.artist,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color.White.copy(alpha = 0.82f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                OnlinePickOverlay(
-                    song = song,
-                    resolving = song.id in resolvingIds,
-                    badgeModifier = Modifier.graphicsLayer { translationX = drawInfo.maskRect.left },
-                )
-            }
+                label = "madeForYouItem",
+            ) { shown -> SuggestionCard(shown, drawInfo, resolving = shown.id in resolvingIds) }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SuggestionCard(song: Song, drawInfo: CarouselItemDrawInfo, resolving: Boolean) {
+    Box(Modifier.fillMaxSize()) {
+        ArtworkImage(song.artworkUri, null, Modifier.fillMaxSize(), RectangleShape)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.72f))),
+        )
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .graphicsLayer {
+                    val range = drawInfo.maxSize - drawInfo.minSize
+                    val fraction = if (range <= 0f) 1f else (drawInfo.size - drawInfo.minSize) / range
+                    alpha = ((fraction - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                    translationX = drawInfo.maskRect.left
+                }
+                .padding(16.dp),
+        ) {
+            Text(
+                song.title,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                song.artist,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.82f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        OnlinePickOverlay(
+            song = song,
+            resolving = resolving,
+            badgeModifier = Modifier.graphicsLayer { translationX = drawInfo.maskRect.left },
+        )
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TopArtistsRow(artists: List<HomeArtist>, onArtistClick: (Long) -> Unit) {
+    val motion = InamiMotion.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -344,6 +358,11 @@ internal fun TopArtistsRow(artists: List<HomeArtist>, onArtistClick: (Long) -> U
                 description = artist.name,
                 onClick = { onArtistClick(artist.id) },
                 horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.animateItem(
+                    fadeInSpec = motion.effects(),
+                    placementSpec = motion.spatial(),
+                    fadeOutSpec = motion.fastEffects(),
+                ),
                 artwork = { pressModifier ->
                     ArtworkImage(artist.artworkUri, null, pressModifier.size(96.dp), CircleShape)
                 },
@@ -411,12 +430,13 @@ internal fun MediaTile(
     onClick: () -> Unit,
     artwork: @Composable (Modifier) -> Unit,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    modifier: Modifier = Modifier,
     text: @Composable () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val interactionSource = remember { MutableInteractionSource() }
     Column(
-        modifier = Modifier
+        modifier = modifier
             .width(width)
             .semantics(mergeDescendants = true) { contentDescription = description }
             .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) {

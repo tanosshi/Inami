@@ -176,8 +176,10 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
     override suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean) = current.setPlaylistFavorite(playlistId, favorite)
 }
 
-class SwitchingHomeStatsRepository(active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {
+class SwitchingHomeStatsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {
     override val state: StateFlow<HomeStats> = active.followState(scope) { it.homeStats.state }
+
+    override fun rangedStats(sinceSec: Long?): Flow<HomeStats> = active.follow { it.homeStats.rangedStats(sinceSec) }
 
     /** Each backend's statistics belong to its owner. */
     override fun close() = Unit

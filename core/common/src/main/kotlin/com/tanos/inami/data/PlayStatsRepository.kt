@@ -37,5 +37,9 @@ interface PlayStatsRepository {
 
     fun observeGenreHistogram(): Flow<List<GenrePlayCount>>
 
+    fun observeTopArtistsSince(sinceSec: Long, limit: Int = 50): Flow<List<ArtistPlayCount>> = observeTopArtists(limit)
+
+    fun observeGenreHistogramSince(sinceSec: Long): Flow<List<GenrePlayCount>> = observeGenreHistogram()
+
     suspend fun playCount(songId: Long): Int
 }

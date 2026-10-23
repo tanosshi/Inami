@@ -34,7 +34,9 @@ fun HomeDashboardScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
+    rangeViewModel: HomeRangeViewModel = hiltViewModel(),
 ) {
+    val rangeOverride by rangeViewModel.range.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
     val rediscover by memoriesViewModel.rediscover.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -78,6 +80,7 @@ fun HomeDashboardScreen(
             onRefresh = lastFmViewModel::refresh,
             onRetrySending = lastFmViewModel::retrySending,
             onConnect = onConnectLastFm,
+            onEnableScrobbling = lastFmViewModel::enableScrobbling,
         )
     }
     LaunchedEffect(viewModel) {
@@ -139,6 +142,8 @@ fun HomeDashboardScreen(
         lastFmActions = lastFmActions,
         memories = memories,
         snackbarHostState = snackbarHostState,
+        rangeOverride = rangeOverride,
+        onClearRangeOverride = { rangeViewModel.set(null) },
     )
 }
 

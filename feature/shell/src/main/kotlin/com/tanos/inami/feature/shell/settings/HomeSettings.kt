@@ -71,6 +71,19 @@ import com.tanos.inami.feature.library.home.homeSectionAvailability
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeSectionSetting
+import com.tanos.inami.model.HomeRange
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import com.tanos.inami.data.LastFmHistoryImportState
@@ -133,6 +146,8 @@ class HomeSettingsViewModel @Inject constructor(
 
     fun setNewReleaseSettings(settings: com.tanos.inami.model.NewReleaseSettings) = edit { it.copy(newReleases = settings) }
 
+    fun setRange(section: HomeSection, range: HomeRange) = edit { it.copy(ranges = it.ranges + (section to range)) }
+
     fun enableHomeTab() {
         viewModelScope.launch {
             val tabs = settings.first().enabledTabs
@@ -182,9 +197,7 @@ internal fun HomeSettingsContent(
         HomePreviewCard(
             sections = sections,
             availability = availability,
-            state = homeState,
             loaded = homeState.isLoaded,
-            showPlaceholders = layout.showPlaceholders,
         )
     }
     if (tips.isNotEmpty()) {
@@ -225,14 +238,16 @@ internal fun HomeSettingsContent(
         )
     }
     SettingsSubheader("Sections")
-    SettingsNote("Drag to reorder. Switch a section off to hide it from Home.")
+    SettingsNote("Drag to reorder, switch off to hide, tap a section for its details and time range.")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomeSectionList(
             sections = sections,
             availability = availability,
             loaded = homeState.isLoaded,
+            rangeOf = layout::rangeOf,
             onMove = viewModel::move,
             onVisibleChange = viewModel::setVisible,
+            onRangeChange = viewModel::setRange,
         )
     }
     HomeNewReleaseSettings(
@@ -301,102 +316,201 @@ private fun sourceSubtitle(source: HomeDataSource, context: HomeSettingsContext,
     HomeDataSource.YOUTUBE_MUSIC -> if (context.youTubeConnected) source.description else "Connect YouTube Music to use your history"
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 private fun HomeSectionList(
     sections: List<HomeSectionSetting>,
     availability: Map<HomeSection, HomeSectionAvailability>,
     loaded: Boolean,
+    rangeOf: (HomeSection) -> HomeRange?,
     onMove: (Int, Int) -> Unit,
     onVisibleChange: (HomeSection, Boolean) -> Unit,
+    onRangeChange: (HomeSection, HomeRange) -> Unit,
 ) {
     val reorder = rememberReorderState()
     var rowHeightPx by remember { mutableFloatStateOf(1f) }
+    var expanded by rememberSaveable { mutableStateOf<HomeSection?>(null) }
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
+    // Dragging measures rows at their collapsed height, so an open row folds before it moves.
+    LaunchedEffect(reorder.draggingIndex) { if (reorder.draggingIndex != null) expanded = null }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         sections.forEachIndexed { index, setting ->
             val section = setting.section
             val status = availability[section]
             val dragging = reorder.draggingIndex == index
+            val open = expanded == section
             val container by animateColorAsState(
                 when {
                     dragging -> MaterialTheme.colorScheme.secondaryContainer
+                    open -> MaterialTheme.colorScheme.surfaceContainerHigh
                     else -> MaterialTheme.colorScheme.surfaceContainer
                 },
                 motion.effects(),
                 label = "homeSectionRow",
             )
+            val chevron by animateFloatAsState(if (open) 180f else 0f, motion.fastSpatial(), label = "homeSectionChevron")
             val top = if (index == 0) 28.dp else 6.dp
             val bottom = if (index == sections.lastIndex) 28.dp else 6.dp
+            val range = rangeOf(section)
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .reorderableRow(reorder, index)
-                    .onSizeChanged { rowHeightPx = it.height.toFloat() }
                     .semantics { contentDescription = "${section.label}, ${if (setting.visible) "shown" else "hidden"}" },
                 shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
                 color = container,
                 shadowElevation = if (dragging) 6.dp else 0.dp,
             ) {
-                Row(
-                    modifier = Modifier.padding(start = 8.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ReorderHandle(
-                        state = reorder,
-                        index = index,
-                        count = sections.size,
-                        rowHeightPx = rowHeightPx,
-                        onMove = { from, to ->
-                            haptic.quickClick()
-                            onMove(from, to)
-                        },
-                        modifier = Modifier.padding(horizontal = 8.dp),
-                    )
-                    Box(Modifier.alpha(if (setting.visible) 1f else 0.5f)) {
-                        SettingsRowIcon(title = section.label, icon = sectionIcon(section))
-                    }
-                    Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
-                        Text(section.label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            section.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
+                Column(Modifier.animateContentSize(motion.spatial())) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onSizeChanged { if (!open) rowHeightPx = it.height.toFloat() }
+                            .clickable(onClickLabel = if (open) "Hide details" else "Show details") {
+                                haptic.quickClick()
+                                expanded = if (open) null else section
+                            }
+                            .padding(start = 8.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ReorderHandle(
+                            state = reorder,
+                            index = index,
+                            count = sections.size,
+                            rowHeightPx = rowHeightPx,
+                            onMove = { from, to ->
+                                haptic.quickClick()
+                                onMove(from, to)
+                            },
+                            modifier = Modifier.padding(horizontal = 8.dp),
                         )
-                        SectionStatus(visible = setting.visible, status = status, loaded = loaded)
+                        Box(Modifier.alpha(if (setting.visible) 1f else 0.5f)) {
+                            SettingsRowIcon(title = section.label, icon = sectionIcon(section))
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp, end = 4.dp)) {
+                            Text(section.label, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            SectionStatus(visible = setting.visible, status = status, loaded = loaded, range = range)
+                        }
+                        Icon(
+                            Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 8.dp).rotate(chevron),
+                        )
+                        Switch(
+                            checked = setting.visible,
+                            onCheckedChange = {
+                                haptic.toggleSwitch()
+                                onVisibleChange(section, it)
+                            },
+                        )
                     }
-                    Switch(
-                        checked = setting.visible,
-                        onCheckedChange = {
-                            haptic.toggleSwitch()
-                            onVisibleChange(section, it)
-                        },
-                    )
+                    if (open) {
+                        SectionDetails(
+                            section = section,
+                            visible = setting.visible,
+                            status = status,
+                            loaded = loaded,
+                            range = range,
+                            onRangeChange = { picked ->
+                                haptic.toggleSwitch()
+                                onRangeChange(section, picked)
+                            },
+                        )
+                    }
                 }
             }
         }
     }
 }
 
+/** One short line under the title, always readable on narrow phones; the reason lives in the details. */
 @Composable
-private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, loaded: Boolean) {
+private fun SectionStatus(visible: Boolean, status: HomeSectionAvailability?, loaded: Boolean, range: HomeRange?) {
     val (label, color) = when {
         !visible -> "Hidden" to MaterialTheme.colorScheme.onSurfaceVariant
         !loaded || status == null -> "Checking…" to MaterialTheme.colorScheme.onSurfaceVariant
-        status.ready -> "Showing now" to MaterialTheme.colorScheme.primary
-        else -> "Not showing yet · ${status.hint}" to MaterialTheme.colorScheme.tertiary
+        status.ready -> "On Home" to MaterialTheme.colorScheme.primary
+        else -> "Waiting, tap for why" to MaterialTheme.colorScheme.tertiary
     }
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
         Box(Modifier.size(8.dp).background(color, CircleShape))
         Spacer(Modifier.size(6.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, color = color, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Text(
+            text = if (range != null && visible) "$label · ${range.shortLabel}" else label,
+            style = MaterialTheme.typography.labelMedium,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
-private fun sectionIcon(section: HomeSection): ImageVector = when (section) {
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SectionDetails(
+    section: HomeSection,
+    visible: Boolean,
+    status: HomeSectionAvailability?,
+    loaded: Boolean,
+    range: HomeRange?,
+    onRangeChange: (HomeRange) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(section.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (visible && loaded && status != null && !status.ready) {
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Icon(
+                        Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Text(
+                        "Not on Home yet. ${status.hint}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                }
+            }
+        }
+        if (range != null) {
+            Text("Looks at", style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                HomeRange.entries.forEach { option ->
+                    FilterChip(
+                        selected = option == range,
+                        onClick = { if (option != range) onRangeChange(option) },
+                        label = { Text(option.label) },
+                        leadingIcon = if (option == range) {
+                            { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }
+                        } else {
+                            null
+                        },
+                        shape = RoundedCornerShape(32.dp),
+                    )
+                }
+            }
+            Text(
+                "Plays here and on Last.fm from this window decide what ${section.label} shows. " +
+                    "The range button on Home can override every section for a while.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+internal fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
     HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
     HomeSection.REDISCOVER -> Icons.Rounded.Replay
