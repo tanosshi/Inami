@@ -62,6 +62,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +75,7 @@ import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
@@ -95,6 +97,7 @@ private val GroupInnerCorner = 6.dp
 private val GroupGap = 3.dp
 private val PresetsClearance = 12.dp
 private const val MaxPlayRadiusDp = 36
+internal const val DragHandleHint = "The small bar above the player that hints it can be swiped down"
 
 @Composable
 internal fun PlayerLookScreen(
@@ -106,8 +109,11 @@ internal fun PlayerLookScreen(
     canUndo: Boolean,
     onUndo: () -> Unit,
     onPresetSelected: (PlayerLookPreset) -> Unit,
+    customLook: AppSettings?,
+    onCustomSelected: (AppSettings) -> Unit,
     onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit,
     onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
+    onPlayerLayoutChange: (DefaultPlayerLayout) -> Unit,
     onActionPositionChange: (PlayerCustomAction, PlayerActionPosition) -> Unit,
     onMoveAction: (PlayerCustomAction, Int) -> Unit,
     onArtworkTapLyricsChange: (Boolean) -> Unit,
@@ -177,6 +183,7 @@ internal fun PlayerLookScreen(
             settings = settings,
             onOpenProgressStyles = onOpenProgressStyles,
             onTopBarStyleChange = onTopBarStyleChange,
+            onPlayerLayoutChange = onPlayerLayoutChange,
             onActionPositionChange = onActionPositionChange,
             onMoveAction = onMoveAction,
             onArtworkTapLyricsChange = onArtworkTapLyricsChange,
@@ -210,6 +217,7 @@ internal fun PlayerLookScreen(
             onToggle = onVendorToggle,
             onAnimationSpeedChange = onVendorAnimationSpeedChange,
             onShrinkCoverChange = onShrinkCoverChange,
+            onDragHandleChange = onDragHandleChange,
         )
     }
     val presets: @Composable (PaddingValues) -> Unit = { padding ->
@@ -219,6 +227,8 @@ internal fun PlayerLookScreen(
             palette = palette,
             canUndo = canUndo,
             onPresetSelected = onPresetSelected,
+            customLook = customLook,
+            onCustomSelected = onCustomSelected,
             onUndo = onUndo,
             contentPadding = padding,
         )
@@ -421,6 +431,7 @@ private fun SectionControls(
     settings: AppSettings,
     onOpenProgressStyles: () -> Unit,
     onTopBarStyleChange: (PlayerTopBarStyle) -> Unit,
+    onPlayerLayoutChange: (DefaultPlayerLayout) -> Unit,
     onActionPositionChange: (PlayerCustomAction, PlayerActionPosition) -> Unit,
     onMoveAction: (PlayerCustomAction, Int) -> Unit,
     onArtworkTapLyricsChange: (Boolean) -> Unit,
@@ -451,22 +462,24 @@ private fun SectionControls(
         PlayerLookSection.STYLE -> StyleSectionControls(style, onStyleDraft, onStyleChange)
         PlayerLookSection.TOP_BAR -> {
             LookGroup {
-                LookItem {
-                    Text("Top actions", style = MaterialTheme.typography.titleSmall)
-                    InamiConnectedChoiceGroup(
-                        options = listOf(PlayerTopBarStyle.ACTIONS, PlayerTopBarStyle.COLLAPSIBLE),
-                        selected = if (settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE) {
-                            PlayerTopBarStyle.COLLAPSIBLE
-                        } else {
-                            PlayerTopBarStyle.ACTIONS
-                        },
-                        onSelect = onTopBarStyleChange,
-                        label = { if (it == PlayerTopBarStyle.COLLAPSIBLE) "Collapsible" else "Icons" },
-                        modifier = Modifier.padding(top = 8.dp),
-                    )
+                if (style.controlStyle == PlayerControlStyle.MATERIAL) {
+                    LookItem {
+                        Text("Top actions", style = MaterialTheme.typography.titleSmall)
+                        InamiConnectedChoiceGroup(
+                            options = listOf(PlayerTopBarStyle.ACTIONS, PlayerTopBarStyle.COLLAPSIBLE),
+                            selected = if (settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE) {
+                                PlayerTopBarStyle.COLLAPSIBLE
+                            } else {
+                                PlayerTopBarStyle.ACTIONS
+                            },
+                            onSelect = onTopBarStyleChange,
+                            label = { if (it == PlayerTopBarStyle.COLLAPSIBLE) "Collapsible" else "Icons" },
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
                 }
-                HeaderControls(style, onStyleChange)
-                LookSwitch("Drag handle", "The small bar above the player that hints it can be swiped down", settings.playerShowDragHandle, onDragHandleChange)
+                HeaderControls(style, onStyleDraft, onStyleChange)
+                LookSwitch("Drag handle", DragHandleHint, settings.playerShowDragHandle, onDragHandleChange)
                 LookSwitch("Back button", null, settings.playerTopShowBack, onBackChange)
                 LookSwitch("Song properties", "Overflow button with details and tags", settings.playerTopShowSongProperties, onSongPropertiesChange)
                 LookReveal(settings.playerTopShowSongProperties) {
@@ -489,11 +502,25 @@ private fun SectionControls(
                 },
                 onSelect = { shape -> onStyleChange { it.copy(coverShape = shape) } },
                 supporting = if (style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
-                    "Used once the cover is a card again; an edge-to-edge cover fills the width"
+                    "An edge-to-edge cover always fills the width. Pick Card under Style to shape it."
                 } else {
                     null
                 },
+                disabledReason = "Edge-to-edge covers have no shape".takeIf { style.coverStyle == PlayerCoverStyle.FULL_BLEED },
             )
+            if (style.controlStyle == PlayerControlStyle.MATERIAL) {
+                LookChoice(
+                    title = "In front",
+                    options = DefaultPlayerLayout.entries,
+                    selected = settings.defaultPlayerLayout,
+                    label = { if (it == DefaultPlayerLayout.CLASSIC) "Artwork" else "Lyrics" },
+                    onSelect = onPlayerLayoutChange,
+                    supporting = when (settings.defaultPlayerLayout) {
+                        DefaultPlayerLayout.CLASSIC -> "Artwork leads; lyrics are a tap away"
+                        DefaultPlayerLayout.BOTTOM_PREF -> "Lyrics lead with compact controls; artwork shows when a song has none"
+                    },
+                )
+            }
             LookSwitch("Tap cover for lyrics", "Swap the artwork for synced lyrics", settings.playerArtworkTapShowsLyrics, onArtworkTapLyricsChange)
             LookSwitch("Start with lyrics", "Open the player on lyrics instead of artwork", settings.playerAlwaysShowLyrics, onAlwaysLyricsChange)
         }
@@ -578,6 +605,7 @@ private fun SectionControls(
                 settings,
                 listOf(PlayerActionPosition.TRANSPORT_START, PlayerActionPosition.TRANSPORT_END),
                 actionRow,
+                note = "One action fits each side of play. Placing another there moves the current one to the bottom row.",
             )
         }
         PlayerLookSection.BOTTOM -> {
@@ -591,12 +619,18 @@ private fun SectionControls(
                     OutputDeviceControls(style, onStyleChange)
                 }
             }
-            if (style.controlStyle == PlayerControlStyle.PLAIN) LookGroup {
-                LookSwitch(
-                    "Separate bottom buttons",
-                    "Buttons stand apart, a little faint, instead of sharing one pill",
-                    style.separatedBottomActions,
-                ) { enabled -> onStyleChange { it.copy(separatedBottomActions = enabled) } }
+            when (style.controlStyle) {
+                PlayerControlStyle.PLAIN -> LookGroup {
+                    LookSwitch(
+                        "Separate bottom buttons",
+                        "Buttons stand apart, a little faint, instead of sharing one pill",
+                        style.separatedBottomActions,
+                    ) { enabled -> onStyleChange { it.copy(separatedBottomActions = enabled) } }
+                }
+                PlayerControlStyle.GLASS -> LookGroup {
+                    LookNote("The Poster layout keeps its bottom buttons together on one glass bar.")
+                }
+                PlayerControlStyle.MATERIAL -> Unit
             }
             LookGroup {
                 PlayerCustomAction.entries.forEach { actionRow(it) }
@@ -611,6 +645,7 @@ private fun ActionsAt(
     settings: AppSettings,
     positions: List<PlayerActionPosition>,
     actionRow: @Composable (PlayerCustomAction) -> Unit,
+    note: String? = null,
 ) {
     val actions = positions.flatMap(settings::actionsAt)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -620,6 +655,14 @@ private fun ActionsAt(
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 4.dp),
         )
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         if (actions.isEmpty()) {
             LookGroup {
                 LookItem {
@@ -664,17 +707,31 @@ internal fun LookItem(
 }
 
 @Composable
-internal fun LookSwitch(title: String, supporting: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+internal fun LookSwitch(title: String, supporting: String?, checked: Boolean, onCheckedChange: (Boolean) -> Unit) =
+    LookSwitch(title, supporting, checked, enabled = true, onCheckedChange = onCheckedChange)
+
+@Composable
+internal fun LookSwitch(
+    title: String,
+    supporting: String?,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
     val haptic = LocalHapticController.current
     LookItem(
-        interaction = Modifier.toggleable(value = checked, role = Role.Switch) {
+        interaction = Modifier.toggleable(value = checked, enabled = enabled, role = Role.Switch) {
             haptic.toggleSwitch()
             onCheckedChange(it)
         },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
                 if (supporting != null) {
                     Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -682,6 +739,7 @@ internal fun LookSwitch(title: String, supporting: String?, checked: Boolean, on
             Switch(
                 checked = checked,
                 onCheckedChange = null,
+                enabled = enabled,
                 thumbContent = if (checked) {
                     { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
                 } else {
@@ -735,6 +793,8 @@ private fun ActionPlacementRow(
     val siblings = settings.actionsAt(position)
     val index = siblings.indexOf(action)
     val canReorder = position.supportsOrdering() && siblings.size > 1
+    // Transport sides draw one action each; an older setup can still hold two.
+    val crowdedOut = position.isTransportSide() && index > 0
     var menuOpen by remember { mutableStateOf(false) }
     LookItem(interaction = Modifier.clickable(onClickLabel = "Change placement") { menuOpen = true }) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -747,7 +807,16 @@ private fun ActionPlacementRow(
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
             )
-            Text(action.label(), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(action.label(), style = MaterialTheme.typography.bodyLarge)
+                if (crowdedOut) {
+                    Text(
+                        "Not shown: ${siblings.first().label()} already sits here",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
             Box {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(

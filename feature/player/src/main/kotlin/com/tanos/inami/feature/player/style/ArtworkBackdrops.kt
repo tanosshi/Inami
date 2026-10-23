@@ -65,6 +65,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.tanos.inami.common.onMemoryPressure
+import com.tanos.inami.model.DEFAULT_BLUR_PERCENT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -259,6 +260,7 @@ internal fun FluidArtworkBackground(
     extraBlur: Boolean = false,
     animate: Boolean = true,
     running: Boolean = true,
+    blurScale: Float = 1f,
     fallback: @Composable () -> Unit,
 ) {
     if (!animate || !isFluidSupported() || artworkUri == null) {
@@ -324,7 +326,7 @@ internal fun FluidArtworkBackground(
                             ceil(size.width / FluidDownscale).toInt().coerceAtLeast(1),
                             ceil(size.height / FluidDownscale).toInt().coerceAtLeast(1),
                         )
-                        val radius = fluidBlurSigma(size.width, size.height, extraBlur) / FluidDownscale
+                        val radius = fluidBlurSigma(size.width, size.height, extraBlur) * blurScale / FluidDownscale
                         fluidLayer.renderEffect = runCatching {
                             RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP).asComposeRenderEffect()
                         }.getOrNull()
@@ -364,8 +366,8 @@ internal fun FluidArtworkBackground(
 }
 
 @Composable
-internal fun AmbientArtworkFallback(artworkUri: String?, colors: BackdropColors, extraBlur: Boolean) {
-    val image = rememberFullArtworkBlurImage(artworkUri)
+internal fun AmbientArtworkFallback(artworkUri: String?, colors: BackdropColors, extraBlur: Boolean, blurPercent: Int = DEFAULT_BLUR_PERCENT) {
+    val image = rememberFullArtworkBlurImage(artworkUri, blurPercent)
     Box(Modifier.fillMaxSize().background(FallbackBackdrop)) {
         image?.let { bitmap ->
             Image(
@@ -443,16 +445,22 @@ internal fun rememberArtworkMesh(artworkUri: String?): ArtworkMesh? {
 }
 
 @Composable
-internal fun rememberFullArtworkBlurImage(artworkUri: String?): ImageBitmap? {
+internal fun rememberFullArtworkBlurImage(artworkUri: String?, blurPercent: Int = DEFAULT_BLUR_PERCENT): ImageBitmap? {
     val context = LocalContext.current
-    var image by remember(artworkUri) { mutableStateOf(artworkUri?.let(fullBlurCache::get)) }
-    LaunchedEffect(artworkUri) {
+    val key = artworkUri?.let { "$it#$blurPercent" }
+    // Keyed on the artwork only, so a new strength keeps the current image up until its own blur is ready.
+    var image by remember(artworkUri) { mutableStateOf(key?.let(fullBlurCache::get)) }
+    LaunchedEffect(artworkUri, blurPercent) {
         releaseBackdropCachesUnderPressure(context)
         val uri = artworkUri ?: return@LaunchedEffect
-        if (image != null) return@LaunchedEffect
+        val cacheKey = key ?: return@LaunchedEffect
+        fullBlurCache[cacheKey]?.let {
+            image = it
+            return@LaunchedEffect
+        }
         val bitmap = withContext(Dispatchers.IO) { loadArtworkBitmap(context, uri, FullBlurSourcePx) } ?: return@LaunchedEffect
-        val blurred = withContext(Dispatchers.Default) { bitmap.boxBlurred(FullBlurPasses) }
-        fullBlurCache[uri] = blurred
+        val blurred = withContext(Dispatchers.Default) { bitmap.boxBlurred(FullBlurPasses, fullBlurRadiusFraction(blurPercent)) }
+        fullBlurCache[cacheKey] = blurred
         image = blurred
     }
     return image
@@ -546,13 +554,13 @@ private fun DrawScope.drawMesh(mesh: ArtworkMesh, seamY: Float, alpha: Float) {
     )
 }
 
-private fun Bitmap.boxBlurred(passes: Int): ImageBitmap {
+private fun Bitmap.boxBlurred(passes: Int, radiusFraction: Float): ImageBitmap {
     val w = width
     val h = height
     if (w < 2 || h < 2) return asImageBitmap()
     var source = IntArray(w * h).also { getPixels(it, 0, w, 0, 0, w, h) }
     val target = IntArray(source.size)
-    val radius = (minOf(w, h) / 12).coerceAtLeast(2)
+    val radius = (minOf(w, h) * radiusFraction).toInt().coerceAtLeast(2)
     repeat(passes) {
         boxBlurPass(source, target, w, h, radius, horizontal = true)
         boxBlurPass(target, source, w, h, radius, horizontal = false)
@@ -716,3 +724,9 @@ private const val MeshVibrance = 1.12f
 private const val MeshFloor = 0.045f
 private const val FullBlurSourcePx = 128
 private const val FullBlurPasses = 3
+
+/** Box blur radius against the artwork's short side; the default strength gives the original 1/12. */
+private fun fullBlurRadiusFraction(blurPercent: Int): Float = 0.025f + 0.1f * blurPercent.coerceIn(0, 100) / 100f
+
+/** Fluid blur against its default; the default strength is 1. */
+internal fun fluidBlurScale(blurPercent: Int): Float = 0.4f + blurPercent.coerceIn(0, 100) / 100f

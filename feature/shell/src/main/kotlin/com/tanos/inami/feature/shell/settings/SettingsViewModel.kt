@@ -257,18 +257,18 @@ class SettingsViewModel @Inject constructor(
             com.tanos.inami.model.PlayerCustomAction.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(visible)
             com.tanos.inami.model.PlayerCustomAction.AMBIENCE -> settingsRepository.updateAmbience { it.copy(showInPlayer = visible) }
         }
-        if (position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_START ||
-            position == com.tanos.inami.model.PlayerActionPosition.TRANSPORT_END
-        ) {
+        // One action per side of play: whatever sat there moves to the bottom row instead of vanishing.
+        if (position.isTransportSide()) {
             val current = settings.value
-            if (current.playerLikePosition == position && action != com.tanos.inami.model.PlayerCustomAction.LIKE) settingsRepository.setPlayerLikePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerSleepTimerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER) settingsRepository.setPlayerSleepTimerPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerLyricsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.LYRICS) settingsRepository.setPlayerLyricsPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerQueuePosition == position && action != com.tanos.inami.model.PlayerCustomAction.QUEUE) settingsRepository.setPlayerQueuePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerShufflePosition == position && action != com.tanos.inami.model.PlayerCustomAction.SHUFFLE) settingsRepository.setPlayerShufflePosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerRepeatPosition == position && action != com.tanos.inami.model.PlayerCustomAction.REPEAT) settingsRepository.setPlayerRepeatPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.playerCommentsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.COMMENTS) settingsRepository.setPlayerCommentsPosition(com.tanos.inami.model.PlayerActionPosition.HIDDEN)
-            if (current.ambience.playerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.AMBIENCE) settingsRepository.updateAmbience { it.copy(playerPosition = com.tanos.inami.model.PlayerActionPosition.HIDDEN) }
+            val bottom = com.tanos.inami.model.PlayerActionPosition.BOTTOM
+            if (current.playerLikePosition == position && action != com.tanos.inami.model.PlayerCustomAction.LIKE) settingsRepository.setPlayerLikePosition(bottom)
+            if (current.playerSleepTimerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.SLEEP_TIMER) settingsRepository.setPlayerSleepTimerPosition(bottom)
+            if (current.playerLyricsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.LYRICS) settingsRepository.setPlayerLyricsPosition(bottom)
+            if (current.playerQueuePosition == position && action != com.tanos.inami.model.PlayerCustomAction.QUEUE) settingsRepository.setPlayerQueuePosition(bottom)
+            if (current.playerShufflePosition == position && action != com.tanos.inami.model.PlayerCustomAction.SHUFFLE) settingsRepository.setPlayerShufflePosition(bottom)
+            if (current.playerRepeatPosition == position && action != com.tanos.inami.model.PlayerCustomAction.REPEAT) settingsRepository.setPlayerRepeatPosition(bottom)
+            if (current.playerCommentsPosition == position && action != com.tanos.inami.model.PlayerCustomAction.COMMENTS) settingsRepository.setPlayerCommentsPosition(bottom)
+            if (current.ambience.playerPosition == position && action != com.tanos.inami.model.PlayerCustomAction.AMBIENCE) settingsRepository.updateAmbience { it.copy(playerPosition = bottom) }
         }
         when (action) {
             com.tanos.inami.model.PlayerCustomAction.LIKE -> settingsRepository.setPlayerLikePosition(position)
@@ -326,11 +326,18 @@ class SettingsViewModel @Inject constructor(
             settingsRepository.setPlayerActionOrder(order)
         }
     }
+    private val customLook = MutableStateFlow<AppSettings?>(null)
+
+    /** The last look that matched no preset, kept so the Custom chip can bring it back after trying presets. */
+    val customPlayerLook: StateFlow<AppSettings?> = customLook
+
     fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
         settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
     }
 
     fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
+        val current = settings.value
+        if (PlayerLookPreset.detect(current) == null) customLook.value = current
         settingsRepository.updatePlayerLook(preset::applyTo)
     }
 
