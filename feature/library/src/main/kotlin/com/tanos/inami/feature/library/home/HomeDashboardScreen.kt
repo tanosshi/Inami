@@ -10,7 +10,11 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tanos.inami.feature.library.browse.SongActionsSheet
 import com.tanos.inami.model.Song
 
 @Composable
@@ -31,6 +35,7 @@ fun HomeDashboardScreen(
     onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
     onOpenOnThisDay: () -> Unit = {},
     onOpenAlbum: (Long) -> Unit = {},
+    onOpenSongProperties: ((Long) -> Unit)? = null,
     viewModel: HomeViewModel = hiltViewModel(),
     lastFmViewModel: LastFmHomeViewModel = hiltViewModel(),
     memoriesViewModel: ListeningMemoriesViewModel = hiltViewModel(),
@@ -38,27 +43,16 @@ fun HomeDashboardScreen(
 ) {
     val rangeOverride by rangeViewModel.range.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
-    val rediscover by memoriesViewModel.rediscover.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(memoriesViewModel) {
         memoriesViewModel.eventFlow.collect { event ->
             when (event) {
-                is MemoriesEvent.Hidden -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = "${event.title} won't be suggested again",
-                        actionLabel = "Undo",
-                        duration = SnackbarDuration.Short,
-                    )
-                    if (result == SnackbarResult.ActionPerformed) memoriesViewModel.undoHide(event.songId)
-                }
                 is MemoriesEvent.Failed -> snackbarHostState.showSnackbar(event.message)
                 is MemoriesEvent.Saved -> Unit
             }
         }
     }
-    val memories = remember(onThisDay, rediscover, memoriesViewModel) {
-        HomeMemoriesState(onThisDay, rediscover, memoriesViewModel::hide)
-    }
+    val memories = remember(onThisDay) { HomeMemoriesState(onThisDay) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val layout by viewModel.layout.collectAsStateWithLifecycle()
     val lastFmState by lastFmViewModel.uiState.collectAsStateWithLifecycle()
@@ -132,19 +126,34 @@ fun HomeDashboardScreen(
             onOpenArtist = onOpenArtistByName,
         )
     }
-    HomeDashboardContent(
-        state = state,
-        layout = layout,
-        actions = actions,
-        modifier = modifier,
-        contentPadding = contentPadding,
-        lastFm = lastFmState,
-        lastFmActions = lastFmActions,
-        memories = memories,
-        snackbarHostState = snackbarHostState,
-        rangeOverride = rangeOverride,
-        onClearRangeOverride = { rangeViewModel.set(null) },
-    )
+    var songMenu by remember { mutableStateOf<HomeSongMenu?>(null) }
+    val openSongMenu = remember { { menu: HomeSongMenu -> songMenu = menu } }
+    CompositionLocalProvider(LocalHomeSongMenu provides openSongMenu) {
+        HomeDashboardContent(
+            state = state,
+            layout = layout,
+            actions = actions,
+            modifier = modifier,
+            contentPadding = contentPadding,
+            lastFm = lastFmState,
+            lastFmActions = lastFmActions,
+            memories = memories,
+            snackbarHostState = snackbarHostState,
+            rangeOverride = rangeOverride,
+            onClearRangeOverride = { rangeViewModel.set(null) },
+        )
+    }
+    songMenu?.let { menu ->
+        SongActionsSheet(
+            song = menu.song,
+            onDismiss = { songMenu = null },
+            onOpenArtist = onArtistClick,
+            onOpenAlbum = onOpenAlbum,
+            onOpenProperties = onOpenSongProperties,
+            onPlay = menu.play,
+            onOpenArtistByName = onOpenArtistByName,
+        )
+    }
 }
 
 internal data class SuggestionMosaicLayout(val visibleCount: Int, val compactCount: Int, val bottomCount: Int)

@@ -80,6 +80,13 @@ private data class SongActionItem(
     val action: () -> Unit,
 )
 
+/** Queueing and sharing need the song's page; a name-only pick (Last.fm) can only be played and looked up. */
+private fun SongActionItem.availableOnline(song: Song): Boolean = when (label) {
+    "Play", "Go to artist", "Show properties" -> true
+    "Play next", "Share" -> !song.streamSourceUrl.isNullOrBlank()
+    else -> false
+}
+
 @Composable
 fun SongActionsPresentation(
     song: Song,
@@ -99,6 +106,8 @@ fun SongActionsPresentation(
     useActionGrid: Boolean = true,
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
+    /** A song streamed online: it has no file, album or library entry to act on. */
+    online: Boolean = false,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
@@ -170,6 +179,7 @@ fun SongActionsPresentation(
                 } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
             ).filterNotNull().filter { action ->
+                if (online && !action.availableOnline(song)) return@filter false
                 when (action.label) {
                     "Play" -> policy.playback && policy.queueEditing
                     "Play next" -> policy.queueEditing
@@ -179,7 +189,7 @@ fun SongActionsPresentation(
                     else -> true
                 }
             }
-            val deleteAction = if (policy.recycleSongs) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
+            val deleteAction = if (policy.recycleSongs && !online) SongActionItem("Delete", Icons.Filled.DeleteOutline) {
                 page = SongModalPage.ConfirmDelete
             } else null
 

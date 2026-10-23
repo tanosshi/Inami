@@ -122,6 +122,7 @@ fun InamiNavDisplay(
                     onOpenFolderPicker = { backStack.add(FolderPicker) },
                     onOpenSettings = onOpenSettings,
                     contentPadding = contentPadding,
+                    onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
                 )
             }
             entry<Tracks> {
@@ -217,6 +218,7 @@ fun InamiNavDisplay(
                 SongPropertiesScreen(
                     songId = key.songId,
                     onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
                 )
             }
             entry<OnlineSongProperties> { key ->
@@ -228,6 +230,7 @@ fun InamiNavDisplay(
                     onlineSourceUrl = key.sourceUrl,
                     onlineDurationMs = key.durationMs,
                     onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
                 )
             }
             entry<Favourites> {

@@ -276,10 +276,12 @@ private fun TrackTile(
     fallback: String? = null,
     scrobbling: Boolean = false,
 ) {
+    val openMenu = LocalHomeSongMenu.current
     MediaTile(
         width = 140.dp,
         description = if (scrobbling) "Scrobbling now: $title by $artist" else "$title by $artist",
         onClick = onClick,
+        onLongClick = openMenu?.let { open -> { open(HomeSongMenu(lastFmSong(title, artist, artwork ?: fallback), onClick)) } },
         artwork = { press ->
             Box(press.fillMaxWidth().aspectRatio(1f)) {
                 ArtworkImage(

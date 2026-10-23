@@ -19,7 +19,7 @@ data class LibraryDisplaySettings(
 @Serializable
 enum class PlaylistScreenStyle(val label: String, val description: String) {
     CLASSIC("Classic", "Cover beside the title"),
-    POSTER("Poster", "Full-width cover fading into the songs"),
+    POSTER("Poster", "Full-width cover"),
 }
 
 /** How the playlists, albums and artists tabs lay out their entries. */

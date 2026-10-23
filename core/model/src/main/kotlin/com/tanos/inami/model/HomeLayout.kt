@@ -1,6 +1,12 @@
 package com.tanos.inami.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonTransformingSerializer
 
 @Serializable
 enum class HomeSection(
@@ -13,7 +19,6 @@ enum class HomeSection(
     SHORTCUTS("Shortcuts", "Recently played, added, most played and favourites"),
     NEW_RELEASES("New releases", "Fresh music from the artists you play the most", defaultVisible = false, defaultRange = HomeRange.YEAR),
     ON_THIS_DAY("On this day", "What you played on this date in earlier years", defaultVisible = false),
-    REDISCOVER("Rediscover", "Old favourites you haven't played in a while", defaultVisible = false),
     SPEED_DIAL("Speed dial", "Swipeable pages of the songs you reach for most", defaultRange = HomeRange.MONTH),
     QUICK_PLAYLISTS("Quick playlists", "Jump straight into your playlists", defaultVisible = false),
     MADE_FOR_YOU("Made for you", "A carousel of picks from what you play the most", defaultRange = HomeRange.THREE_MONTHS),
@@ -56,8 +61,20 @@ enum class HomeDataSource(val label: String, val description: String) {
 @Serializable
 data class HomeSectionSetting(val section: HomeSection, val visible: Boolean = true)
 
+/** Skips sections a later version removed, so a layout saved before that still loads instead of resetting. */
+internal object HomeSectionListSerializer :
+    JsonTransformingSerializer<List<HomeSectionSetting>>(ListSerializer(HomeSectionSetting.serializer())) {
+    private val known = HomeSection.entries.mapTo(HashSet()) { it.name }
+
+    override fun transformDeserialize(element: JsonElement): JsonElement {
+        if (element !is JsonArray) return element
+        return JsonArray(element.filter { entry -> ((entry as? JsonObject)?.get("section") as? JsonPrimitive)?.content in known })
+    }
+}
+
 @Serializable
 data class HomeLayout(
+    @Serializable(with = HomeSectionListSerializer::class)
     val sections: List<HomeSectionSetting> = DEFAULT_SECTIONS,
     /** Show a hint card where a section has nothing to show yet instead of hiding it. */
     val showPlaceholders: Boolean = true,
@@ -93,7 +110,6 @@ data class HomeLayout(
             HomeSection.NEW_RELEASES,
             HomeSection.ON_THIS_DAY,
             HomeSection.MADE_FOR_YOU,
-            HomeSection.REDISCOVER,
             HomeSection.SPEED_DIAL,
             HomeSection.QUICK_PLAYLISTS,
             HomeSection.TOP_ARTISTS,
