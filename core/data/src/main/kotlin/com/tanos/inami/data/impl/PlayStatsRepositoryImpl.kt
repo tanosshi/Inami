@@ -89,6 +89,12 @@ class PlayStatsRepositoryImpl @Inject constructor(
     override fun observeGenreHistogram(): Flow<List<GenrePlayCount>> =
         dao.genreHistogram().map { rows -> rows.map { it.toModel() } }
 
+    override fun observeTopArtistsSince(sinceSec: Long, limit: Int): Flow<List<ArtistPlayCount>> =
+        dao.topArtistsSince(sinceSec, limit).map { rows -> rows.map { it.toModel() } }
+
+    override fun observeGenreHistogramSince(sinceSec: Long): Flow<List<GenrePlayCount>> =
+        dao.genreHistogramSince(sinceSec).map { rows -> rows.map { it.toModel() } }
+
     override suspend fun playCount(songId: Long): Int =
         withContext(ioDispatcher) { dao.playCount(songId) }
 }

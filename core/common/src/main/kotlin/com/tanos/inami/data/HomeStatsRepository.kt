@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 data class HomeStats(
@@ -11,4 +12,10 @@ data class HomeStats(
 
 interface HomeStatsRepository : AutoCloseable {
     val state: StateFlow<HomeStats>
+
+    /**
+     * Top songs, artists and genres from plays since [sinceSec] (all time when null). Backends that cannot
+     * narrow the window return their all-time [state].
+     */
+    fun rangedStats(sinceSec: Long?): Flow<HomeStats> = state
 }

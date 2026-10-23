@@ -2,6 +2,7 @@ package com.tanos.inami.feature.library.home
 
 import com.tanos.inami.data.StreamedPlay
 import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
@@ -50,9 +51,25 @@ data class OnlineHomeTrack(
     }
 }
 
-internal fun streamedHomeTracks(plays: List<StreamedPlay>): List<OnlineHomeTrack> {
-    val top = plays.maxOfOrNull { it.playCount }?.coerceAtLeast(1) ?: return emptyList()
-    return plays.map { play ->
+/**
+ * How much a Home range leans on what was played lately (1) against what is loved for good (0): a week is only
+ * recent listening, all time is only long-run play counts and liked songs.
+ */
+internal val HomeRange.recency: Float
+    get() = when (this) {
+        HomeRange.WEEK -> 1f
+        HomeRange.MONTH -> 0.85f
+        HomeRange.THREE_MONTHS -> 0.6f
+        HomeRange.SIX_MONTHS -> 0.4f
+        HomeRange.YEAR -> 0.2f
+        HomeRange.ALL_TIME -> 0f
+    }
+
+/** Streamed songs last played since [sinceSec] (all of them when null), weighted by their play counts. */
+internal fun streamedHomeTracks(plays: List<StreamedPlay>, sinceSec: Long? = null): List<OnlineHomeTrack> {
+    val inRange = if (sinceSec == null) plays else plays.filter { it.lastPlayedSec >= sinceSec }
+    val top = inRange.maxOfOrNull { it.playCount }?.coerceAtLeast(1) ?: return emptyList()
+    return inRange.map { play ->
         OnlineHomeTrack(
             key = onlineTrackKey(play.title, play.artist),
             title = play.title,
@@ -67,19 +84,31 @@ internal fun streamedHomeTracks(plays: List<StreamedPlay>): List<OnlineHomeTrack
     }
 }
 
-internal fun youTubeHomeTracks(history: List<RemoteTrack>, liked: List<RemoteTrack>): List<OnlineHomeTrack> {
+/**
+ * YouTube Music history and liked songs weighted for a range's [recency]. History only says what was played
+ * lately, so it fades out towards all time; liked songs take over there. A liked song that was also played lately
+ * is lifted in every range.
+ */
+internal fun youTubeHomeTracks(history: List<RemoteTrack>, liked: List<RemoteTrack>, recency: Float = 1f): List<OnlineHomeTrack> {
     val scores = LinkedHashMap<String, Pair<RemoteTrack, Float>>()
-    val historySize = history.size.coerceAtLeast(1)
-    history.forEachIndexed { rank, track ->
-        val key = onlineTrackKey(track.title, track.artist.orEmpty())
-        val recency = 1f - rank.toFloat() / historySize
-        scores.merge(key, track to 0.25f + 0.5f * recency) { old, new -> old.first to (old.second + new.second * REPEAT_BONUS) }
+    if (recency > 0f) {
+        val historySize = history.size.coerceAtLeast(1)
+        history.forEachIndexed { rank, track ->
+            val key = onlineTrackKey(track.title, track.artist.orEmpty())
+            val freshness = 1f - rank.toFloat() / historySize
+            scores.merge(key, track to (0.25f + 0.5f * freshness) * recency) { old, new -> old.first to (old.second + new.second * REPEAT_BONUS) }
+        }
     }
+    val longTerm = 1f - recency
     val likedSize = liked.size.coerceAtLeast(1)
     liked.forEachIndexed { rank, track ->
         val key = onlineTrackKey(track.title, track.artist.orEmpty())
-        val lift = 0.2f + 0.3f * (1f - rank.toFloat() / likedSize)
-        scores.merge(key, track to lift) { old, new -> old.first to (old.second + new.second) }
+        val lift = (0.35f + 0.55f * (1f - rank.toFloat() / likedSize)) * longTerm
+        val played = scores[key]
+        when {
+            played != null -> scores[key] = played.first to (played.second + lift + LIKED_PLAYED_BONUS)
+            lift > 0f -> scores[key] = track to lift
+        }
     }
     return scores.map { (key, value) ->
         val (track, score) = value
@@ -147,6 +176,7 @@ internal fun blendOnlineIntoSongs(library: List<Song>, online: List<OnlineHomeTr
 }
 
 private const val REPEAT_BONUS = 0.35f
+private const val LIKED_PLAYED_BONUS = 0.15f
 private const val AGREEMENT_BONUS = 0.5f
 private const val ONLINE_SLOT_EVERY = 3
 private val YOUTUBE_VIDEO_PARAM = Regex("[?&]v=([A-Za-z0-9_-]{11})")

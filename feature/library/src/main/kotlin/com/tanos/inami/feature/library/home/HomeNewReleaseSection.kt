@@ -36,6 +36,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Done
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SwipeLeft
 import androidx.compose.material3.ButtonDefaults
@@ -366,26 +369,23 @@ private const val COUNTER_FADE_MS = 220
 
 internal fun NewRelease.resolvingKey(): Long = onlineSongId(onlineTrackKey(title, artistName))
 
-/** A thin outlined chip-sized button: marks every release found as seen so the section clears. */
+/**
+ * Marks every release found as seen: the section folds away and stays gone until a release it has not shown yet
+ * turns up.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun NewReleaseDismissButton(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticController.current
-    val height = ButtonDefaults.ExtraSmallContainerHeight
-    OutlinedButton(
+    FilledTonalIconButton(
         onClick = {
-            haptic.quickClick()
+            haptic.successPulse()
             onDismiss()
         },
-        shapes = ButtonDefaults.shapesFor(height),
-        contentPadding = ButtonDefaults.contentPaddingFor(height),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
-        modifier = modifier
-            .heightIn(min = height)
-            .semantics { contentDescription = "Dismiss new releases" },
+        shapes = IconButtonDefaults.shapes(),
+        modifier = modifier.size(IconButtonDefaults.smallContainerSize()),
     ) {
-        Text("Dismiss", style = ButtonDefaults.textStyleFor(height))
+        Icon(Icons.Rounded.Done, contentDescription = "Mark new releases as seen", modifier = Modifier.size(20.dp))
     }
 }
 

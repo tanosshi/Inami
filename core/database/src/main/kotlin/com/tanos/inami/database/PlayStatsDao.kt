@@ -180,6 +180,20 @@ interface PlayStatsDao {
     )
     fun topArtists(limit: Int): Flow<List<ArtistPlayCountRow>>
 
+    @Query(
+        """
+        SELECT a.id AS artistId, a.name AS name, COUNT(p.id) AS playCount
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN artists a ON a.id = s.artistId
+        WHERE p.completed = 1 AND s.isDeleted = 0 AND p.playedAtSec >= :sinceSec
+        GROUP BY a.id
+        ORDER BY playCount DESC
+        LIMIT :limit
+        """,
+    )
+    fun topArtistsSince(sinceSec: Long, limit: Int): Flow<List<ArtistPlayCountRow>>
+
     @Query("SELECT COALESCE(SUM(msPlayed), 0) FROM play_events")
     fun totalListeningMs(): Flow<Long>
 
@@ -210,6 +224,20 @@ interface PlayStatsDao {
         """,
     )
     fun genreHistogram(): Flow<List<GenreCountRow>>
+
+    @Query(
+        """
+        SELECT g.name AS tag, COUNT(p.id) AS playCount
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId
+        JOIN song_genres sg ON sg.songId = s.id
+        JOIN genres g ON g.id = sg.genreId
+        WHERE p.completed = 1 AND s.isDeleted = 0 AND p.playedAtSec >= :sinceSec
+        GROUP BY g.id
+        ORDER BY playCount DESC
+        """,
+    )
+    fun genreHistogramSince(sinceSec: Long): Flow<List<GenreCountRow>>
 
     @Query(
         """
@@ -308,6 +336,17 @@ interface PlayStatsDao {
         """,
     )
     suspend fun playedTracksByArtists(artists: List<String>): List<PlayedTrackRow>
+
+    @Query("SELECT songId, COUNT(*) AS playCount FROM play_events WHERE completed = 1 AND songId IN (:songIds) GROUP BY songId")
+    suspend fun completedPlayCounts(songIds: List<Long>): List<SongPlaysRow>
+
+    @Query(
+        """
+        SELECT COUNT(*) FROM play_events
+        WHERE completed = 1 AND title = :title COLLATE NOCASE AND artist = :artist COLLATE NOCASE
+        """,
+    )
+    suspend fun completedPlaysOf(title: String, artist: String): Int
 }
 
 data class SongPlaysRow(val songId: Long, val playCount: Int)

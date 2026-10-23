@@ -310,6 +310,9 @@ fun TopNavShell(
                                             visible = showDownloadsAction,
                                             onClick = onOpenDownloads,
                                         )
+                                        com.tanos.inami.feature.library.home.HomeRangeAction(
+                                            visible = visibleTabs.getOrNull(selectedIndex) == com.tanos.inami.feature.shell.nav.Home,
+                                        )
                                         IconButton(onClick = onOpenSearch) {
                                             Icon(Icons.Filled.Search, contentDescription = "Search")
                                         }

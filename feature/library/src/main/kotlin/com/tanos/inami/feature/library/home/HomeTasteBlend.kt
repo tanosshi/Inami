@@ -16,6 +16,8 @@ internal data class LastFmLibraryMatch(
     val songWeights: Map<Long, Float> = emptyMap(),
     val artists: Map<Long, LastFmTasteArtist> = emptyMap(),
     val tags: List<LastFmTasteTag> = emptyList(),
+    /** Still loading: nothing is known yet, which is not the same as Last.fm having nothing to add. */
+    val pending: Boolean = false,
 ) {
     val isEmpty: Boolean get() = songWeights.isEmpty() && artists.isEmpty() && tags.isEmpty()
 }
@@ -75,6 +77,31 @@ internal fun blendRankedSongs(localRanked: List<Long>, lastFmWeights: Map<Long, 
         scores.merge(id, LAST_FM_SHARE * weight, Float::plus)
     }
     return scores.entries.sortedByDescending { it.value }.map { it.key }
+}
+
+/**
+ * Ranking weights for favourite songs. A favourite already in [ranked] is always lifted; the rest only count as
+ * far as the range looks past recent listening ([recency] below 1), and at most [limit] of them, picked in a
+ * daily rotation from [daySeed] so a long favourites list doesn't show the same handful every time.
+ */
+internal fun favouriteWeights(favourites: Set<Long>, ranked: List<Long>, recency: Float, daySeed: Long, limit: Int): Map<Long, Float> {
+    if (favourites.isEmpty()) return emptyMap()
+    val longTerm = 1f - recency
+    val rankedIds = ranked.toHashSet()
+    val weights = HashMap<Long, Float>()
+    favourites.forEach { id -> if (id in rankedIds) weights[id] = FAVOURITE_RANKED_BONUS + FAVOURITE_LIFT * longTerm }
+    if (longTerm <= 0f || limit <= 0) return weights
+    favourites.asSequence()
+        .filter { it !in rankedIds }
+        .sortedBy { dailyOrder(it, daySeed) }
+        .take(limit)
+        .forEachIndexed { index, id -> weights[id] = FAVOURITE_LIFT * longTerm * (1f - FAVOURITE_ROTATION_FALLOFF * index / limit) }
+    return weights
+}
+
+private fun dailyOrder(id: Long, daySeed: Long): Long {
+    val mixed = (id xor daySeed) * -7046029254386353131L
+    return mixed xor (mixed ushr 32)
 }
 
 /**
@@ -142,6 +169,9 @@ private fun String.matchKey(): String = lowercase(Locale.ROOT).filter(Char::isLe
 
 private const val LOCAL_SHARE = 0.5f
 private const val LAST_FM_SHARE = 0.5f
+private const val FAVOURITE_LIFT = 0.8f
+private const val FAVOURITE_RANKED_BONUS = 0.2f
+private const val FAVOURITE_ROTATION_FALLOFF = 0.5f
 private const val MAX_MATCHED_TRACKS = 50
 private const val TRACK_MATCH_MINIMUM = 0.7f
 private const val MAX_EXTERNAL_GENRES = 16

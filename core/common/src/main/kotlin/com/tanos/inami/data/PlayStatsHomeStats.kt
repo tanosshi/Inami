@@ -1,6 +1,7 @@
 package com.tanos.inami.data
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -11,9 +12,9 @@ import kotlinx.coroutines.flow.stateIn
  * reads [HomeStatsRepository] shows the right library's statistics after a switch (D12).
  */
 class PlayStatsHomeStats(
-    playStats: PlayStatsRepository,
+    private val playStats: PlayStatsRepository,
     scope: CoroutineScope,
-    limit: Int = DEFAULT_LIMIT,
+    private val limit: Int = DEFAULT_LIMIT,
 ) : HomeStatsRepository {
     override val state: StateFlow<HomeStats> = combine(
         playStats.observeTopSongs(limit),
@@ -28,6 +29,21 @@ class PlayStatsHomeStats(
             genrePlayCounts = genres.associate { it.genre to it.playCount },
         )
     }.stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), HomeStats())
+
+    override fun rangedStats(sinceSec: Long?): Flow<HomeStats> {
+        if (sinceSec == null) return state
+        return combine(
+            playStats.observeTopSongsInRange(startSec = sinceSec, endSec = null, limit = limit),
+            playStats.observeTopArtistsSince(sinceSec, limit),
+            playStats.observeGenreHistogramSince(sinceSec),
+        ) { songs, artists, genres ->
+            HomeStats(
+                topSongIds = songs.map { it.songId },
+                artistPlayCounts = artists.associate { it.artistId to it.playCount },
+                genrePlayCounts = genres.associate { it.genre to it.playCount },
+            )
+        }
+    }
 
     override fun close() = Unit
 

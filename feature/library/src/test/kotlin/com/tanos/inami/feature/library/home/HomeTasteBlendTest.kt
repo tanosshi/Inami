@@ -117,6 +117,26 @@ class HomeTasteBlendTest {
             fromLastFm = lastFm,
         )
 
+    @Test
+    fun `all time brings unplayed favourites in while a week only lifts played ones`() {
+        val favourites = setOf(1L, 2L, 3L)
+        val week = favouriteWeights(favourites, ranked = listOf(1L, 9L), recency = 1f, daySeed = 7L, limit = 12)
+        assertEquals(setOf(1L), week.keys)
+
+        val allTime = favouriteWeights(favourites, ranked = listOf(1L, 9L), recency = 0f, daySeed = 7L, limit = 12)
+        assertEquals(favourites, allTime.keys)
+        assertTrue(allTime.getValue(1L) > allTime.getValue(2L))
+    }
+
+    @Test
+    fun `unplayed favourites are capped and rotate by day`() {
+        val favourites = (1L..100L).toSet()
+        val today = favouriteWeights(favourites, ranked = emptyList(), recency = 0f, daySeed = 1L, limit = 12)
+        val tomorrow = favouriteWeights(favourites, ranked = emptyList(), recency = 0f, daySeed = 2L, limit = 12)
+        assertEquals(12, today.size)
+        assertTrue(today.keys != tomorrow.keys)
+    }
+
     private fun song(id: Long, title: String, artist: String) =
         Song(id = id, title = title, artist = artist, album = "", durationMs = 0L, sourceUri = "content://$id")
 }

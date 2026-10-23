@@ -1,6 +1,10 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.data.StreamedPlay
 import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.HomeRange
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.Song
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -29,6 +33,36 @@ class HomeOnlineBlendTest {
         assertTrue(isOnlineSongId(blended[5].id))
         assertEquals("B", blended[2].title)
         assertEquals(listOf(1L, 2L, 3L, 4L), blended.filterNot { isOnlineSongId(it.id) }.take(4).map(Song::id))
+    }
+
+    private fun remote(title: String) = RemoteTrack(sourceId = title, sourceUrl = "https://x/$title", title = title, artist = "Online", backend = StreamSource.NEWPIPE)
+
+    private fun played(title: String, playCount: Int, lastPlayedSec: Long) =
+        StreamedPlay(title = title, artist = "Online", sourceUrl = "https://x/$title", playCount = playCount, lastPlayedSec = lastPlayedSec)
+
+    @Test
+    fun allTimeDropsRecentHistoryAndRanksLikedSongs() {
+        val tracks = youTubeHomeTracks(listOf(remote("Recent")), listOf(remote("Liked")), HomeRange.ALL_TIME.recency)
+        assertEquals(listOf("Liked"), tracks.map(OnlineHomeTrack::title))
+    }
+
+    @Test
+    fun aWeekIsOnlyRecentHistory() {
+        val tracks = youTubeHomeTracks(listOf(remote("Recent")), listOf(remote("Liked")), HomeRange.WEEK.recency)
+        assertEquals(listOf("Recent"), tracks.map(OnlineHomeTrack::title))
+    }
+
+    @Test
+    fun aLikedSongPlayedLatelyOutranksPlainHistory() {
+        val tracks = youTubeHomeTracks(listOf(remote("Plain"), remote("Loved")), listOf(remote("Loved")), HomeRange.MONTH.recency)
+        assertEquals("Loved", tracks.maxBy(OnlineHomeTrack::weight).title)
+    }
+
+    @Test
+    fun streamedPlaysOutsideTheRangeAreLeftOut() {
+        val plays = listOf(played("Old", playCount = 50, lastPlayedSec = 100), played("New", playCount = 2, lastPlayedSec = 1_000))
+        assertEquals(listOf("New"), streamedHomeTracks(plays, sinceSec = 500).map(OnlineHomeTrack::title))
+        assertEquals(2, streamedHomeTracks(plays, sinceSec = null).size)
     }
 
     @Test

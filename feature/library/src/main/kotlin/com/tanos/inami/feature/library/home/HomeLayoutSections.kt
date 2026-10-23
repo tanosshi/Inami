@@ -1,6 +1,16 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -196,6 +206,7 @@ internal fun SpeedDialPager(
     modifier: Modifier = Modifier,
     resolvingIds: Set<Long> = emptySet(),
 ) {
+    val motion = InamiMotion.current
     val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE) }
     val pagerState = rememberPagerState { pages.size }
     val leadShapes = listOf(
@@ -220,7 +231,15 @@ internal fun SpeedDialPager(
                             } else {
                                 InamiArtworkShapes.tile
                             }
-                            SpeedDialTile(song, shape, onSongClick, Modifier.weight(1f), song.id in resolvingIds)
+                            AnimatedContent(
+                                targetState = song,
+                                contentKey = Song::id,
+                                transitionSpec = { homeTileSwap(motion, rowIndex * 3 + columnIndex) },
+                                modifier = Modifier.weight(1f),
+                                label = "speedDialTile",
+                            ) { shown ->
+                                SpeedDialTile(shown, shape, onSongClick, Modifier, shown.id in resolvingIds)
+                            }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -260,24 +279,31 @@ private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp),
         )
-        OnlinePickOverlay(song = song, resolving = resolving)
+        OnlinePickOverlay(song = song, resolving = resolving, showBadge = false)
     }
 }
 
 @Composable
-internal fun BoxScope.OnlinePickOverlay(song: Song, resolving: Boolean, badgeModifier: Modifier = Modifier) {
+internal fun BoxScope.OnlinePickOverlay(
+    song: Song,
+    resolving: Boolean,
+    badgeModifier: Modifier = Modifier,
+    showBadge: Boolean = true,
+) {
     if (song.source != SongSource.STREAM) return
-    Surface(
-        shape = CircleShape,
-        color = Color.Black.copy(alpha = 0.45f),
-        contentColor = Color.White,
-        modifier = badgeModifier.align(Alignment.TopStart).padding(8.dp),
-    ) {
-        Icon(
-            imageVector = Icons.Filled.Cloud,
-            contentDescription = "Streams online",
-            modifier = Modifier.padding(5.dp).size(14.dp),
-        )
+    if (showBadge) {
+        Surface(
+            shape = CircleShape,
+            color = Color.Black.copy(alpha = 0.45f),
+            contentColor = Color.White,
+            modifier = badgeModifier.align(Alignment.TopStart).padding(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Cloud,
+                contentDescription = "Streams online",
+                modifier = Modifier.padding(5.dp).size(14.dp),
+            )
+        }
     }
     AnimatedVisibility(
         visible = resolving,
@@ -435,6 +461,22 @@ private fun PlaylistCover(playlist: Playlist, modifier: Modifier) {
 }
 
 private const val SPEED_DIAL_PAGE = 9
+private const val TILE_SWAP_MS = 320
+private const val TILE_EXIT_MS = 160
+private const val TILE_STAGGER_MS = 35
+private const val TILE_STAGGER_CAP = 8
+
+/**
+ * A Home tile changing to a new song after a re-rank: the old artwork fades as the new one grows in, staggered by
+ * [order] so a section fills in tile by tile rather than snapping all at once.
+ */
+internal fun AnimatedContentTransitionScope<Song>.homeTileSwap(motion: InamiMotion, order: Int): ContentTransform {
+    if (!motion.enabled) return EnterTransition.None togetherWith ExitTransition.None
+    val delay = order.coerceAtMost(TILE_STAGGER_CAP) * TILE_STAGGER_MS
+    val enter = fadeIn(tween(TILE_SWAP_MS, delay, FastOutSlowInEasing)) +
+        scaleIn(tween(TILE_SWAP_MS, delay, FastOutSlowInEasing), initialScale = 0.9f)
+    return enter togetherWith fadeOut(tween(TILE_EXIT_MS, delay)) using SizeTransform(clip = false)
+}
 private const val QUICK_PICK_COLUMN = 4
 private const val MIN_SPEED_DIAL = 12
 private const val MIN_QUICK_PLAYLISTS = 2
