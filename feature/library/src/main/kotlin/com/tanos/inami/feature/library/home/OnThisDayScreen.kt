@@ -60,7 +60,6 @@ fun OnThisDayScreen(
             when (event) {
                 is MemoriesEvent.Saved -> snackbarHostState.showSnackbar("Saved as “${event.playlistName}”")
                 is MemoriesEvent.Failed -> snackbarHostState.showSnackbar(event.message)
-                is MemoriesEvent.Hidden -> Unit
             }
         }
     }

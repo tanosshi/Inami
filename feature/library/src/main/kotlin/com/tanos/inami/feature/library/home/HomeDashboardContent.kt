@@ -75,12 +75,10 @@ class HomeDashboardActions(
     val onOpenArtistByName: (String) -> Unit = {},
 )
 
-/** On this day and Rediscover; null while another device's library is shown, since the history is this phone's. */
+/** On this day; null while another device's library is shown, since the history is this phone's. */
 @Immutable
 class HomeMemoriesState(
     val onThisDay: UiState<OnThisDayUi>,
-    val rediscover: UiState<List<RediscoverItem>>,
-    val onHideRediscover: (RediscoverItem) -> Unit,
 )
 
 private val HomeUiState.isLibraryEmpty: Boolean
@@ -251,9 +249,9 @@ private fun LazyListScope.homeSection(
         if (lastFm != null && lastFmActions != null && lastFm.enabled) lastFmSections(lastFm, lastFmActions)
         return
     }
-    if (section == HomeSection.ON_THIS_DAY || section == HomeSection.REDISCOVER) {
+    if (section == HomeSection.ON_THIS_DAY) {
         // Still computing: showing a placeholder for a moment only to replace it reads as a flicker.
-        if (memories == null || memories.isLoading(section)) return
+        if (memories == null || memories.onThisDay is UiState.Loading) return
     }
     val availability = homeSectionAvailability(section, state, lastFm, memories)
     if (!availability.ready) {
@@ -313,28 +311,6 @@ private fun LazyListScope.homeSection(
                     modifier = modifier,
                 )
             }
-            HomeSection.REDISCOVER -> {
-                val memo = memories ?: return@item
-                val items = memo.rediscoverItems() ?: return@item
-                val songs = items.map(RediscoverItem::song)
-                HomeSection(
-                    title = "Rediscover",
-                    subtitle = if (items.any(RediscoverItem::fromLastFm)) {
-                        "Old favourites from here and Last.fm"
-                    } else {
-                        "Old favourites you haven't played in a while"
-                    },
-                    actionLabel = "Play mix",
-                    onAction = { actions.onPlaySongs(songs, null) },
-                    modifier = modifier,
-                ) {
-                    RediscoverRow(
-                        items = items,
-                        onPlayFrom = { songId -> actions.onPlaySongs(songs, songId) },
-                        onHide = memo.onHideRediscover,
-                    )
-                }
-            }
             HomeSection.NEW_RELEASES -> HomeSection(
                 title = "New releases",
                 subtitle = "Fresh from the artists you play the most",
@@ -351,14 +327,6 @@ private fun LazyListScope.homeSection(
             HomeSection.SHORTCUTS, HomeSection.LAST_FM -> Unit
         }
     }
-}
-
-internal fun HomeMemoriesState.rediscoverItems(): List<RediscoverItem>? = (rediscover as? UiState.Content)?.data
-
-private fun HomeMemoriesState.isLoading(section: HomeSection): Boolean = when (section) {
-    HomeSection.ON_THIS_DAY -> onThisDay is UiState.Loading
-    HomeSection.REDISCOVER -> rediscover is UiState.Loading
-    else -> false
 }
 
 private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
@@ -433,7 +401,6 @@ private val SectionsWithoutPlaceholders = setOf(
     HomeSection.NEW_RELEASES,
     HomeSection.SPEED_DIAL,
     HomeSection.ON_THIS_DAY,
-    HomeSection.REDISCOVER,
 )
 
 private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)

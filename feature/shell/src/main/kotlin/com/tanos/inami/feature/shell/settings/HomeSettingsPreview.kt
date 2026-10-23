@@ -216,7 +216,7 @@ private fun lastFmHistoryTip(state: LastFmHistoryImportState): HomeTip? {
             key = "last-fm-history",
             icon = Icons.Rounded.CloudDownload,
             title = "Download your full Last.fm history",
-            body = "On this day, Rediscover and listening habits get years of plays to work with.",
+            body = "On this day and listening habits get years of plays to work with.",
             actionLabel = "Open Last.fm",
             action = HomeTipAction.OPEN_LAST_FM,
         )

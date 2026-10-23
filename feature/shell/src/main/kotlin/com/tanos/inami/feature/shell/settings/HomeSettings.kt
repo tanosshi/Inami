@@ -26,7 +26,6 @@ import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.Replay
 import com.tanos.inami.feature.library.home.HomeMemoriesState
 import com.tanos.inami.feature.library.home.ListeningMemoriesViewModel
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -183,10 +182,9 @@ internal fun HomeSettingsContent(
     val homeState by homeViewModel.uiState.collectAsStateWithLifecycle()
     val lastFmState by lastFmHomeViewModel.uiState.collectAsStateWithLifecycle()
     val onThisDay by memoriesViewModel.onThisDay.collectAsStateWithLifecycle()
-    val rediscover by memoriesViewModel.rediscover.collectAsStateWithLifecycle()
     val sections = layout.ordered
-    val availability = remember(sections, homeState, lastFmState, onThisDay, rediscover) {
-        val memories = HomeMemoriesState(onThisDay, rediscover, onHideRediscover = {})
+    val availability = remember(sections, homeState, lastFmState, onThisDay) {
+        val memories = HomeMemoriesState(onThisDay)
         sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories) }
     }
     val tips = remember(layout, context, lastFmState.connected, availability, homeState.isLoaded) {
@@ -513,7 +511,6 @@ private fun SectionDetails(
 internal fun sectionIcon(section: HomeSection): ImageVector = when (section) {
     HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
     HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
-    HomeSection.REDISCOVER -> Icons.Rounded.Replay
     HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
     HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
     HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome

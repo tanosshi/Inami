@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Tag
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Today
-import androidx.compose.material.icons.rounded.Replay
 import com.tanos.inami.feature.library.model.UiState
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -111,10 +110,6 @@ fun homeSectionAvailability(
         memories?.onThisDay is UiState.Content,
         "What you play today comes back here on the same date next year.",
     )
-    HomeSection.REDISCOVER -> HomeSectionAvailability(
-        (memories?.rediscoverItems()?.size ?: 0) >= MIN_REDISCOVER,
-        "Songs you loved but haven't played for three months come back here.",
-    )
     HomeSection.MADE_FOR_YOU -> HomeSectionAvailability(
         state.suggestions.isNotEmpty(),
         "Play a few songs and picks from what you love land here.",
@@ -154,7 +149,6 @@ internal val HomeSection.icon: ImageVector
     get() = when (this) {
         HomeSection.SHORTCUTS -> Icons.Rounded.TouchApp
         HomeSection.ON_THIS_DAY -> Icons.Rounded.Today
-        HomeSection.REDISCOVER -> Icons.Rounded.Replay
         HomeSection.SPEED_DIAL -> Icons.Rounded.Dashboard
         HomeSection.QUICK_PLAYLISTS -> Icons.AutoMirrored.Rounded.PlaylistPlay
         HomeSection.MADE_FOR_YOU -> Icons.Rounded.AutoAwesome
@@ -252,7 +246,6 @@ internal fun SpeedDialPager(
 
 @Composable
 private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit, modifier: Modifier, resolving: Boolean) {
-    val haptic = LocalHapticController.current
     val interaction = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
@@ -260,10 +253,7 @@ private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit,
             .pressScale(interaction)
             .clip(shape)
             .semantics(mergeDescendants = true) { contentDescription = "${song.title} by ${song.artist}" }
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
-                haptic.quickClick()
-                onSongClick(song.id)
-            },
+            .homeSongClickable(song, onClick = { onSongClick(song.id) }, interactionSource = interaction),
     ) {
         ArtworkImage(song.artworkUri, null, Modifier.fillMaxSize(), shape = androidx.compose.ui.graphics.RectangleShape)
         Box(
@@ -345,7 +335,6 @@ internal fun PagerDots(count: Int, selected: Int) {
 @Composable
 internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
     val columns = remember(songs) { songs.chunked(QUICK_PICK_COLUMN) }
-    val haptic = LocalHapticController.current
     LazyRow(
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -361,10 +350,7 @@ internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable(role = Role.Button) {
-                                    haptic.quickClick()
-                                    onSongClick(song.id)
-                                }
+                                .homeSongClickable(song, onClick = { onSongClick(song.id) })
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -483,4 +469,3 @@ private const val MIN_QUICK_PLAYLISTS = 2
 private const val MIN_TOP_ARTISTS = 3
 private const val MIN_TASTE_GENRES = 6
 private const val MIN_QUICK_PICKS = 3
-private const val MIN_REDISCOVER = 3

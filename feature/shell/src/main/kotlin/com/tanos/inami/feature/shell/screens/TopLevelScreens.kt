@@ -171,9 +171,11 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnThisDay: () -> Unit = {},
+    onOpenSongProperties: ((Long) -> Unit)? = null,
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     HomeDashboardScreen(
+        onOpenSongProperties = onOpenSongProperties,
         onPlaySongs = { songs, songId -> handoff.playPlaylist(songs, songId) },
         onOpenOnThisDay = onOpenOnThisDay,
         onOpenAlbum = { albumId -> onOpenAlbum(AlbumDetail(albumId.toString())) },
@@ -326,6 +328,7 @@ fun TabPageContent(
             onOpenFolderPicker = { backStack.add(FolderPicker) },
             onOpenSettings = onOpenSettings,
             contentPadding = contentPadding,
+            onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
         )
         Tracks -> TracksScreen(
             contentPadding = contentPadding,

@@ -9,6 +9,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -267,7 +268,6 @@ internal fun SuggestionCarousel(
     modifier: Modifier = Modifier,
     resolvingIds: Set<Long> = emptySet(),
 ) {
-    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val itemCount by rememberUpdatedState(songs.size)
     val state = rememberCarouselState { itemCount }
@@ -290,10 +290,7 @@ internal fun SuggestionCarousel(
                     .fillMaxSize()
                     .maskClip(shape)
                     .semantics(mergeDescendants = true) { contentDescription = "${song.title} by ${song.artist}" }
-                    .clickable(role = Role.Button) {
-                        haptic.quickClick()
-                        onSongClick(song.id)
-                    },
+                    .homeSongClickable(song, onClick = { onSongClick(song.id) }),
                 label = "madeForYouItem",
             ) { shown -> SuggestionCard(shown, drawInfo, resolving = shown.id in resolvingIds) }
         }
@@ -396,10 +393,12 @@ internal fun RecentlyAddedRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(songs, key = Song::id) { song ->
+            val openMenu = LocalHomeSongMenu.current
             MediaTile(
                 width = 136.dp,
                 description = "${song.title} by ${song.artist}",
                 onClick = { onSongClick(song.id) },
+                onLongClick = openMenu?.let { open -> { open(HomeSongMenu(song) { onSongClick(song.id) }) } },
                 artwork = { pressModifier ->
                     ArtworkImage(song.artworkUri, null, pressModifier.fillMaxWidth().aspectRatio(1f), shape)
                 },
@@ -431,6 +430,7 @@ internal fun MediaTile(
     artwork: @Composable (Modifier) -> Unit,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     text: @Composable () -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -439,7 +439,13 @@ internal fun MediaTile(
         modifier = modifier
             .width(width)
             .semantics(mergeDescendants = true) { contentDescription = description }
-            .clickable(interactionSource = interactionSource, indication = null, role = Role.Button) {
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onLongClickLabel = SONG_MENU_LABEL.takeIf { onLongClick != null },
+                onLongClick = onLongClick,
+            ) {
                 haptic.quickClick()
                 onClick()
             },

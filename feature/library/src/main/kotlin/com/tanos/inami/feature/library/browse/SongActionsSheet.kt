@@ -52,6 +52,7 @@ import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
 import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -179,10 +180,14 @@ fun SongActionsSheet(
     onDismiss: () -> Unit,
     onOpenArtist: (Long) -> Unit,
     onOpenAlbum: (Long) -> Unit,
-    onOpenProperties: (Long) -> Unit,
+    onOpenProperties: ((Long) -> Unit)?,
     onSelect: (() -> Unit)? = null,
+    /** Starts the song the way the calling screen does, like Home resolving an online pick. */
+    onPlay: (() -> Unit)? = null,
+    onOpenArtistByName: ((String) -> Unit)? = null,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
+    val online = song.source == SongSource.STREAM
     val haptic = LocalHapticController.current
     LaunchedEffect(Unit) {
         haptic.accordionUnfold()
@@ -195,7 +200,7 @@ fun SongActionsSheet(
         onDismiss = onDismiss,
         onPlay = {
             haptic.microDialPrecision()
-            viewModel.play(song)
+            if (onPlay != null) onPlay() else viewModel.play(song)
         },
         onPlayNext = {
             haptic.screenTransition()
@@ -207,7 +212,7 @@ fun SongActionsSheet(
         },
         onOpenArtist = {
             haptic.screenTransition()
-            viewModel.goToArtist(song, onOpenArtist)
+            if (online && onOpenArtistByName != null) onOpenArtistByName(song.artist) else viewModel.goToArtist(song, onOpenArtist)
         },
         onOpenAlbum = {
             haptic.screenTransition()
@@ -229,14 +234,29 @@ fun SongActionsSheet(
         },
         onShare = {
             haptic.screenTransition()
-            shareSong(context, song)
+            if (online) shareLink(context, song) else shareSong(context, song)
         },
-        onOpenProperties = {
-            haptic.screenTransition()
-            onOpenProperties(song.id)
+        // Online songs have no library entry to open; their details show inside the sheet.
+        onOpenProperties = onOpenProperties?.takeUnless { online }?.let { open ->
+            {
+                haptic.screenTransition()
+                open(song.id)
+            }
         },
         useActionGrid = false,
+        online = online,
     )
+}
+
+private fun shareLink(context: Context, song: Song) {
+    val link = song.streamSourceUrl ?: return
+    runCatching {
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_TEXT, "${song.title} - ${song.artist}\n$link")
+        }
+        context.startActivity(android.content.Intent.createChooser(intent, song.title))
+    }
 }
 
 private fun shareSong(context: Context, song: Song) {

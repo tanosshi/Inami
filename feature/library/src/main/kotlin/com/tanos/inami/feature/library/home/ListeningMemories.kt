@@ -8,7 +8,6 @@ import com.tanos.inami.data.ListeningMemoriesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.OnThisDayMemories
 import com.tanos.inami.data.PlaylistRepository
-import com.tanos.inami.data.RediscoveryPick
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
@@ -63,15 +62,6 @@ data class OnThisDayUi(
     val songs: List<Song> = years.flatMap { year -> year.songs.map(MemorySong::song) }.distinctBy(Song::id)
 }
 
-@Immutable
-data class RediscoverItem(
-    val song: Song,
-    val plays: Long,
-    val lastPlayedEpochSec: Long,
-    val fromLastFm: Boolean,
-    val inLibrary: Boolean = true,
-)
-
 internal fun HistoryTrack.toStreamSong(): Song = Song(
     id = songId,
     title = title,
@@ -86,7 +76,6 @@ internal fun HistoryTrack.toStreamSong(): Song = Song(
 )
 
 sealed interface MemoriesEvent {
-    data class Hidden(val songId: Long, val title: String) : MemoriesEvent
     data class Saved(val playlistName: String) : MemoriesEvent
     data class Failed(val message: String) : MemoriesEvent
 }
@@ -125,53 +114,8 @@ class ListeningMemoriesViewModel @Inject constructor(
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
 
-    private var consumedRefresh = 0
-
-    /**
-     * The row stays as drawn until the user refreshes it here or redraws the Forgotten favourites playlist, or the
-     * day turns; new plays or scrobbles only take out the songs that were just heard, they never redraw it.
-     */
-    private val rediscoveryPicks: Flow<List<RediscoveryPick>> = combine(
-        today,
-        refreshToken,
-        memories.rediscoverGeneration,
-    ) { _, token, _ -> token }
-        .mapLatest { token ->
-            memories.rediscoverSelection(System.currentTimeMillis() / 1_000L, reshuffle = token > consumedRefresh)
-                .also { consumedRefresh = token }
-        }
-        .flatMapLatest { selection ->
-            val songIds = selection.picks.map(RediscoveryPick::songId)
-            memories.observeHistoryChanges().mapLatest {
-                val heard = memories.playedSince(songIds, selection.pickedAtEpochSec)
-                if (heard.isEmpty()) selection.picks else selection.picks.filterNot { it.songId in heard }
-            }
-        }
-        .distinctUntilChanged()
-
-    val rediscover: StateFlow<UiState<List<RediscoverItem>>> = combine(
-        rediscoveryPicks,
-        memories.observeHiddenRediscoveries(),
-    ) { picks, hidden -> picks.filterNot { it.songId in hidden } }
-        .flatMapLatest(::observeRediscover)
-        .catch { emit(UiState.Error(it.message ?: "Couldn't find old favourites")) }
-        .flowOn(Dispatchers.Default)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), UiState.Loading)
-
     fun refresh() {
         refreshToken.value++
-    }
-
-    fun hide(item: RediscoverItem) {
-        viewModelScope.launch {
-            runCatching { memories.hideRediscovery(item.song.id) }
-                .onSuccess { events.send(MemoriesEvent.Hidden(item.song.id, item.song.title)) }
-                .onFailure { events.send(MemoriesEvent.Failed("Couldn't hide ${item.song.title}")) }
-        }
-    }
-
-    fun undoHide(songId: Long) {
-        viewModelScope.launch { runCatching { memories.unhideRediscovery(songId) } }
     }
 
     fun saveOnThisDay() {
@@ -270,21 +214,6 @@ class ListeningMemoriesViewModel @Inject constructor(
             if (years.isEmpty()) UiState.Empty else UiState.Content(OnThisDayUi(resolved.date, resolved.widened, years, resolved.blendsLastFm))
         }
     }
-
-    private fun observeRediscover(picks: List<RediscoveryPick>): Flow<UiState<List<RediscoverItem>>> {
-        if (picks.isEmpty()) return flowOf(UiState.Empty)
-        val libraryIds = picks.filter { it.track == null }.map(RediscoveryPick::songId)
-        val librarySongs = if (libraryIds.isEmpty()) flowOf(emptyList()) else musicRepository.observeSongs(libraryIds)
-        return librarySongs.map { songs ->
-            val byId = songs.associateBy(Song::id)
-            val items = picks.mapNotNull { pick ->
-                val song = pick.track?.toStreamSong() ?: byId[pick.songId] ?: return@mapNotNull null
-                RediscoverItem(song, pick.plays, pick.lastPlayedEpochSec, pick.fromLastFm, inLibrary = pick.track == null)
-            }
-            if (items.isEmpty()) UiState.Empty else UiState.Content(items)
-        }
-    }
-
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L
