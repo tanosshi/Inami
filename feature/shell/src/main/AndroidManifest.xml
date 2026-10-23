@@ -3,15 +3,15 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <application>
-        <!-- Shares the head-tracking raw frame log, which is too large for a text extra. -->
+        <!-- Shares files written to the cache: head-tracking frame logs and player look presets. -->
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="${applicationId}.headtracking.files"
+            android:authorities="${applicationId}.shell.files"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data
                 android:name="android.support.FILE_PROVIDER_PATHS"
-                android:resource="@xml/head_tracking_paths" />
+                android:resource="@xml/shell_shared_files" />
         </provider>
     </application>
 </manifest>

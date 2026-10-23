@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.Style
+import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.SurroundSound
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.SwapVert
@@ -265,6 +266,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Start automatically" to { Icons.Filled.PowerSettingsNew },
     "Keep available in background" to { Icons.Filled.NotificationsActive },
     "Player look" to { Icons.Filled.Style },
+    "Manage current player style" to { Icons.Filled.Bookmarks },
     "Progress bar style" to { Icons.Filled.Timelapse },
     "Notification style" to { Icons.Filled.Notifications },
     "Customize floating lyrics" to { Icons.Filled.PictureInPictureAlt },

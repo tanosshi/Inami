@@ -204,6 +204,11 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "rearrange player screen actions cover and queue controls",
         "change playback screen appearance and button positions",
         "edit full player layout",
+        "save my player style as a preset",
+        "reset player look to default",
+        "delete saved player presets",
+        "import a shared player look file",
+        "backup player style",
     ),
     SettingsSearchId.MINIMAL_QUICK_FILTER to listOf(
         "clean artist names remove ep single suffix corrupted metadata",

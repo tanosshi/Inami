@@ -24,13 +24,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
@@ -40,13 +49,21 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -62,7 +79,68 @@ import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.UiPreset
+
+private enum class SavedLookAction { RENAME, DELETE }
+
+private data class SavedLookDialog(val id: String, val action: SavedLookAction) {
+    companion object {
+        val Saver = androidx.compose.runtime.saveable.Saver<SavedLookDialog?, List<String>>(
+            save = { it?.let { dialog -> listOf(dialog.id, dialog.action.name) } ?: emptyList() },
+            restore = { saved -> saved.takeIf { it.size == 2 }?.let { SavedLookDialog(it[0], SavedLookAction.valueOf(it[1])) } },
+        )
+    }
+}
+
+/** Long-press menu of a saved preset. */
+@Composable
+private fun SavedLookMenu(
+    expanded: Boolean,
+    applied: Boolean,
+    onDismiss: () -> Unit,
+    onApply: () -> Unit,
+    onRename: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        DropdownMenuItem(
+            text = { Text(if (applied) "Applied" else "Apply") },
+            leadingIcon = { Icon(if (applied) Icons.Rounded.Check else Icons.Rounded.Brush, contentDescription = null) },
+            enabled = !applied,
+            onClick = onApply,
+        )
+        DropdownMenuItem(
+            text = { Text("Rename") },
+            leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+            onClick = onRename,
+        )
+        DropdownMenuItem(
+            text = { Text("Share") },
+            leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+            onClick = onShare,
+        )
+        HorizontalDivider()
+        DropdownMenuItem(
+            text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
+            leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            onClick = onDelete,
+        )
+    }
+}
+
+/** What the picker shows as selected: a built-in look, else a saved one, else neither (a custom look). */
+internal data class ActiveLook(val preset: PlayerLookPreset?, val saved: SavedPlayerLook?) {
+    val isCustom: Boolean get() = preset == null && saved == null
+}
+
+internal fun AppSettings.activeLook(): ActiveLook {
+    val preset = PlayerLookPreset.detect(this)
+    return ActiveLook(preset, if (preset == null) savedPlayerLooks.firstOrNull { it.matches(this) } else null)
+}
+
+internal fun ActiveLook.name(): String = preset?.title ?: saved?.name ?: "Custom look"
 
 @Composable
 internal fun PlayerLookPresetPicker(
@@ -71,6 +149,9 @@ internal fun PlayerLookPresetPicker(
     palette: ArtworkPalette?,
     canUndo: Boolean,
     onPresetSelected: (PlayerLookPreset) -> Unit,
+    onSavedSelected: (SavedPlayerLook) -> Unit,
+    onRenameSaved: (String, String) -> Unit,
+    onDeleteSaved: (String) -> Unit,
     customLook: AppSettings?,
     onCustomSelected: (AppSettings) -> Unit,
     onUndo: () -> Unit,
@@ -78,14 +159,61 @@ internal fun PlayerLookPresetPicker(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val haptic = LocalHapticController.current
-    val active = remember(settings) { PlayerLookPreset.detect(settings) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var menuFor by remember { mutableStateOf<String?>(null) }
+    var dialog by rememberSaveable(stateSaver = SavedLookDialog.Saver) { mutableStateOf<SavedLookDialog?>(null) }
+    val active = remember(settings) { settings.activeLook() }
     val presetStyles = remember(settings) { PlayerLookPreset.entries.associateWith { it.applyTo(settings).playerStyle } }
-    // The current look while it matches no preset, otherwise the last one that didn't.
-    val custom = if (active == null) settings else customLook
+    val saved = settings.savedPlayerLooks
+    // The current look while it matches nothing, otherwise the last one that didn't.
+    val custom = if (active.isCustom) settings else customLook
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) {
-        val index = active?.ordinal ?: return@LaunchedEffect
-        listState.scrollToItem(index + if (custom != null) 1 else 0)
+        val leading = if (custom != null) 1 else 0
+        val index = when {
+            active.saved != null -> leading + saved.indexOf(active.saved)
+            active.preset != null -> leading + saved.size + active.preset.ordinal
+            else -> return@LaunchedEffect
+        }
+        listState.scrollToItem(index)
+    }
+    dialog?.let { open ->
+        val target = saved.firstOrNull { it.id == open.id } ?: return@let
+        when (open.action) {
+            SavedLookAction.RENAME -> LookNameDialog(
+                title = "Rename preset",
+                intro = "Only the name changes; the look stays as saved.",
+                icon = Icons.Rounded.Edit,
+                initial = target.name,
+                takenNames = saved.filter { it.id != target.id }.map { it.name },
+                replaceAllowed = false,
+                confirmLabel = "Rename",
+                onConfirm = { name ->
+                    haptic.successPulse()
+                    onRenameSaved(target.id, name)
+                    dialog = null
+                },
+                onDismiss = { dialog = null },
+            )
+            SavedLookAction.DELETE -> ConfirmLookDialog(
+                title = "Delete “${target.name}”?",
+                text = if (active.saved?.id == target.id) {
+                    "The preset is removed. The player keeps this look until you change it. This can't be undone."
+                } else {
+                    "The preset is removed from your presets. This can't be undone."
+                },
+                confirm = "Delete",
+                icon = Icons.Rounded.Delete,
+                destructive = true,
+                onConfirm = {
+                    haptic.heavyCameraShutter()
+                    onDeleteSaved(target.id)
+                    dialog = null
+                },
+                onDismiss = { dialog = null },
+            )
+        }
     }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -95,7 +223,11 @@ internal fun PlayerLookPresetPicker(
             Column(Modifier.weight(1f)) {
                 Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
                 Text(
-                    text = active?.description ?: "Your own look. Trying a preset keeps it under Custom.",
+                    text = when {
+                        active.preset != null -> active.preset.description
+                        active.saved != null -> "Your saved preset"
+                        else -> "Your own look. Trying a preset keeps it under Custom."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -126,14 +258,63 @@ internal fun PlayerLookPresetPicker(
                         style = custom.playerStyle,
                         artworkUri = artworkUri,
                         palette = palette,
-                        selected = active == null,
+                        selected = active.isCustom,
                         onClick = {
-                            if (active != null) {
+                            if (!active.isCustom) {
                                 haptic.successPulse()
                                 onCustomSelected(custom)
                             }
                         },
                         modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            items(saved, key = { "saved-${it.id}" }) { look ->
+                val applied = active.saved?.id == look.id
+                val apply = {
+                    if (!applied) {
+                        haptic.successPulse()
+                        onSavedSelected(look)
+                    }
+                }
+                Box(Modifier.animateItem()) {
+                    PresetCard(
+                        title = look.name,
+                        vendor = look.look.uiPreset,
+                        style = look.look.playerStyle,
+                        artworkUri = artworkUri,
+                        palette = palette,
+                        selected = applied,
+                        onClick = apply,
+                        onLongClick = {
+                            haptic.sectionOpen()
+                            menuFor = look.id
+                        },
+                        badge = Icons.Rounded.Bookmark,
+                    )
+                    SavedLookMenu(
+                        expanded = menuFor == look.id,
+                        applied = applied,
+                        onDismiss = { menuFor = null },
+                        onApply = {
+                            menuFor = null
+                            apply()
+                        },
+                        onRename = {
+                            menuFor = null
+                            haptic.quickClick()
+                            dialog = SavedLookDialog(look.id, SavedLookAction.RENAME)
+                        },
+                        onShare = {
+                            menuFor = null
+                            haptic.quickClick()
+                            scope.launch { shareSavedPlayerLook(context, look) }
+                        },
+                        onDelete = {
+                            menuFor = null
+                            haptic.quickClick()
+                            dialog = SavedLookDialog(look.id, SavedLookAction.DELETE)
+                        },
                     )
                 }
             }
@@ -144,9 +325,9 @@ internal fun PlayerLookPresetPicker(
                     style = presetStyles.getValue(preset),
                     artworkUri = artworkUri,
                     palette = palette,
-                    selected = preset == active,
+                    selected = preset == active.preset,
                     onClick = {
-                        if (preset != active) {
+                        if (preset != active.preset) {
                             haptic.successPulse()
                             onPresetSelected(preset)
                         }
@@ -168,6 +349,8 @@ private fun PresetCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
+    badge: ImageVector? = null,
 ) {
     val motion = InamiMotion.current
     val corner by animateDpAsState(if (selected) 28.dp else 18.dp, motion.fastSpatial(), label = "presetCorner")
@@ -181,8 +364,16 @@ private fun PresetCard(
     Column(
         modifier = modifier
             .width(ThumbWidth)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .semantics { contentDescription = "$title preset" },
+            .combinedClickable(
+                role = Role.RadioButton,
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = if (onLongClick != null) "Apply, rename, share or delete" else null,
+            )
+            .semantics {
+                contentDescription = "$title preset"
+                this.selected = selected
+            },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -208,6 +399,15 @@ private fun PresetCard(
                     modifier = thumbModifier,
                 ) {
                     PresetSchematic(style, artworkUri)
+                }
+            }
+            if (badge != null) {
+                Box(
+                    Modifier.align(Alignment.TopStart).padding(6.dp).size(22.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(badge, contentDescription = "Saved preset", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(14.dp))
                 }
             }
             androidx.compose.animation.AnimatedVisibility(

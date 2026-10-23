@@ -262,7 +262,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.PLAYER_LOOK,
         "Player",
         "Player look",
-        "Choose the player's style and what it shows.",
+        "Choose the player's style, save it as a preset, reset it or import a shared one.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.MINIMAL_QUICK_FILTER,

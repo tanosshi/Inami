@@ -16,7 +16,7 @@ internal suspend fun shareHeadTrackingLog(context: Context, log: String): Boolea
         directory.listFiles()?.forEach(File::delete)
         val file = File(directory, "inami-head-tracking-${System.currentTimeMillis()}.txt")
         file.writeText(log)
-        FileProvider.getUriForFile(context, "${context.packageName}.headtracking.files", file)
+        FileProvider.getUriForFile(context, "${context.packageName}.shell.files", file)
     }
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"

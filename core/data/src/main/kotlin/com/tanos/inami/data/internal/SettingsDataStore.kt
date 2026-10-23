@@ -58,6 +58,7 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.LibraryDisplaySettings
+import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
@@ -115,6 +116,14 @@ internal class SettingsDataStore(
     /** Writes backed-up keys straight into the store; [SettingsBackupKeys] guards names and types. */
     suspend fun editRaw(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         dataStore.edit { prefs -> block(prefs) }
+    }
+
+    suspend fun updateSavedPlayerLooks(transform: (List<SavedPlayerLook>) -> List<SavedPlayerLook>) {
+        dataStore.edit { prefs ->
+            val current = prefs.toAppSettings().savedPlayerLooks
+            val updated = transform(current)
+            if (updated != current) MutablePreferencesScope(prefs).setSavedPlayerLooks(updated)
+        }
     }
 
     suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) {
@@ -362,6 +371,9 @@ internal class SettingsDataStore(
         fun setPlayerStyle(style: PlayerStyle) {
             prefs[Keys.PLAYER_STYLE] = settingsJson.encodeToString(style)
         }
+        fun setSavedPlayerLooks(looks: List<SavedPlayerLook>) {
+            if (looks.isEmpty()) prefs.remove(Keys.SAVED_PLAYER_LOOKS) else prefs[Keys.SAVED_PLAYER_LOOKS] = settingsJson.encodeToString(looks)
+        }
         fun setPlayerLook(look: AppSettings) {
             setUiPreset(look.uiPreset)
             setDefaultPlayerLayout(look.defaultPlayerLayout)
@@ -394,6 +406,7 @@ internal class SettingsDataStore(
             setPlayerPlayButtonAnimateRadius(look.playerPlayButtonAnimateRadius)
             setPlayerPlayButtonPlayingRadiusDp(look.playerPlayButtonPlayingRadiusDp)
             setPlayerShowOneLineLyric(look.playerShowOneLineLyric)
+            setPlayerOneLineLyricsFontScalePercent(look.playerOneLineLyricsFontScalePercent)
             setPlayerShowSectionSeparator(look.playerShowSectionSeparator)
             setPlayerShowDragHandle(look.playerShowDragHandle)
             setPlayerActionOrder(look.playerActionOrder)
@@ -623,6 +636,7 @@ internal class SettingsDataStore(
         val PLAYER_SHOW_DRAG_HANDLE = booleanPreferencesKey("player_show_drag_handle")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
         val PLAYER_STYLE = stringPreferencesKey("player_style")
+        val SAVED_PLAYER_LOOKS = stringPreferencesKey("saved_player_looks")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
         val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
@@ -940,6 +954,9 @@ internal class SettingsDataStore(
             playerStyle = this[Keys.PLAYER_STYLE]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<PlayerStyle>(encoded) }.getOrNull() }
                 ?: defaults.playerStyle,
+            savedPlayerLooks = this[Keys.SAVED_PLAYER_LOOKS]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<List<SavedPlayerLook>>(encoded) }.getOrNull() }
+                ?: defaults.savedPlayerLooks,
             notificationPlayerActions = this[Keys.NOTIFICATION_PLAYER_ACTIONS]
                 ?.split(",")
                 ?.mapNotNull { name ->

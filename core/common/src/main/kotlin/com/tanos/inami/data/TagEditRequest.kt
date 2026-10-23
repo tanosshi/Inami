@@ -10,6 +10,8 @@ data class TagEditRequest(
     val newTrackNumber: Int? = null,
     val newLyrics: String? = null,
     val newArtworkPath: String? = null,
+    /** A hand edit: replaces the song's genres and adopts [newArtworkPath] as its library cover. */
+    val userEdit: Boolean = false,
 )
 
 fun String.isOnlineMediaUri(): Boolean =

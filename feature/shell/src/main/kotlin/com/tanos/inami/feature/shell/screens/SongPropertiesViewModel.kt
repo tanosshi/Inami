@@ -1,0 +1,666 @@
+package com.tanos.inami.feature.shell.screens
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.os.Build
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.userMessage
+import com.tanos.inami.data.MetadataRepository
+import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.TagEditRepository
+import com.tanos.inami.data.TagEditRequest
+import com.tanos.inami.data.TagWriteResult
+import com.tanos.inami.data.isOnlineMediaUri
+import com.tanos.inami.data.metadata.MetadataInput
+import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SongTagField(val label: String) {
+    Title("Title"),
+    Artist("Artist"),
+    Album("Album"),
+    Genre("Genre"),
+    Year("Year"),
+    TrackNumber("Track"),
+}
+
+data class SongTagDraft(
+    val title: String = "",
+    val artist: String = "",
+    val album: String = "",
+    val genre: String = "",
+    val year: String = "",
+    val trackNumber: String = "",
+) {
+    operator fun get(field: SongTagField): String = when (field) {
+        SongTagField.Title -> title
+        SongTagField.Artist -> artist
+        SongTagField.Album -> album
+        SongTagField.Genre -> genre
+        SongTagField.Year -> year
+        SongTagField.TrackNumber -> trackNumber
+    }
+
+    fun with(field: SongTagField, value: String): SongTagDraft = when (field) {
+        SongTagField.Title -> copy(title = value)
+        SongTagField.Artist -> copy(artist = value)
+        SongTagField.Album -> copy(album = value)
+        SongTagField.Genre -> copy(genre = value)
+        SongTagField.Year -> copy(year = value)
+        SongTagField.TrackNumber -> copy(trackNumber = value)
+    }
+}
+
+/** A cover ready to embed: [model] previews it, [path] is the file the tag writer reads. */
+data class PendingCover(val model: Any, val path: String)
+
+data class SongTagEditorState(
+    val draft: SongTagDraft,
+    val original: SongTagDraft,
+    val originalCover: Any?,
+    val pendingCover: PendingCover? = null,
+    val suggestedCover: PendingCover? = null,
+    val fetchedLyrics: String? = null,
+    val embedLyrics: Boolean = true,
+    val enrichedFields: Set<SongTagField> = emptySet(),
+    val enrichedThisSession: Boolean = false,
+    val enriching: Boolean = false,
+    val enrichStep: String? = null,
+    val saving: Boolean = false,
+    val preparingCover: Boolean = false,
+) {
+    val coverModel: Any? get() = pendingCover?.model ?: originalCover
+    val yearError: Boolean get() = draft.year.isNotEmpty() && draft.year.length != 4
+    val trackError: Boolean get() = draft.trackNumber.isNotEmpty() && draft.trackNumber.toInt() == 0
+    val titleError: Boolean get() = draft.title.isBlank()
+    val busy: Boolean get() = enriching || saving || preparingCover
+    val hasChanges: Boolean
+        get() = draft != original || pendingCover != null || (fetchedLyrics != null && embedLyrics)
+    val canSave: Boolean get() = hasChanges && !busy && !titleError && !yearError && !trackError
+    fun isChanged(field: SongTagField): Boolean = draft[field] != original[field]
+}
+
+data class PropertyEntry(val label: String, val value: String, val copyable: Boolean = false)
+
+data class PropertySection(val title: String, val entries: List<PropertyEntry>)
+
+data class EnrichedEntry(val label: String, val before: String, val after: String)
+
+sealed interface StorageAccessRequest {
+    data class MediaStoreWrite(val uri: String) : StorageAccessRequest
+    data object FolderGrant : StorageAccessRequest
+}
+
+sealed interface SongPropertiesEvent {
+    data class Message(val text: String, val error: Boolean = false) : SongPropertiesEvent
+    data class Saved(val text: String) : SongPropertiesEvent
+}
+
+data class SongPropertiesState(
+    val loading: Boolean = true,
+    val notFound: Boolean = false,
+    val title: String = "",
+    val artist: String? = null,
+    val album: String? = null,
+    val artworkModel: Any? = null,
+    val highlights: List<String> = emptyList(),
+    val sections: List<PropertySection> = emptyList(),
+    val enrichedEntries: List<EnrichedEntry> = emptyList(),
+    val fetching: Boolean = false,
+    val canEdit: Boolean = false,
+    val canChangeCover: Boolean = false,
+    val editor: SongTagEditorState? = null,
+    val storageAccess: StorageAccessRequest? = null,
+)
+
+@HiltViewModel
+class SongPropertiesViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val musicRepository: MusicRepository,
+    private val metadataRepository: MetadataRepository,
+    private val streamingRepository: StreamingRepository,
+    private val settingsRepository: SettingsRepository,
+    private val tagEditRepository: TagEditRepository,
+    @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+) : ViewModel() {
+
+    private val _state = MutableStateFlow(SongPropertiesState())
+    val state: StateFlow<SongPropertiesState> = _state.asStateFlow()
+
+    private val _events = Channel<SongPropertiesEvent>(Channel.BUFFERED)
+    val events: Flow<SongPropertiesEvent> = _events.receiveAsFlow()
+
+    private var currentSong: Song? = null
+    private var loadedKey: Any? = null
+    private var loadJob: Job? = null
+    private var enrichJob: Job? = null
+    private var coverJob: Job? = null
+    private var pickedCoverFile: File? = null
+
+    fun loadLocal(songId: Long) {
+        if (loadedKey == songId) return
+        loadedKey = songId
+        loadJob?.cancel()
+        loadJob = viewModelScope.launch {
+            combine(
+                musicRepository.observeSong(songId),
+                metadataRepository.observe(songId).catch { emit(null) },
+            ) { song, metadata -> song to metadata }
+                .collect { (song, metadata) ->
+                    currentSong = song
+                    if (song == null) {
+                        _state.update { it.copy(loading = false, notFound = true, editor = null) }
+                        return@collect
+                    }
+                    _state.update {
+                        it.copy(
+                            loading = false,
+                            notFound = false,
+                            title = song.title,
+                            artist = song.artist,
+                            album = song.album,
+                            artworkModel = song.artworkUri ?: metadata?.artworkUrl,
+                            highlights = song.highlights(),
+                            sections = song.sections(),
+                            enrichedEntries = metadata?.let { result -> enrichedEntries(song, result) }.orEmpty(),
+                            canEdit = song.source != SongSource.REMOTE,
+                            canChangeCover = song.isFileBacked,
+                        )
+                    }
+                }
+        }
+    }
+
+    fun loadOnline(title: String, artist: String?, artworkUrl: String?, sourceUrl: String, durationMs: Long) {
+        if (loadedKey == sourceUrl) return
+        loadedKey = sourceUrl
+        _state.value = SongPropertiesState(
+            loading = false,
+            title = title,
+            artist = artist,
+            artworkModel = artworkUrl,
+            highlights = buildList {
+                add("Online stream")
+                if (durationMs > 0) add(formatDurationMs(durationMs))
+            },
+            sections = listOf(
+                PropertySection(
+                    "Source",
+                    buildList {
+                        if (durationMs > 0) add(PropertyEntry("Duration", formatDurationMs(durationMs)))
+                        add(PropertyEntry("Link", sourceUrl, copyable = true))
+                    },
+                ),
+            ),
+        )
+        viewModelScope.launch {
+            val settings = settingsRepository.observeSettings().first()
+            if (settings.metadataEnricherOptions.isEmpty()) return@launch
+            _state.update { it.copy(fetching = true) }
+            val fetched = runCatching {
+                streamingRepository.cleanTrackMetadata(
+                    RemoteTrack(
+                        sourceId = sourceUrl.substringAfter("watch?v=").substringBefore('&'),
+                        sourceUrl = sourceUrl,
+                        title = title,
+                        artist = artist,
+                        durationMs = durationMs,
+                        thumbnailUrl = artworkUrl,
+                        backend = StreamSource.NEWPIPE,
+                    ),
+                )
+            }.getOrNull()
+            _state.update {
+                it.copy(
+                    fetching = false,
+                    enrichedEntries = fetched?.let { track ->
+                        buildList {
+                            if (track.title != title) add(EnrichedEntry("Title", title, track.title))
+                            val fetchedArtist = track.artist
+                            if (fetchedArtist != null && fetchedArtist != artist) {
+                                add(EnrichedEntry("Artist", artist.orEmpty(), fetchedArtist))
+                            }
+                            if (track.thumbnailUrl != null && track.thumbnailUrl != artworkUrl) {
+                                add(EnrichedEntry("Cover", "Original", "Fetched"))
+                            }
+                        }
+                    }.orEmpty(),
+                )
+            }
+        }
+    }
+
+    fun startEditing(enrichNow: Boolean = false) {
+        val song = currentSong ?: return
+        if (!_state.value.canEdit) return
+        if (_state.value.editor == null) {
+            val draft = song.toDraft()
+            _state.update {
+                it.copy(editor = SongTagEditorState(draft = draft, original = draft, originalCover = it.artworkModel))
+            }
+        }
+        if (enrichNow) enrich()
+    }
+
+    fun cancelEditing() {
+        if (_state.value.editor?.saving == true) return
+        enrichJob?.cancel()
+        coverJob?.cancel()
+        discardPickedCover()
+        _state.update { it.copy(editor = null) }
+    }
+
+    fun updateField(field: SongTagField, value: String) {
+        val clean = when (field) {
+            SongTagField.Year -> value.filter(Char::isDigit).take(4)
+            SongTagField.TrackNumber -> value.filter(Char::isDigit).take(3)
+            else -> value
+        }
+        updateEditor { it.copy(draft = it.draft.with(field, clean), enrichedFields = it.enrichedFields - field) }
+    }
+
+    fun revertField(field: SongTagField) = updateEditor {
+        it.copy(draft = it.draft.with(field, it.original[field]), enrichedFields = it.enrichedFields - field)
+    }
+
+    fun revertAll() {
+        enrichJob?.cancel()
+        coverJob?.cancel()
+        discardPickedCover()
+        updateEditor {
+            it.copy(
+                draft = it.original,
+                pendingCover = null,
+                suggestedCover = null,
+                fetchedLyrics = null,
+                enrichedFields = emptySet(),
+                enriching = false,
+                enrichStep = null,
+                preparingCover = false,
+            )
+        }
+    }
+
+    fun setEmbedLyrics(embed: Boolean) = updateEditor { it.copy(embedLyrics = embed) }
+
+    fun useSuggestedCover() {
+        discardPickedCover()
+        updateEditor { it.copy(pendingCover = it.suggestedCover ?: it.pendingCover, suggestedCover = null) }
+    }
+
+    fun resetCover() {
+        coverJob?.cancel()
+        discardPickedCover()
+        updateEditor { it.copy(pendingCover = null, preparingCover = false) }
+    }
+
+    fun pickCover(uri: Uri) {
+        val song = currentSong ?: return
+        if (_state.value.editor?.saving != false) return
+        coverJob?.cancel()
+        updateEditor { it.copy(preparingCover = true) }
+        coverJob = viewModelScope.launch {
+            val file = try {
+                withContext(ioDispatcher) { prepareCover(uri, song.id) }
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                null
+            }
+            if (file == null) {
+                updateEditor { it.copy(preparingCover = false) }
+                _events.send(SongPropertiesEvent.Message("Couldn't read that image", error = true))
+                return@launch
+            }
+            discardPickedCover()
+            pickedCoverFile = file
+            updateEditor {
+                it.copy(pendingCover = PendingCover(file, file.absolutePath), suggestedCover = null, preparingCover = false)
+            }
+        }
+    }
+
+    fun enrich() {
+        val song = currentSong ?: return
+        val editor = _state.value.editor ?: return
+        if (editor.busy) return
+        enrichJob = viewModelScope.launch {
+            val settings = settingsRepository.observeSettings().first()
+            val options = settings.metadataEnricherOptions
+            if (options.isEmpty() && settings.customMetadataProviders.none { it.enabled }) {
+                _events.send(
+                    SongPropertiesEvent.Message("Turn on a metadata source in the enricher settings first", error = true),
+                )
+                return@launch
+            }
+            updateEditor { it.copy(enriching = true, enrichStep = "Preparing…") }
+            try {
+                val draft = _state.value.editor?.draft ?: return@launch
+                val (result, _) = metadataRepository.enrich(
+                    songId = song.id,
+                    input = MetadataInput(
+                        title = draft.title.ifBlank { song.title },
+                        artist = draft.artist.ifBlank { song.artist },
+                        album = draft.album,
+                        durationMs = song.durationMs,
+                        sourceUrl = song.streamSourceUrl,
+                    ),
+                    options = options,
+                    onProgress = { _, step -> updateEditor { it.copy(enrichStep = step) } },
+                )
+                val fetchedCover = if (song.isFileBacked) {
+                    result.artworkUrl?.takeIf(String::isNotBlank)?.let { url ->
+                        metadataRepository.cachedArtworkUri(url)?.let { path -> PendingCover(url, path) }
+                    }
+                } else {
+                    null
+                }
+                var updates = 0
+                updateEditor { current ->
+                    val merged = current.draft.mergedWith(result)
+                    val changed = SongTagField.entries.filterTo(mutableSetOf()) { merged[it] != current.draft[it] }
+                    val lyrics = result.lyrics?.takeIf(String::isNotBlank)
+                    val adoptCover = fetchedCover != null && current.pendingCover == null && !song.hasOwnCover
+                    updates = changed.size + (if (lyrics != null) 1 else 0) + (if (fetchedCover != null) 1 else 0)
+                    current.copy(
+                        draft = merged,
+                        enrichedFields = current.enrichedFields + changed,
+                        fetchedLyrics = lyrics ?: current.fetchedLyrics,
+                        pendingCover = if (adoptCover) fetchedCover else current.pendingCover,
+                        suggestedCover = if (fetchedCover != null && !adoptCover) fetchedCover else current.suggestedCover,
+                        enrichedThisSession = true,
+                        enriching = false,
+                        enrichStep = null,
+                    )
+                }
+                _events.send(
+                    SongPropertiesEvent.Message(
+                        if (updates == 0) "Nothing new found" else "Found $updates ${if (updates == 1) "update" else "updates"}. Review, then save",
+                    ),
+                )
+            } catch (error: CancellationException) {
+                updateEditor { it.copy(enriching = false, enrichStep = null) }
+                throw error
+            } catch (error: Throwable) {
+                updateEditor { it.copy(enriching = false, enrichStep = null) }
+                _events.send(
+                    SongPropertiesEvent.Message(
+                        error.userMessage?.takeIf(String::isNotBlank) ?: "Enrichment failed",
+                        error = true,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun stopEnriching() {
+        enrichJob?.cancel()
+    }
+
+    fun save() {
+        val song = currentSong ?: return
+        val editor = _state.value.editor ?: return
+        if (!editor.canSave) return
+        updateEditor { it.copy(saving = true) }
+        viewModelScope.launch {
+            val draft = editor.draft
+            val request = TagEditRequest(
+                songId = song.id,
+                newTitle = draft.title.trim().takeIf(String::isNotEmpty),
+                newArtist = draft.artist.trim().takeIf(String::isNotEmpty),
+                newAlbum = draft.album.trim().takeIf(String::isNotEmpty),
+                newGenre = draft.genre.trim().takeIf(String::isNotEmpty),
+                newYear = draft.year.toIntOrNull()?.takeIf { it > 0 },
+                newTrackNumber = draft.trackNumber.toIntOrNull()?.takeIf { it > 0 },
+                newLyrics = editor.fetchedLyrics?.takeIf { editor.embedLyrics },
+                newArtworkPath = editor.pendingCover?.path,
+                userEdit = true,
+            )
+            val result = try {
+                tagEditRepository.write(request)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                TagWriteResult.Failed(error.userMessage?.takeIf(String::isNotBlank) ?: "Couldn't save the tags")
+            }
+            when (result) {
+                TagWriteResult.Success -> {
+                    discardPickedCover()
+                    _state.update { it.copy(editor = null) }
+                    _events.send(SongPropertiesEvent.Saved(if (song.isFileBacked) "Saved to the file" else "Saved"))
+                }
+
+                is TagWriteResult.NeedsSafGrant -> {
+                    updateEditor { it.copy(saving = false) }
+                    val access = song.storageAccessRequest()
+                    if (access == null) {
+                        _events.send(
+                            SongPropertiesEvent.Message("Inami can't write to this file. Its storage may be read-only", error = true),
+                        )
+                    } else {
+                        _state.update { it.copy(storageAccess = access) }
+                    }
+                }
+
+                is TagWriteResult.Failed -> {
+                    updateEditor { it.copy(saving = false) }
+                    _events.send(SongPropertiesEvent.Message(result.reason, error = true))
+                }
+            }
+        }
+    }
+
+    // Cleared on launch so a rotation while the system dialog is up doesn't open it twice.
+    fun storageAccessLaunched() = _state.update { it.copy(storageAccess = null) }
+
+    fun onStorageAccessResult(granted: Boolean) {
+        _state.update { it.copy(storageAccess = null) }
+        if (granted) {
+            save()
+        } else {
+            viewModelScope.launch {
+                _events.send(SongPropertiesEvent.Message("Write access is needed to save into the file", error = true))
+            }
+        }
+    }
+
+    override fun onCleared() {
+        discardPickedCover()
+        super.onCleared()
+    }
+
+    private inline fun updateEditor(crossinline transform: (SongTagEditorState) -> SongTagEditorState) =
+        _state.update { state -> state.editor?.let { state.copy(editor = transform(it)) } ?: state }
+
+    private fun discardPickedCover() {
+        pickedCoverFile?.delete()
+        pickedCoverFile = null
+    }
+
+    // Downscaled so a phone photo never bloats the audio file.
+    private fun prepareCover(uri: Uri, songId: Long): File? {
+        val decoded = decodeCover(uri) ?: return null
+        val longest = maxOf(decoded.width, decoded.height)
+        val scaled = if (longest > MAX_COVER_PX) {
+            val factor = MAX_COVER_PX.toFloat() / longest
+            Bitmap.createScaledBitmap(decoded, (decoded.width * factor).toInt(), (decoded.height * factor).toInt(), true)
+        } else {
+            decoded
+        }
+        val dir = File(context.cacheDir, "cover-edits").apply { mkdirs() }
+        val target = File(dir, "$songId-${System.currentTimeMillis()}.jpg")
+        target.outputStream().use { scaled.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        if (scaled !== decoded) scaled.recycle()
+        decoded.recycle()
+        return target
+    }
+
+    // ImageDecoder applies EXIF rotation, so camera shots land upright.
+    private fun decodeCover(uri: Uri): Bitmap? {
+        val resolver = context.contentResolver
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(resolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val longest = maxOf(info.size.width, info.size.height)
+                if (longest > MAX_COVER_PX) {
+                    val factor = MAX_COVER_PX.toFloat() / longest
+                    decoder.setTargetSize(
+                        (info.size.width * factor).toInt().coerceAtLeast(1),
+                        (info.size.height * factor).toInt().coerceAtLeast(1),
+                    )
+                }
+            }
+        }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= MAX_COVER_PX) sample *= 2
+        return resolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }
+
+    private companion object {
+        const val MAX_COVER_PX = 1400
+    }
+}
+
+private val Song.isFileBacked: Boolean
+    get() = source == SongSource.LOCAL && !sourceUri.isOnlineMediaUri()
+
+private val Song.hasOwnCover: Boolean
+    get() = artworkUri?.let { it.isNotBlank() && !it.isOnlineMediaUri() } == true
+
+private fun Song.storageAccessRequest(): StorageAccessRequest? = when {
+    sourceUri.startsWith("content://media/") ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) StorageAccessRequest.MediaStoreWrite(sourceUri) else null
+    sourceUri.startsWith("content://") -> StorageAccessRequest.FolderGrant
+    else -> null
+}
+
+private fun Song.toDraft() = SongTagDraft(
+    title = title,
+    artist = artist,
+    album = album,
+    genre = genres.joinToString(", "),
+    year = year.takeIf { it > 0 }?.toString().orEmpty(),
+    trackNumber = trackNumber.takeIf { it > 0 }?.toString().orEmpty(),
+)
+
+private fun SongTagDraft.mergedWith(result: MetadataResult) = copy(
+    title = result.title?.trim()?.takeIf(String::isNotEmpty) ?: title,
+    artist = result.artist?.trim()?.takeIf(String::isNotEmpty) ?: artist,
+    album = result.album?.trim()?.takeIf(String::isNotEmpty) ?: album,
+    genre = result.genres.takeIf { it.isNotEmpty() }?.joinToString(", ") ?: genre,
+    year = result.releaseDate?.take(4)?.takeIf { it.length == 4 && it.all(Char::isDigit) } ?: year,
+)
+
+private fun Song.highlights(): List<String> = buildList {
+    mimeType?.let(::formatLabel)?.let(::add)
+    sampleRate?.takeIf { it > 0 }?.let { add(sampleRateLabel(it, mimeType)) }
+    bitrate?.takeIf { it > 0 }?.let { add("${it / 1000} kbps") }
+    if (durationMs > 0) add(formatDurationMs(durationMs))
+}
+
+private fun Song.sections(): List<PropertySection> = buildList {
+    val track = buildList {
+        if (album.isNotBlank()) add(PropertyEntry("Album", album))
+        if (trackNumber > 0) add(PropertyEntry("Track number", trackNumber.toString()))
+        if (discNumber > 0) add(PropertyEntry("Disc", discNumber.toString()))
+        if (year > 0) add(PropertyEntry("Year", year.toString()))
+        if (genres.isNotEmpty()) add(PropertyEntry("Genres", genres.joinToString(", ")))
+        if (durationMs > 0) add(PropertyEntry("Duration", formatDurationMs(durationMs)))
+    }
+    val audio = buildList {
+        mimeType?.let { add(PropertyEntry("Format", it)) }
+        bitrate?.takeIf { it > 0 }?.let { add(PropertyEntry("Bitrate", "${it / 1000} kbps")) }
+        sampleRate?.takeIf { it > 0 }?.let { add(PropertyEntry("Sample rate", sampleRateLabel(it, mimeType))) }
+        trackGainDb?.let { add(PropertyEntry("Track gain", "${"%.2f".format(it)} dB")) }
+        albumGainDb?.let { add(PropertyEntry("Album gain", "${"%.2f".format(it)} dB")) }
+    }
+    val file = buildList {
+        if (sizeBytes > 0) add(PropertyEntry("File size", formatBytes(sizeBytes)))
+        streamSourceBackend?.let { add(PropertyEntry("Stream backend", it.name)) }
+        add(PropertyEntry(if (streamSourceUrl != null) "Link" else "Path", streamSourceUrl ?: sourceUri, copyable = true))
+    }
+    if (track.isNotEmpty()) add(PropertySection("Track", track))
+    if (audio.isNotEmpty()) add(PropertySection("Audio", audio))
+    add(PropertySection(if (streamSourceUrl != null) "Source" else "File", file))
+}
+
+private fun enrichedEntries(song: Song, result: MetadataResult): List<EnrichedEntry> = buildList {
+    result.title?.takeIf { it.isNotBlank() }?.let { add(EnrichedEntry("Title", song.title, it)) }
+    result.artist?.takeIf { it.isNotBlank() }?.let { add(EnrichedEntry("Artist", song.artist, it)) }
+    result.album?.takeIf { it.isNotBlank() }?.let { add(EnrichedEntry("Album", song.album, it)) }
+    result.releaseDate?.takeIf { it.isNotBlank() }?.let {
+        add(EnrichedEntry("Release date", song.year.takeIf { y -> y > 0 }?.toString().orEmpty(), it))
+    }
+    if (result.genres.isNotEmpty()) {
+        add(EnrichedEntry("Genres", song.genres.joinToString(", "), result.genres.joinToString(", ")))
+    }
+    if (!result.lyrics.isNullOrBlank()) add(EnrichedEntry("Lyrics", "", "Found"))
+    if (!result.artworkUrl.isNullOrBlank()) add(EnrichedEntry("Cover", "", "Found"))
+    if (result.sources.isNotEmpty()) add(EnrichedEntry("Sources", "", result.sources.joinToString(", ")))
+}
+
+private fun formatLabel(mimeType: String): String? {
+    val subtype = mimeType.substringAfter('/', "").removePrefix("x-").lowercase()
+    return when (subtype) {
+        "" -> null
+        "mpeg", "mp3" -> "MP3"
+        "mp4", "m4a", "mp4a-latm" -> "M4A"
+        "wav", "wave" -> "WAV"
+        "vorbis" -> "OGG"
+        else -> subtype.uppercase()
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1_073_741_824 -> "%.2f GB".format(bytes / 1_073_741_824.0)
+    bytes >= 1_048_576 -> "%.1f MB".format(bytes / 1_048_576.0)
+    bytes >= 1_024 -> "%.0f KB".format(bytes / 1_024.0)
+    else -> "$bytes B"
+}
+
+private fun formatDurationMs(durationMs: Long): String {
+    val totalSec = durationMs / 1_000
+    return "%d:%02d".format(totalSec / 60, totalSec % 60)
+}
+
+private fun sampleRateLabel(sampleRate: Int, mimeType: String?): String {
+    val dsd = mimeType?.lowercase()?.let { "dsf" in it || "dff" in it || "dsd" in it } == true || sampleRate > 1_000_000
+    if (!dsd) return "${"%.1f".format(sampleRate / 1000.0)} kHz"
+    val multiple = if (sampleRate % 44_100 == 0) sampleRate / 44_100 else sampleRate / 48_000
+    return "DSD$multiple · ${"%.4f".format(sampleRate / 1_000_000.0)} MHz"
+}
