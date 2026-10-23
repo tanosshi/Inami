@@ -465,6 +465,7 @@ fun SettingsScreen(
     onNeedDownloadFolder: () -> Unit = {},
     onExportBackup: () -> Unit = {},
     onImportBackup: () -> Unit = {},
+    onRunSetupAgain: () -> Unit = {},
 ) {
     val motion = InamiMotion.current
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
@@ -1416,6 +1417,12 @@ fun SettingsScreen(
             }
         }
         LoginTransferSettings()
+        SettingsActionRow(
+            title = "Setup guide",
+            subtitle = "Walk through the welcome setup again, including imports from other apps.",
+            actionLabel = "Start",
+            onClick = onRunSetupAgain,
+        )
     }
 
     settingsSection(visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {

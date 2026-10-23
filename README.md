@@ -4,7 +4,7 @@
 
 🚧 **Work in Progress**, in early stage right now.
 
-_Merging everything what's perfect together_
+_Merging everything that's perfect together_
 
 <div align="center">
 
@@ -14,59 +14,36 @@ _Merging everything what's perfect together_
 
 ---
 
-[//]: <will remove most of these later>
+[//]: <make it an image>
 
-## 📦 Features
-
-| Feature                          | Priority        |
-| -------------------------------- | --------------- |
-| Proper Landscape UI              | 🟡 **Almost**    |
-| Sync colors based on album cover | 🟡 **Cleaning** |
-| Edit tag/ID3 in app              | 🟡 **Doing**    |
-
-## 🎯 Extra Feature Roadmap
-
-[//]: <todo: need to make this an image>
+## 🎯 Development Roadmap
 
 <div align="center">
 
-| Feature                                                 | Importance       | Completion       |
-| ------------------------------------------------------- | ---------------- | ---------------- |
-| Auto fetch metadata; artist, covers, lyrics etc.        | 🔴 **Important** | ✅ **Done**      |
-| Search and stream music                                 | 🔴 **Important** | ✅ **Done**      |
-| Music downloading; MP3 with yt-dlp, FLAC with soulseek. | 🔴 **Important** | ✅ **Done**      |
-| Equalizer                                               | 🔴 **Important** | ✅ **Done**      |
-| Sync playlists to Spotify / YouTube music (etc.)        | 🔴 **Important** | 🟡 **YT done**   |
-| Tag cloud feature (In home)                             | 🔴 **Important** | ✅ **Done**      |
-| Custom logo and app name (by preset sadly)              | 🟡 **High**      | 🔄 **Planned**   |
-| Music recommendations, offline version after            | 🟡 **High**      | 🔄 **Planned**   |
-| Tiktok-like scroll feed for offline music recs          | 🟡 **High**      | 🩶 **Waiting**   |
-| Gapless playback                                        | 🟡 **High**      | ✅ **Done**      |
-| (Custom) Widgets (1x5, 2x2, etc)                        | 🟡 **High**      | 🔄 **Planned**   |
-| Music energy- / Mainstream score                        | 🟡 **High**      | 🔄 **Planned**   |
-| Control music from PC/web                               | 🟡 **High**      | 🔄 **Planned**   |
-| Word-by-word lyrics                                     | 🟡 **High**      | 🔄 **Planned**   |
-| Plugins                                                 | 🟡 **High**      | 🔄 **Planned**   |
-| Volume normalizing                                      | 🟡 **High**      | ✅ **Done**      |
-| Smart playlists                                         | 🟢 **Low**       | 🟡 **Almost**    |
-| Integration with Last.fm                                | 🟢 **Low**       | 🟡 **Half done** |
-| View local most played artist/track                     | 🟢 **Low**       | ✅ **Done**      |
-| Sync data, songs and playlists                          | 🟢 **Low**       | 🔄 **Planned**   |
-| Automatic music recommender (Bored detector)            | 🟢 **Low**       | 🔄 **Planned**   |
-| Automatic sleep timer                                   | 🟢 **Low**       | 🟡 **Almost**    |
-| Floating lyrics                                         | 🟢 **Low**       | ✅ **Done**      |
-| Comments                                                | 🟢 **Low**       | ✅ **Done**      |
-| Copy music link; even when offline.                     | 🟢 **Low**       | 🔄 **Planned**   |
-| Airbuds™ (app) support (Challenging)                    | 🟢 **Low**       | 🔄 **Planned**   |
-| Directly output to DAC                                  | 🟢 **Low**       | ✅ **Done**      |
-| Discord Rich Presence                                   | 🟢 **Lowest**    | 🔄 **Planned**   |
+| Feature | Status |
+| :--- | :--- |
+| Auto-fetch metadata (artist, covers, lyrics) | ✅ **Done** |
+| Gapless playback & Volume normalizing | ✅ **Done** |
+| Parametric Equalizer | ✅ **Done** |
+| Word-by-word & Floating lyrics | ✅ **Done** |
+| Ambient noises | ✅ **Done** |
+| Direct output to DAC | ✅ **Done** |
+| Last.fm integration & Auto-playlists | ✅ **Done** |
+| Galaxy Buds Head Gestures | 🟡 **Core done** |
+| Sync data, songs, and playlists | 🟡 **Almost** |
+| Custom Widgets (1x5, 2x2, etc.) | 🟡 **Enhancing** |
+| Offline playback for online sources | ✅ **Done** |
+| Optional online sources (off by default) | ✅ **Done** |
+| Control music from PC/web | 🔄 **Planned** |
+| Discord Rich Presence | 🔄 **Planned** |
 
-## </div>
+</div>
 
 ---
 
-<div align="center">
-Extremely heavy credits to the following people, as I've referenced their work and/or used their code in this project
+## 🤝 Credits & Attributions
+
+Extremely heavy credits to the following people and projects, Screens and UI elements have been heavily inspired by or adapted from their open-source work:
 
 [OxygenCobalt](https://github.com/OxygenCobalt/Auxio), the theme of the app is heavily inspired by Auxio, screens may be referenced from Auxio [Tracks, Artists]
 
@@ -80,9 +57,12 @@ Extremely heavy credits to the following people, as I've referenced their work a
 
 [Kyant](https://github.com/Kyant0/AndroidLiquidGlass), the developer of the Backdrop library (Apache-2.0), which powers the liquid-glass effects in the player.
 
-> If you do not feel comfortable with the fact that your project has been used in this project, contact me or create an issue. I do not endorse any misuse of your work, and this project will not be in any way profitable.
+> *If you are the author of any referenced project and have concerns regarding its use, please contact me or open an issue. I, myself, do not endorse any misuse of the referenced work.*
 
-</div>
+### Data Sources
+Inami utilizes open APIs to enrich your local library. Data is provided by the following integrated services:
+*   **Last.fm:** Powered by AudioScrobbler.
+*   **SponsorBlock:** Segment data from SponsorBlock (sponsor.ajay.app), licensed under CC BY-NC-SA 4.0.
 
 ---
 
@@ -92,11 +72,9 @@ Extremely heavy credits to the following people, as I've referenced their work a
 ![Android](https://img.shields.io/badge/Android-3DDC84?style=for-the-badge&logo=android&logoColor=white)
 ![Material%203](https://img.shields.io/badge/Material%203-6750A4?style=for-the-badge)
 ![Jetpack%20Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
-![Prettier](https://img.shields.io/badge/Prettier-F7B93E?style=for-the-badge&logo=prettier&logoColor=black)
 
 </div>
 
 ## 🗂️ License
 
-Inami is released under the GNU General Public License v3.0
-(GPLv3), which can be found [here](LICENSE) and is not associated with any of the projects referenced in this project.
+Inami is released under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details. Source code is available in this repository.

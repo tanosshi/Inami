@@ -96,6 +96,9 @@ interface SongDao {
     @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0")
     suspend fun activeCount(): Int
 
+    @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 AND duplicateOfId IS NULL")
+    fun observeVisibleCount(): kotlinx.coroutines.flow.Flow<Int>
+
     @Query("SELECT * FROM songs WHERE id = :songId")
     fun observeById(songId: Long): Flow<SongEntity?>
 

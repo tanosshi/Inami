@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,6 +34,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.platform.LocalLayoutDirection
+import com.tanos.inami.feature.library.playlist.CollectionLikeButton
+import com.tanos.inami.feature.library.playlist.PosterCollectionHeader
+import com.tanos.inami.feature.library.playlist.PosterTopBar
+import com.tanos.inami.feature.library.playlist.headerCollapseFraction
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -133,6 +142,8 @@ fun CollectionDetailPresentation(
     /** Playlists the active device may edit show drag handles; null hides them. */
     onMoveSong: ((from: Int, to: Int) -> Unit)? = null,
     footer: (@Composable () -> Unit)? = null,
+    /** Follows the playlist page's Poster style: full-bleed cover under a top bar that fills in on scroll. */
+    poster: Boolean = false,
 ) {
     val reorder = rememberReorderState()
     val rowHeightPx = with(LocalDensity.current) { DETAIL_ROW_HEIGHT.toPx() }
@@ -187,8 +198,19 @@ fun CollectionDetailPresentation(
                 )
             }
         } else {
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                if (onNavigateUp != null) {
+            val listState = rememberLazyListState()
+            val layoutDirection = LocalLayoutDirection.current
+            val listPadding = if (poster) {
+                PaddingValues(
+                    start = contentPadding.calculateStartPadding(layoutDirection),
+                    end = contentPadding.calculateEndPadding(layoutDirection),
+                    bottom = contentPadding.calculateBottomPadding(),
+                )
+            } else {
+                contentPadding
+            }
+            LazyColumn(modifier = Modifier.fillMaxSize(), state = listState, contentPadding = listPadding) {
+                if (onNavigateUp != null && !poster) {
                     item(key = "collection-back") {
                         IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -196,7 +218,34 @@ fun CollectionDetailPresentation(
                     }
                 }
                 item(key = "collection-hero") {
-                    CollectionHero(
+                    if (poster) {
+                        val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
+                        PosterCollectionHeader(
+                            title = title,
+                            artwork = artworkUri,
+                            caption = metadata,
+                            playEnabled = songs.isNotEmpty() && policy.playback && policy.queueEditing,
+                            onPlay = onPlay,
+                            onShuffle = onShuffle,
+                        ) {
+                            CollectionLikeButton(
+                                liked = liked,
+                                enabled = songs.isNotEmpty() && policy.favoritesEditing,
+                                subject = kind.name.lowercase(),
+                                onToggle = onToggleLiked,
+                            )
+                            if (onAddMusic != null && policy.playlistEditing) {
+                                IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Filled.Add, contentDescription = "Add music")
+                                }
+                            }
+                            if (onCollectionOptions != null) {
+                                IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
+                                }
+                            }
+                        }
+                    } else CollectionHero(
                         kind = kind,
                         artworkUri = artworkUri,
                         title = title,
@@ -240,6 +289,16 @@ fun CollectionDetailPresentation(
                 )
                 footer?.let { content -> item(key = "collection-footer") { content() } }
                 item { Spacer(Modifier.height(12.dp)) }
+            }
+            if (poster && onNavigateUp != null) {
+                val collapse by remember(listState) { derivedStateOf { headerCollapseFraction(listState) } }
+                PosterTopBar(
+                    title = title,
+                    collapse = { collapse },
+                    onNavigateUp = onNavigateUp,
+                    topInset = contentPadding.calculateTopPadding(),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                )
             }
         }
         if (onNavigateUp != null && wide) {

@@ -359,6 +359,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         store.edit { it.setStreamLikeDownloadSource(source) }
     override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }
+    override suspend fun setSetupCompleted(completed: Boolean) = store.edit { it.setSetupCompleted(completed) }
 
     override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
 

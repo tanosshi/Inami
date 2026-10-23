@@ -199,6 +199,14 @@ private fun CoroutineScope.markPromptHandled(context: Context, key: String) {
     launch(Dispatchers.IO) { context.onboardingPreferences().edit().putBoolean(key, true).apply() }
 }
 
+/** Blocking preference write; call off the main thread. */
+internal fun markPermissionPromptsHandled(context: Context) {
+    context.onboardingPreferences().edit()
+        .putBoolean(KEY_AUDIO_PROMPT_HANDLED, true)
+        .putBoolean(KEY_NOTIFICATION_PROMPT_HANDLED, true)
+        .commit()
+}
+
 private fun Context.applicationSettingsIntent(): Intent =
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
         data = Uri.fromParts("package", packageName, null)

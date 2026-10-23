@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
@@ -241,17 +242,43 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
     }
 }
 
-/** Full-bleed cover that fades into the page, with the title set large over its lower edge. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun PosterPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
+    PosterCollectionHeader(
+        title = ui.title,
+        artwork = ui.artwork,
+        caption = listOfNotNull(ui.countLabel, ui.durationLabel).joinToString(" · "),
+        playEnabled = ui.playable,
+        onPlay = actions.onPlay,
+        onShuffle = actions.onShuffle,
+        actionsHidden = ui.fastScrollDragging,
+    ) {
+        if (ui.onlineInLibrary != null) OnlineLibraryButton(ui, actions) else LikeButton(ui, actions)
+        AddMusicButton(ui, actions)
+        MoreButton(ui, actions)
+    }
+}
+
+/** Full-bleed cover that fades into the page, with the title set large over its lower edge. Albums share it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun PosterCollectionHeader(
+    title: String,
+    artwork: String?,
+    caption: String,
+    playEnabled: Boolean,
+    onPlay: () -> Unit,
+    onShuffle: () -> Unit,
+    actionsHidden: Boolean = false,
+    leadingActions: @Composable RowScope.() -> Unit,
+) {
     val page = MaterialTheme.colorScheme.background
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth().height(min(maxWidth, PosterMaxHeight))) {
                 ArtworkImage(
-                    model = ui.artwork,
-                    contentDescription = "${ui.title} artwork",
+                    model = artwork,
+                    contentDescription = "$title artwork",
                     modifier = Modifier.fillMaxSize(),
                     shape = RectangleShape,
                 )
@@ -272,13 +299,13 @@ private fun PosterPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderAc
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Text(
-                        text = ui.title,
+                        text = title,
                         style = MaterialTheme.typography.displaySmallEmphasized,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = listOfNotNull(ui.countLabel, ui.durationLabel).joinToString(" · "),
+                        text = caption,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -288,18 +315,56 @@ private fun PosterPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderAc
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .fadeWhileFastScrolling(ui.fastScrollDragging)
+                .fadeWhileFastScrolling(actionsHidden)
                 .padding(start = 8.dp, end = 20.dp, top = 14.dp, bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (ui.onlineInLibrary != null) OnlineLibraryButton(ui, actions) else LikeButton(ui, actions)
-            AddMusicButton(ui, actions)
-            MoreButton(ui, actions)
+            leadingActions()
             Spacer(Modifier.weight(1f))
-            ShuffleCircle(ui, actions)
+            ShuffleCircle(playEnabled, onShuffle)
             Spacer(Modifier.width(12.dp))
-            PlayPill(ui, actions)
+            PlayPill(playEnabled, onPlay)
         }
+    }
+}
+
+/** Back button over a Poster header; the bar and its title fill in as [collapse] goes from 0 to 1. */
+@Composable
+internal fun PosterTopBar(
+    title: String,
+    collapse: () -> Float,
+    onNavigateUp: () -> Unit,
+    topInset: Dp,
+    modifier: Modifier = Modifier,
+) {
+    val barFill = MaterialTheme.colorScheme.surfaceContainer
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .drawBehind { drawRect(barFill, alpha = collapse()) }
+            .padding(top = topInset)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(
+            onClick = onNavigateUp,
+            shapes = IconButtonDefaults.shapes(),
+            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+            ),
+        ) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .weight(1f)
+                .padding(start = 8.dp, end = 16.dp)
+                .graphicsLayer { alpha = collapse() },
+        )
     }
 }
 
@@ -310,14 +375,14 @@ private fun Modifier.fadeWhileFastScrolling(dragging: Boolean): Modifier {
 }
 
 @Composable
-private fun PlayPill(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
+private fun PlayPill(enabled: Boolean, onPlay: () -> Unit) {
     val haptic = LocalHapticController.current
     Button(
         onClick = {
             haptic.quickClick()
-            actions.onPlay()
+            onPlay()
         },
-        enabled = ui.playable,
+        enabled = enabled,
         shapes = ButtonDefaults.shapes(),
         modifier = Modifier.height(HeaderActionSize).widthIn(min = 120.dp),
         contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
@@ -329,14 +394,14 @@ private fun PlayPill(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
 }
 
 @Composable
-private fun ShuffleCircle(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
+private fun ShuffleCircle(enabled: Boolean, onShuffle: () -> Unit) {
     val haptic = LocalHapticController.current
     FilledTonalIconButton(
         onClick = {
             haptic.quickClick()
-            actions.onShuffle()
+            onShuffle()
         },
-        enabled = ui.playable,
+        enabled = enabled,
         shapes = IconButtonDefaults.shapes(),
         modifier = Modifier.size(HeaderActionSize),
     ) {
@@ -346,18 +411,23 @@ private fun ShuffleCircle(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) 
 
 @Composable
 private fun LikeButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
+    CollectionLikeButton(ui.liked, ui.enabled, "playlist", actions.onToggleLike)
+}
+
+@Composable
+internal fun CollectionLikeButton(liked: Boolean, enabled: Boolean, subject: String, onToggle: () -> Unit) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     IconButton(
         onClick = {
             haptic.toggleSwitch()
-            actions.onToggleLike()
+            onToggle()
         },
-        enabled = ui.enabled,
+        enabled = enabled,
         shapes = IconButtonDefaults.shapes(),
     ) {
         AnimatedContent(
-            targetState = ui.liked,
+            targetState = liked,
             transitionSpec = {
                 (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.6f)) togetherWith fadeOut(motion.fastEffects())
             },
@@ -365,7 +435,7 @@ private fun LikeButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
         ) { liked ->
             Icon(
                 imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = if (liked) "Unlike playlist" else "Like playlist",
+                contentDescription = if (liked) "Unlike $subject" else "Like $subject",
                 tint = if (liked) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
             )
         }

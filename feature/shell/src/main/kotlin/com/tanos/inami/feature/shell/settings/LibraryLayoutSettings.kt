@@ -41,7 +41,7 @@ internal fun PlaylistDisplaySettings(
     val current = display ?: LibraryDisplaySettings()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    PickerBlock("Playlist page", "How a playlist looks once you open it.") {
+    PickerBlock("Playlist page", "How a playlist or album looks once you open it.") {
         MotionChoiceGrid(
             options = PlaylistScreenStyle.entries,
             selected = current.playlistScreenStyle,

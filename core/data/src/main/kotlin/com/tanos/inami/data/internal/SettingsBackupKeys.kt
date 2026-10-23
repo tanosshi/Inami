@@ -100,6 +100,7 @@ internal object SettingsBackupKeys {
 
         add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "yt_dlp_version")
         add(null, Kind.INT, "metadata_backfill_version")
+        add(null, Kind.BOOLEAN, "setup_completed")
         add(null, Kind.LONG, "yt_dlp_updated_at_ms", "album_seed_argb")
         add(null, Kind.STRING_SET, "saf_trees", "ignored_saf_trees", "debug_corrupted_song_ids")
     }

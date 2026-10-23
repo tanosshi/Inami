@@ -431,6 +431,7 @@ internal class SettingsDataStore(
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
+        fun setSetupCompleted(completed: Boolean) { prefs[Keys.SETUP_COMPLETED] = completed }
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setSoundCloudSearchEnabled(enabled: Boolean) { prefs[Keys.SOUNDCLOUD_SEARCH] = enabled }
@@ -644,6 +645,7 @@ internal class SettingsDataStore(
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
+        val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val SOUNDCLOUD_SEARCH = booleanPreferencesKey("soundcloud_search_enabled")
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
@@ -980,6 +982,7 @@ internal class SettingsDataStore(
                 defaults.streamLikeDownloadSource,
             ),
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
+            setupCompleted = this[Keys.SETUP_COMPLETED] ?: defaults.setupCompleted,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
             soundCloudSearchEnabled = this[Keys.SOUNDCLOUD_SEARCH] ?: defaults.soundCloudSearchEnabled,
             resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
