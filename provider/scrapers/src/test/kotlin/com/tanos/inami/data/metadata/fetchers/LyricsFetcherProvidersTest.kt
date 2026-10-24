@@ -29,7 +29,20 @@ class LyricsFetcherProvidersTest {
                 })
                 .build(),
         ),
+        listOf(
+            NeteaseLyricsSource(),
+            QqLyricsSource(),
+            KugouLyricsSource(),
+            LrcRedLyricsSource(),
+            GeniusLyricsSource(),
+            MusixmatchLyricsSource(MusixmatchSession()),
+            BetterLyricsSource(wordSynced),
+            LyricsPlusSource(wordSynced),
+            AppleMusicLyricsSource(wordSynced),
+        ),
     )
+
+    private val wordSynced = WordSyncedSources()
 
     @Test
     fun `Kugou picks the closest candidate and decodes its synced lyrics`() = runBlocking {

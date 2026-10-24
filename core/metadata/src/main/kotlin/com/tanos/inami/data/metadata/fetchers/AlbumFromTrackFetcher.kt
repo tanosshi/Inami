@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
 import org.json.JSONArray
@@ -27,7 +28,7 @@ class AlbumFromTrackFetcher(
         allowMusicBrainzFallback: Boolean = true,
     ): AlbumFromTrack? {
         if (artist.isBlank() && track.isBlank()) return null
-        val ua = randomBrowserUserAgent()
+        val ua = InamiConstants.USER_AGENT
         val primaryArtist = artist.substringBeforeContributorSeparator()
         if (allowItunes) {
             fetchItunes(primaryArtist, track, expectedDurationMs, ua)?.let { return it }

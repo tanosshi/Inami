@@ -3,6 +3,7 @@ package com.tanos.inami.data.metadata
 import android.content.Context
 import android.content.SharedPreferences
 import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
@@ -176,7 +177,7 @@ class ArtistLogoRepository @Inject constructor(
         const val RENDER_WIDTH = 960
         const val LOGO = "P154"
         const val SIGNATURE = "P109"
-        const val USER_AGENT = "Inami/1.0 (Android music player)"
+        const val USER_AGENT = InamiConstants.USER_AGENT
         val WIKI_HEADERS = mapOf("User-Agent" to USER_AGENT)
         val MUSIC_WORDS = listOf(
             "singer", "band", "musician", "rapper", "music", "songwriter", "dj", "composer", "group", "duo",

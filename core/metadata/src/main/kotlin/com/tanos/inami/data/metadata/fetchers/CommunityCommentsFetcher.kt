@@ -6,37 +6,45 @@ import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import com.tanos.inami.data.CommentServiceAttempt
 import com.tanos.inami.data.metadata.metaSimilarity
-import com.tanos.inami.network.newpipe.NewPipeCommentCandidate
-import com.tanos.inami.network.newpipe.NewPipeCommentService
-import com.tanos.inami.network.newpipe.NewPipeCommentsClient
-import com.tanos.inami.network.newpipe.NewPipeCommentsPage
+import com.tanos.inami.network.comments.OnlineCommentCandidate
+import com.tanos.inami.network.comments.OnlineCommentService
+import com.tanos.inami.network.comments.OnlineCommentSource
+import com.tanos.inami.network.comments.OnlineCommentsPage
+import com.tanos.inami.data.metadata.sources.ShoutboxFetchResult
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 
-internal interface NewPipeCommentGateway {
+internal interface OnlineCommentGateway {
+    fun supports(service: OnlineCommentService): Boolean
+
     fun search(
-        service: NewPipeCommentService,
+        service: OnlineCommentService,
         query: String,
         limit: Int,
-    ): List<NewPipeCommentCandidate>
+    ): List<OnlineCommentCandidate>
 
-    fun fetchComments(service: NewPipeCommentService, url: String): NewPipeCommentsPage
+    fun fetchComments(service: OnlineCommentService, url: String): OnlineCommentsPage
 }
 
-internal class RealNewPipeCommentGateway(
-    private val client: NewPipeCommentsClient,
-) : NewPipeCommentGateway {
+internal class ContributedCommentGateway(sources: Collection<OnlineCommentSource>) : OnlineCommentGateway {
+    private val byService = sources.associateBy { it.service }
+
+    override fun supports(service: OnlineCommentService): Boolean = service in byService
+
     override fun search(
-        service: NewPipeCommentService,
+        service: OnlineCommentService,
         query: String,
         limit: Int,
-    ): List<NewPipeCommentCandidate> = client.search(service, query, limit)
+    ): List<OnlineCommentCandidate> = source(service).search(query, limit)
 
-    override fun fetchComments(service: NewPipeCommentService, url: String): NewPipeCommentsPage =
-        client.fetchComments(service, url)
+    override fun fetchComments(service: OnlineCommentService, url: String): OnlineCommentsPage =
+        source(service).fetchComments(url)
+
+    private fun source(service: OnlineCommentService): OnlineCommentSource =
+        byService[service] ?: error("${service.name.lowercase()} comments aren't part of this build")
 }
 
 internal fun interface LastFmCommentGateway {
@@ -44,8 +52,8 @@ internal fun interface LastFmCommentGateway {
 }
 
 class CommunityCommentsFetcher internal constructor(
-    private val newPipe: NewPipeCommentGateway,
-    private val lastFm: LastFmCommentGateway,
+    private val online: OnlineCommentGateway,
+    private val lastFm: LastFmCommentGateway?,
 ) {
     fun fetch(
         artist: String,
@@ -61,13 +69,13 @@ class CommunityCommentsFetcher internal constructor(
             )
         }
 
-        val youtube = if (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions) {
+        val youtube = if (online.supports(OnlineCommentService.YOUTUBE) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)) {
             fetchYouTube(artist, title, sourceUrl)
         } else null
-        val soundCloud = if (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions) {
+        val soundCloud = if (online.supports(OnlineCommentService.SOUNDCLOUD) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)) {
             fetchSoundCloud(artist, title)
         } else null
-        val lastFm = if (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions) {
+        val lastFm = if (this.lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
             fetchLastFm(artist, title)
         } else null
 
@@ -107,13 +115,13 @@ class CommunityCommentsFetcher internal constructor(
         }
 
         val providers = mutableListOf<suspend () -> ProviderResult?>()
-        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions) {
+        if (online.supports(OnlineCommentService.YOUTUBE) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)) {
             providers.add { fetchYouTube(artist, title, sourceUrl) }
         }
-        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions) {
+        if (online.supports(OnlineCommentService.SOUNDCLOUD) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)) {
             providers.add { fetchSoundCloud(artist, title) }
         }
-        if (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions) {
+        if (lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
             providers.add { fetchLastFm(artist, title) }
         }
 
@@ -151,12 +159,12 @@ class CommunityCommentsFetcher internal constructor(
         val details = mutableListOf<String>()
         val directUrl = sourceUrl?.takeIf { it.isYouTubeUrl() }
         if (directUrl != null) {
-            val direct = fetchCandidate(NewPipeCommentService.YOUTUBE, directUrl, "stream URL", details)
+            val direct = fetchCandidate(OnlineCommentService.YOUTUBE, directUrl, "stream URL", details)
             if (direct.isNotEmpty()) return ProviderResult(YOUTUBE_SERVICE, direct, details.successDetail())
         }
 
         val candidates = runCatching {
-            newPipe.search(NewPipeCommentService.YOUTUBE, "$artist $title", SEARCH_RESULT_LIMIT)
+            online.search(OnlineCommentService.YOUTUBE, "$artist $title", SEARCH_RESULT_LIMIT)
         }.getOrElse { error ->
             details += "search failed: ${error.shortMessage()}"
             return ProviderResult(YOUTUBE_SERVICE, emptyList(), details.joinToString("; "))
@@ -164,13 +172,13 @@ class CommunityCommentsFetcher internal constructor(
         if (candidates.isEmpty()) details += "search returned no results"
 
         candidates.getOrNull(0)?.let { candidate ->
-            val comments = fetchCandidate(NewPipeCommentService.YOUTUBE, candidate.url, "result 1", details)
+            val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 1", details)
             if (comments.isNotEmpty()) return ProviderResult(YOUTUBE_SERVICE, comments, details.successDetail())
         }
         candidates.getOrNull(1)?.let { candidate ->
             val score = youtubeMatchScore(artist, title, candidate)
             if (score > MINIMUM_MATCH_SCORE) {
-                val comments = fetchCandidate(NewPipeCommentService.YOUTUBE, candidate.url, "result 2", details)
+                val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 2", details)
                 if (comments.isNotEmpty()) return ProviderResult(YOUTUBE_SERVICE, comments, details.successDetail())
             } else {
                 details += "result 2 skipped (${score.asPercent()} match)"
@@ -182,7 +190,7 @@ class CommunityCommentsFetcher internal constructor(
     private fun fetchSoundCloud(artist: String, title: String): ProviderResult {
         val details = mutableListOf<String>()
         val candidates = runCatching {
-            newPipe.search(NewPipeCommentService.SOUNDCLOUD, "$artist $title", SEARCH_RESULT_LIMIT)
+            online.search(OnlineCommentService.SOUNDCLOUD, "$artist $title", SEARCH_RESULT_LIMIT)
         }.getOrElse { error ->
             details += "search failed: ${error.shortMessage()}"
             return ProviderResult(SOUNDCLOUD_SERVICE, emptyList(), details.joinToString("; "))
@@ -193,7 +201,7 @@ class CommunityCommentsFetcher internal constructor(
             val score = soundCloudTitleMatchScore(title, candidate)
             if (score > MINIMUM_MATCH_SCORE) {
                 val comments = fetchCandidate(
-                    NewPipeCommentService.SOUNDCLOUD,
+                    OnlineCommentService.SOUNDCLOUD,
                     candidate.url,
                     "result ${index + 1}",
                     details,
@@ -209,7 +217,8 @@ class CommunityCommentsFetcher internal constructor(
     }
 
     private fun fetchLastFm(artist: String, title: String): ProviderResult {
-        val result = runCatching { lastFm.fetch(artist, title) }
+        val gateway = lastFm ?: return ProviderResult(LAST_FM_SERVICE, emptyList(), "not part of this build")
+        val result = runCatching { gateway.fetch(artist, title) }
             .getOrElse { error ->
                 return ProviderResult(LAST_FM_SERVICE, emptyList(), "failed: ${error.shortMessage()}")
             }
@@ -222,13 +231,13 @@ class CommunityCommentsFetcher internal constructor(
     }
 
     private fun fetchCandidate(
-        service: NewPipeCommentService,
+        service: OnlineCommentService,
         url: String,
         label: String,
         details: MutableList<String>,
     ): List<EnrichedComment> {
-        val provider = if (service == NewPipeCommentService.YOUTUBE) YOUTUBE_SERVICE else SOUNDCLOUD_SERVICE
-        val page = runCatching { newPipe.fetchComments(service, url) }
+        val provider = if (service == OnlineCommentService.YOUTUBE) YOUTUBE_SERVICE else SOUNDCLOUD_SERVICE
+        val page = runCatching { online.fetchComments(service, url) }
             .getOrElse { error ->
                 details += "$label failed: ${error.shortMessage()}"
                 return emptyList()
@@ -279,7 +288,7 @@ class CommunityCommentsFetcher internal constructor(
         internal fun youtubeMatchScore(
             artist: String,
             title: String,
-            candidate: NewPipeCommentCandidate,
+            candidate: OnlineCommentCandidate,
         ): Double = metaSimilarity(
             "$artist $title".forCommentMatch(),
             "${candidate.uploader} ${candidate.title}".forCommentMatch(),
@@ -287,7 +296,7 @@ class CommunityCommentsFetcher internal constructor(
 
         internal fun soundCloudTitleMatchScore(
             title: String,
-            candidate: NewPipeCommentCandidate,
+            candidate: OnlineCommentCandidate,
         ): Double = metaSimilarity(title.forCommentMatch(), candidate.title.forCommentMatch())
     }
 }

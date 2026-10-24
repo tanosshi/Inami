@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
 import com.tanos.inami.data.metadata.fetchers.AlbumFromTrackFetcher
 import com.tanos.inami.data.metadata.fetchers.ArtistImageFetcher
 import com.tanos.inami.data.metadata.fetchers.ArtistRelationsFetcher
@@ -54,11 +55,12 @@ internal class ProviderHealthCheck(
     private val artistSearchService: ArtistSearchService?,
     private val commentsFetcher: CommunityCommentsFetcher,
     private val customProviderFetcher: CustomMetadataProviderFetcher,
+    private val extensions: MetadataExtensions,
 ) {
 
     fun run(options: Set<MetadataEnricherOption>, customProviders: List<CustomMetadataProvider>): Flow<ProviderTestResult> =
         channelFlow {
-            options.forEach { option ->
+            options.filter { it in extensions.availableOptions }.forEach { option ->
                 launch { send(probe(providerTestKey(option)) { http -> test(option, http) }) }
             }
             customProviders.forEach { provider ->
@@ -111,7 +113,7 @@ internal class ProviderHealthCheck(
             ArtworkFetcher(http).fetch(ARTIST, ALBUM, useItunes = true, useBandcamp = false).imageUrl.foundCover()
 
         MetadataEnricherOption.COVERS_BANDCAMP ->
-            ArtworkFetcher(http).fetch(BANDCAMP_ARTIST, BANDCAMP_ALBUM, useItunes = false, useBandcamp = true)
+            ArtworkFetcher(http, extensions.albumCovers).fetch(BANDCAMP_ARTIST, BANDCAMP_ALBUM, useItunes = false, useBandcamp = true)
                 .imageUrl.foundCover()
 
         MetadataEnricherOption.COVERS_DEEZER ->
@@ -201,7 +203,7 @@ internal class ProviderHealthCheck(
     }
 
     private suspend fun testLyrics(option: MetadataEnricherOption, http: MetadataHttp): ProbeOutcome {
-        val fetched = LyricsFetcher(http).fetchDetailed(
+        val fetched = LyricsFetcher(http, extensions.lyrics).fetchDetailed(
             artist = ARTIST,
             track = TITLE,
             playbackDurationMs = DURATION_MS,

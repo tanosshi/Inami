@@ -1,7 +1,8 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
-import org.json.JSONObject
+import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.optStr
 
 data class TrackInfo(
@@ -17,10 +18,11 @@ data class TrackInfo(
 class ListenersFetcher(
     private val http: MetadataHttp,
     private val apiKey: () -> String,
+    private val listenerSource: ListenerCountSource? = null,
 ) {
     fun fetchListeners(name: String): Long? {
         if (name.isBlank()) return null
-        return fromSoundCloud(name)
+        return listenerSource?.listeners(name, http)
     }
 
     fun fetchTrackInfo(artist: String, track: String): TrackInfo? {
@@ -28,7 +30,7 @@ class ListenersFetcher(
         if (key.isBlank() || artist.isBlank() || track.isBlank()) return null
         val url = "https://ws.audioscrobbler.com/2.0/?method=track.getInfo&artist=${artist.metaEncoded()}" +
             "&track=${track.metaEncoded()}&autocorrect=1&api_key=${key.metaEncoded()}&format=json"
-        val json = http.getJson(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return null
+        val json = http.getJson(url, mapOf("User-Agent" to InamiConstants.USER_AGENT)) ?: return null
         val trackObj = json.optJSONObject("track") ?: return null
         val listeners = trackObj.optStr("listeners")?.toLongOrNull()
         val mbid = trackObj.optJSONObject("artist")?.optStr("mbid")
@@ -43,13 +45,5 @@ class ListenersFetcher(
             trackSmallInfo = wiki?.optStr("summary"),
             trackBigInfo = wiki?.optStr("content"),
         )
-    }
-
-    private fun fromSoundCloud(name: String): Long? {
-        val urlName = name.replace(Regex("\\s+"), "-")
-        val url = "https://soundcloud.com/$urlName"
-        val html = http.getText(url, mapOf("User-Agent" to "Mozilla/5.0 (Mobile; Safari)")) ?: return null
-        val match = Regex("\"followers_count\":(\\d+)").find(html)?.groupValues?.getOrNull(1)
-        return match?.toLongOrNull()
     }
 }

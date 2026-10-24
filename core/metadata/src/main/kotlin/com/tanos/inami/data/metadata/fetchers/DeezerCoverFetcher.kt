@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.albumsAgree
 import com.tanos.inami.data.metadata.creditsShareAct
 import com.tanos.inami.data.metadata.isMetaUnknownArtist
@@ -36,7 +37,7 @@ class DeezerCoverFetcher(private val http: MetadataHttp) {
     }
 
     private fun search(url: String): List<JSONObject> {
-        val data = http.getJson(url, mapOf("User-Agent" to randomBrowserUserAgent()))?.optJSONArray("data")
+        val data = http.getJson(url, mapOf("User-Agent" to InamiConstants.USER_AGENT))?.optJSONArray("data")
             ?: return emptyList()
         return (0 until data.length()).mapNotNull(data::optJSONObject)
     }

@@ -48,6 +48,15 @@ interface MetadataCacheDao {
     )
     suspend fun remoteChangesSince(since: Long, limit: Int): List<RemoteHostMetadataRow>
 
+    /** One row per Wikimedia Commons artist photo in use, for the image credits list. */
+    @Query(
+        "SELECT MIN(artist) AS artist, artistImageUrl AS imageUrl FROM metadata_cache " +
+            "WHERE artistImageUrl LIKE '%commons.wikimedia.org/wiki/Special:FilePath/%' " +
+            "OR artistImageUrl LIKE '%upload.wikimedia.org/%' " +
+            "GROUP BY artistImageUrl ORDER BY artist COLLATE NOCASE",
+    )
+    suspend fun wikimediaArtistImages(): List<WikimediaImageRow>
+
     @Query("SELECT MAX(fetchedAtEpochMs) FROM metadata_cache")
     suspend fun remoteWatermark(): Long?
 
@@ -322,6 +331,11 @@ data class MetadataInspectorSummaryEntity(
     val refreshedAtEpochMs: Long?,
     val hasArtwork: Boolean,
     val hasLyrics: Boolean,
+)
+
+data class WikimediaImageRow(
+    val artist: String?,
+    val imageUrl: String,
 )
 
 data class EnrichmentCandidateRow(

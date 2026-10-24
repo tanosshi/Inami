@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
 import org.json.JSONObject
@@ -20,7 +21,7 @@ class ArtistRelationsFetcher(
     suspend fun fetch(name: String): ArtistRelations {
         val empty = ArtistRelations(null, null, null, null)
         if (name.isBlank()) return empty
-        val ua = randomBrowserUserAgent()
+        val ua = InamiConstants.USER_AGENT
         mbRateLimit()
         val searchUrl = "https://musicbrainz.org/ws/2/artist?query=artist:${name.metaEncoded()}&fmt=json&limit=5"
         val searchData = http.getJson(searchUrl, mapOf("User-Agent" to ua)) ?: return empty

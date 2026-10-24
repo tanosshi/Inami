@@ -28,7 +28,7 @@ fun normalVersionTitle(title: String): String = title
     .replace(Regex("\\s{2,}"), " ")
     .trim()
 
-internal fun lastLyricsTimestampMs(lyrics: String): Long? = LRC_TIMESTAMP.findAll(lyrics)
+fun lastLyricsTimestampMs(lyrics: String): Long? = LRC_TIMESTAMP.findAll(lyrics)
     .map { it.toTimestampMs() }
     .maxOrNull()
 

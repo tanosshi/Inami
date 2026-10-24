@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.model.InstalledSources
 import com.tanos.inami.model.ArtistImageSource
 import com.tanos.inami.model.CoverSource
 import com.tanos.inami.model.EnricherBehavior
@@ -16,7 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.tanos.inami.network.ArtistSearchService
-import com.tanos.inami.network.newpipe.NewPipeCommentsClient
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
 import java.util.concurrent.TimeUnit
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.TranslationProvider
@@ -40,25 +41,26 @@ class MetadataFetcher(
     private val lastFmApiKey: () -> String = { "" },
     private val artistSearchService: ArtistSearchService? = null,
     private val behavior: () -> EnricherBehavior = { EnricherBehavior() },
+    private val extensions: MetadataExtensions = MetadataExtensions.None,
+    /** Sources switched on by source plugins, or null to allow everything this build has (tests, tools). */
+    private val installedSources: () -> InstalledSources? = { null },
 ) {
     private val http = MetadataHttp(client)
     private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
-    private val musixmatchSession = MusixmatchSession(http)
-    private val lyricsFetcher = LyricsFetcher(http, musixmatchSession)
-    private val lyricsTranslator = LyricsTranslator(http, musixmatchSession)
-    private val artworkFetcher = ArtworkFetcher(http)
+    private val lyricsFetcher = LyricsFetcher(http, extensions.lyrics)
+    private val lyricsTranslator = LyricsTranslator(http, extensions.translations)
+    private val artworkFetcher = ArtworkFetcher(http, extensions.albumCovers)
     private val coverArtArchiveFetcher = CoverArtArchiveFetcher(http, musicBrainzRateLimit)
     private val deezerCovers = DeezerCoverFetcher(http)
     private val coverMisses = MissCache(COVER_MISS_TTL_MS, COVER_MISS_CAPACITY)
     private val discogsFetcher = DiscogsFetcher(http)
     private val genresFetcher = GenresFetcher(http, lastFmApiKey)
-    private val listenersFetcher = ListenersFetcher(http, lastFmApiKey)
+    private val listenersFetcher = ListenersFetcher(http, lastFmApiKey, extensions.listeners)
     private val relationsFetcher = ArtistRelationsFetcher(http, musicBrainzRateLimit)
-    private val artistImageFetcher = ArtistImageFetcher(http, artistSearchService)
-    private val lastFmCommentsFetcher = ShoutboxCommentsFetcher(http)
+    private val artistImageFetcher = ArtistImageFetcher(http, artistSearchService, extensions.artistPageImages)
     private val commentsFetcher = CommunityCommentsFetcher(
-        newPipe = RealNewPipeCommentGateway(NewPipeCommentsClient(client)),
-        lastFm = LastFmCommentGateway(lastFmCommentsFetcher::fetchSongCommentsResult),
+        online = ContributedCommentGateway(extensions.comments),
+        lastFm = extensions.pageComments?.let { source -> LastFmCommentGateway { artist, title -> source.songComments(artist, title, http) } },
     )
     private val customProviderFetcher = CustomMetadataProviderFetcher(http)
     private val healthCheck = ProviderHealthCheck(
@@ -68,7 +70,27 @@ class MetadataFetcher(
         artistSearchService = artistSearchService,
         commentsFetcher = commentsFetcher,
         customProviderFetcher = customProviderFetcher,
+        extensions = extensions,
     )
+
+    /** What this build can enrich with; the settings and setup lists only offer these. */
+    val availableOptions: Set<MetadataEnricherOption> get() = extensions.availableOptions
+
+    val availableTranslations: Set<TranslationProvider> get() = extensions.availableTranslations
+
+    val optionLabels: Map<MetadataEnricherOption, String> get() = extensions.optionLabels
+
+    private fun usableOptions(): Set<MetadataEnricherOption> =
+        installedSources()?.let { extensions.availableOptions intersect it.options } ?: extensions.availableOptions
+
+    private fun usableTranslations(): Set<TranslationProvider> =
+        installedSources()?.let { extensions.availableTranslations intersect it.translations } ?: extensions.availableTranslations
+
+    private fun allowed(options: Set<MetadataEnricherOption>): Set<MetadataEnricherOption> =
+        options intersect usableOptions()
+
+    private fun allowedOrAll(options: Set<MetadataEnricherOption>?): Set<MetadataEnricherOption> =
+        options?.let(::allowed) ?: usableOptions()
 
     fun cancelActiveRequests() {
         http.cancelActiveRequests()
@@ -104,6 +126,7 @@ class MetadataFetcher(
         sourceUrl: String? = null,
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
+        val enabledOptions = allowedOrAll(enabledOptions)
         commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions)
     }
 
@@ -112,11 +135,11 @@ class MetadataFetcher(
         title: String,
         sourceUrl: String? = null,
         enabledOptions: Set<MetadataEnricherOption>? = null,
-    ): kotlinx.coroutines.flow.Flow<CommunityCommentsFetchResult> = commentsFetcher.fetchIncremental(artist, title, sourceUrl, enabledOptions)
+    ): kotlinx.coroutines.flow.Flow<CommunityCommentsFetchResult> = commentsFetcher.fetchIncremental(artist, title, sourceUrl, allowedOrAll(enabledOptions))
 
     suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(Dispatchers.IO) {
-            lastFmCommentsFetcher.fetchArtistComments(name)
+            extensions.pageComments?.artistComments(name, http).orEmpty()
         }
 
     suspend fun translateLyrics(
@@ -126,7 +149,7 @@ class MetadataFetcher(
         providers: List<TranslationProvider>,
         track: LyricsTranslator.TrackContext?,
     ): LyricsTranslator.Result? = withContext(Dispatchers.IO) {
-        lyricsTranslator.translate(lines, targetLang, sourceLangHint, providers, track)
+        lyricsTranslator.translate(lines, targetLang, sourceLangHint, providers.filter { it in usableTranslations() }, track)
     }
 
     fun lyricsFitTrack(lyrics: String, durationMs: Long?): Boolean =
@@ -153,6 +176,7 @@ class MetadataFetcher(
         onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): LyricsLookup = withContext(Dispatchers.IO) {
+        val enabledOptions = allowedOrAll(enabledOptions)
         val outcome = http.withOutcome {
             val cleanTitle = title.cleanTitle()
             val normalDuration = knownNormalDurationMs ?: if (allowItunesDurationLookup && isSpeedVariant(cleanTitle)) {
@@ -180,6 +204,7 @@ class MetadataFetcher(
         customProviders: List<CustomMetadataProvider> = emptyList(),
         onProgress: (String) -> Unit = {},
     ): MetadataResult = withContext(Dispatchers.IO) {
+        val options = allowed(options)
         val httpCheckpoint = http.checkpoint()
         val notes = mutableListOf<String>()
         val sources = mutableListOf<String>()
@@ -731,6 +756,7 @@ class MetadataFetcher(
         durationMs: Long,
         options: Set<MetadataEnricherOption>,
     ): TrackIdentity? = withContext(Dispatchers.IO) {
+        val options = allowed(options)
         if (artist.isBlank() || title.isBlank()) return@withContext null
         fun TrackIdentity.isWanted() = creditsShareAct(artist, this.artist) && titlesAgree(title, this.title)
         val expectedDurationMs = durationMs.takeIf { it > 0L }
@@ -785,7 +811,7 @@ class MetadataFetcher(
         customProviders: List<CustomMetadataProvider>,
     ): CoverMatch? = rememberingMiss(
         key = coverMissKey("track", input.artist, input.title, input.album, input.durationMs, options, customProviders),
-    ) { findCover(input, options, customProviders) }
+    ) { findCover(input, allowed(options), customProviders) }
 
     suspend fun fetchAlbumCover(
         artist: String,
@@ -794,7 +820,7 @@ class MetadataFetcher(
         customProviders: List<CustomMetadataProvider>,
     ): String? = rememberingMiss(
         key = coverMissKey("album", artist, "", album, null, options, customProviders),
-    ) { findAlbumCover(artist, album, options, customProviders) }
+    ) { findAlbumCover(artist, album, allowed(options), customProviders) }
 
     private suspend fun <T : Any> rememberingMiss(key: String?, lookup: suspend () -> T?): T? = withContext(Dispatchers.IO) {
         if (key != null && coverMisses.isFresh(key)) return@withContext null
@@ -960,6 +986,7 @@ class MetadataFetcher(
      * Wikimedia/Bandcamp/Tumblr through MusicBrainz relations. With neither source enabled, Deezer is still asked.
      */
     suspend fun fetchArtistImage(name: String, options: Set<MetadataEnricherOption>): String? = withContext(Dispatchers.IO) {
+        val options = allowed(options)
         val artist = name.unescapeHtml().trim()
         if (artist.isBlank()) return@withContext null
         val useWikimedia = MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
@@ -1028,21 +1055,13 @@ private fun String.serviceAndField(): Pair<String, String> {
     val value = lowercase()
     return when {
         "lrclib" in value -> "LRCLIB" to "lyrics"
-        "music.163.com" in value -> "NetEase" to "lyrics"
         "vocadb" in value -> "VocaDB" to "lyrics"
-        "kugou.com" in value -> "Kugou" to "lyrics"
-        "lrc.red" in value -> "lrc.red" to "lyrics"
-        "genius.com" in value -> "Genius" to "lyrics"
-        "boidu.dev" in value -> "BetterLyrics" to "lyrics"
-        "lyricsplus" in value -> "LyricsPlus" to "lyrics"
-        "paxsenix" in value -> "Apple Music" to "lyrics"
         "api.deezer.com/search/album" in value -> "Deezer" to "artwork"
         "api.deezer.com/search?" in value -> "Deezer" to "recording"
         "coverartarchive.org" in value || "musicbrainz.org/ws/2/release-group" in value -> "Cover Art Archive" to "artwork"
         "api.discogs.com" in value -> "Discogs" to "genres"
         "itunes.apple.com" in value && "entity=album" in value -> "iTunes" to "artwork"
         "itunes.apple.com" in value -> "iTunes" to "track metadata"
-        "bandcamp.com/album" in value -> "Bandcamp" to "artwork"
         "artist.gettoptags" in value -> "Last.fm" to "genres"
         "track.getinfo" in value -> "Last.fm" to "track details"
         "last.fm" in value && "shoutbox" in value -> "Last.fm" to "comments"
