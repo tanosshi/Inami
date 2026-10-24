@@ -1,10 +1,12 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.data.metadata.sources.ArtistPageImageSource
 import kotlinx.coroutines.CancellationException
 
 data class ArtistImage(
@@ -16,6 +18,7 @@ data class ArtistImage(
 class ArtistImageFetcher(
     private val http: MetadataHttp,
     private val deezerArtistSearch: ArtistSearchService? = null,
+    private val pageSources: List<ArtistPageImageSource> = emptyList(),
 ) {
 
     suspend fun fetch(
@@ -33,10 +36,11 @@ class ArtistImageFetcher(
             wiki.error?.let { errors += it }
         }
 
-        if (!bandcampUrl.isNullOrBlank()) {
-            val bandcamp = fromBandcamp(bandcampUrl, name)
-            if (bandcamp.imageUrl != null) return bandcamp
-            bandcamp.error?.let { errors += it }
+        val pageSource = bandcampUrl?.takeIf(String::isNotBlank)?.let { url -> pageSources.firstOrNull { it.handles(url) } }
+        if (pageSource != null && bandcampUrl != null) {
+            val page = pageSource.image(bandcampUrl, name, http)
+            if (page.imageUrl != null) return page
+            page.error?.let { errors += it }
         }
 
         if (!tumblrUrl.isNullOrBlank()) {
@@ -73,7 +77,7 @@ class ArtistImageFetcher(
 
     private fun fromWikidata(name: String, wikidataId: String): ArtistImage {
         val url = "https://www.wikidata.org/wiki/Special:EntityData/$wikidataId.json"
-        val json = http.getJson(url, mapOf("User-Agent" to randomBrowserUserAgent()))
+        val json = http.getJson(url, mapOf("User-Agent" to InamiConstants.USER_AGENT))
             ?: return ArtistImage(null, "wikimedia", "Wikidata fetch failed for $wikidataId")
         val claim = json.optJSONObject("entities")
             ?.optJSONObject(wikidataId)
@@ -94,28 +98,11 @@ class ArtistImageFetcher(
         }
         val blogId = tumblrUrl.removePrefix("http://").removePrefix("https://").trimEnd('/')
         val apiUrl = "https://api.tumblr.com/v2/blog/$blogId/avatar/512"
-        val finalUrl = http.finalUrl(apiUrl, mapOf("User-Agent" to randomBrowserUserAgent()))
+        val finalUrl = http.finalUrl(apiUrl, mapOf("User-Agent" to InamiConstants.USER_AGENT))
             ?: return ArtistImage(null, "tumblr", "Tumblr fetch failed for $blogId")
         if (finalUrl.contains("v2/blog")) {
             return ArtistImage(null, "tumblr", "Tumblr response did not include image URL")
         }
         return ArtistImage(finalUrl, "tumblr", null)
-    }
-
-    private fun fromBandcamp(bandcampUrl: String, name: String): ArtistImage {
-        if (name.length <= 3) {
-            return ArtistImage(null, "bandcamp", "Probability of false positive too high for short name.")
-        }
-        val html = http.getText(bandcampUrl, mapOf("User-Agent" to randomBrowserUserAgent()))
-            ?: return ArtistImage(null, "bandcamp", "Bandcamp fetch failed.")
-        if (html.contains("bio-pic placeholder")) {
-            return ArtistImage(null, "bandcamp", "Bandcamp page contains bio-pic placeholder.")
-        }
-        val match = Regex("<meta property=\"og:image\" content=\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
-        return if (match != null) {
-            ArtistImage(match, "bandcamp", null)
-        } else {
-            ArtistImage(null, "bandcamp", "No og:image found on Bandcamp page.")
-        }
     }
 }

@@ -15,12 +15,12 @@ internal data class SourceLyrics(
     val artist: String?,
 )
 
-internal class WordSyncedSources(private val http: MetadataHttp) {
+internal class WordSyncedSources {
 
     @Volatile
     private var preferredLyricsPlusServer: String = LYRICS_PLUS_SERVERS.first()
 
-    fun betterLyrics(artist: String, track: String, durationMs: Long?, ua: String): SourceLyrics? {
+    fun betterLyrics(artist: String, track: String, durationMs: Long?, ua: String, http: MetadataHttp): SourceLyrics? {
         if (artist.isBlank() || track.isBlank()) return null
         val url = "https://lyrics-api.boidu.dev/getLyrics?s=${track.metaEncoded()}&a=${artist.metaEncoded()}" +
             durationMs.secondsParam("d")
@@ -33,7 +33,7 @@ internal class WordSyncedSources(private val http: MetadataHttp) {
      * LyricsPlus races Apple Music, QQ and Musixmatch word timings on its side. Its mirrors are asked in turn only
      * when one fails; a plain miss on one server is a miss everywhere.
      */
-    fun lyricsPlus(artist: String, track: String, durationMs: Long?, isrc: String?, ua: String): SourceLyrics? {
+    fun lyricsPlus(artist: String, track: String, durationMs: Long?, isrc: String?, ua: String, http: MetadataHttp): SourceLyrics? {
         if (track.isBlank() && isrc == null) return null
         val query = buildString {
             append("title=").append(track.metaEncoded())
@@ -56,7 +56,7 @@ internal class WordSyncedSources(private val http: MetadataHttp) {
         return null
     }
 
-    fun appleMusic(artist: String, track: String, durationMs: Long?, ua: String): SourceLyrics? {
+    fun appleMusic(artist: String, track: String, durationMs: Long?, ua: String, http: MetadataHttp): SourceLyrics? {
         if (track.isBlank()) return null
         val term = "$artist $track".trim()
         val results = http.getJson(

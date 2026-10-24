@@ -68,6 +68,7 @@ class CustomMetadataProviderFetcher(
         return when (provider.responseFormat) {
             CustomProviderResponseFormat.JSON -> fetchJson(provider, response.body)
             CustomProviderResponseFormat.HTML -> fetchHtml(provider, response.body)
+            CustomProviderResponseFormat.TEXT -> fetchText(provider, response.body)
         }.copy(
             responseSample = response.body.take(MAX_RESPONSE_SAMPLE_CHARS),
             finalHost = response.finalHost,
@@ -90,6 +91,18 @@ class CustomMetadataProviderFetcher(
                 } else emptyList(),
             )
             .withEmptyError()
+    }
+
+    private fun fetchText(provider: CustomMetadataProvider, response: String): CustomProviderResult {
+        val text = response.trim().ifEmpty { return CustomProviderResult(provider, error = "The response was empty") }
+        return when (provider.category) {
+            CustomProviderCategory.TAGS -> CustomProviderResult(
+                provider = provider,
+                genres = text.split(',', ';', '\n').map(String::trim).filter(String::isNotBlank),
+            )
+            CustomProviderCategory.COMMENTS -> CustomProviderResult(provider, error = "Plain-text responses can't hold comments")
+            else -> resultFrom(provider) { field -> text.takeIf { field == CustomProviderFields.VALUE } }
+        }.withEmptyError()
     }
 
     private fun fetchHtml(provider: CustomMetadataProvider, response: String): CustomProviderResult {

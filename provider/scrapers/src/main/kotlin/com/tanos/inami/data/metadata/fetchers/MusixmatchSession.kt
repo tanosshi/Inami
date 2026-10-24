@@ -9,7 +9,7 @@ import kotlinx.coroutines.sync.withLock
  * and the lyrics translator. Tokens are captcha-gated occasionally — callers must treat a
  * null token as "provider unavailable" and move on.
  */
-internal class MusixmatchSession(private val http: MetadataHttp) {
+internal class MusixmatchSession {
 
     private val mutex = Mutex()
 
@@ -22,7 +22,7 @@ internal class MusixmatchSession(private val http: MetadataHttp) {
         "Cookie" to "AWSELB=0; AWSELBCORS=0",
     )
 
-    suspend fun token(ua: String, forceRefresh: Boolean = false): String? {
+    suspend fun token(ua: String, http: MetadataHttp, forceRefresh: Boolean = false): String? {
         fun cached(): String? = cachedToken
             ?.takeIf { System.currentTimeMillis() - tokenAtMs < TOKEN_TTL_MS }
         if (!forceRefresh) cached()?.let { return it }

@@ -89,17 +89,6 @@ class MetadataHttpTest {
     }
 
     @Test
-    fun `404 shoutbox is complete and will not be retried`() {
-        val http = MetadataHttp(clientReturning(AtomicInteger(), 404))
-
-        val result = ShoutboxCommentsFetcher(http).fetchSongCommentsResult("missing", "track")
-
-        assertTrue(result.completed)
-        assertTrue(result.notFound)
-        assertTrue(result.comments.isEmpty())
-    }
-
-    @Test
     fun `cancellation stops owned in flight request`() {
         val entered = CountDownLatch(1)
         val cancelled = AtomicBoolean(false)

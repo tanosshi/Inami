@@ -1,5 +1,18 @@
 package com.tanos.inami.data.metadata.di
 
+import com.tanos.inami.network.comments.OnlineCommentSource
+import dagger.multibindings.Multibinds
+import dagger.BindsOptionalOf
+import com.tanos.inami.data.metadata.sources.AlbumCoverSource
+import com.tanos.inami.data.metadata.sources.ArtistPageImageSource
+import com.tanos.inami.data.metadata.sources.LastFmPageCommentsSource
+import com.tanos.inami.data.metadata.sources.ListenerCountSource
+import com.tanos.inami.data.metadata.sources.LyricsSource
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
+import com.tanos.inami.data.metadata.sources.MetadataPolicy
+import com.tanos.inami.data.metadata.sources.TranslationSource
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import android.content.Context
 import coil3.ImageLoader
 import coil3.PlatformContext
@@ -13,10 +26,13 @@ import com.tanos.inami.data.metadata.EnrichmentSettings
 import com.tanos.inami.data.metadata.EnrichmentSongSource
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
+import com.tanos.inami.data.metadata.StreamArtworkMatcher
 import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.network.http.HostRateLimitInterceptor
+import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import dagger.Module
@@ -39,6 +55,35 @@ import javax.inject.Singleton
 @Retention(AnnotationRetention.BINARY)
 annotation class MetadataHttpClient
 
+/** Slots the full build's provider modules fill; empty in the play build. */
+@Module
+@InstallIn(SingletonComponent::class)
+interface MetadataSlotsModule {
+    @Multibinds
+    fun commentSources(): Set<OnlineCommentSource>
+
+    @Multibinds
+    fun lyricsSources(): Set<LyricsSource>
+
+    @Multibinds
+    fun translationSources(): Set<TranslationSource>
+
+    @Multibinds
+    fun albumCoverSources(): Set<AlbumCoverSource>
+
+    @Multibinds
+    fun artistPageImageSources(): Set<ArtistPageImageSource>
+
+    @BindsOptionalOf
+    fun listenerCountSource(): ListenerCountSource
+
+    @BindsOptionalOf
+    fun lastFmPageCommentsSource(): LastFmPageCommentsSource
+
+    @BindsOptionalOf
+    fun metadataPolicy(): MetadataPolicy
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object MetadataModule {
@@ -46,7 +91,10 @@ object MetadataModule {
     @Provides
     @Singleton
     @MetadataHttpClient
-    fun provideMetadataOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient {
+    fun provideMetadataOkHttpClient(
+        offlineModeInterceptor: OfflineModeInterceptor,
+        rateLimiter: HostRateLimiter,
+    ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
             val original = chain.request()
             val request = if (original.header("User-Agent") == null) {
@@ -64,8 +112,31 @@ object MetadataModule {
             .addInterceptor(offlineModeInterceptor)
             .addInterceptor(userAgentInterceptor)
             .addInterceptor(lastFmHtmlPacingInterceptor)
+            .addInterceptor(HostRateLimitInterceptor(rateLimiter))
             .build()
     }
+
+    @Provides
+    @Singleton
+    fun provideMetadataExtensions(
+        comments: Set<@JvmSuppressWildcards OnlineCommentSource>,
+        lyrics: Set<@JvmSuppressWildcards LyricsSource>,
+        translations: Set<@JvmSuppressWildcards TranslationSource>,
+        albumCovers: Set<@JvmSuppressWildcards AlbumCoverSource>,
+        artistPageImages: Set<@JvmSuppressWildcards ArtistPageImageSource>,
+        listeners: Optional<ListenerCountSource>,
+        pageComments: Optional<LastFmPageCommentsSource>,
+        policy: Optional<MetadataPolicy>,
+    ): MetadataExtensions = MetadataExtensions(
+        comments = comments.toList(),
+        lyrics = lyrics.sortedByDescending { it.rank },
+        translations = translations.toList(),
+        albumCovers = albumCovers.toList(),
+        artistPageImages = artistPageImages.toList(),
+        listeners = listeners.getOrNull(),
+        pageComments = pageComments.getOrNull(),
+        blockedOptions = policy.getOrNull()?.blockedOptions.orEmpty(),
+    )
 
     @Provides
     @Singleton
@@ -75,6 +146,7 @@ object MetadataModule {
         artistSearchService: ArtistSearchService,
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
         lastFmConfig: LastFmConfigProvider,
+        extensions: MetadataExtensions,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
@@ -82,6 +154,8 @@ object MetadataModule {
         lastFmApiKey = { lastFmConfig.current().apiKey },
         artistSearchService = artistSearchService,
         behavior = { behaviorHolder.current },
+        extensions = extensions,
+        installedSources = { behaviorHolder.installedSources },
     )
 
     @Provides
@@ -109,6 +183,11 @@ object MetadataModule {
             .apply { if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("metadata")) }
             .build()
     }
+
+    @Provides
+    @Singleton
+    fun provideStreamArtworkMatcher(@MetadataHttpClient client: OkHttpClient): StreamArtworkMatcher =
+        StreamArtworkMatcher(client)
 
     @Provides
     @Singleton

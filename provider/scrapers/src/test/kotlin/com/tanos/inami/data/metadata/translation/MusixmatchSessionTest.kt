@@ -18,7 +18,7 @@ class MusixmatchSessionTest {
 
     private val ua = "test-agent"
 
-    private fun session(calls: AtomicInteger, vararg bodies: String): MusixmatchSession {
+    private fun session(calls: AtomicInteger, vararg bodies: String): SessionUnderTest {
         val queue = bodies.toMutableList()
         val client = OkHttpClient.Builder()
             .addInterceptor(Interceptor { chain ->
@@ -33,7 +33,7 @@ class MusixmatchSessionTest {
                     .build()
             })
             .build()
-        return MusixmatchSession(MetadataHttp(client))
+        return SessionUnderTest(MusixmatchSession(), MetadataHttp(client))
     }
 
     private fun tokenBody(token: String) =
@@ -97,4 +97,12 @@ class MusixmatchSessionTest {
         assertEquals(ua, headers["User-Agent"])
         assertEquals("AWSELB=0; AWSELBCORS=0", headers["Cookie"])
     }
+}
+
+private class SessionUnderTest(private val session: MusixmatchSession, private val http: MetadataHttp) {
+    suspend fun token(ua: String, forceRefresh: Boolean = false): String? = session.token(ua, http, forceRefresh)
+
+    fun invalidate() = session.invalidate()
+
+    fun headers(ua: String) = session.headers(ua)
 }

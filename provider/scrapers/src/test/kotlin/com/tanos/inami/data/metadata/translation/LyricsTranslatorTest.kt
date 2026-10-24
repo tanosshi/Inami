@@ -1,5 +1,9 @@
 package com.tanos.inami.data.metadata.translation
 
+import com.tanos.inami.data.metadata.fetchers.GoogleChromeTranslation
+import com.tanos.inami.data.metadata.fetchers.GoogleGtxTranslation
+import com.tanos.inami.data.metadata.fetchers.MozhiTranslation
+import com.tanos.inami.data.metadata.fetchers.MusixmatchTranslation
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 import com.tanos.inami.data.metadata.fetchers.MusixmatchSession
 import com.tanos.inami.model.TranslationProvider
@@ -48,7 +52,10 @@ class LyricsTranslatorTest {
 
     private fun translator(server: FakeServer): LyricsTranslator {
         val http = MetadataHttp(server.client())
-        return LyricsTranslator(http, MusixmatchSession(http))
+        return LyricsTranslator(
+            http,
+            listOf(GoogleGtxTranslation(), GoogleChromeTranslation(), MozhiTranslation(), MusixmatchTranslation(MusixmatchSession())),
+        )
     }
 
     private val lines = listOf("こんにちは", "世界")

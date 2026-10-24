@@ -8,7 +8,7 @@ import org.json.JSONObject
  * gtx response: nested array where segment i is `[translated, original, ...]` under index 0.
  * Concatenating the translated segments reproduces the full text with newlines preserved.
  */
-internal fun parseGtxResponse(body: String): String? {
+fun parseGtxResponse(body: String): String? {
     val root = runCatching { JSONArray(body) }.getOrNull() ?: return null
     val segments = root.optJSONArray(0) ?: return null
     val builder = StringBuilder()
@@ -23,7 +23,7 @@ internal fun parseGtxResponse(body: String): String? {
 /**
  * clients5 response: `["translated\ntext"]`, or with sl=auto sometimes `[["translated", "lang"]]`.
  */
-internal fun parseClients5Response(body: String): String? {
+fun parseClients5Response(body: String): String? {
     val root = runCatching { JSONArray(body) }.getOrNull() ?: return null
     if (root.length() == 0) return null
     root.optJSONArray(0)?.let { inner ->
@@ -32,7 +32,7 @@ internal fun parseClients5Response(body: String): String? {
     return root.optString(0, "").takeIf { it.isNotBlank() }
 }
 
-internal fun parseMozhiResponse(json: JSONObject): String? =
+fun parseMozhiResponse(json: JSONObject): String? =
     json.optString("translated-text", "").takeIf { it.isNotBlank() }
 
 internal fun parseMyMemoryResponse(json: JSONObject): String? =
@@ -45,7 +45,7 @@ internal fun parseMyMemoryResponse(json: JSONObject): String? =
  * [maxBytes]. A single line exceeding the cap gets its own chunk (better one truncated
  * provider response than none).
  */
-internal fun chunkLinesByBytes(lines: List<String>, maxBytes: Int = 450): List<List<String>> {
+fun chunkLinesByBytes(lines: List<String>, maxBytes: Int = 450): List<List<String>> {
     val chunks = mutableListOf<List<String>>()
     var current = mutableListOf<String>()
     var currentBytes = 0
@@ -69,7 +69,7 @@ internal fun chunkLinesByBytes(lines: List<String>, maxBytes: Int = 450): List<L
  * original (translators occasionally merge lines — the caller then falls back per-line).
  * Trailing whitespace per line is trimmed (Mozhi inserts a space before newlines).
  */
-internal fun alignTranslated(original: List<String>, translatedBlob: String): List<String>? {
+fun alignTranslated(original: List<String>, translatedBlob: String): List<String>? {
     val translated = translatedBlob.split('\n').map { it.trim() }
     return translated.takeIf { it.size == original.size }
 }
@@ -99,7 +99,7 @@ internal fun formatLrcTimestamp(ms: Long): String {
  * mapping an original line (`subtitle_matched_line` or `snippet`) to its translation
  * (`description` or `translation`). Defensive against shape variations.
  */
-internal fun parseMusixmatchTranslations(json: JSONObject): Map<String, String> {
+fun parseMusixmatchTranslations(json: JSONObject): Map<String, String> {
     val list = json.optJSONObject("message")
         ?.optJSONObject("body")
         ?.optJSONArray("translations_list")

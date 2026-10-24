@@ -2,30 +2,19 @@ package com.tanos.inami.data.metadata.fetchers
 
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.common.unescapeHtml
+import com.tanos.inami.data.metadata.sources.LastFmPageCommentsSource
+import com.tanos.inami.data.metadata.sources.ShoutboxFetchException
+import com.tanos.inami.data.metadata.sources.ShoutboxFetchResult
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
-data class ShoutboxFetchResult(
-    val comments: List<EnrichedComment>,
-    val completed: Boolean,
-    val diagnostic: String? = null,
-    val notFound: Boolean = false,
-)
+/** Last.fm's song and artist shoutboxes, read from the website; there is no API for them. */
+internal class ShoutboxCommentsFetcher : LastFmPageCommentsSource {
 
-class ShoutboxFetchException(message: String) : Exception(message)
-
-class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
-
-    fun fetchSongComments(artist: String, song: String): List<EnrichedComment> {
-        val result = fetchSongCommentsResult(artist, song)
-        if (!result.completed) throw ShoutboxFetchException(result.diagnostic ?: "Last.fm shoutbox fetch failed")
-        return result.comments
-    }
-
-    fun fetchSongCommentsResult(artist: String, song: String): ShoutboxFetchResult {
-        if (artist.isBlank() || song.isBlank()) {
+    override fun songComments(artist: String, title: String, http: MetadataHttp): ShoutboxFetchResult {
+        if (artist.isBlank() || title.isBlank()) {
             return ShoutboxFetchResult(emptyList(), false, "artist or title was blank")
         }
-        val url = shoutboxUrl(artist, song)
+        val url = shoutboxUrl(artist, title)
         val checkpoint = http.checkpoint()
         val html = http.getText(url, LAST_FM_HTML_HEADERS)
             ?: return if (http.failuresSince(checkpoint).any { it.url == url && it.statusCode == 404 }) {
@@ -36,7 +25,7 @@ class ShoutboxCommentsFetcher(private val http: MetadataHttp) {
         return extractResult(html, normalizeAvatar = false)
     }
 
-    fun fetchArtistComments(name: String): List<EnrichedComment> {
+    override fun artistComments(name: String, http: MetadataHttp): List<EnrichedComment> {
         if (name.isBlank()) return emptyList()
         val n = name.replace(Regex("\\s+"), "+")
         val url = "https://www.last.fm/music/$n/+shoutbox?sort=popular"

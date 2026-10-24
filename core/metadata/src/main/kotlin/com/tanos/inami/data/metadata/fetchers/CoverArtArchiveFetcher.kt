@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.isMetaUnknownArtist
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
@@ -13,7 +14,7 @@ class CoverArtArchiveFetcher(
 ) {
     suspend fun fetchAlbum(artist: String, album: String): ArtworkResult {
         if (album.isBlank()) return EMPTY
-        val ua = randomBrowserUserAgent()
+        val ua = InamiConstants.USER_AGENT
         val knownArtist = artist.takeUnless { it.isBlank() || it.isMetaUnknownArtist() }
         val query = buildString {
             append("releasegroup:\"").append(album.luceneSafe()).append('"')
@@ -38,7 +39,7 @@ class CoverArtArchiveFetcher(
 
     fun fetchRelease(releaseId: String): ArtworkResult {
         if (releaseId.isBlank()) return EMPTY
-        return frontCover("release", releaseId, randomBrowserUserAgent())
+        return frontCover("release", releaseId, InamiConstants.USER_AGENT)
             ?.let { ArtworkResult(it, SOURCE, null) }
             ?: EMPTY
     }

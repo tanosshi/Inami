@@ -15,6 +15,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import org.json.JSONArray
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
+import com.tanos.inami.network.http.HostRateLimitInterceptor
+import com.tanos.inami.network.http.HostRateLimiter
+import com.tanos.inami.network.http.RateLimitPermit
 import java.io.IOException
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
@@ -24,16 +27,6 @@ import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-private val RANDOM_USER_AGENTS = listOf(
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15",
-    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36",
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
-    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1",
-)
-
-fun randomBrowserUserAgent(): String = RANDOM_USER_AGENTS.random()
-
 class MetadataHttp(private val client: OkHttpClient) {
 
     private val failureSequence = AtomicLong(0)
@@ -41,6 +34,11 @@ class MetadataHttp(private val client: OkHttpClient) {
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val inFlight = ConcurrentHashMap<String, CompletableFuture<SharedBody>>()
     private val customProviderHttp = CustomProviderHttp(client)
+    private val cancelEpoch = AtomicLong(0)
+
+    // Taken from the client so every MetadataHttp shares the app-wide buckets without new constructor plumbing.
+    private val rateLimiter: HostRateLimiter? =
+        client.interceptors.firstNotNullOfOrNull { (it as? HostRateLimitInterceptor)?.limiter }
 
     fun checkpoint(): Long = failureSequence.get()
 
@@ -48,6 +46,7 @@ class MetadataHttp(private val client: OkHttpClient) {
         failures.filter { it.sequence > checkpoint }
 
     fun cancelActiveRequests() {
+        cancelEpoch.incrementAndGet()
         activeCalls.toList().forEach(Call::cancel)
         customProviderHttp.cancelActiveRequests()
     }
@@ -102,7 +101,7 @@ class MetadataHttp(private val client: OkHttpClient) {
 
     /**
      * Identical GETs running at the same time share one call: lyrics racers, cover lookups and artist pages often
-     * ask the same catalog URL at once. The user agent is left out of the match since it is picked at random.
+     * ask the same catalog URL at once. The user agent is left out of the match since it does not change the answer.
      */
     fun getText(
         url: String,
@@ -200,8 +199,8 @@ class MetadataHttp(private val client: OkHttpClient) {
         onInconclusive: () -> Unit = {},
         read: (Response) -> T?,
     ): T? {
-        val call = client.newCall(request)
         val group = CURRENT_GROUP.get()
+        val call = client.newCall(awaitPermit(url, request, group, onInconclusive) ?: return null)
         fun inconclusive() {
             onInconclusive()
             group?.markInconclusive()
@@ -241,6 +240,31 @@ class MetadataHttp(private val client: OkHttpClient) {
             group?.leave(call)
             activeCalls -= call
         }
+    }
+
+    /**
+     * Waits for the host's rate-limit permit before the call starts, so queueing behind a batch enrich doesn't eat into
+     * the call timeout. Null when the wait was abandoned; the request is then inconclusive, never a miss.
+     */
+    private fun awaitPermit(
+        url: String,
+        request: Request,
+        group: CallGroup?,
+        onInconclusive: () -> Unit,
+    ): Request? {
+        val limiter = rateLimiter ?: return request
+        val epoch = cancelEpoch.get()
+        val granted = limiter.acquire(request.url.host) { group?.aborted == true || cancelEpoch.get() != epoch }
+        if (granted) return request.newBuilder().tag(RateLimitPermit::class.java, RateLimitPermit).build()
+        val cancelled = group?.aborted == true || cancelEpoch.get() != epoch
+        onInconclusive()
+        group?.markInconclusive()
+        recordFailure(
+            url = url,
+            kind = if (cancelled) MetadataHttpFailureKind.CANCELLED else MetadataHttpFailureKind.OVERLOADED,
+            message = if (cancelled) "cancelled" else "local rate limit",
+        )
+        return null
     }
 
     private fun recordFailure(

@@ -1,5 +1,7 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import okhttp3.ResponseBody.Companion.toResponseBody
+import com.tanos.inami.common.InamiConstants
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assert.assertEquals
@@ -11,7 +13,8 @@ import org.junit.Test
 
 class ShoutboxCommentsFetcherTest {
 
-    private val fetcher = ShoutboxCommentsFetcher(MetadataHttp(OkHttpClient()))
+    private val http = MetadataHttp(OkHttpClient())
+    private val fetcher = ShoutboxCommentsFetcher()
     private val client = OkHttpClient()
 
     @Test
@@ -23,7 +26,7 @@ class ShoutboxCommentsFetcherTest {
 
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", randomBrowserUserAgent())
+            .header("User-Agent", InamiConstants.USER_AGENT)
             .build()
 
         client.newCall(request).execute().use { response ->
@@ -51,7 +54,7 @@ class ShoutboxCommentsFetcherTest {
         val artist = System.getProperty("inami.test.artist") ?: DEFAULT_ARTIST
         val song = System.getProperty("inami.test.song") ?: DEFAULT_SONG
 
-        val comments = fetcher.fetchSongComments(artist, song)
+        val comments = fetcher.songComments(artist, song, http).also { assertTrue(it.diagnostic, it.completed) }.comments
 
         println("Fetched ${comments.size} song comments for $artist - $song")
         comments.take(5).forEachIndexed { index, comment ->
@@ -65,7 +68,7 @@ class ShoutboxCommentsFetcherTest {
     fun `fetches real Lastfm artist shoutbox comments`() {
         val artist = System.getProperty("inami.test.artist") ?: DEFAULT_ARTIST
 
-        val comments = fetcher.fetchArtistComments(artist)
+        val comments = fetcher.artistComments(artist, http)
 
         println("Fetched ${comments.size} artist comments for $artist")
         comments.take(5).forEachIndexed { index, comment ->
@@ -159,7 +162,7 @@ class ShoutboxCommentsFetcherTest {
         val requiredArtist = requireNotNull(artist)
         val requiredSong = requireNotNull(song)
 
-        val comments = fetcher.fetchSongComments(requiredArtist, requiredSong)
+        val comments = fetcher.songComments(requiredArtist, requiredSong, http).also { assertTrue(it.diagnostic, it.completed) }.comments
 
         println("Fetched ${comments.size} song comments for $requiredArtist - $requiredSong")
         comments.take(10).forEachIndexed { index, comment ->
@@ -171,6 +174,31 @@ class ShoutboxCommentsFetcherTest {
     private companion object {
         const val DEFAULT_ARTIST = "Radiohead"
         const val DEFAULT_SONG = "Creep"
+    }
+
+    @Test
+    fun `404 shoutbox is complete and will not be retried`() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val notFound = MetadataHttp(
+            OkHttpClient.Builder()
+                .addInterceptor(okhttp3.Interceptor { chain ->
+                    calls.incrementAndGet()
+                    okhttp3.Response.Builder()
+                        .request(chain.request())
+                        .protocol(okhttp3.Protocol.HTTP_1_1)
+                        .code(404)
+                        .message("test")
+                        .body("".toResponseBody(null))
+                        .build()
+                })
+                .build(),
+        )
+
+        val result = fetcher.songComments("missing", "track", notFound)
+
+        assertTrue(result.completed)
+        assertTrue(result.notFound)
+        assertTrue(result.comments.isEmpty())
     }
 }
 

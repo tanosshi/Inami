@@ -1,9 +1,10 @@
 package com.tanos.inami.data.metadata.fetchers
 
-import com.tanos.inami.network.newpipe.NewPipeCommentCandidate
-import com.tanos.inami.network.newpipe.NewPipeCommentService
-import com.tanos.inami.network.newpipe.NewPipeCommentsPage
-import com.tanos.inami.network.newpipe.NewPipeExtractedComment
+import com.tanos.inami.data.metadata.sources.ShoutboxFetchResult
+import com.tanos.inami.network.comments.OnlineCommentCandidate
+import com.tanos.inami.network.comments.OnlineCommentService
+import com.tanos.inami.network.comments.OnlineCommentsPage
+import com.tanos.inami.network.comments.OnlineComment
 import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.EnrichedComment
 import org.junit.Assert.assertEquals
@@ -17,7 +18,7 @@ class CommunityCommentsFetcherTest {
     fun `youtube tries matching second result when first has no comments`() {
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
-                NewPipeCommentService.YOUTUBE to listOf(
+                OnlineCommentService.YOUTUBE to listOf(
                     candidate("unrelated", "Something Else", "Someone"),
                     candidate("matching", "Creep (Official Audio)", "Radiohead"),
                 ),
@@ -37,11 +38,11 @@ class CommunityCommentsFetcherTest {
         val timestamped = comment("timed comment", positionMs = 42_000L)
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
-                NewPipeCommentService.YOUTUBE to listOf(
+                OnlineCommentService.YOUTUBE to listOf(
                     candidate("youtube-1", "No comments", "Uploader"),
                     candidate("youtube-2", "A Different Song", "Another Artist"),
                 ),
-                NewPipeCommentService.SOUNDCLOUD to listOf(
+                OnlineCommentService.SOUNDCLOUD to listOf(
                     candidate("soundcloud-1", "Creep", "Unrelated uploader name"),
                 ),
             ),
@@ -68,7 +69,7 @@ class CommunityCommentsFetcherTest {
         )
 
         assertEquals(listOf("https://youtu.be/exact"), gateway.fetchedUrls)
-        assertEquals(listOf(NewPipeCommentService.SOUNDCLOUD), gateway.searchedServices)
+        assertEquals(listOf(OnlineCommentService.SOUNDCLOUD), gateway.searchedServices)
         assertEquals("stream comment", result.comments.single().text)
     }
 
@@ -76,8 +77,8 @@ class CommunityCommentsFetcherTest {
     fun `youtube and soundcloud comments are merged`() {
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
-                NewPipeCommentService.YOUTUBE to listOf(candidate("youtube", "Creep", "Radiohead")),
-                NewPipeCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
+                OnlineCommentService.YOUTUBE to listOf(candidate("youtube", "Creep", "Radiohead")),
+                OnlineCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
             ),
             pages = mapOf(
                 "youtube" to page(comment("youtube comment")),
@@ -97,7 +98,7 @@ class CommunityCommentsFetcherTest {
     fun `soundcloud and lastfm comments are merged`() {
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
-                NewPipeCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
+                OnlineCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
             ),
             pages = mapOf("soundcloud" to page(comment("soundcloud comment"))),
         )
@@ -118,8 +119,8 @@ class CommunityCommentsFetcherTest {
     fun `duplicate comments from different providers are removed`() {
         val gateway = FakeNewPipeGateway(
             searches = mapOf(
-                NewPipeCommentService.YOUTUBE to listOf(candidate("youtube", "Creep", "Radiohead")),
-                NewPipeCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
+                OnlineCommentService.YOUTUBE to listOf(candidate("youtube", "Creep", "Radiohead")),
+                OnlineCommentService.SOUNDCLOUD to listOf(candidate("soundcloud", "Creep", "Radiohead")),
             ),
             pages = mapOf(
                 "youtube" to page(comment("Duplicate comment")),
@@ -160,14 +161,14 @@ class CommunityCommentsFetcherTest {
             diagnostic = "no Last.fm comments",
         ),
     ) = CommunityCommentsFetcher(
-        newPipe = gateway,
+        online = gateway,
         lastFm = LastFmCommentGateway { _, _ -> lastFmResult },
     )
 
     private fun candidate(url: String, title: String, uploader: String) =
-        NewPipeCommentCandidate(title = title, uploader = uploader, url = url)
+        OnlineCommentCandidate(title = title, uploader = uploader, url = url)
 
-    private fun comment(text: String, positionMs: Long? = null) = NewPipeExtractedComment(
+    private fun comment(text: String, positionMs: Long? = null) = OnlineComment(
         author = "listener",
         text = text,
         avatarUrl = "avatar",
@@ -175,7 +176,7 @@ class CommunityCommentsFetcherTest {
         streamPositionMs = positionMs,
     )
 
-    private fun page(vararg comments: NewPipeExtractedComment) = NewPipeCommentsPage(
+    private fun page(vararg comments: OnlineComment) = OnlineCommentsPage(
         comments = comments.toList(),
         commentsDisabled = false,
         extractionErrors = emptyList(),
@@ -183,23 +184,25 @@ class CommunityCommentsFetcherTest {
 }
 
 private class FakeNewPipeGateway(
-    private val searches: Map<NewPipeCommentService, List<NewPipeCommentCandidate>> = emptyMap(),
-    private val pages: Map<String, NewPipeCommentsPage> = emptyMap(),
-) : NewPipeCommentGateway {
+    private val searches: Map<OnlineCommentService, List<OnlineCommentCandidate>> = emptyMap(),
+    private val pages: Map<String, OnlineCommentsPage> = emptyMap(),
+) : OnlineCommentGateway {
     val fetchedUrls = mutableListOf<String>()
-    val searchedServices = mutableListOf<NewPipeCommentService>()
+    val searchedServices = mutableListOf<OnlineCommentService>()
+
+    override fun supports(service: OnlineCommentService): Boolean = true
 
     override fun search(
-        service: NewPipeCommentService,
+        service: OnlineCommentService,
         query: String,
         limit: Int,
-    ): List<NewPipeCommentCandidate> {
+    ): List<OnlineCommentCandidate> {
         searchedServices += service
         return searches[service].orEmpty().take(limit)
     }
 
-    override fun fetchComments(service: NewPipeCommentService, url: String): NewPipeCommentsPage {
+    override fun fetchComments(service: OnlineCommentService, url: String): OnlineCommentsPage {
         fetchedUrls += url
-        return pages[url] ?: NewPipeCommentsPage(emptyList(), false, emptyList())
+        return pages[url] ?: OnlineCommentsPage(emptyList(), false, emptyList())
     }
 }

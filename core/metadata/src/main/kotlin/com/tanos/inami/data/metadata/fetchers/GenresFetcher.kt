@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
@@ -47,7 +48,7 @@ class GenresFetcher(
         if (artist.isBlank()) return emptyList()
         val url = "https://ws.audioscrobbler.com/2.0/?method=artist.gettoptags&artist=${artist.metaEncoded()}" +
             "&api_key=${key.metaEncoded()}&format=json"
-        val json = http.getJson(url, mapOf("User-Agent" to randomBrowserUserAgent())) ?: return emptyList()
+        val json = http.getJson(url, mapOf("User-Agent" to InamiConstants.USER_AGENT)) ?: return emptyList()
         val tags = json.optJSONObject("toptags")?.optJSONArray("tag") ?: return emptyList()
         val genres = mutableListOf<String>()
         var i = 0

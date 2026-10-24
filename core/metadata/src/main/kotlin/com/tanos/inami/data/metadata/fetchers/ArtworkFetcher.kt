@@ -1,5 +1,7 @@
 package com.tanos.inami.data.metadata.fetchers
 
+import com.tanos.inami.data.metadata.sources.AlbumCoverSource
+import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.albumsAgree
 import com.tanos.inami.data.metadata.creditsShareAct
 import com.tanos.inami.data.metadata.isMetaUnknownArtist
@@ -13,7 +15,10 @@ data class ArtworkResult(
     val releaseDate: String?,
 )
 
-class ArtworkFetcher(private val http: MetadataHttp) {
+class ArtworkFetcher(
+    private val http: MetadataHttp,
+    private val extraCovers: List<AlbumCoverSource> = emptyList(),
+) {
     private companion object {
         const val ALBUM_CANDIDATES = 10
     }
@@ -40,9 +45,10 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         if (itunes != null) {
             return ArtworkResult(itunes.first, "iTunes album artwork", itunes.second)
         }
-        val bandcamp = if (useBandcamp) fetchBandcampAlbumCover(artist, album) else null
-        if (bandcamp != null) {
-            return ArtworkResult(bandcamp, "Bandcamp album artwork", null)
+        if (useBandcamp) {
+            extraCovers.firstNotNullOfOrNull { source ->
+                source.albumCover(artist, album, http)?.let { ArtworkResult(it, "${source.label} album artwork", null) }
+            }?.let { return it }
         }
         return ArtworkResult(null, null, null)
     }
@@ -53,7 +59,7 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         if (term.isBlank()) return null
         val json = http.getJson(
             "https://itunes.apple.com/search?term=${term.metaEncoded()}&entity=album&limit=$ALBUM_CANDIDATES",
-            mapOf("User-Agent" to randomBrowserUserAgent()),
+            mapOf("User-Agent" to InamiConstants.USER_AGENT),
         )
         val results = json?.optJSONArray("results") ?: return null
         // The top hit is the most popular album with similar words, often another act's; it must be this one.
@@ -63,35 +69,6 @@ class ArtworkFetcher(private val http: MetadataHttp) {
         } ?: return null
         val artwork = result.optStr("artworkUrl100")?.replace("100x100", "1400x1400") ?: return null
         return artwork to result.optStr("releaseDate")
-    }
-
-    private fun fetchBandcampAlbumCover(artist: String, album: String): String? {
-        if (artist.isBlank() || album.isBlank()) return null
-        val host = artist.lowercase().replace(Regex("[^a-z0-9]"), "")
-        if (host.isBlank()) return null
-        tryBandcamp(host, album)?.let { return it }
-        val cleaned = album.split("-").firstOrNull()?.trim()
-        if (!cleaned.isNullOrBlank() && cleaned != album) {
-            tryBandcamp(host, cleaned)?.let { return it }
-        }
-        return null
-    }
-
-    private fun tryBandcamp(host: String, album: String): String? {
-        val slug = album.lowercase()
-            .replace(Regex("[^a-z0-9\\s-]"), "")
-            .trim()
-            .replace(Regex("\\s+"), "-")
-        if (slug.isBlank()) return null
-        val url = "https://$host.bandcamp.com/album/$slug"
-        val headers = mapOf(
-            "User-Agent" to randomBrowserUserAgent(),
-            "Accept" to "text/html",
-            "Accept-Language" to "en-US,en;q=0.9",
-        )
-        val html = http.getText(url, headers) ?: return null
-        if (html.contains("bio-pic placeholder")) return null
-        return Regex("<meta property=\"og:image\" content=\"([^\"]+)\"").find(html)?.groupValues?.getOrNull(1)
     }
 }
 
