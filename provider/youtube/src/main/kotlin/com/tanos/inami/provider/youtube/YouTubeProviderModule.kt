@@ -1,0 +1,148 @@
+package com.tanos.inami.provider.youtube
+
+import com.tanos.inami.data.SponsorBlockRepository
+import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.data.impl.SponsorBlockRepositoryImpl
+import com.tanos.inami.data.impl.StreamingFallbackSettingsProviderImpl
+import com.tanos.inami.data.impl.StreamingRepositoryImpl
+import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
+import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
+import com.tanos.inami.data.metadata.di.MetadataHttpClient
+import com.tanos.inami.network.RelatedTracksSource
+import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.StreamResolver
+import com.tanos.inami.network.StreamingFallbackSettingsProvider
+import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.network.comments.OnlineCommentService
+import com.tanos.inami.network.comments.OnlineCommentSource
+import com.tanos.inami.network.http.ProviderDns
+import com.tanos.inami.network.http.YouTubeDns
+import com.tanos.inami.network.newpipe.NewPipeCommentSource
+import com.tanos.inami.network.newpipe.NewPipeRelatedItemsProvider
+import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
+import com.tanos.inami.network.resolver.CircuitBreaker
+import com.tanos.inami.network.resolver.FallbackStreamResolver
+import com.tanos.inami.network.ytdlp.RealYtDlpEngine
+import com.tanos.inami.network.ytdlp.YtDlpRequestOptionsProvider
+import com.tanos.inami.network.ytdlp.YtDlpStreamExtractor
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ProviderPlugin
+import com.tanos.inami.provider.ProviderStartup
+import com.tanos.inami.provider.ui.ProviderUi
+import kotlinx.coroutines.CoroutineScope
+import dagger.Binds
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import javax.inject.Named
+import javax.inject.Singleton
+import okhttp3.OkHttpClient
+
+internal object YouTubePlugin : ProviderPlugin {
+    override val id = ProviderIds.YOUTUBE
+    override val displayName = "YouTube"
+    override val capabilities = setOf(
+        ProviderCapability.SEARCH,
+        ProviderCapability.STREAM,
+        ProviderCapability.DOWNLOAD,
+        ProviderCapability.ACCOUNT,
+        ProviderCapability.CROSS_SYNC,
+        ProviderCapability.COMMENTS,
+        ProviderCapability.RECOMMENDATIONS,
+    )
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+internal interface YouTubeProviderModule {
+    @Binds
+    @Singleton
+    fun bindYtDlpEngine(impl: RealYtDlpEngine): YtDlpEngine
+
+    @Binds
+    @Singleton
+    @Named("ytDlp")
+    fun bindYtDlpExtractor(impl: YtDlpStreamExtractor): StreamExtractor
+
+    @Binds
+    @Singleton
+    @Named("newPipe")
+    fun bindNewPipeExtractor(impl: NewPipeStreamExtractor): StreamExtractor
+
+    @Binds
+    @Singleton
+    @IntoSet
+    fun bindYtDlpIntoSet(impl: YtDlpStreamExtractor): StreamExtractor
+
+    @Binds
+    @Singleton
+    @IntoSet
+    fun bindNewPipeIntoSet(impl: NewPipeStreamExtractor): StreamExtractor
+
+    @Binds
+    @Singleton
+    fun bindStreamResolver(impl: FallbackStreamResolver): StreamResolver
+
+    @Binds
+    @IntoSet
+    fun bindYouTubeUi(impl: YouTubeUi): ProviderUi
+
+    @Binds
+    @Singleton
+    fun bindRelatedTracksSource(impl: NewPipeRelatedItemsProvider): RelatedTracksSource
+
+    @Binds
+    @Singleton
+    fun bindStreamingRepository(impl: StreamingRepositoryImpl): StreamingRepository
+
+    @Binds
+    @Singleton
+    fun bindYouTubeMusicRepository(impl: YouTubeMusicRepositoryImpl): YouTubeMusicRepository
+
+    @Binds
+    @Singleton
+    fun bindSponsorBlockRepository(impl: SponsorBlockRepositoryImpl): SponsorBlockRepository
+
+    @Binds
+    @Singleton
+    fun bindYtDlpRequestOptionsProvider(impl: YtDlpRequestOptionsProviderImpl): YtDlpRequestOptionsProvider
+
+    @Binds
+    @Singleton
+    fun bindStreamingFallbackSettingsProvider(
+        impl: StreamingFallbackSettingsProviderImpl,
+    ): StreamingFallbackSettingsProvider
+
+    companion object {
+        @Provides
+        @IntoSet
+        fun provideYouTubePlugin(): ProviderPlugin = YouTubePlugin
+
+        @Provides
+        @IntoSet
+        fun provideSponsorBlockStartup(sponsorBlock: dagger.Lazy<SponsorBlockRepositoryImpl>): ProviderStartup =
+            object : ProviderStartup {
+                override val name = "SponsorBlock"
+
+                override suspend fun start(scope: CoroutineScope) {
+                    sponsorBlock.get().attach(scope)
+                }
+            }
+
+        @Provides
+        fun provideProviderDns(): ProviderDns = YouTubeDns
+
+        @Provides
+        @Singleton
+        fun provideCircuitBreaker(): CircuitBreaker = CircuitBreaker()
+
+        @Provides
+        @IntoSet
+        fun provideYouTubeComments(@MetadataHttpClient client: OkHttpClient): OnlineCommentSource =
+            NewPipeCommentSource(OnlineCommentService.YOUTUBE, client)
+    }
+}

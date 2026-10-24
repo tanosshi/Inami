@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.download
 
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.common.userMessage
 
 import androidx.lifecycle.ViewModel
@@ -34,14 +36,13 @@ import javax.inject.Inject
 class DownloadsViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
-    private val soulseekController: SoulseekDownloadController,
+    private val soulseekController: Optional<SoulseekDownloadController>,
 ) : ViewModel() {
 
     private val titles = MutableStateFlow<Map<String, String>>(emptyMap())
 
     private val retryPayloads = MutableStateFlow<Map<String, RetryPayload>>(emptyMap())
 
-    private val ytDlpStatus = MutableStateFlow<YtDlpStatus>(YtDlpStatus.Unknown)
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
     private val feedback = combine(message, activityStatus) { msg, status ->
@@ -53,16 +54,14 @@ class DownloadsViewModel @Inject constructor(
             downloadRepository.observeAllDownloads(),
             settingsRepository.observeSettings(),
             titles,
-            ytDlpStatus,
             feedback,
-        ) { downloads, settings, titleMap, status, currentFeedback ->
+        ) { downloads, settings, titleMap, currentFeedback ->
             DownloadsUiState(
                 items = downloads.toSortedItems(titleMap),
                 downloadTreeUri = settings.downloadTreeUri,
                 defaultFormat = settings.defaultDownloadFormat,
                 allowLossyToFlac = settings.allowLossyToFlac,
                 animationSpeed = settings.animationSpeed,
-                ytDlp = status,
                 message = currentFeedback.message,
                 activityStatus = currentFeedback.activityStatus,
             )
@@ -93,8 +92,9 @@ class DownloadsViewModel @Inject constructor(
         message.value = "Preparing $formatName download..."
         viewModelScope.launch {
             val settings = currentSettings()
-            if (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK) {
-                soulseekController.startDownload(track, format, embedThumbnail)
+            val soulseek = soulseekController.getOrNull()
+            if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
+                soulseek.startDownload(track, format, embedThumbnail)
                 return@launch
             }
             val tree = settings.downloadTreeUri
@@ -166,32 +166,6 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    fun updateYtDlp() {
-        if (ytDlpStatus.value is YtDlpStatus.Updating) return
-        ytDlpStatus.value = YtDlpStatus.Updating
-        viewModelScope.launch {
-            when (val result = downloadRepository.updateYtDlp()) {
-                is DownloadState.Completed -> {
-                    ytDlpStatus.value = YtDlpStatus.Updated("yt-dlp is up to date")
-                    message.value = "yt-dlp updated"
-                }
-
-                is DownloadState.Failed -> {
-                    val userMessage = "Couldn't update yt-dlp. Try again later."
-                    ytDlpStatus.value = YtDlpStatus.Error(userMessage)
-                    message.value = userMessage
-                }
-
-                is DownloadState.WaitingForPermission -> {
-                    ytDlpStatus.value = YtDlpStatus.Error(result.reason)
-                    message.value = result.reason
-                }
-
-                DownloadState.Cancelled -> ytDlpStatus.value = YtDlpStatus.Unknown
-                DownloadState.Queued, is DownloadState.Running -> ytDlpStatus.value = YtDlpStatus.Updating
-            }
-        }
-    }
 
     fun consumeMessage() {
         message.value = null

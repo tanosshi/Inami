@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -129,7 +131,7 @@ fun SearchScreen(
         }
     }
 
-    if (state.hasEnabledOnlineSearch && !state.disclaimerAccepted) {
+    if (LocalProviders.current.hasProviders && state.hasEnabledOnlineSearch && !state.disclaimerAccepted) {
         LegalDisclaimerDialog(onAccept = searchViewModel::acceptDisclaimer)
     }
 
@@ -170,7 +172,6 @@ fun SearchScreen(
             onRemoveRecentSearch = searchViewModel::removeRecentSearch,
             onClearRecentSearches = searchViewModel::clearRecentSearches,
             onRefresh = searchViewModel::refresh,
-            onSoulseekSignIn = searchViewModel::signInToSoulseek,
             onOpenDownloads = onOpenDownloads,
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
@@ -220,18 +221,20 @@ private fun SearchScaffoldContent(
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
-    onSoulseekSignIn: (username: String, password: String) -> Unit = { _, _ -> },
     suggestions: List<String> = emptyList(),
     onSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val providers = LocalProviders.current
     val availableFilters = remember(
+        providers,
         state.soulseekFilterEnabled,
         state.soundCloudFilterEnabled,
         state.youtubeMusicFilterEnabled,
     ) {
         SearchFilter.entries.filter { filter ->
-            when (filter) {
+            filter.providerId?.let(providers::has) != false && when (filter) {
+                SearchFilter.Artists -> providers.supports(ProviderCapability.SEARCH)
                 SearchFilter.Soulseek -> state.soulseekFilterEnabled
                 SearchFilter.SoundCloud -> state.soundCloudFilterEnabled
                 SearchFilter.YouTubeMusic -> state.youtubeMusicFilterEnabled
@@ -255,8 +258,7 @@ private fun SearchScaffoldContent(
         SearchRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle &&
-                !(filter == SearchFilter.Soulseek && !state.soulseekSignIn.signedIn),
+            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle,
         ) {
             StreamResultsList(
                 phase = state.phase,
@@ -279,8 +281,7 @@ private fun SearchScaffoldContent(
                 onApplyQuery = applyQuery,
                 onRemoveRecentSearch = onRemoveRecentSearch,
                 onClearRecentSearches = onClearRecentSearches,
-                soulseekSignIn = state.soulseekSignIn,
-                onSoulseekSignIn = onSoulseekSignIn,
+                onProviderReady = onRefresh,
             )
         }
     }

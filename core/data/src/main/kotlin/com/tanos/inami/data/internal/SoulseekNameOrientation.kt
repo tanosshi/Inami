@@ -7,7 +7,7 @@ import com.tanos.inami.model.SoulseekSearchItem
  * A result list can: files in one uploader's folder share their artist, so the side that keeps repeating is the
  * artist; and an act that several other results name as artist is the artist wherever it appears.
  */
-internal object SoulseekNameOrientation {
+object SoulseekNameOrientation {
 
     fun parseAll(items: List<SoulseekSearchItem>): List<SoulseekTrackInfo> {
         val parsed = items.map { SoulseekMatching.parseName(it.fileName, swapNameOrder = null) }

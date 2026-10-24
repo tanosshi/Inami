@@ -10,7 +10,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
+import kotlin.jvm.optionals.getOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
 
 data class HiddenUploader(val name: String, val ignoredUntilMs: Long?)
 
@@ -18,11 +21,11 @@ data class HiddenUploader(val name: String, val ignoredUntilMs: Long?)
 @HiltViewModel
 class SoulseekUploadersViewModel @Inject constructor(
     private val filter: SoulseekUploaderFilter,
-    controller: SoulseekDownloadController,
+    controller: Optional<SoulseekDownloadController>,
 ) : ViewModel() {
 
     /** Uploader of the Soulseek song that just failed to stream. */
-    val failedUploader: StateFlow<String?> = controller.failedUploader
+    val failedUploader: StateFlow<String?> = controller.getOrNull()?.failedUploader ?: MutableStateFlow(null)
 
     /** Blocked uploaders first, then those ignored for now, each sorted by name. */
     val hiddenUploaders: StateFlow<List<HiddenUploader>> = combine(filter.lists, filter.hidden) { lists, active ->

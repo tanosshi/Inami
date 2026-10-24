@@ -10,19 +10,6 @@ data class DownloadsUiState(
     val defaultFormat: DownloadFormat = DownloadFormat.MP3,
     val allowLossyToFlac: Boolean = false,
     val animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
-    val ytDlp: YtDlpStatus = YtDlpStatus.Unknown,
     val message: String? = null,
     val activityStatus: String? = null,
 )
-
-sealed interface YtDlpStatus {
-    data object Unknown : YtDlpStatus
-
-    data class Ready(val version: String?) : YtDlpStatus
-
-    data object Updating : YtDlpStatus
-
-    data class Updated(val message: String) : YtDlpStatus
-
-    data class Error(val reason: String) : YtDlpStatus
-}

@@ -51,7 +51,7 @@ class BoundedRetryInterceptorTest {
     }
 
     @Test
-    fun `youtube rate limit fails fast`() {
+    fun `captcha wall host fails fast on rate limit`() {
         val calls = AtomicInteger()
         val waits = mutableListOf<Long>()
         val client = client(
@@ -59,9 +59,10 @@ class BoundedRetryInterceptorTest {
             calls = calls,
             waits = waits,
             retryAfterSeconds = 2,
+            captchaWallHost = "video.example",
         )
 
-        client.newCall(request("https://www.youtube.com/youtubei/v1/search")).execute().use { response ->
+        client.newCall(request("https://video.example/search")).execute().use { response ->
             assertEquals(429, response.code)
         }
         assertEquals(1, calls.get())
@@ -114,11 +115,18 @@ class BoundedRetryInterceptorTest {
         calls: AtomicInteger,
         waits: MutableList<Long>,
         retryAfterSeconds: Int? = null,
+        captchaWallHost: String? = null,
     ): OkHttpClient {
         val policy = ProviderRetryPolicy(baseDelayMillis = 500L, jitterRatio = 0.0)
         return OkHttpClient.Builder()
             .retryOnConnectionFailure(false)
-            .addInterceptor(BoundedRetryInterceptor(policy, RetryWaiter { delay, _ -> waits += delay }))
+            .addInterceptor(
+                BoundedRetryInterceptor(
+                    policy,
+                    RetryWaiter { delay, _ -> waits += delay },
+                    isCaptchaWallHost = { it == captchaWallHost },
+                ),
+            )
             .addInterceptor(Interceptor { chain ->
                 calls.incrementAndGet()
                 response(chain, outcomes.removeFirst(), retryAfterSeconds)

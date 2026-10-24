@@ -19,6 +19,7 @@ class BoundedRetryInterceptor(
     private val policy: ProviderRetryPolicy = ProviderRetryPolicy(),
     private val waiter: RetryWaiter = CancellableRetryWaiter,
     private val healthRegistry: ProviderHealthRegistry = ProviderHealthRegistry(),
+    private val isCaptchaWallHost: (String) -> Boolean = { false },
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val provider = chain.request().url.host
@@ -61,7 +62,7 @@ class BoundedRetryInterceptor(
             ).failureOrNull()?.let { mapped ->
                 // YouTube's 429 is its captcha wall ("unusual traffic"), not a busy server: waiting inside the call
                 // only burns the caller's timeout and keeps the address flagged longer. Fail now and cool down.
-                if (response.code == 429 && YouTubeDns.isYouTubeHost(provider)) mapped.copy(retrySafe = false) else mapped
+                if (response.code == 429 && isCaptchaWallHost(provider)) mapped.copy(retrySafe = false) else mapped
             } ?: return response
 
             val decision = policy.decide(attempt, failure)

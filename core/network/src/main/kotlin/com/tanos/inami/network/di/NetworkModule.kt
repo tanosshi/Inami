@@ -4,30 +4,25 @@ import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.BuildConfig
 import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
-import com.tanos.inami.network.StreamResolver
-import com.tanos.inami.network.SoulseekClient
+import com.tanos.inami.network.RelatedTracksSource
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.deezer.DeezerArtistSearchService
+import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.network.lastfm.LastFmApiFactory
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
-import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
-import com.tanos.inami.network.newpipe.SoundCloudStreamExtractor
-import com.tanos.inami.network.resolver.CircuitBreaker
-import com.tanos.inami.network.resolver.FallbackStreamResolver
-import com.tanos.inami.network.soulseek.RealSoulseekClient
-import com.tanos.inami.network.ytdlp.RealYtDlpEngine
-import com.tanos.inami.network.ytdlp.YtDlpStreamExtractor
+import com.tanos.inami.network.http.ProviderDns
 import dagger.Binds
+import dagger.BindsOptionalOf
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-import dagger.multibindings.IntoSet
 import okhttp3.OkHttpClient
-import javax.inject.Named
 import javax.inject.Singleton
 
 @Module
@@ -36,10 +31,16 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(offlineModeInterceptor: OfflineModeInterceptor): OkHttpClient =
+    fun provideOkHttpClient(
+        offlineModeInterceptor: OfflineModeInterceptor,
+        rateLimiter: HostRateLimiter,
+        dns: Optional<ProviderDns>,
+    ): OkHttpClient =
         HttpClientProvider.build(
             enableLogging = BuildConfig.DEBUG,
             extraInterceptors = listOf(offlineModeInterceptor),
+            rateLimiter = rateLimiter,
+            dns = dns.getOrNull(),
         )
 
     @Provides
@@ -60,54 +61,23 @@ object NetworkModule {
         configProvider: LastFmConfigProvider,
         okHttpClient: OkHttpClient,
     ): LastFmApi = LastFmApiFactory.create(configProvider, okHttpClient)
-
-    @Provides
-    @Singleton
-    fun provideCircuitBreaker(): CircuitBreaker = CircuitBreaker()
 }
 
 @Module
 @InstallIn(SingletonComponent::class)
 interface NetworkBindsModule {
 
+    @BindsOptionalOf
+    fun providerDns(): ProviderDns
+
     @Binds
     @Singleton
     fun bindArtistSearchService(impl: DeezerArtistSearchService): ArtistSearchService
 
-    @Binds
-    @Singleton
-    fun bindYtDlpEngine(impl: RealYtDlpEngine): YtDlpEngine
+    @BindsOptionalOf
+    fun ytDlpEngine(): YtDlpEngine
 
-    @Binds
-    @Singleton
-    @Named("ytDlp")
-    fun bindYtDlpExtractor(impl: YtDlpStreamExtractor): StreamExtractor
+    @BindsOptionalOf
+    fun relatedTracksSource(): RelatedTracksSource
 
-    @Binds
-    @Singleton
-    @Named("newPipe")
-    fun bindNewPipeExtractor(impl: NewPipeStreamExtractor): StreamExtractor
-
-    @Binds
-    @Singleton
-    @IntoSet
-    fun bindYtDlpIntoSet(impl: YtDlpStreamExtractor): StreamExtractor
-
-    @Binds
-    @Singleton
-    @IntoSet
-    fun bindNewPipeIntoSet(impl: NewPipeStreamExtractor): StreamExtractor
-
-    @Binds
-    @Singleton
-    @IntoSet
-    fun bindSoundCloudIntoSet(impl: SoundCloudStreamExtractor): StreamExtractor
-
-    @Binds
-    @Singleton
-    fun bindStreamResolver(impl: FallbackStreamResolver): StreamResolver
-
-    @Binds
-    @Singleton
-    fun bindSoulseekClient(impl: RealSoulseekClient): SoulseekClient
 }

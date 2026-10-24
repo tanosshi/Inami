@@ -34,7 +34,7 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.bundles.network)
     implementation(libs.security.crypto)
-    implementation(libs.bundles.extractors)
+
     implementation(libs.javax.inject)
 
     testImplementation(libs.junit4)
