@@ -279,7 +279,6 @@ class LyricsViewModelTest {
         override suspend fun setStreamingEnabled(enabled: Boolean) = Unit
         override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) = Unit
         override suspend fun setDeezerArtistSearchEnabled(enabled: Boolean) = Unit
-        override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) = Unit
         override suspend fun setSoulseekUsername(username: String) = Unit
         override suspend fun setScrobblingEnabled(enabled: Boolean) = Unit
         override suspend fun updatePlayerLook(transform: (AppSettings) -> AppSettings) = Unit
@@ -299,7 +298,7 @@ class LyricsViewModelTest {
         override suspend fun setPlayerShowDownload(enabled: Boolean) = Unit
         override suspend fun setPlayerShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerBottomPrefAutoArtworkFallback(enabled: Boolean) = Unit
-        override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) = Unit
+        override suspend fun setDiscodShrinkCoverOnPause(enabled: Boolean) = Unit
         override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) = Unit
         override suspend fun setTranslationProvidersEnabled(
             providers: Set<com.tanos.inami.model.TranslationProvider>,

@@ -1,6 +1,8 @@
 package com.tanos.inami.model
 
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonNames
 
 @Serializable
 enum class AnimationSpeed {
@@ -48,10 +50,22 @@ enum class LibraryTab {
     }
 }
 
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
 enum class UiPreset {
     DEFAULT,
-    SPOTIFY,
-    YOUTUBE_MUSIC,
-    SAMSUNG_MUSIC,
+    @JsonNames("SPOTIFY") IMMERSING,
+    @JsonNames("YOUTUBE_MUSIC") CLASSIC,
+    @JsonNames("SAMSUNG_MUSIC") DISCOD,
+    ;
+
+    companion object {
+        /** Reads a stored name, including the names older versions saved. */
+        fun fromStored(name: String?): UiPreset? = when (name) {
+            "SPOTIFY" -> IMMERSING
+            "YOUTUBE_MUSIC" -> CLASSIC
+            "SAMSUNG_MUSIC" -> DISCOD
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
 }

@@ -2,6 +2,7 @@ package com.tanos.inami.feature.lyrics.overlay
 
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CustomFont
 import com.tanos.inami.model.FloatingLyricAnimation
 
 data class FloatingLyricsStyle(
@@ -17,6 +18,7 @@ data class FloatingLyricsStyle(
     val opacity: Int,
     val noBackground: Boolean,
     val autoContrast: Boolean,
+    val customFont: CustomFont? = null,
 )
 
 fun AppSettings.toFloatingLyricsStyle(): FloatingLyricsStyle =
@@ -33,4 +35,5 @@ fun AppSettings.toFloatingLyricsStyle(): FloatingLyricsStyle =
         opacity = floatingLyricsOpacity,
         noBackground = floatingLyricsNoBackground,
         autoContrast = floatingLyricsAutoContrast,
+        customFont = customFont.takeIf { floatingLyricsFont == AppFont.CUSTOM },
     )

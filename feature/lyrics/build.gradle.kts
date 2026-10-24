@@ -12,7 +12,7 @@ dependencies {
 
     implementation(project(":core:playback"))
 
-    implementation(libs.lifecycle.service)
+    implementation(libs.media3.common)
 
     implementation(libs.palette)
     implementation(libs.material.kolor)

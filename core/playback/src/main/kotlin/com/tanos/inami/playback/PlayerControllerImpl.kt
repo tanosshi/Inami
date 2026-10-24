@@ -90,6 +90,7 @@ class PlayerControllerImpl @Inject constructor(
     onlineMixRepository: OnlineMixRepository,
     private val streamMediaCache: StreamMediaCache,
     private val artworkPrefetcher: com.tanos.inami.data.ArtworkPrefetcher,
+    private val artworkMatcherProvider: Lazy<com.tanos.inami.data.metadata.StreamArtworkMatcher>,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlayerController {
 
@@ -98,7 +99,7 @@ class PlayerControllerImpl @Inject constructor(
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     override val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
-    private val artworkMatcher by lazy { com.tanos.inami.data.metadata.StreamArtworkMatcher() }
+    private val artworkMatcher by lazy { artworkMatcherProvider.get() }
     private var artworkJob: Job? = null
     private var artworkItem: MediaItem? = null
     private var artworkSettings = com.tanos.inami.model.AppSettings()
@@ -433,15 +434,37 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    /**
+     * Without a streaming engine (the play build) online songs can't play: they never enter the queue, and
+     * starting on one only explains why. Returns null when nothing is left to play.
+     */
+    private fun playableQueue(items: List<MediaItemSpec>, startIndex: Int): Pair<List<MediaItemSpec>, Int>? {
+        if (streamingRepository.isAvailable) return items to startIndex
+        val start = items.getOrNull(startIndex)
+        if (start?.source == SongSource.STREAM) {
+            _state.value = _state.value.copy(playbackNotice = "“${start.title}” isn't in your library")
+            return null
+        }
+        val playable = items.filter { it.source != SongSource.STREAM }
+        if (playable.isEmpty()) return null
+        return playable to (start?.let(playable::indexOf) ?: 0).coerceAtLeast(0)
+    }
+
+    override fun consumePlaybackNotice() {
+        _state.value = _state.value.copy(playbackNotice = null)
+    }
+
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        val (queue, start) = playableQueue(items, startIndex) ?: return
         // A new queue may reuse an id (the same song streamed again); an old pending swap must not land on it.
         ensureConnected { silentSwaps.clear() }
         recommendationRepository.get().clearSongRadio()
-        setQueueInternal(items, startIndex)
+        setQueueInternal(queue, start)
     }
 
     override fun setRadioSeed(seed: MediaItemSpec) {
-        setQueueInternal(listOf(seed), startIndex = 0)
+        val (queue, start) = playableQueue(listOf(seed), startIndex = 0) ?: return
+        setQueueInternal(queue, start)
     }
 
     private fun cancelStreamResolve() {
@@ -466,7 +489,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun appendRadioItems(items: List<RecommendationCandidate>) {
-        if (items.isEmpty()) return
+        if (items.isEmpty() || !streamingRepository.isAvailable) return
         ensureConnected { controller ->
             val existingIds = (0 until controller.mediaItemCount)
                 .mapTo(hashSetOf()) { controller.getMediaItemAt(it).mediaId }
@@ -491,6 +514,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun playNext(spec: MediaItemSpec) {
+        playableQueue(listOf(spec), startIndex = 0) ?: return
         ensureConnected { c ->
             val item = MediaItemMapper.fromSpec(spec)
             if (c.mediaItemCount == 0) {
@@ -505,6 +529,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+        if (!streamingRepository.isAvailable) return setQueue(items, startIndex)
         recommendationRepository.get().clearSongRadio()
         cancelStreamResolve()
         onlineMixer.reset()
@@ -706,6 +731,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun enqueueResolved(spec: MediaItemSpec) {
+        playableQueue(listOf(spec), startIndex = 0) ?: return
         ensureConnected { c ->
             val item = MediaItemMapper.fromSpec(spec)
             c.addMediaItem(item)

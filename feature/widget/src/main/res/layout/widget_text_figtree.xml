@@ -4,6 +4,6 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:ellipsize="end"
-    android:fontFamily="@font/spotify_avenir_next_regular"
+    android:fontFamily="@font/figtree_regular"
     android:includeFontPadding="false"
     android:textFontWeight="400" />

@@ -34,7 +34,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.runtime.remember
 import com.tanos.inami.designsystem.appFontFamily
+import com.tanos.inami.designsystem.customFontFamily
+import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.FloatingLyricAnimation
 
 @Composable
@@ -61,7 +64,8 @@ fun FloatingLyricsOverlayContent(
     } else {
         style.textColor?.let { Color(it) } ?: onSurface
     }
-    val fontFamily = appFontFamily(style.font)
+    val customFamily = remember(style.customFont) { style.customFont?.let(::customFontFamily) }
+    val fontFamily = if (style.font == AppFont.CUSTOM && customFamily != null) customFamily else appFontFamily(style.font)
     val lineCount = style.lineCount.coerceAtLeast(1)
     val overlayAlpha = style.opacity.coerceIn(0, 100) / 100f
 

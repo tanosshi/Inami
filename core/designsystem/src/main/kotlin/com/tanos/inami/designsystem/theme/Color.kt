@@ -13,24 +13,24 @@ internal object InamiPalette {
     val BrandSecondaryDark = Color(0xFFCCC2DC)
     val BrandTertiaryDark = Color(0xFFEFB8C8)
 
-    val YtmRed = Color(0xFFFF0033)
-    val YtmDarkSurface = Color(0xFF0F0F0F)
-    val YtmDarkSurfaceContainer = Color(0xFF212121)
+    val ClassicRed = Color(0xFFFF0033)
+    val ClassicDarkSurface = Color(0xFF0F0F0F)
+    val ClassicDarkSurfaceContainer = Color(0xFF212121)
 
     val PlayfulPink = Color(0xFFFF4D9D)
     val PlayfulPurple = Color(0xFF9C4DFF)
 
-    val SpotifyGreen = Color(0xFF1DB954)
-    val SpotifyDarkSurface = Color(0xFF121212)
-    val SpotifyDarkSurfaceContainer = Color(0xFF181818)
+    val ImmersingGreen = Color(0xFF1DB954)
+    val ImmersingDarkSurface = Color(0xFF121212)
+    val ImmersingDarkSurfaceContainer = Color(0xFF181818)
 
     val SharpAccent = Color(0xFF4DD0E1)
     val SharpBlack = Color(0xFF000000)
     val SharpSurfaceContainer = Color(0xFF101012)
 
-    val SamsungAccent = Color(0xFFC9A7D4)
-    val SamsungBlack = Color(0xFF000000)
-    val SamsungSurfaceContainer = Color(0xFF1A1A1C)
+    val DiscodAccent = Color(0xFFC9A7D4)
+    val DiscodBlack = Color(0xFF000000)
+    val DiscodSurfaceContainer = Color(0xFF1A1A1C)
 }
 
 internal fun Color.toArgbLong(): Long = (this.value shr 32).toLong() and 0xFFFFFFFFL

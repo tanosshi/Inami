@@ -115,7 +115,9 @@ class PlaybackQueuePersistence @Inject constructor(
         queue.entries.forEachIndexed { index, entry ->
             val item = when (entry) {
                 is QueueEntry.Library -> songsById[entry.songId]?.let(MediaItemMapper::fromSong)
-                is QueueEntry.Online -> MediaItemMapper.fromSpec(entry.spec).let { item ->
+                is QueueEntry.Online -> if (entry.spec.source == SongSource.STREAM && !streamingRepository.isAvailable) {
+                    null
+                } else MediaItemMapper.fromSpec(entry.spec).let { item ->
                     val kept = if (entry.polished) MediaItemMapper.markPolished(item) else item
                     if (MediaItemMapper.isPendingStream(kept) || MediaItemMapper.isPendingRemote(kept)) {
                         MediaItemMapper.markRestored(kept)

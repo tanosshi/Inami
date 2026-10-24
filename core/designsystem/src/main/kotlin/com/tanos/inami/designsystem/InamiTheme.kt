@@ -45,20 +45,22 @@ fun InamiTheme(
     SideEffect {
         hapticController.enabled = settings.expressiveVibrationsEnabled
     }
-    InamiTheme(
-        preset = preset,
-        darkTheme = darkTheme,
-        useDynamicColor = settings.useDynamicColor,
-        customSeedColor = settings.customSeedColor,
-        amoledDark = settings.amoledDark,
-        cornerRadiusDp = settings.cornerRadiusDp,
-        typographyOverride = inamiTypography(preset.typography, settings.appFont),
-        hapticController = hapticController,
-        animationSpeed = settings.animationSpeed,
-        reducedMotion = rememberReducedMotion(settings.reduceMotion),
-        applySystemBarIcons = applySystemBarIcons,
-        content = content,
-    )
+    CompositionLocalProvider(LocalCustomFont provides settings.customFont) {
+        InamiTheme(
+            preset = preset,
+            darkTheme = darkTheme,
+            useDynamicColor = settings.useDynamicColor,
+            customSeedColor = settings.customSeedColor,
+            amoledDark = settings.amoledDark,
+            cornerRadiusDp = settings.cornerRadiusDp,
+            typographyOverride = inamiTypography(preset.typography, settings.appFont),
+            hapticController = hapticController,
+            animationSpeed = settings.animationSpeed,
+            reducedMotion = rememberReducedMotion(settings.reduceMotion),
+            applySystemBarIcons = applySystemBarIcons,
+            content = content,
+        )
+    }
 }
 
 val isDynamicColorSupported: Boolean

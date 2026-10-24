@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.ProfileUiState
@@ -191,6 +192,8 @@ fun ProfileSheetContent(
                 Text("Last.fm")
             }
         }
+
+        PoweredByAudioscrobbler(url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME)
     }
 }
 

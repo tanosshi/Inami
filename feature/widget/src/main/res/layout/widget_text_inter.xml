@@ -4,6 +4,6 @@
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
     android:ellipsize="end"
-    android:fontFamily="@font/variable_one_ui_sans"
+    android:fontFamily="@font/inter_regular"
     android:includeFontPadding="false"
     android:textFontWeight="400" />

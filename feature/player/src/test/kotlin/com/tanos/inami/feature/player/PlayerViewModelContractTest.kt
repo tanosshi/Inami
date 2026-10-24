@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import java.util.Optional
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
@@ -40,7 +41,7 @@ class PlayerViewModelContractTest {
             timer,
             mockk<DownloadRepository>(relaxed = true),
             mockk<SettingsRepository>(relaxed = true),
-            mockk<SoulseekDownloadController>(relaxed = true),
+            Optional.of(mockk<SoulseekDownloadController>(relaxed = true)),
             mockk(relaxed = true),
             mockk(relaxed = true),
         )

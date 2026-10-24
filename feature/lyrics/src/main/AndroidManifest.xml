@@ -1,29 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Floating lyrics overlay (cluster 03 §9). SYSTEM_ALERT_WINDOW lets FloatingLyricsService
+    <!-- Floating lyrics overlay (cluster 03 §9). SYSTEM_ALERT_WINDOW lets FloatingLyricsOverlay
          host a ComposeView in a TYPE_APPLICATION_OVERLAY window. It is a special "appop" permission:
          it is NOT granted by being in the manifest; the user must enable "Display over other apps"
          via Settings.ACTION_MANAGE_OVERLAY_PERMISSION. We gate every launch with
          Settings.canDrawOverlays() (see OverlayPermission.kt). -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
-
-    <!-- The overlay runs as a short-lived foreground service so the window survives while the
-         player is in the background. specialUse is the API 34+ type for an overlay that is not a
-         media/location/etc. service. -->
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-
-    <application>
-        <service
-            android:name=".overlay.FloatingLyricsService"
-            android:exported="false"
-            android:foregroundServiceType="specialUse">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="floating_lyrics_overlay" />
-        </service>
-    </application>
 
 </manifest>

@@ -48,10 +48,10 @@ class PlayerLookPresetTest {
     @Test
     fun `vendor presets only swap the player sheet`() {
         val glass = PlayerLookPreset.GLASS.applyTo(AppSettings())
-        val spotify = PlayerLookPreset.SPOTIFY.applyTo(glass)
-        assertEquals(UiPreset.SPOTIFY, spotify.uiPreset)
+        val spotify = PlayerLookPreset.IMMERSING.applyTo(glass)
+        assertEquals(UiPreset.IMMERSING, spotify.uiPreset)
         assertEquals(glass.playerStyle, spotify.playerStyle)
-        assertEquals(PlayerLookPreset.SPOTIFY, PlayerLookPreset.detect(spotify))
+        assertEquals(PlayerLookPreset.IMMERSING, PlayerLookPreset.detect(spotify))
         val back = PlayerLookPreset.ARTWORK_FIRST.applyTo(spotify)
         assertEquals(UiPreset.DEFAULT, back.uiPreset)
         assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(back))
@@ -59,7 +59,7 @@ class PlayerLookPresetTest {
 
     @Test
     fun `a vendor look with its progress bar changed reads as customised, like any other look`() {
-        val spotify = PlayerLookPreset.SPOTIFY.applyTo(AppSettings())
+        val spotify = PlayerLookPreset.IMMERSING.applyTo(AppSettings())
         assertNull(PlayerLookPreset.detect(spotify.copy(progressBarStyle = ProgressBarStyle.SLIM)))
     }
 
