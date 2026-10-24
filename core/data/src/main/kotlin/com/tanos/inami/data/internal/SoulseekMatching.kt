@@ -3,7 +3,7 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.SoulseekSearchItem
 
-internal object SoulseekMatching {
+object SoulseekMatching {
     const val SEARCH_LIMIT = 30
     const val CONFIDENT_RATIO = 0.8
 
@@ -460,7 +460,7 @@ internal object SoulseekMatching {
     )
 }
 
-internal data class SoulseekTrackInfo(
+data class SoulseekTrackInfo(
     val artist: String?,
     val title: String,
     val album: String?,

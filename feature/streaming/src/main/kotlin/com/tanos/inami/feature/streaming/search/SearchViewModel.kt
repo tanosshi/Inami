@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.model.visibleTextOrNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -85,7 +87,7 @@ class SearchViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
-    private val soulseekController: SoulseekDownloadController,
+    soulseekControllerSlot: Optional<SoulseekDownloadController>,
     private val telemetryRepository: TelemetryRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val recommendationRepository: RecommendationRepository,
@@ -95,6 +97,7 @@ class SearchViewModel @Inject constructor(
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     private val lastFmRepositoryProvider: javax.inject.Provider<com.tanos.inami.data.LastFmRepository>,
 ) : ViewModel() {
+    private val soulseekController = soulseekControllerSlot.getOrNull()
 
     private val query = MutableStateFlow("")
 
@@ -463,7 +466,7 @@ class SearchViewModel @Inject constructor(
     private val searchState =
         combine(
             debouncedLocalQuery,
-            combine(observedPhase, discoveredArtists, soulseekController.hiddenUploaders) { phase, names, hidden ->
+            combine(observedPhase, discoveredArtists, soulseekController?.hiddenUploaders ?: flowOf(emptySet())) { phase, names, hidden ->
                 phase.withDiscoveredArtists(names).withoutHiddenUploaders(hidden)
             },
             resolvingIds,
@@ -509,12 +512,6 @@ class SearchViewModel @Inject constructor(
             )
         }
 
-    private val soulseekSignInProgress = MutableStateFlow(SoulseekSignInState())
-
-    private val soulseekSignIn = combine(soulseekController.soulseekAccount, soulseekSignInProgress) { account, progress ->
-        progress.copy(signedIn = account != null)
-    }
-
     val uiState: StateFlow<SearchUiState> =
         combine(
             searchState,
@@ -523,14 +520,13 @@ class SearchViewModel @Inject constructor(
             combine(activityStatus, advancedSearchSettings) { status, advanced ->
                 status.takeIf { advanced.showExtraInformation }
             },
-            combine(isRefreshing, soulseekSignIn) { refreshing, signIn -> refreshing to signIn },
-        ) { state, idle, msg, status, (refreshing, signIn) ->
+            isRefreshing,
+        ) { state, idle, msg, status, refreshing ->
             state.copy(
                 message = msg,
                 activityStatus = status,
                 isRefreshing = refreshing,
                 idle = idle,
-                soulseekSignIn = signIn,
             )
         }.stateIn(
             scope = viewModelScope,
@@ -557,10 +553,11 @@ class SearchViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            soulseekController.status.collect { status ->
+            val soulseek = soulseekController ?: return@launch
+            soulseek.status.collect { status ->
                 if (status != null) {
                     activityStatus.value = status
-                    soulseekController.consumeStatus()
+                    soulseek.consumeStatus()
                 }
             }
         }
@@ -579,7 +576,7 @@ class SearchViewModel @Inject constructor(
             ?.let(::youtubeMusicPlaylistId)
         if (playlistId == null) {
             query.value = value
-            if (value.isNotBlank() && uiState.value.soulseekFilterEnabled) soulseekController.warmUp()
+            if (value.isNotBlank() && uiState.value.soulseekFilterEnabled) soulseekController?.warmUp()
         } else {
             query.value = ""
             _playlistNavigation.tryEmit(
@@ -638,30 +635,6 @@ class SearchViewModel @Inject constructor(
         searchHistoryRepository.clear()
     }
 
-    /** Signs in from the Soulseek results and searches again with the same query once it works. */
-    fun signInToSoulseek(username: String, password: String) {
-        if (soulseekSignInProgress.value.isSigningIn) return
-        if (username.isBlank() || password.isEmpty()) {
-            soulseekSignInProgress.value = SoulseekSignInState(error = "Enter your Soulseek username and password.")
-            return
-        }
-        soulseekSignInProgress.value = SoulseekSignInState(isSigningIn = true)
-        viewModelScope.launch {
-            try {
-                soulseekController.signIn(username, password)
-                soulseekSignInProgress.value = SoulseekSignInState()
-                refresh()
-            } catch (cancelled: CancellationException) {
-                soulseekSignInProgress.value = SoulseekSignInState()
-                throw cancelled
-            } catch (error: Exception) {
-                soulseekSignInProgress.value = SoulseekSignInState(
-                    error = error.onlineFailureMessage("Couldn't sign in to Soulseek. Try again."),
-                )
-            }
-        }
-    }
-
     fun refresh() {
         val current = query.value.trim()
         if (current.length < MIN_QUERY_LENGTH || isRefreshing.value) return
@@ -707,7 +680,7 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val pool = (uiState.value.phase as? SearchPhase.Results)?.tracks.orEmpty().mapNotNull { it.soulseekItem }
-                soulseekController.streamItem(
+                soulseekController?.streamItem(
                     item = item,
                     title = track.title,
                     artist = track.artist,

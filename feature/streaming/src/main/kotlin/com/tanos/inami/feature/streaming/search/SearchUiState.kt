@@ -23,14 +23,6 @@ data class SearchUiState(
     val isLyricsSearchLoading: Boolean = false,
     val isRefreshing: Boolean = false,
     val idle: SearchIdleContent = SearchIdleContent(),
-    val soulseekSignIn: SoulseekSignInState = SoulseekSignInState(),
-)
-
-/** Signed in until the account is known to be missing, so the sign-in card never flashes for a signed-in user. */
-data class SoulseekSignInState(
-    val signedIn: Boolean = true,
-    val isSigningIn: Boolean = false,
-    val error: String? = null,
 )
 
 data class SearchIdleContent(

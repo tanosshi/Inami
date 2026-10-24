@@ -6,11 +6,6 @@ interface YtDlpEngine {
     /** Idempotent, off-main-thread init of the yt-dlp/FFmpeg/aria2c native runtime. */
     suspend fun init(): YtDlpResult<Unit>
 
-    /** Replaces the yt-dlp binary with the latest stable release, or the latest nightly build when [nightly]. */
-    suspend fun selfUpdate(nightly: Boolean = false): YtDlpResult<String>
-
-    suspend fun version(): String?
-
     suspend fun getInfo(sourceUrl: String): YtDlpResult<YtDlpInfo>
 
     /** Loads playlist metadata without resolving or downloading each entry. */

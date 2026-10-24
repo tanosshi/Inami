@@ -19,6 +19,8 @@ object HttpClientProvider {
     fun build(
         enableLogging: Boolean = false,
         extraInterceptors: List<Interceptor> = emptyList(),
+        rateLimiter: HostRateLimiter? = null,
+        dns: ProviderDns? = null,
     ): OkHttpClient {
         val builder = OkHttpClient.Builder()
             .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -28,11 +30,18 @@ object HttpClientProvider {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(false)
-            .dns(YouTubeDns)
+            .apply { if (dns != null) dns(dns) }
             .addInterceptor(UserAgentInterceptor(InamiConstants.USER_AGENT))
 
         extraInterceptors.forEach(builder::addInterceptor)
-        builder.addInterceptor(BoundedRetryInterceptor(healthRegistry = providerHealthRegistry))
+        builder.addInterceptor(
+            BoundedRetryInterceptor(
+                healthRegistry = providerHealthRegistry,
+                isCaptchaWallHost = { host -> dns?.isCaptchaWallHost(host) == true },
+            ),
+        )
+        // Inside the retry loop so every retry also waits for a permit.
+        rateLimiter?.let { builder.addInterceptor(HostRateLimitInterceptor(it)) }
 
         if (enableLogging) {
             builder.addInterceptor(

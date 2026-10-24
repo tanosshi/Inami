@@ -9,6 +9,9 @@ import com.tanos.inami.model.StreamResult
 import kotlinx.coroutines.flow.Flow
 
 interface StreamingRepository {
+    /** False in builds without online music: songs that aren't in the library can't play at all. */
+    val isAvailable: Boolean get() = true
+
     fun search(query: String, limit: Int = 30): Flow<InamiResult<List<RemoteTrack>>>
 
     fun invalidateSearch(query: String) = Unit

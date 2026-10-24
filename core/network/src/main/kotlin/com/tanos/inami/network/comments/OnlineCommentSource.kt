@@ -1,0 +1,35 @@
+package com.tanos.inami.network.comments
+
+enum class OnlineCommentService {
+    YOUTUBE,
+    SOUNDCLOUD,
+}
+
+data class OnlineCommentCandidate(
+    val title: String,
+    val uploader: String,
+    val url: String,
+)
+
+data class OnlineComment(
+    val author: String,
+    val text: String,
+    val avatarUrl: String,
+    val postedAt: String,
+    val streamPositionMs: Long?,
+)
+
+data class OnlineCommentsPage(
+    val comments: List<OnlineComment>,
+    val commentsDisabled: Boolean,
+    val extractionErrors: List<String>,
+)
+
+/** Comments from one streaming service; contributed by its provider module, so the play build has none. */
+interface OnlineCommentSource {
+    val service: OnlineCommentService
+
+    fun search(query: String, limit: Int): List<OnlineCommentCandidate>
+
+    fun fetchComments(url: String): OnlineCommentsPage
+}

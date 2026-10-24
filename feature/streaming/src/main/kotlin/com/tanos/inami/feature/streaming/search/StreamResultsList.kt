@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,18 +73,10 @@ fun StreamResultsList(
     onApplyQuery: (String) -> Unit = {},
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
-    soulseekSignIn: SoulseekSignInState = SoulseekSignInState(),
-    onSoulseekSignIn: (username: String, password: String) -> Unit = { _, _ -> },
+    onProviderReady: () -> Unit = {},
 ) {
-    if (filter == SearchFilter.Soulseek && !soulseekSignIn.signedIn) {
-        SoulseekSignInPanel(
-            state = soulseekSignIn,
-            onSignIn = onSoulseekSignIn,
-            modifier = modifier,
-            contentPadding = contentPadding,
-        )
-        return
-    }
+    val gate = LocalProviders.current.uis.firstOrNull { it.providerId == filter.providerId }
+    if (gate != null && gate.SearchGate(modifier, contentPadding, onProviderReady)) return
     val normalizedDownloadedTitles = remember(downloadedTitles) {
         downloadedTitles.mapTo(mutableSetOf(), String::normalizedTrackText)
     }

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.animateColorAsState
@@ -81,13 +82,14 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 
-enum class SearchFilter(val label: String) {
+/** Search chips; the online ones only exist when their provider is part of the build. */
+enum class SearchFilter(val label: String, val providerId: String? = null) {
     All("All"),
     Library("Library"),
     Artists("Artists"),
-    Soulseek("Soulseek"),
-    SoundCloud("SoundCloud"),
-    YouTubeMusic("YouTube Music"),
+    Soulseek("Soulseek", ProviderIds.SOULSEEK),
+    SoundCloud("SoundCloud", ProviderIds.SOUNDCLOUD),
+    YouTubeMusic("YouTube Music", ProviderIds.YOUTUBE),
 }
 
 @Composable

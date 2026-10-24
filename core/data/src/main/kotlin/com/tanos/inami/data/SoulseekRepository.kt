@@ -12,6 +12,9 @@ import java.io.File
 interface SoulseekRepository {
     fun savedUsername(): String?
 
+    /** Username and password, only for moving logins to another phone. */
+    fun savedLogin(): Pair<String, String>? = null
+
     /** The signed-in account name, or null; follows sign-in, sign-out and a login the server stopped accepting. */
     val account: Flow<String?> get() = flow { emit(savedUsername()) }
 
