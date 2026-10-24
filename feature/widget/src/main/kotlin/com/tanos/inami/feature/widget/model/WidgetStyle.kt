@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.model
 
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -18,7 +19,7 @@ data class WidgetStyle(
     val artCornerDp: Int = 16,
     val buttonShape: ButtonShape = ButtonShape.SQUIRCLE,
     val buttonEmphasis: ButtonEmphasis = ButtonEmphasis.FILLED,
-    val font: WidgetFont = WidgetFont.GOOGLE_SANS,
+    val font: WidgetFont = WidgetFont.GOOGLE_SANS_FLEX,
     val titleSizeSp: Int = 18,
     val bodySizeSp: Int = 14,
     val titleMaxLines: Int = 2,
@@ -173,10 +174,10 @@ enum class WidgetFont(val label: String, val bundled: Boolean) {
     SERIF("Serif", false),
     MONO("Monospace", false),
     CONDENSED("Condensed", false),
-    GOOGLE_SANS("Google Sans", true),
-    CIRCULAR("Circular", true),
-    AVENIR("Avenir Next", true),
-    ONE_UI("One UI Sans", true),
+    @SerialName("GOOGLE_SANS") GOOGLE_SANS_FLEX("Google Sans Flex", true),
+    @SerialName("CIRCULAR") FIGTREE("Figtree", true),
+    @SerialName("AVENIR") NUNITO_SANS("Nunito Sans", true),
+    @SerialName("ONE_UI") INTER("Inter", true),
 }
 
 @Serializable

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.player
 
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.DownloadRepository
@@ -40,7 +42,7 @@ class PlayerViewModel @Inject constructor(
     private val sleepTimerController: SleepTimerController,
     private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
-    private val soulseekController: SoulseekDownloadController,
+    private val soulseekController: Optional<SoulseekDownloadController>,
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
@@ -167,11 +169,11 @@ class PlayerViewModel @Inject constructor(
             viewModelScope.launch {
                 val settings = settingsRepository.observeSettings().first()
                 when (settings.streamLikeDownloadSource) {
-                    StreamLikeDownloadSource.SOULSEEK -> {
+                    StreamLikeDownloadSource.SOULSEEK -> if (soulseekController.isPresent) {
                         _findingDownloadSources.value = true
                         try {
                             runCatching {
-                                soulseekController.startDownload(
+                                soulseekController.get().startDownload(
                                     track = RemoteTrack(
                                         sourceId = song.id.toString(),
                                         sourceUrl = song.streamSourceUrl.orEmpty(),

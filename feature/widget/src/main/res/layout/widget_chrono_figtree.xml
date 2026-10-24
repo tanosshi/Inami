@@ -3,7 +3,7 @@
     android:id="@+id/widget_chrono"
     android:layout_width="wrap_content"
     android:layout_height="wrap_content"
-    android:fontFamily="@font/variable_one_ui_sans"
+    android:fontFamily="@font/figtree_regular"
     android:fontFeatureSettings="tnum"
     android:includeFontPadding="false"
     android:maxLines="1" />

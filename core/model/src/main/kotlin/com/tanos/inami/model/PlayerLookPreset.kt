@@ -10,9 +10,9 @@ enum class PlayerLookPreset(
     GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
-    SPOTIFY("Spotify", "Spotify's player in its own colours and type", UiPreset.SPOTIFY),
-    YOUTUBE_MUSIC("YouTube Music", "YouTube Music's player with comments and up next", UiPreset.YOUTUBE_MUSIC),
-    SAMSUNG_MUSIC("Samsung Music", "One UI player whose cover rests small while paused", UiPreset.SAMSUNG_MUSIC),
+    IMMERSING("Immersing", "Full-bleed artwork, bold type and a lyrics card below", UiPreset.IMMERSING),
+    CLASSIC("Classic", "Big cover with comments and up next a swipe away", UiPreset.CLASSIC),
+    DISCOD("Disco'd", "Rounded player whose cover rests small while paused", UiPreset.DISCOD),
     ;
 
     val isVendor: Boolean get() = vendor != UiPreset.DEFAULT
@@ -80,8 +80,8 @@ enum class PlayerLookPreset(
                     ),
                 )
             }
-            SPOTIFY, YOUTUBE_MUSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.ROUNDED)
-            SAMSUNG_MUSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.CAPSULE)
+            IMMERSING, CLASSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.ROUNDED)
+            DISCOD -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.CAPSULE)
         }
     }
 

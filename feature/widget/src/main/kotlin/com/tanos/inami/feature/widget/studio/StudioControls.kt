@@ -216,10 +216,10 @@ internal fun WidgetFont.composeFamily(): FontFamily? = when (this) {
     WidgetFont.SERIF -> FontFamily.Serif
     WidgetFont.MONO -> FontFamily.Monospace
     WidgetFont.CONDENSED -> FontFamily(Typeface.create("sans-serif-condensed", Typeface.NORMAL))
-    WidgetFont.GOOGLE_SANS -> FontFamily(Font(DesignR.font.google_sans_regular), Font(DesignR.font.google_sans_bold, FontWeight.Bold))
-    WidgetFont.CIRCULAR -> FontFamily(Font(DesignR.font.circular_std_book), Font(DesignR.font.circular_std_bold, FontWeight.Bold))
-    WidgetFont.AVENIR -> FontFamily(Font(DesignR.font.spotify_avenir_next_regular), Font(DesignR.font.spotify_avenir_next_bold, FontWeight.Bold))
-    WidgetFont.ONE_UI -> FontFamily(Font(DesignR.font.variable_one_ui_sans))
+    WidgetFont.GOOGLE_SANS_FLEX -> FontFamily(Font(DesignR.font.google_sans_flex_regular), Font(DesignR.font.google_sans_flex_bold, FontWeight.Bold))
+    WidgetFont.FIGTREE -> FontFamily(Font(DesignR.font.figtree_regular), Font(DesignR.font.figtree_bold, FontWeight.Bold))
+    WidgetFont.NUNITO_SANS -> FontFamily(Font(DesignR.font.nunito_sans_regular), Font(DesignR.font.nunito_sans_bold, FontWeight.Bold))
+    WidgetFont.INTER -> FontFamily(Font(DesignR.font.inter_regular), Font(DesignR.font.inter_bold, FontWeight.Bold))
 }
 
 private val Swatches = listOf(

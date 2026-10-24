@@ -20,7 +20,9 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.Multibinds
 import okhttp3.Interceptor
-import com.tanos.inami.network.http.YouTubeDns
+import com.tanos.inami.network.http.ProviderDns
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
@@ -63,6 +65,7 @@ object PlaybackNetworkModule {
     fun providePlaybackOkHttpClient(
         sharedClient: OkHttpClient,
         offlineModeInterceptor: OfflineModeInterceptor,
+        dns: Optional<ProviderDns>,
     ): OkHttpClient {
         val browserHeaderInterceptor = Interceptor { chain ->
             val original = chain.request()
@@ -81,7 +84,7 @@ object PlaybackNetworkModule {
             .followRedirects(true)
             .followSslRedirects(true)
             .retryOnConnectionFailure(true)
-            .dns(YouTubeDns)
+            .apply { dns.getOrNull()?.let(::dns) }
             .addInterceptor(offlineModeInterceptor)
             .addInterceptor(browserHeaderInterceptor)
             .build()

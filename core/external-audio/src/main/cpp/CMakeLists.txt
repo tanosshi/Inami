@@ -34,6 +34,7 @@ endif()
 add_library(
     inami_external_audio
     SHARED
+    driver_version.cpp
     dsd_converter.cpp
     dsd_jni.cpp
     jni_bridge.cpp
@@ -47,3 +48,22 @@ target_compile_features(inami_external_audio PRIVATE cxx_std_20)
 target_compile_options(inami_external_audio PRIVATE -fno-fast-math)
 target_include_directories(inami_external_audio PRIVATE "${soxr_source_SOURCE_DIR}/src")
 target_link_libraries(inami_external_audio PRIVATE soxr log)
+
+# Driver build id for Settings > About. Line endings are stripped so CRLF and LF checkouts agree.
+file(GLOB INAMI_DRIVER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h")
+list(REMOVE_ITEM INAMI_DRIVER_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/driver_version.cpp")
+list(SORT INAMI_DRIVER_SOURCES)
+set(INAMI_DRIVER_DIGEST "")
+foreach(source IN LISTS INAMI_DRIVER_SOURCES)
+    file(READ "${source}" source_text)
+    string(REPLACE "\r" "" source_text "${source_text}")
+    string(SHA256 source_hash "${source_text}")
+    string(APPEND INAMI_DRIVER_DIGEST "${source_hash}")
+endforeach()
+string(SHA256 INAMI_DRIVER_DIGEST "${INAMI_DRIVER_DIGEST}")
+string(SUBSTRING "${INAMI_DRIVER_DIGEST}" 0 7 INAMI_DRIVER_BUILD)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${INAMI_DRIVER_SOURCES})
+set_source_files_properties(
+    driver_version.cpp
+    PROPERTIES COMPILE_DEFINITIONS "INAMI_USB_DRIVER_BUILD=\"${INAMI_DRIVER_BUILD}\""
+)

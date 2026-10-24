@@ -10,6 +10,8 @@ internal object UsbAudioNativeBridge {
         true
     }.getOrDefault(false)
 
+    val driverVersion: String? by lazy { if (available) nativeDriverVersion() else null }
+
     fun probe(
         fileDescriptor: Int,
         capabilities: UsbAudioCapabilities,
@@ -154,6 +156,8 @@ internal object UsbAudioNativeBridge {
         clockSourceIds: IntArray,
         sampleRateHz: Int,
     ): IntArray
+
+    private external fun nativeDriverVersion(): String
 
     private external fun nativeOpen(fileDescriptor: Int, config: IntArray, status: IntArray): Long
 

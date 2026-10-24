@@ -170,20 +170,20 @@ private fun WidgetFont.glanceFamily(): FontFamily? = when (this) {
 }
 
 private fun WidgetFont.textLayout(bold: Boolean): Int = when (this) {
-    WidgetFont.CIRCULAR -> if (bold) R.layout.widget_text_circular_bold else R.layout.widget_text_circular
-    WidgetFont.AVENIR -> if (bold) R.layout.widget_text_avenir_bold else R.layout.widget_text_avenir
-    WidgetFont.ONE_UI -> if (bold) R.layout.widget_text_one_ui_bold else R.layout.widget_text_one_ui
-    else -> if (bold) R.layout.widget_text_google_sans_bold else R.layout.widget_text_google_sans
+    WidgetFont.FIGTREE -> if (bold) R.layout.widget_text_figtree_bold else R.layout.widget_text_figtree
+    WidgetFont.NUNITO_SANS -> if (bold) R.layout.widget_text_nunito_sans_bold else R.layout.widget_text_nunito_sans
+    WidgetFont.INTER -> if (bold) R.layout.widget_text_inter_bold else R.layout.widget_text_inter
+    else -> if (bold) R.layout.widget_text_google_sans_flex_bold else R.layout.widget_text_google_sans_flex
 }
 
 private fun WidgetFont.chronoLayout(): Int = when (this) {
     WidgetFont.SERIF -> R.layout.widget_chrono_serif
     WidgetFont.MONO -> R.layout.widget_chrono_mono
     WidgetFont.CONDENSED -> R.layout.widget_chrono_condensed
-    WidgetFont.GOOGLE_SANS -> R.layout.widget_chrono_google_sans
-    WidgetFont.CIRCULAR -> R.layout.widget_chrono_circular
-    WidgetFont.AVENIR -> R.layout.widget_chrono_avenir
-    WidgetFont.ONE_UI -> R.layout.widget_chrono_one_ui
+    WidgetFont.GOOGLE_SANS_FLEX -> R.layout.widget_chrono_google_sans_flex
+    WidgetFont.FIGTREE -> R.layout.widget_chrono_figtree
+    WidgetFont.NUNITO_SANS -> R.layout.widget_chrono_nunito_sans
+    WidgetFont.INTER -> R.layout.widget_chrono_inter
     WidgetFont.SYSTEM, WidgetFont.SANS -> R.layout.widget_chrono_default
 }
 

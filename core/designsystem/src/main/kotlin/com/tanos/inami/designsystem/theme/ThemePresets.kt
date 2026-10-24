@@ -96,15 +96,15 @@ object ThemePresets {
         )
     }
 
-    private val youtubeMusic by lazy {
+    private val classic by lazy {
         ResolvedThemePreset(
-            id = ThemePresetId.YOUTUBE_MUSIC,
+            id = ThemePresetId.CLASSIC,
             name = "Accented Pink",
             isBuiltIn = true,
-            seedColor = InamiPalette.YtmRed.toArgbLong(),
-            lightScheme = seedScheme(InamiPalette.YtmRed, dark = false, style = PaletteStyle.Vibrant),
-            darkScheme = seedScheme(InamiPalette.YtmRed, dark = true, style = PaletteStyle.Vibrant)
-                .withDarkSurfaces(InamiPalette.YtmDarkSurface, InamiPalette.YtmDarkSurfaceContainer),
+            seedColor = InamiPalette.ClassicRed.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.ClassicRed, dark = false, style = PaletteStyle.Vibrant),
+            darkScheme = seedScheme(InamiPalette.ClassicRed, dark = true, style = PaletteStyle.Vibrant)
+                .withDarkSurfaces(InamiPalette.ClassicDarkSurface, InamiPalette.ClassicDarkSurfaceContainer),
             typography = InamiType.YouTubeMusic,
             shapes = InamiShapes.Rounded,
         )
@@ -123,15 +123,15 @@ object ThemePresets {
         )
     }
 
-    private val spotify by lazy {
+    private val immersing by lazy {
         ResolvedThemePreset(
-            id = ThemePresetId.SPOTIFY_REPLICA,
+            id = ThemePresetId.IMMERSING,
             name = "Sceneric Green",
             isBuiltIn = true,
-            seedColor = InamiPalette.SpotifyGreen.toArgbLong(),
-            lightScheme = seedScheme(InamiPalette.SpotifyGreen, dark = false, style = PaletteStyle.TonalSpot),
-            darkScheme = seedScheme(InamiPalette.SpotifyGreen, dark = true, style = PaletteStyle.TonalSpot)
-                .withDarkSurfaces(InamiPalette.SpotifyDarkSurface, InamiPalette.SpotifyDarkSurfaceContainer),
+            seedColor = InamiPalette.ImmersingGreen.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.ImmersingGreen, dark = false, style = PaletteStyle.TonalSpot),
+            darkScheme = seedScheme(InamiPalette.ImmersingGreen, dark = true, style = PaletteStyle.TonalSpot)
+                .withDarkSurfaces(InamiPalette.ImmersingDarkSurface, InamiPalette.ImmersingDarkSurfaceContainer),
             typography = InamiType.Spotify,
             shapes = InamiShapes.Soft,
         )
@@ -152,15 +152,15 @@ object ThemePresets {
         )
     }
 
-    private val samsungMusic by lazy {
+    private val discod by lazy {
         ResolvedThemePreset(
-            id = ThemePresetId.SAMSUNG_MUSIC,
-            name = "Samsung Music",
+            id = ThemePresetId.DISCOD,
+            name = "Disco Blue",
             isBuiltIn = true,
-            seedColor = InamiPalette.SamsungAccent.toArgbLong(),
-            lightScheme = seedScheme(InamiPalette.SamsungAccent, dark = false, style = PaletteStyle.Vibrant),
-            darkScheme = seedScheme(InamiPalette.SamsungAccent, dark = true, style = PaletteStyle.Vibrant)
-                .withDarkSurfaces(InamiPalette.SamsungBlack, InamiPalette.SamsungSurfaceContainer),
+            seedColor = InamiPalette.DiscodAccent.toArgbLong(),
+            lightScheme = seedScheme(InamiPalette.DiscodAccent, dark = false, style = PaletteStyle.Vibrant),
+            darkScheme = seedScheme(InamiPalette.DiscodAccent, dark = true, style = PaletteStyle.Vibrant)
+                .withDarkSurfaces(InamiPalette.DiscodBlack, InamiPalette.DiscodSurfaceContainer),
             typography = InamiType.SharpDark,
             shapes = InamiShapes.Sharp,
         )
@@ -169,11 +169,11 @@ object ThemePresets {
     val builtIns: Map<ThemePresetId, ResolvedThemePreset> by lazy {
         linkedMapOf(
             ThemePresetId.DYNAMIC to dynamic,
-            ThemePresetId.YOUTUBE_MUSIC to youtubeMusic,
+            ThemePresetId.CLASSIC to classic,
             ThemePresetId.PLAYFUL_PINK to playfulPink,
-            ThemePresetId.SPOTIFY_REPLICA to spotify,
+            ThemePresetId.IMMERSING to immersing,
             ThemePresetId.SHARP_DARK to sharpDark,
-            ThemePresetId.SAMSUNG_MUSIC to samsungMusic,
+            ThemePresetId.DISCOD to discod,
         )
     }
 
