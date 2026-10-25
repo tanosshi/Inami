@@ -46,16 +46,6 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "route playback through a mirror",
         "youtube blocked my connection",
     ),
-    SettingsSearchId.YT_DLP_NIGHTLY to listOf(
-        "yt dlp nightly channel",
-        "newest yt dlp build",
-        "faster youtube fixes",
-        "beta yt dlp updates",
-        "daily yt dlp releases",
-        "pre release download engine",
-        "bleeding edge streaming engine",
-        "get youtube fixes sooner",
-    ),
     SettingsSearchId.YOUTUBE_FALLBACK_FOR_SOUNDCLOUD to listOf(
         "soundcloud track will not play",
         "drm protected soundcloud song",
@@ -556,6 +546,30 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "tailnet shared folder songs",
         "download music from another computer",
     ),
+    SettingsSearchId.CHECK_FOR_UPDATES to listOf(
+        "app version number",
+        "is there a new version",
+        "update inami",
+        "latest release github",
+        "what version am i on",
+        "dac driver version",
+        "usb driver build",
+        "about this app",
+    ),
+    SettingsSearchId.SOURCE_CODE to listOf(
+        "github repository",
+        "open source code",
+        "gpl license",
+        "gplv3 source offer",
+        "view code on github",
+        "report a bug issue",
+        "contribute to inami",
+        "free software license",
+        "credits and attributions",
+        "wikimedia photo authors",
+        "sponsorblock licence",
+        "powered by audioscrobbler",
+    ),
 )
 
 private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
@@ -568,7 +582,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "fetch artist images album covers and song details",
         "select what information gets enriched automatically",
         "musicbrainz deezer genius lrclib metadata services",
-        "kugou lrc.red binilyrics synced lyrics discogs styles cover art archive scans",
+        "kugou binilyrics synced lyrics discogs styles cover art archive scans",
     ),
     SettingsSearchId.YOUTUBE_ENGINE to listOf(
         "youtube music search chip ytm provider newpipe connector",
@@ -963,7 +977,7 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "follow along with the exact word being sung",
         "turn off syllable fill animation in synced lyrics",
         "show only line by line lyric timing",
-        "kugou netease lrc.red word sync",
+        "kugou netease word sync",
     ),
     SettingsSearchId.PROCESS_LYRICS to listOf(
         "remove intro verse chorus outro headings from lyrics",

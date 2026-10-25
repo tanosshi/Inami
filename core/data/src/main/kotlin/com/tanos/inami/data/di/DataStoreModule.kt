@@ -1,5 +1,6 @@
 package com.tanos.inami.data.di
 
+import com.tanos.inami.common.DistributionFeatures
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -37,6 +38,6 @@ internal object DataStoreModule {
 
     @Provides
     @Singleton
-    fun provideSettingsDataStore(dataStore: DataStore<Preferences>): SettingsDataStore =
-        SettingsDataStore(dataStore)
+    fun provideSettingsDataStore(dataStore: DataStore<Preferences>, features: DistributionFeatures): SettingsDataStore =
+        SettingsDataStore(dataStore, onlineMusic = features.onlineMusic)
 }

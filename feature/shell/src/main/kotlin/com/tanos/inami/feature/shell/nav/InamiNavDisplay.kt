@@ -7,9 +7,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.tanos.inami.feature.shell.settings.SettingsCategory
+import com.tanos.inami.provider.ui.HigherQualitySongs
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.ProviderNavigator
+import com.tanos.inami.provider.ui.ProviderSettingsSection
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -55,7 +61,6 @@ import com.tanos.inami.feature.shell.screens.TagEditorScreen
 import com.tanos.inami.feature.shell.screens.TracksScreen
 import com.tanos.inami.feature.shell.settings.EnrichmentProgressScreen
 import com.tanos.inami.feature.shell.settings.HiltEnrichmentProgressViewModel
-import com.tanos.inami.feature.shell.settings.HigherQualitySongsScreen
 import com.tanos.inami.feature.shell.settings.ResolveProgressScreen
 import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
@@ -86,6 +91,30 @@ fun InamiNavDisplay(
     onOpenDownloads: () -> Unit = { backStack.add(Downloads) },
 ) {
     val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
+    val providers = LocalProviders.current
+    val navigateBack by rememberUpdatedState(onNavigateBack)
+    val providerNavigator = remember(backStack) {
+        object : ProviderNavigator {
+            override fun open(key: NavKey) {
+                backStack.add(key)
+            }
+
+            override fun openSettings(section: ProviderSettingsSection) {
+                backStack.add(
+                    SettingsCategoryDetail(
+                        when (section) {
+                            ProviderSettingsSection.PROVIDERS -> SettingsCategory.PROVIDERS
+                            ProviderSettingsSection.DOWNLOADS -> SettingsCategory.DOWNLOADS
+                        },
+                    ),
+                )
+            }
+
+            override fun back() {
+                navigateBack()
+            }
+        }
+    }
     val twoPane = supportsTwoPane()
     val tracker = rememberNavMotionTracker(backStack)
     val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
@@ -106,6 +135,7 @@ fun InamiNavDisplay(
         },
         predictivePopTransitionSpec = { predictiveBack(motion, shiftPx) },
         entryProvider = entryProvider<NavKey> {
+            providers.uis.forEach { ui -> with(ui) { screens(providerNavigator) } }
             entry<Home> {
                 HomeScreen(
                     onOpenAlbum = onOpenAlbum,
@@ -505,12 +535,6 @@ fun InamiNavDisplay(
                     onNavigateUp = { onNavigateBack() },
                     onCustomizeEnricher = { backStack.add(MetadataEnricherSettings) },
                     viewModel = hiltViewModel<HiltEnrichmentProgressViewModel>(),
-                )
-            }
-            entry<HigherQualitySongs> {
-                HigherQualitySongsScreen(
-                    onNavigateUp = { onNavigateBack() },
-                    onOpenSettingsCategory = { backStack.add(SettingsCategoryDetail(it)) },
                 )
             }
             entry<ResolveProgress> {

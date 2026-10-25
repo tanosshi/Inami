@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import java.util.Optional
 import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
@@ -136,7 +137,7 @@ class CrossSyncTrackDownloaderImplTest {
             )
         }
         return CrossSyncTrackDownloaderImpl(
-            downloadController = controller,
+            downloadControllerSlot = Optional.of(controller),
             settingsRepository = settings,
             downloadRepository = downloads,
             libraryRepository = library,

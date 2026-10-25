@@ -1,7 +1,17 @@
 package com.tanos.inami.common
 
 object InamiConstants {
-    const val USER_AGENT = "Inami/1.0 ( https://github.com/tanos/inami )"
+    const val APP_VERSION = BuildConfig.APP_VERSION
+    const val APP_VERSION_CODE = BuildConfig.APP_VERSION_CODE
+
+    const val REPOSITORY_URL = "https://github.com/tanosshi/inami"
+    const val WEBSITE_URL = "https://inami.app"
+    const val PRIVACY_POLICY_URL = "$WEBSITE_URL/privacy"
+
+    const val CONTACT_EMAIL = "taanossh.i@gmail.com"
+
+    /** MusicBrainz-style identity: `App/version ( contact )`. Metadata APIs rate-limit and ban spoofed browsers. */
+    const val USER_AGENT = "Inami/$APP_VERSION ( $REPOSITORY_URL ; $CONTACT_EMAIL )"
 
     const val BROWSER_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -13,8 +23,6 @@ object InamiConstants {
     const val PLAYBACK_CHANNEL_ID = "inami_playback"
 
     const val DOWNLOAD_CHANNEL_ID = "inami_download"
-
-    const val FLOATING_LYRICS_CHANNEL_ID = "inami_floating_lyrics"
 
     const val PLAY_COMPLETION_FRACTION = 0.5f
 

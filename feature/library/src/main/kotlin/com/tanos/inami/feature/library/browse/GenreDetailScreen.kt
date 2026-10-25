@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ProviderCapability
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -69,6 +71,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.feature.library.home.isExternalGenre
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
@@ -200,6 +203,7 @@ class GenreDetailViewModel @Inject constructor(
                 when (val result = bridge.launch(track.name, track.artist)) {
                     is LastFmLaunchResult.Local -> eventChannel.send(GenreDetailEvent.PlayLocal(result.songId))
                     LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotInLibrary -> eventChannel.send(GenreDetailEvent.Message(notInLibraryMessage(track.name)))
                     LastFmLaunchResult.NotFound -> eventChannel.send(GenreDetailEvent.Message("Couldn't find \"${track.name}\" to play"))
                     LastFmLaunchResult.Failed -> eventChannel.send(GenreDetailEvent.Message("Couldn't start \"${track.name}\""))
                 }
@@ -249,11 +253,16 @@ fun GenreDetailScreen(
     ) { innerPadding ->
         val listModifier = Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize()
         if (external) {
+            val canStream = LocalProviders.current.supports(ProviderCapability.STREAM)
             val sections by viewModel.online.collectAsStateWithLifecycle()
             val resolving by viewModel.resolvingKey.collectAsStateWithLifecycle()
             LazyColumn(state = listState, modifier = listModifier, contentPadding = contentPadding) {
                 item(key = "hero") {
-                    GenreHero(name = genreName, subtitle = "Not in your library yet · tap a song to stream it", onLastFm = true)
+                    GenreHero(
+                        name = genreName,
+                        subtitle = if (canStream) "Not in your library yet · tap a song to stream it" else "Popular on Last.fm · not in your library yet",
+                        onLastFm = true,
+                    )
                 }
                 onlineSections(sections, genreName, resolving, viewModel::play, viewModel::retry)
             }

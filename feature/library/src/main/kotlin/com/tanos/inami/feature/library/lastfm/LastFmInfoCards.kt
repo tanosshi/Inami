@@ -54,6 +54,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.LastFmSimilarArtist
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -77,7 +79,8 @@ fun LastFmArtistCard(
         StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
         Tags(info.tags)
         info.bio?.let { ExpandableText(it) }
-        if (info.similar.isNotEmpty()) {
+        val providers = LocalProviders.current
+        if (info.similar.isNotEmpty() && providers.channel != DistributionChannel.PLAY) {
             Text("Similar artists", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
             val similar by remember(info.similar) { viewModel.similarWithPhotos(info.similar) }
                 .collectAsStateWithLifecycle(initialValue = info.similar)

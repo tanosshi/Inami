@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.DistributionFeatures
 import android.content.Context
 import com.tanos.inami.data.AutoPlaylistRepository
 import dagger.Lazy
@@ -56,8 +57,17 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val songDao: SongDao,
     private val settingsRepository: SettingsRepository,
     private val autoPlaylists: Lazy<AutoPlaylistRepository>,
+    private val features: DistributionFeatures,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlaylistRepository {
+
+    /** Without online music an unmatched entry could never play, so only library songs are imported. */
+    private suspend fun matchImport(m3uContent: String): List<M3uPlaylistImporter.Match> {
+        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        if (features.onlineMusic || matches.isEmpty()) return matches
+        return matches.filter { it.song != null }
+            .ifEmpty { throw IllegalArgumentException("None of these songs are in your library") }
+    }
 
     override fun observePlaylists(): Flow<List<Playlist>> =
         combine(
@@ -375,7 +385,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         m3uContent: String,
     ): Pair<Long, PlaylistImportLog> = withContext(ioDispatcher) {
         val importedAt = Instant.now().epochSecond
-        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        val matches = matchImport(m3uContent)
         require(matches.isNotEmpty()) { "This file does not contain any playlist entries" }
         val items = matches.mapIndexed { index, match ->
             PlaylistImportItemEntity(
@@ -417,7 +427,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         replaceExisting: Boolean,
     ): Pair<Long, PlaylistImportLog> = withContext(ioDispatcher) {
         val importedAt = Instant.now().epochSecond
-        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        val matches = matchImport(m3uContent)
         val items = matches.mapIndexed { index, match ->
             PlaylistImportItemEntity(
                 importLogId = 0,
@@ -493,7 +503,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         firstSync: Boolean,
         syncedAtSec: Long,
     ): PlaylistImportLog = withContext(ioDispatcher) {
-        val matches = M3uPlaylistImporter.match(m3uContent, songDao.getAllActive())
+        val matches = matchImport(m3uContent)
         val matchedSongIds = matches.mapNotNull { it.song?.id }
         playlistDao.syncLinkedPlaylistMembers(
             playlistId = playlistId,

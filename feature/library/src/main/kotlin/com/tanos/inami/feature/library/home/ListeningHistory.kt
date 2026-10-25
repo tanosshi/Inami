@@ -9,6 +9,7 @@ import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmPeriod
 import com.tanos.inami.model.LastFmRecentTrack
@@ -304,6 +305,7 @@ class ListeningHistoryViewModel @Inject constructor(
                 when (val result = bridge.launch(entry.title, entry.artist)) {
                     is LastFmLaunchResult.Local -> playEvents.send(result.songId)
                     LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotInLibrary -> userMessage.value = notInLibraryMessage(entry.title)
                     LastFmLaunchResult.NotFound -> userMessage.value = "Couldn't find \"${entry.title}\" to play"
                     LastFmLaunchResult.Failed -> userMessage.value = "Couldn't start \"${entry.title}\""
                 }

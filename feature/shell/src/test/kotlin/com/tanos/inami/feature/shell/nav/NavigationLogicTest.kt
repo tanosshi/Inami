@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.nav
 
+import com.tanos.inami.provider.ui.HigherQualitySongs
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.model.LibraryTab

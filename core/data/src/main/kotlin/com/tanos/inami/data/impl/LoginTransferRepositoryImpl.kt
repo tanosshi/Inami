@@ -11,7 +11,8 @@ import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.data.internal.LoginBundleCipher
-import com.tanos.inami.data.internal.SoulseekCredentialStore
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.model.LastFmProfile
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,22 +25,21 @@ import kotlinx.serialization.json.Json
 @Singleton
 internal class LoginTransferRepositoryImpl @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
-    private val soulseekRepository: SoulseekRepository,
+    private val soulseekRepository: Optional<SoulseekRepository>,
     private val lastFmRepository: LastFmRepository,
     private val lastFmSessionStore: LastFmSessionStore,
-    private val soulseekCredentialStore: SoulseekCredentialStore,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : LoginTransferRepository {
     private val json = Json { ignoreUnknownKeys = true; prettyPrint = true }
 
     override suspend fun exportAll(passphrase: CharArray): Result<String> = runCatching {
-        val soulseek = soulseekCredentialStore.get()
+        val soulseek = soulseekRepository.getOrNull()?.savedLogin()
         val lastFm = lastFmSessionStore.profile.value
         val plain = json.encodeToString(
             LoginBundle.serializer(),
             LoginBundle(
                 youtubeMusicCookies = youtubeMusicRepository.exportSession(),
-                soulseek = soulseek?.let { SoulseekSession(it.username, it.password) },
+                soulseek = soulseek?.let { (username, password) -> SoulseekSession(username, password) },
                 lastFm = lastFm?.let { LastFmSession(it.username, it.sessionKey, it.avatarUrl) },
             ),
         )
@@ -73,8 +73,9 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
                 }
         }
 
-        bundle.soulseek?.let { session ->
-            runCatching { soulseekRepository.login(session.username, session.password) }
+        val soulseek = soulseekRepository.getOrNull()
+        if (soulseek != null) bundle.soulseek?.let { session ->
+            runCatching { soulseek.login(session.username, session.password) }
                 .onSuccess { imported += "Soulseek" }
                 .onFailure { error ->
                     if (error is CancellationException) throw error

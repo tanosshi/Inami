@@ -47,6 +47,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.Reply
@@ -156,12 +157,11 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ThemePresetId
 import java.util.Locale
-import dev.oneuiproject.oneui.R as OneUiR
 
 
 
 @Composable
-fun SpotifyPlayerSheet(
+fun ImmersingPlayerSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
@@ -181,7 +181,7 @@ fun SpotifyPlayerSheet(
     val currentLine = rememberCurrentLyricLine()
     val isLyricsAvailable = rememberLyricsAvailable()
 
-    SpotifyPlayerSheetContent(
+    ImmersingPlayerSheetContent(
         state = state,
         findingDownloadSources = findingDownloadSources,
         lyricsLine = currentLine,
@@ -209,7 +209,7 @@ fun SpotifyPlayerSheet(
 }
 
 @Composable
-fun SpotifyPlayerSheetContent(
+fun ImmersingPlayerSheetContent(
     state: PlayerUiState,
     findingDownloadSources: Boolean = false,
     lyricsLine: com.tanos.inami.model.LyricLine?,
@@ -239,7 +239,7 @@ fun SpotifyPlayerSheetContent(
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
 
     Box(modifier = modifier.fillMaxSize()) {
-        SpotifyArtworkBackdrop(song)
+        ImmersingArtworkBackdrop(song)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -362,7 +362,7 @@ fun SpotifyPlayerSheetContent(
                 Crossfade(
                     targetState = lyricsExpanded,
                     animationSpec = animationSpeed.crossfadeSpec(),
-                    label = "spotifyLyrics",
+                    label = "immersingLyrics",
                 ) { expanded ->
                     if (expanded) {
                         EmbeddedLyricsPanel(
@@ -391,7 +391,7 @@ fun SpotifyPlayerSheetContent(
                                     (slideInVertically { it } + fadeIn()) togetherWith
                                         (slideOutVertically { -it } + fadeOut())
                                 },
-                                label = "spotifyLiveLyric",
+                                label = "immersingLiveLyric",
                                 modifier = Modifier.align(Alignment.BottomStart),
                             ) { line ->
                                 if (line != null) {
@@ -425,8 +425,8 @@ fun SpotifyPlayerSheetContent(
                         if (direction == SwipeSkipDirection.NEXT) onSkipToNext() else onSkipToPrevious()
                     },
                     modifier = Modifier.weight(1f),
-                    previewContent = { preview -> SpotifySongRow(preview) },
-                ) { song -> SpotifySongRow(song) }
+                    previewContent = { preview -> ImmersingSongRow(preview) },
+                ) { song -> ImmersingSongRow(song) }
                 if (showLike) {
                     IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
                         if (findingDownloadSources) {
@@ -437,7 +437,7 @@ fun SpotifyPlayerSheetContent(
                             )
                         } else {
                             Icon(
-                                painter = painterResource(R.drawable.spotify_like),
+                                painter = painterResource(R.drawable.symbol_favorite),
                                 contentDescription = if (state.isLiked) "In your library" else "Add to library",
                                 tint = if (state.isLiked) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.8f),
                                 modifier = Modifier.size(16.dp),
@@ -467,8 +467,8 @@ fun SpotifyPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showShuffle) {
-                    SpotifyToggleIcon(
-                        iconRes = R.drawable.spotify_shuffle,
+                    ImmersingToggleIcon(
+                        iconRes = R.drawable.symbol_shuffle,
                         contentDescription = "Shuffle",
                         active = state.shuffleEnabled,
                         activeTint = MaterialTheme.colorScheme.primary,
@@ -480,7 +480,7 @@ fun SpotifyPlayerSheetContent(
                 }
                 IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
                     Icon(
-                        painter = painterResource(R.drawable.spotify_previous),
+                        painter = painterResource(R.drawable.symbol_skip_previous_fill),
                         contentDescription = "Previous",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
@@ -498,15 +498,15 @@ fun SpotifyPlayerSheetContent(
                 }
                 IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                     Icon(
-                        painter = painterResource(R.drawable.spotify_next),
+                        painter = painterResource(R.drawable.symbol_skip_next_fill),
                         contentDescription = "Next",
                         tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
                 }
                 if (showSleepTimer) {
-                    SpotifyToggleIcon(
-                        iconRes = R.drawable.spotify_sleep_timer,
+                    ImmersingToggleIcon(
+                        iconRes = R.drawable.symbol_bedtime,
                         contentDescription = "Sleep timer",
                         active = state.sleepTimerActive,
                         activeTint = MaterialTheme.colorScheme.primary,
@@ -529,7 +529,7 @@ fun SpotifyPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.spotify_connect_to_a_device),
+                    painter = painterResource(R.drawable.symbol_devices),
                     contentDescription = null,
                     tint = Color.White.copy(alpha = 0.5f),
                     modifier = Modifier.padding(start = 14.dp).size(14.dp),
@@ -538,7 +538,7 @@ fun SpotifyPlayerSheetContent(
                 if (showShare) {
                     IconButton(onClick = { context.shareSong(song) }) {
                         Icon(
-                            painter = painterResource(R.drawable.spotify_share),
+                            painter = painterResource(R.drawable.symbol_share),
                             contentDescription = "Share",
                             tint = Color.White.copy(alpha = 0.8f),
                             modifier = Modifier.size(16.dp),
@@ -546,8 +546,8 @@ fun SpotifyPlayerSheetContent(
                     }
                 }
                 if (showLyrics) {
-                    SpotifyToggleIcon(
-                        iconRes = R.drawable.spotify_lyrics,
+                    ImmersingToggleIcon(
+                        iconRes = R.drawable.symbol_lyrics,
                         contentDescription = "Lyrics",
                         active = isLyricsAvailable,
                         activeTint = MaterialTheme.colorScheme.primary,
@@ -561,7 +561,7 @@ fun SpotifyPlayerSheetContent(
 }
 
 @Composable
-private fun SpotifySongRow(song: Song?) {
+private fun ImmersingSongRow(song: Song?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         ArtworkImage(
             model = song?.artworkUri,
@@ -591,7 +591,7 @@ private fun SpotifySongRow(song: Song?) {
 }
 
 @Composable
-private fun SpotifyArtworkBackdrop(song: Song?) {
+private fun ImmersingArtworkBackdrop(song: Song?) {
     var artworkUnusable by remember(song?.artworkUri) { mutableStateOf(false) }
     val showFallback = song?.artworkUri == null || artworkUnusable
     if (!showFallback) {
@@ -613,18 +613,33 @@ private fun SpotifyArtworkBackdrop(song: Song?) {
         )
     }
     if (showFallback) {
-        Image(
-            painter = painterResource(R.drawable.fallback_player),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop,
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.tertiaryContainer,
+                            Color.Black,
+                        ),
+                    ),
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.MusicNote,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.18f),
+                modifier = Modifier.fillMaxSize(0.4f),
+            )
+        }
     }
 }
 
 
 @Composable
-fun YtmPlayerSheet(
+fun ClassicPlayerSheet(
     onClose: () -> Unit,
     avatarUrl: String? = null,
     profileLetter: String = "I",
@@ -660,7 +675,7 @@ fun YtmPlayerSheet(
 
     val tint = rememberArtworkTint(state.currentSong?.artworkUri, MaterialTheme.colorScheme.surface)
 
-    YtmPlayerSheetContent(
+    ClassicPlayerSheetContent(
         state = state,
         findingDownloadSources = findingDownloadSources,
         commentsState = commentsState,
@@ -723,7 +738,7 @@ private fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, o
 }
 
 @Composable
-fun YtmPlayerSheetContent(
+fun ClassicPlayerSheetContent(
     state: PlayerUiState,
     findingDownloadSources: Boolean = false,
     commentsState: YtmCommentsUi,
@@ -948,7 +963,7 @@ fun YtmPlayerSheetContent(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (showLike) {
-                        YtmPill(
+                        ClassicPill(
                             icon = if (state.isLiked) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
                             label = formatYtmCount(
                                 ((song?.id ?: 0L) * 37L).mod(98_000L) + if (state.isLiked) 1L else 0L,
@@ -959,7 +974,7 @@ fun YtmPlayerSheetContent(
                         )
                     }
                     if (showComments) {
-                        YtmPill(
+                        ClassicPill(
                             icon = Icons.Filled.ChatBubbleOutline,
                             label = commentCount,
                             emphasized = false,
@@ -967,7 +982,7 @@ fun YtmPlayerSheetContent(
                         )
                     }
                     if (showShare) {
-                        YtmPill(
+                        ClassicPill(
                             icon = Icons.AutoMirrored.Outlined.Reply,
                             label = formatYtmCount((song?.id ?: 0L).mod(9_000L) + 500L),
                             emphasized = false,
@@ -976,7 +991,7 @@ fun YtmPlayerSheetContent(
                         )
                     }
                     if (showDownload && song?.source == SongSource.STREAM) {
-                        YtmPill(
+                        ClassicPill(
                             icon = Icons.Filled.Download,
                             label = if (findingDownloadSources) "Finding…" else "Download",
                             emphasized = false,
@@ -1075,7 +1090,7 @@ fun YtmPlayerSheetContent(
                 targetOffsetY = { it },
             ) + fadeOut(animationSpec = InamiMotion.current.fastEffects()),
         ) {
-            YtmExpandedLyrics(
+            ClassicExpandedLyrics(
                 state = lyricsUiState,
                 positionMs = lyricsPositionMs,
                 clock = lyricsClock,
@@ -1234,7 +1249,7 @@ fun YtmPlayerSheetContent(
 }
 
 @Composable
-private fun YtmExpandedLyrics(
+private fun ClassicExpandedLyrics(
     state: LyricsUiState,
     positionMs: State<Long>,
     clock: com.tanos.inami.feature.lyrics.LyricsPlaybackClock?,
@@ -1347,7 +1362,7 @@ private fun YtmCommentRow(
 }
 
 @Composable
-private fun YtmPill(
+private fun ClassicPill(
     icon: ImageVector,
     label: String,
     emphasized: Boolean,
@@ -1389,7 +1404,7 @@ private fun YtmPill(
 }
 
 @Composable
-fun SamsungPlayerSheet(
+fun DiscodPlayerSheet(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
@@ -1411,7 +1426,7 @@ fun SamsungPlayerSheet(
     val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
     val isLyricsAvailable = rememberLyricsAvailable()
 
-    SamsungPlayerSheetContent(
+    DiscodPlayerSheetContent(
         state = state,
         findingDownloadSources = findingDownloadSources,
         tintColor = tint,
@@ -1443,7 +1458,7 @@ fun SamsungPlayerSheet(
 }
 
 @Composable
-fun SamsungPlayerSheetContent(
+fun DiscodPlayerSheetContent(
     state: PlayerUiState,
     findingDownloadSources: Boolean = false,
     tintColor: Color,
@@ -1478,17 +1493,17 @@ fun SamsungPlayerSheetContent(
     val coverFraction by animateFloatAsState(
         targetValue = if (coverIsShrunk) 0.47f else 0.80f,
         animationSpec = motion.spatial(),
-        label = "samsungCoverFraction",
+        label = "discodCoverFraction",
     )
     val coverTopOffset by animateDpAsState(
         targetValue = if (coverIsShrunk) 29.dp else 0.dp,
         animationSpec = motion.spatial(),
-        label = "samsungCoverTopOffset",
+        label = "discodCoverTopOffset",
     )
     val titleTopPadding by animateDpAsState(
         targetValue = if (coverIsShrunk) 30.dp else 20.dp,
         animationSpec = motion.spatial(),
-        label = "samsungTitleTopPadding",
+        label = "discodTitleTopPadding",
     )
 
     val gradientBottom = lerp(tintColor, Color.Black, 0.58f)
@@ -1543,7 +1558,7 @@ fun SamsungPlayerSheetContent(
                 modifier = Modifier.padding(start = 10.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.samsung_arrow_down),
+                    painter = painterResource(R.drawable.symbol_keyboard_arrow_down),
                     contentDescription = "Close",
                     tint = Color.White
                 )
@@ -1573,7 +1588,7 @@ fun SamsungPlayerSheetContent(
                 }
                 IconButton(onClick = { lyricsExpanded = false }) {
                     Icon(
-                        painter = painterResource(OneUiR.drawable.ic_oui_text),
+                        painter = painterResource(R.drawable.symbol_lyrics),
                         contentDescription = "Hide lyrics",
                         tint = Color.White,
                         modifier = Modifier.size(22.dp),
@@ -1582,21 +1597,21 @@ fun SamsungPlayerSheetContent(
             } else {
                 Spacer(Modifier.weight(1f))
                 Icon(
-                    painter = painterResource(R.drawable.samsung_popup_player),
+                    painter = painterResource(R.drawable.symbol_picture_in_picture_alt),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Icon(
-                    painter = painterResource(R.drawable.samsung_volume_up),
+                    painter = painterResource(R.drawable.symbol_volume_up),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Icon(
-                    painter = painterResource(OneUiR.drawable.ic_oui_equalizer_2),
+                    painter = painterResource(R.drawable.symbol_equalizer),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(24.dp),
@@ -1611,7 +1626,7 @@ fun SamsungPlayerSheetContent(
                         modifier = Modifier.padding(end = 10.dp),
                     ) {
                         Icon(
-                            painter = painterResource(OneUiR.drawable.ic_oui_more),
+                            painter = painterResource(R.drawable.symbol_more_vert),
                             contentDescription = "More",
                             tint = Color.White
                         )
@@ -1696,7 +1711,7 @@ fun SamsungPlayerSheetContent(
             Crossfade(
                 targetState = lyricsExpanded,
                 animationSpec = motion.fastEffects(),
-                label = "samsungLyrics",
+                label = "discodLyrics",
             ) { expanded ->
                 if (expanded) {
                     EmbeddedLyricsPanel(
@@ -1720,7 +1735,7 @@ fun SamsungPlayerSheetContent(
                 if (showQueue) {
                     IconButton(onClick = onOpenQueue) {
                         Icon(
-                            painter = painterResource(OneUiR.drawable.ic_oui_list_audio),
+                            painter = painterResource(R.drawable.symbol_queue_music),
                             contentDescription = "Queue",
                             tint = Color.White
                         )
@@ -1728,7 +1743,7 @@ fun SamsungPlayerSheetContent(
                 } else if (showLyrics && isLyricsAvailable) {
                     IconButton(onClick = { lyricsExpanded = !lyricsExpanded }) {
                         Icon(
-                            painter = painterResource(OneUiR.drawable.ic_oui_text),
+                            painter = painterResource(R.drawable.symbol_lyrics),
                             contentDescription = "Lyrics",
                             tint = Color.White
                         )
@@ -1748,8 +1763,8 @@ fun SamsungPlayerSheetContent(
                         } else {
                             Icon(
                                 painter = painterResource(
-                                    if (state.isLiked) OneUiR.drawable.ic_oui_heart
-                                    else OneUiR.drawable.ic_oui_heart_outline
+                                    if (state.isLiked) R.drawable.symbol_favorite_fill
+                                    else R.drawable.symbol_favorite
                                 ),
                                 contentDescription = "Favourite",
                                 tint = Color.White,
@@ -1758,7 +1773,7 @@ fun SamsungPlayerSheetContent(
                     }
                     IconButton(onClick = onToggleLike, enabled = !state.isLiked && !findingDownloadSources) {
                         Icon(
-                            painter = painterResource(OneUiR.drawable.ic_oui_add),
+                            painter = painterResource(R.drawable.symbol_add),
                             contentDescription = "Add to favourites",
                             tint = Color.White,
                         )
@@ -1798,8 +1813,8 @@ fun SamsungPlayerSheetContent(
                 IconButton(onClick = onToggleShuffle) {
                     Icon(
                         painter = painterResource(
-                            if (state.shuffleEnabled) OneUiR.drawable.ic_oui_shuffle
-                            else OneUiR.drawable.ic_oui_shuffle_off
+                            if (state.shuffleEnabled) R.drawable.symbol_shuffle_on
+                            else R.drawable.symbol_shuffle
                         ),
                         contentDescription = "Shuffle",
                         tint = Color.White
@@ -1810,18 +1825,18 @@ fun SamsungPlayerSheetContent(
             }
             IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
                 Icon(
-                    painter = painterResource(R.drawable.samsung_previous),
+                    painter = painterResource(R.drawable.symbol_skip_previous_fill),
                     contentDescription = "Previous",
                     tint = Color.White,
                     modifier = Modifier.size(26.dp),
                 )
             }
             IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
-                SamsungPlayIcon(state = state, size = 34.dp, tint = Color.White)
+                DiscodPlayIcon(state = state, size = 34.dp, tint = Color.White)
             }
             IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
                 Icon(
-                    painter = painterResource(R.drawable.samsung_next),
+                    painter = painterResource(R.drawable.symbol_skip_next_fill),
                     contentDescription = "Next",
                     tint = Color.White,
                     modifier = Modifier.size(26.dp),
@@ -1829,9 +1844,9 @@ fun SamsungPlayerSheetContent(
             }
             if (showRepeat) {
                 val repeatIcon = when (state.repeatMode) {
-                    RepeatMode.OFF -> OneUiR.drawable.ic_oui_repeat_off
-                    RepeatMode.ALL -> OneUiR.drawable.ic_oui_repeat_all
-                    RepeatMode.ONE -> OneUiR.drawable.ic_oui_repeat_1
+                    RepeatMode.OFF -> R.drawable.symbol_repeat
+                    RepeatMode.ALL -> R.drawable.symbol_repeat_on
+                    RepeatMode.ONE -> R.drawable.symbol_repeat_one_on
                 }
                 IconButton(onClick = onCycleRepeatMode) {
                     Icon(
@@ -1862,7 +1877,7 @@ private fun PresetCoverSwipePreview(song: Song, shape: RoundedCornerShape) {
 }
 
 @Composable
-private fun SamsungPlayIcon(
+private fun DiscodPlayIcon(
     state: PlayerUiState,
     size: Dp,
     tint: Color,
@@ -1876,8 +1891,8 @@ private fun SamsungPlayIcon(
     } else {
         Icon(
             painter = painterResource(
-                if (state.isPlaying) OneUiR.drawable.ic_oui_control_pause
-                else OneUiR.drawable.ic_oui_control_play
+                if (state.isPlaying) R.drawable.symbol_pause_fill
+                else R.drawable.symbol_play_arrow_fill
             ),
             contentDescription = if (state.isPlaying) "Pause" else "Play",
             tint = tint,
@@ -1982,7 +1997,7 @@ private fun PresetToggleIcon(
 }
 
 @Composable
-private fun SpotifyToggleIcon(
+private fun ImmersingToggleIcon(
     iconRes: Int,
     contentDescription: String,
     active: Boolean,
@@ -2011,7 +2026,7 @@ private fun formatMs(ms: Long): String {
 
 @Preview
 @Composable
-private fun YtmPlayerSheetPreview() {
+private fun ClassicPlayerSheetPreview() {
     val sampleSong = Song(
         id = 1L,
         title = "Moonlight Sunrise",
@@ -2039,8 +2054,8 @@ private fun YtmPlayerSheetPreview() {
         )
     )
 
-    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.YOUTUBE_MUSIC), darkTheme = true) {
-        YtmPlayerSheetContent(
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.CLASSIC), darkTheme = true) {
+        ClassicPlayerSheetContent(
             state = sampleState,
             commentsState = sampleComments,
             lyricsUiState = LyricsUiState(),
@@ -2142,8 +2157,8 @@ private fun YtmCommentsSheetPreview() {
         ),
     )
 
-    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.YOUTUBE_MUSIC), darkTheme = true) {
-        YtmPlayerSheetContent(
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.CLASSIC), darkTheme = true) {
+        ClassicPlayerSheetContent(
             state = sampleState,
             commentsState = sampleComments,
             lyricsUiState = LyricsUiState(),
@@ -2170,7 +2185,7 @@ private fun YtmCommentsSheetPreview() {
 
 @Preview
 @Composable
-private fun SpotifyPlayerSheetPreview() {
+private fun ImmersingPlayerSheetPreview() {
     val sampleSong = Song(
         id = 2L,
         title = "Hype Boy",
@@ -2192,8 +2207,8 @@ private fun SpotifyPlayerSheetPreview() {
         isLiked = false
     )
 
-    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.SPOTIFY_REPLICA), darkTheme = true) {
-        SpotifyPlayerSheetContent(
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.IMMERSING), darkTheme = true) {
+        ImmersingPlayerSheetContent(
             state = sampleState,
             lyricsLine = com.tanos.inami.model.LyricLine(0L, "I'm feeling like my heart is hollow"),
             isLyricsAvailable = true,
@@ -2212,7 +2227,7 @@ private fun SpotifyPlayerSheetPreview() {
 
 @Preview
 @Composable
-private fun SamsungPlayerSheetPreview() {
+private fun DiscodPlayerSheetPreview() {
     val sampleSong = Song(
         id = 3L,
         title = "Ditto",
@@ -2234,8 +2249,8 @@ private fun SamsungPlayerSheetPreview() {
         isLiked = true
     )
 
-    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.SAMSUNG_MUSIC), darkTheme = true) {
-        SamsungPlayerSheetContent(
+    InamiTheme(preset = ThemePresets.builtIn(ThemePresetId.DISCOD), darkTheme = true) {
+        DiscodPlayerSheetContent(
             state = sampleState,
             tintColor = Color(0xFF2196F3), // Ultra Vibrant Blue
             isLyricsAvailable = true,

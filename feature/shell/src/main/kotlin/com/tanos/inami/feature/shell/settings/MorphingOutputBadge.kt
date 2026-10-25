@@ -64,6 +64,7 @@ internal fun MorphingOutputBadge(
     level: () -> Float,
     modifier: Modifier = Modifier,
     size: Dp = 72.dp,
+    description: String = "Output shape",
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
@@ -139,7 +140,7 @@ internal fun MorphingOutputBadge(
                     morphTo((shapeIndex + 1) % shapes.size)
                 },
             )
-            .semantics { contentDescription = "Output shape" },
+            .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
         Canvas(

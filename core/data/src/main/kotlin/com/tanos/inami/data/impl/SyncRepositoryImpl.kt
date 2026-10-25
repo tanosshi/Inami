@@ -434,7 +434,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
                 settingsRepository.setHeadGestures(s.headGestures)
-                settingsRepository.setSamsungShrinkCoverOnPause(s.samsungShrinkCoverOnPause)
+                settingsRepository.setDiscodShrinkCoverOnPause(s.discodShrinkCoverOnPause)
             }
             BackupSettingsGroup.METADATA_AND_LYRICS -> {
                 settingsRepository.setAutoEnrichEnabled(s.autoEnrichEnabled)
@@ -476,7 +476,6 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setNewPipeResolveAmount(s.newPipeResolveAmount)
                 settingsRepository.setShowExtraSearchInformation(s.showExtraSearchInformation)
                 settingsRepository.setDeezerArtistSearchEnabled(s.deezerArtistSearchEnabled)
-                settingsRepository.setYtDlpEngineInfo(s.ytDlpVersion, s.ytDlpUpdatedAtMs)
                 settingsRepository.setSoulseekUsername(s.soulseekUsername)
                 settingsRepository.setScrobblingEnabled(s.scrobblingEnabled)
                 settingsRepository.setLastFmPreferences(s.lastFm)

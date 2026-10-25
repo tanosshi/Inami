@@ -30,6 +30,7 @@ class SettingsCategoryTest {
                 "Lyrics",
                 "Library",
                 "Metadata",
+                "Plugins",
                 "Search",
                 "YouTube Music",
                 "Last.fm",
@@ -45,6 +46,7 @@ class SettingsCategoryTest {
                 "Enrichment progress",
                 "Advanced",
                 "Diagnostics",
+                "About",
             ),
             SettingsCategory.entries.map(SettingsCategory::title),
         )

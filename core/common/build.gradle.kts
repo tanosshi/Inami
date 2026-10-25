@@ -5,6 +5,13 @@ plugins {
 
 android {
     namespace = "com.tanos.inami.common"
+    buildFeatures {
+        buildConfig = true
+    }
+    defaultConfig {
+        buildConfigField("String", "APP_VERSION", "\"${libs.versions.inamiVersionName.get()}\"")
+        buildConfigField("int", "APP_VERSION_CODE", libs.versions.inamiVersionCode.get())
+    }
 }
 
 dependencies {

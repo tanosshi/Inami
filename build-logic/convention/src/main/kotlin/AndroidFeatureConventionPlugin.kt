@@ -18,6 +18,7 @@ class AndroidFeatureConventionPlugin : Plugin<Project> {
             add("implementation", project(":core:common"))
             add("implementation", project(":core:designsystem"))
             add("implementation", project(":core:data"))
+            add("implementation", project(":core:provider-api"))
 
             add("implementation", libs.findBundle("nav3").get())
             add("implementation", libs.findLibrary("hilt-navigation-compose").get())

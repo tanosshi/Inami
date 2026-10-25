@@ -85,7 +85,7 @@ fun PlayerLookRoute(
         onFluidChange = { rememberUndo(); settingsViewModel.setFluidProgressEnabled(it) },
         onVendorToggle = { toggle, shown -> rememberUndo(); settingsViewModel.setVendorPlayerToggle(toggle, shown) },
         onVendorAnimationSpeedChange = settingsViewModel::setVendorAnimationSpeed,
-        onShrinkCoverChange = settingsViewModel::setSamsungShrinkCoverOnPause,
+        onShrinkCoverChange = settingsViewModel::setDiscodShrinkCoverOnPause,
         modifier = modifier,
     )
 }

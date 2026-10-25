@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
 import com.tanos.inami.data.metadata.ProviderTestResult
 import com.tanos.inami.data.metadata.ProviderTestStatus
 import com.tanos.inami.model.CustomMetadataProvider
@@ -27,6 +28,7 @@ class ProviderTestSectionsTest {
         val sections = providerTestSections(
             options = setOf(MetadataEnricherOption.TAGS_DISCOGS, MetadataEnricherOption.LYRICS_KUGOU),
             customProviders = custom,
+            labels = labels,
         )
 
         assertEquals(listOf("Lyrics", "Tags and details"), sections.map { it.title })
@@ -36,7 +38,7 @@ class ProviderTestSectionsTest {
 
     @Test
     fun `nothing selected means nothing to test`() {
-        val state = ProviderTestUiState(sections = providerTestSections(emptySet(), emptyList()))
+        val state = ProviderTestUiState(sections = providerTestSections(emptySet(), emptyList(), labels))
 
         assertTrue(state.sections.isEmpty())
         assertEquals(0, state.total)
@@ -45,7 +47,7 @@ class ProviderTestSectionsTest {
 
     @Test
     fun `finished once every provider answered`() {
-        val sections = providerTestSections(setOf(MetadataEnricherOption.LYRICS_LRCLIB), emptyList())
+        val sections = providerTestSections(setOf(MetadataEnricherOption.LYRICS_LRCLIB), emptyList(), labels)
         val state = ProviderTestUiState(
             sections = sections,
             results = mapOf("LYRICS_LRCLIB" to ProviderTestResult("LYRICS_LRCLIB", ProviderTestStatus.FAILED, "HTTP 503")),
@@ -54,4 +56,6 @@ class ProviderTestSectionsTest {
         assertTrue(state.finished)
         assertEquals(1, state.count(ProviderTestStatus.FAILED))
     }
+
+    private val labels = MetadataExtensions.BUILT_IN_LABELS + (MetadataEnricherOption.LYRICS_KUGOU to "Kugou")
 }

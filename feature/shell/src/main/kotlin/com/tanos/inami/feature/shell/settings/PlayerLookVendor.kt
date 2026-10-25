@@ -79,14 +79,14 @@ internal enum class VendorPlayerToggle(val title: String, val icon: ImageVector)
 }
 
 internal fun UiPreset.vendorToggles(): List<VendorPlayerToggle> = when (this) {
-    UiPreset.SPOTIFY -> listOf(
+    UiPreset.IMMERSING -> listOf(
         VendorPlayerToggle.LIKE,
         VendorPlayerToggle.SHUFFLE,
         VendorPlayerToggle.LYRICS,
         VendorPlayerToggle.SLEEP_TIMER,
         VendorPlayerToggle.SHARE,
     )
-    UiPreset.YOUTUBE_MUSIC -> listOf(
+    UiPreset.CLASSIC -> listOf(
         VendorPlayerToggle.LIKE,
         VendorPlayerToggle.SHUFFLE,
         VendorPlayerToggle.REPEAT,
@@ -96,7 +96,7 @@ internal fun UiPreset.vendorToggles(): List<VendorPlayerToggle> = when (this) {
         VendorPlayerToggle.SHARE,
         VendorPlayerToggle.DOWNLOAD,
     )
-    UiPreset.SAMSUNG_MUSIC -> listOf(
+    UiPreset.DISCOD -> listOf(
         VendorPlayerToggle.LIKE,
         VendorPlayerToggle.SHUFFLE,
         VendorPlayerToggle.REPEAT,
@@ -119,13 +119,13 @@ internal fun AppSettings.isShown(toggle: VendorPlayerToggle): Boolean = when (to
 }
 
 private fun UiPreset.displayName(): String = when (this) {
-    UiPreset.SPOTIFY -> "Spotify"
-    UiPreset.YOUTUBE_MUSIC -> "YouTube Music"
-    UiPreset.SAMSUNG_MUSIC -> "Samsung Music"
+    UiPreset.IMMERSING -> "Immersing"
+    UiPreset.CLASSIC -> "Classic"
+    UiPreset.DISCOD -> "Disco'd"
     UiPreset.DEFAULT -> "Inami"
 }
 
-private fun UiPreset.hasAnimationSpeed(): Boolean = this == UiPreset.SPOTIFY || this == UiPreset.YOUTUBE_MUSIC
+private fun UiPreset.hasAnimationSpeed(): Boolean = this == UiPreset.IMMERSING || this == UiPreset.CLASSIC
 
 @Composable
 internal fun ColumnScope.VendorLookControls(
@@ -184,11 +184,11 @@ internal fun ColumnScope.VendorLookControls(
                 supporting = "How song changes cross-fade in this player",
             )
         }
-        if (vendor == UiPreset.SAMSUNG_MUSIC) {
+        if (vendor == UiPreset.DISCOD) {
             LookSwitch(
                 "Shrink cover while paused",
                 "The artwork eases back to a smaller card until playback resumes",
-                settings.samsungShrinkCoverOnPause,
+                settings.discodShrinkCoverOnPause,
                 onShrinkCoverChange,
             )
         }
@@ -215,7 +215,7 @@ internal fun VendorPlayerPreview(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
                     Text(
-                        if (vendor == UiPreset.SPOTIFY) "Playing from your library" else "Now playing",
+                        if (vendor == UiPreset.IMMERSING) "Playing from your library" else "Now playing",
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         maxLines = 1,
@@ -224,7 +224,7 @@ internal fun VendorPlayerPreview(
                     Icon(Icons.Filled.MoreVert, contentDescription = null)
                 }
                 Spacer(Modifier.height(20.dp))
-                val coverShape = RoundedCornerShape(if (vendor == UiPreset.SAMSUNG_MUSIC) 24.dp else 8.dp)
+                val coverShape = RoundedCornerShape(if (vendor == UiPreset.DISCOD) 24.dp else 8.dp)
                 ArtworkImage(
                     model = artworkUri,
                     contentDescription = null,
@@ -296,7 +296,7 @@ private fun PreviewAction(visible: Boolean, icon: ImageVector, size: Dp = 24.dp)
 @Composable
 private fun VendorProgress(vendor: UiPreset) {
     val ink = LocalContentColor.current
-    val active = if (vendor == UiPreset.YOUTUBE_MUSIC) MaterialTheme.colorScheme.primary else ink
+    val active = if (vendor == UiPreset.CLASSIC) MaterialTheme.colorScheme.primary else ink
     Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.24f))) {
         Box(Modifier.fillMaxWidth(0.38f).height(4.dp).clip(CircleShape).background(active))
     }
@@ -304,12 +304,12 @@ private fun VendorProgress(vendor: UiPreset) {
 
 @Composable
 private fun VendorPlayButton(vendor: UiPreset) {
-    if (vendor == UiPreset.SAMSUNG_MUSIC) {
+    if (vendor == UiPreset.DISCOD) {
         Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(48.dp))
         return
     }
-    val container = if (vendor == UiPreset.SPOTIFY) MaterialTheme.colorScheme.primary else LocalContentColor.current
-    val content = if (vendor == UiPreset.SPOTIFY) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.background
+    val container = if (vendor == UiPreset.IMMERSING) MaterialTheme.colorScheme.primary else LocalContentColor.current
+    val content = if (vendor == UiPreset.IMMERSING) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.background
     Box(Modifier.size(60.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.Pause, contentDescription = null, tint = content, modifier = Modifier.size(32.dp))
     }
@@ -325,7 +325,7 @@ internal fun VendorPresetThumbnail(vendor: UiPreset, artworkUri: String?, modifi
                 model = artworkUri,
                 contentDescription = null,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                shape = RoundedCornerShape(if (vendor == UiPreset.SAMSUNG_MUSIC) 12.dp else 4.dp),
+                shape = RoundedCornerShape(if (vendor == UiPreset.DISCOD) 12.dp else 4.dp),
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -334,16 +334,16 @@ internal fun VendorPresetThumbnail(vendor: UiPreset, artworkUri: String?, modifi
         Box(Modifier.width(34.dp).height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.55f)))
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(ink.copy(alpha = 0.25f))) {
-            val active = if (vendor == UiPreset.YOUTUBE_MUSIC) scheme.primary else ink
+            val active = if (vendor == UiPreset.CLASSIC) scheme.primary else ink
             Box(Modifier.fillMaxWidth(0.4f).height(3.dp).background(active))
         }
         Spacer(Modifier.height(8.dp))
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             when (vendor) {
-                UiPreset.SAMSUNG_MUSIC -> Icon(Icons.Filled.Pause, null, tint = ink, modifier = Modifier.size(26.dp))
+                UiPreset.DISCOD -> Icon(Icons.Filled.Pause, null, tint = ink, modifier = Modifier.size(26.dp))
                 else -> {
-                    val container = if (vendor == UiPreset.SPOTIFY) scheme.primary else ink
-                    val content = if (vendor == UiPreset.SPOTIFY) scheme.onPrimary else scheme.background
+                    val container = if (vendor == UiPreset.IMMERSING) scheme.primary else ink
+                    val content = if (vendor == UiPreset.IMMERSING) scheme.onPrimary else scheme.background
                     Box(Modifier.size(26.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
                         Icon(Icons.Filled.Pause, null, tint = content, modifier = Modifier.size(16.dp))
                     }
@@ -355,9 +355,9 @@ internal fun VendorPresetThumbnail(vendor: UiPreset, artworkUri: String?, modifi
 
 private fun UiPreset.brandScheme(): ColorScheme {
     val id = when (this) {
-        UiPreset.SPOTIFY -> ThemePresetId.SPOTIFY_REPLICA
-        UiPreset.YOUTUBE_MUSIC -> ThemePresetId.YOUTUBE_MUSIC
-        UiPreset.SAMSUNG_MUSIC -> ThemePresetId.SAMSUNG_MUSIC
+        UiPreset.IMMERSING -> ThemePresetId.IMMERSING
+        UiPreset.CLASSIC -> ThemePresetId.CLASSIC
+        UiPreset.DISCOD -> ThemePresetId.DISCOD
         UiPreset.DEFAULT -> null
     }
     return (id?.let(ThemePresets.builtIns::get) ?: ThemePresets.default).scheme(dark = true)

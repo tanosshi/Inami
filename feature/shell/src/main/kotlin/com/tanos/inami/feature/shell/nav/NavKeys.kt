@@ -179,9 +179,6 @@ data class Comments(val trackId: Long? = null) : NavKey
 data object EnrichmentProgress : NavKey
 
 @Serializable
-data object HigherQualitySongs : NavKey
-
-@Serializable
 data object ResolveProgress : NavKey
 
 @Serializable

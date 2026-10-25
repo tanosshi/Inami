@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
@@ -12,11 +14,11 @@ class ArtistDetailViewModel @Inject constructor(
     streamingRepository: StreamingRepository,
     settingsRepository: SettingsRepository,
     playerController: PlayerController,
-    soulseekController: SoulseekDownloadController,
+    soulseekController: Optional<SoulseekDownloadController>,
 ) : ArtistDetailStateModel(
     streamingRepository, settingsRepository, playerController,
     playSoulseek = { track, pool ->
-        soulseekController.streamItem(
+        soulseekController.getOrNull()?.streamItem(
             requireNotNull(track.soulseekItem),
             track.title,
             track.artist,

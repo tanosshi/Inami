@@ -55,6 +55,8 @@ internal enum class SettingsSearchId {
     AUTO_TRANSLATE_LYRICS,
     ONLINE_SONG_PRELOADING,
     TELEMETRY,
+    CHECK_FOR_UPDATES,
+    SOURCE_CODE,
     REMOTE_CONTROL_DEVICES,
     REMOTE_RECONNECT,
     REMOTE_ACCESS,
@@ -71,7 +73,6 @@ internal enum class SettingsSearchId {
     YOUTUBE_MUSIC_SEARCH_FALLBACK,
     SOUNDCLOUD_FALLBACK,
     INVIDIOUS_FALLBACK,
-    YT_DLP_NIGHTLY,
     YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
     SKIP_UNPLAYABLE,
     USUALLY_PLAYED_NOW,
@@ -499,6 +500,18 @@ internal val settingsSearchEntries = listOf(
         "Extend local-only listening logs used for stats; nothing leaves the device.",
     ),
     SettingsSearchEntry(
+        SettingsSearchId.CHECK_FOR_UPDATES,
+        "About",
+        "Check for updates",
+        "See your app and DAC driver versions and look for a newer release on GitHub.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOURCE_CODE,
+        "About",
+        "Source code",
+        "Inami is free software under the GPLv3; get the source on GitHub.",
+    ),
+    SettingsSearchEntry(
         SettingsSearchId.REMOTE_CONTROL_DEVICES,
         "Remote",
         "Control other devices",
@@ -596,12 +609,6 @@ internal val settingsSearchEntries = listOf(
         "Stream YouTube through Invidious instances so YouTube never sees your address.",
     ),
     SettingsSearchEntry(
-        SettingsSearchId.YT_DLP_NIGHTLY,
-        "Providers",
-        "yt-dlp nightly builds",
-        "Update yt-dlp from nightly builds, which get YouTube fixes days before stable releases.",
-    ),
-    SettingsSearchEntry(
         SettingsSearchId.YOUTUBE_FALLBACK_FOR_SOUNDCLOUD,
         "Providers",
         "YouTube fallback for SoundCloud",
@@ -641,7 +648,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.ARTIST_PAGE_STYLE,
         "Library",
         "Artist page",
-        "Show artists in the Material You or Apple Music style.",
+        "Show artists in the Material You or Poster style.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.ARTIST_LOGOS,

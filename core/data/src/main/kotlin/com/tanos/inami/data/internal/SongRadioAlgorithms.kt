@@ -12,7 +12,7 @@ import java.util.Locale
 private val VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
 private val IDENTITY_NOISE = Regex("[^\\p{L}\\p{N}]+")
 
-internal fun youtubeVideoId(value: String?): String? {
+fun youtubeVideoId(value: String?): String? {
     val raw = value?.trim().orEmpty()
     if (VIDEO_ID.matches(raw)) return raw
     val uri = runCatching { URI(raw) }.getOrNull() ?: return null

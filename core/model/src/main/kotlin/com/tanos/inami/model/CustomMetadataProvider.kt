@@ -58,6 +58,9 @@ enum class CustomProviderHttpMethod {
 enum class CustomProviderResponseFormat {
     JSON,
     HTML,
+
+    /** The whole response is the result, e.g. an LRC file or an image address. */
+    TEXT,
 }
 
 /**

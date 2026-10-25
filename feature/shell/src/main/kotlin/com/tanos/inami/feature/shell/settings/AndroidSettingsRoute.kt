@@ -1,14 +1,12 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.feature.widget.WidgetIntents
 
 import com.tanos.inami.common.userMessage
 
 import android.net.Uri
-import android.webkit.CookieManager
-import android.webkit.WebChromeClient
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
@@ -154,7 +152,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
@@ -179,7 +176,6 @@ import com.tanos.inami.feature.shell.profile.ProfileViewModel
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.feature.streaming.download.YtDlpStatus
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
@@ -255,7 +251,6 @@ fun SettingsRoute(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val userMessage by viewModel.userMessage.collectAsStateWithLifecycle()
-    val soulseekState by viewModel.soulseekState.collectAsStateWithLifecycle()
     val showEnrichModal by viewModel.showEnrichModal.collectAsStateWithLifecycle()
     val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
     val showBackupSheet by viewModel.showBackupSheet.collectAsStateWithLifecycle()
@@ -352,8 +347,10 @@ fun SettingsRoute(
     var showApplyFilesSheet by rememberSaveable { mutableStateOf(false) }
     var showSpecificEnrichmentSheet by remember { mutableStateOf(false) }
     var selectedEnrichmentCategories by remember { mutableStateOf(emptySet<CustomProviderCategory>()) }
-    val enabledEnricherGroups = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
-        enricherGroups.filter { group: EnricherGroup ->
+    val metadataLabels = LocalProviders.current.metadataLabels
+    val allEnricherGroups = remember(metadataLabels) { enricherGroups(metadataLabels) }
+    val enabledEnricherGroups = remember(allEnricherGroups, settings.metadataEnricherOptions, settings.customMetadataProviders) {
+        allEnricherGroups.filter { group: EnricherGroup ->
             group.options.any { it.first in settings.metadataEnricherOptions } ||
                 settings.customMetadataProviders.any { it.enabled && it.category == group.customProviderCategory }
         }
@@ -409,9 +406,7 @@ fun SettingsRoute(
         SettingsScreen(
             settings = settings,
             profile = profileState,
-            soulseekState = soulseekState,
             sleepTimerState = sleepTimerState,
-            isStreamingEngineUpdating = downloadsState.ytDlp is YtDlpStatus.Updating,
             downloadItems = downloadsState.items,
             lyricsExportState = lyricsExportState,
             lyricsIndexState = lyricsIndexState,
@@ -506,8 +501,6 @@ fun SettingsRoute(
             },
             onScrobblingChange = viewModel::setScrobblingEnabled,
             onReplaceSettingsWithProfileChange = viewModel::setReplaceSettingsWithProfile,
-            onSoulseekSearchEnabledChange = viewModel::setSoulseekSearchEnabled,
-            onSoundCloudSearchEnabledChange = viewModel::setSoundCloudSearchEnabled,
             onStreamingEnabledChange = viewModel::setStreamingEnabled,
             onOfflineModeChange = viewModel::setOfflineMode,
             onLastFmTrackingChange = viewModel::setLastFmTrackingEnabled,
@@ -526,9 +519,6 @@ fun SettingsRoute(
             onShowExtraSearchInformationChange = viewModel::setShowExtraSearchInformation,
             onDeezerArtistSearchEnabledChange = viewModel::setDeezerArtistSearchEnabled,
             onFindMissingAlbumSongsChange = viewModel::setFindMissingAlbumSongs,
-            onUpdateEngine = downloadsViewModel::updateYtDlp,
-            onSoulseekLogin = viewModel::loginSoulseek,
-            onSoulseekSignOut = viewModel::logoutSoulseek,
             onConnectLastFm = onConnectLastFm,
             onSignOutLastFm = { showLastFmLogout = true },
             onFloatingLyricsChange = onFloatingLyricsToggle,
@@ -599,7 +589,7 @@ fun SettingsRoute(
         SpecificEnrichmentSheet(
             enabledGroups = enabledEnricherGroups,
             sourceNames = remember(settings.metadataEnricherOptions, settings.customMetadataProviders) {
-                enricherGroups.associate { group ->
+                allEnricherGroups.associate { group ->
                     group.customProviderCategory to (
                         group.options.filter { it.first in settings.metadataEnricherOptions }.map { it.second } +
                             settings.customMetadataProviders
@@ -744,9 +734,9 @@ fun SettingsRoute(
     }
 
     if (showYouTubeMusicBrowser) {
-        YouTubeMusicLoginSheet(
+        LocalProviders.current.uis.firstOrNull { it.providerId == ProviderIds.YOUTUBE }?.AccountLoginSheet(
             onDismiss = { showYouTubeMusicBrowser = false },
-            onUseLogin = { cookies ->
+            onLoggedIn = { cookies ->
                 showYouTubeMusicBrowser = false
                 viewModel.connectYouTubeMusic(cookies)
             },
@@ -818,68 +808,6 @@ fun SettingsRoute(
                     Text("Cancel")
                 }
             }
-        }
-    }
-}
-
-@Composable
-internal fun YouTubeMusicLoginSheet(
-    onDismiss: () -> Unit,
-    onUseLogin: (String) -> Unit,
-) {
-    var currentUrl by remember { mutableStateOf("https://music.youtube.com") }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
-        val haptic = LocalHapticController.current
-        Column(
-            modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text("Log in to YouTube Music", style = MaterialTheme.typography.titleLarge)
-            Text(
-                "Complete sign-in below, open YouTube Music, then tap Use this login. Cookies are encrypted on this device.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            AndroidView(
-                modifier = Modifier.fillMaxWidth().height(520.dp),
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.userAgentString =
-                            "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 " +
-                                "(KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36"
-                        webChromeClient = WebChromeClient()
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                currentUrl = url.orEmpty()
-                            }
-                        }
-                        CookieManager.getInstance().setAcceptCookie(true)
-                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                        setOnTouchListener { view, _ ->
-                            view.parent?.requestDisallowInterceptTouchEvent(true)
-                            false
-                        }
-                        loadUrl(currentUrl)
-                    }
-                },
-            )
-            Button(
-                onClick = {
-                    haptic.quickClick()
-                    CookieManager.getInstance().flush()
-                    val cookies = CookieManager.getInstance().getCookie("https://music.youtube.com").orEmpty()
-                    onUseLogin(cookies)
-                },
-                enabled = currentUrl.contains("music.youtube.com"),
-                modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(),
-            ) { Text("Use this login") }
-            TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         }
     }
 }
