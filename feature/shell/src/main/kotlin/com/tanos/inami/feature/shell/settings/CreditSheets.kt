@@ -1,0 +1,280 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.Sell
+import androidx.compose.material.icons.rounded.Translate
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.LocalLicenceDefinitions
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.TranslationProvider
+import com.tanos.inami.provider.ui.LocalProviders
+
+private class DataSourceCredit(
+    val name: String,
+    val credit: String,
+    val url: String,
+    val icon: ImageVector,
+)
+
+/** Built-in sources and the wording their terms ask for. Sources the build doesn't have are left out. */
+private fun dataSourceCredits(
+    options: Set<MetadataEnricherOption>,
+    translations: Set<TranslationProvider>,
+): List<DataSourceCredit> = buildList {
+    if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options) {
+        add(DataSourceCredit("MusicBrainz", "Artist, album and recording data, CC0", "https://musicbrainz.org", Icons.Rounded.Sell))
+    }
+    if (MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options) {
+        add(DataSourceCredit("Cover Art Archive", "Album covers from MusicBrainz and the Internet Archive", "https://coverartarchive.org", Icons.Rounded.Album))
+    }
+    if (MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options) {
+        add(DataSourceCredit("Wikidata", "Artist links, CC0", "https://www.wikidata.org", Icons.Rounded.Image))
+    }
+    if (MetadataEnricherOption.TAGS_DISCOGS in options) {
+        add(DataSourceCredit("Discogs", "Data provided by Discogs", "https://www.discogs.com", Icons.Rounded.Sell))
+    }
+    if (MetadataEnricherOption.COVERS_DEEZER in options || MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options) {
+        add(DataSourceCredit("Deezer", "Album covers and artist photos", "https://www.deezer.com", Icons.Rounded.Image))
+    }
+    if (MetadataEnricherOption.COVERS_ITUNES in options || MetadataEnricherOption.TAGS_ITUNES in options) {
+        add(DataSourceCredit("iTunes Search", "Covers and track details from Apple's catalog", "https://www.apple.com/itunes/", Icons.Rounded.Album))
+    }
+    if (MetadataEnricherOption.LYRICS_LRCLIB in options) {
+        add(DataSourceCredit("LRCLIB", "Synced lyrics shared by its community", "https://lrclib.net", Icons.Rounded.Lyrics))
+    }
+    if (MetadataEnricherOption.LYRICS_VOCADB in options) {
+        add(DataSourceCredit("VocaDB", "Lyrics and credits from VocaDB", "https://vocadb.net", Icons.Rounded.Lyrics))
+    }
+    if (TranslationProvider.MYMEMORY in translations) {
+        add(DataSourceCredit("MyMemory", "Lyric translations by MyMemory, Translated", "https://mymemory.translated.net", Icons.Rounded.Translate))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun DataSourcesSheet(onDismiss: () -> Unit) {
+    val providers = LocalProviders.current
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticController.current
+    val credits = remember(providers) {
+        dataSourceCredits(providers.metadataLabels.keys, providers.translationProviders)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Text("Data sources", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                "Covers, tags, lyrics and translations come from these services. Tap one to visit it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            )
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
+            itemsIndexed(credits, key = { _, credit -> credit.name }) { index, credit ->
+                val top = if (index == 0) 28.dp else 6.dp
+                val bottom = if (index == credits.lastIndex) 28.dp else 6.dp
+                Surface(
+                    onClick = { haptic.quickClick(); uriHandler.openSafely(credit.url) },
+                    shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        SettingsIconTile(
+                            credit.icon,
+                            MaterialTheme.colorScheme.secondaryContainer,
+                            MaterialTheme.colorScheme.onSecondaryContainer,
+                            size = 40.dp,
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(credit.name, style = MaterialTheme.typography.titleMedium)
+                            Text(
+                                credit.credit,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(
+                            Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = "Open ${credit.name}",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private class OpenSourceLibrary(
+    val name: String,
+    val version: String,
+    val website: String?,
+    val licences: List<Pair<String, String?>>,
+)
+
+/** Reads the `aboutlibraries.json` the build generates; the list differs between the play and full builds. */
+private fun parseLibraries(text: String): List<OpenSourceLibrary> {
+    val root = Json.parseToJsonElement(text).jsonObject
+    val licences = root["licenses"]?.jsonObject.orEmpty()
+    return root["libraries"]?.jsonArray.orEmpty().mapNotNull { element ->
+        val library = element.jsonObject
+        val name = library["name"]?.jsonPrimitive?.contentOrNull ?: library["uniqueId"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        OpenSourceLibrary(
+            name = name,
+            version = library["artifactVersion"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            website = library["website"]?.jsonPrimitive?.contentOrNull,
+            licences = library["licenses"]?.jsonArray.orEmpty().map { id ->
+                val key = id.jsonPrimitive.content
+                val licence = licences[key]?.jsonObject
+                (licence?.get("name")?.jsonPrimitive?.contentOrNull ?: key) to licence?.get("url")?.jsonPrimitive?.contentOrNull
+            },
+        )
+    }.sortedBy { it.name.lowercase() }
+}
+
+private sealed interface LicencesState {
+    data object Loading : LicencesState
+    data class Loaded(val libraries: List<OpenSourceLibrary>) : LicencesState
+    data object Failed : LicencesState
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
+    val definitions = LocalLicenceDefinitions.current
+    val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticController.current
+    val state by produceState<LicencesState>(LicencesState.Loading, definitions) {
+        value = if (definitions == null) {
+            LicencesState.Failed
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.resources.openRawResource(definitions).bufferedReader().use { parseLibraries(it.readText()) }
+                }.fold(onSuccess = { LicencesState.Loaded(it) }, onFailure = { LicencesState.Failed })
+            }
+        }
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
+            Text("Open-source licences", style = MaterialTheme.typography.headlineSmallEmphasized)
+            Text(
+                "Inami is GPLv3 and built on these libraries. Tap one to visit it, or a licence to read it.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            )
+        }
+        when (val current = state) {
+            LicencesState.Loading -> Row(
+                Modifier.fillMaxWidth().heightIn(min = 240.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) { LoadingIndicator(Modifier.size(56.dp)) }
+            LicencesState.Failed -> Text(
+                "The licence list couldn't be read.",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(24.dp),
+            )
+            is LicencesState.Loaded -> LazyColumn(
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                itemsIndexed(current.libraries, key = { index, library -> "$index:${library.name}" }) { index, library ->
+                    val top = if (index == 0) 28.dp else 6.dp
+                    val bottom = if (index == current.libraries.lastIndex) 28.dp else 6.dp
+                    Surface(
+                        onClick = { library.website?.let { haptic.quickClick(); uriHandler.openSafely(it) } },
+                        enabled = library.website != null,
+                        shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = bottom, bottomEnd = bottom),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(library.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                Text(
+                                    library.version,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (library.licences.isNotEmpty()) {
+                                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    library.licences.forEach { (name, url) ->
+                                        AssistChip(
+                                            onClick = { url?.let { haptic.quickClick(); uriHandler.openSafely(it) } },
+                                            label = { Text(name) },
+                                            shape = RoundedCornerShape(32.dp),
+                                            colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.primary),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
