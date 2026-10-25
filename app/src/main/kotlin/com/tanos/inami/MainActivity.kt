@@ -38,6 +38,17 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.shell.InamiAppContent
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.pairingAccessDescription
+import androidx.compose.runtime.CompositionLocalProvider
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
+import com.tanos.inami.designsystem.LocalLicenceDefinitions
+import com.tanos.inami.data.PluginLinkInbox
+import com.tanos.inami.provider.InstalledProviders
+import com.tanos.inami.provider.ui.QrCodeScanner
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.ProviderEnvironment
+import com.tanos.inami.provider.ui.ProviderUi
 import dagger.Lazy
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -46,10 +57,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.InstalledSources
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var remoteHostController: Lazy<RemoteHostController>
+    @Inject lateinit var installedProviders: InstalledProviders
+    @Inject lateinit var providerUis: Set<@JvmSuppressWildcards ProviderUi>
+    @Inject lateinit var metadataExtensions: MetadataExtensions
+    @Inject lateinit var pluginLinks: PluginLinkInbox
+    @Inject lateinit var qrScanner: Optional<QrCodeScanner>
+    @Inject lateinit var settingsRepository: SettingsRepository
     private val notificationAction = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -62,18 +83,41 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-        notificationAction.value = intent?.action
+        notificationAction.value = actionFor(intent)
+        val baseProviders = ProviderEnvironment(
+            installed = installedProviders,
+            uis = providerUis.sortedBy { it.order },
+            metadataLabels = metadataExtensions.optionLabels,
+            translationProviders = metadataExtensions.availableTranslations,
+            qrScanner = qrScanner.getOrNull(),
+        )
+        val installedSources = settingsRepository.observeSettings()
+            .map { it.installedSources }
+            .distinctUntilChanged()
         setContent {
             var firstFrameReady by remember { mutableStateOf(false) }
-            InamiAppContent(
-                modifier = Modifier.semantics { testTagsAsResourceId = true },
-                notificationAction = notificationAction.value,
-                onNotificationActionConsumed = { notificationAction.value = null },
-                onFirstFrameRendered = {
-                    (application as InamiApplication).onFirstFrameRendered()
-                    firstFrameReady = true
-                },
-            )
+            val sources by installedSources.collectAsStateWithLifecycle(InstalledSources())
+            // Settings and setup list only the sources a source plugin switched on.
+            val providers = remember(sources) {
+                baseProviders.copy(
+                    metadataLabels = baseProviders.metadataLabels.filterKeys { it in sources.options },
+                    translationProviders = baseProviders.translationProviders intersect sources.translations,
+                )
+            }
+            CompositionLocalProvider(
+                LocalProviders provides providers,
+                LocalLicenceDefinitions provides R.raw.aboutlibraries,
+            ) {
+                InamiAppContent(
+                    modifier = Modifier.semantics { testTagsAsResourceId = true },
+                    notificationAction = notificationAction.value,
+                    onNotificationActionConsumed = { notificationAction.value = null },
+                    onFirstFrameRendered = {
+                        (application as InamiApplication).onFirstFrameRendered()
+                        firstFrameReady = true
+                    },
+                )
+            }
             if (com.tanos.inami.remote.RemoteFeatures.ENABLED && firstFrameReady) {
                 val controller by produceState<RemoteHostController?>(null) {
                     value = withContext(Dispatchers.IO) {
@@ -91,7 +135,14 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        notificationAction.value = intent.action
+        notificationAction.value = actionFor(intent)
+    }
+
+    /** An inami.app/add-repo link opens the Plugins screen with the repository ready to confirm. */
+    private fun actionFor(intent: Intent?): String? {
+        val repository = PluginLinkInbox.repositoryUrlFrom(intent?.data) ?: return intent?.action
+        pluginLinks.offer(repository)
+        return PluginLinkInbox.ACTION_OPEN_PLUGINS
     }
 
     @Composable

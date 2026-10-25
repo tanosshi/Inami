@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.data.AvailablePlugin
+import com.tanos.inami.data.PluginRepository
+import com.tanos.inami.model.PluginType
+import com.tanos.inami.provider.InstalledProviders
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -9,7 +13,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.userMessage
-import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LastFmHistoryImportState
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LastFmImportNetworkPolicy
@@ -20,8 +23,6 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.SoulseekDownloadController
-import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.feature.shell.markPermissionPromptsHandled
 import com.tanos.inami.feature.shell.settings.EnricherGroup
 import com.tanos.inami.model.AnimationSpeed
@@ -51,12 +52,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-internal data class SoulseekSignInState(
-    val signedInAs: String? = null,
-    val signingIn: Boolean = false,
-    val error: String? = null,
-)
-
 internal data class LibraryFolderSummary(val treeUri: String, val name: String)
 
 @HiltViewModel
@@ -66,21 +61,54 @@ internal class SetupViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val libraryRepository: Lazy<LibraryRepository>,
     private val musicRepository: MusicRepository,
-    private val downloadRepository: Lazy<DownloadRepository>,
     private val metadataRepository: Lazy<MetadataRepository>,
-    private val soulseekController: Lazy<SoulseekDownloadController>,
-    soulseekRepository: Lazy<SoulseekRepository>,
     private val lastFmHistory: Lazy<LastFmHistoryRepository>,
     lastFmWarmup: LastFmWarmup,
+    installedProviders: InstalledProviders,
+    private val pluginRepository: PluginRepository,
     @ApplicationScope private val appScope: CoroutineScope,
 ) : ViewModel() {
+
+    /** Source plugins the default repository offers; picking one installs it so its sources show up below. */
+    val sourcePlugins: StateFlow<List<AvailablePlugin>> = pluginRepository.catalog
+        .map { catalog -> catalog.repositories.flatMap { it.plugins }.filter { it.entry.type == PluginType.SOURCE } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _sourcesLoading = MutableStateFlow(true)
+    val sourcesLoading: StateFlow<Boolean> = _sourcesLoading
+
+    private val _busySources = MutableStateFlow<Set<String>>(emptySet())
+    val busySources: StateFlow<Set<String>> = _busySources
+
+    fun loadSources() {
+        viewModelScope.launch {
+            _sourcesLoading.value = true
+            pluginRepository.refresh()
+            _sourcesLoading.value = false
+        }
+    }
+
+    fun toggleSource(plugin: AvailablePlugin) {
+        val id = plugin.entry.id
+        if (id in _busySources.value || !plugin.compatible) return
+        _busySources.value = _busySources.value + id
+        // Installs outlive the page so a quick swipe onward doesn't cancel them.
+        appScope.launch {
+            val installed = plugin.installed
+            if (installed == null) pluginRepository.install(plugin) else pluginRepository.uninstall(installed)
+            _busySources.value = _busySources.value - id
+        }
+    }
+
+    /** The play build has no online engines, so its guide skips that page. */
+    val pages: List<SetupPage> = SetupPage.entries.filter { it != SetupPage.ENGINES || !installedProviders.isEmpty }
 
     val settings: StateFlow<AppSettings?> = settingsRepository.observeSettings()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val page: StateFlow<SetupPage> = savedState.getStateFlow(KEY_PAGE, SetupPage.WELCOME.ordinal)
-        .map { SetupPage.entries.getOrElse(it) { SetupPage.WELCOME } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, SetupPage.entries.getOrElse(savedState.get<Int>(KEY_PAGE) ?: 0) { SetupPage.WELCOME })
+        .map(::pageAt)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, pageAt(savedState.get<Int>(KEY_PAGE) ?: 0))
 
     val songCount: StateFlow<Int> = musicRepository.observeSongCount()
         .catch { emit(0) }
@@ -101,14 +129,6 @@ internal class SetupViewModel @Inject constructor(
         .catch { emit(emptyList()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), emptyList())
 
-    val soulseekAccount: StateFlow<String?> = flow { emitAll(soulseekRepository.get().account) }
-        .catch { emit(null) }
-        .flowOn(Dispatchers.IO)
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), null)
-
-    private val _soulseek = MutableStateFlow(SoulseekSignInState())
-    val soulseek: StateFlow<SoulseekSignInState> = _soulseek.asStateFlow()
-
     val lastFmWarmupState: StateFlow<LastFmWarmupState> = lastFmWarmup.state
 
     val lastFmHistoryState: StateFlow<LastFmHistoryImportState> = lastFmHistory.get().importState
@@ -117,8 +137,6 @@ internal class SetupViewModel @Inject constructor(
     private val _autoEnrich = MutableStateFlow<Boolean?>(null)
     val autoEnrich: StateFlow<Boolean?> = _autoEnrich.asStateFlow()
 
-    private val _ytDlpUpdating = MutableStateFlow(false)
-    val ytDlpUpdating: StateFlow<Boolean> = _ytDlpUpdating.asStateFlow()
 
     private var libraryPageSeen = false
     private var lastFmImportStartedFor: String? = null
@@ -147,14 +165,19 @@ internal class SetupViewModel @Inject constructor(
     }
 
     fun next() {
-        val current = page.value
-        if (!current.isLast) goTo(SetupPage.entries[current.ordinal + 1])
+        pages.getOrNull(pages.indexOf(page.value) + 1)?.let(::goTo)
     }
 
     fun back() {
-        val current = page.value
-        if (!current.isFirst) goTo(SetupPage.entries[current.ordinal - 1])
+        pages.getOrNull(pages.indexOf(page.value) - 1)?.let(::goTo)
     }
+
+    fun isFirst(target: SetupPage): Boolean = target == pages.first()
+
+    fun isLast(target: SetupPage): Boolean = target == pages.last()
+
+    private fun pageAt(ordinal: Int): SetupPage =
+        SetupPage.entries.getOrNull(ordinal)?.takeIf { it in pages } ?: SetupPage.WELCOME
 
     /** Finishing and skipping both keep everything chosen so far; only the remaining steps are left at defaults. */
     fun complete() {
@@ -185,7 +208,6 @@ internal class SetupViewModel @Inject constructor(
     fun applyPlayerLook(preset: PlayerLookPreset) = update { updatePlayerLook(preset::applyTo) }
     fun setAnimationSpeed(speed: AnimationSpeed) = update { setAnimationSpeed(speed) }
     fun setLyricsSource(source: LyricsSource) = update { setLyricsSource(source) }
-    fun setSoundCloud(enabled: Boolean) = update { setSoundCloudSearchEnabled(enabled) }
     fun setScrobbling(enabled: Boolean) = update { setScrobblingEnabled(enabled) }
 
     fun setGapless(enabled: Boolean) = update {
@@ -198,38 +220,7 @@ internal class SetupViewModel @Inject constructor(
         if (enabled) setGaplessPlaybackEnabled(false)
     }
 
-    fun setYouTube(enabled: Boolean) {
-        update { setStreamingEnabled(enabled) }
-        if (enabled) updateStreamingEngine()
-    }
-
-    fun setSoulseek(enabled: Boolean) {
-        if (enabled && soulseekAccount.value == null && _soulseek.value.signedInAs == null) return
-        update { setSoulseekSearchEnabled(enabled) }
-    }
-
-    fun signInSoulseek(username: String, password: String) {
-        if (_soulseek.value.signingIn) return
-        if (username.isBlank() || password.isEmpty()) {
-            _soulseek.update { it.copy(error = "Enter a username and password.") }
-            return
-        }
-        _soulseek.update { it.copy(signingIn = true, error = null) }
-        viewModelScope.launch {
-            try {
-                val account = soulseekController.get().signIn(username, password)
-                _soulseek.value = SoulseekSignInState(signedInAs = account)
-                settingsRepository.setSoulseekSearchEnabled(true)
-            } catch (cancelled: CancellationException) {
-                _soulseek.update { it.copy(signingIn = false) }
-                throw cancelled
-            } catch (error: Exception) {
-                _soulseek.update {
-                    it.copy(signingIn = false, error = error.userMessage ?: "Couldn't sign in to Soulseek. Try again.")
-                }
-            }
-        }
-    }
+    fun setYouTube(enabled: Boolean) = update { setStreamingEnabled(enabled) }
 
     fun addMusicFolder(treeUri: Uri) {
         runCatching {
@@ -296,21 +287,6 @@ internal class SetupViewModel @Inject constructor(
                 val hasSources = current != null &&
                     (current.metadataEnricherOptions.isNotEmpty() || current.customMetadataProviders.any { it.enabled })
                 if (choice && hasSources) metadataRepository.get().triggerEnrichment()
-            }
-        }
-    }
-
-    private fun updateStreamingEngine() {
-        if (_ytDlpUpdating.value) return
-        _ytDlpUpdating.value = true
-        appScope.launch {
-            try {
-                downloadRepository.get().updateYtDlp()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-            } finally {
-                _ytDlpUpdating.value = false
             }
         }
     }

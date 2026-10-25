@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.common.DistributionFeatures
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -49,6 +50,7 @@ internal class SetupImportViewModel @Inject constructor(
     private val migration: AppMigrationRepository,
     private val libraryRepository: LibraryRepository,
     private val youTubeMusic: YouTubeMusicRepository,
+    private val features: DistributionFeatures,
 ) : ViewModel() {
     private val _state = MutableStateFlow(ImportUiState())
     val state: StateFlow<ImportUiState> = _state.asStateFlow()
@@ -177,11 +179,17 @@ internal class SetupImportViewModel @Inject constructor(
         withTimeoutOrNull(SCAN_WAIT_MS) { libraryRepository.observeScanState().first { it !is ScanState.Scanning } }
         setStep(ImportStep.Importing("Matching ${plural(chosen.size, "playlist")} to your library"))
         val result = migration.importPlaylists(chosen, "${source.format.label} · ${source.fileName}")
-        if (result.playlists == 0) throw MigrationException("None of these playlists could be imported.")
+        if (result.playlists == 0) {
+            throw MigrationException(
+                if (!features.onlineMusic && result.missing > 0) "None of these songs are in your library." else "None of these playlists could be imported.",
+            )
+        }
         val total = result.matched + result.missing
         val detail = buildString {
             append("${result.matched} of $total songs found in your library")
-            if (result.missing > 0) append(". Missing songs stay listed in each playlist to find online later")
+            if (result.missing > 0) {
+                append(if (features.onlineMusic) ". Missing songs stay listed in each playlist to find online later" else ". Songs that aren't in your library were skipped")
+            }
             if (result.failed > 0) append(". ${plural(result.failed, "playlist")} failed")
         }
         return receipt(ReceiptKind.PLAYLISTS, "${plural(result.playlists, "playlist")} from ${source.format.label}", detail)

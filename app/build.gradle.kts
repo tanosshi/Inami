@@ -5,6 +5,7 @@ plugins {
     id("inami.android.compose")
     id("inami.android.hilt")
     alias(libs.plugins.baselineprofile)
+    alias(libs.plugins.aboutlibraries.android)
 }
 
 android {
@@ -33,10 +34,16 @@ android {
         noCompress += "opus"
     }
 
-    packaging {
-        jniLibs {
-            useLegacyPackaging = true
-            keepDebugSymbols.add("**/*.zip.so")
+    flavorDimensions += "distribution"
+    productFlavors {
+        // Google Play: a local music player. No streaming, downloads or scraping code is compiled in.
+        create("play") {
+            dimension = "distribution"
+        }
+        // GitHub Releases: everything, including the :provider:* modules.
+        create("full") {
+            dimension = "distribution"
+            applicationIdSuffix = ".full"
         }
     }
 
@@ -95,6 +102,47 @@ baselineProfile {
     dexLayoutOptimization = true
 }
 
+androidComponents {
+    // yt-dlp ships Python as zipped .so files that must be extracted to disk, so only the full build needs legacy packaging.
+    onVariants(selector().withFlavor("distribution" to "full")) { variant ->
+        variant.packaging.jniLibs.useLegacyPackaging.set(true)
+        variant.packaging.jniLibs.keepDebugSymbols.add("**/*.zip.so")
+    }
+    // launchPlayDebug / launchFullDebug back the "play" and "full" run configurations, independent of the selected build variant.
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val variantName = variant.name.replaceFirstChar(Char::uppercase)
+        val adb = sdkComponents.adb
+        val appId = variant.applicationId
+        tasks.register<Exec>("launch$variantName") {
+            group = "install"
+            description = "Installs the ${variant.name} build and opens it on the connected device."
+            dependsOn("install$variantName")
+            doFirst { executable = adb.get().asFile.absolutePath }
+            argumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf("shell", "monkey", "-p", appId.get(), "-c", "android.intent.category.LAUNCHER", "1")
+                },
+            )
+        }
+    }
+}
+
+val verifyPlayBuild = tasks.register<VerifyPlayBuildTask>("verifyPlayBuild") {
+    description = "Fails when a provider module, extractor library or provider code reaches the play release."
+    group = "verification"
+    componentIds.set(
+        configurations.named("playReleaseRuntimeClasspath").map { config ->
+            config.incoming.resolutionResult.allComponents.map { it.id.displayName }
+        },
+    )
+    dexFiles.from(fileTree(layout.buildDirectory.dir("intermediates/dex/playRelease")) { include("**/*.dex") })
+    dependsOn("minifyPlayReleaseWithR8")
+}
+
+tasks.matching { it.name == "packagePlayRelease" || it.name == "packagePlayReleaseBundle" }.configureEach {
+    dependsOn(verifyPlayBuild)
+}
+
 dependencies {
 
     implementation(project(":core:model"))
@@ -107,6 +155,12 @@ dependencies {
     implementation(project(":core:ambience"))
     implementation(project(":core:metadata"))
     implementation(project(":core:network"))
+    implementation(project(":core:provider-api"))
+    "fullImplementation"(project(":provider:soulseek"))
+    "fullImplementation"(project(":provider:soundcloud"))
+    "fullImplementation"(project(":provider:youtube"))
+    "fullImplementation"(project(":provider:scrapers"))
+    "fullImplementation"(libs.zxing.android.embedded)
 
     implementation(project(":feature:shell"))
     implementation(project(":feature:player"))
