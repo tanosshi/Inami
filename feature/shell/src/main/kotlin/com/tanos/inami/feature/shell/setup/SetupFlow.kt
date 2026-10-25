@@ -59,18 +59,20 @@ internal fun SetupFlow(
         if (page != lastPage) haptic.screenTransition()
         lastPage = page
     }
-    BackHandler(enabled = !page.isFirst && !finishing) { viewModel.back() }
+    val pages = viewModel.pages
+    BackHandler(enabled = !viewModel.isFirst(page) && !finishing) { viewModel.back() }
 
-    val pagerState = rememberPagerState(initialPage = page.ordinal) { SetupPage.entries.size }
+    val pagerState = rememberPagerState(initialPage = pages.indexOf(page).coerceAtLeast(0)) { pages.size }
     // Buttons, back and the roundup rows move the ViewModel's page; the pager follows it.
     LaunchedEffect(page) {
-        if (pagerState.targetPage == page.ordinal) return@LaunchedEffect
-        if (motion.enabled) pagerState.animateScrollToPage(page.ordinal, animationSpec = motion.slowSpatial())
-        else pagerState.scrollToPage(page.ordinal)
+        val index = pages.indexOf(page)
+        if (index < 0 || pagerState.targetPage == index) return@LaunchedEffect
+        if (motion.enabled) pagerState.animateScrollToPage(index, animationSpec = motion.slowSpatial())
+        else pagerState.scrollToPage(index)
     }
     // A swipe that settles on another page moves the ViewModel's page.
     LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }.collect { settled -> viewModel.goTo(SetupPage.entries[settled]) }
+        snapshotFlow { pagerState.settledPage }.collect { settled -> viewModel.goTo(pages[settled]) }
     }
 
     val settings = settingsState
@@ -87,14 +89,14 @@ internal fun SetupFlow(
             }
             SetupBackdrop(page)
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)) {
-                SetupTopBar(page = page, onBack = viewModel::back, onSkip = complete, enabled = !finishing)
+                SetupTopBar(page = page, pages = pages, onBack = viewModel::back, onSkip = complete, enabled = !finishing)
                 HorizontalPager(
                     state = pagerState,
                     userScrollEnabled = !finishing,
                     key = { it },
                     modifier = Modifier.weight(1f),
                 ) { index ->
-                    val target = SetupPage.entries[index]
+                    val target = pages[index]
                     val pageModifier = Modifier.graphicsLayer {
                         val distance = ((pagerState.currentPage - index) + pagerState.currentPageOffsetFraction)
                             .absoluteValue
@@ -108,7 +110,7 @@ internal fun SetupFlow(
                             SetupPage.WELCOME -> SetupWelcomePage()
                             SetupPage.LIBRARY -> SetupLibraryPage(viewModel, onAudioPermissionGranted)
                             SetupPage.IMPORT -> SetupImportPage(importViewModel, onNext = viewModel::next)
-                            SetupPage.ENGINES -> SetupEnginesPage(settings, viewModel)
+                            SetupPage.ENGINES -> SetupEnginesPage(settings)
                             SetupPage.LAST_FM -> SetupLastFmPage(settings, viewModel, lastFm, onNext = viewModel::next)
                             SetupPage.PERSONALIZE -> SetupPersonalizePage(settings, viewModel)
                             SetupPage.LAYOUT -> SetupLayoutPage(settings, viewModel)
@@ -130,7 +132,7 @@ internal fun SetupFlow(
                             SetupPage.ROUNDUP -> "Finish setup"
                             else -> "Continue"
                         },
-                        onClick = { if (page.isLast) complete() else viewModel.next() },
+                        onClick = { if (viewModel.isLast(page)) complete() else viewModel.next() },
                         enabled = !finishing,
                     )
                 }

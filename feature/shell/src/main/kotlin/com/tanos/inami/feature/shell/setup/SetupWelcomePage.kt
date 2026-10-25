@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,6 +21,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.MusicNote
@@ -51,10 +53,25 @@ private val welcomeSatellites = listOf(
     OrbitSatellite(Icons.Rounded.TravelExplore, MaterialShapes.Gem),
 )
 
+private val localWelcomeSatellites = listOf(
+    OrbitSatellite(Icons.Rounded.Lyrics, MaterialShapes.Cookie6Sided),
+    OrbitSatellite(Icons.Rounded.Equalizer, MaterialShapes.Pill),
+    OrbitSatellite(Icons.Rounded.Headphones, MaterialShapes.Clover4Leaf),
+    OrbitSatellite(Icons.Rounded.LibraryMusic, MaterialShapes.Gem),
+)
+
 private val welcomeHighlights = listOf(
     Icons.Rounded.Usb to "Bit-perfect to USB DACs",
     Icons.Rounded.Lyrics to "Word-synced lyrics",
     Icons.Rounded.TravelExplore to "Streaming engines",
+    Icons.Rounded.Podcasts to "Last.fm scrobbling",
+)
+
+/** The play build is a player for the music on the phone, so it leads with that instead of online engines. */
+private val localWelcomeHighlights = listOf(
+    Icons.Rounded.Usb to "Bit-perfect to USB DACs",
+    Icons.Rounded.Lyrics to "Word-synced lyrics",
+    Icons.Rounded.Equalizer to "Parametric equalizer",
     Icons.Rounded.Podcasts to "Last.fm scrobbling",
 )
 
@@ -86,7 +103,7 @@ internal fun SetupWelcomePage(modifier: Modifier = Modifier) {
             SetupOrbitHero(
                 mainShape = MaterialShapes.Cookie12Sided,
                 mainSize = heroSize,
-                satellites = welcomeSatellites,
+                satellites = if (LocalProviders.current.hasProviders) welcomeSatellites else localWelcomeSatellites,
             ) {
                 Icon(
                     Icons.Rounded.MusicNote,
@@ -113,7 +130,11 @@ internal fun SetupWelcomePage(modifier: Modifier = Modifier) {
             Spacer(Modifier.height(8.dp))
             StaggeredReveal(order = 2) {
                 Text(
-                    text = "Your music, your way. Let's get you set up.",
+                    text = if (LocalProviders.current.hasProviders) {
+                        "Your music, your way. Let's get you set up."
+                    } else {
+                        "The music on your phone, played beautifully. Let's get you set up."
+                    },
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -126,7 +147,8 @@ internal fun SetupWelcomePage(modifier: Modifier = Modifier) {
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    welcomeHighlights.forEach { (icon, label) -> HighlightChip(icon, label) }
+                    val highlights = if (LocalProviders.current.hasProviders) welcomeHighlights else localWelcomeHighlights
+                    highlights.forEach { (icon, label) -> HighlightChip(icon, label) }
                 }
             }
         }

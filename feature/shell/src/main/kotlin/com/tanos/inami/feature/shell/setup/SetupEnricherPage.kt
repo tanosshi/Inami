@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.shell.setup
 
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -54,20 +59,58 @@ internal fun SetupEnricherPage(
     val haptic = LocalHapticController.current
     val pendingAutoEnrich by viewModel.autoEnrich.collectAsStateWithLifecycle()
     val autoEnrich = pendingAutoEnrich ?: settings.autoEnrichEnabled
-    val anyCategory = enricherGroups.any { it.isOn(settings.metadataEnricherOptions) }
+    val providers = LocalProviders.current
+    // The guide can't add custom providers, so a group with no source in this build isn't offered here.
+    val groups = remember(providers.metadataLabels) { enricherGroups(providers.metadataLabels).filter { it.options.isNotEmpty() } }
+    val anyCategory = groups.any { it.isOn(settings.metadataEnricherOptions) }
+    val sourcePlugins by viewModel.sourcePlugins.collectAsStateWithLifecycle()
+    val sourcesLoading by viewModel.sourcesLoading.collectAsStateWithLifecycle()
+    val busySources by viewModel.busySources.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.loadSources() }
 
     SetupPageLayout(
         page = SetupPage.ENRICHER,
         title = "What should Inami enrich most?",
-        subtitle = "Pick what matters. Each choice turns on every source for it; fine-tune them later in Settings.",
+        subtitle = "Pick the sources Inami may use, then what matters most. Fine-tune them later in Settings.",
         modifier = modifier,
     ) {
+        SetupGroupTitle("Sources")
+        when {
+            sourcePlugins.isNotEmpty() -> SetupSegmentedColumn {
+                sourcePlugins.forEachIndexed { index, plugin ->
+                    val busy = plugin.entry.id in busySources
+                    SetupChoiceCard(
+                        corners = OuterCorners.stacked(index, sourcePlugins.size),
+                        selected = plugin.installed != null,
+                        enabled = !busy && plugin.compatible,
+                        icon = Icons.Rounded.Extension,
+                        title = plugin.entry.name,
+                        description = when {
+                            busy -> if (plugin.installed == null) "Installing…" else "Removing…"
+                            else -> plugin.entry.description
+                        },
+                        onClick = {
+                            haptic.toggleSwitch()
+                            viewModel.toggleSource(plugin)
+                        },
+                    )
+                }
+            }
+            sourcesLoading -> SetupNote(Icons.Rounded.CloudDownload, "Loading the sources you can choose from…")
+            else -> SetupNote(
+                Icons.Rounded.Info,
+                "Sources couldn't load. Connect to the internet, or add them later in Settings › Plugins.",
+            )
+        }
+
+        if (groups.isNotEmpty()) SetupGroupTitle("Enrich")
         SetupSegmentedColumn {
-            enricherGroups.forEachIndexed { index, group ->
+            groups.forEachIndexed { index, group ->
                 val on = group.isOn(settings.metadataEnricherOptions)
-                val needsYouTube = group.customProviderCategory == CustomProviderCategory.COMMENTS && !settings.streamingEnabled
+                val needsYouTube = group.customProviderCategory == CustomProviderCategory.COMMENTS &&
+                    !settings.streamingEnabled && providers.has(ProviderIds.YOUTUBE)
                 SetupChoiceCard(
-                    corners = OuterCorners.stacked(index, enricherGroups.size),
+                    corners = OuterCorners.stacked(index, groups.size),
                     selected = on,
                     icon = group.icon,
                     title = group.title,
@@ -91,6 +134,8 @@ internal fun SetupEnricherPage(
         }
 
         }
+
+        SetupNote(Icons.Rounded.Info, "Every source is free to use and credited in Settings › About.")
 
         SetupGroupTitle("Automatic enrichment")
         SetupSegmentedColumn {
