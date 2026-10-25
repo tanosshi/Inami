@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
@@ -83,8 +84,11 @@ internal fun SettingsSearchContent(
 ) {
     val motion = InamiMotion.current
     val focusRequester = remember { FocusRequester() }
-    val results = remember(query, excludedTitles, excludedSections) {
-        searchSettings(query).filterNot { it.title in excludedTitles || it.section in excludedSections }
+    val providers = LocalProviders.current
+    val results = remember(query, excludedTitles, excludedSections, providers) {
+        searchSettings(query).filterNot {
+            it.title in excludedTitles || it.section in excludedSections || !it.category.isAvailable(providers)
+        }
     }
     val groupedResults = remember(results) { results.groupBy { it.section } }
 

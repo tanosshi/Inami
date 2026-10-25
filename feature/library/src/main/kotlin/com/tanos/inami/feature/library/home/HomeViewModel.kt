@@ -19,6 +19,7 @@ import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.HomeDataSource
 import com.tanos.inami.model.HomeSection
@@ -350,7 +351,7 @@ class HomeViewModel @Inject constructor(
     private val quickPlaylists: Flow<List<Playlist>> = combine(
         playlistRepository.observePlaylists(),
         playlistRepository.observePlaylistOpens(),
-    ) { playlists, opens -> mostOpenedFirst(playlists, opens).take(QUICK_PLAYLIST_LIMIT) }
+    ) { playlists, opens -> mostOpenedFirst(playlists.filter { it.trackCount >= 1 }, opens).take(QUICK_PLAYLIST_LIMIT) }
         .catch { emit(emptyList()) }
         .distinctUntilChanged()
 
@@ -592,6 +593,7 @@ class HomeViewModel @Inject constructor(
             when (val result = bridge.launch(title, artist, durationMs)) {
                 is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
                 LastFmLaunchResult.Streaming -> Unit
+                LastFmLaunchResult.NotInLibrary -> events.send(HomeEvent.Message(notInLibraryMessage(title)))
                 LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"$title\" online"))
                 LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"$title\""))
             }
@@ -633,6 +635,7 @@ class HomeViewModel @Inject constructor(
                     when (val result = bridge.launch(track.title, track.artist, track.durationMs)) {
                         is LastFmLaunchResult.Local -> events.send(HomeEvent.PlayLocal(result.songId))
                         LastFmLaunchResult.Streaming -> Unit
+                        LastFmLaunchResult.NotInLibrary -> events.send(HomeEvent.Message(notInLibraryMessage(track.title)))
                         LastFmLaunchResult.NotFound -> events.send(HomeEvent.Message("Couldn't find \"${track.title}\" online"))
                         LastFmLaunchResult.Failed -> events.send(HomeEvent.Message("Couldn't start \"${track.title}\""))
                     }

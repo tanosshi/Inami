@@ -21,8 +21,13 @@ sealed interface LastFmLaunchResult {
     data class Local(val songId: Long) : LastFmLaunchResult
     data object Streaming : LastFmLaunchResult
     data object NotFound : LastFmLaunchResult
+
+    /** Not in the library, and this build can't play songs from online. */
+    data object NotInLibrary : LastFmLaunchResult
     data object Failed : LastFmLaunchResult
 }
+
+fun notInLibraryMessage(title: String): String = "“$title” isn't in your library"
 
 /**
  * Connects Last.fm tracks to this device: finds the library copy of a scrobble (for covers and local playback)
@@ -41,6 +46,8 @@ class LastFmLibraryBridge @Inject constructor(
         val local = findLocal(title, artist, LOCAL_PLAY_MINIMUM)
         if (local != null) {
             LastFmLaunchResult.Local(local.id)
+        } else if (!streamingRepository.isAvailable) {
+            LastFmLaunchResult.NotInLibrary
         } else {
             val online = findOnline(title, artist, durationMs)
             if (online == null) {

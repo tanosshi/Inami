@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
@@ -179,8 +181,10 @@ internal fun LastFmSettingsContent(
         )
     }
 
-    SettingsSubheader("Your Last.fm favourites")
-    LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
+    if (LocalProviders.current.supports(ProviderCapability.STREAM)) {
+        SettingsSubheader("Your Last.fm favourites")
+        LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
+    }
 
     SettingsSubheader("Recommendations & profile")
     SwitchRow(

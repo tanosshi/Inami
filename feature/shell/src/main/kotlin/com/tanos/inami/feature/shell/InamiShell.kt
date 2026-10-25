@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.PluginLinkInbox
+import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
 import androidx.activity.compose.BackHandler
@@ -118,7 +120,7 @@ import com.tanos.inami.feature.shell.settings.DebugRoute
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
-import com.tanos.inami.feature.shell.nav.HigherQualitySongs
+import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
@@ -134,14 +136,14 @@ import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
-import com.tanos.inami.feature.shell.uipresets.SamsungPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.SpotifyPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.ImmersingPlayerSheet
 import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
-import com.tanos.inami.feature.shell.uipresets.YtmPlayerSheet
+import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheet
 import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.feature.streaming.download.SoulseekPickerHost
+import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.work.TranslationBatchWorker
 import com.tanos.inami.model.AppSettings
@@ -325,6 +327,11 @@ private fun InamiShellContent(
                 backStack.add(TranslationProgress)
             }
             ACTION_OPEN_DOWNLOADS -> openDownloads()
+            PluginLinkInbox.ACTION_OPEN_PLUGINS -> {
+                showSettings = false
+                showFullPlayer = false
+                backStack.add(SettingsCategoryDetail(SettingsCategory.PLUGINS))
+            }
             AmbienceIntents.ACTION_OPEN_AMBIENCE -> {
                 showSettings = false
                 showFullPlayer = false
@@ -420,7 +427,7 @@ private fun InamiShellContent(
             animationSpeed = settings.animationSpeed,
             tabIndicatorStyle = settings.tabIndicatorStyle,
             onOpenSettings = { showSettings = true },
-            showDownloadsAction = hasUnseenDownloads,
+            showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
             miniPlayerActive = miniPlayerActive,
@@ -897,7 +904,7 @@ private fun InamiShellContent(
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
             sheetMaxWidth = if (isLandscape) Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
-            shape = if (isLandscape || settings.uiPreset == UiPreset.SPOTIFY) {
+            shape = if (isLandscape || settings.uiPreset == UiPreset.IMMERSING) {
                 RectangleShape
             } else {
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
@@ -913,7 +920,7 @@ private fun InamiShellContent(
                         )
                     }
                 }
-                UiPreset.SPOTIFY -> SpotifyPlayerSheet(
+                UiPreset.IMMERSING -> ImmersingPlayerSheet(
                     onClose = closePlayer,
                     modifier = Modifier.fillMaxSize(),
                     animationSpeed = settings.vendorAnimationSpeed,
@@ -926,7 +933,7 @@ private fun InamiShellContent(
                     showShare = settings.playerShowShare,
                     showLyrics = settings.playerShowLyrics,
                 )
-                UiPreset.YOUTUBE_MUSIC -> YtmPlayerSheet(
+                UiPreset.CLASSIC -> ClassicPlayerSheet(
                     onClose = closePlayer,
                     avatarUrl = profileState.avatarUrl,
                     profileLetter = profileLetter,
@@ -949,7 +956,7 @@ private fun InamiShellContent(
                     showLyrics = settings.playerShowLyrics,
                     showQueue = settings.playerTopShowQueue,
                 )
-                UiPreset.SAMSUNG_MUSIC -> SamsungPlayerSheet(
+                UiPreset.DISCOD -> DiscodPlayerSheet(
                     onClose = closePlayer,
                     progressBarStyle = settings.progressBarStyle,
                     progressBarStateStyles = settings.progressBarStateStyles,
@@ -960,7 +967,7 @@ private fun InamiShellContent(
                     showRepeat = settings.playerShowRepeat,
                     showLyrics = settings.playerShowLyrics,
                     showQueue = settings.playerTopShowQueue,
-                    shrinkCoverOnPause = settings.samsungShrinkCoverOnPause,
+                    shrinkCoverOnPause = settings.discodShrinkCoverOnPause,
                 )
             }
         }
@@ -992,7 +999,7 @@ private fun InamiShellContent(
         }
     }
 
-    SoulseekPickerHost()
+    LocalProviders.current.uis.forEach { it.Overlay() }
 
     val closeOverlays = {
         showSettings = false

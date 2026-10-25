@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -225,7 +227,7 @@ fun PlaylistBuilderScreen(
             val playable = detail.tracks.filterNot { it.id in detail.unavailableSongIds }
             onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
         },
-        onRecoverMissingSong = viewModel::recoverMissingSong,
+        onRecoverMissingSong = viewModel::recoverMissingSong.takeIf { LocalProviders.current.supports(ProviderCapability.DOWNLOAD) },
         // Online rows only render while streaming is on, so the swap would hide the song otherwise.
         onAddMissingAsOnline = viewModel::addMissingSongAsOnlineEntry.takeIf { appSettings.streamingEnabled },
         onDismissRecovery = viewModel::dismissMissingSongRecovery,

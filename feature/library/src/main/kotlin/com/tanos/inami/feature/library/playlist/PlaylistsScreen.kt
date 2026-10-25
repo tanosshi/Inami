@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.common.userMessage
 
 import android.provider.OpenableColumns
@@ -656,6 +658,7 @@ fun CreatePlaylistDialog(
             }.onFailure { onError(it.userMessage ?: "The selected file could not be read") }
         }
     }
+    val playlistLinks = LocalProviders.current.supports(ProviderCapability.STREAM)
     if (showImportChoice) {
         AlertDialog(
             onDismissRequest = { showImportChoice = false },
@@ -663,7 +666,11 @@ fun CreatePlaylistDialog(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Choose a file from this device or add several public YouTube Music playlists.",
+                        text = if (playlistLinks) {
+                            "Choose a file from this device or add several public YouTube Music playlists."
+                        } else {
+                            "Choose an M3U, XSPF, PLS or WPL file. Songs that aren't in your library are skipped."
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Button(
@@ -684,12 +691,14 @@ fun CreatePlaylistDialog(
                     ) {
                         Text("Import M3U file")
                     }
-                    Button(
-                        onClick = onBulkImport,
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text("Bulk playlist URLs")
+                    if (playlistLinks) {
+                        Button(
+                            onClick = onBulkImport,
+                            modifier = Modifier.fillMaxWidth(),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text("Bulk playlist URLs")
+                        }
                     }
                 }
             },

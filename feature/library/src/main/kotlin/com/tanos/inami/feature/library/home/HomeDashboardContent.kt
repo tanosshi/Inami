@@ -46,7 +46,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.layout
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.common.LastFmLinks
+import com.tanos.inami.designsystem.component.PoweredByAudioscrobbler
 import com.tanos.inami.designsystem.component.scrollTopFade
+import androidx.compose.ui.platform.LocalUriHandler
 import com.tanos.inami.model.HomeLayout
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.Playlist
@@ -195,6 +198,13 @@ fun HomeDashboardContent(
                 }
                 else -> visibleSections.forEach { section ->
                     homeSection(section, state, layout.showPlaceholders, actions, lastFm, lastFmActions, localMemories)
+                }
+            }
+            if (state.isLoaded) {
+                item(key = "home-audioscrobbler") {
+                    Box(Modifier.homeSection(this).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        PoweredByAudioscrobbler(url = lastFm?.username?.let(LastFmLinks::user) ?: LastFmLinks.HOME)
+                    }
                 }
             }
         }
@@ -368,14 +378,25 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
     if (feed.weeklyTracks.isNotEmpty()) {
         item(key = "lastfm-week-tracks") {
-            HomeSection(title = "On repeat this week", modifier = Modifier.homeSection(this)) {
+            HomeSection(
+                title = "On repeat this week",
+                actionLabel = LAST_FM_LINK_LABEL,
+                onAction = rememberLastFmLink(LastFmLinks.userWeeklyTracks(state.username)),
+                modifier = Modifier.homeSection(this),
+            ) {
                 LastFmTopTracksRow(feed.weeklyTracks, actions, state.resolvingKeys, ranked = true, covers = covers)
             }
         }
     }
     if (feed.weeklyArtists.isNotEmpty()) {
         item(key = "lastfm-week-artists") {
-            HomeSection(title = "Your week on Last.fm", subtitle = "Most scrobbled artists", modifier = Modifier.homeSection(this)) {
+            HomeSection(
+                title = "Your week on Last.fm",
+                subtitle = "Most scrobbled artists",
+                actionLabel = LAST_FM_LINK_LABEL,
+                onAction = rememberLastFmLink(LastFmLinks.userWeeklyArtists(state.username)),
+                modifier = Modifier.homeSection(this),
+            ) {
                 LastFmArtistsRow(feed.weeklyArtists, actions)
             }
         }
@@ -389,7 +410,12 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
     if (feed.lovedTracks.isNotEmpty()) {
         item(key = "lastfm-loved") {
-            HomeSection(title = "Loved on Last.fm", modifier = Modifier.homeSection(this)) {
+            HomeSection(
+                title = "Loved on Last.fm",
+                actionLabel = LAST_FM_LINK_LABEL,
+                onAction = rememberLastFmLink(LastFmLinks.userLoved(state.username)),
+                modifier = Modifier.homeSection(this),
+            ) {
                 LastFmTopTracksRow(feed.lovedTracks, actions, state.resolvingKeys, ranked = false, covers = covers)
             }
         }
@@ -402,6 +428,19 @@ private val SectionsWithoutPlaceholders = setOf(
     HomeSection.SPEED_DIAL,
     HomeSection.ON_THIS_DAY,
 )
+
+private const val LAST_FM_LINK_LABEL = "Last.fm"
+
+/** Opens the Last.fm chart a section was built from; null hides the action while the username is unknown. */
+@Composable
+private fun rememberLastFmLink(url: String?): (() -> Unit)? {
+    val uriHandler = LocalUriHandler.current
+    val haptic = LocalHapticController.current
+    if (url == null) return null
+    return remember<() -> Unit>(url, uriHandler) {
+        { haptic.quickClick(); runCatching { uriHandler.openUri(url) } }
+    }
+}
 
 private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)
 

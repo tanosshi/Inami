@@ -21,6 +21,7 @@ internal fun PlaybackNoticeHost(viewModel: PlayerBarViewModel) {
             .collect { notice ->
                 haptic.elasticBounce()
                 Toast.makeText(context, notice, Toast.LENGTH_LONG).show()
+                viewModel.consumeNotice()
             }
     }
 }

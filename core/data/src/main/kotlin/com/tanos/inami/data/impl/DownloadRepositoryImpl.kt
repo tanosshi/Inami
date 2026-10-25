@@ -14,7 +14,6 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.internal.YtDlpAutoUpdater
 import com.tanos.inami.data.work.DownloadCancellations
 import com.tanos.inami.data.work.DownloadWorker
 import com.tanos.inami.data.work.NetworkWorkPolicies
@@ -23,7 +22,8 @@ import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.network.YtDlpEngine
-import com.tanos.inami.network.YtDlpResult
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,9 +51,8 @@ internal fun DownloadRequest.toWorkerInputData() = workDataOf(
 internal class DownloadRepositoryImpl @Inject constructor(
     @ApplicationContext context: Context,
     private val workManager: WorkManager,
-    private val ytDlpEngine: YtDlpEngine,
+    private val ytDlpEngine: Optional<YtDlpEngine>,
     private val settingsRepository: SettingsRepository,
-    private val ytDlpUpdater: YtDlpAutoUpdater,
     private val cancellations: DownloadCancellations,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
@@ -125,7 +124,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
         if (works.all { it.state.isFinished }) return@withContext
         cancellations.cancel(downloadId)
         works.filter { it.state == WorkInfo.State.RUNNING }
-            .forEach { work -> ytDlpEngine.cancel(work.id.toString()) }
+            .forEach { work -> ytDlpEngine.getOrNull()?.cancel(work.id.toString()) }
     }
 
     override suspend fun clearCompleted() = withContext(ioDispatcher) {
@@ -137,13 +136,6 @@ internal class DownloadRepositoryImpl @Inject constructor(
             val updated = clearedIds.value + completedIds
             historyPreferences.edit().putStringSet(KEY_CLEARED_IDS, updated).apply()
             clearedIds.value = updated
-        }
-    }
-
-    override suspend fun updateYtDlp(): DownloadState = withContext(ioDispatcher) {
-        when (val result = ytDlpUpdater.update()) {
-            is YtDlpResult.Ok -> DownloadState.Completed(libraryUri = result.value)
-            is YtDlpResult.Err -> DownloadState.Failed(result.message)
         }
     }
 

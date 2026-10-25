@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -290,7 +292,7 @@ internal fun BoxScope.OnlinePickOverlay(
         ) {
             Icon(
                 imageVector = Icons.Filled.Cloud,
-                contentDescription = "Streams online",
+                contentDescription = if (LocalProviders.current.supports(ProviderCapability.STREAM)) "Streams online" else "Not in your library",
                 modifier = Modifier.padding(5.dp).size(14.dp),
             )
         }

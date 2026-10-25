@@ -13,6 +13,8 @@ import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.AppSettings
@@ -45,7 +47,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val streamingRepository: StreamingRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
-    private val downloadController: SoulseekDownloadController,
+    private val downloadControllerSlot: Optional<SoulseekDownloadController>,
     private val downloadRepository: DownloadRepository,
     private val metadataRepository: MetadataRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
@@ -97,6 +99,8 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         val settings = settingsRepository.observeSettings().first()
         if (relink(song, song.toM3u(), downloaded = null, settings = settings)) return null
 
+        val downloadController = downloadControllerSlot.getOrNull()
+            ?: return "This song isn't on the phone any more. Copy it back, then rescan the library."
         val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
             settings.soulseekSearchEnabled
         if (!preferSoulseek && settings.downloadTreeUri.isNullOrBlank()) {

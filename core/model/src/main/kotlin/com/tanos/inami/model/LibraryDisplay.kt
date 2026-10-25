@@ -34,5 +34,5 @@ enum class CollectionLayout(val label: String, val description: String) {
 @Serializable
 enum class ArtistPageStyle(val label: String, val description: String) {
     MATERIAL("Material You", "Photo banner with the name beneath"),
-    APPLE("Apple Music", "Edge-to-edge photo with the name or logo on it"),
+    APPLE("Poster", "Edge-to-edge photo with the name or logo on it"),
 }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ProviderCapability
 import android.app.DatePickerDialog
 import android.content.Context
 import android.content.DialogInterface
@@ -97,6 +99,7 @@ fun ListeningHistoryRoute(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val canStream = LocalProviders.current.supports(ProviderCapability.STREAM)
     var sheetSection by remember { mutableStateOf<LibrarySortFilterSection?>(null) }
     var actionSong by remember { mutableStateOf<Song?>(null) }
 
@@ -123,7 +126,11 @@ fun ListeningHistoryRoute(
                 actionSong = viewModel.getSong(entry)
                 if (actionSong == null) {
                     snackbarHostState.showSnackbar(
-                        if (entry.fromLastFm) "Not in your library. Tap it to play it online." else "Song is no longer available",
+                        when {
+                            !entry.fromLastFm -> "Song is no longer available"
+                            canStream -> "Not in your library. Tap it to play it online."
+                            else -> "This song isn't in your library"
+                        },
                     )
                 }
             }

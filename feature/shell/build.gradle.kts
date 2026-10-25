@@ -14,7 +14,6 @@ dependencies {
     // material3.adaptive.navigation3 omitted: only ships >=1.3.0 which needs compileSdk 37 / AGP 9.1.0.
     // The NavDisplay uses the plain nav3 + WindowSizeClass list-detail path (see InamiNavDisplay TODO).
     implementation(libs.window)
-    implementation(libs.oneui.icons)
     implementation(libs.paging.compose)
 
     implementation(project(":feature:player"))

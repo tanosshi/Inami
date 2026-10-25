@@ -48,6 +48,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmSurface
 import com.tanos.inami.model.LastFmTrackPlayCount
@@ -392,6 +393,7 @@ class FavouritesViewModel @Inject constructor(
                 when (val result = bridge.launch(track.name, track.artist)) {
                     is LastFmLaunchResult.Local -> eventChannel.send(FavouritesEvent.PlayLocal(result.songId))
                     LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotInLibrary -> eventChannel.send(FavouritesEvent.Message(notInLibraryMessage(track.name)))
                     LastFmLaunchResult.NotFound -> eventChannel.send(FavouritesEvent.Message("Couldn't find \"${track.name}\" to play"))
                     LastFmLaunchResult.Failed -> eventChannel.send(FavouritesEvent.Message("Couldn't start \"${track.name}\""))
                 }

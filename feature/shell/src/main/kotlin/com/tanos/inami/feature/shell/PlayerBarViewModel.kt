@@ -101,6 +101,8 @@ class PlayerBarViewModel @Inject constructor(
         if (state.value.isPlaying) playerController.pause() else playerController.play()
     }
 
+    fun consumeNotice() = playerController.consumePlaybackNotice()
+
     fun skipNext() = playerController.skipToNext()
 
     fun retryCurrent() = playerController.retryCurrent()

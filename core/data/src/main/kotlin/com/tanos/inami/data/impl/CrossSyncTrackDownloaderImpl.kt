@@ -15,6 +15,8 @@ import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.pickAnotherCopy
 import com.tanos.inami.model.DownloadState
@@ -30,7 +32,7 @@ import kotlinx.coroutines.launch
 
 @Singleton
 internal class CrossSyncTrackDownloaderImpl @Inject constructor(
-    private val downloadController: SoulseekDownloadController,
+    private val downloadControllerSlot: Optional<SoulseekDownloadController>,
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
     private val libraryRepository: LibraryRepository,
@@ -46,6 +48,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
 
     override suspend fun downloadBlockedReason(): String? {
         val settings = settingsRepository.observeSettings().first()
+        val downloadController = downloadControllerSlot.getOrNull() ?: return "Downloads aren't part of this version of Inami."
         return when {
             settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK ->
                 "Sign in to Soulseek to download the missing songs."
@@ -60,6 +63,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         playlistId: Long,
         requests: List<CrossSyncDownloadRequest>,
     ): Int {
+        val downloadController = downloadControllerSlot.getOrNull() ?: return 0
         val settings = settingsRepository.observeSettings().first()
         val format = settings.defaultDownloadFormat
         requests.forEach { request ->

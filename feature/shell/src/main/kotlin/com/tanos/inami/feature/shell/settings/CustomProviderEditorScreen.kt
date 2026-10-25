@@ -321,14 +321,21 @@ fun CustomProviderEditorScreen(
                             Icon(Icons.Filled.Code, contentDescription = null)
                             Column {
                                 Text(
-                                    if (responseFormat == CustomProviderResponseFormat.JSON) "JSON provider" else "HTML scraper",
+                                    when (responseFormat) {
+                                        CustomProviderResponseFormat.JSON -> "JSON provider"
+                                        CustomProviderResponseFormat.HTML -> "HTML scraper"
+                                        CustomProviderResponseFormat.TEXT -> "Plain-text provider"
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    if (responseFormat == CustomProviderResponseFormat.JSON) {
-                                        "Read structured API responses using dot paths. Use {song}, {artist}, and {album} in requests."
-                                    } else {
-                                        "Scrape provider pages using CSS-like tag and class selectors. Use {song}, {artist}, and {album} in URLs."
+                                    when (responseFormat) {
+                                        CustomProviderResponseFormat.JSON ->
+                                            "Read structured API responses using dot paths. Use {song}, {artist}, and {album} in requests."
+                                        CustomProviderResponseFormat.HTML ->
+                                            "Scrape provider pages using CSS-like tag and class selectors. Use {song}, {artist}, and {album} in URLs."
+                                        CustomProviderResponseFormat.TEXT ->
+                                            "Use the whole response: lyrics or LRC text, an image address, or comma-separated tags. Use {song}, {artist}, and {album} in URLs."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                 )
@@ -414,7 +421,7 @@ fun CustomProviderEditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
 
-                    Surface(
+                    if (responseFormat != CustomProviderResponseFormat.TEXT) Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier.fillMaxWidth().animateContentSize(),

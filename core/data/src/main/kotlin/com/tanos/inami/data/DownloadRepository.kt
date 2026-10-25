@@ -24,6 +24,4 @@ interface DownloadRepository {
     suspend fun cancel(downloadId: String)
 
     suspend fun clearCompleted()
-
-    suspend fun updateYtDlp(): DownloadState
 }

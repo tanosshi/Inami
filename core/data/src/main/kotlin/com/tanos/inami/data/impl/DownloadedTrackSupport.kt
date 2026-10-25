@@ -13,7 +13,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val SCAN_START_TIMEOUT_MS = 10_000L
 private const val SCAN_SETTLE_TIMEOUT_MS = 180_000L
 
-internal suspend fun LibraryRepository.rescanAndAwaitSettled() {
+suspend fun LibraryRepository.rescanAndAwaitSettled() {
     val states = observeScanState()
     rescan(ScanSource.SAF_TREE)
     withTimeoutOrNull(SCAN_SETTLE_TIMEOUT_MS) {

@@ -25,6 +25,8 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadPhase
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.network.YtDlpEngine
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.network.YtDlpResult
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -75,13 +77,14 @@ private val TRANSFER_RECEIVED_REGEX = Regex("(?i)\\b([0-9]+(?:\\.[0-9]+)?)\\s*(K
 internal class DownloadWorker @AssistedInject constructor(
     @Assisted private val appContext: Context,
     @Assisted params: WorkerParameters,
-    private val ytDlpEngine: YtDlpEngine,
+    ytDlpEngineSlot: Optional<YtDlpEngine>,
     private val tagWriter: TagWriter,
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
     private val cancellations: DownloadCancellations,
 ) : CoroutineWorker(appContext, params) {
+    private val ytDlpEngine: YtDlpEngine? = ytDlpEngineSlot.getOrNull()
 
     private val downloadId: String by lazy {
         tags.firstOrNull { it.startsWith(DownloadRepositoryImpl.DOWNLOAD_TAG_PREFIX) }
@@ -104,9 +107,10 @@ internal class DownloadWorker @AssistedInject constructor(
         Log.i(TAG, "Starting $format download $processId")
         setForeground(foregroundInfo(0f, title))
 
-        if (!ytDlpEngine.isInitialized) {
+        val engine = ytDlpEngine ?: return@withContext fail("Downloads aren't part of this version of Inami")
+        if (!engine.isInitialized) {
             reportProgress(DownloadPhase.PREPARING, 0f, 0L, "Preparing download engine")
-            when (val init = ytDlpEngine.init()) {
+            when (val init = engine.init()) {
                 is YtDlpResult.Err -> return@withContext fail("yt-dlp init failed: ${init.message}")
                 is YtDlpResult.Ok -> Unit
             }
@@ -121,7 +125,7 @@ internal class DownloadWorker @AssistedInject constructor(
             0L,
             "Resolving ${format.name} audio source",
         )
-        val downloaded = ytDlpEngine.download(
+        val downloaded = engine.download(
             sourceUrl = sourceUrl,
             outputDir = cacheDir.absolutePath,
             processId = processId,
@@ -233,7 +237,7 @@ internal class DownloadWorker @AssistedInject constructor(
             }
         }
         } catch (cancel: CancellationException) {
-            ytDlpEngine.cancel(processId)
+            ytDlpEngine?.cancel(processId)
             throw cancel
         } catch (error: Exception) {
             Log.w(TAG, "Download $processId crashed", error)

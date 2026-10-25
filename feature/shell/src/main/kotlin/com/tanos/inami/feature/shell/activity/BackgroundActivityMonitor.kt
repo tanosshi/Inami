@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.activity
 
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import android.content.Context
 import androidx.compose.runtime.Immutable
 import com.tanos.inami.common.ApplicationScope
@@ -111,8 +113,8 @@ class BackgroundActivityMonitor @Inject constructor(
     private val metadataService: MetadataService,
     private val libraryRepository: LibraryRepository,
     private val downloadRepository: DownloadRepository,
-    private val soulseek: SoulseekDownloadController,
-    private val upgrades: LibraryUpgradeController,
+    soulseekSlot: Optional<SoulseekDownloadController>,
+    upgradesSlot: Optional<LibraryUpgradeController>,
     private val resolve: PlaylistResolveController,
     private val translation: TranslationBatchController,
     private val lyricsIndex: LyricsIndexController,
@@ -120,6 +122,8 @@ class BackgroundActivityMonitor @Inject constructor(
     private val lastFmHistory: LastFmHistoryRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
+    private val soulseek = soulseekSlot.getOrNull()
+    private val upgrades = upgradesSlot.getOrNull()
     private val dismissedKeys = MutableStateFlow<Set<String>>(emptySet())
     private val scheduledDismissals = HashSet<String>()
     private var activeDownloadIds: List<String> = emptyList()
@@ -139,9 +143,9 @@ class BackgroundActivityMonitor @Inject constructor(
     val tasks: StateFlow<List<ActivityTask>> =
         combine(
             listOf(
-                upgrades.state.map(::upgradeTask).tracked(ActivityKind.QUALITY_UPGRADE),
+                (upgrades?.state ?: flowOf(LibraryUpgradeState())).map(::upgradeTask).tracked(ActivityKind.QUALITY_UPGRADE),
                 downloadTasks().tracked(ActivityKind.DOWNLOADS),
-                soulseek.transfers.map(::soulseekTask).tracked(ActivityKind.SOULSEEK),
+                (soulseek?.transfers ?: flowOf(emptyList())).map(::soulseekTask).tracked(ActivityKind.SOULSEEK),
                 resolve.status.map(::resolveTask).tracked(ActivityKind.PLAYLIST_RESOLVE),
                 metadataService.state.map(::enrichmentTask)
                     .tracked(ActivityKind.ENRICHMENT, showRestoredProblems = true),
@@ -176,7 +180,7 @@ class BackgroundActivityMonitor @Inject constructor(
             return
         }
         when (task.kind) {
-            ActivityKind.QUALITY_UPGRADE -> upgrades.cancel()
+            ActivityKind.QUALITY_UPGRADE -> upgrades?.cancel()
             ActivityKind.ENRICHMENT -> metadataService.cancel()
             ActivityKind.TRANSLATION -> translation.stop(context)
             ActivityKind.LYRICS_INDEX -> appScope.launch { lyricsIndex.cancelIndexing(context) }
@@ -199,7 +203,7 @@ class BackgroundActivityMonitor @Inject constructor(
         dismiss(task)
         if (task.demo) return
         when (task.kind) {
-            ActivityKind.QUALITY_UPGRADE -> upgrades.retryIssues()
+            ActivityKind.QUALITY_UPGRADE -> upgrades?.retryIssues()
             ActivityKind.ENRICHMENT -> metadataService.retryFailedEnrichment()
             else -> Unit
         }
@@ -210,8 +214,8 @@ class BackgroundActivityMonitor @Inject constructor(
         dismissedKeys.update { it + task.key }
         if (task.demo) return
         when (task.kind) {
-            ActivityKind.QUALITY_UPGRADE -> upgrades.dismissLastRun()
-            ActivityKind.SOULSEEK -> soulseek.dismissFinishedTransfers()
+            ActivityKind.QUALITY_UPGRADE -> upgrades?.dismissLastRun()
+            ActivityKind.SOULSEEK -> soulseek?.dismissFinishedTransfers()
             ActivityKind.ENRICHMENT -> metadataService.dismissEnrichmentRun()
             ActivityKind.METADATA_APPLY -> metadataService.dismissCompletedFileApply()
             else -> Unit

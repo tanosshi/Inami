@@ -86,4 +86,9 @@ internal fun SponsorBlockSettingsRows(
             onCheckedChange = { viewModel.setSponsorBlock(settings.copy(alignLyrics = it)) },
         )
     }
+    AttributionNote(
+        text = "Segment data by SponsorBlock contributors (sponsor.ajay.app), shared under CC BY-NC-SA 4.0.",
+        linkLabel = "Licence",
+        url = CreditLinks.SPONSORBLOCK_LICENSE,
+    )
 }
