@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,7 +55,8 @@ internal fun SetupRoundupPage(
     val pendingAutoEnrich by viewModel.autoEnrich.collectAsStateWithLifecycle()
     val currentPage by viewModel.page.collectAsStateWithLifecycle()
     val formatter = remember { NumberFormat.getIntegerInstance() }
-    val rows = SetupPage.entries.filter { it != SetupPage.WELCOME && it != SetupPage.ROUNDUP }
+    val metadataLabels = LocalProviders.current.metadataLabels
+    val rows = viewModel.pages.filter { it != SetupPage.WELCOME && it != SetupPage.ROUNDUP }
     val summary: (SetupPage) -> String = { page ->
         when (page) {
             SetupPage.LIBRARY -> listOfNotNull(
@@ -97,7 +99,7 @@ internal fun SetupRoundupPage(
                 },
             ).joinToString(" · ")
             SetupPage.ENRICHER -> listOfNotNull(
-                enricherGroups.filter { it.isOn(settings.metadataEnricherOptions) }
+                enricherGroups(metadataLabels).filter { it.isOn(settings.metadataEnricherOptions) }
                     .joinToString(", ") { it.title }
                     .ifEmpty { "Nothing to enrich" },
                 if (pendingAutoEnrich ?: settings.autoEnrichEnabled) "automatic" else null,

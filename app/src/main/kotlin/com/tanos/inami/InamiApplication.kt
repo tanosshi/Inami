@@ -17,7 +17,6 @@ import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
-import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsController
 import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.client.ActiveBackend
@@ -48,9 +47,6 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var playbackTelemetry: Lazy<PlaybackTelemetry>
 
     @Inject
-    lateinit var floatingLyricsController: Lazy<FloatingLyricsController>
-
-    @Inject
     lateinit var recyclingBin: Lazy<RecyclingBinRepository>
 
     @Inject
@@ -69,7 +65,7 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var genreCurator: Lazy<com.tanos.inami.data.GenreCurator>
 
     @Inject
-    lateinit var sponsorBlock: Lazy<com.tanos.inami.data.impl.SponsorBlockRepositoryImpl>
+    lateinit var providerStartups: Lazy<Set<@JvmSuppressWildcards com.tanos.inami.provider.ProviderStartup>>
 
     @Inject
     lateinit var widgetSync: Lazy<WidgetSyncEngine>
@@ -113,16 +109,11 @@ class InamiApplication : Application(), Configuration.Provider {
                         playbackTelemetry.get().attach(applicationScope)
                     }
                 }
-                launch {
-                    runStartupTask("SponsorBlock") { sponsorBlock.get().attach(applicationScope) }
+                providerStartups.get().forEach { startup ->
+                    launch { runStartupTask(startup.name) { startup.start(applicationScope) } }
                 }
                 launch {
                     runStartupTask("Home screen widgets") { widgetSync.get().start() }
-                }
-                launch {
-                    runStartupTask("Floating lyrics") {
-                        floatingLyricsController.get().attach(applicationScope)
-                    }
                 }
                 launch {
                     runStartupTask("Image disk cache") {

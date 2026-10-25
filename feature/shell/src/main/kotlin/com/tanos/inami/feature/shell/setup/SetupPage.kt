@@ -26,9 +26,6 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
     ROUNDUP("Roundup", Icons.Rounded.Celebration),
     ;
 
-    val isFirst: Boolean get() = ordinal == 0
-    val isLast: Boolean get() = ordinal == entries.lastIndex
-
     /** The backdrop shapes this page settles into; the drifting shapes morph between pages. */
     val backdrop: List<RoundedPolygon>
         get() = when (this) {

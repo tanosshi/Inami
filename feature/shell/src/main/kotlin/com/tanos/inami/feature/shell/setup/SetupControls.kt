@@ -278,7 +278,7 @@ internal fun SetupSegmentedColumn(modifier: Modifier = Modifier, content: @Compo
 }
 
 /** Which corners of a connected item face outwards and stay large; the corners where items meet stay small. */
-internal data class OuterCorners(
+data class OuterCorners(
     val topStart: Boolean,
     val topEnd: Boolean,
     val bottomEnd: Boolean,
@@ -331,7 +331,7 @@ internal fun pressMorphShape(corners: OuterCorners, interactionSource: Interacti
  * primary container and morphs its icon badge from a circle into a cookie.
  */
 @Composable
-internal fun SetupChoiceCard(
+fun SetupChoiceCard(
     selected: Boolean,
     icon: ImageVector,
     title: String,
@@ -534,7 +534,7 @@ internal fun SetupOptionTile(
 
 /** A compact line inside a card: an icon and a label, with an optional note under it. */
 @Composable
-internal fun SetupFeatureLine(icon: ImageVector, label: String, note: String? = null) {
+fun SetupFeatureLine(icon: ImageVector, label: String, note: String? = null) {
     Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp).padding(top = 1.dp))
         Column {
@@ -547,7 +547,7 @@ internal fun SetupFeatureLine(icon: ImageVector, label: String, note: String? = 
 }
 
 @Composable
-internal fun SetupNote(icon: ImageVector, text: String, modifier: Modifier = Modifier, tone: Color = MaterialTheme.colorScheme.tertiaryContainer) {
+fun SetupNote(icon: ImageVector, text: String, modifier: Modifier = Modifier, tone: Color = MaterialTheme.colorScheme.tertiaryContainer) {
     Surface(color = tone, shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -564,6 +564,7 @@ internal fun SetupNote(icon: ImageVector, text: String, modifier: Modifier = Mod
 @Composable
 internal fun SetupTopBar(
     page: SetupPage,
+    pages: List<SetupPage>,
     onBack: () -> Unit,
     onSkip: () -> Unit,
     enabled: Boolean,
@@ -577,7 +578,7 @@ internal fun SetupTopBar(
     ) {
         Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
             this@Row.AnimatedVisibility(
-                visible = !page.isFirst,
+                visible = page != pages.first(),
                 enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
                 exit = scaleOut(motion.fastEffects()) + fadeOut(motion.fastEffects()),
             ) {
@@ -594,11 +595,11 @@ internal fun SetupTopBar(
             }
         }
         Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            SetupPageDots(page)
+            SetupPageDots(page, pages)
         }
         Box(Modifier.widthIn(min = 72.dp), contentAlignment = Alignment.CenterEnd) {
             this@Row.AnimatedVisibility(
-                visible = !page.isLast,
+                visible = page != pages.last(),
                 enter = fadeIn(motion.effects()),
                 exit = fadeOut(motion.fastEffects()),
             ) {
@@ -617,23 +618,23 @@ internal fun SetupTopBar(
 
 /** The current page's dot stretches into a pill; dots pop in one after another the first time they show. */
 @Composable
-private fun SetupPageDots(page: SetupPage) {
+private fun SetupPageDots(page: SetupPage, pages: List<SetupPage>) {
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
     Row(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = "Step ${page.ordinal + 1} of ${SetupPage.entries.size}: ${page.shortTitle}"
+            contentDescription = "Step ${pages.indexOf(page) + 1} of ${pages.size}: ${page.shortTitle}"
         },
     ) {
-        SetupPage.entries.forEach { dot ->
+        pages.forEachIndexed { dotIndex, dot ->
             val current = dot == page
             val width by animateDpAsState(if (current) 26.dp else 8.dp, motion.spatial(), label = "setupDotWidth")
             val color by animateColorAsState(
                 when {
                     current -> colors.primary
-                    dot.ordinal < page.ordinal -> colors.primary.copy(alpha = 0.45f)
+                    dotIndex < pages.indexOf(page) -> colors.primary.copy(alpha = 0.45f)
                     else -> colors.outlineVariant
                 },
                 motion.effects(),
@@ -641,7 +642,7 @@ private fun SetupPageDots(page: SetupPage) {
             )
             val appear = remember { Animatable(if (motion.enabled) 0f else 1f) }
             LaunchedEffect(Unit) {
-                delay(dot.ordinal * 45L)
+                delay(dotIndex * 45L)
                 appear.animateTo(1f, motion.spatial())
             }
             Box(

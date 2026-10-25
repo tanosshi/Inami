@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -24,7 +26,6 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.SmartDisplay
 import com.tanos.inami.data.YouTubeMusicConnection
-import com.tanos.inami.feature.shell.settings.YouTubeMusicLoginSheet
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Cloud
@@ -134,10 +135,12 @@ internal fun SetupImportPage(
     val youTubeConnection by viewModel.youTubeConnection.collectAsStateWithLifecycle()
     val youTubeError by viewModel.youTubeError.collectAsStateWithLifecycle()
     var showYouTubeLogin by rememberSaveable { mutableStateOf(false) }
+    val youTube = LocalProviders.current.uis.firstOrNull { it.providerId == ProviderIds.YOUTUBE }
+    val cardCount = if (youTube != null) 3 else 2
     if (showYouTubeLogin) {
-        YouTubeMusicLoginSheet(
+        youTube?.AccountLoginSheet(
             onDismiss = { showYouTubeLogin = false },
-            onUseLogin = { cookies ->
+            onLoggedIn = { cookies ->
                 showYouTubeLogin = false
                 viewModel.connectYouTube(cookies)
             },
@@ -190,21 +193,23 @@ internal fun SetupImportPage(
                 SetupSegmentedColumn {
                     ImportStepCard(
                         step = state.step,
-                        corners = OuterCorners.stacked(0, 3),
+                        corners = OuterCorners.stacked(0, cardCount),
                         onPick = { picker.launch(arrayOf("*/*")) },
                         onToggle = viewModel::toggle,
                         onToggleAll = viewModel::toggleAll,
                         onConfirm = viewModel::confirm,
                         onDismiss = viewModel::dismiss,
                     )
-                    YouTubeLoginCard(
-                        connection = youTubeConnection,
-                        error = youTubeError,
-                        corners = OuterCorners.stacked(1, 3),
-                        onLogin = { showYouTubeLogin = true },
-                    )
+                    if (youTube != null) {
+                        YouTubeLoginCard(
+                            connection = youTubeConnection,
+                            error = youTubeError,
+                            corners = OuterCorners.stacked(1, cardCount),
+                            onLogin = { showYouTubeLogin = true },
+                        )
+                    }
                     SetupChoiceCard(
-                        corners = OuterCorners.stacked(2, 3),
+                        corners = OuterCorners.stacked(cardCount - 1, cardCount),
                         selected = false,
                         icon = Icons.AutoMirrored.Rounded.Undo,
                         title = "Not switching apps",
