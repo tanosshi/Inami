@@ -1,0 +1,90 @@
+package com.tanos.inami.provider.ui
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.navigation3.runtime.EntryProviderBuilder
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.InstalledProviders
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.data.metadata.sources.MetadataExtensions
+import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.model.TranslationProvider
+import kotlinx.serialization.Serializable
+
+/** Screen of the lossless library upgrade; owned by a provider with [ProviderCapability.LIBRARY_UPGRADE]. */
+@Serializable
+data object HigherQualitySongs : NavKey
+
+enum class ProviderSettingsSection { PROVIDERS, DOWNLOADS }
+
+interface ProviderNavigator {
+    fun open(key: NavKey)
+
+    fun openSettings(section: ProviderSettingsSection)
+
+    fun back()
+}
+
+/** UI a provider adds to the app. Every slot is optional; the play build has no providers, so none of it exists there. */
+interface ProviderUi {
+    val providerId: String
+
+    /** Lower comes first wherever providers are listed. */
+    val order: Int get() = 0
+
+    /** Hosted once above the whole app, for pickers and status messages tied to the provider's background work. */
+    @Composable
+    fun Overlay() = Unit
+
+    /** The provider's block in Settings › Providers: its switch and the settings that only matter while it is on. */
+    @Composable
+    fun ProviderSettings() = Unit
+
+    /**
+     * Takes over the results of this provider's own search filter while it can't search yet, e.g. signed out.
+     * Returns true while it is showing; [onReady] reruns the search once it can.
+     */
+    @Composable
+    fun SearchGate(modifier: Modifier, contentPadding: PaddingValues, onReady: () -> Unit): Boolean = false
+
+    /** Signs in to the provider's own account (e.g. in a browser sheet); [onLoggedIn] gets the session to keep. */
+    @Composable
+    fun AccountLoginSheet(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) = Unit
+
+    /** One card on the setup guide's Engines page, at [index] of [count] stacked cards. */
+    @Composable
+    fun SetupCard(index: Int, count: Int) = Unit
+
+    /** Screens the provider owns, added to the app's navigation. */
+    fun EntryProviderBuilder<NavKey>.screens(navigator: ProviderNavigator) = Unit
+}
+
+/** Scans a QR code with the camera; only the full build has one, for adding plugin repositories. */
+interface QrCodeScanner {
+    /** Returns a launcher; [onScanned] gets the code's text once the user scans one. */
+    @Composable
+    fun rememberScanLauncher(onScanned: (String) -> Unit): () -> Unit
+}
+
+/** What the running build offers; read by the shell to show or hide provider features. */
+data class ProviderEnvironment(
+    val installed: InstalledProviders?,
+    val uis: List<ProviderUi>,
+    /** Enricher and translation choices this build can actually use; lists in settings and setup show only these. */
+    val metadataLabels: Map<MetadataEnricherOption, String> = MetadataExtensions.BUILT_IN_LABELS,
+    val translationProviders: Set<TranslationProvider> = setOf(TranslationProvider.MYMEMORY),
+    val qrScanner: QrCodeScanner? = null,
+) {
+    fun supports(capability: ProviderCapability): Boolean = installed?.supports(capability) == true
+
+    fun has(id: String): Boolean = installed?.has(id) == true
+
+    val channel: DistributionChannel get() = installed?.channel ?: DistributionChannel.PLAY
+
+    val hasProviders: Boolean get() = installed?.isEmpty == false
+}
+
+val LocalProviders = staticCompositionLocalOf { ProviderEnvironment(installed = null, uis = emptyList()) }

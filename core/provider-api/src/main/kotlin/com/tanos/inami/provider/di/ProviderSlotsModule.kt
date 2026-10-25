@@ -1,0 +1,40 @@
+package com.tanos.inami.provider.di
+
+import com.tanos.inami.data.LibraryUpgradeController
+import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.provider.ProviderPlugin
+import com.tanos.inami.provider.ProviderStartup
+import com.tanos.inami.provider.ui.ProviderUi
+import com.tanos.inami.provider.ui.QrCodeScanner
+import dagger.BindsOptionalOf
+import dagger.Module
+import dagger.hilt.InstallIn
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.Multibinds
+
+/** Empty slots the :provider:* modules fill in the full build; the play build leaves them empty. */
+@Module
+@InstallIn(SingletonComponent::class)
+interface ProviderSlotsModule {
+    @Multibinds
+    fun providerPlugins(): Set<ProviderPlugin>
+
+    @Multibinds
+    fun providerUis(): Set<ProviderUi>
+
+    @Multibinds
+    fun providerStartups(): Set<ProviderStartup>
+
+    @BindsOptionalOf
+    fun qrCodeScanner(): QrCodeScanner
+
+    @BindsOptionalOf
+    fun soulseekRepository(): SoulseekRepository
+
+    @BindsOptionalOf
+    fun soulseekDownloadController(): SoulseekDownloadController
+
+    @BindsOptionalOf
+    fun libraryUpgradeController(): LibraryUpgradeController
+}
