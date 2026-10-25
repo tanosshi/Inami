@@ -63,6 +63,15 @@ interface SettingsRepository {
     suspend fun setLauncherIdentity(iconId: String, nameId: String)
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
+
+    /** Uses [font] as the app font, or drops the custom font (falling back to Automatic) when null. */
+    suspend fun applyCustomFont(font: com.tanos.inami.model.CustomFont?) = Unit
+
+    /** Replaces the sources source plugins switched on, and turns on the ones in [added] right away. */
+    suspend fun applyInstalledSources(
+        installed: com.tanos.inami.model.InstalledSources,
+        added: com.tanos.inami.model.InstalledSources,
+    ) = Unit
     suspend fun setProgressBarStyle(style: ProgressBarStyle)
     suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles)
     suspend fun setDefaultPlayerLayout(layout: DefaultPlayerLayout)
@@ -222,7 +231,7 @@ interface SettingsRepository {
     suspend fun setPlayerShowDragHandle(enabled: Boolean) = Unit
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>)
-    suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean)
+    suspend fun setDiscodShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)
@@ -256,7 +265,6 @@ interface SettingsRepository {
     suspend fun setSearchByLyricsEnabled(enabled: Boolean)
     suspend fun setLyricsPreIndexEnabled(enabled: Boolean)
     suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot)
-    suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?)
     suspend fun setSoulseekUsername(username: String)
     suspend fun updateSoulseekHiddenUploaders(
         transform: (com.tanos.inami.model.SoulseekHiddenUploaders) -> com.tanos.inami.model.SoulseekHiddenUploaders,

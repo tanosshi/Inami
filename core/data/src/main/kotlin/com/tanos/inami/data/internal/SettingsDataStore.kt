@@ -72,12 +72,33 @@ import kotlinx.serialization.json.Json
 
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
+    private val onlineMusic: Boolean = true,
 ) {
     private val data: Flow<Preferences> = dataStore.data.catch { error ->
         if (error is IOException) emit(emptyPreferences()) else throw error
     }
 
-    val settings: Flow<AppSettings> = data.map { it.toAppSettings() }
+    val settings: Flow<AppSettings> = data.map { prefs ->
+        prefs.toAppSettings().onlyInstalledSources().let { settings -> if (onlineMusic) settings else settings.withoutOnlineMusic() }
+    }
+
+    /** Sources stay off until a source plugin installs them, whatever an older install or a backup enabled. */
+    private fun AppSettings.onlyInstalledSources(): AppSettings = copy(
+        metadataEnricherOptions = metadataEnricherOptions intersect installedSources.options,
+        translationProvidersEnabled = translationProvidersEnabled intersect installedSources.translations,
+    )
+
+    /** A restored backup or an older install can't switch online music on in a build without it. */
+    private fun AppSettings.withoutOnlineMusic(): AppSettings = copy(
+        streamingEnabled = false,
+        soulseekSearchEnabled = false,
+        networking = networking.copy(onlineSongPreloadingEnabled = false),
+        resolveImportDownloadsEnabled = false,
+        youtubeMusicAutoDownloadPlaylists = false,
+        youtubeMusicAutoDownloadLiked = false,
+        playerShowDownload = false,
+        autoEnrichOnlineOnly = false,
+    )
 
     /** Raw preference snapshots — the telemetry diff collector counts per-key changes here. */
     val rawPreferences: Flow<Preferences> = data
@@ -150,6 +171,17 @@ internal class SettingsDataStore(
         }
         fun setUiPreset(preset: UiPreset) { prefs[Keys.UI_PRESET] = preset.name }
         fun setAppFont(font: AppFont) { prefs[Keys.APP_FONT] = font.name }
+        fun setInstalledSources(sources: com.tanos.inami.model.InstalledSources) {
+            prefs[Keys.INSTALLED_SOURCES] = settingsJson.encodeToString(sources)
+        }
+        fun enableSources(sources: com.tanos.inami.model.InstalledSources) {
+            prefs[Keys.METADATA_ENRICHER_OPTIONS] = prefs[Keys.METADATA_ENRICHER_OPTIONS].orEmpty() + sources.options.map { it.name }
+            prefs[Keys.TRANSLATION_PROVIDERS_ENABLED] =
+                prefs[Keys.TRANSLATION_PROVIDERS_ENABLED].orEmpty() + sources.translations.map { it.name }
+        }
+        fun setCustomFont(font: com.tanos.inami.model.CustomFont?) {
+            if (font == null) prefs.remove(Keys.CUSTOM_FONT) else prefs[Keys.CUSTOM_FONT] = settingsJson.encodeToString(font)
+        }
         fun setProgressBarStyle(style: ProgressBarStyle) { prefs[Keys.PROGRESS_BAR_STYLE] = style.name }
         fun setProgressBarStateStyles(styles: ProgressBarStateStyles) {
             prefs[Keys.PROGRESS_BAR_DRAGGING_ENABLED] = styles.draggingEnabled
@@ -416,8 +448,8 @@ internal class SettingsDataStore(
             prefs[Keys.NOTIFICATION_PLAYER_ACTIONS] =
                 normalizeNotificationPlayerActions(actions).joinToString(",") { it.name }
         }
-        fun setSamsungShrinkCoverOnPause(enabled: Boolean) {
-            prefs[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE] = enabled
+        fun setDiscodShrinkCoverOnPause(enabled: Boolean) {
+            prefs[Keys.DISCOD_SHRINK_COVER_ON_PAUSE] = enabled
         }
 
         fun setDownloadTreeUri(uri: String?) {
@@ -474,10 +506,6 @@ internal class SettingsDataStore(
         fun setLyricsPreIndexEnabled(enabled: Boolean) { prefs[Keys.LYRICS_PRE_INDEX_ENABLED] = enabled }
         fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot) {
             prefs[Keys.LYRICS_INDEX_SNAPSHOT] = settingsJson.encodeToString(snapshot)
-        }
-        fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) {
-            if (version == null) prefs.remove(Keys.YT_DLP_VERSION) else prefs[Keys.YT_DLP_VERSION] = version
-            if (updatedAtMs == null) prefs.remove(Keys.YT_DLP_UPDATED_AT) else prefs[Keys.YT_DLP_UPDATED_AT] = updatedAtMs
         }
         fun setSoulseekUsername(username: String) { prefs[Keys.SOULSEEK_USERNAME] = username }
         fun updateSoulseekHiddenUploaders(
@@ -639,7 +667,7 @@ internal class SettingsDataStore(
         val PLAYER_STYLE = stringPreferencesKey("player_style")
         val SAVED_PLAYER_LOOKS = stringPreferencesKey("saved_player_looks")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
-        val SAMSUNG_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
+        val DISCOD_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
@@ -670,8 +698,6 @@ internal class SettingsDataStore(
         val SEARCH_BY_LYRICS_ENABLED = booleanPreferencesKey("search_by_lyrics_enabled")
         val LYRICS_PRE_INDEX_ENABLED = booleanPreferencesKey("lyrics_pre_index_enabled")
         val LYRICS_INDEX_SNAPSHOT = stringPreferencesKey("lyrics_index_snapshot")
-        val YT_DLP_VERSION = stringPreferencesKey("yt_dlp_version")
-        val YT_DLP_UPDATED_AT = androidx.datastore.preferences.core.longPreferencesKey("yt_dlp_updated_at_ms")
         val SOULSEEK_USERNAME = stringPreferencesKey("soulseek_username")
         val SOULSEEK_HIDDEN_UPLOADERS = stringPreferencesKey("soulseek_hidden_uploaders")
         val SCROBBLING = booleanPreferencesKey("scrobbling_enabled")
@@ -688,6 +714,8 @@ internal class SettingsDataStore(
         val DEBUG_CORRUPTED_SONG_IDS = stringSetPreferencesKey("debug_corrupted_song_ids")
         val UI_PRESET = stringPreferencesKey("ui_preset")
         val APP_FONT = stringPreferencesKey("app_font")
+        val CUSTOM_FONT = stringPreferencesKey("custom_font")
+        val INSTALLED_SOURCES = stringPreferencesKey("installed_sources")
         val PROGRESS_BAR_STYLE = stringPreferencesKey("progress_bar_style")
         val PROGRESS_BAR_DRAGGING_ENABLED = booleanPreferencesKey("progress_bar_dragging_enabled")
         val PROGRESS_BAR_DRAGGING_STYLE = stringPreferencesKey("progress_bar_dragging_style")
@@ -715,18 +743,20 @@ internal class SettingsDataStore(
         return AppSettings(
             navMode = enumOrDefault(this[Keys.NAV_MODE], defaults.navMode),
             themeMode = enumOrDefault(this[Keys.THEME_MODE], defaults.themeMode),
-            themePresetId = enumOrDefault(this[Keys.THEME_PRESET], defaults.themePresetId),
+            themePresetId = ThemePresetId.fromStored(this[Keys.THEME_PRESET]) ?: defaults.themePresetId,
             useDynamicColor = this[Keys.DYNAMIC_COLOR] ?: defaults.useDynamicColor,
             amoledDark = this[Keys.AMOLED_DARK] ?: defaults.amoledDark,
             customSeedColor = this[Keys.CUSTOM_SEED],
             syncThemeToAlbum = this[Keys.SYNC_THEME_TO_ALBUM] ?: defaults.syncThemeToAlbum,
             launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
             launcherNameId = this[Keys.LAUNCHER_NAME] ?: defaults.launcherNameId,
-            uiPreset = enumOrDefault(this[Keys.UI_PRESET], defaults.uiPreset),
-            appFont = when (val savedFont = this[Keys.APP_FONT]) {
-                "SPOTIFY_CIRCULAR" -> AppFont.SPOTIFY_CIRCULAR
-                "SAMSUNG_ONE" -> AppFont.SAMSUNG_SANS
-                else -> enumOrDefault(savedFont, defaults.appFont)
+            uiPreset = UiPreset.fromStored(this[Keys.UI_PRESET]) ?: defaults.uiPreset,
+            appFont = AppFont.fromStored(this[Keys.APP_FONT]) ?: defaults.appFont,
+            installedSources = this[Keys.INSTALLED_SOURCES]?.let { encoded ->
+                runCatching { settingsJson.decodeFromString<com.tanos.inami.model.InstalledSources>(encoded) }.getOrNull()
+            } ?: defaults.installedSources,
+            customFont = this[Keys.CUSTOM_FONT]?.let { encoded ->
+                runCatching { settingsJson.decodeFromString<com.tanos.inami.model.CustomFont>(encoded) }.getOrNull()
             },
             progressBarStyle = enumOrDefault(this[Keys.PROGRESS_BAR_STYLE], defaults.progressBarStyle),
             progressBarStateStyles = ProgressBarStateStyles(
@@ -846,7 +876,7 @@ internal class SettingsDataStore(
             floatingLyricsEnabled = this[Keys.FLOATING_LYRICS] ?: defaults.floatingLyricsEnabled,
             floatingLyricsBgColor = this[Keys.FL_BG_COLOR],
             floatingLyricsTextColor = this[Keys.FL_TEXT_COLOR],
-            floatingLyricsFont = enumOrDefault(this[Keys.FL_FONT], defaults.floatingLyricsFont),
+            floatingLyricsFont = AppFont.fromStored(this[Keys.FL_FONT]) ?: defaults.floatingLyricsFont,
             floatingLyricsFontSizeSp = this[Keys.FL_FONT_SIZE] ?: defaults.floatingLyricsFontSizeSp,
             floatingLyricsCornerRadiusDp = this[Keys.FL_CORNER_RADIUS] ?: defaults.floatingLyricsCornerRadiusDp,
             floatingLyricsPaddingDp = this[Keys.FL_PADDING] ?: defaults.floatingLyricsPaddingDp,
@@ -970,8 +1000,8 @@ internal class SettingsDataStore(
                 }
                 ?.let(::normalizeNotificationPlayerActions)
                 ?: defaults.notificationPlayerActions,
-            samsungShrinkCoverOnPause = this[Keys.SAMSUNG_SHRINK_COVER_ON_PAUSE]
-                ?: defaults.samsungShrinkCoverOnPause,
+            discodShrinkCoverOnPause = this[Keys.DISCOD_SHRINK_COVER_ON_PAUSE]
+                ?: defaults.discodShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
             maxConcurrentDownloads = normalizeMaxConcurrentDownloads(
@@ -1018,8 +1048,6 @@ internal class SettingsDataStore(
             lyricsIndexSnapshot = this[Keys.LYRICS_INDEX_SNAPSHOT]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<LyricsIndexSnapshot>(encoded) }.getOrNull() }
                 ?: defaults.lyricsIndexSnapshot,
-            ytDlpVersion = this[Keys.YT_DLP_VERSION] ?: defaults.ytDlpVersion,
-            ytDlpUpdatedAtMs = this[Keys.YT_DLP_UPDATED_AT] ?: defaults.ytDlpUpdatedAtMs,
             soulseekUsername = this[Keys.SOULSEEK_USERNAME] ?: defaults.soulseekUsername,
             soulseekHiddenUploaders = this[Keys.SOULSEEK_HIDDEN_UPLOADERS].toSoulseekHiddenUploaders(),
             scrobblingEnabled = this[Keys.SCROBBLING] ?: defaults.scrobblingEnabled,

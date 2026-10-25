@@ -85,7 +85,7 @@ class PlaylistResolveController @Inject constructor(
     private val settings: SettingsRepository,
     @param:LocalBackend private val playlists: PlaylistRepository,
     private val youtubeMusic: Lazy<YouTubeMusicRepository>,
-    private val soulseek: Lazy<SoulseekRepository>,
+    private val soulseekSlot: java.util.Optional<Lazy<SoulseekRepository>>,
     private val streaming: Lazy<StreamingRepository>,
     private val downloads: DownloadRepository,
     private val library: LibraryRepository,
@@ -228,13 +228,13 @@ class PlaylistResolveController @Inject constructor(
     private suspend fun resolveOne(playlistId: Long, item: ResolveItem) {
         val current = settings.observeSettings().first()
         val canYtm = current.streamingEnabled
-        val canSoulseek = current.soulseekSearchEnabled && current.resolveImportDownloadsEnabled
+        val canSoulseek = soulseekSlot.isPresent && current.soulseekSearchEnabled && current.resolveImportDownloadsEnabled
         val preferSoulseek = current.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK
 
         when {
             preferSoulseek && canSoulseek -> resolveViaSoulseek(playlistId, item, current.defaultDownloadFormat, current.downloadTreeUri)
             canYtm -> resolveViaYouTubeMusic(playlistId, item, current.resolveImportDownloadsEnabled, current.defaultDownloadFormat, current.downloadTreeUri)
-            current.soulseekSearchEnabled && !current.resolveImportDownloadsEnabled -> {
+            soulseekSlot.isPresent && current.soulseekSearchEnabled && !current.resolveImportDownloadsEnabled -> {
                 updateItem(item.id) {
                     ResolveItemState.Failed("Enable \"Download resolved songs\" to resolve via Soulseek")
                 }
@@ -323,6 +323,8 @@ class PlaylistResolveController @Inject constructor(
         return catalogHit
     }
 
+    private fun soulseek(): SoulseekRepository = soulseekSlot.get().get()
+
     private suspend fun resolveViaSoulseek(
         playlistId: Long,
         item: ResolveItem,
@@ -332,14 +334,14 @@ class PlaylistResolveController @Inject constructor(
         log("Searching Soulseek for \"${item.displayTitle}\"")
         val parsed = M3uPlaylistImporter.parseResolveQuery(item.sourceEntry)
         val (artist, title) = SoulseekMatching.normalizeArtistTitle(parsed.artist.orEmpty(), parsed.title)
-        val ranked = soulseek.get().rankMatches(artist, title, preferLossless = format == DownloadFormat.FLAC)
+        val ranked = soulseek().rankMatches(artist, title, preferLossless = format == DownloadFormat.FLAC)
         var best = ranked.best
         if (best == null) {
             // Fallback: retry with only the artist before the first separator (& , ; + / feat).
             val primary = SoulseekMatching.primaryArtist(artist)
             if (primary != null) {
                 log("Retrying Soulseek with primary artist \"$primary\"")
-                best = soulseek.get()
+                best = soulseek()
                     .rankMatches(primary, title, preferLossless = format == DownloadFormat.FLAC)
                     .best
             }
@@ -359,7 +361,7 @@ class PlaylistResolveController @Inject constructor(
         downloadTreeUri: String?,
     ) {
         updateItem(item.id) { ResolveItemState.Downloading }
-        val result = soulseek.get().download(soulseekItem, downloadTreeUri)
+        val result = soulseek().download(soulseekItem, downloadTreeUri)
         if (result.ok) {
             val fileName = soulseekItem.fileName.substringAfterLast('\\').substringAfterLast('/')
             mergeDownloadedIntoPlaylist(playlistId, item, locationLine = fileName)

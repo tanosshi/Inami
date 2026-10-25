@@ -63,6 +63,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -107,6 +109,21 @@ private fun EnricherBehaviorScreen(
     }
     val enabledArtistSources = remember(settings.metadataEnricherOptions) {
         ArtistImageSource.entries.filter { it.option in settings.metadataEnricherOptions }.toSet()
+    }
+    val metadataLabels = LocalProviders.current.metadataLabels
+    val customProvidersAllowed = LocalProviders.current.channel == DistributionChannel.FULL
+    val visibleCoverSources = remember(behavior.orderedCoverSources, metadataLabels, customProvidersAllowed) {
+        behavior.orderedCoverSources.filter { source ->
+            when (source) {
+                CoverSource.CUSTOM -> customProvidersAllowed
+                else -> source.option == null || source.option in metadataLabels.keys
+            }
+        }
+    }
+    val visibleArtistSources = remember(behavior.orderedArtistImageSources, metadataLabels) {
+        behavior.orderedArtistImageSources.filter { source ->
+            source.option in metadataLabels.keys
+        }
     }
     val update: (EnricherBehavior) -> Unit = viewModel::setEnricherBehavior
     val onCount = behavior.contexts.size + if (settings.autoEnrichEnabled) 1 else 0
@@ -170,10 +187,11 @@ private fun EnricherBehaviorScreen(
                 }
                 item(key = "cover-list") {
                     PriorityList(
-                        entries = behavior.orderedCoverSources.map { PriorityEntry(it.name, it.label, it in enabledCoverSources) },
+                        entries = visibleCoverSources.map { PriorityEntry(it.name, it.label, it in enabledCoverSources) },
                         onMove = { from, to ->
-                            val order = behavior.orderedCoverSources.toMutableList().apply { add(to, removeAt(from)) }
-                            update(behavior.copy(coverOrder = order))
+                            val order = visibleCoverSources.toMutableList().apply { add(to, removeAt(from)) }
+                            val fullOrder = order + (behavior.orderedCoverSources - order.toSet())
+                            update(behavior.copy(coverOrder = fullOrder))
                         },
                     )
                 }
@@ -192,10 +210,11 @@ private fun EnricherBehaviorScreen(
                 }
                 item(key = "artist-list") {
                     PriorityList(
-                        entries = behavior.orderedArtistImageSources.map { PriorityEntry(it.name, it.label, it in enabledArtistSources) },
+                        entries = visibleArtistSources.map { PriorityEntry(it.name, it.label, it in enabledArtistSources) },
                         onMove = { from, to ->
-                            val order = behavior.orderedArtistImageSources.toMutableList().apply { add(to, removeAt(from)) }
-                            update(behavior.copy(artistImageOrder = order))
+                            val order = visibleArtistSources.toMutableList().apply { add(to, removeAt(from)) }
+                            val fullOrder = order + (behavior.orderedArtistImageSources - order.toSet())
+                            update(behavior.copy(artistImageOrder = fullOrder))
                         },
                     )
                 }

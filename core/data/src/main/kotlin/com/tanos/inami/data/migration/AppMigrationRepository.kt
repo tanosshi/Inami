@@ -109,9 +109,12 @@ internal class AppMigrationRepositoryImpl @Inject constructor(
                 val (_, log) = playlistRepository.importPlaylist(playlist.name.take(MAX_NAME_LENGTH), sourceName, playlist.toM3u())
                 created++
                 matched += log.added.size
-                missing += log.notFound.size
+                missing += maxOf(log.notFound.size, playlist.tracks.size - log.added.size)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: IllegalArgumentException) {
+                // Builds without online music skip a playlist none of whose songs are in the library.
+                missing += playlist.tracks.size
             } catch (_: Exception) {
                 failed++
             }

@@ -144,6 +144,7 @@ internal fun homeSettingsTips(
     lastFmConnected: Boolean,
     availability: Map<HomeSection, HomeSectionAvailability>,
     loaded: Boolean,
+    youtubeAvailable: Boolean = true,
 ): List<HomeTip> = buildList {
     if (context.loaded && !context.homeTabEnabled) {
         add(
@@ -183,7 +184,7 @@ internal fun homeSettingsTips(
         )
     }
     if (lastFmConnected) lastFmHistoryTip(context.lastFmHistory)?.let(::add)
-    if (HomeDataSource.YOUTUBE_MUSIC in layout.dataSources && context.loaded && !context.youTubeConnected) {
+    if (youtubeAvailable && HomeDataSource.YOUTUBE_MUSIC in layout.dataSources && context.loaded && !context.youTubeConnected) {
         add(
             HomeTip(
                 key = "connect-youtube-music",

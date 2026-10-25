@@ -48,6 +48,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,52 +183,33 @@ private fun ReduceMotionCard(selected: ReduceMotion, onSelect: (ReduceMotion) ->
 @Composable
 private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (AppFont) -> Unit) {
     val haptic = LocalHapticController.current
-    var expanded by remember { mutableStateOf(false) }
-    val options = remember(allowAutomatic) {
-        AppFont.entries.filterNot { it == AppFont.DEFAULT_SANS || !allowAutomatic && it == AppFont.AUTO }
-    }
+    var showSheet by rememberSaveable { mutableStateOf(false) }
     SettingsNavigationRow(
         icon = Icons.Filled.TextFields,
         title = "Font",
-        subtitle = "Typeface used across the app",
-        onClick = { expanded = true },
+        subtitle = "Built-in typefaces, your own fonts, or the phone's",
+        onClick = { haptic.quickClick(); showSheet = true },
         iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
         iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
         trailing = {
-            Box {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        appFontLabel(selected),
-                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = appFontFamily(selected)),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
-                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                    options.forEach { font ->
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    appFontLabel(font),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily(font)),
-                                )
-                            },
-                            leadingIcon = {
-                                if (font == selected) Icon(Icons.Filled.Check, null) else Spacer(Modifier.size(24.dp))
-                            },
-                            onClick = {
-                                expanded = false
-                                if (font != selected) {
-                                    haptic.quickClick()
-                                    onSelect(font)
-                                }
-                            },
-                        )
-                    }
-                }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    appFontDisplayName(selected),
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = appFontFamily(selected)),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Icon(Icons.Filled.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
             }
         },
     )
+    if (showSheet) {
+        AppFontSheet(
+            selected = selected,
+            allowAutomatic = allowAutomatic,
+            onSelectBuiltIn = { font -> if (font != selected) onSelect(font) },
+            onDismiss = { showSheet = false },
+        )
+    }
 }
 
 @Composable

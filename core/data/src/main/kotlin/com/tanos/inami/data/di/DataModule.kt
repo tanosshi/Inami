@@ -11,6 +11,10 @@ import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.AppUpdateRepository
+import com.tanos.inami.data.FontLibraryRepository
+import com.tanos.inami.data.PluginRepository
+import com.tanos.inami.data.ImageCreditsRepository
 import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MetadataRepository
@@ -24,7 +28,6 @@ import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.SearchHistoryRepository
 import com.tanos.inami.data.StreamedPlaysRepository
 import com.tanos.inami.data.NewReleaseRepository
-import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecommendationRepository
@@ -32,19 +35,20 @@ import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SmartPlaylistRepository
 import com.tanos.inami.data.SmartShuffleRepository
-import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SongRepository
-import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TagEditRepository
 import com.tanos.inami.data.TaildriveRepository
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncTrackDownloaderImpl
 import com.tanos.inami.data.impl.MissingSongRecoveryImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.EqualizerRepositoryImpl
+import com.tanos.inami.data.impl.AppUpdateRepositoryImpl
+import com.tanos.inami.data.impl.FontLibraryRepositoryImpl
+import com.tanos.inami.data.impl.PluginRepositoryImpl
+import com.tanos.inami.data.impl.ImageCreditsRepositoryImpl
 import com.tanos.inami.data.impl.LoginTransferRepositoryImpl
 import com.tanos.inami.data.impl.FavoritesRepositoryImpl
 import com.tanos.inami.data.impl.LastFmRepositoryImpl
@@ -62,7 +66,6 @@ import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.impl.SearchHistoryRepositoryImpl
 import com.tanos.inami.data.impl.StreamedPlaysRepositoryImpl
 import com.tanos.inami.data.impl.NewReleaseRepositoryImpl
-import com.tanos.inami.data.impl.SponsorBlockRepositoryImpl
 import com.tanos.inami.data.impl.TelemetryRepositoryImpl
 import com.tanos.inami.data.impl.PlaylistRepositoryImpl
 import com.tanos.inami.data.impl.RecommendationRepositoryImpl
@@ -72,17 +75,10 @@ import com.tanos.inami.data.DeviceDeleteRequests
 import com.tanos.inami.data.impl.SettingsRepositoryImpl
 import com.tanos.inami.data.impl.SmartPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.SmartShuffleRepositoryImpl
-import com.tanos.inami.data.impl.SoulseekRepositoryImpl
 import com.tanos.inami.data.impl.SongRepositoryImpl
-import com.tanos.inami.data.impl.StreamingRepositoryImpl
 import com.tanos.inami.data.impl.SyncRepositoryImpl
 import com.tanos.inami.data.impl.TagEditRepositoryImpl
 import com.tanos.inami.data.impl.TaildriveRepositoryImpl
-import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
-import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
-import com.tanos.inami.network.ytdlp.YtDlpRequestOptionsProvider
-import com.tanos.inami.data.impl.StreamingFallbackSettingsProviderImpl
-import com.tanos.inami.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.data.internal.JAudioTaggerTagWriter
 import com.tanos.inami.data.internal.TagWriter
 import dagger.Binds
@@ -97,6 +93,18 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
+
+    @Binds @Singleton
+    fun bindAppUpdateRepository(impl: AppUpdateRepositoryImpl): AppUpdateRepository
+
+    @Binds @Singleton
+    fun bindImageCreditsRepository(impl: ImageCreditsRepositoryImpl): ImageCreditsRepository
+
+    @Binds @Singleton
+    fun bindFontLibraryRepository(impl: FontLibraryRepositoryImpl): FontLibraryRepository
+
+    @Binds @Singleton
+    fun bindPluginRepository(impl: PluginRepositoryImpl): PluginRepository
 
     @Binds @Singleton
     fun bindLoginTransferRepository(impl: LoginTransferRepositoryImpl): LoginTransferRepository
@@ -155,9 +163,6 @@ internal interface DataModule {
     fun bindTaildriveRepository(impl: TaildriveRepositoryImpl): TaildriveRepository
 
     @Binds @Singleton
-    fun bindSponsorBlockRepository(impl: SponsorBlockRepositoryImpl): SponsorBlockRepository
-
-    @Binds @Singleton
     fun bindTelemetryRepository(impl: TelemetryRepositoryImpl): TelemetryRepository
 
     @Binds @Singleton
@@ -174,9 +179,6 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindDownloadRepository(impl: DownloadRepositoryImpl): DownloadRepository
-
-    @Binds @Singleton
-    fun bindStreamingRepository(impl: StreamingRepositoryImpl): StreamingRepository
 
     @Binds @Singleton
     fun bindMetadataRepository(impl: MetadataRepositoryImpl): MetadataRepository
@@ -221,19 +223,5 @@ internal interface DataModule {
     @Binds @Singleton
     fun bindMissingSongRecovery(impl: MissingSongRecoveryImpl): MissingSongRecovery
 
-    @Binds @Singleton
-    fun bindSoulseekRepository(impl: SoulseekRepositoryImpl): SoulseekRepository
 
-    @Binds @Singleton
-    fun bindYouTubeMusicRepository(impl: YouTubeMusicRepositoryImpl): YouTubeMusicRepository
-
-    @Binds @Singleton
-    fun bindYtDlpRequestOptionsProvider(
-        impl: YtDlpRequestOptionsProviderImpl,
-    ): YtDlpRequestOptionsProvider
-
-    @Binds @Singleton
-    fun bindStreamingFallbackSettingsProvider(
-        impl: StreamingFallbackSettingsProviderImpl,
-    ): StreamingFallbackSettingsProvider
 }

@@ -17,8 +17,6 @@ import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.MetadataFileApplyController
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.SoulseekRepository
-import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.TranslationBatchController
@@ -100,13 +98,11 @@ class SettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val syncRepository: SyncRepository,
     private val libraryRepository: LibraryRepository,
-    private val soulseekRepository: Lazy<SoulseekRepository>,
     private val metadataRepository: MetadataRepository,
     private val metadataFileApplyController: MetadataFileApplyController,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val crossSyncRepository: CrossSyncRepository,
     private val playlistRepository: PlaylistRepository,
-    private val soulseekDownloadController: SoulseekDownloadController,
     private val translationBatchController: TranslationBatchController,
     private val lyricsIndexController: LyricsIndexController,
     private val telemetryRepository: TelemetryRepository,
@@ -148,8 +144,6 @@ class SettingsViewModel @Inject constructor(
     private val _lyricsExportState = MutableStateFlow<LyricsExportUiState>(LyricsExportUiState.Idle)
     val lyricsExportState: StateFlow<LyricsExportUiState> = _lyricsExportState.asStateFlow()
 
-    private val _soulseekState = MutableStateFlow(SoulseekSettingsUiState())
-    val soulseekState: StateFlow<SoulseekSettingsUiState> = _soulseekState.asStateFlow()
 
     private val _showEnrichModal = MutableStateFlow(false)
     val showEnrichModal: StateFlow<Boolean> = _showEnrichModal.asStateFlow()
@@ -175,12 +169,6 @@ class SettingsViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            _soulseekState.value = _soulseekState.value.copy(
-                connectedUsername = soulseekRepository.get().savedUsername()
-                    ?.takeIf(String::isNotBlank),
-            )
-        }
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
     }
 
@@ -400,8 +388,8 @@ class SettingsViewModel @Inject constructor(
     fun updatePlayerStyle(transform: (PlayerStyle) -> PlayerStyle) = launchUpdate {
         settingsRepository.updatePlayerLook { it.copy(playerStyle = transform(it.playerStyle)) }
     }
-    fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
-        launchUpdate { settingsRepository.setSamsungShrinkCoverOnPause(enabled) }
+    fun setDiscodShrinkCoverOnPause(enabled: Boolean) =
+        launchUpdate { settingsRepository.setDiscodShrinkCoverOnPause(enabled) }
 
     fun setAppFont(font: AppFont) = launchUpdate { settingsRepository.setAppFont(font) }
     fun setProgressBarStyle(style: ProgressBarStyle) =
@@ -448,11 +436,7 @@ class SettingsViewModel @Inject constructor(
     fun setReplaceSettingsWithProfile(enabled: Boolean) =
         launchUpdate { settingsRepository.setReplaceSettingsWithProfile(enabled) }
 
-    fun setSoulseekSearchEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setSoulseekSearchEnabled(enabled) }
 
-    fun setSoundCloudSearchEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setSoundCloudSearchEnabled(enabled) }
 
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
@@ -614,47 +598,6 @@ class SettingsViewModel @Inject constructor(
     fun clearLyricsIndex() {
         viewModelScope.launch {
             lyricsIndexController.clearLyricsIndex()
-        }
-    }
-
-    fun loginSoulseek(username: String, password: String) {
-        if (username.isBlank() || password.isEmpty()) {
-            _soulseekState.value = _soulseekState.value.copy(status = "Enter a username and password.")
-            return
-        }
-        viewModelScope.launch {
-            _soulseekState.value = _soulseekState.value.copy(isLoggingIn = true, status = null)
-            try {
-                val connectedUsername = soulseekDownloadController.signIn(username, password)
-                _soulseekState.value = _soulseekState.value.copy(
-                    isLoggingIn = false,
-                    connectedUsername = connectedUsername,
-                    status = null,
-                )
-            } catch (cancelled: CancellationException) {
-                _soulseekState.value = _soulseekState.value.copy(isLoggingIn = false)
-                throw cancelled
-            } catch (error: Exception) {
-                _soulseekState.value = _soulseekState.value.copy(
-                    isLoggingIn = false,
-                    status = error.userMessage ?: "Couldn't sign in to Soulseek. Try again.",
-                )
-            }
-        }
-    }
-
-    fun logoutSoulseek() {
-        viewModelScope.launch {
-            runCatching {
-                soulseekRepository.get().logout()
-                settingsRepository.setSoulseekUsername("")
-            }.onSuccess {
-                _soulseekState.value = SoulseekSettingsUiState()
-            }.onFailure { error ->
-                _soulseekState.value = _soulseekState.value.copy(
-                    status = "Sign out failed: ${error.readableMessage()}",
-                )
-            }
         }
     }
 

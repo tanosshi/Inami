@@ -6,7 +6,6 @@ import com.tanos.inami.common.DispatcherProvider
 import com.tanos.inami.data.CommentSyncBackend
 import com.tanos.inami.data.LocalOnlyCommentSync
 import com.tanos.inami.data.internal.LastFmSessionStore
-import com.tanos.inami.data.internal.SoulseekCredentialStore
 import com.tanos.inami.network.StreamExtractor
 import dagger.Module
 import dagger.Provides
@@ -29,11 +28,6 @@ internal object InfraModule {
     @Singleton
     fun provideLastFmSessionStore(@ApplicationContext context: Context): LastFmSessionStore =
         LastFmSessionStore(context)
-
-    @Provides
-    @Singleton
-    fun provideSoulseekCredentialStore(@ApplicationContext context: Context): SoulseekCredentialStore =
-        SoulseekCredentialStore(context)
 
     @Provides
     @Singleton

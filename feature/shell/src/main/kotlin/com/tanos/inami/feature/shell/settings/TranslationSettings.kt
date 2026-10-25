@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -344,7 +345,7 @@ private fun TranslationProvidersDialog(
         title = { Text("Translation engines") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                TranslationProvider.DEFAULT_ORDER.forEach { provider ->
+                TranslationProvider.DEFAULT_ORDER.filter { it in LocalProviders.current.translationProviders }.forEach { provider ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

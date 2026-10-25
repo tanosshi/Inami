@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.ProviderEnvironment
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -54,6 +57,10 @@ enum class SettingsCategory(
     METADATA(
         title = "Metadata",
         description = "Filtering, enrichment and writing tags to files",
+    ),
+    PLUGINS(
+        title = "Plugins",
+        description = "Extra metadata sources and themes from plugin repositories",
     ),
     SEARCH(
         title = "Search",
@@ -115,6 +122,10 @@ enum class SettingsCategory(
         title = "Diagnostics",
         description = "Inspect metadata, recommendations, telemetry and logs",
     ),
+    ABOUT(
+        title = "About",
+        description = "Version, DAC driver, updates and source code",
+    ),
     ;
 
     companion object {
@@ -122,4 +133,14 @@ enum class SettingsCategory(
 
         fun fromTitle(title: String): SettingsCategory? = byTitle[title]
     }
+}
+
+/** Online categories only exist when a provider in this build can use them; the play build hides them all. */
+fun SettingsCategory.isAvailable(providers: ProviderEnvironment): Boolean = when (this) {
+    SettingsCategory.SEARCH -> providers.supports(ProviderCapability.SEARCH)
+    SettingsCategory.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
+    SettingsCategory.PROVIDERS -> providers.hasProviders
+    SettingsCategory.CROSS_SYNCING -> providers.supports(ProviderCapability.CROSS_SYNC)
+    SettingsCategory.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
+    else -> true
 }

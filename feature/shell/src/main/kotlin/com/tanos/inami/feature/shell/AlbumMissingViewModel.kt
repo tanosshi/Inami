@@ -56,7 +56,7 @@ class AlbumMissingViewModel @Inject constructor(
         currentAlbum = album
         loadJob = viewModelScope.launch {
             val settings = settingsRepository.observeSettings().first()
-            if (!settings.findMissingAlbumSongs || settings.networking.offlineMode) {
+            if (!streamingRepository.isAvailable || !settings.findMissingAlbumSongs || settings.networking.offlineMode) {
                 loadedKey = null
                 _state.value = AlbumMissingUiState()
                 return@launch

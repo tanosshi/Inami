@@ -7,6 +7,8 @@ jvmTarget = "21"               # JDK 21 (project toolchain baseline)
 compileSdk = "36"
 minSdk = "26"
 targetSdk = "36"
+inamiVersionName = "0.1.0"
+inamiVersionCode = "1"
 
 # --- Compose / UI ---
 composeBom = "2026.04.01"
@@ -27,7 +29,6 @@ coil = "3.5.0"
 kyantBackdrop = "1.0.6"
 palette = "1.0.0"
 materialKolor = "4.1.1"
-oneuiIcons = "1.1.0"
 
 # --- Media3 (single value across all clusters) ---
 media3 = "1.9.0"
@@ -64,6 +65,8 @@ newpipe = "v0.26.3"
 
 # --- Optional (gated, off by default) ---
 engage = "1.5.12"
+aboutLibraries = "15.3.0"
+zxingEmbedded = "4.3.0"
 appfunctions = "1.0.0-alpha04"
 ossLicenses = "17.5.1"
 
@@ -171,7 +174,6 @@ coil-gif = { module = "io.coil-kt.coil3:coil-gif", version.ref = "coil" }
 kyant-backdrop = { module = "io.github.kyant0:backdrop", version.ref = "kyantBackdrop" }
 palette = { module = "androidx.palette:palette-ktx", version.ref = "palette" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
-oneui-icons = { module = "io.github.oneuiproject:icons", version.ref = "oneuiIcons" }
 
 # Glance widgets
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
@@ -207,6 +209,7 @@ newpipe-extractor-jitpack = { module = "com.github.TeamNewPipe:NewPipeExtractor"
 
 # Optional (gated)
 engage-core = { module = "com.google.android.engage:engage-core", version.ref = "engage" }
+zxing-android-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingEmbedded" }
 oss-licenses = { module = "com.google.android.gms:play-services-oss-licenses", version.ref = "ossLicenses" }
 appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
 appfunctions-service = { module = "androidx.appfunctions:appfunctions-service", version.ref = "appfunctions" }
@@ -250,6 +253,7 @@ compose-compiler = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 room = { id = "androidx.room", version.ref = "room" }
+aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", version.ref = "aboutLibraries" }
 
 [bundles]
 compose = ["compose-ui", "compose-foundation", "compose-material3", "compose-material-icons-extended", "compose-ui-tooling-preview"]

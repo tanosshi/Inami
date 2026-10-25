@@ -17,69 +17,50 @@ data class EnricherGroup(
     val options: List<Pair<MetadataEnricherOption, String>>,
 )
 
-val enricherGroups = listOf(
-    EnricherGroup(
-        "Lyrics",
-        "Download lyrics from the providers you trust.",
-        Icons.Filled.Lyrics,
-        CustomProviderCategory.LYRICS,
-        listOf(
-            MetadataEnricherOption.LYRICS_LRCLIB to "LRCLIB",
-            MetadataEnricherOption.LYRICS_NETEASE to "NetEase",
-            MetadataEnricherOption.LYRICS_VOCADB to "VocaDB",
-            MetadataEnricherOption.LYRICS_QQ to "QQ Music",
-            MetadataEnricherOption.LYRICS_MUSIXMATCH to "Musixmatch",
-            MetadataEnricherOption.LYRICS_KUGOU to "Kugou",
-            MetadataEnricherOption.LYRICS_GENIUS to "Genius",
-            MetadataEnricherOption.LYRICS_LRC_RED to "lrc.red",
-            MetadataEnricherOption.LYRICS_APPLE_MUSIC to "Apple Music",
-            MetadataEnricherOption.LYRICS_BETTER_LYRICS to "BetterLyrics",
-            MetadataEnricherOption.LYRICS_LYRICS_PLUS to "LyricsPlus",
-        ),
-    ),
-    EnricherGroup(
-        "Covers",
-        "Find higher-quality album and track artwork.",
-        Icons.Filled.Image,
-        CustomProviderCategory.COVERS,
-        listOf(
-            MetadataEnricherOption.COVERS_ITUNES to "iTunes",
-            MetadataEnricherOption.COVERS_DEEZER to "Deezer",
-            MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE to "Cover Art Archive",
-            MetadataEnricherOption.COVERS_BANDCAMP to "Bandcamp",
-        ),
-    ),
-    EnricherGroup(
+private class EnricherGroupTemplate(
+    val prefix: String,
+    val title: String,
+    val description: String,
+    val icon: ImageVector,
+    val customProviderCategory: CustomProviderCategory,
+)
+
+private val enricherGroupTemplates = listOf(
+    EnricherGroupTemplate("LYRICS_", "Lyrics", "Download lyrics from the providers you trust.", Icons.Filled.Lyrics, CustomProviderCategory.LYRICS),
+    EnricherGroupTemplate("COVERS_", "Covers", "Find higher-quality album and track artwork.", Icons.Filled.Image, CustomProviderCategory.COVERS),
+    EnricherGroupTemplate(
+        "ARTIST_IMAGES_",
         "Artist covers",
         "Find profile artwork for artists in your library.",
         Icons.Filled.Image,
         CustomProviderCategory.ARTIST_COVERS,
-        listOf(
-            MetadataEnricherOption.ARTIST_IMAGES_DEEZER to "Deezer",
-            MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA to "Wikimedia",
-        ),
     ),
-    EnricherGroup(
+    EnricherGroupTemplate(
+        "TAGS_",
         "Tags and details",
         "Fill in genres, dates, credits, and artist details.",
         Icons.Filled.Sell,
         CustomProviderCategory.TAGS,
-        listOf(
-            MetadataEnricherOption.TAGS_ITUNES to "iTunes",
-            MetadataEnricherOption.TAGS_LAST_FM to "Last.fm",
-            MetadataEnricherOption.TAGS_MUSICBRAINZ to "MusicBrainz",
-            MetadataEnricherOption.TAGS_DISCOGS to "Discogs",
-        ),
     ),
-    EnricherGroup(
+    EnricherGroupTemplate(
+        "COMMENTS_",
         "Community comments",
         "Download public comments shown in the player.",
         Icons.Filled.Forum,
         CustomProviderCategory.COMMENTS,
-        listOf(
-            MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC to "YouTube Music",
-            MetadataEnricherOption.COMMENTS_SOUNDCLOUD to "SoundCloud",
-            MetadataEnricherOption.COMMENTS_LAST_FM to "Last.fm",
-        ),
     ),
 )
+
+/**
+ * The enricher's groups, holding only sources this build has ([labels] comes from the installed sources). A group
+ * with no built-in or installed source is still listed so custom providers can fill it.
+ */
+fun enricherGroups(labels: Map<MetadataEnricherOption, String>): List<EnricherGroup> = enricherGroupTemplates.map { template ->
+    EnricherGroup(
+        title = template.title,
+        description = template.description,
+        icon = template.icon,
+        customProviderCategory = template.customProviderCategory,
+        options = labels.filterKeys { it.name.startsWith(template.prefix) }.toList(),
+    )
+}

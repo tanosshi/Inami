@@ -42,8 +42,6 @@ data class StreamingFallbackSettings(
     val youTubeFallbackForSoundCloud: Boolean = true,
     /** Moves on to the next song quietly when no source can play the current one. */
     val skipUnplayable: Boolean = true,
-    /** Updates yt-dlp from nightly builds, which carry YouTube fixes days before stable releases. */
-    val ytDlpNightly: Boolean = false,
     val parallelFallbacks: Int = 1,
     /** Off turns every fallback source off at once while keeping each choice for when it comes back on. */
     val enabled: Boolean = true,
@@ -80,6 +78,7 @@ data class AppSettings(
     val launcherNameId: String = LauncherName.INAMI.id,
     val uiPreset: UiPreset = UiPreset.DEFAULT,
     val appFont: AppFont = AppFont.AUTO,
+    val customFont: CustomFont? = null,
     val progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     val progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
     val defaultPlayerLayout: DefaultPlayerLayout = DefaultPlayerLayout.CLASSIC,
@@ -120,6 +119,7 @@ data class AppSettings(
     val autoEnrichOnlineOnly: Boolean = false,
     val autoRescanOnPermissionGrant: Boolean = true,
     val metadataEnricherOptions: Set<MetadataEnricherOption> = emptySet(),
+    val installedSources: InstalledSources = InstalledSources(),
     val minimalQuickFilterEnabled: Boolean = false,
     val customMetadataProviders: List<CustomMetadataProvider> = emptyList(),
     val floatingLyricsEnabled: Boolean = false,
@@ -194,7 +194,7 @@ data class AppSettings(
     val playerStyle: PlayerStyle = PlayerStyle(),
     val savedPlayerLooks: List<SavedPlayerLook> = emptyList(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
-    val samsungShrinkCoverOnPause: Boolean = true,
+    val discodShrinkCoverOnPause: Boolean = true,
 
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
@@ -228,8 +228,6 @@ data class AppSettings(
     val searchByLyricsEnabled: Boolean = false,
     val lyricsPreIndexEnabled: Boolean = false,
     val lyricsIndexSnapshot: LyricsIndexSnapshot = LyricsIndexSnapshot(),
-    val ytDlpVersion: String? = null,
-    val ytDlpUpdatedAtMs: Long? = null,
     val soulseekUsername: String = "",
     val soulseekHiddenUploaders: SoulseekHiddenUploaders = SoulseekHiddenUploaders(),
     val scrobblingEnabled: Boolean = false,
@@ -379,12 +377,47 @@ enum class AppFont {
     AUTO,
     SYSTEM,
     DEFAULT_SANS,
-    GOOGLE_SANS,
-    SPOTIFY_AVENIR_NEXT,
-    SPOTIFY_CIRCULAR,
-    YOUTUBE_ROBOTO,
-    SAMSUNG_SANS,
+    GOOGLE_SANS_FLEX,
+    FIGTREE,
+    NUNITO_SANS,
+    INTER,
+    ROBOTO,
+
+    /** The font in [AppSettings.customFont]: imported by the user or picked from the phone's own fonts. */
+    CUSTOM,
+    ;
+
+    companion object {
+        /** Reads a stored name, including the names older versions saved before the bundled fonts were replaced. */
+        fun fromStored(name: String?): AppFont? = when (name) {
+            null -> null
+            "GOOGLE_SANS" -> GOOGLE_SANS_FLEX
+            "SPOTIFY_CIRCULAR" -> FIGTREE
+            "SPOTIFY_AVENIR_NEXT" -> NUNITO_SANS
+            "SAMSUNG_SANS", "SAMSUNG_ONE" -> INTER
+            "YOUTUBE_ROBOTO" -> ROBOTO
+            else -> entries.firstOrNull { it.name == name }
+        }
+    }
 }
+
+@Serializable
+data class CustomFontFace(
+    val path: String,
+    val weight: Int = 400,
+    val italic: Boolean = false,
+    /** Variable fonts get their weight through the `wght` axis instead of one file per weight. */
+    val variable: Boolean = false,
+)
+
+@Serializable
+data class CustomFont(
+    val id: String,
+    val name: String,
+    val faces: List<CustomFontFace>,
+    /** System fonts stay where Android keeps them; imported fonts live in the app's own storage. */
+    val system: Boolean = false,
+)
 
 @Serializable
 /** Where a horizontal song-change swipe is recognized in the full player. */

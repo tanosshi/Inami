@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -187,8 +190,9 @@ internal fun HomeSettingsContent(
         val memories = HomeMemoriesState(onThisDay)
         sections.associate { it.section to homeSectionAvailability(it.section, homeState, lastFmState, memories) }
     }
-    val tips = remember(layout, context, lastFmState.connected, availability, homeState.isLoaded) {
-        homeSettingsTips(layout, context, lastFmState.connected, availability, homeState.isLoaded)
+    val providers = LocalProviders.current
+    val tips = remember(layout, context, lastFmState.connected, availability, homeState.isLoaded, providers) {
+        homeSettingsTips(layout, context, lastFmState.connected, availability, homeState.isLoaded, providers.has(ProviderIds.YOUTUBE))
     }
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
@@ -225,7 +229,13 @@ internal fun HomeSettingsContent(
         enabled = false,
         onCheckedChange = {},
     )
-    HomeDataSource.entries.forEach { source ->
+    HomeDataSource.entries.filter { source ->
+        when (source) {
+            HomeDataSource.STREAMED -> providers.supports(ProviderCapability.STREAM)
+            HomeDataSource.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
+            HomeDataSource.LAST_FM -> true
+        }
+    }.forEach { source ->
         HomeSourceRow(
             icon = source.icon,
             title = source.label,

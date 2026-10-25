@@ -57,7 +57,9 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongRadioState
 import com.tanos.inami.model.TagWeight
 import com.tanos.inami.model.YouTubeRecommendationMode
-import com.tanos.inami.network.newpipe.NewPipeRelatedItemsProvider
+import com.tanos.inami.network.RelatedTracksSource
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
 import dagger.Lazy
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -86,11 +88,12 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private val playStatsDao: PlayStatsDao,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val streamingRepository: StreamingRepository,
-    private val newPipeRelatedItemsProvider: NewPipeRelatedItemsProvider,
+    relatedTracksSource: Optional<RelatedTracksSource>,
     private val lastFmRepository: Lazy<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : RecommendationRepository {
+    private val relatedTracks = relatedTracksSource.getOrNull()
 
     private val _songRadioState = MutableStateFlow<SongRadioState>(SongRadioState.Idle)
     override val songRadioState: StateFlow<SongRadioState> = _songRadioState.asStateFlow()
@@ -323,10 +326,11 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         if (selectedCandidates.isEmpty()) {
             val fallbackUrl = seed.sourceUrl
                 ?: seed.videoId?.let { "https://www.youtube.com/watch?v=$it" }
-            if (fallbackUrl != null) {
+            val related = relatedTracks
+            if (fallbackUrl != null && related != null) {
                 requestCount++
                 try {
-                    val raw = newPipeRelatedItemsProvider.related(
+                    val raw = related.related(
                         fallbackUrl,
                         limit.coerceIn(1, MAX_RADIO_PAGE_SIZE),
                     ).mapIndexed { index, track -> track.toRecommendationCandidate(index) }
@@ -434,7 +438,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             ?: seed.videoId?.let { "https://www.youtube.com/watch?v=$it" }
             ?: return null
         return try {
-            val raw = newPipeRelatedItemsProvider.related(seedUrl, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
+            val raw = (relatedTracks ?: return null).related(seedUrl, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
                 .mapIndexed { index, track -> track.toRecommendationCandidate(index) }
             val candidates = prepareRadioCandidates(
                 seed = seed,

@@ -9,6 +9,7 @@ import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.LIST_ARTWORK_PREFETCH_PX
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
+import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
 import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmSurface
@@ -43,6 +44,7 @@ import kotlinx.coroutines.launch
 
 data class LastFmHomeUiState(
     val connected: Boolean = false,
+    val username: String = "",
     val enabled: Boolean = true,
     val scrobbling: Boolean = false,
     val feed: LastFmHomeFeed = LastFmHomeFeed(),
@@ -87,7 +89,7 @@ class LastFmHomeViewModel @Inject constructor(
 
     val uiState: StateFlow<LastFmHomeUiState> = combine(
         combine(
-            fromLastFm { it.observeProfile() }.map { it.isLoggedIn }.distinctUntilChanged(),
+            fromLastFm { it.observeProfile() }.map { it.isLoggedIn to it.username }.distinctUntilChanged(),
             settingsRepository.observeSettings().map { settings ->
                 Triple(
                     settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode,
@@ -101,10 +103,12 @@ class LastFmHomeViewModel @Inject constructor(
         fromLastFm { it.observePendingScrobbleCount() },
         resolving,
         localCovers,
-    ) { (connected, flags), feed, pending, keys, covers ->
+    ) { (account, flags), feed, pending, keys, covers ->
+        val (connected, username) = account
         val (tracking, scrobbling, showOnHome) = flags
         LastFmHomeUiState(
             connected = connected,
+            username = username,
             enabled = tracking && showOnHome,
             scrobbling = scrobbling,
             feed = feed.copy(pendingScrobbles = pending),
@@ -162,6 +166,7 @@ class LastFmHomeViewModel @Inject constructor(
                 when (val result = bridge.launch(title, artist, durationMs)) {
                     is LastFmLaunchResult.Local -> events.send(LastFmHomeEvent.PlayLocal(result.songId))
                     LastFmLaunchResult.Streaming -> Unit
+                    LastFmLaunchResult.NotInLibrary -> events.send(LastFmHomeEvent.Message(notInLibraryMessage(title)))
                     LastFmLaunchResult.NotFound -> events.send(LastFmHomeEvent.Message("Couldn't find \"$title\" to play"))
                     LastFmLaunchResult.Failed -> events.send(LastFmHomeEvent.Message("Couldn't start \"$title\""))
                 }

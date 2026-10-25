@@ -98,10 +98,11 @@ internal object SettingsBackupKeys {
             "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled")
         add(services, Kind.INT, "newpipe_resolve_amount")
 
-        add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "yt_dlp_version")
+        // The custom font points at files on this phone and installed sources follow its plugin state, so neither travels.
+        add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "custom_font", "installed_sources")
         add(null, Kind.INT, "metadata_backfill_version")
         add(null, Kind.BOOLEAN, "setup_completed")
-        add(null, Kind.LONG, "yt_dlp_updated_at_ms", "album_seed_argb")
+        add(null, Kind.LONG, "album_seed_argb")
         add(null, Kind.STRING_SET, "saf_trees", "ignored_saf_trees", "debug_corrupted_song_ids")
     }
 

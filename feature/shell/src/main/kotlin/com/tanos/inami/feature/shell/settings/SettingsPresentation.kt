@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AutoFixHigh
@@ -50,6 +51,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -79,7 +81,13 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     LIBRARY(
         "Library",
-        listOf(SettingsCategory.LIBRARY, SettingsCategory.METADATA, SettingsCategory.SEARCH, SettingsCategory.PLAYLISTS),
+        listOf(
+            SettingsCategory.LIBRARY,
+            SettingsCategory.METADATA,
+            SettingsCategory.PLUGINS,
+            SettingsCategory.SEARCH,
+            SettingsCategory.PLAYLISTS,
+        ),
     ),
     SERVICES(
         "Services & accounts",
@@ -102,7 +110,12 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     SYSTEM(
         "System",
-        listOf(SettingsCategory.RECYCLING_BIN, SettingsCategory.ADVANCED, SettingsCategory.DIAGNOSTICS),
+        listOf(
+            SettingsCategory.RECYCLING_BIN,
+            SettingsCategory.ADVANCED,
+            SettingsCategory.DIAGNOSTICS,
+            SettingsCategory.ABOUT,
+        ),
     ),
     ;
 
@@ -128,10 +141,12 @@ fun InamiSettingsCategoryRow(
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
+    val providers = LocalProviders.current
     val group = remember(category) { SettingsCategoryGroup.of(category) }
-    val index = group?.members?.indexOf(category) ?: 0
+    val members = remember(group, providers) { group?.members?.filter { it.isAvailable(providers) }.orEmpty() }
+    val index = members.indexOf(category).coerceAtLeast(0)
     val isFirst = index == 0
-    val isLast = group == null || index == group.members.lastIndex
+    val isLast = index >= members.lastIndex
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val cornerSpring = spring<Dp>(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = Spring.StiffnessMediumLow)
@@ -273,6 +288,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.LYRICS -> Icons.Filled.Lyrics
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh
+    SettingsCategory.PLUGINS -> Icons.Filled.Extension
     SettingsCategory.SEARCH -> Icons.Filled.Search
     SettingsCategory.PLAYLISTS -> Icons.AutoMirrored.Filled.QueueMusic
     SettingsCategory.TRANSLATION -> Icons.Filled.Translate
@@ -288,4 +304,5 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.METADATA_PROGRESS -> Icons.Filled.Sync
     SettingsCategory.DIAGNOSTICS -> Icons.Filled.BugReport
     SettingsCategory.ADVANCED -> Icons.Filled.Settings
+    SettingsCategory.ABOUT -> Icons.Filled.Info
 }

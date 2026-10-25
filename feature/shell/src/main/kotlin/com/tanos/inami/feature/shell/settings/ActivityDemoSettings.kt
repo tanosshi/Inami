@@ -4,6 +4,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.StopCircle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import com.tanos.inami.provider.ProviderCapability
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.shell.activity.ActivityKind
@@ -14,9 +18,19 @@ import com.tanos.inami.feature.shell.activity.icon
 @Composable
 internal fun ActivityDemoSettings(viewModel: BackgroundActivityViewModel = hiltViewModel()) {
     val demo by viewModel.demo.collectAsStateWithLifecycle()
+    val providers = LocalProviders.current
+    val visibleKinds = remember(providers) {
+        ActivityKind.entries.filter { kind ->
+            when (kind) {
+                ActivityKind.SOULSEEK, ActivityKind.QUALITY_UPGRADE -> providers.has(ProviderIds.SOULSEEK)
+                ActivityKind.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
+                else -> true
+            }
+        }
+    }
     SettingsSubheader("Activity demos")
     SettingsNote("Fake jobs that loop through progress so you can preview the activity indicator. They switch off when the app starts fresh.")
-    ActivityKind.entries.forEach { kind ->
+    visibleKinds.forEach { kind ->
         SwitchRow(
             title = "Demo ${kind.demoLabel()}",
             subtitle = "Runs a pretend ${kind.demoLabel()} again and again.",

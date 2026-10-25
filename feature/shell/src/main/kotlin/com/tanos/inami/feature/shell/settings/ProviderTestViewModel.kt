@@ -46,7 +46,8 @@ data class ProviderTestUiState(
 internal fun providerTestSections(
     options: Set<MetadataEnricherOption>,
     customProviders: List<CustomMetadataProvider>,
-): List<ProviderTestSection> = enricherGroups.mapNotNull { group ->
+    labels: Map<MetadataEnricherOption, String>,
+): List<ProviderTestSection> = enricherGroups(labels).mapNotNull { group ->
     val items = group.options.filter { (option, _) -> option in options }
         .map { (option, label) -> ProviderTestItem(providerTestKey(option), label) } +
         customProviders.filter { it.enabled && it.category == group.customProviderCategory }
@@ -91,7 +92,7 @@ class ProviderTestViewModel @Inject constructor(
     private fun run(options: Set<MetadataEnricherOption>, customProviders: List<CustomMetadataProvider>) {
         job?.cancel()
         lastInput = options to customProviders
-        val sections = providerTestSections(options, customProviders)
+        val sections = providerTestSections(options, customProviders, metadataFetcher.optionLabels)
         _state.update { it.copy(sections = sections, results = emptyMap(), running = sections.isNotEmpty()) }
         if (sections.isEmpty()) return
         val id = ++runId

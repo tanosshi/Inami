@@ -190,18 +190,17 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
 
     private suspend fun generate(kind: AutoPlaylistKind, skipAware: Boolean): Ranked {
         val nowSec = System.currentTimeMillis() / 1_000L
-        val offLibrary: MutableMap<Long, HistoryTrack>? = if (historyStreams.canStream()) HashMap() else null
+        val offLibrary: MutableMap<Long, HistoryTrack>? = null
         val ranked = when (kind) {
             AutoPlaylistKind.ON_REPEAT -> onRepeat(nowSec, skipAware, offLibrary)
             AutoPlaylistKind.FORGOTTEN_FAVOURITES ->
                 memories.rediscoveries(nowSec, LastFmSurface.LISTENING_HABITS, PLAYLIST_SIZE * 2).map { pick ->
-                    pick.track?.let { track -> offLibrary?.put(pick.songId, track) }
                     pick.songId
                 }
             AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> thisWeekInPastYears(nowSec, offLibrary)
-        }.distinct().filter { it > 0L || offLibrary?.containsKey(it) == true }
+        }.distinct().filter { it > 0L }
         val kept = if (skipAware) withoutUsuallySkipped(ranked) else ranked.take(PLAYLIST_SIZE * 2)
-        return Ranked(kept, offLibrary.orEmpty())
+        return Ranked(kept, emptyMap())
     }
 
     private suspend fun onRepeat(nowSec: Long, skipAware: Boolean, offLibrary: MutableMap<Long, HistoryTrack>?): List<Long> {

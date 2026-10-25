@@ -89,5 +89,8 @@ interface PlayerController {
         if (startPositionMs > 0) seekTo(startPositionMs)
     }
 
+    /** Clears the shown notice so the same notice can show again. */
+    fun consumePlaybackNotice() = Unit
+
     fun release()
 }

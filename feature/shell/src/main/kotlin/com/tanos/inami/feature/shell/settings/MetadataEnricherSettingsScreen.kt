@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.height
@@ -87,7 +89,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.model.CustomMetadataProvider
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.MetadataEnricherOption
@@ -309,7 +310,6 @@ fun MetadataEnricherSettingsRoute(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    downloadsViewModel: DownloadsViewModel = hiltViewModel(),
     customProviderViewModel: CustomProviderViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
@@ -359,10 +359,7 @@ fun MetadataEnricherSettingsRoute(
                 onSelectedChange = { selected = it },
                 onCustomProvidersChange = { customProviders = it },
                 onAddCustomProvider = { page = EnricherPage.CUSTOM_PROVIDER },
-                onEnableYouTubeEngine = {
-                    settingsViewModel.setStreamingEnabled(true)
-                    downloadsViewModel.updateYtDlp()
-                },
+                onEnableYouTubeEngine = { settingsViewModel.setStreamingEnabled(true) },
                 onSave = {
                     settingsViewModel.setMetadataEnricherOptions(selected.orEmpty())
                     settingsViewModel.setCustomMetadataProviders(customProviders.orEmpty())
@@ -395,7 +392,14 @@ fun MetadataEnricherSettingsScreen(
     var pendingLastFmComments by remember { mutableStateOf(false) }
     var pendingEnableAll by remember { mutableStateOf(false) }
     var showAdvancedDisclaimer by remember { mutableStateOf(false) }
-    val allOptions = remember { enricherGroups.flatMap { it.options }.map { it.first }.toSet() }
+    val metadataLabels = LocalProviders.current.metadataLabels
+    // Hand-made sources (including HTML scraping) are a GitHub-build feature; Play only installs vetted plugins.
+    val customProvidersAllowed = LocalProviders.current.channel == DistributionChannel.FULL
+    val groups = remember(metadataLabels) { enricherGroups(metadataLabels) }
+    val allOptions = remember(groups) { groups.flatMap { it.options }.map { it.first }.toSet() }
+    val needsCare = remember(allOptions) {
+        allOptions intersect setOf(MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC, MetadataEnricherOption.COMMENTS_LAST_FM)
+    }
     val enabledCustomCount = customProviders.count { it.enabled }
     val selectedCount = selected.size + enabledCustomCount
     val providerCount = allOptions.size + customProviders.size
@@ -521,6 +525,9 @@ fun MetadataEnricherSettingsScreen(
                                 if (allEnabled) {
                                     onSelectedChange(emptySet())
                                     onCustomProvidersChange(customProviders.map { it.copy(enabled = false) })
+                                } else if (needsCare.isEmpty()) {
+                                    onSelectedChange(allOptions)
+                                    onCustomProvidersChange(customProviders.map { it.copy(enabled = true) })
                                 } else {
                                     pendingEnableAll = true
                                 }
@@ -538,7 +545,12 @@ fun MetadataEnricherSettingsScreen(
                         }
                     }
                 }
-                enricherGroups.forEach { group ->
+                if (allOptions.isEmpty()) {
+                    item(key = "no-sources") {
+                        SettingsNote("No sources installed yet. Pick the lyrics, artwork and tag sources you want in Settings › Plugins; they show up here.")
+                    }
+                }
+                groups.forEach { group ->
                     item(key = group.title) {
                         val groupOptions = group.options.map { it.first }.toSet()
                         val groupCustomProviders = customProviders.filter {
@@ -608,6 +620,11 @@ fun MetadataEnricherSettingsScreen(
                                             } else null,
                                         )
                                     }
+                                    if (group.customProviderCategory == CustomProviderCategory.ARTIST_COVERS &&
+                                        MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in selected
+                                    ) {
+                                        WikimediaCreditsButton()
+                                    }
                                     groupCustomProviders.forEach { provider ->
                                         FilterChip(
                                             shape = RoundedCornerShape(32.dp),
@@ -643,7 +660,7 @@ fun MetadataEnricherSettingsScreen(
                         }
                     }
                 }
-                item(key = "add-custom-provider") {
+                if (customProvidersAllowed) item(key = "add-custom-provider") {
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = if (showAdvancedDisclaimer) {
@@ -691,7 +708,7 @@ fun MetadataEnricherSettingsScreen(
                                     Column(Modifier.weight(1f)) {
                                         Text("Add custom provider", style = MaterialTheme.typography.titleMedium)
                                         Text(
-                                            "Connect an advanced JSON metadata source.",
+                                            "Connect a JSON, HTML or plain-text source.",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
@@ -712,12 +729,18 @@ fun MetadataEnricherSettingsScreen(
             title = { Text("Enable every provider?") },
             text = {
                 Text(
-                    "This includes two providers that need a little extra care:\n\n" +
-                        "• YouTube Music comments will turn on YouTube and update yt-dlp. " +
-                        "You are responsible for complying with the laws and " +
-                        "service terms in your region.\n\n" +
-                        "• Last.fm comments are not recommended for large libraries. Last.fm is a " +
-                        "comparatively small community service, so please use it sparingly and respectfully.",
+                    buildString {
+                        append(if (needsCare.size == 1) "This includes a provider" else "This includes providers")
+                        append(" that need a little extra care:")
+                        if (MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in needsCare) {
+                            append("\n\n• YouTube Music comments will turn on YouTube and update yt-dlp. ")
+                            append("You are responsible for complying with the laws and service terms in your region.")
+                        }
+                        if (MetadataEnricherOption.COMMENTS_LAST_FM in needsCare) {
+                            append("\n\n• Last.fm comments are not recommended for large libraries. Last.fm is a ")
+                            append("comparatively small community service, so please use it sparingly and respectfully.")
+                        }
+                    },
                 )
             },
             dismissButton = {
@@ -728,7 +751,7 @@ fun MetadataEnricherSettingsScreen(
                     pendingEnableAll = false
                     onSelectedChange(allOptions)
                     onCustomProvidersChange(customProviders.map { it.copy(enabled = true) })
-                    onEnableYouTubeEngine()
+                    if (MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in needsCare) onEnableYouTubeEngine()
                 },
                     shapes = ButtonDefaults.shapes(),) { Text("Enable everything") }
             },

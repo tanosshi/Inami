@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import java.util.Optional
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekDownloadController
@@ -73,7 +74,7 @@ class ArtistDetailViewModelTest {
             streamingRepository = streaming,
             settingsRepository = settings,
             playerController = mockk<PlayerController>(relaxed = true),
-            soulseekController = mockk<SoulseekDownloadController>(relaxed = true),
+            soulseekController = Optional.of(mockk<SoulseekDownloadController>(relaxed = true)),
         )
         advanceUntilIdle()
 

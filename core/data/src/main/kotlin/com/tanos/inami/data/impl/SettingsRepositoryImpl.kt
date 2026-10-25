@@ -118,6 +118,17 @@ internal class SettingsRepositoryImpl @Inject constructor(
     }
     override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }
+    override suspend fun applyInstalledSources(
+        installed: com.tanos.inami.model.InstalledSources,
+        added: com.tanos.inami.model.InstalledSources,
+    ) = store.edit {
+        it.setInstalledSources(installed)
+        it.enableSources(added)
+    }
+    override suspend fun applyCustomFont(font: com.tanos.inami.model.CustomFont?) = store.edit {
+        it.setCustomFont(font)
+        it.setAppFont(if (font != null) AppFont.CUSTOM else AppFont.AUTO)
+    }
     override suspend fun setProgressBarStyle(style: ProgressBarStyle) =
         store.edit { it.setProgressBarStyle(style) }
     override suspend fun setProgressBarStateStyles(styles: ProgressBarStateStyles) =
@@ -350,8 +361,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerActionOrder(order) }
     override suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) =
         store.edit { it.setNotificationPlayerActions(actions) }
-    override suspend fun setSamsungShrinkCoverOnPause(enabled: Boolean) =
-        store.edit { it.setSamsungShrinkCoverOnPause(enabled) }
+    override suspend fun setDiscodShrinkCoverOnPause(enabled: Boolean) =
+        store.edit { it.setDiscodShrinkCoverOnPause(enabled) }
 
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }
@@ -407,8 +418,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setLyricsPreIndexEnabled(enabled) }
     override suspend fun setLyricsIndexSnapshot(snapshot: LyricsIndexSnapshot) =
         store.edit { it.setLyricsIndexSnapshot(snapshot) }
-    override suspend fun setYtDlpEngineInfo(version: String?, updatedAtMs: Long?) =
-        store.edit { it.setYtDlpEngineInfo(version, updatedAtMs) }
     override suspend fun setSoulseekUsername(username: String) = store.edit { it.setSoulseekUsername(username) }
     override suspend fun updateSoulseekHiddenUploaders(
         transform: (com.tanos.inami.model.SoulseekHiddenUploaders) -> com.tanos.inami.model.SoulseekHiddenUploaders,

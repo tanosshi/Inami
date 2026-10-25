@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import java.util.Optional
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataRepository
@@ -131,7 +132,7 @@ class MissingSongRecoveryImplTest {
             settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns flowOf(settings) },
             streamingRepository = streaming,
             youtubeMusicRepository = youtube,
-            downloadController = downloads,
+            downloadControllerSlot = Optional.of(downloads),
             downloadRepository = mockk<DownloadRepository>(relaxed = true),
             metadataRepository = mockk<MetadataRepository>(relaxed = true),
             appScope = scope.backgroundScope,

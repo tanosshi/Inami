@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.activity
 
+import java.util.Optional
 import com.tanos.inami.data.DownloadRecord
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.EnrichmentStatus
@@ -181,12 +182,16 @@ class BackgroundActivityMonitorTest {
             metadataService = metadata,
             libraryRepository = mockk<LibraryRepository> { every { observeScanState() } returns scan },
             downloadRepository = mockk<DownloadRepository> { every { observeAllDownloads() } returns downloads },
-            soulseek = mockk<SoulseekDownloadController> {
-                every { transfers } returns MutableStateFlow(emptyList<SoulseekTransfer>())
-            },
-            upgrades = mockk<LibraryUpgradeController>(relaxed = true) {
-                every { state } returns MutableStateFlow(LibraryUpgradeState())
-            },
+            soulseekSlot = Optional.of(
+                mockk<SoulseekDownloadController> {
+                    every { transfers } returns MutableStateFlow(emptyList<SoulseekTransfer>())
+                },
+            ),
+            upgradesSlot = Optional.of(
+                mockk<LibraryUpgradeController>(relaxed = true) {
+                    every { state } returns MutableStateFlow(LibraryUpgradeState())
+                },
+            ),
             resolve = mockk<PlaylistResolveController> { every { status } returns MutableStateFlow(ResolveStatus.Idle) },
             translation = mockk<TranslationBatchController>(relaxed = true) { every { status } returns translation },
             lyricsIndex = mockk<LyricsIndexController> {

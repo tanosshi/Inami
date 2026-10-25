@@ -35,7 +35,7 @@ class SettingsDataStoreTest {
 
         store.edit { preferences ->
             preferences.setThemeMode(ThemeMode.DARK)
-            preferences.setUiPreset(UiPreset.SPOTIFY)
+            preferences.setUiPreset(UiPreset.IMMERSING)
             preferences.setUseDynamicColor(false)
             preferences.setAmoledDark(false)
             preferences.setPlayerTopSongProperties(false)
@@ -66,7 +66,7 @@ class SettingsDataStoreTest {
 
         val saved = store.settings.first { it.themeMode == ThemeMode.DARK }
         assertEquals(ThemeMode.DARK, saved.themeMode)
-        assertEquals(UiPreset.SPOTIFY, saved.uiPreset)
+        assertEquals(UiPreset.IMMERSING, saved.uiPreset)
         assertFalse(saved.useDynamicColor)
         assertFalse(saved.amoledDark)
         assertFalse(saved.playerTopShowSongProperties)
