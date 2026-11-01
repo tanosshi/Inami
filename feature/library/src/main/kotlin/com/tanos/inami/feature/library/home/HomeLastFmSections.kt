@@ -171,7 +171,7 @@ internal fun LastFmRecentRow(
     covers: Map<String, String> = emptyMap(),
     nowPlaying: LastFmRecentTrack? = null,
 ) {
-    LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(state = rememberHomeRowState(), contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (nowPlaying != null) {
             item(key = "now-${nowPlaying.artist}-${nowPlaying.name}") {
                 TrackTile(
@@ -208,7 +208,7 @@ internal fun LastFmTopTracksRow(
     ranked: Boolean,
     covers: Map<String, String> = emptyMap(),
 ) {
-    LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(state = rememberHomeRowState(), contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(tracks, key = { index, track -> "top-$index-${track.artist}-${track.name}" }) { index, track ->
             TrackTile(
                 title = track.name,
@@ -231,7 +231,7 @@ internal fun LastFmDiscoverRow(
     resolving: Set<String>,
     covers: Map<String, String> = emptyMap(),
 ) {
-    LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyRow(state = rememberHomeRowState(), contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         itemsIndexed(tracks, key = { index, track -> "discover-$index-${track.artist}-${track.title}" }) { _, track ->
             TrackTile(
                 title = track.title,
@@ -248,7 +248,7 @@ internal fun LastFmDiscoverRow(
 
 @Composable
 internal fun LastFmArtistsRow(artists: List<LastFmArtistPlayCount>, actions: LastFmHomeActions) {
-    LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    LazyRow(state = rememberHomeRowState(), contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         itemsIndexed(artists, key = { index, artist -> "artist-$index-${artist.name}" }) { _, artist ->
             MediaTile(
                 width = 104.dp,

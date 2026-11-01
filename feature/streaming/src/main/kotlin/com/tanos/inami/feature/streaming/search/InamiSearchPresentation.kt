@@ -3,9 +3,9 @@ package com.tanos.inami.feature.streaming.search
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -122,7 +122,7 @@ fun InamiSearchPresentation(
     val pagerState = rememberPagerState(initialPage = filters.indexOf(selectedFilter).coerceAtLeast(0)) {
         filters.size
     }
-    val isDragged by pagerState.interactionSource.collectIsDraggedAsState()
+    PagerSwipeHaptics(pagerState)
     val focusRequester = remember { FocusRequester() }
     var fieldValue by remember { mutableStateOf(TextFieldValue(query, TextRange(query.length))) }
     LaunchedEffect(query, fieldValue.text) {
@@ -146,11 +146,6 @@ fun InamiSearchPresentation(
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.settledPage }.drop(1).collect { page ->
             currentFilters.getOrNull(page)?.let(currentSelectFilter)
-        }
-    }
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.drop(1).collect {
-            if (isDragged) haptic.pillTabSwitch()
         }
     }
     LaunchedEffect(filters, selectedFilter) {
