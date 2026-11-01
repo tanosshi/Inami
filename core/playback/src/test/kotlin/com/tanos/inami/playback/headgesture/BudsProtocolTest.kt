@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.headgesture
 
+import com.tanos.inami.model.BudSide
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -84,4 +85,19 @@ class BudsProtocolTest {
         const val GRV = "fd 29 50 c2 20 31 16 b6 e2 3d 0d 05 00 24 a6 f1 00 29 e7 fd ff 80 8c 9c 01 78 91 84 f8 " +
             "a0 e0 04 ef 50 10 f9 f8 47 01 00 00 01 29 26 dd"
     }
+
+    @Test
+    fun `primary bud is read from both status messages`() {
+        // Payloads from the user's Buds4 Pro log of 2026-11-01, right bud primary.
+        val status = hex("01 61 64 01 00 11 56 00")
+        val extended = hex("04 0d 61 64 01 00 11 00")
+        assertEquals(BudSide.RIGHT, BudsProtocol.parsePrimaryBud(BudsProtocol.MSG_STATUS_UPDATED, status))
+        assertEquals(BudSide.RIGHT, BudsProtocol.parsePrimaryBud(BudsProtocol.MSG_EXTENDED_STATUS, extended))
+        status[4] = 1
+        assertEquals(BudSide.LEFT, BudsProtocol.parsePrimaryBud(BudsProtocol.MSG_STATUS_UPDATED, status))
+        assertEquals(null, BudsProtocol.parsePrimaryBud(BudsProtocol.MSG_SPATIAL_DATA, status))
+        assertEquals(null, BudsProtocol.parsePrimaryBud(BudsProtocol.MSG_STATUS_UPDATED, hex("01 61")))
+    }
+
+    private fun bytes(hex: String): ByteArray = hex.split(' ').map { it.toInt(16).toByte() }.toByteArray()
 }

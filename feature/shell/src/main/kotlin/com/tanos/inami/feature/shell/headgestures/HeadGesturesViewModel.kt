@@ -5,7 +5,17 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.model.HeadGestureAction
+import com.tanos.inami.model.HeadGesturePreset
+import com.tanos.inami.model.HeadGesturePresets
 import com.tanos.inami.model.HeadGestureSettings
+import com.tanos.inami.model.HeadMotion
+import com.tanos.inami.playback.headgesture.BudFits
+import com.tanos.inami.playback.headgesture.BudFits.toStored
+import com.tanos.inami.playback.headgesture.HeadGestureEngine
+import com.tanos.inami.playback.headgesture.FitSource
+import com.tanos.inami.playback.headgesture.ResolvedFit
 import com.tanos.inami.model.StoredQuaternion
 import com.tanos.inami.playback.headgesture.BluetoothAvailability
 import com.tanos.inami.playback.headgesture.BudsDevice
@@ -31,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -76,6 +87,8 @@ class HeadGesturesViewModel @Inject constructor(
     private val tracker: BudsHeadTracker,
     private val settingsRepository: SettingsRepository,
     private val savedStateHandle: SavedStateHandle,
+    private val telemetry: TelemetryRepository,
+    engine: HeadGestureEngine,
 ) : ViewModel() {
 
     val settings: StateFlow<HeadGestureSettings> = settingsRepository.observeSettings()
@@ -146,8 +159,30 @@ class HeadGesturesViewModel @Inject constructor(
     private val _events = MutableSharedFlow<HeadGestureEvent>(extraBufferCapacity = 4)
     val events: SharedFlow<HeadGestureEvent> = _events.asSharedFlow()
 
+    /** Gestures the playback engine recognised, for the chip over the stage. */
+    val fired: SharedFlow<HeadGestureEngine.Fired> = engine.fired
+
+    private val teach = HeadTeachController(
+        scope = viewModelScope,
+        settings = { settings.value },
+        isSynced = { BudFits.resolve(settings.value, tracker.primaryBud.value).synced },
+        startSync = ::startSync,
+        save = ::savePreset,
+    )
+    val teachUi: StateFlow<TeachUi?> = teach.ui
+    val teachEvents: SharedFlow<TeachEvent> = teach.events
+    private var screenStarted = false
+    private var reconnectJob: Job? = null
+
+    /** The fit in use for the bud that's streaming now, for the sync card. */
+    val fitInUse: StateFlow<ResolvedFit> = combine(settings, tracker.primaryBud) { stored, side -> BudFits.resolve(stored, side) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudFits.resolve(HeadGestureSettings(), null))
+
     private var headPose: HeadPose? = null
-    private var poseFit: StoredQuaternion? = null
+    private var poseFit: ResolvedFit? = null
+    private var lastSession = Int.MIN_VALUE
+    private var cachedFit: ResolvedFit? = null
+    private var cachedFitKey: List<Any?>? = null
     private var lastSample: HeadSample? = null
     private var lastMovingAtMs = 0L
     private var lastAnglesAtMs = 0L
@@ -159,26 +194,66 @@ class HeadGesturesViewModel @Inject constructor(
     init {
         viewModelScope.launch { tracker.samples.collect(::onSample) }
         if (savedStateHandle.get<Boolean>(KEY_SYNC_ACTIVE) == true) startSync()
+        viewModelScope.launch {
+            teach.ui.map { it != null }.distinctUntilChanged().collectLatest { active ->
+                updateTeachOwner()
+                if (active) compatibility.collect { teach.setLive(it.isLive) }
+            }
+        }
+        savedStateHandle.get<String>(KEY_TEACH_MODE)?.let { saved ->
+            viewModelScope.launch {
+                val stored = settingsRepository.observeSettings().first().headGestures
+                val mode = TeachMode.valueOf(saved)
+                val target = stored.gestures.firstOrNull { it.id == savedStateHandle.get<String>(KEY_TEACH_PRESET) }
+                if (mode == TeachMode.NEW || target != null) teach.start(mode, target)
+            }
+        }
     }
 
     fun onScreenStarted() {
+        screenStarted = true
         refresh()
         if (connectRequested.value) tracker.acquire(OWNER)
+        updateTeachOwner()
+        reconnectJob?.cancel()
+        // Once the user has connected these buds, coming back to the screen reconnects by itself.
+        reconnectJob = viewModelScope.launch {
+            val stored = settingsRepository.observeSettings().first().headGestures
+            val known = stored.budsAddress != null || tracker.owners.value.isNotEmpty()
+            if (known && screenStarted && !connectRequested.value) {
+                savedStateHandle[KEY_CONNECT_REQUESTED] = true
+                tracker.acquire(OWNER)
+            }
+        }
     }
 
     fun connect() {
         savedStateHandle[KEY_CONNECT_REQUESTED] = true
+        telemetry.record("headGestures", "connect")
         tracker.acquire(OWNER)
+        val target = tracker.device.value ?: return
+        viewModelScope.launch {
+            settingsRepository.updateHeadGestures {
+                it.copy(budsAddress = it.budsAddress ?: target.address, budsName = it.budsName ?: target.name)
+            }
+        }
     }
+
+    fun setSnapCheck(enabled: Boolean) = updatePresets { it.copy(snapCheck = enabled) }
+
+    fun setMoveTime(value: Float) = updatePresets { it.copy(moveTime = value.coerceIn(0f, 1f)) }
 
     fun dismissConnectionWarning() {
         viewModelScope.launch { settingsRepository.updateHeadGestures { it.copy(connectionWarningDismissed = true) } }
     }
 
     fun onScreenStopped() {
+        screenStarted = false
+        reconnectJob?.cancel()
         fixJob?.cancel()
         _fixRun.value = null
         tracker.release(OWNER)
+        updateTeachOwner()
         savedStateHandle[KEY_CONNECT_REQUESTED] = false
         startNewSession()
         _hasSamples.value = false
@@ -197,7 +272,10 @@ class HeadGesturesViewModel @Inject constructor(
 
     fun selectDevice(device: BudsDevice) = tracker.selectDevice(device)
 
-    fun restartTracking() = tracker.restart()
+    fun restartTracking() {
+        telemetry.record("headGestures", "restart")
+        tracker.restart()
+    }
 
     fun setSensitivity(value: Float) {
         viewModelScope.launch {
@@ -211,12 +289,14 @@ class HeadGesturesViewModel @Inject constructor(
 
     fun recenter() {
         headPose?.let {
+            telemetry.record("headGestures", "recenter")
             it.recenter()
             publishPose(it.relative, force = true)
         }
     }
 
     fun startSync() {
+        telemetry.record("headGestures", "syncStart")
         headSync.reset()
         savedStateHandle[KEY_SYNC_ACTIVE] = true
         _sync.value = SyncUi.Active(headSync.phase, null)
@@ -231,6 +311,7 @@ class HeadGesturesViewModel @Inject constructor(
     }
 
     fun cancelSync() {
+        if (_sync.value is SyncUi.Active) telemetry.record("headGestures", "syncCancel")
         syncTicker?.cancel()
         savedStateHandle[KEY_SYNC_ACTIVE] = false
         _sync.value = SyncUi.Inactive
@@ -267,18 +348,99 @@ class HeadGesturesViewModel @Inject constructor(
                     run = run.mark(kind, FixStatus.DONE).skipPending().copy(finished = true, fixed = true)
                     _fixRun.value = run
                     _events.tryEmit(HeadGestureEvent.Fixed)
+                    telemetry.record("headGestures", "fix:done:${kind.name}")
                     return@launch
                 }
                 run = run.mark(kind, FixStatus.FAILED)
                 _fixRun.value = run
             }
             _fixRun.value = run.copy(finished = true, fixed = false)
+            telemetry.record("headGestures", "fix:failed")
         }
     }
 
     fun dismissFixRun() {
         if (fixJob?.isActive == true) return
         _fixRun.value = null
+    }
+
+    fun startTeach(mode: TeachMode, preset: HeadGesturePreset?) {
+        telemetry.record("headGestures", "teach:${mode.name}")
+        savedStateHandle[KEY_TEACH_MODE] = mode.name
+        savedStateHandle[KEY_TEACH_PRESET] = preset?.id
+        teach.start(mode, preset)
+    }
+
+    fun closeTeach() {
+        if (teach.ui.value?.step == TeachStep.SYNC) cancelSync()
+        savedStateHandle[KEY_TEACH_MODE] = null
+        savedStateHandle[KEY_TEACH_PRESET] = null
+        teach.close()
+    }
+
+    fun pickMotion(motion: HeadMotion, repetitions: Int) = teach.pick(motion, repetitions)
+    fun confirmPick() = teach.confirmPick()
+    fun redoTake(index: Int) = teach.redoTake(index)
+    fun recordAgain() = teach.recordAgain()
+    fun retest() = teach.retest()
+    fun continueAfterTest() = teach.continueAfterTest()
+    fun chooseTeachAction(action: HeadGestureAction) = teach.chooseAction(action)
+    fun saveNewGesture() = teach.saveNew()
+
+    fun setGesturesEnabled(enabled: Boolean) {
+        telemetry.record("headGestures", if (enabled) "enable" else "disable")
+        val target = tracker.device.value
+        viewModelScope.launch {
+            settingsRepository.updateHeadGestures {
+                it.copy(
+                    enabled = enabled,
+                    budsAddress = it.budsAddress ?: target?.address,
+                    budsName = it.budsName ?: target?.name,
+                )
+            }
+        }
+    }
+
+    fun setVibrateOnGesture(enabled: Boolean) = updatePresets { it.copy(vibrateOnGesture = enabled) }
+
+    fun setPresetEnabled(id: String, enabled: Boolean) = updatePresets { settings ->
+        settings.copy(gestures = settings.gestures.map { if (it.id == id) it.copy(enabled = enabled) else it })
+    }
+
+    fun setPresetAction(id: String, action: HeadGestureAction) {
+        telemetry.record("headGestures", "action:${action.name}")
+        updatePresets { settings ->
+            settings.copy(gestures = settings.gestures.map { if (it.id == id) it.copy(action = action) else it })
+        }
+    }
+
+    fun deletePreset(id: String) {
+        telemetry.record("headGestures", "delete")
+        updatePresets { settings -> settings.copy(gestures = settings.gestures.filterNot { it.id == id }) }
+    }
+
+    /** Brings back any missing built-in preset without touching the user's own gestures. */
+    fun restoreDefaults() = updatePresets { settings ->
+        val missing = HeadGesturePresets.DEFAULTS.filter { default ->
+            settings.gestures.none { it.id == default.id || (it.motion == default.motion && it.repetitions == default.repetitions) }
+        }
+        settings.copy(gestures = settings.gestures + missing)
+    }
+
+    private fun savePreset(preset: HeadGesturePreset) = updatePresets { settings ->
+        val replaced = settings.gestures.any { it.id == preset.id }
+        settings.copy(
+            gestures = if (replaced) settings.gestures.map { if (it.id == preset.id) preset else it } else settings.gestures + preset,
+        )
+    }
+
+    private fun updatePresets(transform: (HeadGestureSettings) -> HeadGestureSettings) {
+        viewModelScope.launch { settingsRepository.updateHeadGestures(transform) }
+    }
+
+    private fun updateTeachOwner() {
+        if (screenStarted && teach.ui.value != null) tracker.acquire(HeadGestureEngine.TEACH_OWNER, stream = true)
+        else tracker.release(HeadGestureEngine.TEACH_OWNER)
     }
 
     private fun onSample(sample: HeadSample) {
@@ -294,13 +456,20 @@ class HeadGesturesViewModel @Inject constructor(
         moving.value = sample.timeMs - lastMovingAtMs < MOVING_WINDOW_MS
         _hasSamples.value = true
 
-        val fit = settings.value.budToHead
+        if (sample.session != lastSession) {
+            lastSession = sample.session
+            headPose = null
+        }
+        val fit = fitFor(sample)
         val pose = headPose?.takeIf { fit == poseFit } ?: createPose(sample, fit)
         publishPose(pose.update(sample.timeMs, sample.orientation), force = false)
 
         if (_sync.value is SyncUi.Active) {
             headSync.onSample(sample.timeMs, sample.orientation)
             publishSync()
+        }
+        if (teach.ui.value != null) {
+            teach.onSample(sample.timeMs, HeadFrame.headOrientation(sample.orientation, fit.budToHead))
         }
     }
 
@@ -313,9 +482,18 @@ class HeadGesturesViewModel @Inject constructor(
         }
     }
 
-    private fun createPose(sample: HeadSample, fit: StoredQuaternion?): HeadPose {
-        // Until the first sync a typical Buds4 Pro fit stands in, so the avatar already moves the right way.
-        val budToHead = fit?.toQuaternion() ?: HeadFrame.TYPICAL_BUD_TO_HEAD
+    /** Resolved once per bud, session and stored fit, so a gravity-matched choice never flips mid-session. */
+    private fun fitFor(sample: HeadSample): ResolvedFit {
+        val stored = settings.value
+        val key = listOf(stored.fits, stored.budToHead, sample.side, sample.session)
+        val cached = cachedFit
+        if (cached != null && key == cachedFitKey) return cached
+        cachedFitKey = key
+        return BudFits.resolve(stored, sample.side, BudFits.gravityInBud(sample.orientation)).also { cachedFit = it }
+    }
+
+    private fun createPose(sample: HeadSample, fit: ResolvedFit): HeadPose {
+        val budToHead = fit.budToHead
         val pose = HeadPose(budToHead, HeadFrame.heading(HeadFrame.headOrientation(sample.orientation, budToHead)))
         headPose = pose
         poseFit = fit
@@ -343,26 +521,34 @@ class HeadGesturesViewModel @Inject constructor(
         if (_sync.value !is SyncUi.Active) return
         syncTicker?.cancel()
         savedStateHandle[KEY_SYNC_ACTIVE] = false
-        val stored = StoredQuaternion(done.budToHead.x, done.budToHead.y, done.budToHead.z, done.budToHead.w)
         val target = tracker.device.value
+        val side = lastSample?.side ?: tracker.primaryBud.value
         headPose = HeadPose(done.budToHead, done.headingRadians)
-        poseFit = stored
+        poseFit = ResolvedFit(done.budToHead, FitSource.SYNCED, side)
         _sync.value = SyncUi.Done
         _events.tryEmit(HeadGestureEvent.Synced)
+        telemetry.record("headGestures", "syncDone")
         viewModelScope.launch {
             settingsRepository.updateHeadGestures {
-                it.copy(
-                    budToHead = stored,
+                BudFits.store(it, side, done.budToHead).copy(
                     syncedAtMs = System.currentTimeMillis(),
                     budsAddress = target?.address ?: it.budsAddress,
                     budsName = target?.name ?: it.budsName,
                 )
+            }
+            // Recording must see the new fit, so it starts only once the sync is stored.
+            val stored = done.budToHead.toStored()
+            settings.first { it.budToHead == stored }
+            if (teach.ui.value != null) {
+                _sync.value = SyncUi.Inactive
+                teach.onSynced()
             }
         }
     }
 
     override fun onCleared() {
         tracker.release(OWNER)
+        tracker.release(HeadGestureEngine.TEACH_OWNER)
     }
 
     private fun FixRun.mark(kind: FixKind, status: FixStatus) =
@@ -376,6 +562,8 @@ class HeadGesturesViewModel @Inject constructor(
         const val KEY_PERMANENTLY_DENIED = "permanentlyDenied"
         const val KEY_SYNC_ACTIVE = "syncActive"
         const val KEY_CONNECT_REQUESTED = "connectRequested"
+        const val KEY_TEACH_MODE = "teachMode"
+        const val KEY_TEACH_PRESET = "teachPreset"
         const val CLOCK_INTERVAL_MS = 500L
         const val SYNC_TICK_MS = 100L
         const val ANGLES_INTERVAL_MS = 100L
@@ -388,5 +576,3 @@ class HeadGesturesViewModel @Inject constructor(
         const val ATTACH_WAIT_MS = 7_000L
     }
 }
-
-fun StoredQuaternion.toQuaternion() = Quaternion(x, y, z, w).normalized()

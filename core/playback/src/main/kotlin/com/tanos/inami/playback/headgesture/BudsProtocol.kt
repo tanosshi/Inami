@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.headgesture
 
+import com.tanos.inami.model.BudSide
 import java.util.UUID
 
 /**
@@ -21,6 +22,7 @@ object BudsProtocol {
     const val MSG_SPATIAL_CONTROL: Int = 0xC3
     const val MSG_SPATIAL_DATA: Int = 0xC2
     const val MSG_EXTENDED_STATUS: Int = 0x61
+    const val MSG_STATUS_UPDATED: Int = 0x60
 
     const val CONTROL_ATTACH: Int = 0x00
     const val CONTROL_DETACH: Int = 0x01
@@ -81,6 +83,23 @@ object BudsProtocol {
         fun component(at: Int): Double =
             ((payload[at].toInt() and 0xFF) or (payload[at + 1].toInt() shl 8)).toShort() / 10_000.0
         return Quaternion(component(1), component(3), component(5), component(7)).normalized()
+    }
+
+    /**
+     * The primary ("main connection") bud from STATUS_UPDATED (payload[4]) or EXTENDED_STATUS_UPDATED
+     * (payload[5]), as GalaxyBudsClient decodes them for Buds+ and newer: 1 = left, 0 = right.
+     */
+    fun parsePrimaryBud(id: Int, payload: ByteArray): BudSide? {
+        val index = when (id) {
+            MSG_STATUS_UPDATED -> 4
+            MSG_EXTENDED_STATUS -> 5
+            else -> return null
+        }
+        return when (payload.getOrNull(index)?.toInt()?.and(0xFF)) {
+            1 -> BudSide.LEFT
+            0 -> BudSide.RIGHT
+            else -> null
+        }
     }
 }
 

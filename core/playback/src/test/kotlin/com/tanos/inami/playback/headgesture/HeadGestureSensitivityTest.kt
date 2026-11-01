@@ -12,18 +12,25 @@ class HeadGestureSensitivityTest {
     }
 
     @Test
-    fun `relaxed triggers earlier than precise`() {
-        val relaxed = HeadGestureSensitivity.triggerDegrees(0f)
+    fun `feather triggers far earlier than precise`() {
+        val feather = HeadGestureSensitivity.triggerDegrees(0f)
         val precise = HeadGestureSensitivity.triggerDegrees(1f)
-        assertEquals(15.3, relaxed, 0.01)
+        assertEquals(8.0, feather, 0.01)
         assertEquals(23.8, precise, 0.01)
-        assertTrue(relaxed < precise)
+        assertTrue(feather < HeadGestureSensitivity.triggerDegrees(HeadGestureSensitivity.valueOf(1)))
     }
 
     @Test
-    fun `personalised trigger is clamped to 15 to 28 degrees`() {
-        assertEquals(15.0, HeadGestureSensitivity.triggerDegrees(0f, peakDegrees = 20.0), 1e-9)
+    fun `personalised trigger is clamped to 8 to 28 degrees`() {
+        assertEquals(8.0, HeadGestureSensitivity.triggerDegrees(0f, peakDegrees = 20.0), 1e-9)
         assertEquals(28.0, HeadGestureSensitivity.triggerDegrees(1f, peakDegrees = 60.0), 1e-9)
         assertEquals(HeadGestureSensitivity.triggerDegrees(1f), HeadGestureSensitivity.triggerDegrees(3f), 1e-9)
+    }
+
+    @Test
+    fun `stops round trip`() {
+        repeat(HeadGestureSensitivity.POSITIONS) {
+            assertEquals(it, HeadGestureSensitivity.position(HeadGestureSensitivity.valueOf(it)))
+        }
     }
 }

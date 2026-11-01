@@ -80,8 +80,6 @@ import kotlinx.coroutines.launch
 
 enum class StageMood { SEARCHING, NEEDS_SYNC, LIVE, READY, ERROR }
 
-enum class StageView { LIVE, FIT }
-
 /**
  * The live head: a rotating avatar inside fixed Turn / Nod / Tilt orbit lines, over a MaterialShapes
  * backdrop that morphs with [mood]. Orientation lives in state read only while drawing, and a frame
@@ -93,12 +91,11 @@ internal fun HeadStage(
     pose: StateFlow<StagePose>,
     angles: StateFlow<HeadAngles>,
     mood: StageMood,
-    view: StageView,
-    demonstrateNod: Boolean,
-    fit: Quaternion?,
+    demo: StageDemo?,
     triggerDegrees: () -> Float,
     onRecenter: () -> Unit,
     modifier: Modifier = Modifier,
+    readouts: Boolean = true,
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
@@ -118,16 +115,12 @@ internal fun HeadStage(
     val pulse = remember { mutableFloatStateOf(0f) }
     val clock = remember { mutableFloatStateOf(0f) }
     val cameraOffset = remember { Animatable(0f) }
-    val viewBlend = remember { Animatable(if (view == StageView.FIT) 1f else 0f) }
 
     val currentMood by rememberUpdatedState(mood)
-    val currentDemo by rememberUpdatedState(demonstrateNod)
+    val currentDemo by rememberUpdatedState(demo)
     val decorative by rememberUpdatedState(motion.decorative)
     val snap by rememberUpdatedState(!motion.enabled)
 
-    LaunchedEffect(view) {
-        viewBlend.animateTo(if (view == StageView.FIT) 1f else 0f, motion.slowSpatial())
-    }
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             launch {
@@ -139,7 +132,7 @@ internal fun HeadStage(
                     }
                 }
             }
-            fun scripted() = currentMood == StageMood.SEARCHING || currentDemo
+            fun scripted() = currentMood == StageMood.SEARCHING || currentDemo != null
             var last = 0L
             while (true) {
                 val settled = angleBetween(displayed, target).toDegrees() < SETTLE_DEGREES && pulse.floatValue < 0.01f
@@ -157,8 +150,9 @@ internal fun HeadStage(
                     displayed = Quaternion.slerp(displayed, target, blend)
                     pulse.floatValue *= exp(-dt / PULSE_SECONDS)
                     val t = clock.floatValue
+                    val script = currentDemo
                     shown = when {
-                        currentDemo -> HeadFrame.compose(HeadAngles(0.0, demoNod(t), 0.0))
+                        script != null -> HeadFrame.compose(script.angles(t))
                         currentMood == StageMood.SEARCHING ->
                             HeadFrame.compose(HeadAngles(if (decorative) 28.0 * sin(t * 0.8) else 0.0, 0.0, 0.0))
                         else -> displayed
@@ -211,9 +205,8 @@ internal fun HeadStage(
             val cx = size.width / 2f
             val cy = size.height / 2f
             val stageMood = currentMood
-            val blend = viewBlend.value
-            val yaw = lerp(LIVE_YAW, FIT_YAW, blend) + cameraOffset.value
-            val pitch = lerp(LIVE_PITCH, FIT_PITCH, blend)
+            val yaw = LIVE_YAW + cameraOffset.value
+            val pitch = LIVE_PITCH
             val scale = minSide * 0.25f
             val head = shown
             geometry.paint(
@@ -224,13 +217,10 @@ internal fun HeadStage(
                 broken = stageMood == StageMood.ERROR,
                 marchPhase = if (decorative && stageMood != StageMood.ERROR) clock.floatValue * 18f else 0f,
             )
-            val ringAlpha = 1f - blend
             drawIntoCanvas { canvas ->
                 val native = canvas.nativeCanvas
-                if (ringAlpha > 0.01f) {
-                    geometry.projectRings(renderer, yaw, pitch, cx, cy, scale)
-                    geometry.drawRings(native, shownAngles, front = false, alpha = ringAlpha * BACK_ALPHA)
-                }
+                geometry.projectRings(renderer, yaw, pitch, cx, cy, scale)
+                geometry.drawRings(native, shownAngles, front = false, alpha = BACK_ALPHA)
                 palette.shadow = mix(colors.surfaceContainerHighest.toArgb(), colors.inverseSurface.toArgb(), 0.35f)
                 palette.light = colors.primaryContainer.toArgb()
                 palette.rim = colors.primary.toArgb()
@@ -241,21 +231,17 @@ internal fun HeadStage(
                     native, head.x.toFloat(), head.y.toFloat(), head.z.toFloat(), head.w.toFloat(),
                     yaw, pitch, cx, cy, scale, palette,
                     alpha = when {
-                        blend > 0f -> lerp(1f, 0.5f, blend)
                         stageMood == StageMood.SEARCHING -> 0.55f
                         stageMood == StageMood.ERROR -> 0.42f
-                        currentDemo -> 0.62f
+                        currentDemo != null -> 0.62f
                         else -> 1f
                     },
                     budPulse = pulse.floatValue,
                 )
-                if (ringAlpha > 0.01f) geometry.drawRings(native, shownAngles, front = true, alpha = ringAlpha)
-                if (blend > 0.01f) {
-                    geometry.drawFitDial(native, fit, renderer, yaw, pitch, cx, cy, scale, blend, colors.tertiary.toArgb(), colors.outline.toArgb())
-                }
+                geometry.drawRings(native, shownAngles, front = true, alpha = 1f)
             }
         }
-        if (view == StageView.LIVE) StageReadouts(angles, Modifier.matchParentSize())
+        if (readouts) StageReadouts(angles, Modifier.matchParentSize())
     }
 }
 
@@ -376,15 +362,31 @@ private fun StageReadouts(angles: StateFlow<HeadAngles>, modifier: Modifier) {
     }
 }
 
-/** Ghost demonstration of one nod: a ~25° bump every 2.4 s. */
-private fun demoNod(seconds: Float): Double {
-    val phase = seconds % 2.4f
-    return if (phase < 0.7f) 25.0 * sin(PI * phase / 0.7) else 0.0
+/**
+ * Ghost demonstration of a gesture at real timing: [repetitions] ~25° bumps 0.8 s apart toward the
+ * given Turn / Nod / Tilt direction, then a rest before it loops.
+ */
+@androidx.compose.runtime.Immutable
+data class StageDemo(val turn: Double, val nod: Double, val tilt: Double, val repetitions: Int) {
+    fun angles(seconds: Float): HeadAngles {
+        val period = BUMP_SPACING * repetitions + REST
+        val phase = seconds % period
+        val bump = (phase / BUMP_SPACING).toInt()
+        val inBump = phase - bump * BUMP_SPACING
+        val amount = if (bump < repetitions && inBump < BUMP_LENGTH) DEGREES * sin(PI * inBump / BUMP_LENGTH) else 0.0
+        return HeadAngles(turn * amount, nod * amount, tilt * amount)
+    }
+
+    companion object {
+        val NOD = StageDemo(0.0, 1.0, 0.0, 1)
+        private const val BUMP_SPACING = 0.8f
+        private const val BUMP_LENGTH = 0.6f
+        private const val REST = 1.4f
+        private const val DEGREES = 25.0
+    }
 }
 
-private fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
-
-/** Orbit lines, arrowheads, trails and the fit dial, drawn with preallocated paths and paints. */
+/** Orbit lines, arrowheads and trails, drawn with preallocated paths and paints. */
 private class StageGeometry(private val density: Float) {
     private val rings = arrayOf(
         Ring(RingKind.TILT, spanDegrees = 80f),
@@ -406,7 +408,6 @@ private class StageGeometry(private val density: Float) {
         DashPathEffect(floatArrayOf(dash, gap), (dash + gap) * (MARCH_STEPS - step) / MARCH_STEPS)
     }
     private val brokenEffect = DashPathEffect(floatArrayOf(2f * density, 8f * density), 0f)
-    private val fitPoint = FloatArray(3)
     private var broken = false
     private var marchStep = 0
     private var lineColor = 0
@@ -476,36 +477,6 @@ private class StageGeometry(private val density: Float) {
         }
     }
 
-    /** Side-view dial at the ear: the pointer is how the bud sits in the head frame. */
-    fun drawFitDial(
-        canvas: android.graphics.Canvas,
-        fit: Quaternion?,
-        renderer: HeadRenderer,
-        yaw: Float, pitch: Float, cx: Float, cy: Float, scale: Float,
-        alpha: Float,
-        budColor: Int,
-        outlineColor: Int,
-    ) {
-        renderer.projectFixed(0.8f, -0.06f, 0.02f, yaw, pitch, cx, cy, scale, fitPoint, 0)
-        val x = fitPoint[0]
-        val y = fitPoint[1]
-        val radius = scale * 0.55f
-        linePaint.pathEffect = marchEffects[0]
-        linePaint.color = outlineColor
-        linePaint.alpha = (alpha * 200).toInt()
-        linePaint.strokeWidth = density * 1.4f
-        canvas.drawCircle(x, y, radius, linePaint)
-        if (fit == null) return
-        val axis = fit.rotate(Vec3.UNIT_X)
-        val dial = atan2(axis.y, -axis.z).toFloat()
-        trailPaint.color = budColor
-        trailPaint.alpha = (alpha * 255).toInt()
-        trailPaint.strokeWidth = density * 4f
-        canvas.drawLine(x, y, x + cos(dial) * radius, y - sin(dial) * radius, trailPaint)
-        fillPaint.color = budColor
-        fillPaint.alpha = (alpha * 255).toInt()
-        canvas.drawCircle(x, y, radius * 0.18f, fillPaint)
-    }
 
     private enum class RingKind { TILT, NOD, TURN }
 
@@ -600,6 +571,4 @@ private const val SMOOTHING_SECONDS = 0.07f
 private const val PULSE_SECONDS = 0.25f
 private const val LIVE_YAW = -0.42f
 private const val LIVE_PITCH = -0.2f
-private const val FIT_YAW = 1.5707964f
-private const val FIT_PITCH = -0.05f
 private const val BACK_ALPHA = 0.35f
