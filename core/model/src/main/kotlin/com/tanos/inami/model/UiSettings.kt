@@ -33,6 +33,15 @@ enum class TabIndicatorStyle {
     PILL,
 }
 
+/** Look of the bottom navigation bar while [NavMode.BOTTOM] is active. */
+@Serializable
+enum class BottomBarStyle {
+    FLOATING,
+    STANDARD,
+    TEXT,
+    SPOTLIGHT,
+}
+
 @Serializable
 enum class LibraryTab {
     HOME,

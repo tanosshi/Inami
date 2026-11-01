@@ -149,6 +149,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCornerRadiusDp(dp: Int?) = store.edit { it.setCornerRadiusDp(dp) }
     override suspend fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         store.edit { it.setTabIndicatorStyle(style) }
+    override suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) =
+        store.edit { it.setBottomBarStyle(style) }
 
     override suspend fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
         store.edit { it.setActivityIndicatorStyle(style) }

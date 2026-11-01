@@ -224,7 +224,7 @@ private fun PagedTrackList(
             exit = fadeOut(InamiMotion.current.fastEffects()) + scaleOut(InamiMotion.current.fastSpatial(), targetScale = 0.92f),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = if (miniPlayerActive) 92.dp else 20.dp),
+                .padding(end = 20.dp, bottom = (contentPadding.calculateBottomPadding() + 12.dp).coerceAtLeast(20.dp)),
         ) {
             val haptic = LocalHapticController.current
             val atTop by remember(listState) {

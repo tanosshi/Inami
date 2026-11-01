@@ -118,6 +118,9 @@ class BackgroundActivityViewModel @Inject constructor(
 class MiniPlayerAnchor {
     var topInWindow by mutableFloatStateOf(Float.NaN)
     var leftInWindow by mutableFloatStateOf(Float.NaN)
+
+    /** Top of the bottom navigation bar, or NaN while none is shown. */
+    var navBarTopInWindow by mutableFloatStateOf(Float.NaN)
 }
 
 val LocalMiniPlayerAnchor = staticCompositionLocalOf<MiniPlayerAnchor?> { null }
@@ -172,13 +175,20 @@ fun BackgroundActivityHost(
         if (tasks.isEmpty()) menuExpanded = false
     }
 
-    val anchorTop = anchor?.topInWindow ?: Float.NaN
-    val restsOnMiniPlayer = miniPlayerActive && !anchorTop.isNaN() && !hostBottom.isNaN() && hostBottom > anchorTop
-    val miniPlayerClearance: Dp = if (restsOnMiniPlayer) with(density) { (hostBottom - anchorTop).toDp() } else 0.dp
+    val miniPlayerTop = if (miniPlayerActive) anchor?.topInWindow ?: Float.NaN else Float.NaN
+    val navBarTop = anchor?.navBarTopInWindow ?: Float.NaN
+    val anchorTop = when {
+        miniPlayerTop.isNaN() -> navBarTop
+        navBarTop.isNaN() -> miniPlayerTop
+        else -> minOf(miniPlayerTop, navBarTop)
+    }
+    val restsOnChrome = !anchorTop.isNaN() && !hostBottom.isNaN() && hostBottom > anchorTop
+    val restsOnMiniPlayer = restsOnChrome && anchorTop == miniPlayerTop
+    val miniPlayerClearance: Dp = if (restsOnChrome) with(density) { (hostBottom - anchorTop).toDp() } else 0.dp
     val visible = tasks.isNotEmpty() && !hidden
     val floatingPlacement = Modifier
         .then(
-            if (restsOnMiniPlayer) {
+            if (restsOnChrome) {
                 Modifier.padding(bottom = miniPlayerClearance + 12.dp)
             } else {
                 Modifier

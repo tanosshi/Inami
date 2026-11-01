@@ -24,6 +24,7 @@ internal fun ActivityDemoSettings(viewModel: BackgroundActivityViewModel = hiltV
             when (kind) {
                 ActivityKind.SOULSEEK, ActivityKind.QUALITY_UPGRADE -> providers.has(ProviderIds.SOULSEEK)
                 ActivityKind.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)
+                ActivityKind.PLAYLIST_RESOLVE -> providers.supports(ProviderCapability.STREAM)
                 else -> true
             }
         }
