@@ -1,5 +1,6 @@
 package com.tanos.inami.playback.headgesture
 
+import com.tanos.inami.model.BudSide
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -45,8 +46,18 @@ sealed interface HeadTrackerState {
     ) : HeadTrackerState
 }
 
-/** One orientation sample. [orientation] is in the right-handed world frame (see [BudsWorldFrame]). */
-data class HeadSample(val timeMs: Long, val orientation: Quaternion, val raw: Quaternion)
+/**
+ * One orientation sample. [orientation] is in the right-handed world frame (see [BudsWorldFrame]).
+ * [side] is the primary bud sending it, when known; [session] changes whenever the reference frame may
+ * have moved (attach, primary bud switch, a jump no head can make), so poses must restart.
+ */
+data class HeadSample(
+    val timeMs: Long,
+    val orientation: Quaternion,
+    val raw: Quaternion,
+    val side: BudSide? = null,
+    val session: Int = 0,
+)
 
 data class HeadTrackerDiagnostics(
     val framesById: Map<Int, Int> = emptyMap(),
@@ -75,6 +86,9 @@ interface BudsHeadTracker {
     val diagnostics: StateFlow<HeadTrackerDiagnostics>
     val bluetooth: StateFlow<BluetoothAvailability>
     val candidates: StateFlow<List<BudsDevice>>
+
+    /** The earbud currently streaming head data, from the buds' status messages; null until reported. */
+    val primaryBud: StateFlow<BudSide?>
 
     /** The saved buds if present, otherwise the best candidate. */
     val device: StateFlow<BudsDevice?>

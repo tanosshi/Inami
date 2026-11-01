@@ -40,7 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.BudSide
 import com.tanos.inami.playback.headgesture.HeadSync
+import com.tanos.inami.playback.headgesture.FitSource
+import com.tanos.inami.playback.headgesture.ResolvedFit
 
 /**
  * "Look straight ahead… now nod once." Teaches Inami where forward and up are for this fit, so the
@@ -50,7 +53,7 @@ import com.tanos.inami.playback.headgesture.HeadSync
 @Composable
 internal fun HeadSyncCard(
     sync: SyncUi,
-    synced: Boolean,
+    fit: ResolvedFit,
     live: Boolean,
     onStart: () -> Unit,
     onCancel: () -> Unit,
@@ -60,6 +63,12 @@ internal fun HeadSyncCard(
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
+    val synced = fit.synced
+    val budName = when (fit.side) {
+        BudSide.LEFT -> "left bud"
+        BudSide.RIGHT -> "right bud"
+        null -> "buds"
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
@@ -80,15 +89,27 @@ internal fun HeadSyncCard(
                 when (state) {
                     SyncUi.Inactive -> {
                         Text(
-                            if (synced) "In sync with your head" else "Sync your head",
+                            when (fit.source) {
+                                FitSource.SYNCED -> "In sync with your head"
+                                FitSource.MIRRORED, FitSource.UNSURE -> "Sync your $budName"
+                                FitSource.DEFAULT -> "Sync your head"
+                            },
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
                         Text(
-                            if (synced) {
-                                "If your buds sit differently, a quick re-sync puts the avatar back in line."
-                            } else {
-                                "Look straight ahead, then nod once. It takes a few seconds and teaches me which way is forward."
+                            when (fit.source) {
+                                FitSource.SYNCED -> if (fit.side != null) {
+                                    "Your $budName is sending head data and is synced. If it sits differently, a quick re-sync puts the avatar back in line."
+                                } else {
+                                    "If your buds sit differently, a quick re-sync puts the avatar back in line."
+                                }
+                                FitSource.MIRRORED ->
+                                    "Your buds switched: the $budName sends head data now and sits mirrored to the one you synced. I'm estimating it; nod once so I learn it exactly."
+                                FitSource.UNSURE ->
+                                    "Your buds take turns sending head data. Nod once on your $budName so I keep a fit for each bud."
+                                FitSource.DEFAULT ->
+                                    "Look straight ahead, then nod once. It takes a few seconds and teaches me which way is forward."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                         )

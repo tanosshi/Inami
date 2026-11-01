@@ -85,6 +85,7 @@ internal enum class SettingsSearchId {
     HEAD_GESTURE_RESYNC,
     HEAD_GESTURE_DIAGNOSTICS,
     HEAD_GESTURE_SENSITIVITY,
+    HEAD_GESTURE_PRESETS,
     LYRICS_LOOK,
     LYRICS_TIMING_OFFSET,
     LYRICS_LOOSE_FILE_MATCHING,
@@ -93,6 +94,8 @@ internal enum class SettingsSearchId {
     LIBRARY_TAB_LAYOUT,
     ARTIST_PAGE_STYLE,
     ARTIST_LOGOS,
+    NAVIGATION_LAYOUT,
+    BOTTOM_BAR_STYLE,
 }
 
 internal data class SettingsSearchEntry(
@@ -216,6 +219,12 @@ internal val settingsSearchEntries = listOf(
         "Head gestures",
         "Head gestures",
         "Nod or tilt your head with Galaxy Buds to skip songs and control music.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.HEAD_GESTURE_PRESETS,
+        "Head gestures",
+        "Your gestures",
+        "Record your own head gestures, try them, add scans and choose what each does: skip, play, volume, Ambience and more.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.HEAD_GESTURE_SENSITIVITY,
@@ -655,6 +664,18 @@ internal val settingsSearchEntries = listOf(
         "Library",
         "Artist logos",
         "Show the artist's logo or signature over their photo.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.NAVIGATION_LAYOUT,
+        "Personalization",
+        "Navigation layout",
+        "Put the library tabs at the top or in a bar at the bottom.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.BOTTOM_BAR_STYLE,
+        "Personalization",
+        "Bottom bar style",
+        "Floating, standard, text only or Spotlight bottom navigation.",
     ),
 )
 

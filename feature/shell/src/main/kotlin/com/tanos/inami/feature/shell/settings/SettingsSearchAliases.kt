@@ -736,6 +736,16 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "samsung buds spatial head movement",
         "move head to go to next or previous track",
     ),
+    SettingsSearchId.HEAD_GESTURE_PRESETS to listOf(
+        "record head gesture",
+        "custom head gesture preset",
+        "double tilt next song",
+        "tilt left previous song",
+        "nod to pause music",
+        "head gesture actions volume ambience",
+        "teach inami a head move",
+        "change what a head gesture does",
+    ),
     SettingsSearchId.HEAD_GESTURE_SENSITIVITY to listOf(
         "head gesture sensitivity",
         "how far to tilt my head",
@@ -1222,6 +1232,26 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "show artist wordmark",
         "hide artist logos",
         "custom artist name art",
+    ),
+    SettingsSearchId.NAVIGATION_LAYOUT to listOf(
+        "bottom navigation bar",
+        "move tabs to the bottom",
+        "top tabs or bottom bar",
+        "thumb friendly navigation",
+        "navbar position",
+        "switch tabs from the bottom of the screen",
+        "nav mode layout",
+        "put library tabs at the top again",
+    ),
+    SettingsSearchId.BOTTOM_BAR_STYLE to listOf(
+        "floating navigation bar pill",
+        "bottom bar look",
+        "navbar style icons labels",
+        "text only tabs without icons",
+        "spotlight expanding tab",
+        "change how the bottom bar looks",
+        "material navigation bar",
+        "liquid tab indicator",
     ),
 )
 

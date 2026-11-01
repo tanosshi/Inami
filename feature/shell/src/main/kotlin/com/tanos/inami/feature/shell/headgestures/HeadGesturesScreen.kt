@@ -59,7 +59,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import com.tanos.inami.playback.headgesture.HeadGestureEngine
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -106,7 +117,10 @@ fun HeadGesturesRoute(
     val hasSamples by viewModel.hasSamples.collectAsStateWithLifecycle()
     val device by viewModel.device.collectAsStateWithLifecycle()
     val candidates by viewModel.candidates.collectAsStateWithLifecycle()
-    var view by rememberSaveable { mutableStateOf(StageView.LIVE) }
+    val teachUi by viewModel.teachUi.collectAsStateWithLifecycle()
+    var sheetPresetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var sensitivityExpanded by rememberSaveable { mutableStateOf(SEARCH_TARGET_ITEMS[targetSettingId] == "sensitivity") }
+    var firedChip by remember { mutableStateOf<HeadGestureEngine.Fired?>(null) }
     var showModels by rememberSaveable { mutableStateOf(false) }
     var showPicker by rememberSaveable { mutableStateOf(false) }
     // Read only inside the Stage's draw, so dragging never recomposes this screen.
@@ -137,6 +151,11 @@ fun HeadGesturesRoute(
         motion.effects(),
         label = "headGestureSensitivityTarget",
     )
+    val gesturesHighlight by animateFloatAsState(
+        if (highlightedKey == "gestures") 1f else 0f,
+        motion.effects(),
+        label = "headGestureGesturesTarget",
+    )
 
     LifecycleStartEffect(viewModel) {
         viewModel.onScreenStarted()
@@ -144,6 +163,22 @@ fun HeadGesturesRoute(
     }
     LaunchedEffect(viewModel) {
         viewModel.events.collect { haptic.successPulse() }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.teachEvents.collect { event ->
+            when (event) {
+                TeachEvent.Go, TeachEvent.Bump, TeachEvent.Miss -> haptic.quickClick()
+                TeachEvent.TakeKept, TeachEvent.Hit, TeachEvent.Saved -> haptic.successPulse()
+                TeachEvent.TakeRejected, TeachEvent.Wrong -> haptic.elasticBounce()
+            }
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.fired.collectLatest { fired ->
+            firedChip = fired
+            delay(FIRED_CHIP_MS)
+            firedChip = null
+        }
     }
     val waitingForNod = (sync as? SyncUi.Active)?.phase is HeadSync.Phase.WaitingForNod
     LaunchedEffect(waitingForNod) {
@@ -194,185 +229,274 @@ fun HeadGesturesRoute(
         )
     }
 
-    val synced = settings.budToHead != null
+    val fitInUse by viewModel.fitInUse.collectAsStateWithLifecycle()
+    val synced = fitInUse.synced
+    val needsSync = settings.enabled && !synced
+    val showSync = settings.enabled || sync !is SyncUi.Inactive
     val mood = when {
         compatibility is Compatibility.Connecting || compatibility is Compatibility.NoBuds || awaitingConnect ->
             StageMood.SEARCHING
         !compatibility.isLive -> StageMood.ERROR
-        !synced -> StageMood.NEEDS_SYNC
+        needsSync -> StageMood.NEEDS_SYNC
         else -> StageMood.LIVE
     }
     val demonstrateNod = when (val state = sync) {
         is SyncUi.Active -> state.phase is HeadSync.Phase.Settling ||
             (state.phase as? HeadSync.Phase.WaitingForNod)?.let { it.degrees < 4f } == true
-        else -> compatibility.isLive && !synced && !hasSamples
+        else -> compatibility.isLive && needsSync && !hasSamples
     }
-    val fit = remember(settings.budToHead) { settings.budToHead?.toQuaternion() }
+    val triggerDegrees = {
+        HeadGestureSensitivity.triggerDegrees(sensitivityPreview.value ?: savedSensitivity).toFloat()
+    }
+    val listState = rememberLazyListState()
 
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-    val twoPane = supportsTwoPane() || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
-        topBar = {
-            LargeFlexibleTopAppBar(
-                title = { Text("Head gestures", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                subtitle = { Text(compatibility.subtitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                scrollBehavior = scrollBehavior,
-            )
+    val activeTeach = teachUi
+    AnimatedContent(
+        targetState = activeTeach != null,
+        transitionSpec = {
+            (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.92f)) togetherWith
+                (fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 1.04f))
         },
-    ) { padding ->
-        if (compatibility == Compatibility.NoHardware) {
-            Unavailable(Modifier.padding(padding))
-            return@Scaffold
-        }
-        val stage: @Composable (Modifier) -> Unit = { stageModifier ->
-            Column(stageModifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StageViewToggle(view, onSelect = { view = it })
-                HeadStage(
-                    pose = viewModel.pose,
-                    angles = viewModel.angles,
-                    mood = mood,
-                    view = view,
-                    demonstrateNod = demonstrateNod,
-                    fit = fit,
-                    triggerDegrees = {
-                        HeadGestureSensitivity.triggerDegrees(sensitivityPreview.value ?: savedSensitivity).toFloat()
-                    },
-                    onRecenter = viewModel::recenter,
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                )
-                if (view == StageView.FIT) {
-                    Text(
-                        if (synced) "Fit saved. I'll tell you if it changes." else "Sync once so I learn how your buds sit.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
+        label = "headTeach",
+    ) { teaching ->
+        val teach = teachUi
+        if (teaching && teach != null) {
+            HeadTeachScreen(
+                ui = teach,
+                sync = sync,
+                pose = viewModel.pose,
+                angles = viewModel.angles,
+                triggerDegrees = triggerDegrees,
+                actions = remember(viewModel) {
+                    TeachActions(
+                        close = viewModel::closeTeach,
+                        pick = viewModel::pickMotion,
+                        confirmPick = viewModel::confirmPick,
+                        redoTake = viewModel::redoTake,
+                        recordAgain = viewModel::recordAgain,
+                        retest = viewModel::retest,
+                        continueAfterTest = viewModel::continueAfterTest,
+                        chooseAction = viewModel::chooseTeachAction,
+                        save = viewModel::saveNewGesture,
+                        recenter = viewModel::recenter,
                     )
-                }
-            }
-        }
-        val details: LazyListScope.() -> Unit = {
-            if (showStatus) {
-                item(key = "compatibility") {
-                    HeadCompatibilityCard(
-                        compatibility,
-                        fixRun,
-                        viewModel.pose,
-                        actions,
-                        Modifier.animateItem(
-                            fadeInSpec = motion.effects(),
-                            placementSpec = motion.spatial(),
-                            fadeOutSpec = motion.fastEffects(),
-                        ),
-                    )
-                }
-            }
-            item(key = "sensitivity") {
-                HeadSensitivityCard(
-                    sensitivity = settings.sensitivity,
-                    onPreview = { sensitivityPreview.value = it },
-                    onCommit = viewModel::setSensitivity,
-                    modifier = Modifier
-                        .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
-                        .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), RoundedCornerShape(28.dp)),
-                )
-            }
-            item(key = "sync") {
-                HeadSyncCard(
-                    modifier = Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null),
-                    sync = sync,
-                    synced = synced,
-                    live = compatibility.isLive,
-                    onStart = viewModel::startSync,
-                    onCancel = viewModel::cancelSync,
-                    onDismissDone = viewModel::dismissSyncDone,
-                )
-            }
-            item(key = "buds") {
-                SettingsGroupedColumn(
-                    Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), RoundedCornerShape(28.dp)),
-                ) {
-                    SettingsSubheader("Your buds")
-                    SettingsNavigationRow(
-                        icon = Icons.Filled.Earbuds,
-                        title = device?.name ?: settings.budsName ?: "No buds found",
-                        subtitle = when {
-                            device == null -> "Pair Galaxy Buds in Bluetooth settings first."
-                            candidates.size > 1 -> "Tap to choose other buds."
-                            device?.advertisesService == true -> "Shares head tracking."
-                            else -> "Head tracking not confirmed yet."
+                },
+            )
+        } else {
+            val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+            val twoPane = supportsTwoPane() || LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+            Scaffold(
+                modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+                topBar = {
+                    LargeFlexibleTopAppBar(
+                        title = { Text("Head gestures", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        subtitle = { Text(compatibility.subtitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        navigationIcon = {
+                            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         },
-                        enabled = candidates.size > 1,
-                        onClick = { showPicker = true },
+                        scrollBehavior = scrollBehavior,
                     )
-                    SettingsNavigationRow(
-                        icon = Icons.Filled.SwapVert,
-                        title = "Re-sync now",
-                        subtitle = if (compatibility.isLive) "Look ahead, nod once." else "Available once head tracking is live.",
-                        enabled = compatibility.isLive,
-                        onClick = viewModel::startSync,
-                    )
-                    if (isSamsungPhone()) {
-                        SettingsNavigationRow(
-                            icon = Icons.Filled.GraphicEq,
-                            title = "Sound quality and effects",
-                            subtitle = "Turn off Dolby Atmos and set Equalizer to Normal to keep your usual sound while head gestures run.",
-                            onClick = { openSoundEffectsSettings(context) },
+                },
+            ) { padding ->
+                if (compatibility == Compatibility.NoHardware) {
+                    Unavailable(Modifier.padding(padding))
+                    return@Scaffold
+                }
+                val stage: @Composable (Modifier) -> Unit = { stageModifier ->
+                    Box(stageModifier) {
+                        HeadStage(
+                            pose = viewModel.pose,
+                            angles = viewModel.angles,
+                            mood = mood,
+                            demo = StageDemo.NOD.takeIf { demonstrateNod },
+                            triggerDegrees = triggerDegrees,
+                            onRecenter = viewModel::recenter,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                        FiredChip(firedChip, Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+                    }
+                }
+                val details: LazyListScope.() -> Unit = {
+                    if (showStatus) {
+                        item(key = "compatibility") {
+                            HeadCompatibilityCard(
+                                compatibility,
+                                fixRun,
+                                viewModel.pose,
+                                actions,
+                                Modifier.animateItem(
+                                    fadeInSpec = motion.effects(),
+                                    placementSpec = motion.spatial(),
+                                    fadeOutSpec = motion.fastEffects(),
+                                ),
+                            )
+                        }
+                    }
+                    if (showSync) {
+                        item(key = "sync") {
+                            HeadSyncCard(
+                                modifier = Modifier.animateItem(
+                                    fadeInSpec = motion.effects(),
+                                    placementSpec = motion.spatial(),
+                                    fadeOutSpec = motion.fastEffects(),
+                                ),
+                                sync = sync,
+                                fit = fitInUse,
+                                live = compatibility.isLive,
+                                onStart = viewModel::startSync,
+                                onCancel = viewModel::cancelSync,
+                                onDismissDone = viewModel::dismissSyncDone,
+                            )
+                        }
+                    }
+                    item(key = "gestures") {
+                        HeadGesturesSection(
+                            settings = settings,
+                            hasBuds = device != null,
+                            canRecord = compatibility.isLive,
+                            onToggleEnabled = viewModel::setGesturesEnabled,
+                            onOpenPreset = { sheetPresetId = it.id },
+                            onTogglePreset = { preset, on -> viewModel.setPresetEnabled(preset.id, on) },
+                            onToggleVibrate = viewModel::setVibrateOnGesture,
+                            onRecord = { viewModel.startTeach(TeachMode.NEW, null) },
+                            onRestoreDefaults = viewModel::restoreDefaults,
+                            modifier = Modifier
+                                .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = gesturesHighlight), RoundedCornerShape(28.dp)),
                         )
                     }
-                    SettingsNavigationRow(
-                        icon = Icons.Filled.IosShare,
-                        title = "Share diagnostics",
-                        subtitle = "The last 2,000 raw frames from your buds, for bug reports.",
-                        onClick = {
-                            scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) }
-                        },
-                    )
+                    item(key = "sensitivity") {
+                        HeadSensitivityCard(
+                            sensitivity = settings.sensitivity,
+                            expanded = sensitivityExpanded,
+                            onExpandedChange = { sensitivityExpanded = it },
+                            snapCheck = settings.snapCheck,
+                            onSnapCheckChange = viewModel::setSnapCheck,
+                            moveTime = settings.moveTime,
+                            onMoveTimeCommit = viewModel::setMoveTime,
+                            onPreview = { sensitivityPreview.value = it },
+                            onCommit = viewModel::setSensitivity,
+                            modifier = Modifier
+                                .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), RoundedCornerShape(28.dp)),
+                        )
+                    }
+                    item(key = "buds") {
+                        SettingsGroupedColumn(
+                            Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), RoundedCornerShape(28.dp)),
+                        ) {
+                            SettingsSubheader("Your buds")
+                            SettingsNavigationRow(
+                                icon = Icons.Filled.Earbuds,
+                                title = device?.name ?: settings.budsName ?: "No buds found",
+                                subtitle = when {
+                                    device == null -> "Pair Galaxy Buds in Bluetooth settings first."
+                                    candidates.size > 1 -> "Tap to choose other buds."
+                                    device?.advertisesService == true -> "Shares head tracking."
+                                    else -> "Head tracking not confirmed yet."
+                                },
+                                enabled = candidates.size > 1,
+                                onClick = { showPicker = true },
+                            )
+                            if (settings.enabled) {
+                                SettingsNavigationRow(
+                                    icon = Icons.Filled.SwapVert,
+                                    title = "Re-sync now",
+                                    subtitle = if (compatibility.isLive) "Look ahead, nod once." else "Available once head tracking is live.",
+                                    enabled = compatibility.isLive,
+                                    onClick = viewModel::startSync,
+                                )
+                            }
+                            if (isSamsungPhone()) {
+                                SettingsNavigationRow(
+                                    icon = Icons.Filled.GraphicEq,
+                                    title = "Sound quality and effects",
+                                    subtitle = "Turn off Dolby Atmos and set Equalizer to Normal to keep your usual sound while head gestures run.",
+                                    onClick = { openSoundEffectsSettings(context) },
+                                )
+                            }
+                            SettingsNavigationRow(
+                                icon = Icons.Filled.IosShare,
+                                title = "Share diagnostics",
+                                subtitle = "The last 2,000 raw frames from your buds, for bug reports.",
+                                onClick = {
+                                    scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) }
+                                },
+                            )
+                        }
+                    }
                 }
-            }
-        }
 
-        val listState = rememberLazyListState()
-        LaunchedEffect(targetSettingId) {
-            val key = highlightedKey ?: return@LaunchedEffect
-            val order = listOfNotNull("stage".takeIf { !twoPane }, "compatibility".takeIf { showStatus }, "sensitivity", "sync", "buds")
-            listState.animateScrollToItem(order.indexOf(key).coerceAtLeast(0))
-            delay(SEARCH_HIGHLIGHT_MS)
-            highlightedKey = null
-        }
-        if (twoPane) {
-            Row(Modifier.fillMaxSize().padding(padding)) {
-                stage(Modifier.weight(1f).fillMaxHeight().padding(16.dp))
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                    content = details,
-                )
-            }
-        } else {
-            Box(Modifier.fillMaxSize().padding(padding)) {
-                val stageHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    item(key = "stage") { stage(Modifier.fillMaxWidth().height(stageHeight.coerceAtLeast(280.dp))) }
-                    details()
+                LaunchedEffect(targetSettingId) {
+                    val key = highlightedKey ?: return@LaunchedEffect
+                    val order = listOfNotNull(
+                        "stage".takeIf { !twoPane },
+                        "compatibility".takeIf { showStatus },
+                        "sync".takeIf { showSync },
+                        "gestures",
+                        "sensitivity",
+                        "buds",
+                    )
+                    listState.animateScrollToItem(order.indexOf(key).coerceAtLeast(0))
+                    delay(SEARCH_HIGHLIGHT_MS)
+                    highlightedKey = null
+                }
+                if (twoPane) {
+                    Row(Modifier.fillMaxSize().padding(padding)) {
+                        stage(Modifier.weight(1f).fillMaxHeight().padding(16.dp))
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                            content = details,
+                        )
+                    }
+                } else {
+                    Box(Modifier.fillMaxSize().padding(padding)) {
+                        val stageHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            item(key = "stage") { stage(Modifier.fillMaxWidth().height(stageHeight.coerceAtLeast(280.dp))) }
+                            details()
+                        }
+                    }
                 }
             }
         }
     }
 
+    val sheetPreset = settings.gestures.firstOrNull { it.id == sheetPresetId }
+    if (sheetPreset != null && teachUi == null) {
+        PresetSheet(
+            preset = sheetPreset,
+            sensitivity = settings.sensitivity,
+            live = compatibility.isLive,
+            pose = viewModel.pose,
+            angles = viewModel.angles,
+            onTry = {
+                sheetPresetId = null
+                viewModel.startTeach(TeachMode.TRY, sheetPreset)
+            },
+            onAddScans = {
+                sheetPresetId = null
+                viewModel.startTeach(TeachMode.MORE_SCANS, sheetPreset)
+            },
+            onAction = { viewModel.setPresetAction(sheetPreset.id, it) },
+            onToggle = { viewModel.setPresetEnabled(sheetPreset.id, it) },
+            onDelete = {
+                sheetPresetId = null
+                viewModel.deletePreset(sheetPreset.id)
+            },
+            onDismiss = { sheetPresetId = null },
+        )
+    }
     if (showModels) CompatibleModelsSheet(onDismiss = { showModels = false })
     if (showConnectWarning) {
         ConnectWarningDialog(
@@ -404,7 +528,9 @@ private val SEARCH_TARGET_ITEMS = mapOf(
     "HEAD_GESTURE_SENSITIVITY" to "sensitivity",
     "HEAD_GESTURE_RESYNC" to "buds",
     "HEAD_GESTURE_DIAGNOSTICS" to "buds",
+    "HEAD_GESTURE_PRESETS" to "gestures",
 )
+private const val FIRED_CHIP_MS = 1_800L
 private const val SEARCH_HIGHLIGHT_MS = 2_400L
 private const val STATUS_DELAY_MS = 2_000L
 
@@ -424,31 +550,36 @@ private fun Compatibility.subtitle(): String = when (this) {
     Compatibility.NoHardware -> "Not available on this device"
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Springs up over the head when the playback engine recognises a gesture. */
 @Composable
-private fun StageViewToggle(selected: StageView, onSelect: (StageView) -> Unit) {
-    val haptic = LocalHapticController.current
-    val options = StageView.entries
-    Row(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-    ) {
-        options.forEachIndexed { index, option ->
-            ToggleButton(
-                checked = option == selected,
-                onCheckedChange = {
-                    if (option != selected) {
-                        haptic.quickClick()
-                        onSelect(option)
-                    }
-                },
-                shapes = if (index == 0) ButtonGroupDefaults.connectedLeadingButtonShapes() else ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { role = Role.RadioButton },
+private fun FiredChip(fired: HeadGestureEngine.Fired?, modifier: Modifier) {
+    val motion = InamiMotion.current
+    val colors = MaterialTheme.colorScheme
+    AnimatedContent(
+        targetState = fired,
+        transitionSpec = {
+            (scaleIn(spring(dampingRatio = motion.damping(0.45f), stiffness = 500f), initialScale = 0.6f) + fadeIn(motion.fastEffects())) togetherWith
+                fadeOut(motion.fastEffects())
+        },
+        label = "firedChip",
+        modifier = modifier,
+    ) { shown ->
+        if (shown == null) {
+            Box(Modifier.size(1.dp))
+        } else {
+            Row(
+                Modifier
+                    .background(colors.tertiary, RoundedCornerShape(50))
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+                    .semantics { liveRegion = LiveRegionMode.Polite },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Icon(shown.preset.action.icon, contentDescription = null, tint = colors.onTertiary, modifier = Modifier.size(18.dp))
                 Text(
-                    if (option == StageView.LIVE) "Live" else "How you're wearing them",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    if (shown.executed) shown.preset.action.label else "${shown.preset.name} recognised",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onTertiary,
                 )
             }
         }
