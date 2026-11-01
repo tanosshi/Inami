@@ -165,7 +165,8 @@ fun InamiSwipeLinkedTabRow(
     }
 }
 
-internal fun topNavigationScrollTarget(
+/** Scroll value that brings tab [tabIndex] back into view, or null while it is comfortably visible. */
+fun topNavigationScrollTarget(
     tabIndex: Int,
     tabWidthPx: Int,
     tabsStartOffsetPx: Int,

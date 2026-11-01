@@ -199,5 +199,3 @@ fun topNavRoutes(tabs: List<LibraryTab>): List<NavKey> =
     tabs.map(LibraryTab::toNavKey)
 
 val TOP_NAV_ROUTES: List<NavKey> = listOf(Tracks, Albums, Artists, Playlists)
-
-val BOTTOM_NAV_ROUTES: List<NavKey> = listOf(Home, Tracks, Playlists)

@@ -89,10 +89,15 @@ fun MiniPlayerBar(
     onSkipPrevious: () -> Unit = {},
     playbackEnabled: Boolean = true,
     livePosition: State<PlaybackPositionState>? = null,
+    includeNavigationBarInset: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
     val song = state.currentSong ?: return
-    val navigationBarHeight = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val navigationBarHeight = if (includeNavigationBarInset) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    } else {
+        0.dp
+    }
     val topCornerRadius = MiniPlayerTopCorner
     val density = LocalDensity.current
     val openDistance = with(density) { SwipeOpenDistance.toPx() }
@@ -247,9 +252,11 @@ fun MiniPlayerBar(
                     }
                 }
                 androidx.compose.foundation.layout.Spacer(Modifier.height(10.dp))
-                androidx.compose.foundation.layout.Spacer(
-                    Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
-                )
+                if (includeNavigationBarInset) {
+                    androidx.compose.foundation.layout.Spacer(
+                        Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars),
+                    )
+                }
             }
         }
     }

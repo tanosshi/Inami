@@ -88,6 +88,7 @@ data class AppSettings(
     val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    val bottomBarStyle: BottomBarStyle = BottomBarStyle.FLOATING,
     val activityIndicatorStyle: ActivityIndicatorStyle = ActivityIndicatorStyle.FLOATING_BUTTON,
     val expressiveVibrationsEnabled: Boolean = false,
     val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
@@ -370,6 +371,15 @@ enum class MetadataEnricherOption {
     COMMENTS_YOUTUBE_MUSIC,
     COMMENTS_SOUNDCLOUD,
     COMMENTS_LAST_FM,
+
+    /** Artist logos from Wikidata and Wikimedia Commons on artist pages. */
+    ARTIST_LOGOS_WIKIMEDIA,
+
+    /** Artist logos and photos from TheAudioDB; its free key doesn't allow app-store builds. */
+    ARTIST_LOGOS_THEAUDIODB,
+
+    /** An artist's Tumblr avatar when their metadata links a blog. */
+    ARTIST_IMAGES_TUMBLR,
 }
 
 @Serializable

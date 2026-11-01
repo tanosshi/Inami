@@ -414,6 +414,12 @@ class SettingsViewModel @Inject constructor(
     fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
 
+    fun setNavMode(mode: com.tanos.inami.model.NavMode) =
+        launchUpdate { settingsRepository.setNavMode(mode) }
+
+    fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) =
+        launchUpdate { settingsRepository.setBottomBarStyle(style) }
+
     fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
         launchUpdate { settingsRepository.setActivityIndicatorStyle(style) }
 
