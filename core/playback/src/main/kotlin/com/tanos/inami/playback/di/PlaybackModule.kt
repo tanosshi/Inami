@@ -13,6 +13,8 @@ import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerControllerImpl
 import com.tanos.inami.playback.headgesture.BudsHeadTracker
 import com.tanos.inami.playback.headgesture.BudsHeadTrackerImpl
+import com.tanos.inami.playback.headgesture.HeadGestureEngine
+import dagger.multibindings.IntoSet
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -51,6 +53,10 @@ abstract class PlaybackModule {
 
     @Multibinds
     abstract fun playbackSessionListeners(): Set<PlaybackSessionListener>
+
+    @Binds
+    @IntoSet
+    abstract fun bindHeadGestureEngine(engine: HeadGestureEngine): PlaybackSessionListener
 }
 
 @Module

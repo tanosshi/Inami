@@ -25,6 +25,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import com.tanos.inami.model.BudSide
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -113,6 +114,11 @@ class BudsHeadTrackerImpl @Inject constructor(
     private val linkLock = Mutex()
     @Volatile private var attachedAtMs = 0L
     @Volatile private var lastSampleAtMs = 0L
+    @Volatile private var session = 0
+    private var lastRaw: Quaternion? = null
+
+    private val mutablePrimaryBud = MutableStateFlow<BudSide?>(null)
+    override val primaryBud: StateFlow<BudSide?> = mutablePrimaryBud.asStateFlow()
 
     private val receiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -346,6 +352,8 @@ class BudsHeadTrackerImpl @Inject constructor(
         write(output, BudsProtocol.spatialControl(BudsProtocol.CONTROL_ATTACH))
         attachedAtMs = SystemClock.elapsedRealtime()
         attached = true
+        // The buds pick a new heading reference on every attach.
+        session++
     }
 
     /**
@@ -390,6 +398,13 @@ class BudsHeadTrackerImpl @Inject constructor(
         stats.onFrame(now, frame.id, frame.sequence)
         when (frame.id) {
             BudsProtocol.MSG_SPATIAL_DATA -> onSpatialData(now, frame.payload)
+            BudsProtocol.MSG_STATUS_UPDATED, BudsProtocol.MSG_EXTENDED_STATUS ->
+                BudsProtocol.parsePrimaryBud(frame.id, frame.payload)?.let { side ->
+                    if (mutablePrimaryBud.value != side) {
+                        if (mutablePrimaryBud.value != null) session++
+                        mutablePrimaryBud.value = side
+                    }
+                }
             BudsProtocol.MSG_SPATIAL_CONTROL -> {
                 val ack = frame.payload.firstOrNull()?.toInt()?.and(0xFF)
                 stats.lastAck = ack
@@ -402,9 +417,17 @@ class BudsHeadTrackerImpl @Inject constructor(
         val event = payload.firstOrNull()?.toInt()?.and(0xFF) ?: return
         when (event) {
             BudsProtocol.EVENT_GRV -> BudsProtocol.parseGrv(payload)?.let { raw ->
+                // A jump no head can make between two samples means the other bud took over the stream.
+                val previous = lastRaw
+                if (previous != null && now - lastSampleAtMs < JUMP_WINDOW_MS &&
+                    angleBetween(previous, raw).toDegrees() > JUMP_DEGREES
+                ) {
+                    session++
+                }
+                lastRaw = raw
                 lastSampleAtMs = now
                 stats.onSample(now)
-                mutableSamples.tryEmit(HeadSample(now, BudsWorldFrame.fromBuds(raw), raw))
+                mutableSamples.tryEmit(HeadSample(now, BudsWorldFrame.fromBuds(raw), raw, mutablePrimaryBud.value, session))
             }
             BudsProtocol.EVENT_WEAR_ON -> stats.wearing = true
             BudsProtocol.EVENT_WEAR_OFF -> stats.wearing = false
@@ -490,6 +513,8 @@ class BudsHeadTrackerImpl @Inject constructor(
 
     private companion object {
         val BACKOFF_MS = longArrayOf(2_000L, 5_000L, 15_000L, 60_000L)
+        const val JUMP_WINDOW_MS = 150L
+        const val JUMP_DEGREES = 70.0
         const val STREAM_TIMEOUT_MS = 3_000L
         const val DIAGNOSTICS_INTERVAL_MS = 250L
         const val READ_BUFFER_BYTES = 1_024

@@ -36,11 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
@@ -100,7 +102,7 @@ internal class SettingsCardSurface(
     val interactionSource: MutableInteractionSource,
     private val innerCorner: State<Dp>,
 ) {
-    internal var grouped = false
+    internal var grouped by mutableStateOf(false)
     internal var first by mutableStateOf(true)
     internal var last by mutableStateOf(true)
 
@@ -123,18 +125,30 @@ internal fun rememberSettingsCardSurface(): SettingsCardSurface {
     return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }
 }
 
-/** Shape and card fill are read at draw time, so press morphs and regrouping never recompose the row. */
+/**
+ * Shape and card fill are read at draw time, so press morphs and regrouping never recompose the row.
+ * The clip is a canvas path rather than a layer outline: the first and last rows have uneven corners,
+ * which a layer can only clip as a path outline, and that clip got dropped once the row was redrawn
+ * inside a lazy list's item placement layer, leaving square ends.
+ */
 internal fun Modifier.settingsCardSurface(
     surface: SettingsCardSurface,
     color: Color,
     standaloneShape: Shape,
 ): Modifier = this
     .layoutId(surface)
-    .graphicsLayer {
-        shape = if (surface.grouped) surface.groupedShape() else standaloneShape
-        clip = true
+    .drawWithCache {
+        val grouped = surface.grouped
+        val shape = if (grouped) surface.groupedShape() else standaloneShape
+        val outline = shape.createOutline(size, layoutDirection, this)
+        val clip = Path().apply { addOutline(outline) }
+        onDrawWithContent {
+            clipPath(clip) {
+                if (grouped) drawRect(color)
+                this@onDrawWithContent.drawContent()
+            }
+        }
     }
-    .drawBehind { if (surface.grouped) drawRect(color) }
 
 internal fun Modifier.settingsCardPadding(surface: SettingsCardSurface): Modifier =
     layout { measurable, constraints ->
