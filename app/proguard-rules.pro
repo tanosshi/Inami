@@ -18,6 +18,8 @@
 # --- jaudiotagger: reflective tag-frame instantiation (getDeclaredConstructor pattern) ---
 -keep class org.jaudiotagger.** { *; }
 -dontwarn org.jaudiotagger.**
+# jaudiotagger's MP4 reader builds jcodec boxes reflectively through Box(Header) constructors.
+-keepclassmembers class org.jcodec.containers.mp4.boxes.** { public <init>(...); }
 -dontwarn java.awt.**            # desktop refs unused on Android (optional-dependency pattern)
 
 # --- kotlinx-serialization: keep generated $serializer companions only (NOT package-wide) ---
