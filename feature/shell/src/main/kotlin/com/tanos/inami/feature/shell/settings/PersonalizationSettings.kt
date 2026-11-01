@@ -65,6 +65,13 @@ import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.NavMode
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import com.tanos.inami.model.ActivityIndicatorStyle
 import kotlin.math.roundToInt
 
@@ -77,6 +84,8 @@ internal fun PersonalizationSettingsContent(
     appFont: AppFont,
     allowAutomaticFont: Boolean,
     cornerRadiusDp: Int?,
+    navMode: NavMode,
+    bottomBarStyle: BottomBarStyle,
     tabIndicatorStyle: TabIndicatorStyle,
     activityIndicatorStyle: ActivityIndicatorStyle,
     expressiveVibrations: Boolean,
@@ -84,6 +93,8 @@ internal fun PersonalizationSettingsContent(
     onOpenPlayerLook: () -> Unit,
     onAppFontChange: (AppFont) -> Unit,
     onCornerRadiusChange: (Int?) -> Unit,
+    onNavModeChange: (NavMode) -> Unit,
+    onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
     onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit,
     onManageTabs: () -> Unit,
@@ -103,13 +114,28 @@ internal fun PersonalizationSettingsContent(
     )
 
     SettingsSubheader("Navigation")
+    NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
+    val motion = InamiMotion.current
+    AnimatedContent(
+        targetState = navMode == NavMode.BOTTOM,
+        transitionSpec = {
+            (fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()))
+                .using(SizeTransform(clip = false) { _, _ -> motion.spatial() })
+        },
+        label = "navStyleCard",
+    ) { bottom ->
+        if (bottom) {
+            BottomBarStyleCard(selected = bottomBarStyle, onSelect = onBottomBarStyleChange)
+        } else {
+            TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
+        }
+    }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
         title = "Manage tabs",
         subtitle = "Show, hide and reorder library tabs",
         onClick = onManageTabs,
     )
-    TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
 
     SettingsSubheader("Activity")
     ActivityIndicatorStyleCard(selected = activityIndicatorStyle, onSelect = onActivityIndicatorStyleChange)

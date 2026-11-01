@@ -73,13 +73,16 @@ import kotlinx.serialization.json.Json
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
     private val onlineMusic: Boolean = true,
+    private val vendorLooks: Boolean = true,
 ) {
     private val data: Flow<Preferences> = dataStore.data.catch { error ->
         if (error is IOException) emit(emptyPreferences()) else throw error
     }
 
     val settings: Flow<AppSettings> = data.map { prefs ->
-        prefs.toAppSettings().onlyInstalledSources().let { settings -> if (onlineMusic) settings else settings.withoutOnlineMusic() }
+        prefs.toAppSettings().onlyInstalledSources()
+            .let { settings -> if (onlineMusic) settings else settings.withoutOnlineMusic() }
+            .let { settings -> if (vendorLooks || settings.uiPreset == UiPreset.DEFAULT) settings else settings.copy(uiPreset = UiPreset.DEFAULT) }
     }
 
     /** Sources stay off until a source plugin installs them, whatever an older install or a backup enabled. */
@@ -98,6 +101,10 @@ internal class SettingsDataStore(
         youtubeMusicAutoDownloadLiked = false,
         playerShowDownload = false,
         autoEnrichOnlineOnly = false,
+        homeLayout = homeLayout.copy(
+            dataSources = homeLayout.dataSources - com.tanos.inami.model.HomeDataSource.STREAMED -
+                com.tanos.inami.model.HomeDataSource.YOUTUBE_MUSIC,
+        ),
     )
 
     /** Raw preference snapshots — the telemetry diff collector counts per-key changes here. */
@@ -201,6 +208,9 @@ internal class SettingsDataStore(
         }
         fun setTabIndicatorStyle(style: TabIndicatorStyle) {
             prefs[Keys.TAB_INDICATOR_STYLE] = style.name
+        }
+        fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) {
+            prefs[Keys.BOTTOM_BAR_STYLE] = style.name
         }
         fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) {
             prefs[Keys.ACTIVITY_INDICATOR_STYLE] = style.name
@@ -728,6 +738,7 @@ internal class SettingsDataStore(
         val REDUCE_MOTION = stringPreferencesKey("reduce_motion")
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
+        val BOTTOM_BAR_STYLE = stringPreferencesKey("bottom_bar_style")
         val ACTIVITY_INDICATOR_STYLE = stringPreferencesKey("activity_indicator_style")
         val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
@@ -786,6 +797,7 @@ internal class SettingsDataStore(
                 this[Keys.TAB_INDICATOR_STYLE],
                 defaults.tabIndicatorStyle,
             ),
+            bottomBarStyle = enumOrDefault(this[Keys.BOTTOM_BAR_STYLE], defaults.bottomBarStyle),
             activityIndicatorStyle = enumOrDefault(
                 this[Keys.ACTIVITY_INDICATOR_STYLE],
                 defaults.activityIndicatorStyle,

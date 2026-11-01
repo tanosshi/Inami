@@ -362,6 +362,8 @@ fun SettingsScreen(
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit = {},
+    onNavModeChange: (com.tanos.inami.model.NavMode) -> Unit = {},
+    onBottomBarStyleChange: (com.tanos.inami.model.BottomBarStyle) -> Unit = {},
     onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit = {},
     onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
     onReduceMotionChange: (com.tanos.inami.model.ReduceMotion) -> Unit = {},
@@ -667,6 +669,8 @@ fun SettingsScreen(
             appFont = settings.appFont,
             allowAutomaticFont = allowAutomaticFont,
             cornerRadiusDp = settings.cornerRadiusDp,
+            navMode = settings.navMode,
+            bottomBarStyle = settings.bottomBarStyle,
             tabIndicatorStyle = settings.tabIndicatorStyle,
             activityIndicatorStyle = settings.activityIndicatorStyle,
             expressiveVibrations = settings.expressiveVibrationsEnabled,
@@ -674,6 +678,8 @@ fun SettingsScreen(
             onOpenPlayerLook = onOpenPlayerLook,
             onAppFontChange = onAppFontChange,
             onCornerRadiusChange = onCornerRadiusChange,
+            onNavModeChange = onNavModeChange,
+            onBottomBarStyleChange = onBottomBarStyleChange,
             onTabIndicatorStyleChange = onTabIndicatorStyleChange,
             onActivityIndicatorStyleChange = onActivityIndicatorStyleChange,
             onManageTabs = { showManageTabs = true },
@@ -1029,7 +1035,7 @@ fun SettingsScreen(
             onCheckedChange = onAutoEnrichChange,
         )
         AnimatedVisibility(
-            visible = settings.autoEnrichEnabled,
+            visible = settings.autoEnrichEnabled && providers.supports(ProviderCapability.STREAM),
             enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
                 expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
             exit = fadeOut(InamiMotion.current.effects()) +
@@ -1058,7 +1064,11 @@ fun SettingsScreen(
         )
         SettingsActionRow(
             title = "Apply metadata",
-            subtitle = "Update online library entries and write enriched artwork, lyrics, and tags into local music files.",
+            subtitle = if (providers.supports(ProviderCapability.STREAM)) {
+                "Update online library entries and write enriched artwork, lyrics, and tags into local music files."
+            } else {
+                "Write enriched artwork, lyrics and tags into your music files."
+            },
             actionLabel = "Apply",
             onClick = onApplyEnrichedFiles,
         )
@@ -1081,7 +1091,7 @@ fun SettingsScreen(
             checked = settings.minimalQuickFilterEnabled,
             onCheckedChange = onMinimalQuickFilterChange,
         )
-        SwitchRow(
+        if (providers.supports(ProviderCapability.STREAM)) SwitchRow(
             title = "Improve streamed album covers",
             subtitle = "Match album artwork after playback starts, without changing titles or tags.",
             checked = settings.improveStreamedAlbumCovers,
@@ -1689,27 +1699,12 @@ private fun TelemetrySettingRow(
         optimistic = false,
     )
     if (showDisableDialog) {
-        AlertDialog(
-            onDismissRequest = { showDisableDialog = false },
-            title = { Text("Turn off telemetry?") },
-            text = {
-                Text(
-                    "Turning telemetry off won't delete the data already collected — " +
-                        "to wipe it, scroll down to Diagnostics and open View Telemetry.",
-                )
+        TelemetryOffDialog(
+            onConfirm = {
+                showDisableDialog = false
+                onChange(false)
             },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDisableDialog = false
-                        onChange(false)
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("Turn off") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDisableDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
+            onDismiss = { showDisableDialog = false },
         )
     }
 }

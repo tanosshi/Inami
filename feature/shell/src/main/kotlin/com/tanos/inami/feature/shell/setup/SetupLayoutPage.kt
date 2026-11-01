@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.feature.shell.settings.availablePlayerLooks
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -235,16 +236,17 @@ private fun TabStrip(active: Color, idle: Color) {
 private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSelect: (PlayerLookPreset) -> Unit) {
     val haptic = LocalHapticController.current
     val active = remember(settings) { settings.activeLook() }
-    val styles = remember(settings) { PlayerLookPreset.entries.associateWith { it.applyTo(settings).playerStyle } }
+    val looks = availablePlayerLooks()
+    val styles = remember(settings, looks) { looks.associateWith { it.applyTo(settings).playerStyle } }
     val listState = rememberLazyListState()
-    LaunchedEffect(Unit) { active.preset?.let { listState.scrollToItem(it.ordinal) } }
+    LaunchedEffect(Unit) { active.preset?.let { looks.indexOf(it).takeIf { index -> index >= 0 } }?.let { listState.scrollToItem(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LazyRow(
             state = listState,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
-            items(PlayerLookPreset.entries, key = { it.name }) { preset ->
+            items(looks, key = { it.name }) { preset ->
                 PresetCard(
                     title = preset.title,
                     vendor = preset.vendor,

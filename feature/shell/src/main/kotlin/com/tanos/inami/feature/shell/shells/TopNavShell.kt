@@ -64,6 +64,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -112,8 +115,13 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.NavMode
 
 private const val DetailScale = 0.96f
+private const val TabEntranceScale = 0.94f
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -131,7 +139,9 @@ fun TopNavShell(
     onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
-    miniPlayer: @Composable (selectionActive: Boolean) -> Unit = {},
+    navMode: NavMode = NavMode.TOP_AUXIO,
+    bottomBarStyle: BottomBarStyle = BottomBarStyle.FLOATING,
+    miniPlayer: @Composable (includeNavigationBarInset: Boolean) -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
@@ -186,10 +196,13 @@ fun TopNavShell(
 
 
 
+    // Tab tapped in the bottom bar, shown as selected on the same frame instead of after the pager settles.
+    var pendingBottomTab by remember { mutableIntStateOf(-1) }
     LaunchedEffect(pagerState, visibleTabs) {
         snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { page ->
             val route = visibleTabs.getOrNull(page) ?: return@collect
             if (backStack.topLevelRoute != route) backStack.switchTo(route)
+            pendingBottomTab = -1
         }
     }
     LaunchedEffect(selectedIndex) {
@@ -198,12 +211,22 @@ fun TopNavShell(
         }
     }
 
+    val useNavigationRail = supportsTwoPane()
+    val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
+    // Bottom navigation switches tabs with a fade through instead of sliding past every page in between.
+    val tabEntrance = remember { Animatable(1f) }
+
     fun goToPage(index: Int) {
         haptic.pillTabSwitch()
         scope.launch {
-            when (animationSpeed) {
-                AnimationSpeed.NONE -> pagerState.scrollToPage(index)
-                AnimationSpeed.FAST, AnimationSpeed.SLOW -> pagerState.animateScrollToPage(
+            when {
+                animationSpeed == AnimationSpeed.NONE -> pagerState.scrollToPage(index)
+                bottomNav -> {
+                    pagerState.scrollToPage(index)
+                    tabEntrance.snapTo(0f)
+                    tabEntrance.animateTo(1f, motion.spatial())
+                }
+                else -> pagerState.animateScrollToPage(
                     page = index,
                     animationSpec = motion.spatial(),
                 )
@@ -211,7 +234,19 @@ fun TopNavShell(
         }
     }
 
-    val useNavigationRail = supportsTwoPane()
+    val selectBottomTab: (Int) -> Unit = { index ->
+        when {
+            index != selectedIndex -> {
+                pendingBottomTab = index
+                goToPage(index)
+            }
+            backStack.currentTabDepth > 1 -> {
+                haptic.quickClick()
+                while (backStack.currentTabDepth > 2) backStack.removeLast()
+                navigateBack()
+            }
+        }
+    }
     Row(modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = useNavigationRail && atTabRoot,
@@ -368,7 +403,7 @@ fun TopNavShell(
                                         }
                                     },
                                 )
-                                if (!useNavigationRail) {
+                                if (!useNavigationRail && !bottomNav) {
                                     InamiSwipeLinkedTabRow(
                                         labels = visibleTabs.map { routeMeta(it).label },
                                         pagerState = pagerState,
@@ -383,8 +418,21 @@ fun TopNavShell(
                 }
             },
             bottomBar = {
-                WideMiniPlayerHost {
-                    miniPlayer(selectionActive)
+                if (bottomNav) {
+                    BottomNavChrome(
+                        style = bottomBarStyle,
+                        tabs = visibleTabs,
+                        pagerState = pagerState,
+                        selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
+                        enabled = !selectionActive,
+                        miniPlayerActive = miniPlayerActive,
+                        onSelect = selectBottomTab,
+                        miniPlayer = miniPlayer,
+                    )
+                } else {
+                    WideMiniPlayerHost {
+                        miniPlayer(true)
+                    }
                 }
             },
         ) { innerPadding ->
@@ -399,7 +447,21 @@ fun TopNavShell(
             Box(Modifier.fillMaxSize()) {
                 HorizontalPager(
                     state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (bottomNav) {
+                                Modifier.graphicsLayer {
+                                    val entrance = tabEntrance.value
+                                    alpha = entrance.coerceIn(0f, 1f)
+                                    val scale = TabEntranceScale + (1f - TabEntranceScale) * entrance
+                                    scaleX = scale
+                                    scaleY = scale
+                                }
+                            } else {
+                                Modifier
+                            },
+                        ),
                     beyondViewportPageCount = 1,
                     userScrollEnabled = !selectionActive,
                 ) { page ->

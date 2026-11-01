@@ -87,6 +87,7 @@ interface SettingsRepository {
     suspend fun setReduceMotion(mode: ReduceMotion)
     suspend fun setCornerRadiusDp(dp: Int?)
     suspend fun setTabIndicatorStyle(style: TabIndicatorStyle)
+    suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle)
     suspend fun setActivityIndicatorStyle(style: ActivityIndicatorStyle)
     suspend fun setExpressiveVibrationsEnabled(enabled: Boolean)
     suspend fun setEnabledTabs(tabs: List<LibraryTab>)

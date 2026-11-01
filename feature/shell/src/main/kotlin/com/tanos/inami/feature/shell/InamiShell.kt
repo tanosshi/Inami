@@ -79,6 +79,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.MiniPlayerBar
 import com.tanos.inami.designsystem.component.ProfileSheetContent
@@ -129,7 +131,10 @@ import android.os.SystemClock
 import androidx.compose.runtime.snapshotFlow
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
@@ -355,15 +360,22 @@ private fun InamiShellContent(
 
     if (postFrameWorkReady) {
         val telemetryViewModel: TelemetryViewModel = hiltViewModel()
-        LaunchedEffect(telemetryViewModel) {
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(telemetryViewModel, lifecycle) {
+            // Time counts only while the app is on screen; leaving it closes the running tab span.
             var lastTab: String? = null
             var lastAt = SystemClock.elapsedRealtime()
-            snapshotFlow { backStack.topLevelRoute }.collect { route ->
-                val now = SystemClock.elapsedRealtime()
-                lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
-                lastTab = route::class.simpleName ?: "Tab"
-                lastAt = now
-            }
+            combine(
+                snapshotFlow { backStack.topLevelRoute::class.simpleName ?: "Tab" },
+                lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
+            ) { tab, visible -> tab.takeIf { visible } }
+                .distinctUntilChanged()
+                .collect { tab ->
+                    val now = SystemClock.elapsedRealtime()
+                    lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
+                    lastTab = tab
+                    lastAt = now
+                }
         }
         LaunchedEffect(telemetryViewModel) {
             snapshotFlow { backStack.currentTop }.collect { top ->
@@ -431,10 +443,13 @@ private fun InamiShellContent(
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
             miniPlayerActive = miniPlayerActive,
-            miniPlayer = { _ ->
+            navMode = settings.navMode,
+            bottomBarStyle = settings.bottomBarStyle,
+            miniPlayer = { includeNavigationBarInset ->
                 ShellMiniPlayer(
                     viewModel = playerBarViewModel,
                     onClick = openFullPlayer,
+                    includeNavigationBarInset = includeNavigationBarInset,
                 )
             },
         )
@@ -1064,6 +1079,7 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
 private fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
+    includeNavigationBarInset: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
@@ -1075,6 +1091,7 @@ private fun ShellMiniPlayer(
             onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
             livePosition = livePosition,
+            includeNavigationBarInset = includeNavigationBarInset,
         )
     }
 }
