@@ -52,7 +52,7 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
         ) {
             Text("Buds with head tracking", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text(
-                "These Galaxy Buds have the motion sensor. Inami checks for real head data rather than trusting the model name.",
+                "These Galaxy Buds have the motion sensor.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -23,28 +23,27 @@ class SettingsCategoryTest {
                 "Home",
                 "Widgets",
                 "Playback",
-                "Ambience",
-                "External Audio",
-                "Head gestures",
                 "Player",
                 "Lyrics",
+                "External Audio",
+                "Ambience",
+                "Head gestures",
                 "Library",
+                "Playlists",
                 "Metadata",
-                "Plugins",
                 "Search",
+                "Plugins",
+                "Providers",
                 "YouTube Music",
+                "Cross-syncing",
                 "Last.fm",
                 "Translation",
-                "Playlists",
-                "Providers",
                 "Networking",
-                "Remote",
-                "Cross-syncing",
                 "Downloads",
+                "Remote",
                 "Backup & sync",
                 "Recycling bin",
                 "Enrichment progress",
-                "Advanced",
                 "Diagnostics",
                 "About",
             ),
@@ -61,12 +60,20 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `descriptions are specific and final`() {
+    fun `descriptions are short and final`() {
         SettingsCategory.entries.forEach { category ->
-            assertTrue(category.description.length >= 24)
+            assertTrue(category.description.isNotBlank())
+            assertTrue(category.title, category.description.length <= 60)
             assertFalse(category.description.contains("manage settings", ignoreCase = true))
             assertFalse(category.description.contains("know what you're doing", ignoreCase = true))
         }
+    }
+
+    @Test
+    fun `directory groups follow the category order`() {
+        val grouped = SettingsCategoryGroup.entries.flatMap { it.members }
+        val ordered = SettingsCategory.entries.filter { it in grouped }
+        assertEquals(ordered, grouped)
     }
 
     @Test

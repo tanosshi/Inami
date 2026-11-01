@@ -20,10 +20,8 @@ internal fun TelemetryOffDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         title = { Text("Turn off local statistics?") },
         text = {
             Text(
-                "Inami stops recording the statistics in Diagnostics › View telemetry: favourite listening hours, " +
-                    "most opened pages and settings, and how often each source finds something. Play counts, " +
-                    "history and recommendations keep working. What was already recorded stays until you erase it " +
-                    "on that screen. None of it ever leaves your phone.",
+                "Inami stops recording usage stats. Play counts, history and recommendations keep working. " +
+                    "Recorded data stays until you erase it in View telemetry.",
             )
         },
         confirmButton = {

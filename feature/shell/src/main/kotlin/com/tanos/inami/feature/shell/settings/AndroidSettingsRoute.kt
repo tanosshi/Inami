@@ -232,6 +232,7 @@ fun SettingsRoute(
     onOpenTranslationProgress: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
     onOpenDebug: () -> Unit = {},
+    onOpenPerfLab: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
     onOpenRecommendationAnalysis: () -> Unit = {},
     onOpenTelemetry: () -> Unit = {},
@@ -486,6 +487,7 @@ fun SettingsRoute(
             onOpenLyricsAppearance = { haptic.quickClick(); onOpenLyricsAppearance() },
             onOpenLogs = onOpenLogs,
             onOpenDebug = onOpenDebug,
+            onOpenPerfLab = onOpenPerfLab,
             onOpenBpmPredictor = onOpenBpmPredictor,
             onOpenRecommendationAnalysis = onOpenRecommendationAnalysis,
             onOpenTelemetry = onOpenTelemetry,
@@ -677,9 +679,7 @@ fun SettingsRoute(
             title = { Text("Show lyrics over other apps") },
             text = {
                 Text(
-                    "Floating lyrics draw a small overlay window on top of whatever you are doing. " +
-                        "Android requires the \"Display over other apps\" permission for this. " +
-                        "Tap Allow to open the system settings and grant it.",
+                    "Floating lyrics need the \"Display over other apps\" permission. Tap Allow to grant it.",
                 )
             },
             confirmButton = {
@@ -922,7 +922,7 @@ private fun ExportBackupContent(
             BackupChoice(
                 "Telemetry",
                 telemetry,
-                supporting = "Your local usage statistics. Off by default; only include it in a backup you keep yourself.",
+                supporting = "Local usage stats. Only for backups you keep.",
             ) {
                 haptic.microDialPrecision()
                 telemetry = !telemetry
@@ -957,7 +957,7 @@ private fun ImportBackupContent(
     BackupSheetFrame(
         icon = Icons.Filled.Restore,
         title = "Restore a backup",
-        subtitle = "Everything is selected. Turn off anything you want to keep unchanged.",
+        subtitle = "Turn off anything to keep as is",
         action = "Import selected",
         actionEnabled = any,
         onAction = { 

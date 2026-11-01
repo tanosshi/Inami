@@ -82,14 +82,6 @@ fun ProgressBarStyleScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Text(
-                text = "Choose how playback progress appears normally, while dragging, and while paused.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 12.dp),
-            )
-        }
-        item {
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .padding(horizontal = 16.dp)

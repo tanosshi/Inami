@@ -136,8 +136,7 @@ internal fun LastFmHistorySettings(
 
         Text(
             text = if (connected) {
-                "Keeps your whole Last.fm history on this device for Music Mercy and smarter listening features. " +
-                    "Runs in the background, survives restarts and can be paused or deleted at any time."
+                "Keep your full history on this device. Pause or delete any time."
             } else {
                 "Connect Last.fm before downloading your listening history."
             },
@@ -178,7 +177,7 @@ internal fun LastFmHistorySettings(
     if (showDeleteConfirmation && username != null) {
         DestructiveHistorySheet(
             title = "Delete downloaded history?",
-            body = "All imported Last.fm chunks, aggregates, and Music Mercy selections for $username will be removed. Local music, playlists, and Inami play history stay unchanged.",
+            body = "$username's downloaded history and Music Mercy picks are removed. Your music and plays stay.",
             actionLabel = "Delete history",
             onDismiss = { showDeleteConfirmation = false },
             onConfirm = {
@@ -190,7 +189,7 @@ internal fun LastFmHistorySettings(
     if (showRestartConfirmation && username != null) {
         DestructiveHistorySheet(
             title = "Restart history download?",
-            body = "Downloaded Last.fm history for $username will be removed before a new complete download begins. Local music and Inami play history stay unchanged.",
+            body = "$username's history is removed and downloaded again. Your music and plays stay.",
             actionLabel = "Restart download",
             onDismiss = { showRestartConfirmation = false },
             onConfirm = {
@@ -448,9 +447,9 @@ private fun DownloadConfirmationSheet(
             Text("Download your Last.fm history?", style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 if (state.metered) {
-                    "You're on mobile or metered data. A full history can need hundreds of requests. You can start now, or wait for Wi-Fi; progress is always saved."
+                    "You're on metered data. A full history needs hundreds of requests."
                 } else {
-                    "Inami downloads every scrobble for $username in the background. Large accounts take a while; you can pause, resume or delete it any time. Only small listening records are stored."
+                    "Downloads every scrobble for $username in the background. Pause or delete any time."
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

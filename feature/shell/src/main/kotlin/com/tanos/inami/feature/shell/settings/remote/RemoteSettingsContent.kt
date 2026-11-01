@@ -160,7 +160,7 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
     }
     SwitchRow(
         title = "Reconnect when Inami starts",
-        subtitle = "Open the last controlled device again when you start Inami.",
+        subtitle = "Reconnect to the last device",
         checked = restoreLast,
         onCheckedChange = { client.setRestoreLastDevice(it) },
     )
@@ -274,7 +274,7 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
         update { it.copy(sharing = it.sharing.copy(sendArtwork = on)) }
     })
     if (sharing.sendArtwork) {
-        SwitchRow("Full-size artwork", "Off sends large artwork at a medium size, which uses less data.", sharing.fullSizeArtwork, { on ->
+        SwitchRow("Full-size artwork", "Off saves data", sharing.fullSizeArtwork, { on ->
             update { it.copy(sharing = it.sharing.copy(fullSizeArtwork = on)) }
         })
     }
@@ -312,7 +312,7 @@ private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Lo
     SubsectionTitle("Security")
     SwitchRow(
         title = "Require approval for new devices",
-        subtitle = "Every new device must be allowed here, with the same code shown on both devices.",
+        subtitle = "Confirm a matching code on both devices",
         checked = settings.requirePairingApproval,
         onCheckedChange = { on ->
             if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval

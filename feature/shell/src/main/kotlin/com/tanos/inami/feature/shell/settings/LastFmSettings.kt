@@ -189,14 +189,14 @@ internal fun LastFmSettingsContent(
     SettingsSubheader("Recommendations & profile")
     SwitchRow(
         title = "Improve Song Radio with Last.fm",
-        subtitle = "Uses your cached listening profile to lightly reorder related tracks.",
+        subtitle = "Reorder radio picks with your profile",
         checked = settings.lastFmRecommendationImprovementEnabled,
         enabled = profile.isLoggedIn,
         onCheckedChange = actions.onRecommendationChange,
     )
     SwitchRow(
-        title = "Replace settings with profile",
-        subtitle = "Swap the top-bar settings button for your Last.fm profile picture.",
+        title = "Profile picture in top bar",
+        subtitle = "Replaces the settings button",
         checked = settings.replaceSettingsWithProfile,
         onCheckedChange = actions.onReplaceSettingsWithProfileChange,
     )

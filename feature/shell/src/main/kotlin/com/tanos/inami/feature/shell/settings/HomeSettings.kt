@@ -220,11 +220,11 @@ internal fun HomeSettingsContent(
         }
     }
     SettingsSubheader("Where picks come from")
-    SettingsNote("Speed dial and Made for you always use your library. Add sources to mix in songs you love elsewhere.")
+    SettingsNote("Add sources to mix in songs from elsewhere")
     HomeSourceRow(
         icon = Icons.Rounded.LibraryMusic,
         title = "Your library",
-        subtitle = "Songs on this device and what you play here",
+        subtitle = "Songs on this device",
         checked = true,
         enabled = false,
         onCheckedChange = {},
@@ -246,7 +246,7 @@ internal fun HomeSettingsContent(
         )
     }
     SettingsSubheader("Sections")
-    SettingsNote("Drag to reorder, switch off to hide, tap a section for its details and time range.")
+    SettingsNote("Drag to reorder. Tap for details.")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         HomeSectionList(
             sections = sections,
@@ -509,8 +509,7 @@ private fun SectionDetails(
                 }
             }
             Text(
-                "Plays here and on Last.fm from this window decide what ${section.label} shows. " +
-                    "The range button on Home can override every section for a while.",
+                "Time range for ${section.label}. Home's range button overrides it.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

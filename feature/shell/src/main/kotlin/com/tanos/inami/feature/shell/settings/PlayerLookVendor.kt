@@ -138,8 +138,7 @@ internal fun ColumnScope.VendorLookControls(
 ) {
     val vendor = settings.uiPreset
     Text(
-        "${vendor.displayName()} keeps its own layout, so Inami's style options are set aside. " +
-            "They come back unchanged when you pick an Inami preset above.",
+        "${vendor.displayName()} uses its own layout. Your style returns with an Inami preset.",
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
@@ -187,7 +186,7 @@ internal fun ColumnScope.VendorLookControls(
         if (vendor == UiPreset.DISCOD) {
             LookSwitch(
                 "Shrink cover while paused",
-                "The artwork eases back to a smaller card until playback resumes",
+                "Smaller artwork while paused",
                 settings.discodShrinkCoverOnPause,
                 onShrinkCoverChange,
             )

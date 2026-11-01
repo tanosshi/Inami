@@ -152,13 +152,13 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.AMOLED_DARK,
         "Theme",
         "AMOLED dark (pure black)",
-        "Use true black surfaces in dark mode to save power on OLED screens.",
+        "True black in dark mode.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SYNC_THEME_TO_ALBUM,
         "Theme",
         "Sync theme to album cover",
-        "Morph the app colors to match the current song's artwork.",
+        "App colours follow the current artwork.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.HOME_SCREEN_WIDGETS,
@@ -170,13 +170,13 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.EXPRESSIVE_VIBRATIONS,
         "Personalization",
         "Expressive Vibrations",
-        "Enable high-fidelity haptic feedback for almost every interaction.",
+        "Rich haptics on most taps.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.EQUALIZER,
         "Playback",
         "Equalizer",
-        "Shape your sound with parametric filters, presets and live testing.",
+        "Parametric equalizer with presets.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.EXTERNAL_AUDIO,
@@ -254,19 +254,19 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.SMART_SHUFFLE,
         "Playback",
         "Smart shuffle",
-        "Use local metadata and listening patterns to create a more related shuffle order. Works offline.",
+        "Shuffle songs that fit together. Works offline.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.CROSSFADE,
         "Playback",
         "Crossfade",
-        "Overlap tracks so the ending song fades out as the next fades in.",
+        "Fade between songs.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.VOLUME_NORMALIZING,
         "Playback",
-        "Volume normalizing",
-        "Stop new songs from starting too loud by lowering the player's level.",
+        "Volume normalization",
+        "Even out loudness between songs.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PLAYER_LOOK,
@@ -276,9 +276,9 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.MINIMAL_QUICK_FILTER,
-        "Metadata",
+        "Library",
         "Minimal quick filter",
-        "Hide corrupted artists and remove release suffixes such as '- EP'.",
+        "Hide broken artists and '- EP' suffixes.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_ENRICH_METADATA,
@@ -290,13 +290,13 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.STRICT_SEARCH,
         "Search",
         "Strict search",
-        "After the first three results, searching becomes stricter.",
+        "Stricter matching after the top three results.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.ENSURE_MUSIC_RESULTS,
         "Search",
         "Ensure results are music",
-        "Hide YouTube Music results marked as videos or non-song categories.",
+        "Hide videos and non-songs.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SEARCH_BY_LYRICS,
@@ -307,14 +307,14 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.SOUNDCLOUD,
         "Providers",
-        "Enable SoundCloud",
-        "Shows the SoundCloud search chip and streams tracks without an API key.",
+        "SoundCloud",
+        "Search and stream SoundCloud.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SOULSEEK,
         "Providers",
-        "Enable Soulseek Engine",
-        "Shows the Soulseek search chip and downloads directly from other users.",
+        "Soulseek",
+        "Search and download from Soulseek.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_RESOLVED_SONGS,
@@ -332,7 +332,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.EXTRA_SEARCH_INFORMATION,
         "Search",
         "Show search activity status",
-        "Show resolving and playback status text on the search screen.",
+        "Resolving and playback status on Search.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LYRICS_LOOK,
@@ -380,13 +380,13 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.WORD_SYNCED_LYRICS,
         "Lyrics",
         "Word-by-word lyrics",
-        "Highlight each word as it's sung when the lyrics include word timing.",
+        "Highlight words as they're sung.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PREDICTIVE_WORD_LYRICS,
         "Lyrics",
         "Predictive word-by-word",
-        "Estimate word timing for lyrics that only sync by line.",
+        "Guess word timing for line-synced lyrics.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_ENRICH_ONLINE_ONLY,
@@ -415,8 +415,8 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
         "Networking",
-        "Disable checking for missing album songs",
-        "Disable showing songs not in your library on the album page.",
+        "Show missing album songs",
+        "Check albums for songs you don't have and show them on the album page.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS,
@@ -440,7 +440,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.LASTFM_RECOMMENDATIONS,
         "Last.fm",
         "Improve Song Radio with Last.fm",
-        "Use cached listening profile data to improve related-track ordering.",
+        "Reorder Song Radio picks with your Last.fm profile.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_SCROBBLING,
@@ -451,19 +451,19 @@ internal val settingsSearchEntries = listOf(
     SettingsSearchEntry(
         SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE,
         "Last.fm",
-        "Replace settings with profile",
-        "Show the Last.fm profile button instead of the top-bar settings button.",
+        "Profile picture in top bar",
+        "Show your Last.fm profile picture instead of the top-bar settings button.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.OFFLINE_MODE,
         "Networking",
         "Offline mode",
-        "Block every outgoing network request while keeping local and downloaded content available.",
+        "Block all network access. Local and downloaded music stay available.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LASTFM_TRACKING,
-        "Networking",
-        "Last.fm tracking",
+        "Last.fm",
+        "Use Last.fm data",
         "Control background profile refreshes, startup fetching and enabled scrobbles.",
     ),
     SettingsSearchEntry(
@@ -480,15 +480,15 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.ONLINE_TRANSLATIONS,
-        "Networking",
+        "Translation",
         "Online translations",
         "Allow manual and automatic lyric or comment translation requests.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
-        "Networking",
+        "Translation",
         "Use one translation engine",
-        "Contact only the first enabled translation engine instead of all engines in parallel.",
+        "Only ask the top translation engine.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.AUTO_TRANSLATE_LYRICS,
@@ -504,9 +504,9 @@ internal val settingsSearchEntries = listOf(
     ),
     SettingsSearchEntry(
         SettingsSearchId.TELEMETRY,
-        "Advanced",
+        "Diagnostics",
         "Telemetry",
-        "Extend local-only listening logs used for stats; nothing leaves the device.",
+        "Local usage stats. Never leaves your device.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.CHECK_FOR_UPDATES,
@@ -596,8 +596,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.VISIONOS_FALLBACK,
         "Providers",
         "visionOS client",
-        "Ask YouTube as its visionOS app first. One request, no bot check, so songs start sooner. " +
-            "NewPipe and yt-dlp take over whenever it is refused.",
+        "Faster starts and no bot checks; NewPipe and yt-dlp take over when it's refused.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.YOUTUBE_MUSIC_SEARCH_FALLBACK,
@@ -627,7 +626,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.SKIP_UNPLAYABLE,
         "Providers",
         "Skip songs that can't play",
-        "Move on to the next song with a notice when no source can play one.",
+        "Skip instead of stopping when no source can play a song.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.USUALLY_PLAYED_NOW,

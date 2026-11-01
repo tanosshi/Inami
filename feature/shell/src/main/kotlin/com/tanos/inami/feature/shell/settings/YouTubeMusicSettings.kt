@@ -87,7 +87,7 @@ internal fun YouTubeMusicSettingsContent(
     SettingsSubheader("Listening")
     SwitchRow(
         title = "Autoplay online recommendations",
-        subtitle = "When your queue ends, keep going with similar songs from YouTube Music.",
+        subtitle = "Similar songs when the queue ends",
         checked = settings.autoplaySimilarSongs,
         onCheckedChange = actions.onAutoplaySimilarChange,
     )
@@ -95,7 +95,7 @@ internal fun YouTubeMusicSettingsContent(
     SettingsSubheader("Offline downloads")
     SwitchRow(
         title = "Download all playlist songs",
-        subtitle = if (connected) "Keep every song in your YouTube Music playlists on this device." else "Link your account first.",
+        subtitle = if (connected) "Keep playlists offline" else "Link your account first.",
         checked = settings.youtubeMusicAutoDownloadPlaylists,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -104,7 +104,7 @@ internal fun YouTubeMusicSettingsContent(
     )
     SwitchRow(
         title = "Download liked songs",
-        subtitle = if (connected) "Treat Liked songs like a playlist and keep it offline too." else "Link your account first.",
+        subtitle = if (connected) "Keep Liked songs offline" else "Link your account first.",
         checked = settings.youtubeMusicAutoDownloadLiked,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -116,7 +116,7 @@ internal fun YouTubeMusicSettingsContent(
         subtitle = when {
             !connected -> "Available once your account is linked."
             !hasFolder -> "Choose a download folder in Downloads first."
-            else -> "Queue every playlist song that isn't on this device yet."
+            else -> "Queue missing playlist songs"
         },
         actionLabel = if (hasFolder || !connected) "Start" else "Pick folder",
         onClick = { if (!hasFolder && connected) actions.onNeedDownloadFolder() else actions.onStartDownloads() },
@@ -128,7 +128,7 @@ internal fun YouTubeMusicSettingsContent(
     SettingsNavigationRow(
         icon = Icons.Rounded.Sync,
         title = "Cross-syncing",
-        subtitle = if (settings.crossSyncEnabled) "On · keep local and YouTube Music playlists in step" else "Off · pair local playlists with YouTube Music",
+        subtitle = if (settings.crossSyncEnabled) "On" else "Off",
         onClick = actions.onOpenCrossSync,
     )
 }

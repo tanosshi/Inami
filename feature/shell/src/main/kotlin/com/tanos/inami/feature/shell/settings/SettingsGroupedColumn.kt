@@ -15,9 +15,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -72,6 +74,9 @@ internal enum class SettingsItemRole {
 
     /** Free-standing text or a self-styled block; ends the current card group. */
     PLAIN,
+
+    /** Self-styled block that sits close under the card above it; ends the current card group. */
+    ATTACHED,
 }
 
 internal fun Modifier.settingsRole(role: SettingsItemRole): Modifier = layoutId(role)
@@ -84,6 +89,7 @@ private val CardPaddingVertical = 14.dp
 private val HeaderSpacingTop = 24.dp
 private val HeaderSpacingBottom = 10.dp
 private val BlockSpacing = 16.dp
+private val AttachedGap = 6.dp
 
 private val PressedInnerCorner = 20.dp
 
@@ -205,6 +211,7 @@ internal fun SettingsGroupedColumn(
                 role == SettingsItemRole.HEADER -> HeaderSpacingTop.roundToPx()
                 previous == SettingsItemRole.HEADER -> HeaderSpacingBottom.roundToPx()
                 isCard(index) && isCard(index - 1) -> CardGap.roundToPx()
+                role == SettingsItemRole.ATTACHED && isCard(index - 1) -> AttachedGap.roundToPx()
                 else -> BlockSpacing.roundToPx()
             }
             when (role) {
@@ -227,7 +234,7 @@ internal fun SettingsGroupedColumn(
                     positions[index] = y
                     y += placeable.height
                 }
-                SettingsItemRole.HEADER, SettingsItemRole.PLAIN -> {
+                SettingsItemRole.HEADER, SettingsItemRole.PLAIN, SettingsItemRole.ATTACHED -> {
                     positions[index] = y
                     y += placeable.height
                 }
@@ -284,6 +291,40 @@ internal fun SettingsNote(
         modifier = Modifier.settingsRole(SettingsItemRole.PLAIN).padding(horizontal = 8.dp),
     )
 }
+
+/** Explains what a setting above it does, so the row itself can stay short. */
+@Composable
+internal fun SettingsExplainer(text: String, modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier = modifier
+            .settingsRole(SettingsItemRole.ATTACHED)
+            .fillMaxWidth()
+            .background(colors.surfaceContainerLow, ExplainerShape)
+            .padding(start = 12.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(28.dp).background(colors.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = colors.onSecondaryContainer,
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.weight(1f).padding(top = 5.dp),
+        )
+    }
+}
+
+private val ExplainerShape = RoundedCornerShape(20.dp)
 
 @Composable
 internal fun SettingsActionRow(

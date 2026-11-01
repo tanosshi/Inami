@@ -109,7 +109,7 @@ fun FloatingLyricsCustomizerScreen(
 
         SwitchRow(
             title = "No background",
-            subtitle = "Show the lyrics with a fully transparent background.",
+            subtitle = "Fully transparent",
             checked = settings.floatingLyricsNoBackground,
             onCheckedChange = onNoBackgroundChange,
         )
@@ -124,7 +124,7 @@ fun FloatingLyricsCustomizerScreen(
 
         SwitchRow(
             title = "Auto-contrast text",
-            subtitle = "Pick black or white text based on what's behind the lyrics.",
+            subtitle = "Black or white, based on what's behind",
             checked = settings.floatingLyricsAutoContrast,
             onCheckedChange = onAutoContrastChange,
         )
@@ -184,7 +184,7 @@ fun FloatingLyricsCustomizerScreen(
 
         SwitchRow(
             title = "Lock on screen",
-            subtitle = "Prevent dragging the overlay and ignore touches.",
+            subtitle = "Ignore touches and dragging",
             checked = settings.floatingLyricsLocked,
             onCheckedChange = onLockedChange,
         )

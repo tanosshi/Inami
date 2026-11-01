@@ -72,7 +72,7 @@ internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit
 @Composable
 internal fun BottomBarStyleCard(selected: BottomBarStyle, onSelect: (BottomBarStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Bottom bar style", subtitle = "How the bar at the bottom looks and moves.")
+        SettingsTitleRow(title = "Bottom bar style")
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             BottomBarStyle.entries.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,13 +106,13 @@ private val BottomBarStyle.label: String
 private val BottomBarStyle.description: String
     get() = when (this) {
         BottomBarStyle.FLOATING ->
-            "A pill floats above the content. Its indicator stretches like liquid from tab to tab."
+            "Floating pill, liquid indicator"
         BottomBarStyle.STANDARD ->
-            "The classic Material bar: icons with labels, docked under the mini player."
+            "Classic docked bar with labels"
         BottomBarStyle.TEXT ->
-            "Just the tab names. The selected one sits in a soft pill."
+            "Tab names in a soft pill"
         BottomBarStyle.SPOTLIGHT ->
-            "The selected tab opens into a filled pill with its name; the others shrink to icons."
+            "Selected tab expands with its name"
     }
 
 @Composable

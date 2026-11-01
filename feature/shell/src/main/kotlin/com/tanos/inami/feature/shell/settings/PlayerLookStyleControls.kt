@@ -31,7 +31,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
-import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.MAX_DIM_PERCENT
@@ -63,7 +62,6 @@ internal fun <T> LookChoice(
     supporting: String? = null,
     disabledReason: String? = null,
 ) {
-    val haptic = LocalHapticController.current
     LookItem {
         Text(
             title,
@@ -76,12 +74,7 @@ internal fun <T> LookChoice(
         InamiConnectedChoiceGroup(
             options = options,
             selected = selected,
-            onSelect = {
-                if (it != selected) {
-                    haptic.quickClick()
-                    onSelect(it)
-                }
-            },
+            onSelect = onSelect,
             label = label,
             modifier = Modifier.padding(top = 8.dp),
             disabledReason = { disabledReason },
@@ -370,7 +363,7 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
             },
             onSelect = { look -> onStyleChange { it.copy(qualityBadgeLook = look) } },
             supporting = when (style.qualityBadgeLook) {
-                QualityBadgeLook.MATCH_BUTTONS -> "Follows the layout: a chip on Material, text or glass on Poster, text on Desktop"
+                QualityBadgeLook.MATCH_BUTTONS -> "Follows the player layout"
                 QualityBadgeLook.CHIP -> "A tonal tag"
                 QualityBadgeLook.GLASS -> "A frosted glass pill"
                 QualityBadgeLook.TEXT -> "Bare text with a headphone glyph"
@@ -412,7 +405,7 @@ internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerSty
         },
         onSelect = { look -> onStyleChange { it.copy(outputDeviceLook = look) } },
         supporting = when (style.outputDeviceLook) {
-            OutputDeviceLook.MATCH_BUTTONS -> "A button like its neighbours, with the device name under the bottom row"
+            OutputDeviceLook.MATCH_BUTTONS -> "Matches the other buttons"
             OutputDeviceLook.ICON -> "Just the button, no device name"
             OutputDeviceLook.CHIP -> "A tonal tag with the device name"
             OutputDeviceLook.GLASS -> "A frosted glass pill with the device name"

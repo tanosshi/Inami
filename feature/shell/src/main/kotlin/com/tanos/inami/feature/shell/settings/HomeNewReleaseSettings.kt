@@ -42,7 +42,7 @@ internal fun HomeNewReleaseSettings(
     }
     HomeNumberSlider(
         title = "Artists to check",
-        supporting = "Your most played artists, from the top down.",
+        supporting = "Your most played artists",
         value = settings.artistLimit,
         range = NewReleaseSettings.ArtistLimitRange,
         valueLabel = { if (it == 1) "Top artist" else "Top $it" },
@@ -50,7 +50,6 @@ internal fun HomeNewReleaseSettings(
     )
     HomeNumberSlider(
         title = "Minimum plays",
-        supporting = "Skip artists you have played fewer times than this.",
         value = settings.minPlays,
         range = NewReleaseSettings.MinPlaysRange,
         valueLabel = { if (it == 1) "1 play" else "$it plays" },
@@ -58,7 +57,6 @@ internal fun HomeNewReleaseSettings(
     )
     HomeNumberSlider(
         title = "Counts as new for",
-        supporting = "How long after release something still shows up.",
         value = settings.windowDays,
         range = NewReleaseSettings.WindowDaysRange,
         valueLabel = { if (it % 7 == 0) "${it / 7} weeks" else "$it days" },
@@ -66,7 +64,7 @@ internal fun HomeNewReleaseSettings(
     )
     SwitchRow(
         title = "Show several releases",
-        subtitle = "Swipe between new releases from different artists.",
+        subtitle = "Swipe between artists",
         checked = settings.showMultiple,
         onCheckedChange = { onChange(settings.copy(showMultiple = it)) },
     )

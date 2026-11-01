@@ -135,7 +135,7 @@ internal fun SpecificEnrichmentSheet(
                     Column(Modifier.weight(1f)) {
                         Text("Enrich specific categories", style = MaterialTheme.typography.headlineSmallEmphasized)
                         Text(
-                            "Run only what you pick across your whole library. Other categories stay as they are.",
+                            "Only the categories you pick run. Others stay as they are.",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -494,7 +494,7 @@ fun MetadataEnricherSettingsScreen(
                             Column(Modifier.weight(1f)) {
                                 Text("Choose your likings", style = MaterialTheme.typography.headlineSmall)
                                 Text(
-                                    "Choose what's necessary. More providers in one category means less chance of failure.",
+                                    "More sources per category means fewer misses",
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                                 )
@@ -795,10 +795,7 @@ fun MetadataEnricherSettingsScreen(
             title = { Text("Last.fm comments are not recommended") },
             text = {
                 Text(
-                    "Last.fm is a comparatively small community service, and large library-wide " +
-                        "requests can put unnecessary pressure on it. We advise choosing another " +
-                        "comments provider—especially if you plan to enrich many songs. Please use " +
-                        "Last.fm sparingly and respectfully.",
+                    "Last.fm is a small service. Use it sparingly, or pick another comments provider.",
                 )
             },
             dismissButton = { TextButton(onClick = { pendingLastFmComments = false }, shapes = ButtonDefaults.shapes()) { Text("Keep off") } },

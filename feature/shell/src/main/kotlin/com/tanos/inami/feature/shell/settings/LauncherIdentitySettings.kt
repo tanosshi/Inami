@@ -77,7 +77,7 @@ internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hil
     val haptic = LocalHapticController.current
 
     SettingsSubheader("App icon & name")
-    SettingsNote("Some launchers move the home-screen shortcut back to the app drawer when this changes.")
+    SettingsNote("Some launchers remove the home screen shortcut")
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
