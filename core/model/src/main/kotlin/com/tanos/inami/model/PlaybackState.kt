@@ -19,6 +19,7 @@ data class PlaybackState(
     val playbackError: String? = null,
     val playbackNotice: String? = null,
     val songRadioState: SongRadioState = SongRadioState.Idle,
+    val freshMixPrompt: FreshMixPrompt = FreshMixPrompt.Hidden,
 )
 
 /** Low-frequency playback snapshot. Position-only polling never emits this stream. */

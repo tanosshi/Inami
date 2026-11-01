@@ -26,6 +26,11 @@ interface PlayerController {
     fun appendRadioItems(items: List<RecommendationCandidate>) = Unit
     fun retrySongRadio() = Unit
     fun dismissSongRadio() = Unit
+
+    /** Accepts the shown [com.tanos.inami.model.FreshMixPrompt.Offer]: a liked song by another artist starts a new Song Radio. */
+    fun startFreshMix() = Unit
+
+    fun dismissFreshMix() = Unit
     fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun connect() = Unit

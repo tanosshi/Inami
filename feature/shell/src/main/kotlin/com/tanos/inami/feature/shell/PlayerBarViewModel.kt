@@ -6,6 +6,7 @@ import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.model.FreshMixPrompt
 import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
@@ -102,6 +103,15 @@ class PlayerBarViewModel @Inject constructor(
     }
 
     fun consumeNotice() = playerController.consumePlaybackNotice()
+
+    val freshMixPrompt: StateFlow<FreshMixPrompt> = state
+        .map { it.freshMixPrompt }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), state.value.freshMixPrompt)
+
+    fun startFreshMix() = playerController.startFreshMix()
+
+    fun dismissFreshMix() = playerController.dismissFreshMix()
 
     fun skipNext() = playerController.skipToNext()
 
