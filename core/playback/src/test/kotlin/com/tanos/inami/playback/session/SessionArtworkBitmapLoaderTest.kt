@@ -63,6 +63,19 @@ class SessionArtworkBitmapLoaderTest {
     }
 
     @Test
+    fun sessionAddressResolvesToTheCachedCover() {
+        val file = File.createTempFile("cover", ".png").apply {
+            writeBytes(png(64, 64))
+            deleteOnExit()
+        }
+        val uri = Uri.fromFile(file)
+        val first = loader.loadBitmap(uri)
+        val wrapped = SessionArtworkUri.wrap(uri)
+        assertEquals(uri, SessionArtworkUri.unwrap(wrapped))
+        assertSame(first, loader.loadBitmap(wrapped))
+    }
+
+    @Test
     fun failedLoadIsRetried() {
         val uri = Uri.fromFile(File("/missing/cover.png"))
         val failed = loader.loadBitmap(uri)
