@@ -59,7 +59,7 @@ internal class PluginsViewModel @Inject constructor(
     fun install(plugin: AvailablePlugin) = runFor(key(plugin)) {
         repository.install(plugin).fold(
             onSuccess = { "${it.name} ${if (plugin.installed == null) "installed" else "updated"}" },
-            onFailure = { it.message ?: "Couldn't install ${plugin.entry.name}" },
+            onFailure = { error -> "Couldn't install ${plugin.entry.name}" + error.message?.let { ": $it" }.orEmpty() },
         )
     }
 

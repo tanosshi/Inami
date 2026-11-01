@@ -43,6 +43,8 @@ data class MetadataCacheEntity(
     val translationProvider: String? = null,
     val lyricsMissAtEpochMs: Long? = null,
     val lyricsMissSignature: String? = null,
+    /** Name of the online source [lyrics] came from, shown as the lyrics credit; null for local or unknown. */
+    val lyricsProvider: String? = null,
 )
 
 data class MetadataWithSong(

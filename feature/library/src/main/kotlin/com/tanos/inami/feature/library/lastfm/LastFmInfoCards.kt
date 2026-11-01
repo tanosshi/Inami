@@ -182,7 +182,14 @@ private fun CardHeader() {
             Text("as", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimary)
         }
         Spacer(Modifier.width(10.dp))
-        Text("On Last.fm", style = MaterialTheme.typography.titleMediumEmphasized)
+        Column {
+            Text("On Last.fm", style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(
+                "Powered by AudioScrobbler",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

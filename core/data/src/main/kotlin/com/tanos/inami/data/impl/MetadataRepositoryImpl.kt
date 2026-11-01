@@ -97,6 +97,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private val artistDao: com.tanos.inami.database.ArtistDao,
     private val albumDao: com.tanos.inami.database.AlbumDao,
     private val imageLoader: ImageLoader,
+    private val fetchedImages: com.tanos.inami.data.metadata.FetchedImageStore,
     private val localLyricsWriter: LocalLyricsWriter,
     private val settingsRepository: com.tanos.inami.data.SettingsRepository,
     @param:LocalBackend private val lyricsRepository: LyricsRepository,
@@ -196,11 +197,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
             if (lyricsChanged && !finalResult.lyrics.isNullOrBlank()) {
                 runCatching { lyricsIndexController.onLyricsChanged(songId) }
             }
-            applyEnrichedLibraryMetadata(songId, finalResult)
+            val localCover = fetchedImages.keep(finalResult.artworkUrl)
+            applyEnrichedLibraryMetadata(
+                songId,
+                finalResult.copy(artworkUrl = localCover, artistImageUrl = fetchedImages.keep(finalResult.artistImageUrl)),
+            )
             persistProviderComments(songId, finalResult.commentGroups)
             persistEnrichmentTranslations(songId, input, finalResult, appSettings)
-            finalResult.artworkUrl?.let { prefetchArtwork(it) }
-            attachFetchedArtwork(songId, finalResult.artworkUrl)
+            attachFetchedArtwork(songId, localCover)
             finalResult to finalResult.diffFrom(input)
         } finally {
             if (currentCoroutineContext().isActive) {

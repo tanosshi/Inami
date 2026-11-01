@@ -15,6 +15,7 @@ android {
         applicationId = "com.tanos.inami"
         testInstrumentationRunner = "com.tanos.inami.HiltTestRunner"
         buildConfigField("boolean", "PERF_DIAGNOSTICS", "false")
+        buildConfigField("boolean", "TESTERS_BUILD", "false")
     }
 
     buildFeatures {
@@ -94,6 +95,19 @@ android {
             val diagnostics = providers.gradleProperty("inami.perfDiagnostics").orNull?.toBoolean() ?: true
             buildConfigField("boolean", "PERF_DIAGNOSTICS", diagnostics.toString())
         }
+        // Testers release (fullQa only; AGP forbids build types named test*): a minified, shareable full build with perf loggers and the Performance lab.
+        // Own app id, so its generated library never touches a daily install.
+        create("qa") {
+            initWith(getByName("release"))
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
+            applicationIdSuffix = ".testers"
+            versionNameSuffix = "-testers"
+            isProfileable = true
+            matchingFallbacks += "release"
+            proguardFile("proguard-perf.pro")
+            buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
+            buildConfigField("boolean", "TESTERS_BUILD", "true")
+        }
     }
 }
 
@@ -103,6 +117,7 @@ baselineProfile {
 }
 
 androidComponents {
+    beforeVariants(selector().withBuildType("qa").withFlavor("distribution" to "play")) { it.enable = false }
     // yt-dlp ships Python as zipped .so files that must be extracted to disk, so only the full build needs legacy packaging.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
@@ -136,7 +151,8 @@ val verifyPlayBuild = tasks.register<VerifyPlayBuildTask>("verifyPlayBuild") {
         },
     )
     dexFiles.from(fileTree(layout.buildDirectory.dir("intermediates/dex/playRelease")) { include("**/*.dex") })
-    dependsOn("minifyPlayReleaseWithR8")
+    manifestFiles.from(fileTree(layout.buildDirectory.dir("intermediates/merged_manifest/playRelease")) { include("**/AndroidManifest.xml") })
+    dependsOn("minifyPlayReleaseWithR8", "processPlayReleaseMainManifest")
 }
 
 tasks.matching { it.name == "packagePlayRelease" || it.name == "packagePlayReleaseBundle" }.configureEach {
@@ -181,6 +197,7 @@ dependencies {
     implementation(libs.coil.compose)
     debugImplementation(libs.compose.runtime.tracing)
     "perfImplementation"(libs.compose.runtime.tracing)
+    "qaImplementation"(libs.compose.runtime.tracing)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit4)

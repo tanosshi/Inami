@@ -70,6 +70,9 @@ import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.CustomProviderFields
 import com.tanos.inami.model.CustomProviderHttpMethod
 import com.tanos.inami.model.CustomProviderResponseFormat
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
+import androidx.compose.material.icons.filled.Warning
 import java.util.UUID
 import kotlinx.coroutines.delay
 
@@ -145,6 +148,18 @@ private val providerPresets = listOf(
     ),
 )
 
+/** Play: only an open lyrics API and a neutral example, never a template for a service Inami doesn't ship. */
+private val playProviderPresets = listOf(
+    providerPresets.first(),
+    ProviderPreset(
+        "Example JSON API",
+        CustomProviderCategory.TAGS,
+        "https://example.com/api/song?title={song}&artist={artist}",
+        "song",
+        mapOf(CustomProviderFields.GENRES to "genres"),
+    ),
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomProviderEditorScreen(
@@ -170,6 +185,10 @@ fun CustomProviderEditorScreen(
     var validationMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var testDialogResult by remember { mutableStateOf<CustomProviderTestState?>(null) }
     var lastVerifiedProvider by remember { mutableStateOf<CustomMetadataProvider?>(null) }
+    // The play build ships no templates for other services and reminds the user that what they add is on them.
+    val onYourOwn = LocalProviders.current.channel == DistributionChannel.PLAY
+    val presets = if (onYourOwn) playProviderPresets else providerPresets
+    var onYourOwnAccepted by rememberSaveable { mutableStateOf(!onYourOwn) }
 
     val category = CustomProviderCategory.valueOf(categoryName)
     val responseFormat = CustomProviderResponseFormat.valueOf(responseFormatName)
@@ -200,6 +219,27 @@ fun CustomProviderEditorScreen(
         mappings = mappings.mapValues { it.value.trim() }.filterValues { it.isNotBlank() },
         mappingAttributes = mappingAttributes.mapValues { it.value.trim() }.filterValues { it.isNotBlank() },
     )
+
+    if (!onYourOwnAccepted) {
+        AlertDialog(
+            onDismissRequest = onNavigateUp,
+            icon = { Icon(Icons.Filled.Warning, contentDescription = null) },
+            title = { Text("You're on your own") },
+            text = {
+                Text(
+                    "A custom provider is a source you add yourself. Inami doesn't check it and doesn't vouch for it. " +
+                        "It sends song details and your IP address to the address you enter. Only add services whose " +
+                        "terms allow it; what it fetches is your responsibility.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
+            },
+            dismissButton = {
+                TextButton(onClick = onNavigateUp, shapes = ButtonDefaults.shapes()) { Text("Go back") }
+            },
+        )
+    }
 
     LaunchedEffect(testState) {
         when (val result = testState) {
@@ -309,6 +349,23 @@ fun CustomProviderEditorScreen(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
+                    if (onYourOwn) {
+                        Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
+                            Row(
+                                modifier = Modifier.padding(16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                                Text(
+                                    "You're on your own here. Inami doesn't check this source. Only add services whose " +
+                                        "terms allow it; what it fetches, and who receives your requests, is your responsibility.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                )
+                            }
+                        }
+                    }
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -352,7 +409,7 @@ fun CustomProviderEditorScreen(
                             expanded = presetMenuExpanded,
                             onDismissRequest = { presetMenuExpanded = false },
                         ) {
-                            providerPresets.forEach { preset ->
+                            presets.forEach { preset ->
                                 DropdownMenuItem(
                                     text = { Text(preset.name) },
                                     onClick = {
@@ -416,7 +473,7 @@ fun CustomProviderEditorScreen(
                         value = url,
                         onValueChange = { url = it; onResetTest() },
                         label = { Text("API / URL template") },
-                        supportingText = { Text("Example: https://musicinfoprovider.com/api?song={song}&artist={artist}") },
+                        supportingText = { Text("Example: https://example.com/api?song={song}&artist={artist}") },
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
                         modifier = Modifier.fillMaxWidth(),
                     )

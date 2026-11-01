@@ -9,8 +9,9 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 
 /**
- * Guards the Google Play build: no provider module or extractor library on its runtime classpath, and none of
- * their code or endpoints in its dex, even if something was moved into a shared module by mistake.
+ * Guards the Google Play build: no provider module or extractor library on its runtime classpath, none of their code
+ * or endpoints in its dex, even if something was moved into a shared module by mistake, and no permission or
+ * component in its merged manifest that the play build has no use for.
  */
 abstract class VerifyPlayBuildTask : DefaultTask() {
 
@@ -20,6 +21,10 @@ abstract class VerifyPlayBuildTask : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val dexFiles: ConfigurableFileCollection
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val manifestFiles: ConfigurableFileCollection
 
     @TaskAction
     fun verify() {
@@ -34,10 +39,16 @@ abstract class VerifyPlayBuildTask : DefaultTask() {
             BANNED_DEX_STRINGS.filter { needle -> bytes.contains(needle.encodeToByteArray()) }
                 .forEach { problems += "${file.name} contains \"$it\"" }
         }
+        val manifests = manifestFiles.files.filter { it.isFile }
+        if (manifests.isEmpty()) problems += "no merged manifest found to check"
+        manifests.forEach { file ->
+            val text = file.readText()
+            BANNED_MANIFEST_ENTRIES.filter { it in text }.forEach { problems += "merged manifest declares \"$it\"" }
+        }
         if (problems.isNotEmpty()) {
             throw GradleException("The play build contains code it must not ship:\n" + problems.joinToString("\n") { "  - $it" })
         }
-        logger.lifecycle("verifyPlayBuild: ${componentIds.get().size} dependencies and ${dex.size} dex files are clean")
+        logger.lifecycle("verifyPlayBuild: ${componentIds.get().size} dependencies, ${dex.size} dex files and the manifest are clean")
     }
 
     private fun ByteArray.contains(needle: ByteArray): Boolean {
@@ -81,6 +92,20 @@ abstract class VerifyPlayBuildTask : DefaultTask() {
             "lrc.red",
             "bandcamp.com",
             "mozhi",
+            "lyrics.paxsenix.org",
+            "lyrics-api.boidu.dev",
+            "lyricsplus.binimum.org",
+            "lyricsplus.prjktla.my.id",
+            "clients5.google.com",
+            "api.invidious.io",
+            "sponsor.ajay.app/api",
+        )
+        val BANNED_MANIFEST_ENTRIES = listOf(
+            "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+            "android.permission.CAMERA",
+            "android.permission.QUERY_ALL_PACKAGES",
+            "android.permission.REQUEST_INSTALL_PACKAGES",
+            "RemoteHostService",
         )
     }
 }

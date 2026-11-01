@@ -37,7 +37,16 @@ data class PluginIndexEntry(
     val path: String,
     val author: String = "",
     val license: String = "",
+    /** The wording the source's terms ask for; shown under Data sources while it is installed. */
+    val credit: PluginCredit? = null,
 )
+
+@Serializable
+data class PluginCredit(val text: String, val url: String)
+
+/** The credit of a source plugin that was uninstalled while its data stayed in the library. */
+@Serializable
+data class RetainedCredit(val id: String, val name: String, val credit: PluginCredit)
 
 @Serializable
 data class MetadataPluginDefinition(
@@ -104,4 +113,5 @@ data class InstalledPlugin(
     val targetId: String,
     val theme: ThemePluginDefinition? = null,
     val source: SourcePluginDefinition? = null,
+    val credit: PluginCredit? = null,
 )

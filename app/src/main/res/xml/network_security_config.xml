@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
     <!-- Taildrive: the local Tailscale client serves shares over plain HTTP inside the WireGuard tunnel. -->
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">100.100.100.100</domain>

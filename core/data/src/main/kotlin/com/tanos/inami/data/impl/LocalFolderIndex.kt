@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.diagnostics.FakeLibrary
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -47,7 +48,9 @@ class LocalFolderIndex @Inject constructor(
         val media = LinkedHashMap<Uri, HashMap<Long, Long>>()
         for (row in rows) {
             val uri = Uri.parse(row.mediaUri)
-            if (row.isSafSourced) {
+            if (FakeLibrary.isFake(row.mediaUri)) {
+                LocalFolderPaths.fromFakeLibrary(uri.pathSegments)?.let { folderOf[row.id] = it }
+            } else if (row.isSafSourced) {
                 val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
                 LocalFolderPaths.fromSafDocument(documentId)?.let { folderOf[row.id] = it }
             } else if (uri.scheme == "content" && uri.authority == MediaStore.AUTHORITY &&

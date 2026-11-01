@@ -16,7 +16,7 @@ object DistributionModule {
     fun provideDistributionChannel(): DistributionChannel = DistributionChannel.PLAY
 
     @Provides
-    fun provideDistributionFeatures(): DistributionFeatures = DistributionFeatures(onlineMusic = false)
+    fun provideDistributionFeatures(): DistributionFeatures = DistributionFeatures(onlineMusic = false, vendorLooks = false)
 
     /** A fixed repository of the sources that are safe to ship on Google Play; nothing can be added. */
     @Provides

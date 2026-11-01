@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.DistributionChannel
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -165,7 +167,8 @@ internal fun PlayerLookPresetPicker(
     var menuFor by remember { mutableStateOf<String?>(null) }
     var dialog by rememberSaveable(stateSaver = SavedLookDialog.Saver) { mutableStateOf<SavedLookDialog?>(null) }
     val active = remember(settings) { settings.activeLook() }
-    val presetStyles = remember(settings) { PlayerLookPreset.entries.associateWith { it.applyTo(settings).playerStyle } }
+    val looks = availablePlayerLooks()
+    val presetStyles = remember(settings, looks) { looks.associateWith { it.applyTo(settings).playerStyle } }
     val saved = settings.savedPlayerLooks
     // The current look while it matches nothing, otherwise the last one that didn't.
     val custom = if (active.isCustom) settings else customLook
@@ -174,7 +177,7 @@ internal fun PlayerLookPresetPicker(
         val leading = if (custom != null) 1 else 0
         val index = when {
             active.saved != null -> leading + saved.indexOf(active.saved)
-            active.preset != null -> leading + saved.size + active.preset.ordinal
+            active.preset != null -> leading + saved.size + looks.indexOf(active.preset).coerceAtLeast(0)
             else -> return@LaunchedEffect
         }
         listState.scrollToItem(index)
@@ -319,7 +322,7 @@ internal fun PlayerLookPresetPicker(
                     )
                 }
             }
-            items(PlayerLookPreset.entries, key = { it.name }) { preset ->
+            items(looks, key = { it.name }) { preset ->
                 PresetCard(
                     title = preset.title,
                     vendor = preset.vendor,
@@ -505,3 +508,10 @@ private fun SchematicPlay(style: PlayerStyle) {
 
 private val ThumbWidth = 96.dp
 private val ThumbHeight = 150.dp
+
+/** The player looks this build offers: the play build leaves out the ones modelled on other apps. */
+@Composable
+internal fun availablePlayerLooks(): List<PlayerLookPreset> {
+    val play = LocalProviders.current.channel == DistributionChannel.PLAY
+    return remember(play) { if (play) PlayerLookPreset.entries.filterNot { it.isVendor } else PlayerLookPreset.entries }
+}

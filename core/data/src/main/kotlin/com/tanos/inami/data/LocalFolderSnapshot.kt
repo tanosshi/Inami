@@ -49,6 +49,10 @@ object LocalFolderPaths {
         return key(path.substringBeforeLast('/').split('/'), leadingSlash = true)
     }
 
+    /** Performance lab songs: `inami-fake://library/<artist>/<album>/<file>` sits under a "Perf lab" root. */
+    fun fromFakeLibrary(pathSegments: List<String>): String? =
+        key(listOf("Perf lab") + pathSegments.dropLast(1))
+
     private fun key(segments: List<String>, leadingSlash: Boolean = false): String? {
         val clean = segments.filter { it.isNotEmpty() && it != "." && it != ".." }
         if (clean.isEmpty()) return null

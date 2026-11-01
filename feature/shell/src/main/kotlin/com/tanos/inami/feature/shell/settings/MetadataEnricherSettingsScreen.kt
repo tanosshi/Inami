@@ -637,7 +637,8 @@ fun MetadataEnricherSettingsScreen(
                                                 )
                                             },
                                             label = {
-                                                Text(provider.name)
+                                                // Plugins carry a "plugin:" id; everything else was typed by the user.
+                                                Text(if (provider.id.startsWith("plugin:")) provider.name else "${provider.name} · added by you")
                                             },
                                             leadingIcon = if (provider.enabled) {
                                                 { Icon(Icons.Filled.Check, contentDescription = null) }

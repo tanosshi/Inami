@@ -1,6 +1,9 @@
 package com.tanos.inami.playback.queue
 
 import android.content.Context
+import android.net.Uri
+import androidx.media3.datasource.ResolvingDataSource
+import com.tanos.inami.common.diagnostics.FakeLibrary
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -24,7 +27,12 @@ class InamiMediaSourceFactory(
     private val streamCache: Cache,
 ) : MediaSource.Factory {
 
-    private val localDataSourceFactory = DefaultDataSource.Factory(context)
+    private val appContext = context.applicationContext
+
+    // Performance lab songs have no file; they all play one generated tone so the real player paths still run.
+    private val localDataSourceFactory = ResolvingDataSource.Factory(DefaultDataSource.Factory(context)) { spec ->
+        if (spec.uri.scheme == FakeLibrary.SCHEME) spec.withUri(Uri.fromFile(FakeLibrary.toneFile(appContext))) else spec
+    }
 
     private val loopbackHttpFactory by lazy {
         OkHttpDataSource.Factory(

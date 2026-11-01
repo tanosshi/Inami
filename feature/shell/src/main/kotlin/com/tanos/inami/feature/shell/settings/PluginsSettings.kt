@@ -1,59 +1,98 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.QrCodeScanner
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.AvailablePlugin
+import com.tanos.inami.data.RepositoryState
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.ui.LocalProviders
+
+private enum class PluginFilter(val label: String, val type: PluginType?, val empty: String) {
+    ALL("All", null, "No plugins available."),
+    SOURCES("Sources", PluginType.SOURCE, "No sources available."),
+    METADATA("Metadata", PluginType.METADATA, "No metadata providers available."),
+    THEMES("Themes", PluginType.THEME, "No themes available yet."),
+}
 
 /** Plugin repositories, and the sources, metadata providers and themes they offer. All of it is data; nothing runs. */
 @Composable
@@ -64,6 +103,9 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     val haptic = LocalHapticController.current
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     var showAdd by rememberSaveable { mutableStateOf(false) }
+    var showLink by rememberSaveable { mutableStateOf(false) }
+    var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
+    var expandedRepository by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -73,130 +115,93 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
         }
     }
 
-    val plugins = catalog.repositories.flatMap { it.plugins }
-    val loading = catalog.repositories.any { it.loading }
     val canAdd = viewModel.canAddRepositories
-    var showLink by rememberSaveable { mutableStateOf(false) }
+    val plugins = remember(catalog.repositories) { catalog.repositories.flatMap { it.plugins } }
+    val updates = remember(catalog) { catalog.updates }
+    val loading = catalog.repositories.any { it.loading }
+
+    PluginsHero(
+        installedCount = catalog.installed.size,
+        updateCount = updates.size,
+        loading = loading,
+        canAdd = canAdd,
+        onRefresh = viewModel::refresh,
+        onUpdateAll = viewModel::updateAll,
+        onAddRepository = { showAdd = true },
+        onInstallLink = { showLink = true },
+    )
 
     SettingsSubheader("Repositories")
+    if (catalog.repositories.isEmpty()) {
+        SettingsNote(if (canAdd) "No repositories yet. Add one you trust to browse its plugins." else "No repositories.")
+    }
     catalog.repositories.forEach { repository ->
-        val count = repository.plugins.size
-        SettingsNavigationRow(
-            icon = if (repository.error != null) Icons.Rounded.CloudOff else Icons.Rounded.Storefront,
-            title = repository.source.name,
-            subtitle = when {
-                repository.loading -> "Checking ${repository.source.url.removePrefix("https://")}…"
-                else -> repository.error ?: when (count) {
-                    0 -> "No plugins yet"
-                    1 -> "1 plugin"
-                    else -> "$count plugins"
-                }
-            },
-            onClick = viewModel::refresh,
-            iconContainer = if (repository.error != null) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-            iconTint = if (repository.error != null) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-            trailing = {
-                when {
-                    repository.loading -> LoadingIndicator(Modifier.size(28.dp))
-                    canAdd -> TextButton(
-                        onClick = { haptic.quickClick(); viewModel.removeRepository(repository.source) },
-                        shapes = ButtonDefaults.shapes(),
-                    ) { Text("Remove") }
-                    else -> TextButton(onClick = { haptic.quickClick(); viewModel.refresh() }, shapes = ButtonDefaults.shapes()) {
-                        Text("Refresh")
-                    }
-                }
-            },
-        )
-    }
-    if (canAdd) {
-        if (catalog.repositories.isEmpty()) {
-            SettingsNote("No repositories yet. Add the address of a plugin repository you trust to browse its sources and themes.")
+        key(repository.source.url) {
+            val expanded = expandedRepository == repository.source.url
+            RepositoryCard(
+                repository = repository,
+                expanded = expanded,
+                removable = canAdd,
+                onToggle = { expandedRepository = if (expanded) null else repository.source.url },
+                onRefresh = viewModel::refresh,
+                onRemove = {
+                    expandedRepository = null
+                    viewModel.removeRepository(repository.source)
+                },
+            )
         }
-        SettingsActionRow(
-            title = "Add a repository",
-            subtitle = if (LocalProviders.current.qrScanner != null) {
-                "Paste its address, open an inami.app/add-repo link or scan its QR code"
-            } else {
-                "Paste its address or open an inami.app/add-repo link"
-            },
-            actionLabel = "Add",
-            onClick = { showAdd = true },
-            icon = Icons.Rounded.AddLink,
-        )
-        SettingsActionRow(
-            title = "Install from a link",
-            subtitle = "A direct link to one plugin file: a source, a JSON, HTML or plain-text provider, or a theme",
-            actionLabel = "Open",
-            onClick = { showLink = true },
-            icon = Icons.Rounded.Link,
-        )
     }
 
-    if (catalog.updates.isNotEmpty()) {
-        SettingsActionRow(
-            title = "Updates available",
-            subtitle = catalog.updates.joinToString { it.entry.name },
-            actionLabel = "Update all",
-            onClick = viewModel::updateAll,
-            icon = Icons.Rounded.SystemUpdateAlt,
-        )
-    }
-
-    if (catalog.repositories.isNotEmpty()) {
-        PluginSection(
-            title = "Sources",
-            empty = if (loading) "Loading…" else "No sources available.",
-            note = "Sources turn on the lyrics, artwork, tag and translation services built into Inami. Nothing is used until you install it; " +
-                "fine-tune them in Metadata and Translation.",
-            plugins = plugins.filter { it.entry.type == PluginType.SOURCE },
-            busyIds = state.busyIds,
-            key = viewModel::key,
-            onInstall = { confirm = viewModel.key(it) },
-            onRemove = viewModel::uninstall,
-        )
-        PluginSection(
-            title = "Metadata providers",
-            empty = if (loading) "Loading…" else "No metadata providers available.",
-            note = "Installed providers appear under Metadata › Customize enricher.",
-            plugins = plugins.filter { it.entry.type == PluginType.METADATA },
-            busyIds = state.busyIds,
-            key = viewModel::key,
-            onInstall = { confirm = viewModel.key(it) },
-            onRemove = viewModel::uninstall,
-        )
-        PluginSection(
-            title = "Themes",
-            empty = if (loading) "Loading…" else "No themes available yet.",
-            note = null,
-            plugins = plugins.filter { it.entry.type == PluginType.THEME },
-            busyIds = state.busyIds,
-            key = viewModel::key,
-            onInstall = { confirm = viewModel.key(it) },
-            onRemove = viewModel::uninstall,
-            onApply = viewModel::applyTheme,
-        )
+    if (plugins.isNotEmpty() || loading) {
+        SettingsSubheader("Browse")
+        PluginFilterRow(selected = filter, onSelect = { filter = it })
+        val visible = remember(plugins, filter) {
+            plugins.filter { filter.type == null || it.entry.type == filter.type }.sortedBy { it.entry.type.ordinal }
+        }
+        when {
+            visible.isEmpty() && loading -> Box(
+                Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth().padding(vertical = 24.dp),
+                contentAlignment = Alignment.Center,
+            ) { LoadingIndicator() }
+            visible.isEmpty() -> SettingsNote(filter.empty)
+            else -> visible.forEach { plugin ->
+                key(viewModel.key(plugin)) {
+                    PluginRow(
+                        plugin = plugin,
+                        busy = viewModel.key(plugin) in state.busyIds,
+                        onInstall = { confirm = viewModel.key(plugin) },
+                        onRemove = { plugin.installed?.let(viewModel::uninstall) },
+                        onApply = plugin.installed
+                            ?.takeIf { it.type == PluginType.THEME }
+                            ?.let { installed -> { viewModel.applyTheme(installed) } },
+                    )
+                }
+            }
+        }
     }
 
     val linked = catalog.fromLinks
     if (linked.isNotEmpty()) {
-        SettingsSubheader("Installed from links")
+        SettingsSubheader("From links")
         linked.forEach { installed ->
-            SettingsNavigationRow(
-                icon = pluginIcon(installed.type),
-                title = installed.name,
-                subtitle = installed.repositoryUrl.removePrefix("https://"),
-                onClick = { if (installed.type == PluginType.THEME) viewModel.applyTheme(installed) },
-                trailing = {
-                    if ("${installed.repositoryUrl}/${installed.id}" in state.busyIds) {
-                        LoadingIndicator(Modifier.size(28.dp))
-                    } else {
-                        TextButton(onClick = { haptic.quickClick(); viewModel.uninstall(installed) }, shapes = ButtonDefaults.shapes()) {
-                            Text("Remove")
-                        }
-                    }
-                },
-            )
+            key(installed.repositoryUrl, installed.id) {
+                val busy = "${installed.repositoryUrl}/${installed.id}" in state.busyIds
+                SettingsNavigationRow(
+                    icon = pluginIcon(installed.type),
+                    title = installed.name,
+                    subtitle = "Installed · ${installed.repositoryUrl.removePrefix("https://")}",
+                    onClick = { if (installed.type == PluginType.THEME) viewModel.applyTheme(installed) },
+                    iconContainer = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trailing = {
+                        InstalledActions(
+                            busy = busy,
+                            onApply = if (installed.type == PluginType.THEME) ({ viewModel.applyTheme(installed) }) else null,
+                            onRemove = { viewModel.uninstall(installed) },
+                        )
+                    },
+                )
+            }
         }
     }
 
@@ -220,9 +225,8 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     if (canAdd && (showAdd || incoming != null)) {
         AddressDialog(
             icon = Icons.Rounded.AddLink,
-            title = "Add a plugin repository",
-            message = "Only add repositories you trust. Inami checks every plugin's hash and the servers it may contact, " +
-                "and never runs code from a repository.",
+            title = "Add repository",
+            message = "Only add repositories you trust.",
             label = "Repository address",
             confirmLabel = "Add",
             initialUrl = incoming.orEmpty(),
@@ -241,9 +245,9 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     if (canAdd && showLink && state.linkPreview == null) {
         AddressDialog(
             icon = Icons.Rounded.Link,
-            title = "Install from a link",
-            message = "Paste the address of one plugin file. Inami shows what it is and which servers it contacts before anything is installed.",
-            label = "Plugin file address",
+            title = "Install from link",
+            message = null,
+            label = "Plugin file link",
             confirmLabel = "Check",
             initialUrl = "",
             working = state.checkingLink,
@@ -266,32 +270,220 @@ private fun pluginIcon(type: PluginType): ImageVector = when (type) {
     PluginType.METADATA -> Icons.Rounded.Extension
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PluginSection(
-    title: String,
-    empty: String,
-    note: String?,
-    plugins: List<AvailablePlugin>,
-    busyIds: Set<String>,
-    key: (AvailablePlugin) -> String,
-    onInstall: (AvailablePlugin) -> Unit,
-    onRemove: (InstalledPlugin) -> Unit,
-    onApply: ((InstalledPlugin) -> Unit)? = null,
+private fun PluginsHero(
+    installedCount: Int,
+    updateCount: Int,
+    loading: Boolean,
+    canAdd: Boolean,
+    onRefresh: () -> Unit,
+    onUpdateAll: () -> Unit,
+    onAddRepository: () -> Unit,
+    onInstallLink: () -> Unit,
 ) {
-    SettingsSubheader(title)
-    if (plugins.isEmpty()) {
-        SettingsNote(empty)
-        return
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    Column(
+        modifier = Modifier
+            .settingsRole(SettingsItemRole.PLAIN)
+            .fillMaxWidth()
+            .background(colors.primaryContainer, RoundedCornerShape(32.dp))
+            .padding(20.dp)
+            .animateContentSize(motion.spatial()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(
+                modifier = Modifier.size(56.dp).background(colors.primary, MaterialShapes.Cookie9Sided.toShape()),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(Icons.Rounded.Extension, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(26.dp))
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Plugins", style = MaterialTheme.typography.headlineSmallEmphasized, color = colors.onPrimaryContainer)
+                Text(
+                    text = when {
+                        installedCount == 0 -> "Nothing installed yet"
+                        updateCount == 0 -> "$installedCount installed"
+                        else -> "$installedCount installed · $updateCount ${if (updateCount == 1) "update" else "updates"}"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onPrimaryContainer.copy(alpha = 0.8f),
+                )
+            }
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+                if (loading) {
+                    LoadingIndicator(Modifier.size(32.dp), color = colors.primary)
+                } else {
+                    IconButton(
+                        onClick = { haptic.quickClick(); onRefresh() },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onPrimaryContainer),
+                    ) { Icon(Icons.Rounded.Refresh, contentDescription = "Check for updates") }
+                }
+            }
+        }
+        AnimatedVisibility(visible = updateCount > 0) {
+            Button(
+                onClick = { haptic.quickClick(); onUpdateAll() },
+                shapes = ButtonDefaults.shapes(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                ButtonIconLabel(Icons.Rounded.SystemUpdateAlt, if (updateCount == 1) "Update" else "Update all")
+            }
+        }
+        if (canAdd) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = { haptic.quickClick(); onAddRepository() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { ButtonIconLabel(Icons.Rounded.AddLink, "Repository") }
+                FilledTonalButton(
+                    onClick = { haptic.quickClick(); onInstallLink() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                ) { ButtonIconLabel(Icons.Rounded.Link, "From link") }
+            }
+        }
     }
-    note?.let { SettingsNote(it) }
-    plugins.forEach { plugin ->
-        PluginRow(
-            plugin = plugin,
-            busy = key(plugin) in busyIds,
-            onInstall = { onInstall(plugin) },
-            onRemove = { plugin.installed?.let(onRemove) },
-            onApply = onApply?.let { apply -> plugin.installed?.let { installed -> { apply(installed) } } },
-        )
+}
+
+@Composable
+private fun RowScope.ButtonIconLabel(icon: ImageVector, label: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RepositoryCard(
+    repository: RepositoryState,
+    expanded: Boolean,
+    removable: Boolean,
+    onToggle: () -> Unit,
+    onRefresh: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val surface = rememberSettingsCardSurface()
+    val failed = repository.error != null
+    val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "repositoryChevron")
+    val subtitle = when {
+        repository.loading -> "Checking…"
+        failed -> "Couldn't reach · ${repository.error}"
+        else -> {
+            val count = repository.plugins.size
+            val installed = repository.plugins.count { it.installed != null }
+            buildString {
+                append(if (count == 1) "1 plugin" else "$count plugins")
+                if (installed > 0) append(" · $installed installed")
+            }
+        }
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsCardSurface(surface, colors.surfaceContainer, RectangleShape)
+            .clickable(interactionSource = surface.interactionSource, indication = LocalIndication.current) {
+                haptic.quickClick()
+                onToggle()
+            }
+            .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp)
+            .animateContentSize(motion.spatial()),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            SettingsIconTile(
+                icon = if (failed) Icons.Rounded.CloudOff else Icons.Rounded.Storefront,
+                container = if (failed) colors.errorContainer else colors.secondaryContainer,
+                tint = if (failed) colors.onErrorContainer else colors.onSecondaryContainer,
+            )
+            Column(Modifier.weight(1f)) {
+                Text(repository.source.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (failed) colors.error else colors.onSurfaceVariant,
+                    maxLines = if (expanded) Int.MAX_VALUE else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                if (repository.loading) {
+                    LoadingIndicator(Modifier.size(28.dp))
+                } else {
+                    Icon(
+                        Icons.Rounded.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = colors.onSurfaceVariant,
+                        modifier = Modifier.graphicsLayer { rotationZ = chevron },
+                    )
+                }
+            }
+        }
+        if (expanded) {
+            Column(Modifier.padding(start = 64.dp, top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    repository.source.url.removePrefix("https://"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilledTonalButton(
+                        onClick = { haptic.quickClick(); onRefresh() },
+                        enabled = !repository.loading,
+                        shapes = ButtonDefaults.shapes(),
+                    ) { ButtonIconLabel(Icons.Rounded.Refresh, if (failed) "Retry" else "Refresh") }
+                    if (removable) {
+                        TextButton(
+                            onClick = { haptic.quickClick(); onRemove() },
+                            shapes = ButtonDefaults.shapes(),
+                            colors = ButtonDefaults.textButtonColors(contentColor = colors.error),
+                        ) { ButtonIconLabel(Icons.Rounded.DeleteOutline, "Remove") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun PluginFilterRow(selected: PluginFilter, onSelect: (PluginFilter) -> Unit) {
+    val haptic = LocalHapticController.current
+    val options = PluginFilter.entries
+    Row(
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth().selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        options.forEachIndexed { index, option ->
+            ToggleButton(
+                checked = option == selected,
+                onCheckedChange = {
+                    if (option != selected) {
+                        haptic.quickClick()
+                        onSelect(option)
+                    }
+                },
+                shapes = when (index) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .semantics { role = Role.RadioButton },
+            ) {
+                Text(option.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
     }
 }
 
@@ -302,40 +494,63 @@ private fun PluginRow(
     busy: Boolean,
     onInstall: () -> Unit,
     onRemove: () -> Unit,
-    onApply: (() -> Unit)? = null,
+    onApply: (() -> Unit)?,
 ) {
     val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
     val entry = plugin.entry
-    val subtitle = buildString {
-        append(entry.description.ifBlank { entry.hosts.joinToString() })
-        if (!plugin.compatible) append(" · needs a newer Inami")
+    val installed = plugin.installed
+    val subtitle = when {
+        !plugin.compatible -> "Needs a newer Inami"
+        installed == null -> entry.description.ifBlank { entry.hosts.joinToString().ifBlank { "Built into Inami" } }
+        plugin.updatable -> "Installed · v${installed.version} → v${entry.version}"
+        else -> "Installed · v${installed.version}"
     }
     SettingsNavigationRow(
         icon = pluginIcon(entry.type),
         title = entry.name,
         subtitle = subtitle,
-        onClick = { if (plugin.installed == null || plugin.updatable) onInstall() else onApply?.invoke() },
+        onClick = { if (installed == null || plugin.updatable) onInstall() else onApply?.invoke() },
         enabled = plugin.compatible,
+        iconContainer = if (installed != null) colors.primaryContainer else colors.secondaryContainer,
+        iconTint = if (installed != null) colors.onPrimaryContainer else colors.onSecondaryContainer,
         trailing = {
             when {
-                busy -> LoadingIndicator(Modifier.size(28.dp))
-                plugin.installed == null -> FilledTonalButton(
+                busy -> Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(28.dp)) }
+                installed == null -> FilledTonalButton(
                     onClick = { haptic.quickClick(); onInstall() },
                     enabled = plugin.compatible,
                     shapes = ButtonDefaults.shapes(),
                 ) { Text("Install") }
-                plugin.updatable -> FilledTonalButton(onClick = { haptic.quickClick(); onInstall() }, shapes = ButtonDefaults.shapes()) {
+                plugin.updatable -> Button(onClick = { haptic.quickClick(); onInstall() }, shapes = ButtonDefaults.shapes()) {
                     Text("Update")
                 }
-                else -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (onApply != null) {
-                        TextButton(onClick = { haptic.quickClick(); onApply() }, shapes = ButtonDefaults.shapes()) { Text("Apply") }
-                    }
-                    TextButton(onClick = { haptic.quickClick(); onRemove() }, shapes = ButtonDefaults.shapes()) { Text("Remove") }
-                }
+                else -> InstalledActions(busy = false, onApply = onApply, onRemove = onRemove)
             }
         },
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun InstalledActions(busy: Boolean, onApply: (() -> Unit)?, onRemove: () -> Unit) {
+    val haptic = LocalHapticController.current
+    if (busy) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(28.dp)) }
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (onApply != null) {
+            IconButton(
+                onClick = { haptic.quickClick(); onApply() },
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+            ) { Icon(Icons.Rounded.Brush, contentDescription = "Apply") }
+        }
+        IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -350,22 +565,31 @@ private fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit, 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
                 if (entry.type == PluginType.SOURCE && entry.hosts.isEmpty()) {
-                    Text("It turns on a source that is already part of Inami.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Turns on a service built into Inami.", style = MaterialTheme.typography.bodyMedium)
                 } else if (entry.hosts.isEmpty()) {
-                    Text("It doesn't contact any server.", style = MaterialTheme.typography.bodyMedium)
+                    Text("Contacts no servers.", style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text("It will only contact:", style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        "Sends the song's title, artist, album, length and ISRC (or the lyrics, for translation sources) " +
+                            "and your IP address only to:",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
                     @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         entry.hosts.forEach { host -> AssistChip(onClick = {}, label = { Text(host) }, shape = RoundedCornerShape(32.dp)) }
                     }
+                    Text(
+                        "Nothing is sent until you install it. Uninstall it any time to stop.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 Text(
                     listOfNotNull(
-                        "Version ${entry.version}",
+                        "v${entry.version}",
                         entry.author.takeIf { it.isNotBlank() }?.let { "by $it" },
                         entry.license.takeIf { it.isNotBlank() },
-                        "from ${plugin.repository.name}",
+                        plugin.repository.name,
                     ).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -384,7 +608,7 @@ private fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit, 
 private fun AddressDialog(
     icon: ImageVector,
     title: String,
-    message: String,
+    message: String?,
     label: String,
     confirmLabel: String,
     initialUrl: String,
@@ -401,8 +625,8 @@ private fun AddressDialog(
         icon = { Icon(icon, contentDescription = null) },
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(message, style = MaterialTheme.typography.bodyMedium)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 OutlinedTextField(
                     value = url,
                     onValueChange = { url = it },
@@ -413,7 +637,7 @@ private fun AddressDialog(
                     isError = error != null,
                     supportingText = error?.let { { Text(it) } },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank()) onConfirm(url) }),
+                    keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank() && !working) onConfirm(url) }),
                     trailingIcon = launchScan?.let { launch ->
                         {
                             IconButton(onClick = launch, enabled = !working, shapes = IconButtonDefaults.shapes()) {

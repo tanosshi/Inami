@@ -861,7 +861,7 @@ private fun OpenSourceTiles(onOpen: (String) -> Unit) {
     val haptic = LocalHapticController.current
     val tiles = remember {
         listOf(
-            LinkTileSpec(Icons.Rounded.Code, "Source code", "GitHub", InamiConstants.REPOSITORY_URL, MaterialShapes.Clover4Leaf),
+            LinkTileSpec(Icons.Rounded.Code, "Source code", "v${InamiConstants.APP_VERSION} on GitHub", InamiConstants.RELEASE_SOURCE_URL, MaterialShapes.Clover4Leaf),
             LinkTileSpec(Icons.Rounded.Gavel, "Licence", "GNU GPLv3", LICENSE_URL, MaterialShapes.Cookie6Sided),
             LinkTileSpec(Icons.Rounded.BugReport, "Report issue", "GitHub", "${InamiConstants.REPOSITORY_URL}/issues", MaterialShapes.Sunny),
         )

@@ -6,17 +6,22 @@ import android.content.ComponentCallbacks2
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
+import android.os.Debug
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
+import android.os.SystemClock
 import android.view.FrameMetrics
 import android.view.Window
+import java.io.File
 
 internal object PerfActivityMonitor : Application.ActivityLifecycleCallbacks, ComponentCallbacks2 {
     private const val SUMMARY_NS = 10_000_000_000L
+    private const val HUD_TICK_MS = 500L
+    private const val MEMORY_EVERY_MS = 10_000L
 
     private val listeners = HashMap<Activity, Window.OnFrameMetricsAvailableListener>()
-    private val frameHandler by lazy {
+    internal val frameHandler by lazy {
         val thread = HandlerThread("InamiPerfFrames", Process.THREAD_PRIORITY_BACKGROUND)
         thread.start()
         Handler(thread.looper)
@@ -27,10 +32,81 @@ internal object PerfActivityMonitor : Application.ActivityLifecycleCallbacks, Co
     private var janky = 0
     private var worstNs = 0L
     private var summaryStartNs = 0L
+    private var hudFrames = 0
+    private var hudJanky = 0
+    private var hudWorstNs = 0L
+    private var hudTotalNs = 0L
+    private var hudStartNs = 0L
+    private var lastMemoryMs = 0L
+    private var lastGcCount = 0L
+    private var lastGcMs = 0L
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            tick()
+            frameHandler.postDelayed(this, if (PerfHud.collecting) HUD_TICK_MS else MEMORY_EVERY_MS)
+        }
+    }
 
     fun install(application: Application) {
         application.registerActivityLifecycleCallbacks(this)
         application.registerComponentCallbacks(this)
+        frameHandler.post(ticker)
+    }
+
+    /** Re-arms the ticker at the HUD rate right away instead of after the current 10 s memory wait. */
+    internal fun hudVisibilityChanged() {
+        frameHandler.post {
+            hudFrames = 0
+            hudJanky = 0
+            hudWorstNs = 0L
+            hudTotalNs = 0L
+            hudStartNs = System.nanoTime()
+            frameHandler.removeCallbacks(ticker)
+            frameHandler.post(ticker)
+        }
+    }
+
+    private fun tick() {
+        val runtime = Runtime.getRuntime()
+        val heapMb = ((runtime.totalMemory() - runtime.freeMemory()) / 1_048_576).toInt()
+        val heapMaxMb = (runtime.maxMemory() / 1_048_576).toInt()
+        val nativeMb = (Debug.getNativeHeapAllocatedSize() / 1_048_576).toInt()
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - lastMemoryMs >= MEMORY_EVERY_MS) {
+            lastMemoryMs = nowMs
+            val gcCount = Debug.getRuntimeStat("art.gc.gc-count")?.toLongOrNull() ?: 0L
+            val gcMs = Debug.getRuntimeStat("art.gc.gc-time")?.toLongOrNull() ?: 0L
+            val blocking = Debug.getRuntimeStat("art.gc.blocking-gc-count")?.toLongOrNull() ?: 0L
+            val threads = File("/proc/self/task").list()?.size ?: 0
+            PerfDiagnostics.event("memory") {
+                "heapUsedMb=$heapMb heapMaxMb=$heapMaxMb nativeMb=$nativeMb gcs=${gcCount - lastGcCount} " +
+                    "gcMs=${gcMs - lastGcMs} blockingGcTotal=$blocking threads=$threads screen=${screen()}"
+            }
+            lastGcCount = gcCount
+            lastGcMs = gcMs
+        }
+        if (!PerfHud.collecting) return
+        val now = System.nanoTime()
+        val windowNs = (now - hudStartNs).coerceAtLeast(1L)
+        val n = hudFrames
+        PerfHud.publish(
+            PerfHudSample(
+                fps = (n * 1_000_000_000L / windowNs).toInt(),
+                jankPercent = if (n == 0) 0 else hudJanky * 100 / n,
+                worstFrameMs = hudWorstNs / 1_000_000f,
+                averageFrameMs = if (n == 0) 0f else hudTotalNs / n / 1_000_000f,
+                heapMb = heapMb,
+                heapMaxMb = heapMaxMb,
+                nativeMb = nativeMb,
+                screen = PerfDiagnostics.currentScreen,
+            ),
+        )
+        hudFrames = 0
+        hudJanky = 0
+        hudWorstNs = 0L
+        hudTotalNs = 0L
+        hudStartNs = now
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) =
@@ -109,6 +185,12 @@ internal object PerfActivityMonitor : Application.ActivityLifecycleCallbacks, Co
         if (summaryStartNs == 0L) summaryStartNs = now
         frames++
         if (total > worstNs) worstNs = total
+        if (PerfHud.collecting) {
+            hudFrames++
+            hudTotalNs += total
+            if (total > hudWorstNs) hudWorstNs = total
+            if (total > deadline) hudJanky++
+        }
         if (total > deadline) {
             janky++
             PerfDiagnostics.event("jank") { jankFields(metrics, total, deadline, dropped) }

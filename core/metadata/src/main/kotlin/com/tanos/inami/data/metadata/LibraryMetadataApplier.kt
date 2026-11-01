@@ -65,5 +65,6 @@ class LibraryMetadataApplier(
     }
 
     private fun String?.isOwnCover(): Boolean =
-        !isNullOrBlank() && !startsWith("http://", ignoreCase = true) && !startsWith("https://", ignoreCase = true)
+        !isNullOrBlank() && !startsWith("http://", ignoreCase = true) && !startsWith("https://", ignoreCase = true) &&
+            !FetchedImageStore.isStoredCopy(this)
 }

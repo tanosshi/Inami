@@ -34,6 +34,9 @@ val MetadataEnricherOption.providerCategory: CustomProviderCategory
 
         MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,
         MetadataEnricherOption.ARTIST_IMAGES_DEEZER,
+        MetadataEnricherOption.ARTIST_IMAGES_TUMBLR,
+        MetadataEnricherOption.ARTIST_LOGOS_WIKIMEDIA,
+        MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB,
         -> CustomProviderCategory.ARTIST_COVERS
 
         MetadataEnricherOption.TAGS_ITUNES,

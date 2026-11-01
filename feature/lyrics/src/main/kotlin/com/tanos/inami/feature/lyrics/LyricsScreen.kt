@@ -262,6 +262,16 @@ fun YoutubeLyricsPanel(
                 .navigationBarsPadding()
                 .padding(bottom = 28.dp),
         )
+        state.credit?.let { credit ->
+            LyricsCredit(
+                text = credit,
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(start = 56.dp, end = 56.dp, bottom = 8.dp),
+            )
+        }
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Remote is switched off (RemoteFeatures.ENABLED); the play build declares none of its components, so it has
+         no specialUse foreground service to justify. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" tools:node="remove" />
+
+    <application>
+        <service android:name="com.tanos.inami.remote.android.RemoteHostService" tools:node="remove" />
+        <receiver android:name="com.tanos.inami.remote.android.RemotePairingActionReceiver" tools:node="remove" />
+    </application>
+</manifest>

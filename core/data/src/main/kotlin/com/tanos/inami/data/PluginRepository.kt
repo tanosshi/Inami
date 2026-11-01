@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.PluginIndexEntry
 import com.tanos.inami.model.PluginRepositorySource
+import com.tanos.inami.model.RetainedCredit
 import android.net.Uri
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -41,6 +42,8 @@ data class RepositoryState(
 data class PluginCatalog(
     val repositories: List<RepositoryState> = emptyList(),
     val installed: List<InstalledPlugin> = emptyList(),
+    /** Credits of uninstalled sources whose data is still in the library. */
+    val retainedCredits: List<RetainedCredit> = emptyList(),
 ) {
     val updates: List<AvailablePlugin> get() = repositories.flatMap { it.plugins }.filter { it.updatable && it.compatible }
 
@@ -58,6 +61,9 @@ interface PluginRepository {
 
     /** Loads saved state and fetches every repository's index. */
     suspend fun refresh()
+
+    /** Reads the installed plugins from storage without touching the network, so [catalog] lists them. */
+    suspend fun loadInstalled()
 
     suspend fun addRepository(url: String): Result<PluginRepositorySource>
 

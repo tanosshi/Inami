@@ -114,31 +114,59 @@ class PlayerViewModel @Inject constructor(
 
     fun playPause() {
         val playing = playerController.state.value.isPlaying
+        recordAction(if (playing) "pause" else "play")
         if (playing) playerController.pause() else playerController.play()
     }
 
-    fun skipToNext() = playerController.skipToNext()
+    fun skipToNext() {
+        recordAction("next")
+        playerController.skipToNext()
+    }
 
-    fun skipToPrevious() = playerController.skipToPrevious()
+    fun skipToPrevious() {
+        recordAction("previous")
+        playerController.skipToPrevious()
+    }
 
-    fun seekTo(positionMs: Long) = playerController.seekTo(positionMs.coerceAtLeast(0L))
+    fun seekTo(positionMs: Long) {
+        recordAction("seek")
+        playerController.seekTo(positionMs.coerceAtLeast(0L))
+    }
 
     fun seekToFraction(fraction: Float) {
         val duration = playerController.state.value.durationMs
         if (duration > 0L) {
+            recordAction("seek")
             playerController.seekTo((duration * fraction.coerceIn(0f, 1f)).toLong())
         }
     }
 
-    fun playQueueIndex(index: Int) = playerController.seekToIndex(index)
+    fun playQueueIndex(index: Int) {
+        recordAction("queueJump")
+        playerController.seekToIndex(index)
+    }
 
-    fun moveQueueItem(from: Int, to: Int) = playerController.moveQueueItem(from, to)
+    fun moveQueueItem(from: Int, to: Int) {
+        recordAction("queueMove")
+        playerController.moveQueueItem(from, to)
+    }
 
-    fun removeQueueItem(index: Int) = playerController.removeQueueItem(index)
+    fun removeQueueItem(index: Int) {
+        recordAction("queueRemove")
+        playerController.removeQueueItem(index)
+    }
 
-    fun retrySongRadio() = playerController.retrySongRadio()
+    fun retrySongRadio() {
+        recordAction("songRadioRetry")
+        playerController.retrySongRadio()
+    }
 
-    fun dismissSongRadio() = playerController.dismissSongRadio()
+    fun dismissSongRadio() {
+        recordAction("songRadioDismiss")
+        playerController.dismissSongRadio()
+    }
+
+    private fun recordAction(action: String) = telemetryRepository.record("playerAction", action)
 
 
     fun cycleRepeatMode() {
@@ -159,6 +187,7 @@ class PlayerViewModel @Inject constructor(
         val state = playerController.state.value
         val song = state.currentSong ?: return
         val favorite = song.id !in state.favoriteSongIds
+        recordAction(if (favorite) "like" else "unlike")
         playerController.setFavorite(song.id, favorite = favorite)
         if (favorite) downloadCurrentSong()
     }
@@ -168,6 +197,7 @@ class PlayerViewModel @Inject constructor(
         if (song.source == SongSource.STREAM && song.streamSourceUrl != null && !_findingDownloadSources.value) {
             viewModelScope.launch {
                 val settings = settingsRepository.observeSettings().first()
+                telemetryRepository.record("download", "request:${settings.streamLikeDownloadSource.name}")
                 when (settings.streamLikeDownloadSource) {
                     StreamLikeDownloadSource.SOULSEEK -> if (soulseekController.isPresent) {
                         _findingDownloadSources.value = true
@@ -210,6 +240,7 @@ class PlayerViewModel @Inject constructor(
     private fun recordSleepTimerGenre() {
         val genre = playerController.state.value.currentSong?.genres?.firstOrNull() ?: "Unknown"
         telemetryRepository.record("sleepTimer", "genre:$genre")
+        telemetryRepository.record("sleepTimer", "startHour:%02d".format(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)))
     }
 
     fun startSleepTimer(durationMs: Long) {
@@ -222,9 +253,15 @@ class PlayerViewModel @Inject constructor(
         sleepTimerController.startEndOfTrack()
     }
 
-    fun extendSleepTimer(extraMs: Long) = sleepTimerController.extend(extraMs)
+    fun extendSleepTimer(extraMs: Long) {
+        telemetryRepository.record("sleepTimer", "extend")
+        sleepTimerController.extend(extraMs)
+    }
 
-    fun cancelSleepTimer() = sleepTimerController.cancel()
+    fun cancelSleepTimer() {
+        telemetryRepository.record("sleepTimer", "cancel")
+        sleepTimerController.cancel()
+    }
 
 
 }

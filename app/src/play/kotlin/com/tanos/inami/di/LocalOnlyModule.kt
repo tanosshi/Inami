@@ -11,6 +11,8 @@ import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.metadata.sources.MetadataPolicy
+import com.tanos.inami.network.http.HostGuardMode
+import com.tanos.inami.network.http.HostGuardPolicy
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.MediaItemSpec
@@ -40,11 +42,23 @@ object LocalOnlyModule {
     @Provides
     fun provideSponsorBlockRepository(): SponsorBlockRepository = NoSponsorBlock
 
-    /** iTunes Search's terms only allow use that promotes Apple's store, so the play build never calls it. */
+    /**
+     * iTunes Search's terms only allow use that promotes Apple's store, TheAudioDB's free key doesn't allow app-store
+     * builds, and Tumblr isn't a declared source, so the play build never calls them.
+     */
     @Provides
     fun provideMetadataPolicy(): MetadataPolicy = MetadataPolicy(
-        blockedOptions = setOf(MetadataEnricherOption.COVERS_ITUNES, MetadataEnricherOption.TAGS_ITUNES),
+        blockedOptions = setOf(
+            MetadataEnricherOption.COVERS_ITUNES,
+            MetadataEnricherOption.TAGS_ITUNES,
+            MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB,
+            MetadataEnricherOption.ARTIST_IMAGES_TUMBLR,
+        ),
     )
+
+    /** Metadata requests and images may only reach hosts an installed plugin or a custom provider declares. */
+    @Provides
+    fun provideHostGuardPolicy(): HostGuardPolicy = HostGuardPolicy(HostGuardMode.BLOCK)
 }
 
 private class NotInThisBuild : UnsupportedOperationException("Online music isn't part of this version of Inami")

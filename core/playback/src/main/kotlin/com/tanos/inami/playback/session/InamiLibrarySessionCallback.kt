@@ -1,6 +1,7 @@
 package com.tanos.inami.playback.session
 
 import android.os.Bundle
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
 import androidx.media3.session.MediaSession
@@ -14,6 +15,7 @@ import com.tanos.inami.playback.R
 @UnstableApi
 class InamiLibrarySessionCallback(
     private val handler: Handler,
+    private val ownPackage: String,
 ) : androidx.media3.session.MediaLibraryService.MediaLibrarySession.Callback {
 
     interface Handler {
@@ -32,6 +34,45 @@ class InamiLibrarySessionCallback(
          */
         fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition>
         fun onControllerConnected(session: MediaSession, controller: MediaSession.ControllerInfo)
+
+        /** A control used from outside the app's own UI ([source]: notification, auto, headset or another app). */
+        fun onExternalControl(source: String, action: String) = Unit
+    }
+
+    override fun onPlayerInteractionFinished(
+        session: MediaSession,
+        controllerInfo: MediaSession.ControllerInfo,
+        playerCommands: Player.Commands,
+    ) {
+        val source = controlSource(session, controllerInfo) ?: return
+        for (index in 0 until playerCommands.size()) {
+            commandName(playerCommands.get(index))?.let { handler.onExternalControl(source, it) }
+        }
+    }
+
+    /** Null for the app itself: its own buttons are already counted where they are pressed. */
+    private fun controlSource(session: MediaSession, controller: MediaSession.ControllerInfo): String? = when {
+        session.isMediaNotificationController(controller) -> "notification"
+        session.isAutomotiveController(controller) || session.isAutoCompanionController(controller) -> "auto"
+        controller.packageName == ownPackage -> null
+        controller.packageName == MediaSession.ControllerInfo.LEGACY_CONTROLLER_PACKAGE_NAME ||
+            controller.packageName == "com.android.bluetooth" -> "headset"
+        else -> "app:${controller.packageName.take(60)}"
+    }
+
+    private fun commandName(command: Int): String? = when (command) {
+        Player.COMMAND_PLAY_PAUSE -> "playPause"
+        Player.COMMAND_STOP -> "stop"
+        Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM -> "next"
+        Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM -> "previous"
+        Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM -> "seek"
+        Player.COMMAND_SEEK_FORWARD -> "seekForward"
+        Player.COMMAND_SEEK_BACK -> "seekBack"
+        Player.COMMAND_SET_SHUFFLE_MODE -> "shuffle"
+        Player.COMMAND_SET_REPEAT_MODE -> "repeat"
+        Player.COMMAND_SEEK_TO_MEDIA_ITEM -> "queueJump"
+        Player.COMMAND_SET_MEDIA_ITEM, Player.COMMAND_CHANGE_MEDIA_ITEMS -> "setQueue"
+        else -> null
     }
 
     override fun onPlaybackResumption(
@@ -70,6 +111,9 @@ class InamiLibrarySessionCallback(
         customCommand: SessionCommand,
         args: Bundle,
     ): ListenableFuture<SessionResult> {
+        controlSource(session, controller)?.let { source ->
+            handler.onExternalControl(source, customCommand.customAction.substringAfterLast('.'))
+        }
         when (customCommand.customAction) {
             InamiCommands.ACTION_SLEEP_START -> handler.onSleepStart(
                 durationMs = args.getLong(InamiCommands.KEY_DURATION_MS, DEFAULT_SLEEP_MS),
