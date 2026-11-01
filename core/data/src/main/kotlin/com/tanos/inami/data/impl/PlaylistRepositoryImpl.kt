@@ -18,6 +18,7 @@ import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
+import com.tanos.inami.database.PlaylistMemberArtworkRow
 import com.tanos.inami.database.PlaylistImportItemEntity
 import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.PlaylistSongEntity
@@ -42,6 +43,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.time.Instant
@@ -83,27 +85,29 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             if (entities.isEmpty()) {
                 flowOf(emptyList())
             } else {
-                val members = combine(
-                    entities.map { entity ->
-                        combine(
-                            playlistDao.observePlaylistTracks(entity.id),
-                            playlistDao.observeYouTubeMusicRemoteItems(entity.id),
-                        ) { tracks, onlineTracks -> Triple(entity, tracks, onlineTracks) }
-                    },
+                // One light membership query for every playlist; per-playlist track queries re-ran their
+                // play-count subqueries for each playlist on every library write.
+                val localMembers = playlistDao.observePlaylistMemberArtwork()
+                    .map(::localPlaylistMembers)
+                    .distinctUntilChanged()
+                    .flowOn(ioDispatcher)
+                val onlineMembers = combine(
+                    entities.map { entity -> playlistDao.observeYouTubeMusicRemoteItems(entity.id) },
                 ) { rows -> rows.toList() }
                 combine(
-                    members,
+                    localMembers,
+                    onlineMembers,
                     playlistDao.observeResolvedItemCounts(),
                     playlistDao.observePendingItemCounts(),
                     settingsRepository.observeSettings().map { it.streamingEnabled }.distinctUntilChanged(),
-                ) { rows, resolved, pending, streamingEnabled ->
+                ) { local, online, resolved, pending, streamingEnabled ->
                     val resolvedById = resolved.associate { it.playlistId to it.count }
                     val pendingById = pending.associate { it.playlistId to it.count }
-                    rows.map { (entity, tracks, onlineTracks) ->
+                    entities.mapIndexed { index, entity ->
                         playlistSummary(
                             entity = entity,
-                            localTracks = tracks.map { it.toSong() },
-                            onlineTracks = onlineTracks,
+                            localMembers = local[entity.id] ?: LocalPlaylistMembers.EMPTY,
+                            onlineTracks = online[index],
                             onlineVisible = streamingEnabled && entity.id in showOnline,
                             resolvedCount = if (streamingEnabled) resolvedById[entity.id] ?: 0 else 0,
                             pendingCount = pendingById[entity.id] ?: 0,
@@ -586,20 +590,39 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     autoLinked = autoLinked,
 )
 
+internal data class LocalPlaylistMembers(val count: Int, val artworkUris: List<String>) {
+    companion object {
+        val EMPTY = LocalPlaylistMembers(0, emptyList())
+    }
+}
+
+internal fun localPlaylistMembers(rows: List<PlaylistMemberArtworkRow>): Map<Long, LocalPlaylistMembers> {
+    val counts = HashMap<Long, Int>()
+    val artwork = HashMap<Long, LinkedHashSet<String>>()
+    rows.forEach { row ->
+        counts[row.playlistId] = (counts[row.playlistId] ?: 0) + 1
+        val uri = row.artworkUri ?: return@forEach
+        val uris = artwork.getOrPut(row.playlistId) { LinkedHashSet() }
+        if (uris.size < PLAYLIST_COLLAGE_SIZE) uris += uri
+    }
+    return counts.mapValues { (id, count) -> LocalPlaylistMembers(count, artwork[id]?.toList().orEmpty()) }
+}
+
 internal fun playlistSummary(
     entity: PlaylistEntity,
-    localTracks: List<Song>,
+    localMembers: LocalPlaylistMembers,
     onlineTracks: List<CrossSyncRemoteItemEntity>,
     onlineVisible: Boolean = true,
     resolvedCount: Int = 0,
     pendingCount: Int = 0,
 ): Playlist = entity.toPlaylist(
-    trackCount = localTracks.size + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
+    trackCount = localMembers.count + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     onlineTrackCount = pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
-    artworkUris = (
-        localTracks.mapNotNull { it.artworkUri } + onlineTracks.mapNotNull { it.thumbnailUrl }
-        ).distinct().take(4),
+    artworkUris = (localMembers.artworkUris + onlineTracks.mapNotNull { it.thumbnailUrl })
+        .distinct().take(PLAYLIST_COLLAGE_SIZE),
 )
+
+private const val PLAYLIST_COLLAGE_SIZE = 4
 
 private fun PlaylistEntity.toPlaylist(
     trackCount: Int = 0,
