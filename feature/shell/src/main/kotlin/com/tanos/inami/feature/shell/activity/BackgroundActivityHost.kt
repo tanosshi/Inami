@@ -84,6 +84,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.layout.onSizeChanged
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.MiniPlayerArtworkInset
 import com.tanos.inami.designsystem.component.SegmentedListHeader
@@ -148,12 +150,14 @@ fun BackgroundActivityHost(
     onOpen: (ActivityKind) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackgroundActivityViewModel = hiltViewModel(),
+    accessory: @Composable (placement: Modifier, menuOpen: Boolean) -> Unit = { _, _ -> },
 ) {
     val tasks by viewModel.tasks.collectAsStateWithLifecycle()
     val anchor = LocalMiniPlayerAnchor.current
     val density = LocalDensity.current
     var hostBottom by remember { mutableFloatStateOf(Float.NaN) }
     var hostLeft by remember { mutableFloatStateOf(Float.NaN) }
+    var indicatorHeightPx by remember { mutableIntStateOf(0) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
     val currentOnOpen by rememberUpdatedState(onOpen)
@@ -222,7 +226,8 @@ fun BackgroundActivityHost(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .then(floatingPlacement)
-                    .padding(start = floatingStart, end = 16.dp),
+                    .padding(start = floatingStart, end = 16.dp)
+                    .onSizeChanged { indicatorHeightPx = it.height },
             )
             style == ActivityIndicatorStyle.MINI_PLAYER_STRIP && restsOnMiniPlayer -> MiniPlayerActivityStrip(
                 tasks = tasks,
@@ -240,9 +245,24 @@ fun BackgroundActivityHost(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .then(floatingPlacement)
-                    .padding(horizontal = 16.dp),
+                    .padding(horizontal = 16.dp)
+                    .onSizeChanged { indicatorHeightPx = it.height },
             )
         }
+        val stripShown = style == ActivityIndicatorStyle.MINI_PLAYER_STRIP && restsOnMiniPlayer
+        val stackedAbove = if (visible && !stripShown && indicatorHeightPx > 0) {
+            with(density) { indicatorHeightPx.toDp() } + 8.dp
+        } else {
+            0.dp
+        }
+        accessory(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .then(floatingPlacement)
+                .padding(bottom = stackedAbove)
+                .padding(horizontal = 16.dp),
+            menuExpanded && visible,
+        )
     }
 
     if (sheetOpen && style != ActivityIndicatorStyle.FLOATING_BUTTON) {

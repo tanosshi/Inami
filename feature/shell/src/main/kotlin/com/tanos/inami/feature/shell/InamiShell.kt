@@ -119,6 +119,8 @@ import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
 import com.tanos.inami.feature.shell.settings.DebugRoute
+import com.tanos.inami.feature.shell.perflab.PerfLabRoute
+import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
@@ -249,6 +251,7 @@ private fun InamiShellContent(
     var showLogs by rememberSaveable { mutableStateOf(false) }
     var showFloatingLyricsCustomizer by rememberSaveable { mutableStateOf(false) }
     var showDebug by rememberSaveable { mutableStateOf(false) }
+    var showPerfLab by rememberSaveable { mutableStateOf(false) }
     var showHeadGestures by rememberSaveable { mutableStateOf(false) }
     var headGesturesTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
@@ -409,6 +412,8 @@ private fun InamiShellContent(
                 when {
                     showFullPlayer -> "Player"
                     showSearch -> "Search"
+                    showPerfLab -> "PerfLab"
+                    showDebug -> "Debug"
                     showSettings -> "Settings"
                     else -> backStack.currentTop?.let { it::class.simpleName } ?: "Home"
                 }
@@ -571,7 +576,7 @@ private fun InamiShellContent(
             showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
                 showMetadataInspector || showMetadataEnricherSettings || showEqualizer ||
                 showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance || showLogs || showBpmPredictor ||
-                showRecommendationAnalysis || showTelemetry || showDebug || showDownloads || showLibrarySources ||
+                showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab || showDownloads || showLibrarySources ||
                 showHeadGestures
             )
         CompositionLocalProvider(
@@ -648,6 +653,7 @@ private fun InamiShellContent(
                     },
                     onOpenLogs = { showLogs = true },
                     onOpenDebug = { showDebug = true },
+                    onOpenPerfLab = { showPerfLab = true },
                     onOpenHeadGestures = { target ->
                         headGesturesTarget = target
                         showHeadGestures = true
@@ -767,9 +773,15 @@ private fun InamiShellContent(
             }
         }
 
-        if (BuildConfig.DEBUG) AnimatedScreen(visible = showDebug) {
+        if (BuildConfig.DEBUG || TestersBuild.enabled) AnimatedScreen(visible = showDebug) {
             FullScreenOverlay(title = "Debug", onBack = { showDebug = false }) { padding ->
                 DebugRoute(contentPadding = padding)
+            }
+        }
+
+        if (TestersBuild.enabled) AnimatedScreen(visible = showPerfLab) {
+            FullScreenOverlay(title = "Performance lab", onBack = { showPerfLab = false }) { padding ->
+                PerfLabRoute(contentPadding = padding)
             }
         }
 
@@ -1024,6 +1036,7 @@ private fun InamiShellContent(
         showPlayerLook = false
         showLogs = false
         showDebug = false
+        showPerfLab = false
         showBpmPredictor = false
         showRecommendationAnalysis = false
         showTelemetry = false
@@ -1050,13 +1063,23 @@ private fun InamiShellContent(
                             ActivityKind.PLAYLIST_RESOLVE -> ResolveProgress
                             ActivityKind.TRANSLATION -> TranslationProgress
                             ActivityKind.QUALITY_UPGRADE -> HigherQualitySongs
-                            ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.SEARCH)
+                            ActivityKind.LYRICS_INDEX -> SettingsCategoryDetail(SettingsCategory.LYRICS)
                             ActivityKind.LAST_FM -> SettingsCategoryDetail(SettingsCategory.LAST_FM)
                             else -> EnrichmentProgress
                         },
                     )
                 }
             }
+        },
+        accessory = { placement, menuOpen ->
+            val freshMixPrompt by playerBarViewModel.freshMixPrompt.collectAsStateWithLifecycle()
+            FreshMixChip(
+                prompt = freshMixPrompt,
+                hidden = showFullPlayer || menuOpen,
+                onStart = playerBarViewModel::startFreshMix,
+                onDismiss = playerBarViewModel::dismissFreshMix,
+                modifier = placement,
+            )
         },
     )
 
