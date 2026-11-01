@@ -47,7 +47,12 @@ internal class SmartShuffleController(
     private var planningJob: Job? = null
     private var probeJob: Job? = null
     private var probeReplans = 0
+    private var snapshotMediaIds = emptyList<String>()
     private var snapshot = emptyList<SmartShuffleQueueSnapshot>()
+        set(value) {
+            field = value
+            snapshotMediaIds = value.map(SmartShuffleQueueSnapshot::mediaId)
+        }
     private val playedStableIds = mutableListOf<String>()
     private val pinnedStableIds = linkedSetOf<String>()
     private val recentHistory = ArrayDeque<SmartShuffleHistoryItem>()
@@ -149,13 +154,15 @@ internal class SmartShuffleController(
     private fun playerTraversalOrder(): IntArray {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return IntArray(0)
-        return buildList {
-            var index = timeline.getFirstWindowIndex(true)
-            while (index != C.INDEX_UNSET && size < timeline.windowCount) {
-                add(index)
-                index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
-            }
-        }.toIntArray()
+        val count = timeline.windowCount
+        val order = IntArray(count)
+        var size = 0
+        var index = timeline.getFirstWindowIndex(true)
+        while (index != C.INDEX_UNSET && size < count) {
+            order[size++] = index
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
+        }
+        return if (size == count) order else order.copyOf(size)
     }
 
     fun release() {
@@ -174,12 +181,14 @@ internal class SmartShuffleController(
     }
 
     private fun reconcileQueue() {
-        val old = snapshot
-        val updated = SmartShuffleQueuePolicy.snapshots(mediaIds())
-        if (old == updated) {
+        // Every applied plan changes the timeline too; compare plain ids before building stable ids for each item.
+        val ids = mediaIds()
+        if (ids == snapshotMediaIds) {
             restoreDriftedOrder()
             return
         }
+        val old = snapshot
+        val updated = SmartShuffleQueuePolicy.snapshots(ids)
 
         val oldCurrent = currentStableId
         val newCurrent = updated.getOrNull(player.currentMediaItemIndex)?.stableId
@@ -436,7 +445,10 @@ internal class SmartShuffleController(
         applyingOrder = true
         try {
             val order = scheduled(result.order)
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, result.seed))
+            // A new shuffle order is a timeline change: every controller gets the whole queue again.
+            if (!playerTraversalOrder().contentEquals(order)) {
+                player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, result.seed))
+            }
             currentOrder = order.copyOf()
             val prefixStart = result.order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
             smartPrefixEndExclusive = (prefixStart + 1 + result.smartPrefixLength)
@@ -686,8 +698,15 @@ internal object SmartShuffleQueuePolicy {
         return list.toIntArray()
     }
 
-    fun isPermutation(order: IntArray, size: Int): Boolean =
-        order.size == size && order.toSet() == (0 until size).toSet()
+    fun isPermutation(order: IntArray, size: Int): Boolean {
+        if (order.size != size) return false
+        val seen = BooleanArray(size)
+        for (index in order) {
+            if (index !in 0 until size || seen[index]) return false
+            seen[index] = true
+        }
+        return true
+    }
 
     fun restoredPlayedStableIds(
         snapshot: List<SmartShuffleQueueSnapshot>,
