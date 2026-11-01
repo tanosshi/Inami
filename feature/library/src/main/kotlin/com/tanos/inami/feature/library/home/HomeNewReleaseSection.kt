@@ -64,6 +64,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.model.NewRelease
@@ -94,6 +95,7 @@ internal fun NewReleaseSection(
         return
     }
     val pagerState = rememberPagerState { releases.size }
+    PagerSwipeHaptics(pagerState)
     var counterVisible by remember { mutableStateOf(true) }
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.isScrollInProgress }.collectLatest { scrolling ->

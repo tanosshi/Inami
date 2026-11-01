@@ -110,6 +110,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.runtime.remember
 import kotlin.math.abs
 import kotlinx.coroutines.flow.collectLatest
@@ -160,6 +161,7 @@ fun TopNavShell(
     }
     val selectedIndex = visibleTabs.indexOf(backStack.topLevelRoute).coerceAtLeast(0)
     val pagerState = rememberPagerState(initialPage = selectedIndex) { visibleTabs.size }
+    PagerSwipeHaptics(pagerState)
     val scope = rememberCoroutineScope()
     val atTabRoot = backStack.currentTabDepth <= 1 && backStack.topLevelRoute in visibleTabs
     val trackSelection = rememberTrackSelectionController()
