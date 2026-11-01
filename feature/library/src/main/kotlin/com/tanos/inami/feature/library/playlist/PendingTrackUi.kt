@@ -233,10 +233,7 @@ internal fun PendingRetrySheet(
             InamiConnectedChoiceGroup(
                 options = RetryCopy.entries,
                 selected = copy,
-                onSelect = {
-                    haptic.quickClick()
-                    copy = it
-                },
+                onSelect = { copy = it },
                 label = { if (it == RetryCopy.SAME) "Same upload" else "Another copy" },
                 icon = { if (it == RetryCopy.SAME) Icons.Rounded.Replay else Icons.Rounded.CloudSync },
                 modifier = Modifier.fillMaxWidth(),

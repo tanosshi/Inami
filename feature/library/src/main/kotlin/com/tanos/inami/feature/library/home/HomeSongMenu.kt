@@ -37,7 +37,12 @@ internal fun Modifier.homeSongClickable(
         haptic.quickClick()
         onClick()
     }
-    val longPress = openMenu?.let { open -> { open(HomeSongMenu(song, onClick)) } }
+    val longPress = openMenu?.let { open ->
+        {
+            haptic.sectionOpen()
+            open(HomeSongMenu(song, onClick))
+        }
+    }
     return if (interactionSource == null) {
         combinedClickable(role = Role.Button, onLongClickLabel = SONG_MENU_LABEL.takeIf { longPress != null }, onLongClick = longPress, onClick = tap)
     } else {

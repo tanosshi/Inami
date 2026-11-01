@@ -25,7 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -73,6 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.ScrollItemHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.InamiDecorativeShape
@@ -271,6 +274,7 @@ internal fun SuggestionCarousel(
     val motion = InamiMotion.current
     val itemCount by rememberUpdatedState(songs.size)
     val state = rememberCarouselState { itemCount }
+    ScrollItemHaptics(state)
     val shape = InamiArtworkShapes.hero
     BoxWithConstraints(modifier = modifier.fillMaxWidth().padding(horizontal = HomeEdgePadding)) {
         val wide = maxWidth >= 600.dp
@@ -341,11 +345,20 @@ private fun SuggestionCard(song: Song, drawInfo: CarouselItemDrawInfo, resolving
     }
 }
 
+/** Row state for Home's horizontal shelves; each card passing the leading edge plays a light tick. */
+@Composable
+internal fun rememberHomeRowState(): LazyListState {
+    val state = rememberLazyListState()
+    ScrollItemHaptics(state)
+    return state
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun TopArtistsRow(artists: List<HomeArtist>, onArtistClick: (Long) -> Unit) {
     val motion = InamiMotion.current
     LazyRow(
+        state = rememberHomeRowState(),
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -389,6 +402,7 @@ internal fun TopArtistsRow(artists: List<HomeArtist>, onArtistClick: (Long) -> U
 internal fun RecentlyAddedRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
     val shape = InamiArtworkShapes.tile
     LazyRow(
+        state = rememberHomeRowState(),
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -444,7 +458,12 @@ internal fun MediaTile(
                 indication = null,
                 role = Role.Button,
                 onLongClickLabel = SONG_MENU_LABEL.takeIf { onLongClick != null },
-                onLongClick = onLongClick,
+                onLongClick = onLongClick?.let { longClick ->
+                    {
+                        haptic.sectionOpen()
+                        longClick()
+                    }
+                },
             ) {
                 haptic.quickClick()
                 onClick()

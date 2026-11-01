@@ -86,6 +86,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.pressScale
@@ -205,6 +206,7 @@ internal fun SpeedDialPager(
     val motion = InamiMotion.current
     val pages = remember(songs) { songs.chunked(SPEED_DIAL_PAGE) }
     val pagerState = rememberPagerState { pages.size }
+    PagerSwipeHaptics(pagerState)
     val leadShapes = listOf(
         MaterialShapes.Cookie9Sided.toShape(),
         MaterialShapes.Clover4Leaf.toShape(),
@@ -338,6 +340,7 @@ internal fun PagerDots(count: Int, selected: Int) {
 internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
     val columns = remember(songs) { songs.chunked(QUICK_PICK_COLUMN) }
     LazyRow(
+        state = rememberHomeRowState(),
         contentPadding = PaddingValues(horizontal = HomeEdgePadding),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {

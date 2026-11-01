@@ -1,6 +1,7 @@
 package com.tanos.inami.designsystem.component
 
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -161,6 +162,7 @@ fun <T> InamiConnectedChoiceGroup(
     icon: ((T) -> ImageVector)? = null,
     disabledReason: (T) -> String? = { null },
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = modifier.widthIn(max = 480.dp),
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -169,7 +171,12 @@ fun <T> InamiConnectedChoiceGroup(
             val reason = disabledReason(option)
             ToggleButton(
                 checked = option == selected,
-                onCheckedChange = { if (option != selected) onSelect(option) },
+                onCheckedChange = {
+                    if (option != selected) {
+                        haptic.pillTabSwitch()
+                        onSelect(option)
+                    }
+                },
                 enabled = reason == null,
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
