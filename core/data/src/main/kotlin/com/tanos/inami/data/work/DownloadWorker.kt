@@ -13,6 +13,7 @@ import androidx.work.workDataOf
 import com.tanos.inami.common.ProviderDiagnostics
 import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.fetchMetadataWithPrimaryArtistRetry
@@ -83,6 +84,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private val settingsRepository: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
     private val cancellations: DownloadCancellations,
+    private val telemetry: TelemetryRepository,
 ) : CoroutineWorker(appContext, params) {
     private val ytDlpEngine: YtDlpEngine? = ytDlpEngineSlot.getOrNull()
 
@@ -105,6 +107,7 @@ internal class DownloadWorker @AssistedInject constructor(
         if (downloadId in cancellations) return@withContext cancelled()
 
         Log.i(TAG, "Starting $format download $processId")
+        telemetry.record("download", "start:${format.name}")
         setForeground(foregroundInfo(0f, title))
 
         val engine = ytDlpEngine ?: return@withContext fail("Downloads aren't part of this version of Inami")
@@ -232,6 +235,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 mediaScan(libraryUri)
                 runCatching { libraryRepository.addSafTree(destTreeUri) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
+                telemetry.record("download", "done:${format.name}")
                 PlaybackHaptics.playCastSearch(appContext)
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
@@ -403,6 +407,7 @@ internal class DownloadWorker @AssistedInject constructor(
         val shownReason = if (kind == DownloadFailureKind.SOURCE_UNAVAILABLE) UNAVAILABLE_SOURCE_REASON else reason
         val safeReason = ProviderDiagnostics.redact(shownReason).take(MAX_FAILURE_LENGTH)
         Log.e(TAG, "Download $id failed: $safeReason")
+        telemetry.record("download", "failed:${kind.name}")
         PlaybackHaptics.playCastSearch(appContext)
         // Reported as success with a failure payload: a FAILED request would also fail every download queued
         // behind it in the same lane, and those would show no reason at all.
@@ -418,6 +423,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private fun cancelled(): Result {
         cancellations.consume(downloadId)
         Log.i(TAG, "Download $downloadId cancelled")
+        telemetry.record("download", "cancelled")
         return Result.success(workDataOf(KEY_CANCELLED to true))
     }
 

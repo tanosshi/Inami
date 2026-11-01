@@ -38,6 +38,7 @@ class LyricsViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val sponsorBlock: com.tanos.inami.data.SponsorBlockRepository = com.tanos.inami.data.NoSponsorBlock,
+    private val telemetry: com.tanos.inami.data.TelemetryRepository = com.tanos.inami.data.NoTelemetry,
 ) : ViewModel() {
 
     val sourceReport: StateFlow<com.tanos.inami.model.LyricsSourceReport?> =
@@ -100,7 +101,8 @@ class LyricsViewModel @Inject constructor(
                         lyricsRepository.observeTranslation(song.id),
                         lyricsRepository.observeTargetLanguage(),
                         settingsRepository.observeSettings(),
-                    ) { lyrics, translation, targetLang, settings ->
+                        lyricsRepository.observeLyricsProvider(song.id),
+                    ) { lyrics, translation, targetLang, settings, lyricsProvider ->
                         val providers = settings.activeTranslationProviders()
                         val activeTranslation = translation?.takeIf {
                             it.language.equals(targetLang, ignoreCase = true) &&
@@ -139,6 +141,8 @@ class LyricsViewModel @Inject constructor(
                             ),
                             translationError = transientState.translationError
                                 ?.takeIf { transientState.translationErrorSongId == song.id },
+                            lyricsProvider = lyricsProvider,
+                            translationProvider = activeTranslation?.provider?.label,
                         )
                     }
                 }
@@ -209,6 +213,7 @@ class LyricsViewModel @Inject constructor(
                 artist = song.artist,
                 album = song.album,
             )
+            telemetry.record("lyricsScreen", if (result is InamiResult.Error) "load:error" else "load:ok")
             transient.update { current ->
                 when (result) {
                     is InamiResult.Success ->
@@ -232,6 +237,12 @@ class LyricsViewModel @Inject constructor(
     fun onToggleTranslate() {
         val state = uiState.value
         val songId = state.songId ?: return
+        when {
+            state.isTranslating -> null
+            state.showTranslated -> "translationHide"
+            state.translated != null -> "translationShow"
+            else -> "translationFetch"
+        }?.let { telemetry.record("lyricsScreen", it) }
         when {
             state.isTranslating -> Unit
             state.showTranslated -> transient.update {
@@ -292,6 +303,7 @@ class LyricsViewModel @Inject constructor(
     private fun isCurrentSong(songId: Long): Boolean = playerController.state.value.currentSong?.id == songId
 
     fun onSeek(positionMs: Long) {
+        telemetry.record("lyricsScreen", "lineSeek")
         playerController.seekTo(positionMs)
     }
 

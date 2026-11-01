@@ -252,6 +252,10 @@ internal class SetupViewModel @Inject constructor(
         _autoEnrich.value = enabled
     }
 
+    fun setTelemetry(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setTelemetryEnabled(enabled) }
+    }
+
     fun onLastFmConnected(username: String) {
         if (username.isBlank() || lastFmImportStartedFor.equals(username, ignoreCase = true)) return
         lastFmImportStartedFor = username

@@ -7,4 +7,7 @@ interface AmbienceToggle {
     val isOn: StateFlow<Boolean>
 
     fun toggle()
+
+    /** Switches to the next sound and starts Ambience if it was off. */
+    fun nextSound()
 }

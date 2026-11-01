@@ -180,8 +180,8 @@ internal class SyncRepositoryImpl @Inject constructor(
             }
         } else null
 
-        val telemetry = if (selection.includeStats) {
-            telemetryDao.all().map { BackupTelemetryCounter(it.category, it.key, it.value) }
+        val telemetry = if (selection.includeTelemetry) {
+            telemetryDao.all().map { BackupTelemetryCounter(it.category, it.key, it.value, it.firstAtMs, it.lastAtMs) }
         } else null
 
         val metadata = selection.metadataFields.takeIf { it.isNotEmpty() }?.let { fields ->
@@ -347,7 +347,9 @@ internal class SyncRepositoryImpl @Inject constructor(
             if (selection.includeStats) {
                 statsRestored += restorePlays(backup, matcher, existingEvents, library)
                 backup.telemetryCounters.orEmpty().forEach { counter ->
-                    telemetryDao.upsert(TelemetryCounterEntity(counter.category, counter.key, counter.value))
+                    telemetryDao.upsert(
+                        TelemetryCounterEntity(counter.category, counter.key, counter.value, counter.firstAtMs, counter.lastAtMs),
+                    )
                     statsRestored++
                 }
             }
@@ -387,6 +389,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setReduceMotion(s.reduceMotion)
                 settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
+                settingsRepository.setBottomBarStyle(s.bottomBarStyle)
                 settingsRepository.setActivityIndicatorStyle(s.activityIndicatorStyle)
                 settingsRepository.setEnabledTabs(s.enabledTabs)
             }

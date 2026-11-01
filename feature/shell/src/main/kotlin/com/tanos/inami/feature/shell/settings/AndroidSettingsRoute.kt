@@ -473,6 +473,8 @@ fun SettingsRoute(
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
             onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
+            onNavModeChange = viewModel::setNavMode,
+            onBottomBarStyleChange = viewModel::setBottomBarStyle,
             onExpressiveVibrationsEnabledChange = viewModel::setExpressiveVibrationsEnabled,
             onReduceMotionChange = viewModel::setReduceMotion,
             onEnabledTabsChange = viewModel::setEnabledTabs,
@@ -851,8 +853,10 @@ private fun ExportBackupContent(
     var playlists by remember(catalog) { mutableStateOf(catalog.playlists.map { it.id }.toSet()) }
     var smartPlaylists by remember(catalog) { mutableStateOf(catalog.smartPlaylists.map { it.id }.toSet()) }
     var stats by remember(catalog) { mutableStateOf(true) }
+    var telemetry by remember(catalog) { mutableStateOf(false) }
     var metadata by remember(catalog) { mutableStateOf(emptySet<BackupMetadataField>()) }
-    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || metadata.isNotEmpty()
+    val any = settings.isNotEmpty() || playlists.isNotEmpty() || smartPlaylists.isNotEmpty() || stats || telemetry ||
+        metadata.isNotEmpty()
 
     BackupSheetFrame(
         icon = Icons.Filled.Backup,
@@ -860,9 +864,9 @@ private fun ExportBackupContent(
         subtitle = "Pick exactly what travels with this file.",
         action = "Export JSON",
         actionEnabled = any,
-        onAction = { 
+        onAction = {
             haptic.quickClick()
-            onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata)) 
+            onExport(BackupExportSelection(settings, playlists, smartPlaylists, stats, metadata, includeTelemetry = telemetry))
         },
         onDismiss = onDismiss,
     ) {
@@ -873,11 +877,13 @@ private fun ExportBackupContent(
                 playlists = catalog.playlists.map { it.id }.toSet()
                 smartPlaylists = catalog.smartPlaylists.map { it.id }.toSet()
                 stats = true
+                telemetry = true
                 metadata = BackupMetadataField.entries.toSet()
             },
-            onNone = { 
+            onNone = {
                 haptic.quickClick()
-                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; metadata = emptySet() 
+                settings = emptySet(); playlists = emptySet(); smartPlaylists = emptySet(); stats = false; telemetry = false
+                metadata = emptySet()
             },
         )
         BackupGroup(
@@ -904,14 +910,22 @@ private fun ExportBackupContent(
             if (catalog.playlists.isEmpty() && catalog.smartPlaylists.isEmpty()) EmptyBackupGroup("No playlists yet")
         }
         BackupGroup(
-            title = "Telemetry data",
-            subtitle = if (stats) "Included" else "Not included",
-            selectedCount = if (stats) 1 else 0,
-            totalCount = 1,
+            title = "Listening data",
+            subtitle = "${listOf(stats, telemetry).count { it }} of 2 selected",
+            selectedCount = listOf(stats, telemetry).count { it },
+            totalCount = 2,
         ) {
-            BackupChoice("Counters, listening history and play statistics", stats) {
+            BackupChoice("Play counts and listening history", stats) {
                 haptic.microDialPrecision()
                 stats = !stats
+            }
+            BackupChoice(
+                "Telemetry",
+                telemetry,
+                supporting = "Your local usage statistics. Off by default; only include it in a backup you keep yourself.",
+            ) {
+                haptic.microDialPrecision()
+                telemetry = !telemetry
             }
         }
         BackupGroup(
