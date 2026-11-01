@@ -61,7 +61,7 @@ internal class TagEditRepositoryImpl @Inject constructor(
                     .copy(enriched = previous.enriched),
             )
             LibraryMetadataApplier(songDao, artistDao, albumDao, genreDao, genreCurator::tag)
-                .apply(row.id, metadata.toResult(), request.newTrackNumber)
+                .apply(row.id, metadata.toResult().copy(artworkUrl = null, artistImageUrl = null), request.newTrackNumber)
             return@withContext TagWriteResult.Success
         }
 

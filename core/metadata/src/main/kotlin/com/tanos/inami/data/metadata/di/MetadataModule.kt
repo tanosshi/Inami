@@ -31,6 +31,9 @@ import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.metadata.translation.DefaultLyricsLanguageDetector
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.network.http.ChosenHosts
+import com.tanos.inami.network.http.ChosenHostsInterceptor
+import com.tanos.inami.network.http.HostGuardPolicy
 import com.tanos.inami.network.http.HostRateLimitInterceptor
 import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.OfflineModeInterceptor
@@ -82,6 +85,9 @@ interface MetadataSlotsModule {
 
     @BindsOptionalOf
     fun metadataPolicy(): MetadataPolicy
+
+    @BindsOptionalOf
+    fun hostGuardPolicy(): HostGuardPolicy
 }
 
 @Module
@@ -94,6 +100,8 @@ object MetadataModule {
     fun provideMetadataOkHttpClient(
         offlineModeInterceptor: OfflineModeInterceptor,
         rateLimiter: HostRateLimiter,
+        chosenHosts: ChosenHosts,
+        hostGuard: Optional<HostGuardPolicy>,
     ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
             val original = chain.request()
@@ -113,6 +121,7 @@ object MetadataModule {
             .addInterceptor(userAgentInterceptor)
             .addInterceptor(lastFmHtmlPacingInterceptor)
             .addInterceptor(HostRateLimitInterceptor(rateLimiter))
+            .apply { hostGuard.getOrNull()?.let { addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts, it.mode)) } }
             .build()
     }
 
@@ -147,6 +156,7 @@ object MetadataModule {
         behaviorHolder: com.tanos.inami.data.metadata.EnricherBehaviorHolder,
         lastFmConfig: LastFmConfigProvider,
         extensions: MetadataExtensions,
+        telemetry: javax.inject.Provider<com.tanos.inami.data.TelemetryRepository>,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
@@ -156,6 +166,7 @@ object MetadataModule {
         behavior = { behaviorHolder.current },
         extensions = extensions,
         installedSources = { behaviorHolder.installedSources },
+        telemetry = { category, key -> telemetry.get().record(category, key) },
     )
 
     @Provides

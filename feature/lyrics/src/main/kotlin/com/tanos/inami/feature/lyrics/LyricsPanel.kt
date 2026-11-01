@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.lyrics
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
@@ -146,6 +151,15 @@ fun EmbeddedLyricsContent(
                 }
             }
 
+            state.credit?.let { credit ->
+                LyricsCredit(
+                    text = credit,
+                    color = presentation.textColor,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 20.dp, end = 64.dp, bottom = 12.dp),
+                )
+            }
             if (state.translateIconVisible) {
                 TranslateIconButton(
                     isActive = state.showTranslated,
@@ -409,6 +423,24 @@ private fun LyricRow(
             style = if (isActive) presentation.activeStyle else presentation.inactiveStyle,
             color = presentation.textColor,
             modifier = rowModifier,
+        )
+    }
+}
+
+@Composable
+internal fun LyricsCredit(text: String, color: Color, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        label = "lyricsCredit",
+        modifier = modifier,
+    ) { credit ->
+        Text(
+            text = credit,
+            style = MaterialTheme.typography.labelSmall,
+            color = color.copy(alpha = 0.6f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -75,6 +75,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun lastFmHistoryDao(): LastFmHistoryDao
     abstract fun equalizerDao(): EqualizerDao
     abstract fun streamUrlCacheDao(): StreamUrlCacheDao
+    abstract fun perfLabDao(): PerfLabDao
 
     companion object {
         const val NAME = "inami.db"

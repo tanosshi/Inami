@@ -7,6 +7,7 @@ import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
+import com.tanos.inami.model.MetadataEnricherOption
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.util.Locale
@@ -31,13 +32,14 @@ data class ArtistBranding(val logoUri: String? = null, val photoUrl: String? = n
  * SVG, TheAudioDB's transparent logo, then any Wikimedia raster. Vectors are fetched as Commons PNG renders and
  * every logo is downloaded here, with this app's User-Agent (Wikimedia refuses anonymous image requests), into
  * app storage, so the page loads it offline and never retries a broken link. The photo is TheAudioDB's artist thumb.
- * Results, misses included, persist across launches.
+ * Results, misses included, persist across launches. Each service is only asked once its source plugin is installed.
  */
 @Singleton
 class ArtistLogoRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     @MetadataHttpClient private val client: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val gate: SourceGate,
 ) {
     private val http = MetadataHttp(client)
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
@@ -45,7 +47,12 @@ class ArtistLogoRepository @Inject constructor(
     private val memory = HashMap<String, ArtistBranding>()
     private val locks = HashMap<String, Mutex>()
 
+    /** False until a source plugin for artist logos is installed; the page then shows no logo and asks nobody. */
+    val available: Boolean
+        get() = gate.allows(MetadataEnricherOption.ARTIST_LOGOS_WIKIMEDIA) || gate.allows(MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB)
+
     suspend fun brandingFor(artist: String, wantLogo: Boolean): ArtistBranding {
+        if (!available) return ArtistBranding()
         val key = keyOf(artist).takeIf(String::isNotEmpty) ?: return ArtistBranding()
         val lock = synchronized(locks) { locks.getOrPut(key) { Mutex() } }
         val branding = lock.withLock {
@@ -58,8 +65,12 @@ class ArtistLogoRepository @Inject constructor(
 
     private suspend fun lookUp(artist: String, key: String): ArtistBranding? = try {
         coroutineScope {
-            val audioDb = async { theAudioDb(artist) }
-            val wikimedia = async { wikimediaFiles(artist) }
+            val audioDb = async {
+                if (gate.allows(MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB)) theAudioDb(artist) else null to null
+            }
+            val wikimedia = async {
+                if (gate.allows(MetadataEnricherOption.ARTIST_LOGOS_WIKIMEDIA)) wikimediaFiles(artist) else emptyList()
+            }
             val files = wikimedia.await()
             val (audioDbLogo, photo) = audioDb.await()
             val candidates = buildList {

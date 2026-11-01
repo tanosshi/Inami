@@ -390,6 +390,7 @@ internal fun NewReleaseDismissButton(onDismiss: () -> Unit, modifier: Modifier =
 }
 
 internal fun newReleaseHint(state: NewReleaseState, windowDays: Int): String = when {
+    state.needsSource -> "Install the Deezer source in Settings › Plugins to look for new music from your top artists."
     state.caughtUp -> "You're all caught up. New music from your top artists shows up here."
     state.loading || !state.checked -> "Checking your top artists for new music…"
     else -> "None of your top artists released anything in the last $windowDays days."

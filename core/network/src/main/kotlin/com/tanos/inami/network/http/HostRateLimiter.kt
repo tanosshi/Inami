@@ -99,6 +99,9 @@ class HostRateLimiter internal constructor(
             HostRateRule("Last.fm", setOf("audioscrobbler.com", "last.fm"), permits = 4, periodMs = 1_000L, burst = 4),
             HostRateRule("MusicBrainz", setOf("musicbrainz.org"), permits = 1, periodMs = 1_000L, burst = 1),
             HostRateRule("Cover Art Archive", setOf("coverartarchive.org"), permits = 1, periodMs = 1_000L, burst = 1),
+            HostRateRule("Deezer", setOf("api.deezer.com"), permits = 50, periodMs = 5_000L, burst = 10),
+            HostRateRule("TheAudioDB", setOf("theaudiodb.com"), permits = 30, periodMs = 60_000L, burst = 5),
+            HostRateRule("Tumblr", setOf("api.tumblr.com"), permits = 10, periodMs = 10_000L, burst = 3),
         )
     }
 }

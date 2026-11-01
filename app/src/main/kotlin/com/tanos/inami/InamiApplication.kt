@@ -8,9 +8,18 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import com.tanos.inami.data.internal.ChosenHostsTracker
+import com.tanos.inami.network.http.ChosenHosts
+import com.tanos.inami.network.http.ChosenHostsInterceptor
+import com.tanos.inami.network.http.HostGuardPolicy
+import java.util.Optional
+import kotlin.jvm.optionals.getOrNull
+import okhttp3.OkHttpClient
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.diagnostics.CrashReports
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.DuplicateMaintainer
 import com.tanos.inami.data.LastFmWarmup
@@ -70,6 +79,15 @@ class InamiApplication : Application(), Configuration.Provider {
     @Inject
     lateinit var widgetSync: Lazy<WidgetSyncEngine>
 
+    @Inject
+    lateinit var chosenHostsTracker: Lazy<ChosenHostsTracker>
+
+    @Inject
+    lateinit var chosenHosts: Lazy<ChosenHosts>
+
+    @Inject
+    lateinit var hostGuard: Optional<HostGuardPolicy>
+
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
             .setWorkerFactory(workerFactory)
@@ -86,16 +104,25 @@ class InamiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         CrashReports.install(this)
         if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this)
+        if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
         if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
             RemoteLog.install { Log.i("InamiRemote", it) }
         }
+        chosenHostsTracker.get().start()
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
                     if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
                         components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
+                    }
+                    // Images obey the same host guard as metadata requests: only servers of sources the user installed.
+                    hostGuard.getOrNull()?.let { guard ->
+                        val client = OkHttpClient.Builder()
+                            .addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
+                            .build()
+                        components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }
@@ -150,6 +177,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Crash reports") {
                         withContext(Dispatchers.IO) { CrashReports.collectSinceLastLaunch(this@InamiApplication) }
                     }
+                }
+                if (PerfDiagnostics.enabled) launch {
+                    runStartupTask("Work monitor") { PerfWorkMonitor.attach(this@InamiApplication, applicationScope) }
                 }
                 launch {
                     runStartupTask("Lyrics index") {

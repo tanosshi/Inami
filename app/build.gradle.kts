@@ -15,6 +15,7 @@ android {
         applicationId = "com.tanos.inami"
         testInstrumentationRunner = "com.tanos.inami.HiltTestRunner"
         buildConfigField("boolean", "PERF_DIAGNOSTICS", "false")
+        buildConfigField("boolean", "TESTERS_BUILD", "false")
     }
 
     buildFeatures {
@@ -90,6 +91,19 @@ android {
             val diagnostics = providers.gradleProperty("inami.perfDiagnostics").orNull?.toBoolean() ?: true
             buildConfigField("boolean", "PERF_DIAGNOSTICS", diagnostics.toString())
         }
+        // Testers release (fullQa only; AGP forbids build types named test*): a minified, shareable full build with perf loggers and the Performance lab.
+        // Own app id, so its generated library never touches a daily install.
+        create("qa") {
+            initWith(getByName("release"))
+            signingConfig = releaseSigning ?: signingConfigs.getByName("debug")
+            applicationIdSuffix = ".testers"
+            versionNameSuffix = "-testers"
+            isProfileable = true
+            matchingFallbacks += "release"
+            proguardFile("proguard-perf.pro")
+            buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
+            buildConfigField("boolean", "TESTERS_BUILD", "true")
+        }
     }
 }
 
@@ -161,6 +175,7 @@ dependencies {
     implementation(libs.coil.compose)
     debugImplementation(libs.compose.runtime.tracing)
     "perfImplementation"(libs.compose.runtime.tracing)
+    "qaImplementation"(libs.compose.runtime.tracing)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit4)

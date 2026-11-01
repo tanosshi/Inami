@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.tanos.inami.data.metadata.MetadataFetcher
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.fetchers.OnlineLyricsResult
@@ -118,6 +119,11 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 provider = provider,
             )
         }
+
+    override fun observeLyricsProvider(songId: Long): Flow<String?> =
+        dao.observe(songId)
+            .map { entity -> entity?.lyricsProvider?.takeIf { entity.lyricsOrigin == LyricsOrigin.ONLINE.name } }
+            .distinctUntilChanged()
 
     override fun observeTargetLanguage(): Flow<String> =
         settingsRepository.observeSettings().map {
@@ -315,6 +321,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
                 persist(
                     songId, existing, title, artist, album, selectedRaw,
                     selectedOrigin, online?.normalTrackDurationMs,
+                    provider = chosen.takeIf { selectedOrigin == LyricsOrigin.ONLINE && it != SOURCE_CACHE },
                 )
                 maybeAutoSaveTranslation(songId, title, artist, settings)
             }
@@ -410,6 +417,7 @@ internal class LyricsRepositoryImpl @Inject constructor(
         raw: String,
         origin: LyricsOrigin,
         normalTrackDurationMs: Long?,
+        provider: String? = null,
     ) {
         val current = dao.get(songId)
         if (origin == LyricsOrigin.ONLINE && current?.lyricsOrigin == LyricsOrigin.LOCAL.name) {
@@ -434,6 +442,12 @@ internal class LyricsRepositoryImpl @Inject constructor(
             translationProvider = if (lyricsChanged) null else (current ?: existing)?.translationProvider,
             lyricsMissAtEpochMs = base.lyricsMissAtEpochMs.takeUnless { lyricsChanged },
             lyricsMissSignature = base.lyricsMissSignature.takeUnless { lyricsChanged },
+            lyricsProvider = when {
+                origin == LyricsOrigin.LOCAL -> null
+                provider != null -> provider
+                lyricsChanged -> null
+                else -> base.lyricsProvider
+            },
         )
         dao.upsert(merged)
         if (lyricsChanged) {

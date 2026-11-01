@@ -88,6 +88,7 @@ import androidx.compose.material.icons.filled.RoundedCorner
 import androidx.compose.material.icons.filled.Swipe
 import androidx.compose.material.icons.filled.Pending
 import androidx.compose.material.icons.filled.Tab
+import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timelapse
@@ -296,6 +297,8 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Concurrent downloads" to { Icons.Filled.Downloading },
     "Corner radius" to { Icons.Filled.RoundedCorner },
     "Tab indicator" to { Icons.Filled.Tab },
+    "Navigation layout" to { Icons.Filled.Dashboard },
+    "Bottom bar style" to { Icons.Filled.Tab },
     "Activity indicator" to { Icons.Filled.Pending },
     "Translation engines" to { Icons.Filled.Translate },
     "Language to translate to" to { Icons.Filled.Language },

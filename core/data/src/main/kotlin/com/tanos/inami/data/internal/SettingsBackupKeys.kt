@@ -33,7 +33,7 @@ internal object SettingsBackupKeys {
 
         val appearance = BackupSettingsGroup.APPEARANCE
         add(appearance, Kind.STRING, "nav_mode", "theme_mode", "theme_preset", "launcher_icon", "launcher_name", "ui_preset",
-            "app_font", "animation_speed", "vendor_animation_speed", "reduce_motion", "tab_indicator_style",
+            "app_font", "animation_speed", "vendor_animation_speed", "reduce_motion", "tab_indicator_style", "bottom_bar_style",
             "activity_indicator_style", "enabled_tabs")
         add(appearance, Kind.BOOLEAN, "dynamic_color", "amoled_dark", "sync_theme_to_album", "expressive_vibrations")
         add(appearance, Kind.LONG, "custom_seed_argb")

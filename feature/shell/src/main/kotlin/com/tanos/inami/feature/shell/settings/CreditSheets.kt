@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Album
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Sell
@@ -49,9 +50,12 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.LocalLicenceDefinitions
+import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.provider.ui.LocalProviders
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 private class DataSourceCredit(
     val name: String,
@@ -59,6 +63,43 @@ private class DataSourceCredit(
     val url: String,
     val icon: ImageVector,
 )
+
+private fun creditIcon(plugin: InstalledPlugin): ImageVector {
+    val options = plugin.source?.options.orEmpty()
+    return when {
+        plugin.source?.translations.orEmpty().isNotEmpty() -> Icons.Rounded.Translate
+        options.any { it.name.startsWith("LYRICS_") } -> Icons.Rounded.Lyrics
+        options.any { it.name.startsWith("COVERS_") } -> Icons.Rounded.Album
+        options.any { it.name.startsWith("TAGS_") } -> Icons.Rounded.Sell
+        else -> Icons.Rounded.Image
+    }
+}
+
+/**
+ * The credit each installed source carries, the built-in wording for installed sources from a plugin that predates
+ * credits, then the credits of uninstalled sources whose covers, photos or tags are still in the library. Nothing
+ * else is credited.
+ */
+private fun installedCredits(
+    credits: SourceCredits,
+    buildOptions: Set<MetadataEnricherOption>,
+    buildTranslations: Set<TranslationProvider>,
+): List<DataSourceCredit> {
+    val (credited, uncredited) = credits.installed.partition { it.credit != null }
+    val fromPlugins = credited.mapNotNull { plugin ->
+        plugin.credit?.let { DataSourceCredit(plugin.name, it.text, it.url, creditIcon(plugin)) }
+    }
+    val coveredOptions = credited.flatMapTo(HashSet()) { it.source?.options.orEmpty() }
+    val coveredTranslations = credited.flatMapTo(HashSet()) { it.source?.translations.orEmpty() }
+    val legacyOptions = uncredited.flatMapTo(HashSet()) { it.source?.options.orEmpty() } intersect buildOptions
+    val legacyTranslations = uncredited.flatMapTo(HashSet()) { it.source?.translations.orEmpty() } intersect buildTranslations
+    val installedIds = credits.installed.mapTo(HashSet()) { it.id }
+    val retained = credits.retained.filterNot { it.id in installedIds }.map { kept ->
+        DataSourceCredit(kept.name, "${kept.credit.text} · uninstalled, its data is still in your library", kept.credit.url, Icons.Rounded.History)
+    }
+    return (fromPlugins + dataSourceCredits(legacyOptions - coveredOptions, legacyTranslations - coveredTranslations))
+        .distinctBy { it.name } + retained
+}
 
 /** Built-in sources and the wording their terms ask for. Sources the build doesn't have are left out. */
 private fun dataSourceCredits(
@@ -96,12 +137,13 @@ private fun dataSourceCredits(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun DataSourcesSheet(onDismiss: () -> Unit) {
+internal fun DataSourcesSheet(onDismiss: () -> Unit, viewModel: DataSourcesViewModel = hiltViewModel()) {
     val providers = LocalProviders.current
     val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticController.current
-    val credits = remember(providers) {
-        dataSourceCredits(providers.metadataLabels.keys, providers.translationProviders)
+    val sourceCredits by viewModel.credits.collectAsStateWithLifecycle()
+    val credits = remember(providers, sourceCredits) {
+        installedCredits(sourceCredits, providers.metadataLabels.keys, providers.translationProviders)
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -110,7 +152,11 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp)) {
             Text("Data sources", style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
-                "Covers, tags, lyrics and translations come from these services. Tap one to visit it.",
+                if (credits.isEmpty()) {
+                    "No data sources are installed. Covers, tags, lyrics and translations only come from sources you install in Settings › Plugins."
+                } else {
+                    "Covers, tags, lyrics and translations come from the sources you installed. Tap one to visit it."
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
@@ -120,7 +166,7 @@ internal fun DataSourcesSheet(onDismiss: () -> Unit) {
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            itemsIndexed(credits, key = { _, credit -> credit.name }) { index, credit ->
+            itemsIndexed(credits, key = { index, credit -> "$index:${credit.name}" }) { index, credit ->
                 val top = if (index == 0) 28.dp else 6.dp
                 val bottom = if (index == credits.lastIndex) 28.dp else 6.dp
                 Surface(
@@ -184,8 +230,32 @@ private fun parseLibraries(text: String): List<OpenSourceLibrary> {
                 (licence?.get("name")?.jsonPrimitive?.contentOrNull ?: key) to licence?.get("url")?.jsonPrimitive?.contentOrNull
             },
         )
-    }.sortedBy { it.name.lowercase() }
+    }.plus(BundledAssets).sortedBy { it.name.lowercase() }
 }
+
+private val Ofl = "SIL Open Font License 1.1" to "https://openfontlicense.org"
+private val Cc0 = "CC0 1.0" to "https://creativecommons.org/publicdomain/zero/1.0/"
+
+/** Native code, fonts and sounds shipped inside the APK, which the Gradle library list doesn't see. */
+private val BundledAssets = listOf(
+    OpenSourceLibrary(
+        name = "FFmpeg (audio decoders)",
+        version = "",
+        website = "https://ffmpeg.org",
+        licences = listOf("GNU LGPL 2.1 or later" to "https://www.gnu.org/licenses/old-licenses/lgpl-2.1.html"),
+    ),
+    OpenSourceLibrary("Figtree font", "", "https://fonts.google.com/specimen/Figtree", listOf(Ofl)),
+    OpenSourceLibrary("Google Sans Flex font", "", "https://fonts.google.com/specimen/Google+Sans+Flex", listOf(Ofl)),
+    OpenSourceLibrary("Inter font", "", "https://rsms.me/inter", listOf(Ofl)),
+    OpenSourceLibrary("Nunito Sans font", "", "https://fonts.google.com/specimen/Nunito+Sans", listOf(Ofl)),
+    OpenSourceLibrary("Roboto font", "", "https://fonts.google.com/specimen/Roboto", listOf(Ofl)),
+    OpenSourceLibrary(
+        name = "Ambience sounds by be-steele, klau78, pblzr, skrafft and speakwithanimals",
+        version = "Freesound",
+        website = "https://freesound.org",
+        licences = listOf(Cc0),
+    ),
+)
 
 private sealed interface LicencesState {
     data object Loading : LicencesState

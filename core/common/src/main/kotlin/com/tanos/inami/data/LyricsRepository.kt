@@ -6,6 +6,7 @@ import com.tanos.inami.model.LyricsSourceReport
 import com.tanos.inami.model.TranslatedLyrics
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 
 interface LyricsRepository {
     fun observeLyrics(songId: Long): Flow<Lyrics>
@@ -17,6 +18,9 @@ interface LyricsRepository {
 
     /** Cached translation for the song (null until [translate] has succeeded for the target language). */
     fun observeTranslation(songId: Long): Flow<TranslatedLyrics?>
+
+    /** Name of the online source the song's lyrics came from, for the credit under them; null for local lyrics. */
+    fun observeLyricsProvider(songId: Long): Flow<String?> = flowOf(null)
 
     /** The effective translation target language (explicit preference or the device language). */
     fun observeTargetLanguage(): Flow<String>
