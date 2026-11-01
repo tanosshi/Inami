@@ -360,7 +360,7 @@ private fun ColumnScope.LyricsSectionControls(
                 valueLabel = { LyricsWeight.entries[it].label() },
                 onDraft = { step -> onStyleDraft { it.copy(weight = LyricsWeight.entries[step]) } },
                 onCommit = { step -> onStyleChange { it.copy(weight = LyricsWeight.entries[step]) } },
-                supporting = "Auto lets ${look.label} pick, so the current line can stand out in bold.",
+                supporting = "Auto lets ${look.label} choose",
             )
             LookChoice(
                 title = "Alignment",
@@ -408,7 +408,7 @@ private fun ColumnScope.LyricsSectionControls(
                 selected = style.background,
                 label = { it.label() },
                 onSelect = { background -> onStyleChange { it.copy(background = background) } },
-                supporting = "Auto shows a card behind ${look.label} only where the preset needs one.",
+                supporting = "Auto adds a card when ${look.label} needs one",
             )
             LookReveal(style.background == LyricsBackground.CARD || style.background == LyricsBackground.TINTED) {
                 LookPercentSlider(
@@ -422,7 +422,7 @@ private fun ColumnScope.LyricsSectionControls(
             LookReveal(style.hasNoBackground(look)) {
                 LookStepSlider(
                     title = "Reach left",
-                    supporting = "With nothing behind them, the lyrics can start further left than the card would allow.",
+                    supporting = "Start further left without a card",
                     value = style.leftShiftDp / LEFT_SHIFT_STEP_DP,
                     range = 0..(LYRICS_LEFT_SHIFT_MAX_DP / LEFT_SHIFT_STEP_DP),
                     valueLabel = { if (it == 0) "Off" else "${it * LEFT_SHIFT_STEP_DP} dp" },
@@ -439,7 +439,6 @@ private fun ColumnScope.LyricsSectionControls(
                 selected = style.anchor,
                 label = { it.label() },
                 onSelect = { anchor -> onStyleChange { it.copy(anchor = anchor) } },
-                supporting = "Where the line being sung rests in the lyrics view.",
             )
             LookChoice(
                 title = "Line spacing",
@@ -467,7 +466,7 @@ private fun ColumnScope.LyricsSectionControls(
             LookItem {
                 Text("Word by word", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "How each word lights up on word-timed lyrics. Karaoke and predicted timing use it too.",
+                    "How words light up when sung",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -522,7 +521,7 @@ private fun ColumnScope.LyricsSectionControls(
                 )
                 LookStepSlider(
                     title = "Blur reach",
-                    supporting = "How many lines away the blur reaches full strength. Nearer lines stay clearer.",
+                    supporting = "Lines until full blur",
                     value = style.blurReachLines,
                     range = LYRICS_BLUR_REACH_MIN_LINES..LYRICS_BLUR_REACH_MAX_LINES,
                     valueLabel = { if (it == 1) "1 line" else "$it lines" },

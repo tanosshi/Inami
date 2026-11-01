@@ -187,7 +187,6 @@ private fun PickerHeader(
 
 @Composable
 internal fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
-    val haptic = LocalHapticController.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -204,10 +203,7 @@ internal fun ThemeModeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Uni
         InamiConnectedChoiceGroup(
             options = ThemeModeOptions,
             selected = selected,
-            onSelect = { mode ->
-                haptic.pillTabSwitch()
-                onSelect(mode)
-            },
+            onSelect = onSelect,
             label = ::themeModeLabel,
             icon = ::themeModeIcon,
             modifier = Modifier.fillMaxWidth(),
@@ -279,7 +275,7 @@ internal fun AccentPaletteGrid(
         PickerHeader(
             icon = Icons.Filled.Palette,
             title = AccentColorSearchTitle,
-            subtitle = "$selectedLabel · tap a palette to recolor Inami",
+            subtitle = selectedLabel,
             iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
             iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
         )
@@ -543,7 +539,7 @@ private fun CustomAccentSheet(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Custom accent", style = MaterialTheme.typography.headlineSmall)
                 Text(
-                    text = "Pick a seed color. Inami builds the whole palette from it.",
+                    text = "Inami builds the palette from this colour",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

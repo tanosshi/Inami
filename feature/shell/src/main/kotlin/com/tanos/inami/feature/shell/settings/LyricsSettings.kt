@@ -135,17 +135,13 @@ internal fun LyricsSettingsContent(
     SettingsSubheader("Timing")
     SwitchRow(
         title = "Word-by-word lyrics",
-        subtitle = "Highlight each word as it's sung when the lyrics include word timing.",
+        subtitle = "Highlight words as they're sung",
         checked = settings.wordSyncedLyrics,
         onCheckedChange = onWordSyncedLyricsChange,
     )
     SwitchRow(
         title = "Predictive word-by-word",
-        subtitle = if (settings.wordSyncedLyrics) {
-            "Estimate word timing for lyrics that only sync by line. Timing is approximate."
-        } else {
-            "Turn on word-by-word lyrics to use predicted word timing."
-        },
+        subtitle = if (settings.wordSyncedLyrics) "Guess word timing for line-synced lyrics" else "Needs Word-by-word lyrics",
         checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
         onCheckedChange = onPredictiveWordLyricsChange,
         enabled = settings.wordSyncedLyrics,
@@ -168,25 +164,24 @@ internal fun LyricsSettingsContent(
     ) {
         SettingsActionRow(
             title = "Lyrics providers",
-            subtitle = "Choose the built-in and custom providers used to fetch online lyrics.",
+            subtitle = "Online lyrics sources",
             actionLabel = "Change",
             onClick = onOpenLyricsProviders,
         )
     }
     SwitchRow(
         title = "Match similar file names",
-        subtitle = if (settings.lyricsSource == LyricsSource.NONE) {
-            "Lyrics are turned off."
-        } else {
-            "Use .lrc or .txt files named like the song, such as \"Title - Artist\" or \"Title (Lyrics)\"."
-        },
+        subtitle = if (settings.lyricsSource == LyricsSource.NONE) "Lyrics are off" else "Use .lrc and .txt files with similar names",
         checked = settings.lyricsLooseFileMatching,
         onCheckedChange = onLooseFileMatchingChange,
         enabled = settings.lyricsSource != LyricsSource.NONE,
     )
+    if (settings.lyricsLooseFileMatching && settings.lyricsSource != LyricsSource.NONE) {
+        SettingsExplainer("Finds files like \"Title - Artist.lrc\" or \"Title (Lyrics).txt\" next to the song.")
+    }
     SwitchRow(
         title = "Process lyrics",
-        subtitle = "Clean up lyrics by removing credit lines and section markers.",
+        subtitle = "Remove credits and section markers",
         checked = settings.processLyrics,
         onCheckedChange = onProcessLyricsChange,
     )
@@ -194,7 +189,7 @@ internal fun LyricsSettingsContent(
     SettingsSubheader("Floating lyrics")
     SwitchRow(
         title = "Floating lyrics",
-        subtitle = "Show synced lyrics in an overlay window.",
+        subtitle = "Lyrics over other apps",
         checked = settings.floatingLyricsEnabled,
         onCheckedChange = onFloatingLyricsChange,
     )
@@ -205,7 +200,7 @@ internal fun LyricsSettingsContent(
     ) {
         SettingsActionRow(
             title = "Customize floating lyrics",
-            subtitle = "Background, font, colors, size, radius, padding, lock, line count",
+            subtitle = "Look, size and behaviour",
             actionLabel = "Customize",
             onClick = onOpenFloatingLyricsCustomizer,
         )
@@ -214,7 +209,7 @@ internal fun LyricsSettingsContent(
     SettingsSubheader("Search & export")
     SwitchRow(
         title = "Search by lyrics",
-        subtitle = "Search through cached lyrics to find songs by their words",
+        subtitle = "Find songs by their words",
         checked = settings.searchByLyricsEnabled,
         onCheckedChange = onSearchByLyricsChange,
     )
@@ -226,7 +221,7 @@ internal fun LyricsSettingsContent(
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             SwitchRow(
                 title = "Pre-index lyrics",
-                subtitle = "Build a search index for faster lyrics search (uses more storage)",
+                subtitle = "Faster lyrics search, uses more storage",
                 checked = settings.lyricsPreIndexEnabled,
                 onCheckedChange = onLyricsPreIndexChange,
             )
@@ -249,7 +244,7 @@ internal fun LyricsSettingsContent(
             LyricsExportUiState.Exporting -> "Exporting synced lyrics…"
             is LyricsExportUiState.Success -> lyricsExportState.message
             is LyricsExportUiState.Failed -> lyricsExportState.message
-            LyricsExportUiState.Idle -> "Save synced lyrics as .lrc files in a folder you choose."
+            LyricsExportUiState.Idle -> "Save as .lrc files"
         },
         subtitleColor = when (lyricsExportState) {
             is LyricsExportUiState.Success -> MaterialTheme.colorScheme.primary
@@ -275,7 +270,7 @@ private fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit) 
     Column(Modifier.fillMaxWidth()) {
         SettingsTitleRow(
             title = "Timing offset",
-            subtitle = "Shift synced lyrics when they run ahead of or behind the song.",
+            subtitle = "Shift lyrics earlier or later",
         )
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),

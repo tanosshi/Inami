@@ -189,8 +189,7 @@ fun ProviderTestScreen(
                 }
                 item(key = "footnote") {
                     Text(
-                        "Results reflect this device and network right now. A provider that misses the test song " +
-                            "can still find others, and nothing here changes your enricher choices.",
+                        "A miss on the test song doesn't mean a source is broken.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 8.dp),

@@ -124,7 +124,6 @@ internal fun TaildriveSettings(
     viewModel: TaildriveSettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
-    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     var editingStartFolder by rememberSaveable { mutableStateOf(false) }
     val tapAction = settings?.tapAction ?: TaildriveTapAction.STREAM
@@ -134,7 +133,7 @@ internal fun TaildriveSettings(
     SettingsNavigationRow(
         icon = Icons.Rounded.FolderShared,
         title = TaildriveSearchTitle,
-        subtitle = "Stream or save music a computer or NAS shares over Tailscale.",
+        subtitle = "Music shared over Tailscale",
         onClick = onOpenTaildrive,
     )
     Column(
@@ -149,8 +148,8 @@ internal fun TaildriveSettings(
             SettingsTitleRow(
                 title = "When you tap a song",
                 subtitle = when (action) {
-                    TaildriveTapAction.STREAM -> "Plays straight from Taildrive. Nothing is stored on this phone."
-                    TaildriveTapAction.DOWNLOAD_FIRST -> "Saves it to your download folder first, then plays the saved copy."
+                    TaildriveTapAction.STREAM -> "Stream without saving"
+                    TaildriveTapAction.DOWNLOAD_FIRST -> "Save to downloads, then play"
                 },
                 icon = Icons.Rounded.TouchApp,
             )
@@ -158,10 +157,7 @@ internal fun TaildriveSettings(
         InamiConnectedChoiceGroup(
             options = TaildriveTapAction.entries,
             selected = tapAction,
-            onSelect = { action ->
-                haptic.toggleSwitch()
-                viewModel.setTapAction(action)
-            },
+            onSelect = viewModel::setTapAction,
             label = { action ->
                 when (action) {
                     TaildriveTapAction.STREAM -> "Stream"
@@ -179,7 +175,7 @@ internal fun TaildriveSettings(
     }
     SettingsActionRow(
         title = "Start folder",
-        subtitle = startFolder?.segments?.joinToString(" › ") ?: "Opens at the top, listing every device that shares.",
+        subtitle = startFolder?.segments?.joinToString(" › ") ?: "Top level",
         actionLabel = "Change",
         onClick = { editingStartFolder = true },
         icon = Icons.Rounded.PushPin,
@@ -221,8 +217,7 @@ private fun TaildriveStartFolderDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
-                    "The folder Taildrive opens at, written as tailnet/device/share. " +
-                        "You can also paste its http://100.100.100.100:8080 address.",
+                    "tailnet/device/share, or a 100.100.100.100:8080 address",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 val failure = (check as? StartFolderCheck.Failed)?.message

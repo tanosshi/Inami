@@ -92,7 +92,6 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.TextFields
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Timelapse
-import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Transform
 import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
@@ -188,7 +187,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Gapless playback" to { Icons.Filled.LinearScale },
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
     "Crossfade" to { Icons.Filled.SwapHoriz },
-    "Volume normalizing" to { Icons.Filled.GraphicEq },
+    "Volume normalization" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },
     "Process lyrics" to { Icons.Filled.Lyrics },
@@ -210,13 +209,12 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Download all liked songs" to { Icons.Filled.Favorite },
     "Improve Song Radio with Last.fm" to { Icons.Filled.Radio },
     "Last.fm scrobbling" to { Icons.Filled.History },
-    "Replace settings with profile" to { Icons.Filled.ManageAccounts },
+    "Profile picture in top bar" to { Icons.Filled.ManageAccounts },
     "YouTube" to { Icons.Filled.SmartDisplay },
-    "Enable SoundCloud" to { Icons.Filled.Cloud },
-    "Enable Soulseek Engine" to { Icons.Filled.Hub },
+    "SoundCloud" to { Icons.Filled.Cloud },
+    "Soulseek" to { Icons.Filled.Hub },
     "Offline mode" to { Icons.Filled.AirplanemodeActive },
-    "Disable checking for missing album songs" to { Icons.Filled.LibraryAddCheck },
-    "Last.fm tracking" to { Icons.Filled.TrackChanges },
+    "Show missing album songs" to { Icons.Filled.LibraryAddCheck },
     "Automatic comment fetching" to { Icons.Filled.Forum },
     "Comment profile pictures" to { Icons.Filled.AccountCircle },
     "Online translations" to { Icons.Filled.Translate },
@@ -272,7 +270,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Notification style" to { Icons.Filled.Notifications },
     "Customize floating lyrics" to { Icons.Filled.PictureInPictureAlt },
     "Music folders" to { Icons.Filled.Folder },
-    "Redownload songs in a higher quality" to { Icons.Filled.HighQuality },
+    "Upgrade to lossless" to { Icons.Filled.HighQuality },
     "Lyrics providers" to { Icons.Filled.Source },
     "Export synced lyrics" to { Icons.Filled.IosShare },
     "Enrich specific category" to { Icons.Filled.Category },

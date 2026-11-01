@@ -19,7 +19,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
@@ -90,7 +89,6 @@ internal fun PersonalizationSettingsContent(
     activityIndicatorStyle: ActivityIndicatorStyle,
     expressiveVibrations: Boolean,
     reduceMotion: ReduceMotion,
-    onOpenPlayerLook: () -> Unit,
     onAppFontChange: (AppFont) -> Unit,
     onCornerRadiusChange: (Int?) -> Unit,
     onNavModeChange: (NavMode) -> Unit,
@@ -104,14 +102,7 @@ internal fun PersonalizationSettingsContent(
     SettingsSubheader("Appearance")
     AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
     CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
-    SettingsNavigationRow(
-        icon = Icons.Filled.Dashboard,
-        title = "Player look",
-        subtitle = "Choose the player's style and what it shows",
-        onClick = onOpenPlayerLook,
-        iconContainer = MaterialTheme.colorScheme.primaryContainer,
-        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-    )
+    LauncherIdentitySettings()
 
     SettingsSubheader("Navigation")
     NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
@@ -144,7 +135,7 @@ internal fun PersonalizationSettingsContent(
     ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
     SwitchRow(
         title = "Expressive vibrations",
-        subtitle = "High-fidelity haptic feedback for almost every interaction.",
+        subtitle = "Rich haptics on most taps",
         checked = expressiveVibrations,
         onCheckedChange = onExpressiveVibrationsChange,
     )
@@ -156,13 +147,9 @@ private fun ReduceMotionCard(selected: ReduceMotion, onSelect: (ReduceMotion) ->
     val haptic = LocalHapticController.current
     val calmNow = LocalReducedMotion.current
     val subtitle = when (selected) {
-        ReduceMotion.SYSTEM -> if (calmNow) {
-            "Following Android's Remove animations, which is on: motion is calm."
-        } else {
-            "Following Android's Remove animations, which is off: motion is expressive."
-        }
-        ReduceMotion.ON -> "Calm motion: no bounce, no looping decoration, quieter transitions."
-        ReduceMotion.OFF -> "Expressive springs and ambient motion, whatever Android is set to."
+        ReduceMotion.SYSTEM -> if (calmNow) "Follows Android: calm" else "Follows Android: expressive"
+        ReduceMotion.ON -> "No bounce or looping motion"
+        ReduceMotion.OFF -> "Full motion, ignores Android"
     }
     val options = ReduceMotion.entries
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -328,7 +315,7 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
 @Composable
 private fun TabIndicatorStyleCard(selected: TabIndicatorStyle, onSelect: (TabIndicatorStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Tab indicator", subtitle = "How the selected library tab is highlighted.")
+        SettingsTitleRow(title = "Tab indicator")
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -421,7 +408,7 @@ private fun ActivityIndicatorStyleCard(selected: ActivityIndicatorStyle, onSelec
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(
             title = "Activity indicator",
-            subtitle = "How downloads, scans, enrichment and upgrades show while they run.",
+            subtitle = "How running tasks show",
         )
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
@@ -439,11 +426,11 @@ private fun ActivityIndicatorStyleCard(selected: ActivityIndicatorStyle, onSelec
         Text(
             text = when (selected) {
                 ActivityIndicatorStyle.FLOATING_BUTTON ->
-                    "A floating button shows the busiest task and expands into a list of everything running."
+                    "Floating button that opens a task list"
                 ActivityIndicatorStyle.PILL_AND_SHEET ->
-                    "A small labelled pill opens a sheet with running, waiting and finished work."
+                    "Labelled pill that opens a task sheet"
                 ActivityIndicatorStyle.MINI_PLAYER_STRIP ->
-                    "A slim strip rides on top of the mini player. Without one, a pill takes its place."
+                    "Slim strip above the mini player"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

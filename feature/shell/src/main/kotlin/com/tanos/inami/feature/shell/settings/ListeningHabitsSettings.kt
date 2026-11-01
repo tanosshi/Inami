@@ -123,7 +123,7 @@ internal fun UsuallyPlayedNowStatus(
             Column(Modifier.weight(1f)) {
                 Text(UsuallyPlayedNowTitle, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "Sorts by what you usually play at this time of day. Either source below is enough.",
+                    "Sort by what you play at this time of day. One source is enough.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -168,8 +168,7 @@ private fun HabitReadinessDetails(
             icon = Icons.Rounded.MusicNote,
             title = "Plays in Inami",
             detail = "${readiness.localPlays.coerceAtMost(HabitDataReadiness.MIN_LOCAL_PLAYS)} of " +
-                "${HabitDataReadiness.MIN_LOCAL_PLAYS} plays. Local files and YouTube Music streams both count " +
-                "once you listen past 30 seconds.",
+                "${HabitDataReadiness.MIN_LOCAL_PLAYS} plays · plays over 30 s count",
             progress = readiness.localPlays.toFloat() / HabitDataReadiness.MIN_LOCAL_PLAYS,
         )
         val lastFm = readiness.lastFm.guidance(readiness.lastFmLinkedSongs)
@@ -271,12 +270,12 @@ private data class LastFmGuidance(val detail: String, val actionLabel: String? =
 
 private fun LastFmHabitSource.guidance(linkedSongs: Int): LastFmGuidance = when (this) {
     LastFmHabitSource.NOT_CONNECTED -> LastFmGuidance(
-        "Connect Last.fm, then download your history so years of scrobbles count right away.",
+        "Connect Last.fm and download your history",
         "Connect Last.fm",
         LastFmFix.OPEN_SETTINGS,
     )
     LastFmHabitSource.TRACKING_OFF -> LastFmGuidance(
-        "Last.fm tracking is turned off in Networking, so your scrobble history isn't used.",
+        "Use Last.fm data is off in Last.fm settings",
         "Turn on tracking",
         LastFmFix.ENABLE_TRACKING,
     )
@@ -286,7 +285,7 @@ private fun LastFmHabitSource.guidance(linkedSongs: Int): LastFmGuidance = when 
         LastFmFix.SHOW_LISTENING_HABITS,
     )
     LastFmHabitSource.HISTORY_MISSING -> LastFmGuidance(
-        "Your full Last.fm history isn't downloaded yet. Download it in Last.fm settings.",
+        "Download your history in Last.fm settings",
         "Download history",
         LastFmFix.OPEN_SETTINGS,
     )
@@ -296,7 +295,7 @@ private fun LastFmHabitSource.guidance(linkedSongs: Int): LastFmGuidance = when 
         LastFmFix.OPEN_SETTINGS,
     )
     LastFmHabitSource.NO_MATCHES -> LastFmGuidance(
-        "None of your scrobbled songs match songs in your library yet. Add the music you listen to most.",
+        "No scrobbles match your library yet",
     )
     LastFmHabitSource.READY -> LastFmGuidance(
         "${linkedSongs.coerceAtMost(HabitDataReadiness.MIN_LINKED_SONGS)} of " +
@@ -309,12 +308,17 @@ internal fun SkipAwareRankingRow(viewModel: ListeningHabitsSettingsViewModel = h
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     SwitchRow(
         title = "Skip-aware ranking",
-        subtitle = "Songs you skip in the first 30 seconds rank lower in Most played, Usually played now, " +
-            "Smart Shuffle and auto playlists. Adds a Skip rate sort.",
+        subtitle = "Early skips rank songs lower. Adds a Skip rate sort.",
         checked = state.habits.skipAwareRanking,
         enabled = state.loaded,
         onCheckedChange = viewModel::setSkipAwareRanking,
     )
+    if (state.habits.skipAwareRanking) {
+        SettingsExplainer(
+            "Songs you skip in the first 30 seconds rank lower in Most played, Usually played now, " +
+                "Smart Shuffle and auto playlists.",
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -334,7 +338,7 @@ internal fun AutoPlaylistsSettings(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Auto playlists", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "Made from your plays and Last.fm history, updated daily. Edits are replaced on each update.",
+                    "Updated daily. Edits are overwritten.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -558,7 +562,7 @@ interface ExclusionSource {
 private fun AutoPlaylistExclusions(artists: Set<String>, genres: Set<String>, viewModel: ExclusionSource) {
     ExclusionChips(
         title = "Leave out",
-        description = "Songs by these artists or in these genres never show up in your auto playlists.",
+        description = "Never in auto playlists",
         artists = artists,
         genres = genres,
         source = viewModel,
@@ -729,7 +733,7 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow(
                 title = "Mix in online songs",
-                subtitle = "Lines up online songs that fit what you're playing",
+                subtitle = "Add fitting online songs",
                 checked = mix.enabled,
                 enabled = state.loaded,
                 onCheckedChange = viewModel::setOnlineMixEnabled,
@@ -798,7 +802,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
             ) {
                 MixNotice(
                     icon = Icons.Rounded.Warning,
-                    text = "More than $ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE wastes network calls on songs you may skip past",
+                    text = "Above $ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE wastes requests",
                     warning = true,
                 )
             }

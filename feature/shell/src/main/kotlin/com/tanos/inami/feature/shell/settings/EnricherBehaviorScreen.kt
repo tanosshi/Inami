@@ -198,7 +198,7 @@ private fun EnricherBehaviorScreen(
                 item(key = "cover-race") {
                     RaceRow(
                         title = "Race cover sources",
-                        description = "Ask every source at once and keep the first cover found.",
+                        description = "Ask all at once, keep the first",
                         checked = behavior.raceCovers,
                         onCheckedChange = { on ->
                             if (on) raceWarning = RaceTarget.COVERS else update(behavior.copy(raceCovers = false))
@@ -221,7 +221,7 @@ private fun EnricherBehaviorScreen(
                 item(key = "artist-race") {
                     RaceRow(
                         title = "Race artist photo sources",
-                        description = "Ask both sources at once and keep the first photo found.",
+                        description = "Ask both at once, keep the first",
                         checked = behavior.raceArtistImages,
                         onCheckedChange = { on ->
                             if (on) raceWarning = RaceTarget.ARTISTS else update(behavior.copy(raceArtistImages = false))
@@ -266,8 +266,7 @@ private fun EnricherBehaviorScreen(
             title = { Text("Race every source?") },
             text = {
                 Text(
-                    "Every lookup will hit all sources at the same time. That uses more data and more requests, " +
-                        "sources may start limiting you, and other lookups can slow down while the race runs.",
+                    "Racing uses more data and requests. Sources may rate-limit you.",
                 )
             },
             confirmButton = {

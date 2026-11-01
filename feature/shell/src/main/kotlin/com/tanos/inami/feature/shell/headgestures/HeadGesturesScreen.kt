@@ -413,14 +413,14 @@ fun HeadGesturesRoute(
                                 SettingsNavigationRow(
                                     icon = Icons.Filled.GraphicEq,
                                     title = "Sound quality and effects",
-                                    subtitle = "Turn off Dolby Atmos and set Equalizer to Normal to keep your usual sound while head gestures run.",
+                                    subtitle = "Keep Dolby Atmos off and EQ on Normal",
                                     onClick = { openSoundEffectsSettings(context) },
                                 )
                             }
                             SettingsNavigationRow(
                                 icon = Icons.Filled.IosShare,
                                 title = "Share diagnostics",
-                                subtitle = "The last 2,000 raw frames from your buds, for bug reports.",
+                                subtitle = "Raw buds data for bug reports",
                                 onClick = {
                                     scope.launch { shareHeadTrackingLog(context, viewModel.rawFrameLog()) }
                                 },

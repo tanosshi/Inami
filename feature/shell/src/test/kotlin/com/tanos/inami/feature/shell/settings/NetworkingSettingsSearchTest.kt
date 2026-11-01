@@ -11,11 +11,8 @@ class NetworkingSettingsSearchTest {
         val expectedIds = setOf(
             SettingsSearchId.OFFLINE_MODE,
             SettingsSearchId.FIND_MISSING_ALBUM_SONGS,
-            SettingsSearchId.LASTFM_TRACKING,
             SettingsSearchId.AUTOMATIC_COMMENT_FETCH,
             SettingsSearchId.COMMENT_PROFILE_PICTURES,
-            SettingsSearchId.ONLINE_TRANSLATIONS,
-            SettingsSearchId.SINGLE_TRANSLATION_ENGINE,
             SettingsSearchId.ONLINE_SONG_PRELOADING,
         )
         val entries = settingsSearchEntries.filter { it.section == SettingsCategory.NETWORKING.title }

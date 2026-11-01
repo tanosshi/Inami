@@ -66,8 +66,8 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
             )
         }
         SwitchRow(
-            title = "Enable Soulseek Engine",
-            subtitle = "Shows the Soulseek search chip and uses Soulseek for direct downloads from other users.",
+            title = "Soulseek",
+            subtitle = "Search and download from Soulseek",
             checked = enabled,
             onCheckedChange = { wantOn -> if (wantOn) showEnableDialog = true else viewModel.setEnabled(false) },
             optimistic = false,

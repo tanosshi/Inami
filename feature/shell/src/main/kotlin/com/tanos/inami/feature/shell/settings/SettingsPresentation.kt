@@ -72,47 +72,46 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
         "Playback & audio",
         listOf(
             SettingsCategory.PLAYBACK,
-            SettingsCategory.AMBIENCE,
-            SettingsCategory.EXTERNAL_AUDIO,
-            SettingsCategory.HEAD_GESTURES,
             SettingsCategory.PLAYER,
             SettingsCategory.LYRICS,
+            SettingsCategory.EXTERNAL_AUDIO,
+            SettingsCategory.AMBIENCE,
+            SettingsCategory.HEAD_GESTURES,
         ),
     ),
     LIBRARY(
         "Library",
         listOf(
             SettingsCategory.LIBRARY,
-            SettingsCategory.METADATA,
-            SettingsCategory.PLUGINS,
-            SettingsCategory.SEARCH,
             SettingsCategory.PLAYLISTS,
+            SettingsCategory.METADATA,
+            SettingsCategory.SEARCH,
+            SettingsCategory.PLUGINS,
         ),
     ),
     SERVICES(
         "Services & accounts",
         listOf(
+            SettingsCategory.PROVIDERS,
             SettingsCategory.YOUTUBE_MUSIC,
+            SettingsCategory.CROSS_SYNCING,
             SettingsCategory.LAST_FM,
             SettingsCategory.TRANSLATION,
-            SettingsCategory.PROVIDERS,
         ),
     ),
     CONNECTIVITY(
-        "Connectivity & sync",
+        "Connectivity",
         listOfNotNull(
             SettingsCategory.NETWORKING,
-            SettingsCategory.REMOTE.takeIf { com.tanos.inami.remote.RemoteFeatures.ENABLED },
-            SettingsCategory.CROSS_SYNCING,
             SettingsCategory.DOWNLOADS,
-            SettingsCategory.BACKUP_SYNC,
+            SettingsCategory.REMOTE.takeIf { com.tanos.inami.remote.RemoteFeatures.ENABLED },
         ),
     ),
     SYSTEM(
         "System",
         listOf(
+            SettingsCategory.BACKUP_SYNC,
             SettingsCategory.RECYCLING_BIN,
-            SettingsCategory.ADVANCED,
             SettingsCategory.DIAGNOSTICS,
             SettingsCategory.ABOUT,
         ),
@@ -303,6 +302,5 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.CROSS_SYNCING -> Icons.Filled.Sync
     SettingsCategory.METADATA_PROGRESS -> Icons.Filled.Sync
     SettingsCategory.DIAGNOSTICS -> Icons.Filled.BugReport
-    SettingsCategory.ADVANCED -> Icons.Filled.Settings
     SettingsCategory.ABOUT -> Icons.Filled.Info
 }

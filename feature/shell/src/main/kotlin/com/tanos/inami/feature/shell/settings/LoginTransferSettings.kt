@@ -180,8 +180,7 @@ internal fun LoginTransferSettings(viewModel: LoginTransferViewModel = hiltViewM
 
     SettingsSubheader("Account logins")
     SettingsNote(
-        "Move your YouTube Music, Soulseek and Last.fm sign-ins to another device. " +
-            "The file is encrypted with a passphrase you choose.",
+        "Move sign-ins to another device, encrypted with a passphrase",
     )
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         FilledTonalButton(

@@ -245,9 +245,9 @@ internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()
     SettingsActionRow(
         title = "Manage current player style",
         subtitle = when (savedCount) {
-            0 -> "Save it as a preset, reset it, or import a shared one."
-            1 -> "Save, reset or import presets. 1 saved preset."
-            else -> "Save, reset or import presets. $savedCount saved presets."
+            0 -> "Save, reset or import"
+            1 -> "1 saved preset"
+            else -> "$savedCount saved presets"
         },
         actionLabel = "Manage",
         onClick = { open = true },

@@ -71,8 +71,8 @@ internal class SoundCloudUi @Inject constructor() : ProviderUi {
         val viewModel: SoundCloudSettingsViewModel = hiltViewModel()
         val enabled by viewModel.enabled.collectAsStateWithLifecycle()
         SwitchRow(
-            title = "Enable SoundCloud",
-            subtitle = "Shows the SoundCloud search chip and streams tracks without an API key.",
+            title = "SoundCloud",
+            subtitle = "Search and stream SoundCloud",
             checked = enabled,
             onCheckedChange = viewModel::setEnabled,
         )
