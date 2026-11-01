@@ -9,6 +9,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
@@ -23,6 +24,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +47,6 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Dataset
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
@@ -62,6 +63,7 @@ import androidx.compose.material.icons.rounded.PrivacyTip
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -133,11 +135,14 @@ private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
 private val HeroShape = RoundedCornerShape(32.dp)
 private val HeroInset = 12.dp
-private val TileShape = RoundedCornerShape(20.dp)
 private val CardShape = RoundedCornerShape(28.dp)
 private val TileOuterCorner = 28.dp
 private val TileInnerCorner = 8.dp
 private val TileGap = 6.dp
+private val ChipGap = 2.dp
+private val ChipOuterCorner = 24.dp
+private val ChipInnerCorner = 6.dp
+private val ChipPressedInnerCorner = 16.dp
 private val StatusShapeSize = 56.dp
 
 internal sealed interface DriverVersionState {
@@ -285,7 +290,11 @@ private fun AboutHero(driver: DriverVersionState) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticController.current
-    val buildType = if (BuildConfig.DEBUG) "Debug build" else "Release build"
+    val buildType = when {
+        BuildConfig.DEBUG -> "Debug"
+        com.tanos.inami.common.diagnostics.TestersBuild.enabled -> "Testers"
+        else -> "Release"
+    }
 
     var badgeTaps by rememberSaveable { mutableIntStateOf(0) }
     var badgePressed by remember { mutableStateOf(false) }
@@ -414,20 +423,33 @@ private fun AboutHero(driver: DriverVersionState) {
                     .fillMaxWidth()
                     .height(IntrinsicSize.Min)
                     .padding(start = HeroInset, end = HeroInset, bottom = HeroInset),
-                horizontalArrangement = Arrangement.spacedBy(TileGap),
+                horizontalArrangement = Arrangement.spacedBy(ChipGap),
             ) {
-                InteractiveVersionTile(
-                    label = "App version",
-                    accent = colors.primary,
+                VersionChip(
+                    side = ChipSide.START,
+                    label = "Version · $buildType",
                     value = InamiConstants.APP_VERSION,
-                    caption = buildType,
+                    icon = Icons.Rounded.Info,
+                    iconShape = MaterialShapes.Cookie9Sided.toShape(),
+                    iconContainer = colors.primary,
+                    iconTint = colors.onPrimary,
                     onCopy = { copy("Inami ${InamiConstants.APP_VERSION}") },
                     modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
-                InteractiveDacTile(
-                    label = "DAC driver",
-                    accent = colors.tertiary,
-                    driver = driver,
+                VersionChip(
+                    side = ChipSide.END,
+                    label = (driver as? DriverVersionState.Loaded)?.build?.let { "DAC driver · $it" } ?: "DAC driver",
+                    value = when (driver) {
+                        DriverVersionState.Loading -> "Loading"
+                        is DriverVersionState.Loaded -> driver.release
+                        DriverVersionState.Unavailable -> "No driver"
+                    },
+                    valueColor = if (driver == DriverVersionState.Unavailable) colors.error else colors.onSurface,
+                    icon = Icons.Rounded.Usb,
+                    iconShape = MaterialShapes.Clover4Leaf.toShape(),
+                    iconContainer = colors.tertiary,
+                    iconTint = colors.onTertiary,
+                    loading = driver == DriverVersionState.Loading,
                     onCopy = (driver as? DriverVersionState.Loaded)?.let { loaded ->
                         { copy("Inami DAC driver ${loaded.version}") }
                     },
@@ -530,177 +552,102 @@ private class HighlightSpec(
     val accentIndex: Int,
 )
 
+private enum class ChipSide { START, END }
+
+/** One half of the connected version pair in the hero; tap copies, the icon briefly turns into a check. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun InteractiveVersionTile(
+private fun VersionChip(
+    side: ChipSide,
     label: String,
-    accent: Color,
     value: String,
-    caption: String,
-    onCopy: () -> Unit,
+    icon: ImageVector,
+    iconShape: Shape,
+    iconContainer: Color,
+    iconTint: Color,
+    onCopy: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    valueColor: Color = MaterialTheme.colorScheme.onSurface,
+    loading: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
-    val scope = rememberCoroutineScope()
+    val motion = InamiMotion.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val inner by animateDpAsState(
+        targetValue = if (pressed) ChipPressedInnerCorner else ChipInnerCorner,
+        animationSpec = spring(dampingRatio = motion.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
+        label = "versionChipCorner",
+    )
+    val shape = when (side) {
+        ChipSide.START -> RoundedCornerShape(topStart = ChipOuterCorner, bottomStart = ChipOuterCorner, topEnd = inner, bottomEnd = inner)
+        ChipSide.END -> RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = ChipOuterCorner, bottomEnd = ChipOuterCorner)
+    }
     var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1500)
+            copied = false
+        }
+    }
 
     Surface(
         onClick = {
             copied = true
-            onCopy()
-            scope.launch {
-                delay(1800)
-                copied = false
-            }
+            onCopy?.invoke()
         },
-        shape = TileShape,
+        enabled = onCopy != null,
+        shape = shape,
         color = colors.surfaceContainerLowest,
+        interactionSource = interactionSource,
         modifier = modifier,
     ) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(accent, RoundedCornerShape(4.dp)))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                )
-                AnimatedContent(
-                    targetState = copied,
-                    transitionSpec = { fadeIn() togetherWith fadeOut() },
-                    label = "copiedState",
-                ) { isCopied ->
-                    if (isCopied) {
-                        Icon(
-                            Icons.Rounded.Check,
-                            contentDescription = "Copied",
-                            tint = colors.primary,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    } else {
-                        Icon(
-                            Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy $label",
-                            tint = colors.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-            Text(
-                value,
-                style = MaterialTheme.typography.headlineSmallEmphasized,
-                color = accent,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                if (copied) "Copied to clipboard!" else caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (copied) colors.primary else colors.onSurfaceVariant,
-                maxLines = 2,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun InteractiveDacTile(
-    label: String,
-    accent: Color,
-    driver: DriverVersionState,
-    onCopy: (() -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    val motion = InamiMotion.current
-    val scope = rememberCoroutineScope()
-    var copied by remember { mutableStateOf(false) }
-
-    val onClickAction: (() -> Unit)? = onCopy?.let { copyAction ->
-        {
-            copied = true
-            copyAction()
-            scope.launch {
-                delay(1800)
-                copied = false
-            }
-        }
-    }
-
-    val body: @Composable () -> Unit = {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).background(accent, RoundedCornerShape(4.dp)))
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = colors.onSurfaceVariant,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
-                )
-                if (onClickAction != null) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                modifier = Modifier.size(36.dp).background(iconContainer, iconShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) {
+                    LoadingIndicator(Modifier.size(28.dp), color = iconTint)
+                } else {
                     AnimatedContent(
                         targetState = copied,
-                        transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        label = "dacCopied",
-                    ) { isCopied ->
+                        transitionSpec = {
+                            (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.6f)) togetherWith
+                                fadeOut(motion.fastEffects())
+                        },
+                        label = "versionChipIcon",
+                    ) { done ->
                         Icon(
-                            if (isCopied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                            contentDescription = "Copy $label",
-                            tint = if (isCopied) colors.primary else colors.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp),
+                            if (done) Icons.Rounded.Check else icon,
+                            contentDescription = if (done) "Copied" else null,
+                            tint = iconTint,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
-            AnimatedContent(
-                targetState = driver,
-                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                contentKey = { it::class },
-                label = "driverTile",
-            ) { current ->
-                when (current) {
-                    DriverVersionState.Loading -> LoadingIndicator(Modifier.size(36.dp))
-                    is DriverVersionState.Loaded -> Column {
-                        Text(
-                            current.release,
-                            style = MaterialTheme.typography.headlineSmallEmphasized,
-                            color = colors.tertiary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            if (copied) "Copied to clipboard!" else current.build?.let { "Build $it" } ?: "USB audio engine",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (copied) colors.primary else colors.onSurfaceVariant,
-                            maxLines = 2,
-                        )
-                    }
-                    DriverVersionState.Unavailable -> Column {
-                        Text(
-                            "Not loaded",
-                            style = MaterialTheme.typography.headlineSmallEmphasized,
-                            color = colors.error,
-                            maxLines = 1,
-                        )
-                        Text(
-                            "Native driver inactive",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2,
-                        )
-                    }
-                }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    value,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    color = valueColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-    }
-
-    if (onClickAction != null) {
-        Surface(onClick = onClickAction, shape = TileShape, color = colors.surfaceContainerLowest, modifier = modifier) { body() }
-    } else {
-        Surface(shape = TileShape, color = colors.surfaceContainerLowest, modifier = modifier) { body() }
     }
 }
 

@@ -72,7 +72,7 @@ internal fun DuplicateRulesSettings(
     }
     SwitchRow(
         title = "Match similar titles",
-        subtitle = "\"Song (Remastered)\", \"Song - 2024 Remaster\" and \"Song\" count as one when their lengths match.",
+        subtitle = "Remasters of the same length count as one",
         checked = rules.matchSimilarTitles,
         onCheckedChange = { viewModel.setDuplicateRules(rules.copy(matchSimilarTitles = it)) },
     )
@@ -82,9 +82,13 @@ internal fun DuplicateRulesSettings(
     )
     SwitchRow(
         title = "Merge artist spellings",
-        subtitle = "Show \"abc\" and \"ABC\", or \"Artist (feat. X)\" and \"Artist as X\", as one artist. The one with the most songs stays.",
+        subtitle = "Treat different spellings as one artist",
         checked = rules.mergeArtists,
         onCheckedChange = { viewModel.setDuplicateRules(rules.copy(mergeArtists = it)) },
+    )
+    SettingsExplainer(
+        "\"Song (Remastered)\", \"Song - 2024 Remaster\" and \"Song\" count as one when their lengths match. " +
+            "\"abc\" and \"ABC\", or \"Artist (feat. X)\" and \"Artist as X\", show as one artist; the one with the most songs stays.",
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Keep the copy with", style = MaterialTheme.typography.bodyLarge)
@@ -123,7 +127,7 @@ private fun DurationToleranceSlider(valueMs: Int, onCommit: (Int) -> Unit) {
             Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
         }
         Text(
-            "Copies further apart than this are treated as different versions and both stay.",
+            "Larger gaps count as separate versions",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

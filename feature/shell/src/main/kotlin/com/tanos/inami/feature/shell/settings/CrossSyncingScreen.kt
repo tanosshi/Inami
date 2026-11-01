@@ -222,12 +222,6 @@ fun CrossSyncingSettingsContent(
                     label = ::triggerLabel,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(
-                    "Automatic background syncing on a schedule is coming soon.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
 
                 SectionTitle("How to sync", strategyDescription(settings.crossSyncStrategy))
                 InamiConnectedChoiceGroup(
@@ -345,7 +339,7 @@ private fun EmptyLinks() {
             Icon(Icons.Rounded.SyncAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(16.dp))
             Text(
-                "No playlists linked yet. Link one to keep it the same here and on YouTube Music.",
+                "No linked playlists yet",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -709,7 +703,7 @@ internal fun crossSyncWorkflow(
         key = "running",
         icon = Icons.Filled.Sync,
         title = "Syncing playlists",
-        supportingText = "Each linked playlist is processed independently.",
+        supportingText = "Working through linked playlists",
     )
     syncState is CrossSyncUiState.Complete && syncState.report.downloadsPaused > 0 -> CrossSyncWorkflow(
         key = "downloads-paused",

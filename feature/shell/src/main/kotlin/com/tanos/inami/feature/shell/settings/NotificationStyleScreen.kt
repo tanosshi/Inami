@@ -108,7 +108,7 @@ private fun NotificationStyleScreen(
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
                 Text("Notification player", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Text(
-                    "Pick up to four buttons for the music notification and lock screen. They sit around play and pause in this order.",
+                    "Up to four buttons, shown around play and pause",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 4.dp),

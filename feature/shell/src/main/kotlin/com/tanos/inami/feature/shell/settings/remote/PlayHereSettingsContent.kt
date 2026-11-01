@@ -61,7 +61,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
     if (on.isEmpty()) Hint("Turn on at least one source to play other devices' songs here.")
     SwitchRow(
         title = "Try the next source",
-        subtitle = "When one source can't play a song, try the next one and say which one plays.",
+        subtitle = "Fall back when a source fails",
         checked = settings.fallback,
         onCheckedChange = { value -> update { it.copy(fallback = value) } },
     )

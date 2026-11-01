@@ -41,7 +41,7 @@ internal fun PlaylistDisplaySettings(
     val current = display ?: LibraryDisplaySettings()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    PickerBlock("Playlist page", "How a playlist or album looks once you open it.") {
+    PickerBlock("Playlist page", null) {
         MotionChoiceGrid(
             options = PlaylistScreenStyle.entries,
             selected = current.playlistScreenStyle,
@@ -62,7 +62,7 @@ internal fun PlaylistDisplaySettings(
     ) {
         SwitchRow(
             title = "Show album covers",
-            subtitle = "Show each song's cover in playlists instead of its number. Poster always shows both.",
+            subtitle = "Covers instead of track numbers",
             checked = showCovers,
             onCheckedChange = onShowCoversChange,
         )
@@ -115,7 +115,7 @@ internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = 
     ) {
         SwitchRow(
             title = "Artist logos",
-            subtitle = "Show the artist's logo or signature over their photo when one can be found online.",
+            subtitle = "Logos over artist photos when available",
             checked = current.artistLogos,
             enabled = display != null,
             onCheckedChange = { enabled -> viewModel.update { it.copy(artistLogos = enabled) } },

@@ -293,7 +293,7 @@ private fun ResetEnrichmentQueueDialog(
         },
         text = {
             Text(
-                "Every song will be queued for metadata enrichment again. Nothing will be lost—your existing metadata stays in place while providers check for updates.",
+                "Every song is queued again. Existing metadata stays.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

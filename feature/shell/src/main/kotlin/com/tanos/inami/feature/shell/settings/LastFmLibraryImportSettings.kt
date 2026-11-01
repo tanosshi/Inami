@@ -115,7 +115,7 @@ internal fun LastFmLibraryImportSettings(
     SwitchRow(
         title = "Bring Last.fm favourites into your library",
         subtitle = if (connected) {
-            "Songs you played most on Last.fm lately but don't have here land in a \"From Last.fm\" playlist."
+            "Recent top songs you don't have go to \"From Last.fm\""
         } else {
             "Connect Last.fm to use your scrobbles"
         },
@@ -130,10 +130,7 @@ internal fun LastFmLibraryImportSettings(
             InamiConnectedChoiceGroup(
                 options = LastFmImportPeriod.entries,
                 selected = config.period,
-                onSelect = { period ->
-                    haptic.toggleSwitch()
-                    viewModel.update { it.copy(period = period) }
-                },
+                onSelect = { period -> viewModel.update { it.copy(period = period) } },
                 label = { it.label },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -145,10 +142,7 @@ internal fun LastFmLibraryImportSettings(
             InamiConnectedChoiceGroup(
                 options = LastFmImportMode.entries,
                 selected = config.mode,
-                onSelect = { mode ->
-                    haptic.toggleSwitch()
-                    viewModel.update { it.copy(mode = mode) }
-                },
+                onSelect = { mode -> viewModel.update { it.copy(mode = mode) } },
                 label = { if (it == LastFmImportMode.STREAM) "Stream" else "Download" },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -169,7 +163,7 @@ internal fun LastFmLibraryImportSettings(
     ImportReveal(shown) {
         ExclusionChips(
             title = "Leave out",
-            description = "Songs by these artists or in these genres are never brought in.",
+            description = "Never brought in",
             artists = config.excludedArtists,
             genres = config.excludedGenres,
             source = viewModel,
@@ -218,11 +212,6 @@ private fun SongCountRange(config: LastFmLibraryImport, onCommit: (Int, Int) -> 
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        Text(
-            "At least the lower number, more when you played more of them a few times, never past the upper one.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
         RangeSlider(
             value = shown,
             onValueChange = { value ->

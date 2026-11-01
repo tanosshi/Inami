@@ -162,7 +162,6 @@ internal fun <T> ChoiceRow(
     onSelect: (T) -> Unit,
     disabledReason: (T) -> String? = { null },
 ) {
-    val haptic = LocalHapticController.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             SettingsRowIcon(title = title)
@@ -176,10 +175,7 @@ internal fun <T> ChoiceRow(
         InamiConnectedChoiceGroup(
             options = options,
             selected = selected,
-            onSelect = {
-                haptic.quickClick()
-                onSelect(it)
-            },
+            onSelect = onSelect,
             label = label,
             modifier = Modifier.fillMaxWidth(),
             disabledReason = disabledReason,

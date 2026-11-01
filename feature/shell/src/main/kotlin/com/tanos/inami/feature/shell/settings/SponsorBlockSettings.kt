@@ -34,11 +34,11 @@ internal fun SponsorBlockSettingsRows(
     SettingsSubheader("SponsorBlock")
     SwitchRow(
         title = "Skip non-music parts",
-        subtitle = "Jump over talking, intros, sponsors and other parts of YouTube videos that the SponsorBlock " +
-            "community marked. Lookups never reveal which video is playing.",
+        subtitle = "Skip talking, intros and sponsors marked by SponsorBlock",
         checked = settings.enabled,
         onCheckedChange = { viewModel.setSponsorBlock(settings.copy(enabled = it)) },
     )
+    if (settings.enabled) SettingsExplainer("Lookups never reveal which video is playing.")
     AnimatedVisibility(
         visible = settings.enabled,
         enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
@@ -81,7 +81,7 @@ internal fun SponsorBlockSettingsRows(
     ) {
         SwitchRow(
             title = "Keep synced lyrics in time",
-            subtitle = "Lyrics follow the song, not the video, so intros and skipped parts never push them out of step.",
+            subtitle = "Lyrics follow the song, not the video",
             checked = settings.alignLyrics,
             onCheckedChange = { viewModel.setSponsorBlock(settings.copy(alignLyrics = it)) },
         )

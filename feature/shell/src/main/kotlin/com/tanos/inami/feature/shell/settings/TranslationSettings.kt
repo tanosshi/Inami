@@ -78,6 +78,8 @@ internal fun TranslationSettingsSection(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onShowIconChange: (Boolean) -> Unit,
+    onOnlineTranslationsChange: (Boolean) -> Unit,
+    onSingleEngineChange: (Boolean) -> Unit,
 ) {
     var showMusixmatchDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -85,7 +87,16 @@ internal fun TranslationSettingsSection(
     val enabled = settings.translationProvidersEnabled
     val order = settings.translationProviderOrder
     val effective = effectiveTranslationProviders(order, enabled)
+    val networking = settings.networking
+    val online = !networking.offlineMode
 
+    SwitchRow(
+        title = "Online translations",
+        subtitle = if (online) "Translate lyrics and comments online" else "Off while offline mode is on",
+        checked = networking.translationsEnabled,
+        enabled = online,
+        onCheckedChange = onOnlineTranslationsChange,
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -145,7 +156,7 @@ internal fun TranslationSettingsSection(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Provider priority", style = MaterialTheme.typography.titleSmall)
             Text(
-                "Hold and drag to reorder. The topmost available result is used.",
+                "Drag to reorder. The top result is used.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -158,6 +169,13 @@ internal fun TranslationSettingsSection(
             )
         }
     }
+    SwitchRow(
+        title = "Use one translation engine",
+        subtitle = "Only ask the top engine",
+        checked = networking.singleTranslationEngine,
+        enabled = online && networking.translationsEnabled,
+        onCheckedChange = onSingleEngineChange,
+    )
 
     Row(
         modifier = Modifier
@@ -208,21 +226,21 @@ internal fun TranslationSettingsSection(
 
     SwitchRow(
         title = "Automatically translate lyrics",
-        subtitle = "Translate lyrics to your language as soon as they load.",
+        subtitle = "When lyrics load",
         checked = settings.autoTranslateLyrics,
         onCheckedChange = onAutoTranslateChange,
         enabled = effective.isNotEmpty(),
     )
     SwitchRow(
         title = "Automatically translate comments",
-        subtitle = "Translate comments written in another language as soon as they load.",
+        subtitle = "When comments load",
         checked = settings.autoTranslateComments,
         onCheckedChange = onAutoTranslateCommentsChange,
         enabled = effective.any { it != TranslationProvider.MUSIXMATCH },
     )
     SwitchRow(
         title = "Auto save translations",
-        subtitle = "Every song will be translated in the background.",
+        subtitle = "Translate every song in the background",
         checked = settings.autoSaveTranslations,
         onCheckedChange = onAutoSaveChange,
         enabled = effective.isNotEmpty(),
@@ -236,7 +254,7 @@ internal fun TranslationSettingsSection(
         Column(Modifier.weight(1f)) {
             Text("Save all song translations now", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Translate every song with lyrics to your selected language.",
+                "Translate all lyrics now",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -277,7 +295,7 @@ internal fun TranslationSettingsSection(
     }
     SwitchRow(
         title = "Show translate icon on lyrics",
-        subtitle = "Show a translate button in the corner of the lyrics view.",
+        subtitle = "Button in the lyrics corner",
         checked = settings.showTranslateIconOnLyrics,
         onCheckedChange = onShowIconChange,
     )
@@ -302,8 +320,7 @@ internal fun TranslationSettingsSection(
             title = { Text("Enable Musixmatch?") },
             text = {
                 Text(
-                    "Musixmatch lyric fetching in the metadata enricher will also be " +
-                        "enabled, since translations come from the same service.",
+                    "This also turns on Musixmatch lyrics in the enricher.",
                 )
             },
             confirmButton = {

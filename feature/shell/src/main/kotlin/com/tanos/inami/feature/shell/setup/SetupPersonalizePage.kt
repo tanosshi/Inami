@@ -154,7 +154,7 @@ internal fun SetupPersonalizePage(
                 index = 3,
                 count = 4,
                 icon = Icons.AutoMirrored.Rounded.VolumeUp,
-                title = "Volume normalizing",
+                title = "Volume normalization",
                 description = "Keeps loudness even.",
                 checked = settings.volumeNormalizationEnabled,
                 onCheckedChange = viewModel::setVolumeNormalization,

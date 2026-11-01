@@ -164,9 +164,9 @@ private fun ExternalAudioOutputSettings(
         title = "Output",
         subtitle = when (settings.mode) {
             ExternalAudioMode.DIRECT_WHEN_AVAILABLE ->
-                "Music goes straight to the USB DAC, bypassing Android's mixer and Samsung processing."
+                "Straight to the USB DAC, bypassing Android"
             ExternalAudioMode.ANDROID_AUDIO ->
-                "Speakers, Bluetooth and wired headphones through Android, with Inami's quality path."
+                "Speakers, Bluetooth and wired, through Android"
         },
         options = ExternalAudioMode.entries,
         selected = settings.mode,
@@ -201,7 +201,7 @@ private fun PhoneAudioSettings(
     SettingsSubheader(title)
     SwitchRow(
         title = "Match the output's sample rate",
-        subtitle = "Convert once with libsoxr to the rate ${state.androidPath.route.name} runs at (${state.androidPath.route.mixerRateHz.kHzLabel()}), so Android's resampler never touches the music.",
+        subtitle = "Resample once to ${state.androidPath.route.name}'s ${state.androidPath.route.mixerRateHz.kHzLabel()} with libsoxr",
         checked = settings.matchOutputRate,
         onCheckedChange = actions::setMatchOutputRate,
     )
@@ -210,12 +210,16 @@ private fun PhoneAudioSettings(
     }
     SwitchRow(
         title = "Dolby Atmos & sound effects",
-        subtitle = "Let Samsung's Dolby Atmos, SoundAlive and equalizer apps process Inami. Turn off for an untouched signal.",
+        subtitle = "Let system effects process Inami",
         checked = settings.systemAudioEffects,
         onCheckedChange = actions::setSystemAudioEffects,
     )
-    FullResolutionDecodingRow(settings.phoneSoftwareDecoder, actions::setPhoneSoftwareDecoder)
-    FloatDecodingRow(settings.floatLossyDecoding, actions::setFloatLossyDecoding)
+    DecodingRows(
+        fullResolution = settings.phoneSoftwareDecoder,
+        onFullResolutionChange = actions::setPhoneSoftwareDecoder,
+        floatLossy = settings.floatLossyDecoding,
+        onFloatLossyChange = actions::setFloatLossyDecoding,
+    )
     SettingsSubheader("DSD")
     DsdConversionRows(
         rate = settings.phoneDsdPcmRate,
@@ -225,7 +229,7 @@ private fun PhoneAudioSettings(
     )
     if (state.androidPath.route.kind == AndroidOutputKind.BLUETOOTH) {
         SettingsNote(
-            "Bluetooth always re-encodes audio (SSC, LDAC, AAC). Choose the earbuds' highest-quality mode in their companion app.",
+            "Bluetooth re-encodes audio. Pick the best codec in your earbuds' app.",
         )
     }
 }
@@ -254,17 +258,17 @@ private fun UsbDacSettings(
         DacPicker(state.live.devices, state.live.selectedDeviceId, actions::selectDevice)
     }
     if (!profile.checked) {
-        SettingsNote("Connect and allow USB access to check support. Until then every option stays available.")
+        SettingsNote("Connect the DAC to check what it supports")
     }
     ChoiceRow(
         title = "Output method",
         subtitle = when (settings.usbOutputMethod) {
             UsbOutputMethod.AUTOMATIC ->
-                "Inami's own USB engine. If it can't run $name, Android's USB driver takes over so music keeps playing."
+                "Inami's USB engine, Android's driver as backup"
             UsbOutputMethod.INAMI_ENGINE ->
-                "Only Inami's USB engine, bypassing Android completely. If it fails, the setting below decides."
+                "Inami's USB engine only"
             UsbOutputMethod.ANDROID_DRIVER ->
-                "Android's USB driver, the path mpv and most players use. Android 14+ runs the DAC at each track's rate; volume, effects and other apps' sounds work as usual."
+                "Android's USB driver. Volume and effects work as usual."
         },
         options = UsbOutputMethod.entries,
         selected = settings.usbOutputMethod,
@@ -290,10 +294,13 @@ private fun UsbDacSettings(
     SettingsSubheader("Sound")
     SwitchRow(
         title = "Bit-perfect playback",
-        subtitle = "Deliver the decoded samples unchanged. ReplayGain, normalization, equalizer, crossfade and software volume step aside while active.",
+        subtitle = "Samples reach the DAC unchanged",
         checked = settings.bitPerfectEnabled,
         onCheckedChange = actions::setBitPerfect,
     )
+    if (settings.bitPerfectEnabled) {
+        SettingsExplainer("ReplayGain, normalization, equalizer, crossfade and software volume pause while bit-perfect is active.")
+    }
     AnimatedVisibility(settings.bitPerfectEnabled) {
         val notes = listOfNotNull(
             profile.bitPerfectLimit,
@@ -313,11 +320,11 @@ private fun UsbDacSettings(
         title = "Volume",
         subtitle = when (volumeMode) {
             UsbVolumeMode.AUTO -> if (settings.bitPerfectEnabled) {
-                "Full level while bit-perfect holds; otherwise the volume buttons and Inami's slider set the level."
+                "Full level while bit-perfect, otherwise software"
             } else {
-                "The volume buttons and Inami's slider set the level, applied by Inami with dither."
+                "Volume buttons, with dither"
             }
-            UsbVolumeMode.SOFTWARE -> "Inami always sets the level from the volume buttons, with dither. Rules out bit-perfect."
+            UsbVolumeMode.SOFTWARE -> "Always software, with dither. No bit-perfect."
             else -> "Always full level. Use the DAC or amplifier knob."
         },
         options = listOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE, UsbVolumeMode.FIXED, UsbVolumeMode.HARDWARE),
@@ -366,7 +373,7 @@ private fun UsbDacSettings(
     }
     ChipChoiceRow(
         title = "Highest rate",
-        subtitle = "Resample anything faster down to this. Helps DACs that click or drop out at their top rates.",
+        subtitle = "Cap the rate for DACs that click at their top rates",
         options = RATE_LIMITS,
         selected = settings.maxSampleRateHz,
         label = { it?.kHzLabel() ?: "No limit" },
@@ -383,7 +390,7 @@ private fun UsbDacSettings(
     SwitchRow(
         title = "Resample rates the DAC can't play",
         subtitle = if (profile.resamplingEverNeeded) {
-            "Single-crystal DACs often lack one rate family. Convert with libsoxr instead of falling back to phone audio."
+            "Convert instead of falling back to phone audio"
         } else {
             "Not needed: $name runs every common rate natively."
         },
@@ -400,25 +407,23 @@ private fun UsbDacSettings(
         unavailableReason = "Nothing is resampled with these settings".takeUnless { resamplingPossible },
     )
 
-    FullResolutionDecodingRow(settings.softwareDecoder, actions::setSoftwareDecoder)
-    FloatDecodingRow(settings.floatLossyDecoding, actions::setFloatLossyDecoding)
+    DecodingRows(
+        fullResolution = settings.softwareDecoder,
+        onFullResolutionChange = actions::setSoftwareDecoder,
+        floatLossy = settings.floatLossyDecoding,
+        onFloatLossyChange = actions::setFloatLossyDecoding,
+    )
 
     SettingsSubheader("DSD")
     val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
     SwitchRow(
         title = "Native DSD (DoP)",
-        subtitle = profile.dopUnavailableReason ?: buildString {
-            append("Send DSD untouched inside DoP frames so the DAC decodes it itself. ")
-            if (profile.checked) {
-                append(
-                    "On $name: " + DacSupportProfile.DOP_DSD_RATES.joinToString { dsd ->
-                        "${Dsd.label(dsd)} ${if (dsd in dopRates) "native" else "as PCM"}"
-                    } + ". ",
-                )
-            } else {
-                append("DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz. ")
+        subtitle = profile.dopUnavailableReason ?: if (profile.checked) {
+            "On $name: " + DacSupportProfile.DOP_DSD_RATES.joinToString { dsd ->
+                "${Dsd.label(dsd)} ${if (dsd in dopRates) "native" else "as PCM"}"
             }
-            append("Plays at full level; other DSD is converted to PCM.")
+        } else {
+            "The DAC decodes DSD itself"
         },
         checked = settings.dsdNativeDop && profile.dopUnavailableReason == null,
         onCheckedChange = { enable ->
@@ -430,6 +435,12 @@ private fun UsbDacSettings(
         },
         enabled = profile.dopUnavailableReason == null,
     )
+    if (profile.dopUnavailableReason == null) {
+        SettingsExplainer(
+            "DoP sends DSD untouched so the DAC decodes it itself, always at full level. " +
+                "DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz; other DSD is converted to PCM.",
+        )
+    }
     if (settings.dsdNativeDop && !settings.fixedOutputWarningAccepted && profile.dopUnavailableReason == null) {
         FullLevelWarning(
             text = "Native DSD has no volume control, so DSD is converted to PCM until full-level output is confirmed.",
@@ -448,7 +459,7 @@ private fun UsbDacSettings(
     SettingsSubheader("Connection")
     ChoiceRow(
         title = "Buffer",
-        subtitle = "Larger buffers ride out busy moments; smaller ones react faster to seeking.",
+        subtitle = "Larger is steadier, smaller seeks faster",
         options = UsbBufferProfile.entries,
         selected = settings.bufferProfile,
         label = UsbBufferProfile::label,
@@ -456,30 +467,26 @@ private fun UsbDacSettings(
     )
     SwitchRow(
         title = "Pause when disconnected",
-        subtitle = "Pause instead of jumping to the phone speaker when the DAC is unplugged.",
+        subtitle = "Don't switch to the speaker when unplugged",
         checked = settings.pauseOnDisconnect,
         onCheckedChange = actions::setPauseOnDisconnect,
     )
     SwitchRow(
         title = "Resume after reconnect",
-        subtitle = if (settings.pauseOnDisconnect) {
-            "Continue once the same DAC is back and verified."
-        } else {
-            "Needs Pause when disconnected: without the pause there is nothing to resume."
-        },
+        subtitle = if (settings.pauseOnDisconnect) "When the same DAC returns" else "Needs Pause when disconnected",
         checked = settings.resumeAfterReconnect && settings.pauseOnDisconnect,
         onCheckedChange = actions::setResumeAfterReconnect,
         enabled = settings.pauseOnDisconnect,
     )
     SwitchRow(
         title = "Stay connected while paused",
-        subtitle = "Keeps the DAC clocked with silence so resuming is instant and pop-free.",
+        subtitle = "Instant, pop-free resume",
         checked = settings.keepConnectionWhilePaused,
         onCheckedChange = actions::setKeepConnectionWhilePaused,
     )
     ChoiceRow(
         title = "If the DAC stops working",
-        subtitle = "When the DAC can't start, is unplugged or loses access.",
+        subtitle = null,
         options = ExternalAudioFailurePolicy.entries,
         selected = settings.failurePolicy,
         label = ExternalAudioFailurePolicy::label,
@@ -488,9 +495,9 @@ private fun UsbDacSettings(
     ChoiceRow(
         title = "Formats the DAC can't play",
         subtitle = when (settings.unsupportedFormatPolicy) {
-            UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID -> "Play them through phone audio instead."
-            UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> "Resample to a rate the DAC runs, even with resampling off above."
-            UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> "Stop rather than leave the DAC."
+            UnsupportedUsbFormatPolicy.FALLBACK_TO_ANDROID -> "Play through phone audio"
+            UnsupportedUsbFormatPolicy.CONVERT_TO_PCM -> "Resample to a supported rate"
+            UnsupportedUsbFormatPolicy.STOP_PLAYBACK -> "Stop instead of leaving the DAC"
         },
         options = UnsupportedUsbFormatPolicy.entries,
         selected = settings.unsupportedFormatPolicy,
@@ -544,7 +551,7 @@ private fun DsdConversionRows(
 ) {
     ChoiceRow(
         title = "Convert DSD to",
-        subtitle = "PCM rate for DSD that isn't sent natively. Higher keeps more of DSD's ultrasonic range; 48 kHz-family DSD uses the matching rate.",
+        subtitle = "PCM rate for DSD not sent natively",
         options = DsdPcmRate.entries,
         selected = rate,
         label = { it.rateHz.kHzLabel() },
@@ -559,30 +566,37 @@ private fun DsdConversionRows(
     }
     SwitchRow(
         title = "SACD reference level (+6 dB)",
-        subtitle = "DSD is mastered 6 dB below PCM full scale. Raise it to match other music; a limiter prevents clipping.",
+        subtitle = "Match DSD loudness to PCM, limited to prevent clipping",
         checked = boost,
         onCheckedChange = onBoost,
     )
 }
 
 @Composable
-private fun FloatDecodingRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    SwitchRow(
-        title = "Float decoding for lossy formats",
-        subtitle = "Decode Vorbis, Opus, MP3 and AAC with FFmpeg in 32-bit float, like mpv. Peaks above full scale are eased down instead of clipping into crackles.",
-        checked = checked,
-        onCheckedChange = onCheckedChange,
-    )
-}
-
-@Composable
-private fun FullResolutionDecodingRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun DecodingRows(
+    fullResolution: Boolean,
+    onFullResolutionChange: (Boolean) -> Unit,
+    floatLossy: Boolean,
+    onFloatLossyChange: (Boolean) -> Unit,
+) {
     SwitchRow(
         title = "Full-resolution decoding",
-        subtitle = "Decode with FFmpeg instead of the phone's codecs so 24-bit files stay intact. Dolby Atmos and DTS always use the phone's licensed decoders.",
-        checked = checked,
-        onCheckedChange = onCheckedChange,
+        subtitle = "Keep 24-bit files intact with FFmpeg",
+        checked = fullResolution,
+        onCheckedChange = onFullResolutionChange,
     )
+    SwitchRow(
+        title = "Float decoding for lossy formats",
+        subtitle = "Decode MP3, AAC, Opus and Vorbis in float to prevent clipping",
+        checked = floatLossy,
+        onCheckedChange = onFloatLossyChange,
+    )
+    if (fullResolution || floatLossy) {
+        SettingsExplainer(
+            "FFmpeg replaces the phone's codecs; Dolby Atmos and DTS always use the phone's licensed decoders. " +
+                "Float decoding eases peaks above full scale down instead of clipping into crackles.",
+        )
+    }
 }
 
 @Composable
@@ -593,7 +607,7 @@ private fun ResamplerQualityChoice(
 ) {
     ChoiceRow(
         title = "Resampler quality",
-        subtitle = "Very high uses a longer sinc filter: cleaner, slightly more battery.",
+        subtitle = "Very high: cleaner, slightly more battery",
         options = UsbResamplerQuality.entries,
         selected = selected,
         label = UsbResamplerQuality::label,

@@ -238,7 +238,7 @@ private fun AccountSegment(
                 },
                 title = signedInAs ?: "Not signed in",
                 supporting = if (signedInAs != null) {
-                    "Signed in. Searches and streams use this account."
+                    "Signed in"
                 } else {
                     "Sign in with the account from your Soulseek client."
                 },
@@ -486,8 +486,7 @@ private fun BlockListSegment(uploaders: List<HiddenUploader>, onShow: (HiddenUpl
                 ) {
                     if (uploaders.isEmpty()) {
                         Text(
-                            "When a Soulseek song can't be streamed, its error lets you ignore the uploader for an hour " +
-                                "or block them. They show up here.",
+                            "Uploaders you ignored or blocked from a playback error",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),

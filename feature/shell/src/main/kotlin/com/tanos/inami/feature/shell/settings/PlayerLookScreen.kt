@@ -509,7 +509,7 @@ private fun SectionControls(
                 },
                 onSelect = { shape -> onStyleChange { it.copy(coverShape = shape) } },
                 supporting = if (style.coverStyle == PlayerCoverStyle.FULL_BLEED) {
-                    "An edge-to-edge cover always fills the width. Pick Card under Style to shape it."
+                    "Pick Card under Style to change the shape"
                 } else {
                     null
                 },
@@ -619,7 +619,7 @@ private fun SectionControls(
             LookGroup {
                 LookSwitch(
                     "Output device",
-                    "Shows where audio plays and opens the system output picker",
+                    "Where audio plays",
                     style.showOutputDevice,
                 ) { enabled -> onStyleChange { it.copy(showOutputDevice = enabled) } }
                 LookReveal(style.showOutputDevice) {
@@ -630,7 +630,7 @@ private fun SectionControls(
                 PlayerControlStyle.PLAIN -> LookGroup {
                     LookSwitch(
                         "Separate bottom buttons",
-                        "Buttons stand apart, a little faint, instead of sharing one pill",
+                        "Instead of one shared pill",
                         style.separatedBottomActions,
                     ) { enabled -> onStyleChange { it.copy(separatedBottomActions = enabled) } }
                 }
