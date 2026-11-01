@@ -28,6 +28,7 @@ import androidx.room.TypeConverters
         MetadataCacheEntity::class,
         ProviderCommentsEntity::class,
         TelemetryCounterEntity::class,
+        TelemetryEventEntity::class,
         LyricsSearchIndexEntity::class,
         LyricsIndexStateEntity::class,
         LastFmHistoryImportEntity::class,
@@ -42,7 +43,7 @@ import androidx.room.TypeConverters
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
     ],
-    version = 34,
+    version = 36,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -51,6 +52,8 @@ import androidx.room.TypeConverters
         AutoMigration(from = 30, to = 31),
         AutoMigration(from = 31, to = 32, spec = PlayHistoryDetailsMigration::class),
         AutoMigration(from = 33, to = 34),
+        AutoMigration(from = 34, to = 35),
+        AutoMigration(from = 35, to = 36),
     ],
     exportSchema = true,
 )

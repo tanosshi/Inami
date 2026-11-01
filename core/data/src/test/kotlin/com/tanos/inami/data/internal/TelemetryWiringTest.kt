@@ -39,4 +39,23 @@ class TelemetryWiringTest {
         val new = mapOf<String, Any?>("a" to 9, "b" to 8, "c" to 7)
         assertEquals(setOf("a", "b", "c"), changedSettingKeys(old, new).toSet())
     }
+
+    @Test
+    fun `json blob settings report the fields that changed`() {
+        val old = """{"sound":"RAIN","volume":40,"mix":{"withMedia":false,"duck":20}}"""
+        val new = """{"sound":"FOREST","volume":40,"mix":{"withMedia":true,"duck":20}}"""
+        assertEquals(setOf("sound", "mix.withMedia"), changedJsonFields(old, new).toSet())
+    }
+
+    @Test
+    fun `json fields dropped back to their default count as changed`() {
+        assertEquals(listOf("volume"), changedJsonFields("""{"volume":40}""", "{}"))
+    }
+
+    @Test
+    fun `plain values and broken json report no fields`() {
+        assertTrue(changedJsonFields("DARK", "LIGHT").isEmpty())
+        assertTrue(changedJsonFields(true, false).isEmpty())
+        assertTrue(changedJsonFields("{broken", """{"a":1}""").isEmpty())
+    }
 }

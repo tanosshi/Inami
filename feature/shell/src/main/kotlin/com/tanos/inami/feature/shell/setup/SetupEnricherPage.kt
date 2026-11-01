@@ -1,8 +1,12 @@
 package com.tanos.inami.feature.shell.setup
 
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.tanos.inami.feature.shell.settings.TelemetryOffDialog
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedVisibility
@@ -75,6 +79,11 @@ internal fun SetupEnricherPage(
         modifier = modifier,
     ) {
         SetupGroupTitle("Sources")
+        SetupNote(
+            Icons.Rounded.Info,
+            "Nothing is selected for you. A source you pick receives the details of the songs it looks up and your " +
+                "IP address; the servers each one contacts are listed under it.",
+        )
         when {
             sourcePlugins.isNotEmpty() -> SetupSegmentedColumn {
                 sourcePlugins.forEachIndexed { index, plugin ->
@@ -87,7 +96,8 @@ internal fun SetupEnricherPage(
                         title = plugin.entry.name,
                         description = when {
                             busy -> if (plugin.installed == null) "Installing…" else "Removing…"
-                            else -> plugin.entry.description
+                            plugin.entry.hosts.isEmpty() -> plugin.entry.description
+                            else -> "${plugin.entry.description}\nContacts ${plugin.entry.hosts.joinToString()}"
                         },
                         onClick = {
                             haptic.toggleSwitch()
@@ -149,6 +159,29 @@ internal fun SetupEnricherPage(
                 onCheckedChange = viewModel::setAutoEnrich,
             )
         }
+        var confirmTelemetryOff by remember { mutableStateOf(false) }
+        SetupGroupTitle("Statistics")
+        SetupSegmentedColumn {
+            SetupSwitchItem(
+                index = 0,
+                count = 1,
+                icon = Icons.Rounded.QueryStats,
+                title = "Local listening statistics",
+                description = "Records how you use Inami for your own stats and diagnostics. It never leaves this phone.",
+                checked = settings.telemetryEnabled,
+                onCheckedChange = { enabled -> if (enabled) viewModel.setTelemetry(true) else confirmTelemetryOff = true },
+            )
+        }
+        if (confirmTelemetryOff) {
+            TelemetryOffDialog(
+                onConfirm = {
+                    confirmTelemetryOff = false
+                    viewModel.setTelemetry(false)
+                },
+                onDismiss = { confirmTelemetryOff = false },
+            )
+        }
+
         AnimatedVisibility(
             visible = autoEnrich && !anyCategory && settings.customMetadataProviders.none { it.enabled },
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),

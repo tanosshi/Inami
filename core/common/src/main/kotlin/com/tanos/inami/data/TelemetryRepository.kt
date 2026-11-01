@@ -17,3 +17,11 @@ interface TelemetryRepository {
     /** Wipes every collected counter. */
     suspend fun reset()
 }
+
+/** Records nothing; the default where telemetry is optional (previews, tests). */
+object NoTelemetry : TelemetryRepository {
+    override fun record(category: String, key: String, delta: Long) = Unit
+    override fun recordDuration(category: String, key: String, ms: Long) = Unit
+    override suspend fun rawReport(): String = ""
+    override suspend fun reset() = Unit
+}

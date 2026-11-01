@@ -56,6 +56,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     @param:LocalBackend private val player: Lazy<PlayerController>,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val telemetry: TelemetryRepository,
 ) : SoulseekDownloadController {
     @Volatile
     private var activeStreamId: String? = null
@@ -93,8 +94,10 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            telemetry.record("soulseek", "signIn:failed")
             throw UserFacingException(signInFailureMessage(error), error)
         }
+        telemetry.record("soulseek", "signIn:ok")
         val account = result.username.ifBlank { trimmed }
         settings.setSoulseekUsername(account)
         return account
@@ -132,11 +135,15 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
 
     private fun beginTransfer(title: String, phase: SoulseekTransferPhase): Long {
         val id = transferIds.incrementAndGet()
+        telemetry.record("soulseek", "transfer:${phase.name.lowercase()}")
         _transfers.update { it + SoulseekTransfer(id, title, phase) }
         return id
     }
 
     private fun updateTransfer(id: Long, phase: SoulseekTransferPhase?, message: String? = null) {
+        if (phase != null && _transfers.value.firstOrNull { it.id == id }?.phase != phase) {
+            telemetry.record("soulseek", "transfer:${phase.name.lowercase()}")
+        }
         _transfers.update { list ->
             if (phase == null) {
                 list.filterNot { it.id == id }
@@ -178,6 +185,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             _status.value = "Cannot stream: missing Soulseek result details"
             return
         }
+        telemetry.record("soulseek", "stream")
         stopStream()
         val destTreeUri = settings.observeSettings().first().downloadTreeUri
         val id = streamIdOf(item, title, artist)
