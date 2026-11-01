@@ -235,6 +235,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
         artistDao.clear()
         genreDao.clear()
         File(context.filesDir, "embedded_artwork").deleteRecursively()
+        File(context.filesDir, com.tanos.inami.data.metadata.FetchedImageStore.DIR_NAME).deleteRecursively()
+        com.tanos.inami.common.diagnostics.FakeLibrary.artworkDir(context).deleteRecursively()
+        com.tanos.inami.common.diagnostics.FakeLibrary.artistArtDir(context).deleteRecursively()
         Unit
     }
 

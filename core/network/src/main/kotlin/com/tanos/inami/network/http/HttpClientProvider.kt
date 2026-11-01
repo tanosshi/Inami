@@ -43,6 +43,7 @@ object HttpClientProvider {
         // Inside the retry loop so every retry also waits for a permit.
         rateLimiter?.let { builder.addInterceptor(HostRateLimitInterceptor(it)) }
 
+        if (com.tanos.inami.common.diagnostics.PerfDiagnostics.enabled) builder.eventListenerFactory(PerfHttpEvents.FACTORY)
         if (enableLogging) {
             builder.addInterceptor(
                 HttpLoggingInterceptor { line ->

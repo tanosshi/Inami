@@ -1,0 +1,57 @@
+Inami
+Copyright (C) 2026 tanosshi and contributors
+
+Inami is free software, released under the GNU General Public License version 3 (see LICENSE).
+The complete list of libraries in a given build, with versions and licences, is shown in the app
+under Settings > About > Open-source licences. This file summarises what ships in the app.
+
+-------------------------------------------------------------------------------
+Code adapted from other GPL-3.0 projects
+-------------------------------------------------------------------------------
+
+- LastWave (https://github.com/Clash-Projects/LastWave-native), GPL-3.0, by Duxtami and Ajisth:
+  the Glass player look, its flowing artwork background, liquid-glass controls and theme swatches.
+- BitChord (https://github.com/kushagrasinghx/BitChord), GPL-3.0, by Kushagra Singh:
+  the Frosted, Spotlight and Gradient card player looks, their backdrops and player glyphs.
+
+The copyright in that code stays with its authors. Because of this code, no additional permission
+under GPL section 7 is granted for Inami as a whole.
+
+-------------------------------------------------------------------------------
+Libraries that are not under the Apache License 2.0
+-------------------------------------------------------------------------------
+
+- media3-ffmpeg-decoder (org.jellyfin.media3), GNU GPL 3.0 only
+  Contains FFmpeg (https://ffmpeg.org), GNU LGPL 2.1 or later. Compiled decoders: FLAC, ALAC,
+  PCM mu-law/A-law, MP3, AAC, AC-3, E-AC-3, DTS, MLP and TrueHD.
+  Source: https://github.com/jellyfin/jellyfin-androidx-media
+- jaudiotagger (com.github.Adonai), GNU LGPL 2.1
+- colormath (com.github.ajalt.colormath), MIT
+- material-color-utilities and material-kolor (com.materialkolor), MIT
+- checker-qual (org.checkerframework), MIT
+- slf4j-api (org.slf4j), MIT
+- glance-appwidget-external-protobuf (androidx.glance), BSD 3-Clause
+
+-------------------------------------------------------------------------------
+Libraries under the Apache License 2.0
+-------------------------------------------------------------------------------
+
+AndroidX and Jetpack (androidx.*), including Compose, Material 3, Media3, Room, DataStore,
+Navigation 3, Paging, WorkManager, Glance and Hilt; JetBrains Kotlin, kotlinx and Compose
+Multiplatform (org.jetbrains.*); Dagger (com.google.dagger); Guava, Gson, Tink, Error Prone,
+J2ObjC annotations, Accompanist and JSR-305 (com.google.*); OkHttp, Okio and Retrofit
+(com.squareup.*); Coil 3 (io.coil-kt.coil3); Backdrop by Kyant (io.github.kyant0); Ktor
+(io.ktor); Poko (dev.drewhamilton.poko); Typesafe Config (com.typesafe); Jansi
+(org.fusesource.jansi); JSpecify (org.jspecify); jakarta.inject and javax.inject.
+
+The Google Play build contains no proprietary libraries.
+
+-------------------------------------------------------------------------------
+Bundled fonts and sounds
+-------------------------------------------------------------------------------
+
+- Figtree, Google Sans Flex, Inter, Nunito Sans and Roboto: SIL Open Font License 1.1
+  (https://openfontlicense.org)
+- Ambience sounds from Freesound (https://freesound.org) by be-steele, klau78, pblzr, skrafft and
+  speakwithanimals: CC0 1.0. The noise sounds are generated.
+- Icons: Material Symbols, Apache License 2.0

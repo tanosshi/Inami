@@ -20,11 +20,16 @@ import com.tanos.inami.model.PluginIndexEntry
 import com.tanos.inami.model.PluginRepositoryIndex
 import com.tanos.inami.model.PluginRepositorySource
 import com.tanos.inami.model.PluginType
+import com.tanos.inami.model.RetainedCredit
 import com.tanos.inami.model.SourcePluginDefinition
 import com.tanos.inami.model.ThemePluginDefinition
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -72,6 +77,8 @@ internal class PluginRepositoryImpl @Inject constructor(
     override val catalog: StateFlow<PluginCatalog> = _catalog.asStateFlow()
 
     override val canAddRepositories: Boolean get() = policy.customRepositories
+
+    override suspend fun loadInstalled() = withContext(ioDispatcher) { mutex.withLock { ensureLoaded() } }
 
     override suspend fun refresh() = withContext(ioDispatcher) {
         mutex.withLock { ensureLoaded() }
@@ -177,11 +184,12 @@ internal class PluginRepositoryImpl @Inject constructor(
                 PluginType.METADATA -> installMetadata(plugin.repository, entry, text)
                 PluginType.THEME -> installTheme(plugin.repository, entry, text)
                 PluginType.SOURCE -> installSource(plugin.repository, entry, text)
-            }
+            }.copy(credit = entry.credit)
             mutex.withLock {
                 ensureLoaded()
                 stored = stored.copy(
                     installed = stored.installed.filterNot { it.repositoryUrl == installed.repositoryUrl && it.id == installed.id } + installed,
+                    retainedCredits = stored.retainedCredits.filterNot { it.id == installed.id },
                 )
                 save()
             }
@@ -207,7 +215,13 @@ internal class PluginRepositoryImpl @Inject constructor(
         }
         mutex.withLock {
             ensureLoaded()
-            stored = stored.copy(installed = stored.installed.filterNot { it.repositoryUrl == installed.repositoryUrl && it.id == installed.id })
+            // Covers, photos and tags it fetched stay in the library, so its credit stays too.
+            val retained = installed.credit?.takeIf { installed.type == PluginType.SOURCE }
+                ?.let { RetainedCredit(installed.id, installed.name, it) }
+            stored = stored.copy(
+                installed = stored.installed.filterNot { it.repositoryUrl == installed.repositoryUrl && it.id == installed.id },
+                retainedCredits = stored.retainedCredits.filterNot { it.id == installed.id } + listOfNotNull(retained),
+            )
             save()
         }
         if (installed.type == PluginType.SOURCE) {
@@ -307,9 +321,9 @@ internal class PluginRepositoryImpl @Inject constructor(
     private fun download(url: String, limit: Long): ByteArray {
         val request = Request.Builder().url(url).get().build()
         okHttpClient.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("the server answered ${response.code}")
-            val body = response.body ?: throw IOException("the server sent nothing")
-            if (body.contentLength() > limit) throw IOException("the file is too large")
+            if (!response.isSuccessful) throw IOException("Server answered ${response.code}")
+            val body = response.body ?: throw IOException("Server sent nothing")
+            if (body.contentLength() > limit) throw IOException("File is too large")
             val bytes = body.byteStream().use { stream ->
                 val buffer = java.io.ByteArrayOutputStream()
                 val chunk = ByteArray(16 * 1024)
@@ -317,7 +331,7 @@ internal class PluginRepositoryImpl @Inject constructor(
                     val n = stream.read(chunk)
                     if (n < 0) break
                     buffer.write(chunk, 0, n)
-                    if (buffer.size() > limit) throw IOException("the file is too large")
+                    if (buffer.size() > limit) throw IOException("File is too large")
                 }
                 buffer.toByteArray()
             }
@@ -347,6 +361,7 @@ internal class PluginRepositoryImpl @Inject constructor(
         _catalog.update { catalog ->
             catalog.copy(
                 installed = installed,
+                retainedCredits = stored.retainedCredits,
                 repositories = catalog.repositories.map { state ->
                     val index = indexes[state.source.url]
                     state.copy(
@@ -386,7 +401,11 @@ internal class PluginRepositoryImpl @Inject constructor(
     private fun describe(error: Throwable): String = when (error) {
         is IllegalStateException, is IllegalArgumentException -> error.message ?: "The plugin was refused"
         is SerializationException -> "The repository's index isn't valid"
-        is IOException -> "Couldn't reach the repository: ${error.message ?: "network error"}"
+        is UnknownHostException -> "Offline or unknown address"
+        is SocketTimeoutException -> "Timed out"
+        is ConnectException -> "Connection refused"
+        is SSLException -> "Secure connection failed"
+        is IOException -> error.message ?: "Network error"
         else -> error.message ?: "Something went wrong"
     }
 
@@ -395,6 +414,7 @@ internal class PluginRepositoryImpl @Inject constructor(
         val repositories: List<PluginRepositorySource> = emptyList(),
         val installed: List<InstalledPlugin> = emptyList(),
         val defaultAdded: Boolean = false,
+        val retainedCredits: List<RetainedCredit> = emptyList(),
     )
 
     private companion object {

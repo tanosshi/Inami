@@ -19,9 +19,22 @@ data class LyricsUiState(
     val translateIconVisible: Boolean = false,
     val canAutoTranslate: Boolean = false,
     val translationError: String? = null,
+    val lyricsProvider: String? = null,
+    val translationProvider: String? = null,
 ) {
     val canLoad: Boolean get() = songId != null && !isLoading
 
     /** What the lyrics view should render right now. */
     val displayedLyrics: Lyrics get() = if (showTranslated && translated != null) translated else lyrics
+
+    /** Who supplied what is on screen: the online lyrics source and, while shown, the translator. */
+    val credit: String?
+        get() {
+            if (displayedLyrics !is Lyrics.Synced && displayedLyrics !is Lyrics.Plain) return null
+            val translator = translationProvider?.takeIf { showTranslated && translated != null }
+            return listOfNotNull(
+                lyricsProvider?.let { "Lyrics from $it" },
+                translator?.let { "Translation by $it" },
+            ).joinToString(" · ").ifEmpty { null }
+        }
 }

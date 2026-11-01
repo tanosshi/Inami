@@ -27,6 +27,7 @@ import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.LastFmPeriod
 import com.tanos.inami.model.NewRelease
 import com.tanos.inami.model.NewReleaseSettings
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.NewReleaseTrack
 import com.tanos.inami.model.ReleaseType
 import com.tanos.inami.data.NewReleaseRepository
@@ -380,7 +381,12 @@ class HomeViewModel @Inject constructor(
     private var lastReleaseFetch = NewReleaseFetch()
 
     private val newReleaseFetch: StateFlow<NewReleaseFetch> = combine(
-        settings.map { it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.offlineMode }.distinctUntilChanged(),
+        settings.map {
+            NewReleaseGate(
+                shown = it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.offlineMode,
+                sourceInstalled = it.installedSources.options.any(NEW_RELEASE_SOURCES::contains),
+            )
+        }.distinctUntilChanged(),
         settings.map { it.homeLayout.newReleases }.distinctUntilChanged(),
         rangeFor(HomeSection.NEW_RELEASES).flatMapLatest { range ->
             combine(
@@ -389,7 +395,7 @@ class HomeViewModel @Inject constructor(
             ) { local, lastFm -> local to lastFm }
         },
         newReleaseRefresh,
-    ) { enabled, config, (local, lastFm), refresh -> NewReleaseQuery(enabled, config, local, lastFm, refresh) }
+    ) { gate, config, (local, lastFm), refresh -> NewReleaseQuery(gate, config, local, lastFm, refresh) }
         .distinctUntilChanged()
         // Plays and Last.fm artists arrive one after another at start-up; checking each half-ready step made the
         // section appear and vanish, so only the settled inputs are checked.
@@ -397,8 +403,13 @@ class HomeViewModel @Inject constructor(
         .transformLatest { query ->
             val config = query.config
             val limit = if (config.showMultiple) config.maxShown else 1
-            if (!query.enabled) {
+            if (!query.gate.shown) {
                 emit(NewReleaseFetch())
+                return@transformLatest
+            }
+            // Releases come from Deezer, which is only asked once its source plugin is installed.
+            if (!query.gate.sourceInstalled) {
+                emit(NewReleaseFetch(checked = true, needsSource = true))
                 return@transformLatest
             }
             // Keeps the releases already on screen while checking again, so the section does not blink away.
@@ -435,6 +446,7 @@ class HomeViewModel @Inject constructor(
             checked = fetch.checked,
             windowDays = fetch.windowDays,
             caughtUp = fetch.checked && fetch.candidates.isNotEmpty() && unseen.isEmpty(),
+            needsSource = fetch.needsSource,
         )
     }
         .distinctUntilChanged()
@@ -756,6 +768,8 @@ data class NewReleaseState(
     val windowDays: Int = NewReleaseSettings().windowDays,
     /** Releases were found, but the user already marked all of them as seen. */
     val caughtUp: Boolean = false,
+    /** The Deezer source plugin that finds releases isn't installed. */
+    val needsSource: Boolean = false,
 )
 
 internal data class NewReleaseFetch(
@@ -764,7 +778,12 @@ internal data class NewReleaseFetch(
     val checked: Boolean = false,
     val windowDays: Int = NewReleaseSettings().windowDays,
     val limit: Int = NewReleaseSettings().maxShown,
+    val needsSource: Boolean = false,
 )
+
+private data class NewReleaseGate(val shown: Boolean, val sourceInstalled: Boolean)
+
+private val NEW_RELEASE_SOURCES = setOf(MetadataEnricherOption.COVERS_DEEZER, MetadataEnricherOption.ARTIST_IMAGES_DEEZER)
 
 data class NewReleaseSheetState(
     val release: NewRelease,
@@ -774,7 +793,7 @@ data class NewReleaseSheetState(
 )
 
 private data class NewReleaseQuery(
-    val enabled: Boolean,
+    val gate: NewReleaseGate,
     val config: NewReleaseSettings,
     val localPlays: Map<Long, Int>,
     val lastFmArtists: Map<Long, LastFmTasteArtist>,

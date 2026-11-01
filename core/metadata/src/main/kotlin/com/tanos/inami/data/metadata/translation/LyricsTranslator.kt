@@ -74,7 +74,8 @@ class LyricsTranslator(
         for (chunk in chunkLinesByBytes(lines)) {
             val url = "https://api.mymemory.translated.net/get" +
                 "?q=${chunk.joinToString("\n").metaEncoded()}" +
-                "&langpair=${source.metaEncoded()}%7C${target.metaEncoded()}"
+                "&langpair=${source.metaEncoded()}%7C${target.metaEncoded()}" +
+                "&de=${InamiConstants.CONTACT_EMAIL.metaEncoded()}"
             val json = http.getJson(url, mapOf("User-Agent" to ua), TRANSLATION_CALL_TIMEOUT_MS) ?: return null
             val blob = parseMyMemoryResponse(json) ?: return null
             translated += alignTranslated(chunk, blob) ?: return null

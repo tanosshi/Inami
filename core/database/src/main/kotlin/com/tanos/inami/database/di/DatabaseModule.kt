@@ -2,6 +2,10 @@ package com.tanos.inami.database.di
 
 import android.content.Context
 import androidx.room.Room
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.database.diagnostics.TimedOpenHelperFactory
+import com.tanos.inami.database.PerfLabDao
 import com.tanos.inami.database.ALL_MIGRATIONS
 import com.tanos.inami.database.INAMI_DATABASE_CALLBACK
 import com.tanos.inami.database.AlbumDao
@@ -38,6 +42,7 @@ object DatabaseModule {
         Room.databaseBuilder(context, InamiDatabase::class.java, InamiDatabase.NAME)
             .addMigrations(*ALL_MIGRATIONS)
             .addCallback(INAMI_DATABASE_CALLBACK)
+            .apply { if (PerfDiagnostics.enabled) openHelperFactory(TimedOpenHelperFactory(FrameworkSQLiteOpenHelperFactory())) }
             .build()
 
     @Provides fun provideSongDao(db: InamiDatabase): SongDao = db.songDao()
@@ -69,4 +74,6 @@ object DatabaseModule {
     @Provides fun provideEqualizerDao(db: InamiDatabase): EqualizerDao = db.equalizerDao()
 
     @Provides fun provideStreamUrlCacheDao(db: InamiDatabase): StreamUrlCacheDao = db.streamUrlCacheDao()
+
+    @Provides fun providePerfLabDao(db: InamiDatabase): PerfLabDao = db.perfLabDao()
 }

@@ -171,6 +171,9 @@ data class MetadataExtensions(
             MetadataEnricherOption.TAGS_DISCOGS,
             MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,
             MetadataEnricherOption.ARTIST_IMAGES_DEEZER,
+            MetadataEnricherOption.ARTIST_LOGOS_WIKIMEDIA,
+            MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB,
+            MetadataEnricherOption.ARTIST_IMAGES_TUMBLR,
         )
     }
 }

@@ -5,6 +5,8 @@ object InamiConstants {
     const val APP_VERSION_CODE = BuildConfig.APP_VERSION_CODE
 
     const val REPOSITORY_URL = "https://github.com/tanosshi/inami"
+    /** The exact source of this release: every release is tagged `v<versionName>` on GitHub (GPL section 6). */
+    const val RELEASE_SOURCE_URL = "$REPOSITORY_URL/tree/v$APP_VERSION"
     const val WEBSITE_URL = "https://inami.app"
     const val PRIVACY_POLICY_URL = "$WEBSITE_URL/privacy"
 

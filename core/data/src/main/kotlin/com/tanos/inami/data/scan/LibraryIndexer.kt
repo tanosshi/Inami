@@ -5,6 +5,8 @@ import com.tanos.inami.model.DuplicateRules
 import android.net.Uri
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.diagnostics.FakeLibrary
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.internal.ReplayGainReader
 import com.tanos.inami.database.AlbumDao
@@ -114,6 +116,7 @@ internal class LibraryIndexer @Inject constructor(
         items: List<RawScanItem>,
         removeMissing: Boolean = true,
     ): ScanState.Done = withContext(ioDispatcher) {
+        val startNs = System.nanoTime()
         val existing = songDao.getAllActive()
         val existingById = existing.associateBy { it.id }
 
@@ -150,7 +153,7 @@ internal class LibraryIndexer @Inject constructor(
 
         val scannedIds = items.mapTo(HashSet()) { it.id }
         val removedIds = if (removeMissing) {
-            existing.filter { !it.isDeleted && it.id !in scannedIds }.map { it.id }
+            existing.filter { !it.isDeleted && it.id !in scannedIds && !FakeLibrary.isFake(it.mediaUri) }.map { it.id }
         } else {
             emptyList()
         }
@@ -158,6 +161,10 @@ internal class LibraryIndexer @Inject constructor(
 
         val done = ScanState.Done(added = added, updated = updated, removed = removedIds.size)
         scanState.value = done
+        PerfDiagnostics.event("scan") {
+            "ms=${PerfDiagnostics.ms(System.nanoTime() - startNs)} items=${items.size} existing=${existing.size} " +
+                "added=$added updated=$updated removed=${removedIds.size} removeMissing=$removeMissing"
+        }
         done
     }
 

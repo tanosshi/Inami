@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.common.diagnostics.FakeLibrary
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.InamiDispatcher
@@ -274,7 +275,8 @@ class PlaybackTelemetry @Inject constructor(
 
     private fun isScrobblable(song: Song): Boolean =
         song.title.isNotBlank() && song.artist.isNotBlank() && !song.artist.equals("<unknown>", ignoreCase = true) &&
-            (song.durationMs <= 0L || song.durationMs >= MIN_THRESHOLD_MS) && song.source != SongSource.REMOTE
+            (song.durationMs <= 0L || song.durationMs >= MIN_THRESHOLD_MS) && song.source != SongSource.REMOTE &&
+            !FakeLibrary.isFake(song.sourceUri)
 
     private fun durationOf(song: Song, fallbackMs: Long): Long =
         if (song.durationMs > 0L) song.durationMs else max(fallbackMs, 0L)

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.common.diagnostics.TestersBuild
+import com.tanos.inami.feature.shell.perflab.PerfHudOverlay
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
@@ -117,6 +119,7 @@ fun InamiAppContent(
                 }
             }
         }
+        if (TestersBuild.enabled) PerfHudOverlay()
     }
 }
 

@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.diagnostics.FakeLibrary
 import androidx.core.net.toUri
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.metadata.EnrichmentSettings
@@ -61,6 +62,7 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
             if (candidates.isEmpty()) break
             cursor = candidates.last().songId
             for (song in candidates) {
+                if (FakeLibrary.isFake(song.mediaUri)) continue
                 val uri = song.mediaUri.toUri()
                 if (matcher.containsDocument(uri)) continue
                 if (onlineOnly && onlineMatcher?.containsDocument(uri) != true) continue

@@ -17,6 +17,7 @@ dependencies {
 
     api(libs.room.runtime)
     api(libs.room.paging)
+    implementation(libs.sqlite.framework)
     implementation(libs.coroutines.android)
     implementation(libs.datastore.preferences)
 

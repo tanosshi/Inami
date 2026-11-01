@@ -39,5 +39,5 @@ internal object DataStoreModule {
     @Provides
     @Singleton
     fun provideSettingsDataStore(dataStore: DataStore<Preferences>, features: DistributionFeatures): SettingsDataStore =
-        SettingsDataStore(dataStore, onlineMusic = features.onlineMusic)
+        SettingsDataStore(dataStore, onlineMusic = features.onlineMusic, vendorLooks = features.vendorLooks)
 }

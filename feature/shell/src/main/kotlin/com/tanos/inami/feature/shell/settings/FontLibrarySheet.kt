@@ -425,6 +425,9 @@ private fun FontLinkDialog(onDismiss: () -> Unit, onImport: (String) -> Unit) {
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { if (link.isNotBlank()) onImport(link) }),
+                    supportingText = {
+                        Text("Downloaded once from that site (for Google Fonts: fonts.google.com, which sees your IP address), then kept on this phone.")
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

@@ -95,6 +95,9 @@ internal interface DataModule {
     fun bindLibraryRepository(impl: LibraryRepositoryImpl): LibraryRepository
 
     @Binds @Singleton
+    fun bindPerfLab(impl: com.tanos.inami.data.perflab.PerfLabImpl): com.tanos.inami.data.PerfLab
+
+    @Binds @Singleton
     fun bindAppUpdateRepository(impl: AppUpdateRepositoryImpl): AppUpdateRepository
 
     @Binds @Singleton

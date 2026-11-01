@@ -47,6 +47,7 @@ uiautomator = "2.4.0"
 # --- Persistence ---
 room = "2.7.2"
 sqlite = "2.5.2"
+sqliteFramework = "2.5.1"
 datastore = "1.1.1"
 securityCrypto = "1.1.0"
 documentFile = "1.0.1"
@@ -64,11 +65,9 @@ youtubedl = "0.18.1"
 newpipe = "v0.26.3"
 
 # --- Optional (gated, off by default) ---
-engage = "1.5.12"
 aboutLibraries = "15.3.0"
 zxingEmbedded = "4.3.0"
 appfunctions = "1.0.0-alpha04"
-ossLicenses = "17.5.1"
 
 # --- Testing ---
 junit4 = "4.13.2"
@@ -157,6 +156,7 @@ room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 room-paging = { module = "androidx.room:room-paging", version.ref = "room" }
 sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
+sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "sqliteFramework" }
 
 # Paging
 paging-common = { module = "androidx.paging:paging-common", version.ref = "paging" }
@@ -208,9 +208,7 @@ ytdlp-jitpack = { module = "com.github.yausername.youtubedl-android:library", ve
 newpipe-extractor-jitpack = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
 
 # Optional (gated)
-engage-core = { module = "com.google.android.engage:engage-core", version.ref = "engage" }
 zxing-android-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingEmbedded" }
-oss-licenses = { module = "com.google.android.gms:play-services-oss-licenses", version.ref = "ossLicenses" }
 appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
 appfunctions-service = { module = "androidx.appfunctions:appfunctions-service", version.ref = "appfunctions" }
 appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }

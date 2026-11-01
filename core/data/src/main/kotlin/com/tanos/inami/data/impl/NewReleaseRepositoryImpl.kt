@@ -5,6 +5,8 @@ import androidx.core.content.edit
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.NewReleaseRepository
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.data.StreamedPlaysRepository
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.internal.LastFmSessionStore
@@ -46,8 +48,13 @@ internal class NewReleaseRepositoryImpl @Inject constructor(
     private val historyDao: LastFmHistoryDao,
     private val sessionStore: LastFmSessionStore,
     private val streamedPlays: StreamedPlaysRepository,
+    private val settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : NewReleaseRepository {
+    /** Deezer is only contacted once its source plugin is installed. */
+    private suspend fun deezerInstalled(): Boolean =
+        settingsRepository.observeSettings().first().installedSources.options.any { it in DEEZER_OPTIONS }
+
     private val preferences by lazy { context.getSharedPreferences(PREFERENCES_NAME, Context.MODE_PRIVATE) }
     private val lookups = Semaphore(PARALLEL_LOOKUPS)
     private val dismissed = MutableStateFlow<Set<Long>?>(null)
@@ -55,6 +62,7 @@ internal class NewReleaseRepositoryImpl @Inject constructor(
 
     override suspend fun latestReleases(artists: List<String>, windowDays: Int, force: Boolean): List<NewRelease> =
         withContext(ioDispatcher) {
+            if (!deezerInstalled()) return@withContext emptyList()
             val cutoff = LocalDate.now().minusDays(windowDays.toLong())
             val releases = coroutineScope {
                 artists.distinctBy { it.trim().lowercase() }
@@ -67,6 +75,7 @@ internal class NewReleaseRepositoryImpl @Inject constructor(
         }
 
     override suspend fun tracks(release: NewRelease): List<NewReleaseTrack> = withContext(ioDispatcher) {
+        if (!deezerInstalled()) return@withContext emptyList()
         runCatching { deezer.tracks(release.catalogId) }
             .onFailure { if (it is CancellationException) throw it }
             .getOrDefault(emptyList())
@@ -186,6 +195,7 @@ internal class NewReleaseRepositoryImpl @Inject constructor(
     private data class CachedLookup(val release: NewRelease?, val savedAtMs: Long)
 
     private companion object {
+        val DEEZER_OPTIONS = setOf(MetadataEnricherOption.COVERS_DEEZER, MetadataEnricherOption.ARTIST_IMAGES_DEEZER)
         const val PREFERENCES_NAME = "new_releases"
         const val KEY_PREFIX = "artist:"
         const val KEY_DISMISSED = "dismissed_releases"
