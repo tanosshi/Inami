@@ -56,8 +56,9 @@ internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
 
     @Synchronized
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
-        byUri[uri]?.takeUnless { it.failed() }?.let { return it }
-        return fit(decoder.loadBitmap(uri)).also { byUri[uri] = it }
+        val source = SessionArtworkUri.unwrap(uri)
+        byUri[source]?.takeUnless { it.failed() }?.let { return it }
+        return fit(decoder.loadBitmap(source)).also { byUri[source] = it }
     }
 
     /** Starts loading [metadata]'s cover by address; embedded covers only exist once the song is prepared. */

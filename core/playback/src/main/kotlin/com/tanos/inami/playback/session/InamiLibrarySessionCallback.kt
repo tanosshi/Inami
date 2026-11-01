@@ -39,6 +39,13 @@ class InamiLibrarySessionCallback(
         fun onExternalControl(source: String, action: String) = Unit
     }
 
+    private val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
+        .buildUpon()
+        .also { builder -> InamiCommands.ALL.forEach(builder::add) }
+        .build()
+
+    private val platformQueueReaders = HashSet<MediaSession.ControllerInfo>()
+
     override fun onPlayerInteractionFinished(
         session: MediaSession,
         controllerInfo: MediaSession.ControllerInfo,
@@ -83,6 +90,26 @@ class InamiLibrarySessionCallback(
 
     override fun onPostConnect(session: MediaSession, controller: MediaSession.ControllerInfo) {
         handler.onControllerConnected(session, controller)
+        if (controller in platformQueueReaders) refreshPlatformQueue(session)
+    }
+
+    override fun onDisconnected(session: MediaSession, controller: MediaSession.ControllerInfo) {
+        if (platformQueueReaders.remove(controller)) refreshPlatformQueue(session)
+    }
+
+    /**
+     * The platform session's queue is republished whole over binder on every timeline change, including
+     * shuffle-order-only changes (each smart shuffle plan), which stalled the main thread for long queues. Only
+     * car controllers show it, so the notification controller, which the platform session mirrors, gets the
+     * timeline only while one is connected.
+     */
+    private fun platformPlayerCommands(): Player.Commands =
+        if (platformQueueReaders.isEmpty()) PLATFORM_COMMANDS_WITHOUT_QUEUE
+        else MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
+
+    private fun refreshPlatformQueue(session: MediaSession) {
+        val notification = session.mediaNotificationControllerInfo ?: return
+        session.setAvailableCommands(notification, sessionCommands, platformPlayerCommands())
     }
 
     override fun onConnect(
@@ -94,14 +121,17 @@ class InamiLibrarySessionCallback(
         val trusted = controller.isTrusted || session.isMediaNotificationController(controller) ||
             session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)
         if (!trusted) return MediaSession.ConnectionResult.reject()
-        val sessionCommands = MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS
-            .buildUpon()
-            .also { builder -> InamiCommands.ALL.forEach(builder::add) }
-            .build()
-
+        if (session.isAutoCompanionController(controller) || session.isAutomotiveController(controller)) {
+            platformQueueReaders += controller
+        }
         return MediaSession.ConnectionResult.AcceptedResultBuilder(session)
             .setAvailableSessionCommands(sessionCommands)
             .setCustomLayout(customLayout())
+            .also { builder ->
+                if (session.isMediaNotificationController(controller)) {
+                    builder.setAvailablePlayerCommands(platformPlayerCommands())
+                }
+            }
             .build()
     }
 
@@ -154,5 +184,9 @@ class InamiLibrarySessionCallback(
     private companion object {
         const val DEFAULT_SLEEP_MS = 30 * 60 * 1000L
         const val DEFAULT_EXTEND_MS = 5 * 60 * 1000L
+        val PLATFORM_COMMANDS_WITHOUT_QUEUE: Player.Commands =
+            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS.buildUpon()
+                .remove(Player.COMMAND_GET_TIMELINE)
+                .build()
     }
 }

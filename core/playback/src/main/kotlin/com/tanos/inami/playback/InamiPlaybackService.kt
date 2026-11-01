@@ -19,6 +19,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import com.tanos.inami.playback.session.CachingNotificationProvider
 import com.tanos.inami.playback.session.SessionArtworkBitmapLoader
+import com.tanos.inami.playback.session.SessionArtworkPlayer
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import com.tanos.inami.common.Dispatcher
@@ -148,7 +149,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
         val callback = InamiLibrarySessionCallback(handler = this, ownPackage = packageName)
         val sessionPlayer = CrossfadeAwarePlayer(exo) { crossfade?.skipPastFadeTargetIndex() }
-        session = MediaLibrarySession.Builder(this, sessionPlayer, callback)
+        session = MediaLibrarySession.Builder(this, SessionArtworkPlayer(sessionPlayer), callback)
             .setId(SESSION_ID)
             .setSessionActivity(buildSessionActivityIntent())
             .setBitmapLoader(SessionArtworkBitmapLoader(this).also { artworkLoader = it })
