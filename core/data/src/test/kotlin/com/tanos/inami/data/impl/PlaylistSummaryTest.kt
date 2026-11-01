@@ -2,7 +2,7 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.PlaylistEntity
-import com.tanos.inami.model.Song
+import com.tanos.inami.database.PlaylistMemberArtworkRow
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,7 +11,7 @@ class PlaylistSummaryTest {
     fun `linked online tracks contribute count and artwork`() {
         val playlist = playlistSummary(
             entity = PlaylistEntity(id = 7, name = "Online", createdAtSec = 1),
-            localTracks = emptyList(),
+            localMembers = LocalPlaylistMembers.EMPTY,
             onlineTracks = listOf(
                 onlineTrack("one", "https://images.test/cover-one.jpg"),
                 onlineTrack("two", "https://images.test/cover-two.jpg"),
@@ -29,7 +29,7 @@ class PlaylistSummaryTest {
     fun `resolved and pending rows count alongside local songs`() {
         val playlist = playlistSummary(
             entity = PlaylistEntity(id = 7, name = "Imported", createdAtSec = 1),
-            localTracks = List(3) { song(it.toLong()) },
+            localMembers = LocalPlaylistMembers(count = 3, artworkUris = emptyList()),
             onlineTracks = emptyList(),
             resolvedCount = 3,
             pendingCount = 1,
@@ -42,7 +42,7 @@ class PlaylistSummaryTest {
     fun `hidden linked online rows are not counted`() {
         val playlist = playlistSummary(
             entity = PlaylistEntity(id = 7, name = "Linked", createdAtSec = 1),
-            localTracks = listOf(song(1)),
+            localMembers = LocalPlaylistMembers(count = 1, artworkUris = emptyList()),
             onlineTracks = listOf(onlineTrack("one", "https://images.test/cover-one.jpg")),
             onlineVisible = false,
         )
@@ -50,7 +50,24 @@ class PlaylistSummaryTest {
         assertEquals(1, playlist.trackCount)
     }
 
-    private fun song(id: Long) = Song(id = id, title = "Song $id", artist = "Artist", album = "", durationMs = 1_000, sourceUri = "content://media/$id")
+    @Test
+    fun `member rows group into counts and the first distinct covers`() {
+        val members = localPlaylistMembers(
+            listOf(
+                PlaylistMemberArtworkRow(1, "a"),
+                PlaylistMemberArtworkRow(1, null),
+                PlaylistMemberArtworkRow(1, "a"),
+                PlaylistMemberArtworkRow(1, "b"),
+                PlaylistMemberArtworkRow(1, "c"),
+                PlaylistMemberArtworkRow(1, "d"),
+                PlaylistMemberArtworkRow(1, "e"),
+                PlaylistMemberArtworkRow(2, null),
+            ),
+        )
+
+        assertEquals(LocalPlaylistMembers(7, listOf("a", "b", "c", "d")), members[1])
+        assertEquals(LocalPlaylistMembers(1, emptyList()), members[2])
+    }
 
     private fun onlineTrack(id: String, thumbnailUrl: String) = CrossSyncRemoteItemEntity(
         provider = "YOUTUBE_MUSIC",

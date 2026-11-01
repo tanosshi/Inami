@@ -76,6 +76,11 @@ data class PlaylistItemCountRow(
     val count: Int,
 )
 
+data class PlaylistMemberArtworkRow(
+    val playlistId: Long,
+    val artworkUri: String?,
+)
+
 @Entity(
     tableName = "cross_sync_playlist_links",
     primaryKeys = ["localPlaylistId", "provider"],
