@@ -12,6 +12,7 @@ import com.tanos.inami.model.RepeatMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.tanos.inami.data.TelemetryRepository
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -22,8 +23,10 @@ class WidgetCommands @Inject constructor(
     @param:ApplicationContext private val context: Context,
     @param:LocalBackend private val playerController: PlayerController,
     private val bridge: PlaybackSessionBridge,
+    private val telemetry: TelemetryRepository,
 ) {
     suspend fun run(command: WidgetCommand, queueIndex: Int = -1) {
+        telemetry.record("widgetAction", command.name)
         if (bridge.player.value == null) {
             if (command in COLD_START_COMMANDS) sendMediaButton(KeyEvent.KEYCODE_MEDIA_PLAY)
             return

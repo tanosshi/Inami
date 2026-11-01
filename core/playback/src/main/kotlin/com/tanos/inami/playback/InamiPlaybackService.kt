@@ -4,6 +4,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import com.tanos.inami.data.AmbienceToggle
 import com.tanos.inami.data.PlayStatsRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.MusicRepository
 import com.google.common.util.concurrent.ListenableFuture
 import android.app.PendingIntent
@@ -87,6 +88,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var sessionListeners: Set<@JvmSuppressWildcards PlaybackSessionListener>
     @Inject lateinit var queuePersistence: PlaybackQueuePersistence
     @Inject lateinit var ambienceToggle: AmbienceToggle
+    @Inject lateinit var telemetryRepository: TelemetryRepository
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
@@ -144,7 +146,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             pickSchedule = onlinePickSchedule,
         ).also(SmartShuffleController::start)
 
-        val callback = InamiLibrarySessionCallback(handler = this)
+        val callback = InamiLibrarySessionCallback(handler = this, ownPackage = packageName)
         val sessionPlayer = CrossfadeAwarePlayer(exo) { crossfade?.skipPastFadeTargetIndex() }
         session = MediaLibrarySession.Builder(this, sessionPlayer, callback)
             .setId(SESSION_ID)
@@ -340,6 +342,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         seekModeHandler.removeCallbacks(restoreKeyframeSeeks)
         current.setSeekParameters(SeekParameters.EXACT)
         seekModeHandler.postDelayed(restoreKeyframeSeeks, EXACT_SEEK_WINDOW_MS)
+    }
+
+    override fun onExternalControl(source: String, action: String) {
+        telemetryRepository.record("mediaControl", "$source:$action")
     }
 
     override fun onToggleAmbience() {

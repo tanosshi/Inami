@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import com.tanos.inami.data.AmbienceToggle
+import com.tanos.inami.data.TelemetryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -51,6 +52,7 @@ internal class AmbienceEngine @Inject constructor(
     private val catalog: AmbienceCatalog,
     private val settingsRepository: SettingsRepository,
     externalAudioManager: ExternalAudioManager,
+    private val telemetry: TelemetryRepository,
 ) : AmbienceController, AmbienceToggle, PlaybackSessionListener {
 
     private class Deck(val player: ExoPlayer) {
@@ -73,6 +75,43 @@ internal class AmbienceEngine @Inject constructor(
     val musicPlaying: StateFlow<Boolean> = _musicPlaying.asStateFlow()
     private val _settings = MutableStateFlow(AmbienceSettings())
     val settings: StateFlow<AmbienceSettings> = _settings.asStateFlow()
+
+    private var lastRecorded = AmbienceState()
+    private var playingSinceMs = 0L
+
+    init {
+        scope.launch { state.collect(::recordTransition) }
+    }
+
+    private fun recordTransition(state: AmbienceState) {
+        val previous = lastRecorded
+        lastRecorded = state
+        val now = android.os.SystemClock.elapsedRealtime()
+        val playing = state.status == AmbienceStatus.PLAYING
+        if (playing && playingSinceMs == 0L) {
+            playingSinceMs = now
+        } else if (!playing && playingSinceMs != 0L) {
+            telemetry.recordDuration("ambience", "playingMs", now - playingSinceMs)
+            telemetry.recordDuration("ambienceSoundMs", previous.sound.name, now - playingSinceMs)
+            playingSinceMs = 0L
+        }
+        if (state.status != previous.status) {
+            val reason = state.holdReason?.takeIf { state.status == AmbienceStatus.HELD }?.let { ":${it.name}" }.orEmpty()
+            telemetry.record("ambience", "${state.status.name.lowercase()}$reason")
+            if (playing) telemetry.record("ambienceSound", state.sound.name)
+        } else if (state.isOn && state.sound != previous.sound) {
+            if (playingSinceMs != 0L) {
+                telemetry.recordDuration("ambienceSoundMs", previous.sound.name, now - playingSinceMs)
+                playingSinceMs = now
+            }
+            telemetry.record("ambienceSound", state.sound.name)
+        }
+        if (state.timerEndsAtMs != null && previous.timerEndsAtMs == null) telemetry.record("ambience", "timer")
+        if (state.withMedia && !previous.withMedia) telemetry.record("ambience", "withMedia")
+        if (state.blockedByDirectOutput && !previous.blockedByDirectOutput) {
+            telemetry.record("ambience", "blockedByDirectOutput")
+        }
+    }
 
     private val decks = arrayOfNulls<Deck>(2)
     private var activeDeck = 0
@@ -199,6 +238,13 @@ internal class AmbienceEngine @Inject constructor(
 
     override fun toggle() {
         toggleOrOpen()
+    }
+
+    override fun nextSound() {
+        val sounds = AmbienceSound.entries
+        val next = sounds[(sounds.indexOf(_state.value.sound) + 1) % sounds.size]
+        select(next)
+        if (!_state.value.isOn) play()
     }
 
     override fun toggleOrOpen(): Boolean = if (_state.value.isOn) {

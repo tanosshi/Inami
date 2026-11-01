@@ -315,6 +315,13 @@ class SearchViewModel @Inject constructor(
                             "searchMs",
                             started.elapsedNow().inWholeMilliseconds,
                         )
+                        val outcome = when (current) {
+                            is SearchPhase.Results -> "results"
+                            is SearchPhase.Empty -> "empty"
+                            is SearchPhase.Error -> "error"
+                            else -> "cancelled"
+                        }
+                        telemetryRepository.record("search", outcome)
                     }
                     loadingSince = null
                 }

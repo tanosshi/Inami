@@ -1,9 +1,11 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.LastFmPreferences
 import com.tanos.inami.model.PlayEvent
+import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Scrobble
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -16,6 +18,10 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.TextStyle
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -62,6 +68,9 @@ class PlaybackTelemetry @Inject constructor(
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     isBuffering = state.isBuffering,
+                    playbackError = state.playbackError,
+                    shuffleEnabled = state.shuffleEnabled,
+                    repeatMode = state.repeatMode,
                     lastFmEnabled = settings.scrobblingEnabled && settings.networking.lastFmTrackingEnabled,
                     online = !settings.networking.offlineMode,
                     scrobbleRules = settings.lastFm,
@@ -75,7 +84,11 @@ class PlaybackTelemetry @Inject constructor(
                 .map { it.scrobblingEnabled && it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
                 .distinctUntilChanged()
                 .filter { it }
-                .collect { runCatching { lastFmRepository.get().flushPendingScrobbles() } }
+                .collect {
+                    val result = runCatching { lastFmRepository.get().flushPendingScrobbles() }.getOrNull()
+                    val sent = if (result is InamiResult.Success) result.data else 0
+                    if (sent > 0) telemetryRepository.get().record("lastFm", "queueFlushed", sent.toLong())
+                }
         }
     }
 
@@ -85,6 +98,9 @@ class PlaybackTelemetry @Inject constructor(
         val durationMs: Long,
         val isPlaying: Boolean,
         val isBuffering: Boolean,
+        val playbackError: String?,
+        val shuffleEnabled: Boolean,
+        val repeatMode: RepeatMode,
         /** Scrobbles are wanted; in offline mode they wait in the queue instead of being sent. */
         val lastFmEnabled: Boolean,
         val online: Boolean,
@@ -92,10 +108,14 @@ class PlaybackTelemetry @Inject constructor(
     )
 
     private var bufferingSinceMs = 0L
+    private var lastError: String? = null
+    private var lastModes: Pair<Boolean, RepeatMode>? = null
 
     private suspend fun onSnapshot(scope: CoroutineScope, snapshot: Snapshot) {
+        recordStateChanges(snapshot)
         if (snapshot.isBuffering && bufferingSinceMs == 0L) {
             bufferingSinceMs = System.currentTimeMillis()
+            telemetryRepository.get().record("wait", "bufferCount")
         } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
             telemetryRepository.get().recordDuration("wait", "bufferMs", System.currentTimeMillis() - bufferingSinceMs)
             bufferingSinceMs = 0L
@@ -118,6 +138,7 @@ class PlaybackTelemetry @Inject constructor(
         if (active == null) {
             active = Tracking(song = song, startedAtSec = nowSec(), lastPositionMs = snapshot.positionMs)
             tracking = active
+            telemetryRepository.get().record("songStart", "source:${song.source.name}")
         } else if (active.song != song) {
             // A streamed song is identified while it plays; the scrobble and "now playing" carry the clean names.
             val renamed = active.song.title != song.title || active.song.artist != song.artist
@@ -146,7 +167,8 @@ class PlaybackTelemetry @Inject constructor(
             active.nowPlayingSent = true
             val announced = active
             scope.launch(ioDispatcher) {
-                runCatching { lastFmRepository.get().updateNowPlaying(song.toScrobble(announced.startedAtSec, announced.durationMs)) }
+                val result = runCatching { lastFmRepository.get().updateNowPlaying(song.toScrobble(announced.startedAtSec, announced.durationMs)) }
+                recordLastFm("nowPlaying", result)
             }
         }
 
@@ -168,7 +190,13 @@ class PlaybackTelemetry @Inject constructor(
         val completed = passedThreshold(playedMs, duration)
         track.recorded = true
 
-        telemetryRepository.get().recordDuration("listen", "totalMs", playedMs)
+        telemetryRepository.get().apply {
+            val startedAt = Instant.ofEpochSecond(track.startedAtSec).atZone(ZoneId.systemDefault())
+            recordDuration("listen", "totalMs", playedMs)
+            recordDuration("listen", "source:${track.song.source.name}", playedMs)
+            recordDuration("listenHour", "%02d".format(startedAt.hour), playedMs)
+            recordDuration("listenDay", startedAt.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.ENGLISH), playedMs)
+        }
         if (completed) {
             telemetryRepository.get().record("fullPlay", "song:${track.song.id}")
         } else if (playedMs < SKIP_DISLIKE_MS) {
@@ -180,6 +208,26 @@ class PlaybackTelemetry @Inject constructor(
         }
         runCatching { playStatsRepository.get().record(playEventFor(track.song, track.startedAtSec, playedMs, completed)) }
         scrobbleIfDue(track, snapshot)
+    }
+
+    /** Errors and shuffle/repeat changes from any source (player, notification, headset), not the initial state. */
+    private fun recordStateChanges(snapshot: Snapshot) {
+        val error = snapshot.playbackError
+        if (error != null && error != lastError) {
+            telemetryRepository.get().record("playbackError", error.take(MAX_ERROR_KEY_LENGTH))
+        }
+        lastError = error
+        val modes = snapshot.shuffleEnabled to snapshot.repeatMode
+        val previous = lastModes
+        if (previous != null && previous != modes) {
+            if (previous.first != modes.first) {
+                telemetryRepository.get().record("playerMode", if (modes.first) "shuffleOn" else "shuffleOff")
+            }
+            if (previous.second != modes.second) {
+                telemetryRepository.get().record("playerMode", "repeat:${modes.second.name}")
+            }
+        }
+        lastModes = modes
     }
 
     /**
@@ -211,7 +259,17 @@ class PlaybackTelemetry @Inject constructor(
         val target = snapshot.scrobbleRules.scrobbleTargetMs(durationOf(track.song, track.durationMs)) ?: return
         if (track.listenedMs < target) return
         track.scrobbled = true
-        runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec, track.durationMs)) }
+        val result = runCatching { lastFmRepository.get().scrobble(track.song.toScrobble(track.startedAtSec, track.durationMs)) }
+        if (!snapshot.online) telemetryRepository.get().record("lastFm", "scrobble:queued") else recordLastFm("scrobble", result)
+    }
+
+    private fun recordLastFm(action: String, result: kotlin.Result<InamiResult<*>>) {
+        val outcome = when (result.getOrNull()) {
+            is InamiResult.Success -> "ok"
+            null -> "crash"
+            else -> "error"
+        }
+        telemetryRepository.get().record("lastFm", "$action:$outcome")
     }
 
     private fun isScrobblable(song: Song): Boolean =
@@ -247,5 +305,6 @@ class PlaybackTelemetry @Inject constructor(
         const val MaxTickMs = 3_000L
         const val RestartWindowMs = 5_000L
         const val NowPlayingRefreshMs = 5 * 60 * 1000L
+        const val MAX_ERROR_KEY_LENGTH = 80
     }
 }

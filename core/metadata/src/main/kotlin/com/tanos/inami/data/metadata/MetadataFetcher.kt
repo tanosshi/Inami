@@ -44,6 +44,8 @@ class MetadataFetcher(
     private val extensions: MetadataExtensions = MetadataExtensions.None,
     /** Sources switched on by source plugins, or null to allow everything this build has (tests, tools). */
     private val installedSources: () -> InstalledSources? = { null },
+    /** Local telemetry sink (category, key); records which providers answer, manual or automatic. */
+    private val telemetry: (String, String) -> Unit = { _, _ -> },
 ) {
     private val http = MetadataHttp(client)
     private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
@@ -127,7 +129,10 @@ class MetadataFetcher(
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
         val enabledOptions = allowedOrAll(enabledOptions)
-        commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions)
+        commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions).also { result ->
+            result.attempts.forEach { telemetry("commentsProvider", "${it.service}:${if (it.worked) "hit" else "miss"}") }
+            telemetry("commentsLookup", if (result.comments.isNotEmpty()) "found" else "empty")
+        }
     }
 
     fun fetchSongCommentsIncremental(
@@ -150,6 +155,10 @@ class MetadataFetcher(
         track: LyricsTranslator.TrackContext?,
     ): LyricsTranslator.Result? = withContext(Dispatchers.IO) {
         lyricsTranslator.translate(lines, targetLang, sourceLangHint, providers.filter { it in usableTranslations() }, track)
+            .also { result ->
+                telemetry("translationProvider", result?.provider?.let { "${it.name}:hit" } ?: "none:miss")
+                telemetry("translationTarget", targetLang)
+            }
     }
 
     fun lyricsFitTrack(lyrics: String, durationMs: Long?): Boolean =
@@ -177,6 +186,7 @@ class MetadataFetcher(
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): LyricsLookup = withContext(Dispatchers.IO) {
         val enabledOptions = allowedOrAll(enabledOptions)
+        var attempts = emptyList<com.tanos.inami.model.LyricsSourceAttempt>()
         val outcome = http.withOutcome {
             val cleanTitle = title.cleanTitle()
             val normalDuration = knownNormalDurationMs ?: if (allowItunesDurationLookup && isSpeedVariant(cleanTitle)) {
@@ -192,8 +202,10 @@ class MetadataFetcher(
                 onLyricsUpdate = onLyricsUpdate,
                 enabledOptions = enabledOptions,
             )
+            attempts = detailed.attempts
             detailed.lyrics?.let { OnlineLyricsResult(it, normalDuration, detailed.attempts) }
         }
+        recordLyricsLookup(outcome.value != null, outcome.conclusive, attempts)
         LyricsLookup(outcome.value, outcome.conclusive)
     }
 
@@ -592,7 +604,7 @@ class MetadataFetcher(
                 wikidataId = relations.wikidataId.takeIf {
                     MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
                 },
-                tumblrUrl = relations.tumblrUrl,
+                tumblrUrl = relations.tumblrUrl.takeIf { MetadataEnricherOption.ARTIST_IMAGES_TUMBLR in options },
                 bandcampUrl = relations.bandcampUrl,
                 useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options,
             )
@@ -747,7 +759,24 @@ class MetadataFetcher(
             normalTrackDurationMs = normalTrackDurationMs,
             missingFields = missingFields,
             sourceAttempts = sourceAttempts,
-        )
+        ).also(::recordMetadataResult)
+    }
+
+    private fun recordLyricsLookup(
+        found: Boolean,
+        conclusive: Boolean,
+        attempts: List<com.tanos.inami.model.LyricsSourceAttempt>,
+    ) {
+        attempts.forEach { telemetry("lyricsProvider", "${it.source}:${if (it.matched) "hit" else "miss"}") }
+        if (found) attempts.filter { it.matched }.maxByOrNull { it.accuracyPercent }?.let { telemetry("lyricsChosen", it.source) }
+        telemetry("lyricsLookup", if (found) "found" else if (conclusive) "notFound" else "error")
+    }
+
+    private fun recordMetadataResult(result: MetadataResult) {
+        result.sourceAttempts.forEach { telemetry("metadataProvider", "${it.service}:${if (it.worked) "hit" else "miss"}") }
+        result.sources.forEach { telemetry("metadataSource", it) }
+        result.artistImageSource?.let { telemetry("artistImageSource", it) }
+        telemetry("metadataLookup", if (result.sources.isNotEmpty()) "enriched" else "nothing")
     }
 
     suspend fun identifyTrack(
@@ -812,6 +841,7 @@ class MetadataFetcher(
     ): CoverMatch? = rememberingMiss(
         key = coverMissKey("track", input.artist, input.title, input.album, input.durationMs, options, customProviders),
     ) { findCover(input, allowed(options), customProviders) }
+        .also { telemetry("coverLookup", if (it?.artworkUrl != null) "track:found" else "track:miss") }
 
     suspend fun fetchAlbumCover(
         artist: String,
@@ -821,6 +851,7 @@ class MetadataFetcher(
     ): String? = rememberingMiss(
         key = coverMissKey("album", artist, "", album, null, options, customProviders),
     ) { findAlbumCover(artist, album, allowed(options), customProviders) }
+        .also { telemetry("coverLookup", if (it != null) "album:found" else "album:miss") }
 
     private suspend fun <T : Any> rememberingMiss(key: String?, lookup: suspend () -> T?): T? = withContext(Dispatchers.IO) {
         if (key != null && coverMisses.isFresh(key)) return@withContext null
@@ -983,14 +1014,15 @@ class MetadataFetcher(
 
     /**
      * One artist photo through the enabled artist-image sources: Deezer first (fast, no rate limit), then
-     * Wikimedia/Bandcamp/Tumblr through MusicBrainz relations. With neither source enabled, Deezer is still asked.
+     * Wikimedia/Bandcamp/Tumblr through MusicBrainz relations. With neither source installed, nobody is asked.
      */
     suspend fun fetchArtistImage(name: String, options: Set<MetadataEnricherOption>): String? = withContext(Dispatchers.IO) {
         val options = allowed(options)
         val artist = name.unescapeHtml().trim()
         if (artist.isBlank()) return@withContext null
         val useWikimedia = MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options
-        val useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options || !useWikimedia
+        val useDeezer = MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options
+        if (!useWikimedia && !useDeezer) return@withContext null
         val policy = behavior()
         val lookups = buildMap<CoverSource, suspend () -> ArtworkResult?> {
             policy.orderedArtistImageSources.forEach { source ->
@@ -1004,7 +1036,7 @@ class MetadataFetcher(
                         artistImageFetcher.fetch(
                             name = artist,
                             wikidataId = relations.wikidataId,
-                            tumblrUrl = relations.tumblrUrl,
+                            tumblrUrl = relations.tumblrUrl.takeIf { MetadataEnricherOption.ARTIST_IMAGES_TUMBLR in options },
                             bandcampUrl = relations.bandcampUrl,
                             useDeezer = false,
                         ).imageUrl?.let { ArtworkResult(it, "Wikimedia", null) }
@@ -1012,7 +1044,9 @@ class MetadataFetcher(
                 }
             }
         }
-        CoverSearch.first(CoverSource.entries, policy.raceArtistImages, lookups, http)?.imageUrl?.takeIf(String::isNotBlank)
+        CoverSearch.first(CoverSource.entries, policy.raceArtistImages, lookups, http)
+            .also { found -> telemetry("artistImageSource", found?.takeIf { !it.imageUrl.isNullOrBlank() }?.source ?: "miss") }
+            ?.imageUrl?.takeIf(String::isNotBlank)
     }
 
     private suspend fun fetchNormalTrackDuration(artist: String, versionTitle: String): Long? {

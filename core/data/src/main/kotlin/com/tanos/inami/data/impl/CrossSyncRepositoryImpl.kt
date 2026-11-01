@@ -17,6 +17,8 @@ import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.tanos.inami.data.NoTelemetry
+import com.tanos.inami.data.TelemetryRepository
 import java.time.Instant
 
 @Singleton
@@ -24,18 +26,29 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
     @param:LocalBackend private val playlistRepository: PlaylistRepository,
     private val trackDownloader: CrossSyncTrackDownloader,
+    private val telemetry: TelemetryRepository = NoTelemetry,
 ) : CrossSyncRepository {
 
     override suspend fun syncYouTubeMusic(
         strategy: CrossSyncStrategy,
         method: CrossSyncMethod,
-    ): Result<CrossSyncReport> = syncYouTubeMusicLinks(null, strategy, method)
+    ): Result<CrossSyncReport> = syncYouTubeMusicLinks(null, strategy, method).recorded("all", strategy, method)
 
     override suspend fun syncYouTubeMusicPlaylist(
         localPlaylistId: Long,
         strategy: CrossSyncStrategy,
         method: CrossSyncMethod,
-    ): Result<CrossSyncReport> = syncYouTubeMusicLinks(localPlaylistId, strategy, method)
+    ): Result<CrossSyncReport> =
+        syncYouTubeMusicLinks(localPlaylistId, strategy, method).recorded("playlist", strategy, method)
+
+    private fun Result<CrossSyncReport>.recorded(
+        scope: String,
+        strategy: CrossSyncStrategy,
+        method: CrossSyncMethod,
+    ): Result<CrossSyncReport> = also {
+        val outcome = if (isSuccess) "ok" else "error"
+        telemetry.record("crossSync", "$scope:${strategy.name}:${method.name}:$outcome")
+    }
 
     private suspend fun syncYouTubeMusicLinks(
         localPlaylistId: Long?,

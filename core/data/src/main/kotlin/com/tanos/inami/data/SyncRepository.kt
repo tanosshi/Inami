@@ -88,6 +88,8 @@ data class BackupExportSelection(
     val smartPlaylistIds: Set<Long> = emptySet(),
     val includeStats: Boolean = true,
     val metadataFields: Set<BackupMetadataField> = emptySet(),
+    /** Local usage statistics; left out unless the user picks them. */
+    val includeTelemetry: Boolean = false,
 )
 
 data class BackupImportSelection(
@@ -158,7 +160,13 @@ data class BackupSmartPlaylist(val name: String, val ruleSetJson: String)
 data class BackupPlayStat(val songPath: String, val playCount: Int, val lastPlayedSec: Long)
 
 @Serializable
-data class BackupTelemetryCounter(val category: String, val key: String, val value: Long)
+data class BackupTelemetryCounter(
+    val category: String,
+    val key: String,
+    val value: Long,
+    val firstAtMs: Long = 0L,
+    val lastAtMs: Long = 0L,
+)
 
 @Serializable
 data class BackupMetadata(

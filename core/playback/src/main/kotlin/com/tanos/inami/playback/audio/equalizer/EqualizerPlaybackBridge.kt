@@ -8,6 +8,7 @@ import com.tanos.inami.data.EqualizerRepository
 import com.tanos.inami.data.EqualizerState
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.equalizerAlbumAssignmentKey
 import com.tanos.inami.data.equalizerArtistAssignmentKey
 import com.tanos.inami.model.AppSettings
@@ -37,8 +38,10 @@ class EqualizerPlaybackBridge @Inject constructor(
     runtime: EqualizerRuntime,
     analyzer: EqualizerAnalyzer,
     @ApplicationScope scope: CoroutineScope,
+    telemetry: TelemetryRepository,
 ) {
     init {
+        var lastApplied: Pair<String, Boolean>? = null
         val config = combine(
             repository.state,
             repository.presets,
@@ -68,6 +71,18 @@ class EqualizerPlaybackBridge @Inject constructor(
                         automationEnabled = equalizerSettings.assignmentAutomationEnabled,
                     )
                     runtime.submit(preset, current.state.enabled)
+                    val applied = preset.id to current.state.enabled
+                    if (applied != lastApplied) {
+                        // The first value is just the restored state, not a switch.
+                        if (lastApplied != null && current.state.enabled) {
+                            val automatic = preset.id != current.state.activePreset.id
+                            telemetry.record("eqPreset", "${preset.name}:${if (automatic) "auto" else "manual"}")
+                        }
+                        if (lastApplied != null && lastApplied?.second != current.state.enabled) {
+                            telemetry.record("eqPower", if (current.state.enabled) "on" else "off")
+                        }
+                        lastApplied = applied
+                    }
                 }
         }
     }
