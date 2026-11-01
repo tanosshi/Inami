@@ -121,6 +121,17 @@ interface PlaylistDao {
     )
     fun observePlaylistTracks(playlistId: Long): Flow<List<SongListRow>>
 
+    /** Every playlist's members in order, two columns only: enough for list counts and cover collages. */
+    @Query(
+        """
+        SELECT ps.playlistId AS playlistId, s.artworkUri AS artworkUri
+        FROM playlist_songs ps
+        JOIN songs s ON s.id = ps.songId
+        ORDER BY ps.playlistId, ps.position
+        """,
+    )
+    fun observePlaylistMemberArtwork(): Flow<List<PlaylistMemberArtworkRow>>
+
     // Duplicate-merged rows are hidden but still playable, so only scanner removals and revoked sources count.
     @Query(
         """

@@ -42,7 +42,8 @@ internal class PerfLabQueryBenchmark(private val database: InamiDatabase) {
             Case("Album page", "SELECT * FROM songs WHERE albumId = ? AND isDeleted = 0 ORDER BY discNumber, trackNumber") { arrayOf(albumId) },
             Case(
                 "Full-text search \"$term*\"",
-                "SELECT s.* FROM songs s JOIN songs_fts f ON f.docid = s.rowid WHERE songs_fts MATCH ? AND s.isDeleted = 0 LIMIT 100",
+                "SELECT s.* FROM songs s WHERE s.id IN (SELECT docid FROM songs_fts WHERE songs_fts MATCH ?) " +
+                    "AND s.isDeleted = 0 LIMIT 100",
             ) { arrayOf("$term*") },
             Case(
                 "LIKE search \"%${term.take(3)}%\"",

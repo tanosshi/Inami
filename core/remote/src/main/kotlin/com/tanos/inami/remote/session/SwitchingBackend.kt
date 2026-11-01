@@ -31,8 +31,11 @@ class SwitchingBackend(val active: StateFlow<InamiBackendServices>, scope: Corou
 
 private fun <T> StateFlow<InamiBackendServices>.follow(select: (InamiBackendServices) -> Flow<T>): Flow<T> = flatMapLatest(select)
 
-private fun <T> StateFlow<InamiBackendServices>.followState(scope: CoroutineScope, select: (InamiBackendServices) -> StateFlow<T>): StateFlow<T> =
-    flatMapLatest(select).stateIn(scope, SharingStarted.Eagerly, select(value).value)
+private fun <T> StateFlow<InamiBackendServices>.followState(
+    scope: CoroutineScope,
+    started: SharingStarted = SharingStarted.Eagerly,
+    select: (InamiBackendServices) -> StateFlow<T>,
+): StateFlow<T> = flatMapLatest(select).stateIn(scope, started, select(value).value)
 
 class SwitchingPlayerController(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : PlayerController {
     private val current get() = active.value.playback
@@ -179,7 +182,9 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
 }
 
 class SwitchingHomeStatsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {
-    override val state: StateFlow<HomeStats> = active.followState(scope) { it.homeStats.state }
+    // Home's play-history aggregates are heavy; held eagerly they re-ran on every library write on every screen.
+    override val state: StateFlow<HomeStats> =
+        active.followState(scope, SharingStarted.WhileSubscribed(STATS_STOP_TIMEOUT_MS)) { it.homeStats.state }
 
     override fun rangedStats(sinceSec: Long?): Flow<HomeStats> = active.follow { it.homeStats.rangedStats(sinceSec) }
 
@@ -199,3 +204,5 @@ class SwitchingLyricsRepository(private val active: StateFlow<InamiBackendServic
     override suspend fun translate(songId: Long, title: String, artist: String): InamiResult<TranslatedLyrics> =
         current.translate(songId, title, artist)
 }
+
+private const val STATS_STOP_TIMEOUT_MS = 5_000L
