@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The full app overrides this with the version of the yt-dlp it ships; empty means the library's own copy. -->
+    <string name="inami_ytdlp_bundled_version" translatable="false" />
+</resources>

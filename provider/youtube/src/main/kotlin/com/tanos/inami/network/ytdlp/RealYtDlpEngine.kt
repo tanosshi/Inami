@@ -44,6 +44,7 @@ class RealYtDlpEngine @Inject constructor(
     private val requestOptionsProvider: YtDlpRequestOptionsProvider,
     private val networkAccessPolicy: NetworkAccessPolicy,
     private val poTokenMinter: PoTokenMinter,
+    private val binaryStore: YtDlpBinaryStore,
 ) : YtDlpEngine {
 
     private val youtubeDlInitialized = AtomicBoolean(false)
@@ -228,7 +229,10 @@ class RealYtDlpEngine @Inject constructor(
             Log.i(TAG, "Initializing yt-dlp runtime")
             return when (val result = runCatchingEngine("yt-dlp init") {
                 removeDownloadedYtDlp()
-                YoutubeDL.getInstance().init(context)
+                synchronized(binaryStore.lock) {
+                    binaryStore.syncBundled()
+                    YoutubeDL.getInstance().init(context)
+                }
                 youtubeDlInitialized.set(true)
             }) {
                 is YtDlpResult.Ok -> null
@@ -238,9 +242,9 @@ class RealYtDlpEngine @Inject constructor(
     }
 
     /**
-     * Older builds replaced the bundled yt-dlp with one downloaded from GitHub at runtime, which store policies forbid.
-     * youtubedl-android records only those downloads under [LIBRARY_VERSION_KEY]; deleting the binary they left makes
-     * init extract the copy shipped in the APK again. yt-dlp now updates only with app releases.
+     * Older builds let youtubedl-android's own updater replace yt-dlp, which never checked what it downloaded. It
+     * records those downloads under [LIBRARY_VERSION_KEY]; deleting the binary they left makes init extract the copy
+     * shipped in the APK again. User updates now go through [RealYtDlpUpdater], which verifies every file.
      */
     private fun removeDownloadedYtDlp() {
         val prefs = context.getSharedPreferences(LIBRARY_PREFS, Context.MODE_PRIVATE)
