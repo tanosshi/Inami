@@ -47,6 +47,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.builtins.MapSerializer
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
@@ -71,7 +73,8 @@ internal class PluginRepositoryImpl @Inject constructor(
     private val mutex = Mutex()
     private var loaded = false
     private var stored = StoredPlugins()
-    private val indexes = mutableMapOf<String, PluginRepositoryIndex>()
+    private val indexCacheFile get() = File(context.filesDir, "plugins/index-cache.json")
+    private val indexes = java.util.concurrent.ConcurrentHashMap<String, PluginRepositoryIndex>()
 
     private val _catalog = MutableStateFlow(PluginCatalog())
     override val catalog: StateFlow<PluginCatalog> = _catalog.asStateFlow()
@@ -89,12 +92,14 @@ internal class PluginRepositoryImpl @Inject constructor(
                     ?: RepositoryState(source, loading = true)
             })
         }
+        publish()
         coroutineScope {
             sources.map { source -> async { source to fetchIndex(source) } }.awaitAll()
         }.forEach { (source, result) ->
             result.onSuccess { index -> indexes[source.url] = index }
             setRepositoryState(source, error = result.exceptionOrNull()?.let(::describe))
         }
+        mutex.withLock { saveIndexCache() }
         publish()
     }
 
@@ -116,6 +121,7 @@ internal class PluginRepositoryImpl @Inject constructor(
                 mutex.withLock {
                     stored = stored.copy(repositories = stored.repositories + source)
                     save()
+                    saveIndexCache()
                 }
                 setRepositoryState(source, error = null)
                 publish()
@@ -131,8 +137,9 @@ internal class PluginRepositoryImpl @Inject constructor(
             ensureLoaded()
             stored = stored.copy(repositories = stored.repositories.filterNot { it.url == source.url })
             save()
+            indexes.remove(source.url)
+            saveIndexCache()
         }
-        indexes.remove(source.url)
         _catalog.update { catalog -> catalog.copy(repositories = catalog.repositories.filterNot { it.source.url == source.url }) }
         publish()
     }
@@ -363,9 +370,13 @@ internal class PluginRepositoryImpl @Inject constructor(
                 installed = installed,
                 retainedCredits = stored.retainedCredits,
                 repositories = catalog.repositories.map { state ->
-                    val index = indexes[state.source.url]
+                    val url = state.source.url
+                    val listed = indexes[url]?.plugins.orEmpty()
+                    val listedIds = listed.mapTo(hashSetOf()) { it.id }
+                    // Installed plugins stay visible while their repository is unreachable or no longer lists them.
+                    val unlisted = installed.filter { it.repositoryUrl == url && it.id !in listedIds }.map(::toIndexEntry)
                     state.copy(
-                        plugins = index?.plugins.orEmpty().map { entry ->
+                        plugins = (listed + unlisted).map { entry ->
                             AvailablePlugin(
                                 repository = state.source,
                                 entry = entry,
@@ -379,10 +390,24 @@ internal class PluginRepositoryImpl @Inject constructor(
         }
     }
 
+    private fun toIndexEntry(installed: InstalledPlugin) = PluginIndexEntry(
+        id = installed.id,
+        type = installed.type,
+        name = installed.name,
+        version = installed.version,
+        hosts = installed.hosts,
+        sha256 = installed.sha256,
+        path = installed.id,
+        credit = installed.credit,
+    )
+
     private fun ensureLoaded() {
         if (loaded) return
         loaded = true
         stored = runCatching { stateJson.decodeFromString<StoredPlugins>(stateFile.readText()) }.getOrDefault(StoredPlugins())
+        runCatching { lenientJson.decodeFromString(INDEX_CACHE_SERIALIZER, indexCacheFile.readText()) }
+            .getOrNull()
+            ?.forEach { (url, index) -> indexes.putIfAbsent(url, index) }
         // The full build adds its default repository once; removing it afterwards sticks.
         if (policy.customRepositories && !stored.defaultAdded) {
             stored = stored.copy(
@@ -396,6 +421,13 @@ internal class PluginRepositoryImpl @Inject constructor(
 
     private fun save() {
         AtomicFiles.write(stateFile.toPath(), stateJson.encodeToString(StoredPlugins.serializer(), stored).encodeToByteArray())
+    }
+
+    /** The last index each repository served, so its listing survives a restart without network. */
+    private fun saveIndexCache() {
+        val urls = sources().mapTo(hashSetOf()) { it.url }
+        val kept = indexes.filterKeys { it in urls }
+        runCatching { AtomicFiles.write(indexCacheFile.toPath(), stateJson.encodeToString(INDEX_CACHE_SERIALIZER, kept).encodeToByteArray()) }
     }
 
     private fun describe(error: Throwable): String = when (error) {
@@ -418,6 +450,7 @@ internal class PluginRepositoryImpl @Inject constructor(
     )
 
     private companion object {
+        val INDEX_CACHE_SERIALIZER = MapSerializer(String.serializer(), PluginRepositoryIndex.serializer())
         const val SUPPORTED_FORMAT = 1
         const val MAX_INDEX_BYTES = 512L * 1024
         const val MAX_PLUGIN_BYTES = 64L * 1024
