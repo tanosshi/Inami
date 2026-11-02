@@ -6,6 +6,7 @@ import com.tanos.inami.network.LastFmApi
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.RelatedTracksSource
 import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.network.YtDlpUpdater
 import com.tanos.inami.network.deezer.DeezerArtistSearchService
 import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.HttpClientProvider
@@ -76,6 +77,9 @@ interface NetworkBindsModule {
 
     @BindsOptionalOf
     fun ytDlpEngine(): YtDlpEngine
+
+    @BindsOptionalOf
+    fun ytDlpUpdater(): YtDlpUpdater
 
     @BindsOptionalOf
     fun relatedTracksSource(): RelatedTracksSource

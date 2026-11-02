@@ -65,6 +65,10 @@ internal interface YouTubeProviderModule {
 
     @Binds
     @Singleton
+    fun bindYtDlpUpdater(impl: com.tanos.inami.network.ytdlp.RealYtDlpUpdater): com.tanos.inami.network.YtDlpUpdater
+
+    @Binds
+    @Singleton
     @Named("ytDlp")
     fun bindYtDlpExtractor(impl: YtDlpStreamExtractor): StreamExtractor
 
