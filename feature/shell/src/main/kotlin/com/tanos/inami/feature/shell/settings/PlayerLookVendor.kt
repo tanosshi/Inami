@@ -64,6 +64,7 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** Visibility switches each vendor sheet honours; they share storage with the Inami player's actions. */
 internal enum class VendorPlayerToggle(val title: String, val icon: ImageVector) {
@@ -136,6 +137,7 @@ internal fun ColumnScope.VendorLookControls(
     onShrinkCoverChange: (Boolean) -> Unit,
     onDragHandleChange: (Boolean) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val vendor = settings.uiPreset
     Text(
         "${vendor.displayName()} uses its own layout. Your style returns with an Inami preset.",
@@ -150,7 +152,7 @@ internal fun ColumnScope.VendorLookControls(
         LookSwitch("Drag handle", DragHandleHint, settings.playerShowDragHandle, onDragHandleChange)
     }
     LookGroup {
-        LookItem(interaction = Modifier.clickable(onClick = onOpenProgressStyles)) {
+        LookItem(interaction = Modifier.clickable(onClick = { haptic.quickClick(); onOpenProgressStyles() })) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Progress bar", style = MaterialTheme.typography.titleSmall)
@@ -160,7 +162,7 @@ internal fun ColumnScope.VendorLookControls(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                FilledTonalButton(onClick = onOpenProgressStyles, shapes = ButtonDefaults.shapes()) {
+                FilledTonalButton(onClick = { haptic.quickClick(); onOpenProgressStyles() }, shapes = ButtonDefaults.shapes()) {
                     Text("Browse")
                     Spacer(Modifier.size(6.dp))
                     Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))

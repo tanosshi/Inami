@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.LocalHapticController
 
 private data class CollectionActionItem(
     val label: String,
@@ -197,6 +198,7 @@ private fun CollectionModalHeader(
     artworkShape: Shape,
     onDismiss: () -> Unit
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -228,6 +230,6 @@ private fun CollectionModalHeader(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
     }
 }

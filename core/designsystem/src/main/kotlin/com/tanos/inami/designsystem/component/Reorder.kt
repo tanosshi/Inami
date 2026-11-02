@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.roundToInt
 
 /**
@@ -41,8 +42,12 @@ class ReorderState {
         this.rowHeightPx = rowHeightPx.coerceAtLeast(1f)
     }
 
-    fun drag(deltaPx: Float) {
+    /** Moves the dragged row and returns true when it crosses into another slot. */
+    fun drag(deltaPx: Float, count: Int): Boolean {
+        val from = draggingIndex ?: return false
+        val before = targetIndex(from, offsetPx, rowHeightPx, count)
         offsetPx += deltaPx
+        return targetIndex(from, offsetPx, rowHeightPx, count) != before
     }
 
     /** Ends the drag and returns the move to apply, or null when the row did not leave its slot. */
@@ -85,6 +90,7 @@ fun ReorderHandle(
     onMove: (from: Int, to: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Icon(
         imageVector = Icons.Filled.DragHandle,
         contentDescription = "Reorder",
@@ -99,12 +105,23 @@ fun ReorderHandle(
             }
             .pointerInput(index, count) {
                 detectDragGestures(
-                    onDragStart = { state.start(index, rowHeightPx) },
-                    onDragEnd = { state.finish(count)?.let { (from, to) -> onMove(from, to) } },
+                    onDragStart = {
+                        haptic.quickClick()
+                        state.start(index, rowHeightPx)
+                    },
+                    onDragEnd = {
+                        val move = state.finish(count)
+                        if (move != null) {
+                            haptic.raindropSplashClean()
+                            onMove(move.first, move.second)
+                        } else {
+                            haptic.sectionClose()
+                        }
+                    },
                     onDragCancel = state::cancel,
                     onDrag = { change, amount ->
                         change.consume()
-                        state.drag(amount.y)
+                        if (state.drag(amount.y, count)) haptic.microDialPrecision()
                     },
                 )
             },

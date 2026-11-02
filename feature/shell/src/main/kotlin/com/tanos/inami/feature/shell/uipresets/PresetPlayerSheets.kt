@@ -157,6 +157,7 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ThemePresetId
 import java.util.Locale
+import com.tanos.inami.designsystem.LocalHapticController
 
 
 
@@ -234,6 +235,7 @@ fun ImmersingPlayerSheetContent(
     showShare: Boolean = true,
     showLyrics: Boolean = true,
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong
     val context = LocalContext.current
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -281,7 +283,7 @@ fun ImmersingPlayerSheetContent(
                 .padding(bottom = 15.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = { haptic.sectionClose(); onClose() }) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close", tint = Color.White)
                 }
                 Column(
@@ -308,23 +310,23 @@ fun ImmersingPlayerSheetContent(
                 var ambienceOpen by remember { mutableStateOf(false) }
                 if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
+                    IconButton(onClick = { haptic.quickClick(); menuOpen = true }) {
                         Icon(Icons.Filled.MoreVert, contentDescription = "More", tint = Color.White)
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text("Song options") },
-                            onClick = { menuOpen = false; songOptionsOpen = true },
+                            onClick = { haptic.quickClick(); menuOpen = false; songOptionsOpen = true },
                         )
                         if (showLyrics) {
                             DropdownMenuItem(
                                 text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                                onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                                onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
                             )
                         }
                         DropdownMenuItem(
                             text = { Text("Ambience") },
-                            onClick = { menuOpen = false; ambienceOpen = true },
+                            onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
                         )
                         if (showSleepTimer) {
                             DropdownMenuItem(
@@ -334,6 +336,7 @@ fun ImmersingPlayerSheetContent(
                                     )
                                 },
                                 onClick = {
+                                    haptic.quickClick()
                                     menuOpen = false
                                     if (state.sleepTimerActive) {
                                         onCancelSleepTimer()
@@ -396,7 +399,7 @@ fun ImmersingPlayerSheetContent(
                             ) { line ->
                                 if (line != null) {
                                     Surface(
-                                        onClick = { lyricsExpanded = true },
+                                        onClick = { haptic.quickClick(); lyricsExpanded = true },
                                         color = Color.Transparent,
                                     ) {
                                         Text(
@@ -428,7 +431,7 @@ fun ImmersingPlayerSheetContent(
                     previewContent = { preview -> ImmersingSongRow(preview) },
                 ) { song -> ImmersingSongRow(song) }
                 if (showLike) {
-                    IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                    IconButton(onClick = { haptic.raindropSplashClean(); onToggleLike() }, enabled = !findingDownloadSources) {
                         if (findingDownloadSources) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
@@ -473,12 +476,12 @@ fun ImmersingPlayerSheetContent(
                         active = state.shuffleEnabled,
                         activeTint = MaterialTheme.colorScheme.primary,
                         inactiveTint = Color.White.copy(alpha = 0.8f),
-                        onClick = onToggleShuffle,
+                        onClick = { haptic.raindropSplashClean(); onToggleShuffle() },
                     )
                 } else {
                     Spacer(Modifier.size(48.dp))
                 }
-                IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
+                IconButton(onClick = { haptic.raindropSplashClean(); onSkipToPrevious() }, enabled = state.hasPrevious) {
                     Icon(
                         painter = painterResource(R.drawable.symbol_skip_previous_fill),
                         contentDescription = "Previous",
@@ -487,7 +490,7 @@ fun ImmersingPlayerSheetContent(
                     )
                 }
                 FilledIconButton(
-                    onClick = onPlayPause,
+                    onClick = { haptic.raindropSplashClean(); onPlayPause() },
                     modifier = Modifier.size(64.dp),
                     colors = IconButtonDefaults.filledIconButtonColors(
                         containerColor = Color.White,
@@ -496,7 +499,7 @@ fun ImmersingPlayerSheetContent(
                 ) {
                     PresetPlayIcon(state = state, size = 36.dp, tint = Color.Black)
                 }
-                IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
+                IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
                     Icon(
                         painter = painterResource(R.drawable.symbol_skip_next_fill),
                         contentDescription = "Next",
@@ -512,6 +515,7 @@ fun ImmersingPlayerSheetContent(
                         activeTint = MaterialTheme.colorScheme.primary,
                         inactiveTint = Color.White.copy(alpha = 0.8f),
                         onClick = {
+                            haptic.quickClick()
                             if (state.sleepTimerActive) {
                                 onCancelSleepTimer()
                             } else {
@@ -536,7 +540,7 @@ fun ImmersingPlayerSheetContent(
                 )
                 Spacer(Modifier.weight(1f))
                 if (showShare) {
-                    IconButton(onClick = { context.shareSong(song) }) {
+                    IconButton(onClick = { haptic.quickClick(); context.shareSong(song) }) {
                         Icon(
                             painter = painterResource(R.drawable.symbol_share),
                             contentDescription = "Share",
@@ -552,7 +556,7 @@ fun ImmersingPlayerSheetContent(
                         active = isLyricsAvailable,
                         activeTint = MaterialTheme.colorScheme.primary,
                         inactiveTint = Color.White.copy(alpha = 0.8f),
-                        onClick = { lyricsExpanded = !lyricsExpanded },
+                        onClick = { haptic.quickClick(); lyricsExpanded = !lyricsExpanded },
                     )
                 }
             }
@@ -781,6 +785,7 @@ fun ClassicPlayerSheetContent(
     showQueue: Boolean = true,
     onOpenQueue: () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong
     val context = LocalContext.current
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
@@ -832,7 +837,7 @@ fun ClassicPlayerSheetContent(
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose) {
+                IconButton(onClick = { haptic.sectionClose(); onClose() }) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Close")
                 }
                 Spacer(Modifier.weight(1f))
@@ -865,7 +870,7 @@ fun ClassicPlayerSheetContent(
                 var ambienceOpen by remember { mutableStateOf(false) }
                 if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
-                    IconButton(onClick = { menuOpen = true }) {
+                    IconButton(onClick = { haptic.quickClick(); menuOpen = true }) {
                         if (!avatarUrl.isNullOrBlank()) {
                             ArtworkImage(
                                 model = avatarUrl,
@@ -892,11 +897,11 @@ fun ClassicPlayerSheetContent(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                            onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                            onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
                         )
                         DropdownMenuItem(
                             text = { Text("Ambience") },
-                            onClick = { menuOpen = false; ambienceOpen = true },
+                            onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
                         )
                     }
                 }
@@ -970,7 +975,7 @@ fun ClassicPlayerSheetContent(
                             ),
                             emphasized = state.isLiked,
                             loading = findingDownloadSources,
-                            onClick = onToggleLike,
+                            onClick = { haptic.raindropSplashClean(); onToggleLike() },
                         )
                     }
                     if (showComments) {
@@ -978,7 +983,7 @@ fun ClassicPlayerSheetContent(
                             icon = Icons.Filled.ChatBubbleOutline,
                             label = commentCount,
                             emphasized = false,
-                            onClick = { commentsExpanded = true },
+                            onClick = { haptic.quickClick(); commentsExpanded = true },
                         )
                     }
                     if (showShare) {
@@ -987,7 +992,7 @@ fun ClassicPlayerSheetContent(
                             label = formatYtmCount((song?.id ?: 0L).mod(9_000L) + 500L),
                             emphasized = false,
                             iconModifier = Modifier.graphicsLayer { scaleX = -1f },
-                            onClick = { context.shareSong(song) },
+                            onClick = { haptic.quickClick(); context.shareSong(song) },
                         )
                     }
                     if (showDownload && song?.source == SongSource.STREAM) {
@@ -995,7 +1000,7 @@ fun ClassicPlayerSheetContent(
                             icon = Icons.Filled.Download,
                             label = if (findingDownloadSources) "Finding…" else "Download",
                             emphasized = false,
-                            onClick = onDownload,
+                            onClick = { haptic.quickClick(); onDownload() },
                         )
                     }
                 }
@@ -1026,12 +1031,12 @@ fun ClassicPlayerSheetContent(
                             active = state.shuffleEnabled,
                             activeTint = MaterialTheme.colorScheme.onSurface,
                             inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            onClick = onToggleShuffle,
+                            onClick = { haptic.raindropSplashClean(); onToggleShuffle() },
                         )
                     } else {
                         Spacer(Modifier.size(48.dp))
                     }
-                    IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
+                    IconButton(onClick = { haptic.raindropSplashClean(); onSkipToPrevious() }, enabled = state.hasPrevious) {
                         Icon(
                             imageVector = Icons.Filled.SkipPrevious,
                             contentDescription = "Previous",
@@ -1039,7 +1044,7 @@ fun ClassicPlayerSheetContent(
                         )
                     }
                     FilledIconButton(
-                        onClick = onPlayPause,
+                        onClick = { haptic.raindropSplashClean(); onPlayPause() },
                         modifier = Modifier.size(72.dp),
                         colors = IconButtonDefaults.filledIconButtonColors(
                             containerColor = Color.White,
@@ -1048,7 +1053,7 @@ fun ClassicPlayerSheetContent(
                     ) {
                         PresetPlayIcon(state = state, size = 40.dp, tint = Color.Black)
                     }
-                    IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
+                    IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
                         Icon(
                             imageVector = Icons.Filled.SkipNext,
                             contentDescription = "Next",
@@ -1067,7 +1072,7 @@ fun ClassicPlayerSheetContent(
                             active = repeatActive,
                             activeTint = MaterialTheme.colorScheme.onSurface,
                             inactiveTint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            onClick = onCycleRepeatMode,
+                            onClick = { haptic.raindropSplashClean(); onCycleRepeatMode() },
                         )
                     } else {
                         Spacer(Modifier.size(48.dp))
@@ -1130,7 +1135,7 @@ fun ClassicPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showQueue) {
-                    TextButton(onClick = onOpenQueue) {
+                    TextButton(onClick = { haptic.sectionOpen(); onOpenQueue() }) {
                         Text(
                             "UP NEXT",
                             fontSize = 14.sp,
@@ -1140,7 +1145,7 @@ fun ClassicPlayerSheetContent(
                     }
                 }
                 if (showLyrics && isLyricsAvailable) {
-                    TextButton(onClick = { lyricsExpanded = true }) {
+                    TextButton(onClick = { haptic.quickClick(); lyricsExpanded = true }) {
                         Text(
                             text = "LYRICS",
                             fontSize = 14.sp,
@@ -1173,7 +1178,7 @@ fun ClassicPlayerSheetContent(
                         fontWeight = FontWeight.Bold,
                     )
                     Spacer(Modifier.weight(1f))
-                    IconButton(onClick = { commentsExpanded = false }) {
+                    IconButton(onClick = { haptic.quickClick(); commentsExpanded = false }) {
                         Icon(Icons.Filled.Close, contentDescription = "Close comments")
                     }
                 }
@@ -1215,6 +1220,7 @@ fun ClassicPlayerSheetContent(
                             if (!autoLoadComments && allowManualCommentFetch && song != null) {
                                 OutlinedButton(
                                     onClick = {
+                                        haptic.quickClick()
                                         onLoadComments(song.id, song.artist, song.title, song.streamSourceUrl)
                                     },
                                 ) {
@@ -1281,6 +1287,7 @@ private fun YtmCommentRow(
     showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1354,7 +1361,7 @@ private fun YtmCommentRow(
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .padding(top = 4.dp)
-                        .clickable { expanded = !expanded }
+                        .clickable { haptic.quickClick(); expanded = !expanded }
                 )
             }
         }
@@ -1486,6 +1493,7 @@ fun DiscodPlayerSheetContent(
     shrinkCoverOnPause: Boolean = true,
     onOpenQueue: () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
     val coverIsShrunk = shrinkCoverOnPause && !state.isPlaying
@@ -1554,7 +1562,7 @@ fun DiscodPlayerSheetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
-                onClick = onClose,
+                onClick = { haptic.sectionClose(); onClose() },
                 modifier = Modifier.padding(start = 10.dp),
             ) {
                 Icon(
@@ -1586,7 +1594,7 @@ fun DiscodPlayerSheetContent(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = { lyricsExpanded = false }) {
+                IconButton(onClick = { haptic.quickClick(); lyricsExpanded = false }) {
                     Icon(
                         painter = painterResource(R.drawable.symbol_lyrics),
                         contentDescription = "Hide lyrics",
@@ -1622,7 +1630,7 @@ fun DiscodPlayerSheetContent(
                 if (ambienceOpen) AmbienceSheet(onDismiss = { ambienceOpen = false })
                 Box {
                     IconButton(
-                        onClick = { menuOpen = true },
+                        onClick = { haptic.quickClick(); menuOpen = true },
                         modifier = Modifier.padding(end = 10.dp),
                     ) {
                         Icon(
@@ -1634,11 +1642,11 @@ fun DiscodPlayerSheetContent(
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                         DropdownMenuItem(
                             text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                            onClick = { menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                            onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
                         )
                         DropdownMenuItem(
                             text = { Text("Ambience") },
-                            onClick = { menuOpen = false; ambienceOpen = true },
+                            onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
                         )
                         if (showSleepTimer) {
                             DropdownMenuItem(
@@ -1648,6 +1656,7 @@ fun DiscodPlayerSheetContent(
                                     )
                                 },
                                 onClick = {
+                                    haptic.quickClick()
                                     menuOpen = false
                                     if (state.sleepTimerActive) {
                                         onCancelSleepTimer()
@@ -1733,7 +1742,7 @@ fun DiscodPlayerSheetContent(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (showQueue) {
-                    IconButton(onClick = onOpenQueue) {
+                    IconButton(onClick = { haptic.sectionOpen(); onOpenQueue() }) {
                         Icon(
                             painter = painterResource(R.drawable.symbol_queue_music),
                             contentDescription = "Queue",
@@ -1741,7 +1750,7 @@ fun DiscodPlayerSheetContent(
                         )
                     }
                 } else if (showLyrics && isLyricsAvailable) {
-                    IconButton(onClick = { lyricsExpanded = !lyricsExpanded }) {
+                    IconButton(onClick = { haptic.quickClick(); lyricsExpanded = !lyricsExpanded }) {
                         Icon(
                             painter = painterResource(R.drawable.symbol_lyrics),
                             contentDescription = "Lyrics",
@@ -1753,7 +1762,7 @@ fun DiscodPlayerSheetContent(
                 }
 
                 if (showLike) {
-                    IconButton(onClick = onToggleLike, enabled = !findingDownloadSources) {
+                    IconButton(onClick = { haptic.raindropSplashClean(); onToggleLike() }, enabled = !findingDownloadSources) {
                         if (findingDownloadSources) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(24.dp),
@@ -1771,7 +1780,7 @@ fun DiscodPlayerSheetContent(
                             )
                         }
                     }
-                    IconButton(onClick = onToggleLike, enabled = !state.isLiked && !findingDownloadSources) {
+                    IconButton(onClick = { haptic.raindropSplashClean(); onToggleLike() }, enabled = !state.isLiked && !findingDownloadSources) {
                         Icon(
                             painter = painterResource(R.drawable.symbol_add),
                             contentDescription = "Add to favourites",
@@ -1810,7 +1819,7 @@ fun DiscodPlayerSheetContent(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showShuffle) {
-                IconButton(onClick = onToggleShuffle) {
+                IconButton(onClick = { haptic.raindropSplashClean(); onToggleShuffle() }) {
                     Icon(
                         painter = painterResource(
                             if (state.shuffleEnabled) R.drawable.symbol_shuffle_on
@@ -1823,7 +1832,7 @@ fun DiscodPlayerSheetContent(
             } else {
                 Spacer(Modifier.size(48.dp))
             }
-            IconButton(onClick = onSkipToPrevious, enabled = state.hasPrevious) {
+            IconButton(onClick = { haptic.raindropSplashClean(); onSkipToPrevious() }, enabled = state.hasPrevious) {
                 Icon(
                     painter = painterResource(R.drawable.symbol_skip_previous_fill),
                     contentDescription = "Previous",
@@ -1831,10 +1840,10 @@ fun DiscodPlayerSheetContent(
                     modifier = Modifier.size(26.dp),
                 )
             }
-            IconButton(onClick = onPlayPause, modifier = Modifier.size(48.dp)) {
+            IconButton(onClick = { haptic.raindropSplashClean(); onPlayPause() }, modifier = Modifier.size(48.dp)) {
                 DiscodPlayIcon(state = state, size = 34.dp, tint = Color.White)
             }
-            IconButton(onClick = onSkipToNext, enabled = state.hasNext) {
+            IconButton(onClick = { haptic.raindropSplashClean(); onSkipToNext() }, enabled = state.hasNext) {
                 Icon(
                     painter = painterResource(R.drawable.symbol_skip_next_fill),
                     contentDescription = "Next",
@@ -1848,7 +1857,7 @@ fun DiscodPlayerSheetContent(
                     RepeatMode.ALL -> R.drawable.symbol_repeat_on
                     RepeatMode.ONE -> R.drawable.symbol_repeat_one_on
                 }
-                IconButton(onClick = onCycleRepeatMode) {
+                IconButton(onClick = { haptic.raindropSplashClean(); onCycleRepeatMode() }) {
                     Icon(
                         painter = painterResource(repeatIcon),
                         contentDescription = "Repeat",

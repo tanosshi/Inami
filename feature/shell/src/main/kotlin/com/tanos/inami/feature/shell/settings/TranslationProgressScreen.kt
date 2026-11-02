@@ -43,6 +43,7 @@ import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
 import java.text.DateFormat
 import java.util.Date
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** Live view of a "save all translations" run: per-song status plus the run log. */
 @Composable
@@ -51,6 +52,7 @@ fun TranslationProgressScreen(
     modifier: Modifier = Modifier,
     viewModel: TranslationProgressViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val status by viewModel.status.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
@@ -83,9 +85,9 @@ fun TranslationProgressScreen(
                 )
                 when (status) {
                     is TranslationBatchStatus.Running ->
-                        TextButton(onClick = viewModel::stop, shapes = ButtonDefaults.shapes()) { Text("Stop") }
+                        TextButton(onClick = { haptic.quickClick(); viewModel.stop() }, shapes = ButtonDefaults.shapes()) { Text("Stop") }
                     TranslationBatchStatus.Stopped ->
-                        TextButton(onClick = viewModel::resume, shapes = ButtonDefaults.shapes()) { Text("Resume") }
+                        TextButton(onClick = { haptic.quickClick(); viewModel.resume() }, shapes = ButtonDefaults.shapes()) { Text("Resume") }
                     else -> Unit
                 }
             }
@@ -110,7 +112,7 @@ fun TranslationProgressScreen(
                     item {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         TextButton(
-                            onClick = { showLogs = !showLogs },
+                            onClick = { haptic.quickClick(); showLogs = !showLogs },
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shapes = ButtonDefaults.shapes(),
                         ) {

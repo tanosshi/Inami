@@ -350,7 +350,6 @@ private fun SortChoices(
                 options = LibrarySortDirection.entries,
                 selected = state.direction,
                 onSelect = { direction ->
-                    haptics.toggleSwitch()
                     onStateChange(state.copy(direction = direction))
                 },
                 label = { direction ->
@@ -432,7 +431,6 @@ private fun FilterChoices(
             options = LibraryFilterMode.entries,
             selected = mode,
             onSelect = { option ->
-                haptics.toggleSwitch()
                 onModeChange(option)
             },
             label = { it.name },

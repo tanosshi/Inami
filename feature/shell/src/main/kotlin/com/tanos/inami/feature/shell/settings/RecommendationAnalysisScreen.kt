@@ -31,12 +31,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.RecommendationAnalysis
 import java.util.Locale
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun RecommendationAnalysisRoute(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     viewModel: RecommendationAnalysisViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val input by viewModel.input.collectAsStateWithLifecycle()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val clipboard = LocalClipboardManager.current
@@ -59,7 +61,7 @@ fun RecommendationAnalysisRoute(
             modifier = Modifier.fillMaxWidth(),
         )
         Button(
-            onClick = viewModel::analyze,
+            onClick = { haptic.quickClick(); viewModel.analyze() },
             enabled = input.isNotBlank() && !loading,
             modifier = Modifier.fillMaxWidth(),
             shapes = ButtonDefaults.shapes(),
@@ -75,18 +77,18 @@ fun RecommendationAnalysisRoute(
             is RecommendationAnalysisUiState.Failed -> {
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = viewModel::analyze, shapes = ButtonDefaults.shapes()) { Text("Run again") }
-                    OutlinedButton(onClick = viewModel::clear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text("Run again") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text("Clear") }
                 }
             }
             is RecommendationAnalysisUiState.Ready -> {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
+                        onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(current.analysis.toDiagnosticText())) },
                         shapes = ButtonDefaults.shapes(),
                     ) { Text("Copy results") }
-                    OutlinedButton(onClick = viewModel::analyze, shapes = ButtonDefaults.shapes()) { Text("Run again") }
-                    OutlinedButton(onClick = viewModel::clear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze() }, shapes = ButtonDefaults.shapes()) { Text("Run again") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.clear() }, shapes = ButtonDefaults.shapes()) { Text("Clear") }
                 }
                 AnalysisResults(
                     analysis = current.analysis,

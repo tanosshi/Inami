@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.tabularFigures
@@ -110,6 +111,10 @@ internal fun LookPercentSlider(
     var dragging by remember { mutableStateOf<Float?>(null) }
     LaunchedEffect(value) { dragging = null }
     val shown = dragging?.roundToInt() ?: value
+    val ticks = rememberSliderDetentHaptics(
+        range.first.toFloat()..range.last.toFloat(),
+        detents = if (steps > 0) steps + 1 else 20,
+    )
     LookItem {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -122,6 +127,7 @@ internal fun LookPercentSlider(
         Slider(
             value = dragging ?: value.toFloat(),
             onValueChange = {
+                ticks(it)
                 dragging = it
                 onDraft(it.roundToInt())
             },

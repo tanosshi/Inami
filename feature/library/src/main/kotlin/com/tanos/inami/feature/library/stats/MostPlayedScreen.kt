@@ -37,6 +37,7 @@ import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.model.ArtistPlayCount
 import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.SongPlayCount
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun MostPlayedScreen(
@@ -74,6 +75,7 @@ private fun MostPlayedContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    val haptic = LocalHapticController.current
     var tab by remember { mutableStateOf(StatsTab.SONGS) }
 
     Scaffold(
@@ -88,7 +90,7 @@ private fun MostPlayedContent(
                 StatsTab.entries.forEach { entry ->
                     Tab(
                         selected = tab == entry,
-                        onClick = { tab = entry },
+                        onClick = { haptic.quickClick(); tab = entry },
                         text = { Text(entry.title()) },
                     )
                 }
@@ -100,7 +102,7 @@ private fun MostPlayedContent(
                     key = { it.songId },
                 ) { index, item ->
                     ListItem(
-                        modifier = Modifier.clickable { onSongClick(item.songId) },
+                        modifier = Modifier.clickable { haptic.quickClick(); onSongClick(item.songId) },
                         leadingContent = { RankBadge(index + 1) },
                         headlineContent = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingContent = { Text("${item.playCount} plays") },
@@ -113,7 +115,7 @@ private fun MostPlayedContent(
                     key = { it.artistId },
                 ) { index, item ->
                     ListItem(
-                        modifier = Modifier.clickable { onArtistClick(item.artistId) },
+                        modifier = Modifier.clickable { haptic.quickClick(); onArtistClick(item.artistId) },
                         leadingContent = { RankBadge(index + 1) },
                         headlineContent = { Text(item.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingContent = { Text("${item.playCount} plays") },

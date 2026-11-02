@@ -97,6 +97,7 @@ import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material.icons.filled.Close
 import com.tanos.inami.model.SongSource
@@ -1280,6 +1281,7 @@ private fun ArtistHero(
         songs.artistSongPages(favoriteSongIds)
     }
     val songPagerState = rememberPagerState(pageCount = { songPages.size })
+    PagerSwipeHaptics(songPagerState)
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(songPages.size) {

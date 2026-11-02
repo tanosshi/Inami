@@ -33,6 +33,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.shell.settings.ResolveProgressViewModel
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.designsystem.LocalHapticController
 
 /**
  * Diverse match picker for retrying a failed resolve item: shows YouTube Music and Soulseek
@@ -64,6 +65,7 @@ private fun ResolvePickerContent(
     onPick: (RemoteTrack) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val youtubeCandidates = state.candidates.filter { it.backend != StreamSource.SOULSEEK }
     val soulseekCandidates = state.candidates.filter { it.backend == StreamSource.SOULSEEK }
 
@@ -120,7 +122,7 @@ private fun ResolvePickerContent(
                 }
             }
         }
-        TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+        TextButton(onClick = { haptic.quickClick(); onDismiss() }, modifier = Modifier.align(Alignment.End), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
     }
 }
 
@@ -136,6 +138,7 @@ private fun SectionLabel(text: String) {
 
 @Composable
 private fun ResolveCandidateRow(candidate: RemoteTrack, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
     val soulseekItem = candidate.soulseekItem
     val subtitle = if (soulseekItem != null) {
         buildList {
@@ -153,7 +156,7 @@ private fun ResolveCandidateRow(candidate: RemoteTrack, onClick: () -> Unit) {
         ).joinToString(" · ")
     }
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.clickable(onClick = { haptic.quickClick(); onClick() }),
         headlineContent = {
             Text(
                 if (soulseekItem != null) {

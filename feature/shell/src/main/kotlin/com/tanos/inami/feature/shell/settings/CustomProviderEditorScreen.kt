@@ -75,6 +75,7 @@ import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.material.icons.filled.Warning
 import java.util.UUID
 import kotlinx.coroutines.delay
+import com.tanos.inami.designsystem.LocalHapticController
 
 private data class ProviderPreset(
     val name: String,
@@ -170,6 +171,7 @@ fun CustomProviderEditorScreen(
     onNavigateUp: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     var name by rememberSaveable { mutableStateOf("") }
     var categoryName by rememberSaveable { mutableStateOf(CustomProviderCategory.LYRICS.name) }
     var responseFormatName by rememberSaveable { mutableStateOf(CustomProviderResponseFormat.JSON.name) }
@@ -233,10 +235,10 @@ fun CustomProviderEditorScreen(
                 )
             },
             confirmButton = {
-                TextButton(onClick = { onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
+                TextButton(onClick = { haptic.quickClick(); onYourOwnAccepted = true }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
             },
             dismissButton = {
-                TextButton(onClick = onNavigateUp, shapes = ButtonDefaults.shapes()) { Text("Go back") }
+                TextButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = ButtonDefaults.shapes()) { Text("Go back") }
             },
         )
     }
@@ -260,7 +262,7 @@ fun CustomProviderEditorScreen(
             TopAppBar(
                 title = { Text("Custom provider") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -274,6 +276,7 @@ fun CustomProviderEditorScreen(
                 ) {
                     Button(
                         onClick = {
+                            haptic.quickClick()
                             testDialogResult = null
                             validationMessage = validateProvider(provider)
                             if (validationMessage == null) onTest(provider)
@@ -310,6 +313,7 @@ fun CustomProviderEditorScreen(
                     }
                     Button(
                         onClick = {
+                            haptic.quickClick()
                             validationMessage = validateProvider(provider)
                                 ?: "Test this exact configuration and review its final host before saving."
                                     .takeIf { lastVerifiedProvider != provider }
@@ -401,7 +405,7 @@ fun CustomProviderEditorScreen(
                     }
 
                     Box {
-                        OutlinedButton(onClick = { presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                        OutlinedButton(onClick = { haptic.quickClick(); presetMenuExpanded = true }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                             Text("Load an existing-provider preset")
                             Icon(Icons.Filled.ExpandMore, contentDescription = null)
                         }
@@ -413,6 +417,7 @@ fun CustomProviderEditorScreen(
                                 DropdownMenuItem(
                                     text = { Text(preset.name) },
                                     onClick = {
+                                        haptic.quickClick()
                                         name = preset.name
                                         categoryName = preset.category.name
                                         responseFormatName = preset.responseFormat.name
@@ -443,6 +448,7 @@ fun CustomProviderEditorScreen(
                                 shape = RoundedCornerShape(32.dp),
                                 selected = responseFormat == option,
                                 onClick = {
+                                    haptic.quickClick()
                                     responseFormatName = option.name
                                     rootPath = ""
                                     mappings = emptyMap()
@@ -460,6 +466,7 @@ fun CustomProviderEditorScreen(
                                 shape = RoundedCornerShape(32.dp),
                                 selected = category == option,
                                 onClick = {
+                                    haptic.quickClick()
                                     categoryName = option.name
                                     mappings = emptyMap()
                                     mappingAttributes = emptyMap()
@@ -542,7 +549,7 @@ fun CustomProviderEditorScreen(
                     }
 
                     OutlinedButton(
-                        onClick = { advancedExpanded = !advancedExpanded },
+                        onClick = { haptic.quickClick(); advancedExpanded = !advancedExpanded },
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) {
@@ -561,7 +568,7 @@ fun CustomProviderEditorScreen(
                                     FilterChip(
                                         shape = RoundedCornerShape(32.dp),
                                         selected = method == option,
-                                        onClick = { methodName = option.name; onResetTest() },
+                                        onClick = { haptic.quickClick(); methodName = option.name; onResetTest() },
                                         label = { Text(option.name) },
                                     )
                                 }
@@ -618,6 +625,7 @@ private fun ProviderTestResultDialog(
     result: CustomProviderTestState,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var sampleExpanded by rememberSaveable(result) { mutableStateOf(false) }
     val success = result as? CustomProviderTestState.Success
     val failure = result as? CustomProviderTestState.Failure
@@ -656,7 +664,7 @@ private fun ProviderTestResultDialog(
 
                 if (!responseSample.isNullOrBlank()) {
                     OutlinedButton(
-                        onClick = { sampleExpanded = !sampleExpanded },
+                        onClick = { haptic.quickClick(); sampleExpanded = !sampleExpanded },
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) {
@@ -679,7 +687,7 @@ private fun ProviderTestResultDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Done") } },
+        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Done") } },
     )
 }
 

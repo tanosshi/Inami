@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.abs
 
 internal enum class LookSheetStop { COLLAPSED, OPEN, FULL }
@@ -150,6 +151,14 @@ internal fun PlayerLookControlsSheet(
     }
 
     BackHandler(enabled = stop == LookSheetStop.FULL) { onStopChange(LookSheetStop.OPEN) }
+
+    val haptic = LocalHapticController.current
+    var lastStop by remember { mutableStateOf(stop) }
+    LaunchedEffect(stop) {
+        if (stop == lastStop) return@LaunchedEffect
+        if (stop > lastStop) haptic.sectionOpen() else haptic.sectionClose()
+        lastStop = stop
+    }
 
     val connection = remember(state) {
         object : NestedScrollConnection {

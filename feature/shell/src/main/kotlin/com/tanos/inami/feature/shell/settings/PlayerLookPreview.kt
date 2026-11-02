@@ -96,6 +96,7 @@ import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import kotlin.math.roundToInt
+import com.tanos.inami.designsystem.LocalHapticController
 
 internal enum class PlayerLookSection(val title: String, val hint: String, val icon: ImageVector) {
     STYLE("Style", "Background, cover and the look of every button", Icons.Filled.Palette),
@@ -390,6 +391,7 @@ private fun PreviewRegion(
     onSelect: (PlayerLookSection) -> Unit,
     content: @Composable () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val isSelected = section == selected
     val motion = InamiMotion.current
     val fill by animateColorAsState(
@@ -408,7 +410,7 @@ private fun PreviewRegion(
             .fillMaxWidth()
             .clip(shape)
             .background(fill, shape)
-            .selectable(selected = isSelected, role = Role.Tab, onClick = { onSelect(section) })
+            .selectable(selected = isSelected, role = Role.Tab, onClick = { haptic.quickClick(); onSelect(section) })
             .padding(horizontal = 8.dp, vertical = 6.dp),
     ) { content() }
 }

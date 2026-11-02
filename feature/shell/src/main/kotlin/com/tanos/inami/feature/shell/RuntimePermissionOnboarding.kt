@@ -27,6 +27,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun RuntimePermissionOnboarding(
@@ -34,6 +35,7 @@ internal fun RuntimePermissionOnboarding(
     onAudioPermissionGranted: () -> Unit,
     onChooseMusicFolder: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val markHandled: (String) -> Unit = remember(context, scope) { { key -> scope.markPromptHandled(context, key) } }
@@ -106,6 +108,7 @@ internal fun RuntimePermissionOnboarding(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showAudioExplanation = false
                     audioPermissionLauncher.launch(audioPermission)
                 },
@@ -113,6 +116,7 @@ internal fun RuntimePermissionOnboarding(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showAudioExplanation = false
                     markHandled(KEY_AUDIO_PROMPT_HANDLED)
                     onChooseMusicFolder()
@@ -134,6 +138,7 @@ internal fun RuntimePermissionOnboarding(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showAudioDenied = false
                     onChooseMusicFolder()
                 },
@@ -141,6 +146,7 @@ internal fun RuntimePermissionOnboarding(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showAudioDenied = false
                     appSettingsLauncher.launch(context.applicationSettingsIntent())
                 },
@@ -164,6 +170,7 @@ internal fun RuntimePermissionOnboarding(
             },
             confirmButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showNotificationExplanation = false
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 },
@@ -171,6 +178,7 @@ internal fun RuntimePermissionOnboarding(
             },
             dismissButton = {
                 TextButton(onClick = {
+                    haptic.quickClick()
                     showNotificationExplanation = false
                     markHandled(KEY_NOTIFICATION_PROMPT_HANDLED)
                 },

@@ -206,7 +206,10 @@ fun MiniPlayerBar(
                         }
                     }
                     IconButton(
-                        onClick = onSkipNext,
+                        onClick = {
+                            haptic.raindropSplashClean()
+                            onSkipNext()
+                        },
                         enabled = playbackEnabled && nextSong != null,
                         shapes = IconButtonDefaults.shapes(),
                         modifier = Modifier.size(48.dp),

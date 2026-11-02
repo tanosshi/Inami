@@ -32,10 +32,12 @@ import com.tanos.inami.remote.backend.playhere.PlaybackSource
 import com.tanos.inami.remote.session.RemoteSessionMode
 import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** "Playing other libraries here" (D13): how this device finds audio for another device's songs. */
 @Composable
 internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
+    val haptic = LocalHapticController.current
     val settings by controller.settings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var used by remember { mutableStateOf<Long?>(null) }
@@ -80,7 +82,7 @@ internal fun PlayHereSettingsSection(controller: PlayHereSettingsController) {
         )
     }
     if ((used ?: 0L) > 0L) {
-        OutlinedButton(onClick = { dialog = PlayHereDialog.Clear }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Clear saved songs") }
+        OutlinedButton(onClick = { haptic.quickClick(); dialog = PlayHereDialog.Clear }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Clear saved songs") }
     }
     if (controller.supportsOnline) {
         SwitchRow(
@@ -161,17 +163,18 @@ private fun SourceRow(
     onUp: (() -> Unit)?,
     onDown: (() -> Unit)?,
 ) {
+    val haptic = LocalHapticController.current
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(checked = enabled, onCheckedChange = onEnabledChange)
+        Checkbox(checked = enabled, onCheckedChange = { haptic.toggleSwitch(); onEnabledChange(it) })
         Column(Modifier.weight(1f)) {
             Text(PlayHereSettingsText.name(source), style = MaterialTheme.typography.bodyLarge)
             Text(PlayHereSettingsText.description(source), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton(onClick = { onUp?.invoke() }, enabled = onUp != null, shapes = IconButtonDefaults.shapes()) {
+        IconButton(onClick = { haptic.quickClick(); onUp?.invoke() }, enabled = onUp != null, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Try ${PlayHereSettingsText.name(source)} earlier")
         }
-        IconButton(onClick = { onDown?.invoke() }, enabled = onDown != null, shapes = IconButtonDefaults.shapes()) {
+        IconButton(onClick = { haptic.quickClick(); onDown?.invoke() }, enabled = onDown != null, shapes = IconButtonDefaults.shapes()) {
             Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Try ${PlayHereSettingsText.name(source)} later")
         }
     }

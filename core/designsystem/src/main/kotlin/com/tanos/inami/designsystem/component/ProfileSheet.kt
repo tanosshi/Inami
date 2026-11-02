@@ -41,6 +41,7 @@ import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.ProfileUiState
+import com.tanos.inami.designsystem.LocalHapticController
 
 const val PLACEHOLDER_AVATAR: String = ""
 
@@ -80,6 +81,7 @@ fun ProfileSheetContent(
     onOpenLastFm: () -> Unit = {},
     additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -95,7 +97,7 @@ fun ProfileSheetContent(
                 .size(220.dp)
                 .clickable(
                     enabled = state.isLoggedIn && state.username.isNotBlank(),
-                    onClick = onOpenLastFm,
+                    onClick = { haptic.quickClick(); onOpenLastFm() },
                 ),
             shape = RoundedCornerShape(24.dp),
             fallbackIcon = {
@@ -160,7 +162,7 @@ fun ProfileSheetContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Button(onClick = onSignIn, shapes = ButtonDefaults.shapes()) { Text("Sign in to Last.fm") }
+            Button(onClick = { haptic.quickClick(); onSignIn() }, shapes = ButtonDefaults.shapes()) { Text("Sign in to Last.fm") }
         }
 
         additionalContent()
@@ -169,7 +171,7 @@ fun ProfileSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         ) {
-            OutlinedButton(onClick = onConfigure, shape = RoundedCornerShape(24.dp)) {
+            OutlinedButton(onClick = { haptic.quickClick(); onConfigure() }, shape = RoundedCornerShape(24.dp)) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = null,
@@ -179,7 +181,7 @@ fun ProfileSheetContent(
                 Text("Configure")
             }
             OutlinedButton(
-                onClick = onOpenLastFm,
+                onClick = { haptic.quickClick(); onOpenLastFm() },
                 enabled = state.isLoggedIn && state.username.isNotBlank(),
                 shape = RoundedCornerShape(24.dp),
             ) {

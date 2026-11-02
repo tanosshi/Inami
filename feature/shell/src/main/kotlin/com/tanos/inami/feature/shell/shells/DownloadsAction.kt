@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun DownloadsAction(
@@ -24,6 +25,7 @@ internal fun DownloadsAction(
     modifier: Modifier = Modifier,
     tint: Color = LocalContentColor.current,
 ) {
+    val haptic = LocalHapticController.current
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
@@ -32,7 +34,7 @@ internal fun DownloadsAction(
     ) {
         BadgedBox(badge = { Badge() }) {
             IconButton(
-                onClick = onClick,
+                onClick = { haptic.quickClick(); onClick() },
                 modifier = Modifier.testTag("downloads_action"),
             ) {
                 Icon(
