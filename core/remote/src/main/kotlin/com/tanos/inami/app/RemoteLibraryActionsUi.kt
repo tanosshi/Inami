@@ -34,6 +34,7 @@ import com.tanos.inami.remote.protocol.RemoteMetadataEditRequest
 import com.tanos.inami.remote.ui.RemoteErrorMessages
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** What can be done to another device's songs by that device itself (G11, G02). Null for this device's library. */
 class RemoteLibraryActions(
@@ -118,6 +119,7 @@ internal fun downloadStartText(result: RemoteDownloadStartResult, requested: Int
 /** Edits another device's song info; that device's tag editor writes it (G11). */
 @Composable
 fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: () -> Unit, onSaved: () -> Unit) {
+    val haptic = LocalHapticController.current
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val original = remember(song.id) { SongInfoDraft.of(song) }
     var draft by remember(song.id) { mutableStateOf(original) }
@@ -152,6 +154,7 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
         },
         confirmButton = {
             TextButton(enabled = request != null && !saving, onClick = {
+                haptic.quickClick()
                 val changes = request ?: return@TextButton
                 saving = true
                 error = null
@@ -170,7 +173,7 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
             },
                 shapes = ButtonDefaults.shapes(),) { Text("Save") }
         },
-        dismissButton = { TextButton(enabled = !saving, onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(enabled = !saving, onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -195,6 +198,7 @@ private fun SongInfoField(
 /** Asks another device to download songs itself, then says how it went (FOCUS §50). */
 @Composable
 fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     var text by remember(songIds) { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(songIds) {
@@ -213,6 +217,6 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
             val message = text
             if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else Text(message)
         },
-        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
+        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("OK") } },
     )
 }

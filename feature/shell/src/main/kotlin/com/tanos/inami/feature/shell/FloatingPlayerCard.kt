@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 
 private enum class FloatingMode { EXPANDED, MINIMIZED }
 
@@ -51,6 +52,7 @@ fun FloatingPlayerCard(
     miniContent: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     if (hidden) {
         Box(modifier = modifier.fillMaxSize()) {
             Surface(
@@ -58,7 +60,7 @@ fun FloatingPlayerCard(
                 color = MaterialTheme.colorScheme.primaryContainer,
                 tonalElevation = 6.dp,
                 shadowElevation = 8.dp,
-                onClick = onReopenAfterHidden,
+                onClick = { haptic.sectionOpen(); onReopenAfterHidden() },
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(20.dp),
@@ -98,7 +100,10 @@ fun FloatingPlayerCard(
         val clampedY = offsetY.coerceIn(-slackY, slackY)
 
         val dragModifier = Modifier.pointerInput(mode) {
-            detectDragGestures { _, drag ->
+            detectDragGestures(
+                onDragStart = { haptic.quickClick() },
+                onDragEnd = { haptic.microDialPrecision() },
+            ) { _, drag ->
                 offsetX += drag.x.toDp()
                 offsetY += drag.y.toDp()
             }
@@ -135,6 +140,7 @@ fun FloatingPlayerCard(
                         }
                     }
                     IconButton(onClick = {
+                        haptic.quickClick()
                         mode = if (mode == FloatingMode.EXPANDED) FloatingMode.MINIMIZED else FloatingMode.EXPANDED
                     },
                         shapes = IconButtonDefaults.shapes(),) {
@@ -143,7 +149,7 @@ fun FloatingPlayerCard(
                             contentDescription = if (mode == FloatingMode.EXPANDED) "Shrink player" else "Expand player",
                         )
                     }
-                    IconButton(onClick = onHidden, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); onHidden() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Close, contentDescription = "Hide player")
                     }
                 }

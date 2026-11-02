@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun RecyclingBinScreen(
@@ -44,6 +45,7 @@ fun RecyclingBinScreen(
     modifier: Modifier = Modifier,
     viewModel: RecyclingBinViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         if (uri != null) viewModel.grantFolderAccess(uri.toString())
@@ -56,7 +58,7 @@ fun RecyclingBinScreen(
                 title = "Recycling bin",
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    IconButton(onClick = { folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.CreateNewFolder, contentDescription = "Grant folder access")
                     }
                 },
@@ -79,10 +81,10 @@ fun RecyclingBinScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilledTonalButton(onClick = viewModel::restoreAll, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
+                    FilledTonalButton(onClick = { haptic.quickClick(); viewModel.restoreAll() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                         Text("Restore all")
                     }
-                    OutlinedButton(onClick = viewModel::emptyNow, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.emptyNow() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                         Text("Empty now")
                     }
                 }
@@ -104,10 +106,10 @@ fun RecyclingBinScreen(
                             supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = { viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                    IconButton(onClick = { haptic.quickClick(); viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(Icons.Filled.Restore, contentDescription = "Restore")
                                     }
-                                    IconButton(onClick = { viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                    IconButton(onClick = { haptic.quickClick(); viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(Icons.Filled.DeleteForever, contentDescription = "Delete forever")
                                     }
                                 }

@@ -8,11 +8,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Gavel
 import androidx.compose.runtime.Composable
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun LegalDisclaimerDialog(
     onAccept: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = { /* must explicitly accept; not dismissible */ },
         icon = { Icon(Icons.Filled.Gavel, contentDescription = null) },
@@ -26,7 +28,7 @@ fun LegalDisclaimerDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onAccept, shapes = ButtonDefaults.shapes()) { Text("I understand") }
+            TextButton(onClick = { haptic.quickClick(); onAccept() }, shapes = ButtonDefaults.shapes()) { Text("I understand") }
         },
     )
 }

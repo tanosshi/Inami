@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,6 +27,7 @@ fun InamiTopBar(
     scrollBehavior: TopAppBarScrollBehavior? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     TopAppBar(
         title = {
             Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -33,7 +35,7 @@ fun InamiTopBar(
         modifier = modifier,
         navigationIcon = {
             if (onNavigateUp != null) {
-                IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         imageVector = navigationIcon,
                         contentDescription = "Navigate up",

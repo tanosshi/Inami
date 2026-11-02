@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,6 +33,7 @@ fun BatchEnrichmentSheet(
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(),
 ) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -71,14 +73,14 @@ fun BatchEnrichmentSheet(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 TextButton(
-                    onClick = onDismiss,
+                    onClick = { haptic.quickClick(); onDismiss() },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
                 ) {
                     Text("Not Now")
                 }
                 Button(
-                    onClick = onConfirm,
+                    onClick = { haptic.successPulse(); onConfirm() },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
                 ) {

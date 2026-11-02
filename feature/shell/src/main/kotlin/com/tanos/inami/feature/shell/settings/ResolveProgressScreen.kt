@@ -42,6 +42,7 @@ import com.tanos.inami.designsystem.component.InamiTopBar
 import com.tanos.inami.designsystem.component.scrollTopFade
 import java.text.DateFormat
 import java.util.Date
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** Live view of a "Resolve not found" run: per-song status plus the run log. */
 @Composable
@@ -50,6 +51,7 @@ fun ResolveProgressScreen(
     modifier: Modifier = Modifier,
     viewModel: ResolveProgressViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val status by viewModel.status.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
@@ -85,7 +87,7 @@ fun ResolveProgressScreen(
                     item {
                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         TextButton(
-                            onClick = { showLogs = !showLogs },
+                            onClick = { haptic.quickClick(); showLogs = !showLogs },
                             modifier = Modifier.padding(horizontal = 8.dp),
                             shapes = ButtonDefaults.shapes(),
                         ) {
@@ -123,6 +125,7 @@ fun ResolveProgressScreen(
 
 @Composable
 private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
+    val haptic = LocalHapticController.current
     ListItem(
         headlineContent = { Text(item.displayTitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
@@ -155,7 +158,7 @@ private fun ResolveItemRow(item: ResolveItem, onRetry: () -> Unit) {
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.padding(top = 12.dp),
                     )
-                    TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                    TextButton(onClick = { haptic.quickClick(); onRetry() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
                 }
                 ResolveItemState.Pending -> Unit
             }

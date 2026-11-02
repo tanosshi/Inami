@@ -73,6 +73,8 @@ import com.tanos.inami.model.EqualizerUiMode
 import com.tanos.inami.playback.audio.equalizer.FilterCoefficientFactory
 import kotlin.math.log10
 import kotlin.math.pow
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
 fun EqualizerRoute(
@@ -146,19 +148,20 @@ fun EqualizerScreen(
     assignments: @Composable () -> Unit,
     importExport: @Composable () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Equalizer") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.sectionClose(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
                     }
                 },
                 actions = {
                     Switch(
                         checked = state.settings.enabled,
-                        onCheckedChange = onEnabledChange,
+                        onCheckedChange = { haptic.toggleSwitch(); onEnabledChange(it) },
                     )
                 },
             )
@@ -219,6 +222,7 @@ private fun EqualizerOverview(
     onRevert: () -> Unit,
     modifier: Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val statusColor by animateColorAsState(
         targetValue = if (state.isDirty) {
@@ -303,7 +307,7 @@ private fun EqualizerOverview(
                 )
             }
             TextButton(
-                onClick = onRevert,
+                onClick = { haptic.quickClick(); onRevert() },
                 enabled = state.isDirty,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = revertContentColor,
@@ -314,7 +318,7 @@ private fun EqualizerOverview(
                 Text("Revert")
             }
             Button(
-                onClick = onSave,
+                onClick = { haptic.successPulse(); onSave() },
                 enabled = state.isDirty,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = saveContainerColor,
@@ -339,6 +343,7 @@ private fun PresetCarousel(
     onPresetSelected: (String) -> Unit,
     modifier: Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Presets", style = MaterialTheme.typography.titleMedium)
@@ -348,7 +353,7 @@ private fun PresetCarousel(
                 FilterChip(
                     shape = RoundedCornerShape(32.dp),
                     selected = preset.id == state.sourcePresetId,
-                    onClick = { onPresetSelected(preset.id) },
+                    onClick = { haptic.quickClick(); onPresetSelected(preset.id) },
                     label = {
                         AnimatedContent(
                             targetState = if (edited) "${preset.name} · Edited" else preset.name,
@@ -373,6 +378,7 @@ private fun EqualizerModeSelector(
     onUiModeChange: (EqualizerUiMode) -> Unit,
     modifier: Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier.animateContentSize(InamiMotion.current.spatial()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -381,7 +387,7 @@ private fun EqualizerModeSelector(
             FilterChip(
                 shape = RoundedCornerShape(32.dp),
                 selected = state.settings.uiMode == mode,
-                onClick = { onUiModeChange(mode) },
+                onClick = { haptic.quickClick(); onUiModeChange(mode) },
                 label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },
             )
         }
@@ -390,6 +396,7 @@ private fun EqualizerModeSelector(
 
 @Composable
 private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val haptic = LocalHapticController.current
     var name by rememberSaveable(state.sourcePresetId, state.saveDialogVisible) {
         mutableStateOf(state.activePreset.name)
     }
@@ -423,6 +430,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                     TextButton(
                         enabled = name.isNotBlank(),
                         onClick = {
+                            haptic.quickClick()
                             viewModel.saveWorkingPreset(name, description, PresetSaveMode.SAVE_AS_NEW)
                         },
                         shapes = ButtonDefaults.shapes(),
@@ -431,6 +439,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                 Button(
                     enabled = name.isNotBlank(),
                     onClick = {
+                        haptic.quickClick()
                         viewModel.saveWorkingPreset(
                             name,
                             description,
@@ -447,12 +456,13 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                 }
             }
         },
-        dismissButton = { TextButton(onClick = viewModel::dismissSaveDialog, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); viewModel.dismissSaveDialog() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
 @Composable
 private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = viewModel::cancelPendingNavigation,
         title = { Text("Unsaved changes") },
@@ -466,14 +476,14 @@ private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerVi
             )
         },
         confirmButton = {
-            Button(onClick = { viewModel.requestSave() }, shapes = ButtonDefaults.shapes()) {
+            Button(onClick = { haptic.quickClick(); viewModel.requestSave() }, shapes = ButtonDefaults.shapes()) {
                 Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new preset" else "Save changes")
             }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = viewModel::discardPendingNavigation, shapes = ButtonDefaults.shapes()) { Text("Discard changes") }
-                TextButton(onClick = viewModel::cancelPendingNavigation, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() }, shapes = ButtonDefaults.shapes()) { Text("Discard changes") }
+                TextButton(onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             }
         },
     )
@@ -484,6 +494,9 @@ private fun BandCard(
     advanced: Boolean,
     onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
 ) {
+    val frequencyTicks = rememberSliderDetentHaptics(0f..1f)
+    val gainTicks = rememberSliderDetentHaptics(-24f..24f, detents = 48)
+    val qTicks = rememberSliderDetentHaptics(0.05f..10f)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         shape = RoundedCornerShape(20.dp),
@@ -495,6 +508,7 @@ private fun BandCard(
                 Slider(
                     value = frequencyToSlider(band.frequencyHz),
                     onValueChange = { value ->
+                        frequencyTicks(value)
                         onBandChange(band.id) { it.copy(frequencyHz = sliderToFrequency(value)) }
                     },
                     valueRange = 0f..1f,
@@ -503,14 +517,14 @@ private fun BandCard(
             Text("Gain ${"%.1f".format(band.gainDb)} dB", style = MaterialTheme.typography.labelMedium)
             Slider(
                 value = band.gainDb.toFloat(),
-                onValueChange = { value -> onBandChange(band.id) { it.copy(gainDb = value.toDouble()) } },
+                onValueChange = { value -> gainTicks(value); onBandChange(band.id) { it.copy(gainDb = value.toDouble()) } },
                 valueRange = -24f..24f,
             )
             if (advanced) {
                 Text("Q ${"%.2f".format(band.q)}", style = MaterialTheme.typography.labelMedium)
                 Slider(
                     value = band.q.toFloat(),
-                    onValueChange = { value -> onBandChange(band.id) { it.copy(q = value.toDouble()) } },
+                    onValueChange = { value -> qTicks(value); onBandChange(band.id) { it.copy(q = value.toDouble()) } },
                     valueRange = 0.05f..10f,
                 )
             }

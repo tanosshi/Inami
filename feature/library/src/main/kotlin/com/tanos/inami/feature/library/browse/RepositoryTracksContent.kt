@@ -44,6 +44,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.tanos.inami.designsystem.LocalHapticController
 
 /**
  * The song list of Tracks, folders and search results for every backend. Rows come from indexed pages;
@@ -69,6 +70,7 @@ fun PagedTracksContent(
     onEmptyAction: () -> Unit = {},
     header: (@Composable () -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
     val policy = LocalBackendUiPolicy.current
     val pages = remember(music, request) { music.pagedSongs(request) }.collectAsLazyPagingItems()
     val scope = rememberCoroutineScope()
@@ -119,11 +121,11 @@ fun PagedTracksContent(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalButton(onClick = { play(null) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
+            FilledTonalButton(onClick = { haptic.raindropSplashClean(); play(null) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Text("Play")
             }
-            OutlinedButton(onClick = { play(null, shuffled = true) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
+            OutlinedButton(onClick = { haptic.raindropSplashClean(); play(null, shuffled = true) }, enabled = canPlay && !building && pages.itemCount > 0, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Shuffle, contentDescription = null)
                 Text("Shuffle")
             }
@@ -139,7 +141,7 @@ fun PagedTracksContent(
         if (pages.loadState.refresh is LoadState.Loading || building) LinearProgressIndicator(Modifier.fillMaxWidth())
         when {
             pages.loadState.refresh is LoadState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load songs. Retry") }
+                TextButton(onClick = { haptic.quickClick(); pages.retry() }, shapes = ButtonDefaults.shapes()) { Text("Couldn't load songs. Retry") }
             }
             pages.loadState.refresh is LoadState.NotLoading && pages.itemCount == 0 ->
                 EmptyState(message = emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
@@ -165,14 +167,14 @@ fun PagedTracksContent(
                         trailing = {
                             Row {
                                 if (policy.favoritesEditing) {
-                                    IconButton(onClick = { onFavoriteChange(song.id, !favorite) }, shapes = IconButtonDefaults.shapes()) {
+                                    IconButton(onClick = { haptic.raindropSplashClean(); onFavoriteChange(song.id, !favorite) }, shapes = IconButtonDefaults.shapes()) {
                                         Icon(
                                             if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
                                             contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
                                         )
                                     }
                                 }
-                                IconButton(onClick = { openOptions(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                IconButton(onClick = { haptic.accordionUnfold(); openOptions(song.id) }, shapes = IconButtonDefaults.shapes()) {
                                     Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
                                 }
                             }
@@ -181,7 +183,7 @@ fun PagedTracksContent(
                 }
                 if (pages.loadState.append is LoadState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
                 if (pages.loadState.append is LoadState.Error) item {
-                    TextButton(onClick = pages::retry, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more songs. Retry") }
+                    TextButton(onClick = { haptic.quickClick(); pages.retry() }, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more songs. Retry") }
                 }
             }
         }

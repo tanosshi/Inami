@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.LocalHapticController
 
 data class PlaylistPickerItem(
     val id: String,
@@ -39,6 +40,7 @@ fun PlaylistPickerSheet(
     onDismiss: () -> Unit,
     title: String = "Add to playlist",
 ) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -100,7 +102,7 @@ fun PlaylistPickerSheet(
                                     )
                                 }
                             },
-                            modifier = Modifier.clickable { onSelect(item) },
+                            modifier = Modifier.clickable { haptic.quickClick(); onSelect(item) },
                         )
                     }
                 }

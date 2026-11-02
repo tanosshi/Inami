@@ -30,6 +30,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import com.tanos.inami.feature.profile.viewmodel.LastFmConnectViewModel
 
 /**
@@ -55,14 +56,16 @@ internal fun SetupFlow(
     var finishing by rememberSaveable { mutableStateOf(false) }
     var lastPage by remember { mutableStateOf(page) }
 
-    LaunchedEffect(page) {
-        if (page != lastPage) haptic.screenTransition()
-        lastPage = page
-    }
     val pages = viewModel.pages
     BackHandler(enabled = !viewModel.isFirst(page) && !finishing) { viewModel.back() }
 
     val pagerState = rememberPagerState(initialPage = pages.indexOf(page).coerceAtLeast(0)) { pages.size }
+    PagerSwipeHaptics(pagerState)
+    // A swipe already settled on this page and played its detent click; only button and back moves pulse here.
+    LaunchedEffect(page) {
+        if (page != lastPage && pagerState.settledPage != pages.indexOf(page)) haptic.screenTransition()
+        lastPage = page
+    }
     // Buttons, back and the roundup rows move the ViewModel's page; the pager follows it.
     LaunchedEffect(page) {
         val index = pages.indexOf(page)

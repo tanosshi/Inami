@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.MusicMercyResult
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun MusicMercyCard(
@@ -139,10 +140,11 @@ private fun MercyMessage(
     action: String? = null,
     onAction: () -> Unit = {},
 ) {
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge)
         Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (action != null) FilledTonalButton(onClick = onAction, shapes = ButtonDefaults.shapes()) { Text(action) }
+        if (action != null) FilledTonalButton(onClick = { haptic.quickClick(); onAction() }, shapes = ButtonDefaults.shapes()) { Text(action) }
     }
 }
 
@@ -153,6 +155,7 @@ private fun MercyResultRow(
     onDismiss: (String) -> Unit,
     onHide: (String) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Column(
         Modifier
             .fillMaxWidth()
@@ -173,7 +176,7 @@ private fun MercyResultRow(
             }
             Spacer(Modifier.width(8.dp))
             Button(
-                onClick = { result.localSongId?.let(onPlay) },
+                onClick = { haptic.quickClick(); result.localSongId?.let(onPlay) },
                 enabled = result.localSongId != null && !result.localUnavailable,
                 modifier = Modifier.semantics {
                     stateDescription = if (result.localSongId == null || result.localUnavailable) {
@@ -190,8 +193,8 @@ private fun MercyResultRow(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TextButton(onClick = { onDismiss(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Later") }
-            OutlinedButton(onClick = { onHide(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Hide") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Later") }
+            OutlinedButton(onClick = { haptic.quickClick(); onHide(result.trackKey) }, shapes = ButtonDefaults.shapes()) { Text("Hide") }
         }
     }
 }

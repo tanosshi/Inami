@@ -92,6 +92,7 @@ import com.tanos.inami.data.EnrichmentRunState
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.Song
 import coil3.compose.AsyncImage
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,6 +102,7 @@ fun EnrichmentProgressScreen(
     onGrantWriteAccess: (() -> Unit)? = null,
     viewModel: EnrichmentProgressViewModel,
 ) {
+    val haptic = LocalHapticController.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val metadataFileApplyState by viewModel.metadataFileApplyState.collectAsStateWithLifecycle()
 
@@ -140,7 +142,7 @@ fun EnrichmentProgressScreen(
             TopAppBar(
                 title = { Text("Metadata enrichment") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -148,7 +150,7 @@ fun EnrichmentProgressScreen(
         },
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { showResetQueueSheet = true },
+                onClick = { haptic.quickClick(); showResetQueueSheet = true },
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Icon(Icons.Default.Refresh, contentDescription = "Restart entire queue")
@@ -219,7 +221,7 @@ fun EnrichmentProgressScreen(
                         title = "Up next · ${state.pending.size + state.retrySongs.size}",
                         action = {
                             if (state.retries.isNotEmpty()) {
-                                TextButton(onClick = viewModel::retryAllFailed, shapes = ButtonDefaults.shapes()) {
+                                TextButton(onClick = { haptic.quickClick(); viewModel.retryAllFailed() }, shapes = ButtonDefaults.shapes()) {
                                     Text("Retry all failed")
                                 }
                             }
@@ -275,6 +277,7 @@ private fun ResetEnrichmentQueueDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -299,12 +302,12 @@ private fun ResetEnrichmentQueueDialog(
             )
         },
         confirmButton = {
-            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) {
+            Button(onClick = { haptic.successPulse(); onConfirm() }, shapes = ButtonDefaults.shapes()) {
                 Text("Restart queue")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) {
                 Text("Cancel")
             }
         }
@@ -318,6 +321,7 @@ private fun FileApplyProgressScreen(
     onNavigateUp: () -> Unit,
     onGrantPermission: (() -> Unit)?,
 ) {
+    val haptic = LocalHapticController.current
     val phase = state.phase
     val currentSong = when (phase) {
         is MetadataFileApplyPhase.Applying -> phase.currentSong
@@ -347,7 +351,7 @@ private fun FileApplyProgressScreen(
             TopAppBar(
                 title = { Text("Applying metadata") },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
@@ -427,7 +431,7 @@ private fun FileApplyProgressScreen(
                 }
             },
             confirmButton = {
-                Button(onClick = onGrantPermission, shapes = ButtonDefaults.shapes()) {
+                Button(onClick = { haptic.quickClick(); onGrantPermission() }, shapes = ButtonDefaults.shapes()) {
                     Text("Grant permission")
                 }
             }
@@ -526,6 +530,7 @@ private fun ServiceLogCard(
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val arrowRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
@@ -553,7 +558,7 @@ private fun ServiceLogCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                TextButton(onClick = { onExpandedChange(!expanded) }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { haptic.quickClick(); onExpandedChange(!expanded) }, shapes = ButtonDefaults.shapes()) {
                     Text(if (expanded) "Collapse" else "Show all")
                     Icon(
                         Icons.Default.ExpandMore,
@@ -607,6 +612,7 @@ private fun ProgressHero(
     onRetryFailed: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val status = state.status
     val run = state.run
@@ -730,12 +736,12 @@ private fun ProgressHero(
                 label = "enrichment controls",
             ) { (running, attention, paused) ->
                 when {
-                    running -> OutlinedButton(onClick = onPause, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                    running -> OutlinedButton(onClick = { haptic.quickClick(); onPause() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.Pause, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Pause enrichment")
                     }
-                    paused -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                    paused -> Button(onClick = { haptic.quickClick(); onResume() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.PlayArrow, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Resume enrichment")
@@ -744,16 +750,16 @@ private fun ProgressHero(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Button(onClick = onRetryFailed, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
+                        Button(onClick = { haptic.quickClick(); onRetryFailed() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
                             Spacer(Modifier.size(8.dp))
                             Text("Retry failed")
                         }
-                        TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) {
+                        TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) {
                             Text("Dismiss")
                         }
                     }
-                    else -> Button(onClick = onResume, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                    else -> Button(onClick = { haptic.quickClick(); onResume() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Default.Refresh, contentDescription = null)
                         Spacer(Modifier.size(8.dp))
                         Text("Run enrichment")
@@ -766,6 +772,7 @@ private fun ProgressHero(
 
 @Composable
 private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     Card(
         modifier = Modifier
@@ -854,7 +861,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                 }
             }
             if (onSkip != null) {
-                TextButton(onClick = onSkip, modifier = Modifier.align(Alignment.End).heightIn(min = 38.dp), shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { haptic.quickClick(); onSkip() }, modifier = Modifier.align(Alignment.End).heightIn(min = 38.dp), shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Default.FastForward, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(6.dp))
                     Text("Skip this song")

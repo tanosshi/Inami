@@ -49,6 +49,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,6 +60,7 @@ internal fun DefaultCommentsOverlay(
     commentsViewModel: YtmCommentsViewModel = hiltViewModel(),
     playerViewModel: PlayerBarViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     BackHandler(onBack = onBack)
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
@@ -94,7 +96,7 @@ internal fun DefaultCommentsOverlay(
                         }
                     },
                     navigationIcon = {
-                        IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close comments")
                         }
                     },
@@ -202,6 +204,7 @@ private fun MaterialCommentCard(
     showProfilePicture: Boolean,
     onTimestampClick: (Long) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
@@ -291,7 +294,7 @@ private fun MaterialCommentCard(
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
                             .padding(top = 4.dp)
-                            .clickable { expanded = !expanded }
+                            .clickable { haptic.quickClick(); expanded = !expanded }
                     )
                 }
             }

@@ -1,6 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import kotlinx.coroutines.flow.drop
+import androidx.compose.runtime.snapshotFlow
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
@@ -115,6 +118,7 @@ private fun DismissiblePlayerSurface(
     val settleSpec = InamiMotion.current.spatial<Float>()
     val backResetSpec = InamiMotion.current.fastSpatial<Float>()
     val velocityThreshold = with(LocalDensity.current) { DismissVelocity.toPx() }
+    val haptic = LocalHapticController.current
 
     LaunchedEffect(interactive) {
         if (!interactive) return@LaunchedEffect
@@ -134,9 +138,14 @@ private fun DismissiblePlayerSurface(
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val dismissDistance = constraints.maxHeight * DismissFraction
+        // One tick each way across the dismiss line tells the finger whether letting go will close the player.
+        LaunchedEffect(dismissDistance) {
+            snapshotFlow { dragOffset > dismissDistance }.drop(1).collect { haptic.microDialPrecision() }
+        }
         fun settle(velocity: Float) {
             scope.launch {
                 if (dragOffset > dismissDistance || velocity > velocityThreshold) {
+                    haptic.sectionClose()
                     currentOnDismiss()
                 } else if (dragOffset > 0f) {
                     // Bounded so an upward fling's velocity can't overshoot the spring past the top edge.

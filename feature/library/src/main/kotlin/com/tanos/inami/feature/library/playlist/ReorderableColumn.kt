@@ -11,12 +11,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
+import com.tanos.inami.designsystem.InamiHapticFeedback
+import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.roundToInt
 
 class ReorderState internal constructor(
     val listState: LazyListState,
     private val onMove: (from: Int, to: Int) -> Unit,
     private val onDrop: () -> Unit,
+    private val haptic: InamiHapticFeedback,
 ) {
     internal var draggingIndex by mutableStateOf<Int?>(null)
         private set
@@ -28,6 +31,7 @@ class ReorderState internal constructor(
     fun offsetFor(index: Int): Float = if (draggingIndex == index) dragOffsetY else 0f
 
     internal fun onDragStart(index: Int) {
+        haptic.quickClick()
         draggingIndex = index
         dragOffsetY = 0f
     }
@@ -42,6 +46,7 @@ class ReorderState internal constructor(
             val target = (current + steps)
                 .coerceIn(0, listState.layoutInfo.totalItemsCount - 1)
             if (target != current) {
+                haptic.microDialPrecision()
                 onMove(current, target)
                 draggingIndex = target
                 dragOffsetY -= steps * itemHeight
@@ -51,6 +56,7 @@ class ReorderState internal constructor(
 
     internal fun onDragEnd() {
         if (draggingIndex != null) {
+            haptic.raindropSplashClean()
             draggingIndex = null
             dragOffsetY = 0f
             onDrop()
@@ -63,7 +69,10 @@ fun rememberReorderState(
     onMove: (from: Int, to: Int) -> Unit,
     onDrop: () -> Unit,
     listState: LazyListState = rememberLazyListState(),
-): ReorderState = remember(listState) { ReorderState(listState, onMove, onDrop) }
+): ReorderState {
+    val haptic = LocalHapticController.current
+    return remember(listState, haptic) { ReorderState(listState, onMove, onDrop, haptic) }
+}
 
 fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier =
     this.pointerInput(index) {

@@ -49,6 +49,7 @@ import com.tanos.inami.designsystem.component.scrollTopFade
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Calendar
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun LogViewerRoute(
@@ -93,6 +94,7 @@ fun LogViewerScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    val haptic = LocalHapticController.current
     var filter by rememberSaveable { mutableStateOf("") }
     var errorsOnly by rememberSaveable { mutableStateOf(false) }
     var window by rememberSaveable { mutableStateOf(TimeWindow.ALL) }
@@ -147,7 +149,7 @@ fun LogViewerScreen(
             label = { Text("Filter by word or tag") },
             trailingIcon = {
                 if (filter.isNotEmpty()) {
-                    IconButton(onClick = { filter = "" }, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); filter = "" }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Close, contentDescription = "Clear filter")
                     }
                 }
@@ -161,16 +163,16 @@ fun LogViewerScreen(
             FilterChip(
                 shape = RoundedCornerShape(32.dp),
                 selected = errorsOnly,
-                onClick = { errorsOnly = !errorsOnly },
+                onClick = { haptic.quickClick(); errorsOnly = !errorsOnly },
                 label = { Text("Errors only") },
             )
-            IconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
             }
-            IconButton(onClick = { logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { haptic.quickClick(); logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
             }
-            IconButton(onClick = onClear, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { haptic.quickClick(); onClear() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.Delete, contentDescription = "Clear")
             }
         }
@@ -186,7 +188,7 @@ fun LogViewerScreen(
                 FilterChip(
                     shape = RoundedCornerShape(32.dp),
                     selected = window == option,
-                    onClick = { window = option },
+                    onClick = { haptic.quickClick(); window = option },
                     label = { Text(option.label) },
                 )
             }

@@ -67,6 +67,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.YouTubeMusicPlaylist
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +79,7 @@ fun SearchScreen(
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val state by searchViewModel.uiState.collectAsStateWithLifecycle()
     val queryText by searchViewModel.queryText.collectAsStateWithLifecycle()
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -141,12 +143,12 @@ fun SearchScreen(
             title = { Text("Choose a download folder") },
             text = { Text("Select where songs downloaded from online search should be saved.") },
             confirmButton = {
-                TextButton(onClick = { downloadTreePicker.launch(null) }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { haptic.quickClick(); downloadTreePicker.launch(null) }, shapes = ButtonDefaults.shapes()) {
                     Text("Choose folder")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { pendingDownload = null }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { haptic.quickClick(); pendingDownload = null }, shapes = ButtonDefaults.shapes()) {
                     Text("Cancel")
                 }
             },

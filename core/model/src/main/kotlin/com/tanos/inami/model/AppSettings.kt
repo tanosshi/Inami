@@ -90,7 +90,7 @@ data class AppSettings(
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     val bottomBarStyle: BottomBarStyle = BottomBarStyle.FLOATING,
     val activityIndicatorStyle: ActivityIndicatorStyle = ActivityIndicatorStyle.FLOATING_BUTTON,
-    val expressiveVibrationsEnabled: Boolean = false,
+    val expressiveVibrationsEnabled: Boolean = true,
     val enabledTabs: List<LibraryTab> = LibraryTab.DEFAULT_ENABLED,
 
     val normalizationMode: NormalizationMode = NormalizationMode.OFF,
