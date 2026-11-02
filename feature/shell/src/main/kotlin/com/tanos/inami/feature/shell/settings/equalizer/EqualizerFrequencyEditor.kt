@@ -62,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -114,7 +115,10 @@ import kotlin.math.abs
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
 internal fun EqualizerInteractiveGraph(
@@ -122,10 +126,12 @@ internal fun EqualizerInteractiveGraph(
     viewModel: EqualizerViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val preset = state.activePreset
     val gainRange = state.gainRangeDb.toDouble()
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var draggedBandId by remember { mutableStateOf<String?>(null) }
+    var dragTickDb by remember { mutableIntStateOf(Int.MIN_VALUE) }
     var lastDrawPreviewAt by remember { mutableLongStateOf(0L) }
     val drawnOffsets = remember { mutableStateListOf<Offset>() }
     val editableBands = remember(preset, state.settings.uiMode) {
@@ -158,7 +164,7 @@ internal fun EqualizerInteractiveGraph(
                     FilterChip(
                         shape = RoundedCornerShape(32.dp),
                         selected = state.graphTool == tool,
-                        onClick = { viewModel.setGraphTool(tool) },
+                        onClick = { haptic.quickClick(); viewModel.setGraphTool(tool) },
                         label = { Text(tool.name.lowercase().replaceFirstChar(Char::uppercase)) },
                         leadingIcon = if (tool == EqualizerGraphTool.DRAW) {
                             { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
@@ -172,6 +178,7 @@ internal fun EqualizerInteractiveGraph(
                 AssistChip(
                     shape = RoundedCornerShape(32.dp),
                     onClick = {
+                        haptic.quickClick()
                         val values = listOf(6f, 12f, 18f, 24f)
                         viewModel.setGainRange(values[(values.indexOf(state.gainRangeDb) + 1).mod(values.size)])
                     },
@@ -180,7 +187,7 @@ internal fun EqualizerInteractiveGraph(
                 )
                 AssistChip(
                     shape = RoundedCornerShape(32.dp),
-                    onClick = viewModel::undoEdit,
+                    onClick = { haptic.quickClick(); viewModel.undoEdit() },
                     enabled = state.canUndo,
                     label = { Text("Undo") },
                     leadingIcon = { Icon(Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(18.dp)) },
@@ -197,12 +204,12 @@ internal fun EqualizerInteractiveGraph(
                         FilterChip(
                             shape = RoundedCornerShape(32.dp),
                             selected = state.drawSmoothing == smoothing,
-                            onClick = { viewModel.setDrawSmoothing(smoothing) },
+                            onClick = { haptic.quickClick(); viewModel.setDrawSmoothing(smoothing) },
                             label = { Text(smoothing.name.lowercase().replaceFirstChar(Char::uppercase)) },
                         )
                     }
-                    TextButton(onClick = viewModel::cancelDraw, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-                    Button(onClick = viewModel::finishDraw, shapes = ButtonDefaults.shapes()) { Text("Done") }
+                    TextButton(onClick = { haptic.quickClick(); viewModel.cancelDraw() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                    Button(onClick = { haptic.successPulse(); viewModel.finishDraw() }, shapes = ButtonDefaults.shapes()) { Text("Done") }
                 }
             }
             Box(
@@ -223,8 +230,12 @@ internal fun EqualizerInteractiveGraph(
                                     (nodeOffset(band, size.width.toFloat(), size.height.toFloat(), gainRange) - offset).getDistance() <= 32.dp.toPx()
                                 }
                                 when (state.graphTool) {
-                                    EqualizerGraphTool.SELECT -> viewModel.selectBand(nearest?.id)
+                                    EqualizerGraphTool.SELECT -> {
+                                        if (nearest != null) haptic.quickClick()
+                                        viewModel.selectBand(nearest?.id)
+                                    }
                                     EqualizerGraphTool.ADD -> {
+                                        haptic.successPulse()
                                         viewModel.addBand(offsetToFrequency(offset.x, size.width.toFloat()), offsetToGain(offset.y, size.height.toFloat(), gainRange))
                                         viewModel.setGraphTool(EqualizerGraphTool.SELECT)
                                     }
@@ -243,6 +254,8 @@ internal fun EqualizerInteractiveGraph(
                                                 (nodeOffset(band, size.width.toFloat(), size.height.toFloat(), gainRange) - offset).getDistance() <= 36.dp.toPx()
                                             }?.id
                                             draggedBandId?.let {
+                                                haptic.quickClick()
+                                                dragTickDb = Int.MIN_VALUE
                                                 viewModel.selectBand(it)
                                                 viewModel.beginContinuousEdit()
                                             }
@@ -251,6 +264,7 @@ internal fun EqualizerInteractiveGraph(
                                             drawnOffsets.clear()
                                             drawnOffsets += offset
                                             lastDrawPreviewAt = 0L
+                                            haptic.microDialPrecision()
                                             viewModel.beginContinuousEdit()
                                         }
                                         EqualizerGraphTool.ADD -> Unit
@@ -260,6 +274,9 @@ internal fun EqualizerInteractiveGraph(
                                     change.consume()
                                     when (state.graphTool) {
                                         EqualizerGraphTool.SELECT -> draggedBandId?.let { bandId ->
+                                            val wholeDb = offsetToGain(change.position.y, size.height.toFloat(), gainRange).roundToInt()
+                                            if (dragTickDb != Int.MIN_VALUE && wholeDb != dragTickDb) haptic.microDialPrecision()
+                                            dragTickDb = wholeDb
                                             viewModel.updateBand(bandId) { band ->
                                                 band.copy(
                                                     frequencyHz = offsetToFrequency(change.position.x, size.width.toFloat()),
@@ -302,6 +319,7 @@ internal fun EqualizerInteractiveGraph(
                                                     )
                                                 }
                                                 drawnOffsets.clear()
+                                                haptic.successPulse()
                                                 viewModel.applyDrawnCurve(points, commitUndo = true)
                                             }
                                         }
@@ -383,6 +401,7 @@ internal fun EqualizerFrequencyEditor(
     viewModel: EqualizerViewModel,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val compatible = state.activePreset.bands.filter(EqualizerBand::isSimpleCompatible).sortedBy(EqualizerBand::frequencyHz)
     val visibleBands = if (state.settings.uiMode == EqualizerUiMode.SIMPLE) compatible else state.activePreset.bands.sortedBy(EqualizerBand::frequencyHz)
     val lockedCount = state.activePreset.bands.size - compatible.size
@@ -412,28 +431,28 @@ internal fun EqualizerFrequencyEditor(
                         modifier = Modifier.semantics { stateDescription = "${visibleBands.size} bands" },
                     )
                 }
-                OutlinedButton(onClick = { showLayoutSheet = true }, shapes = ButtonDefaults.shapes()) { Text("Change") }
+                OutlinedButton(onClick = { haptic.quickClick(); showLayoutSheet = true }, shapes = ButtonDefaults.shapes()) { Text("Change") }
             }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { showAddDialog = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); showAddDialog = true }, label = { Text("Add") }, leadingIcon = { Icon(Icons.Default.Add, null, Modifier.size(18.dp)) })
                 AssistChip(
                     shape = RoundedCornerShape(32.dp),
-                    onClick = { selected?.let { pendingRemove = it } },
+                    onClick = { haptic.quickClick(); selected?.let { pendingRemove = it } },
                     enabled = selected != null,
                     label = { Text("Remove") },
                     leadingIcon = { Icon(Icons.Default.Remove, null, Modifier.size(18.dp)) },
                 )
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { showLayoutSheet = true }, label = { Text("Spread") }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = viewModel::resetAllGains, label = { Text("Reset gains") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = viewModel::undoEdit, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.Default.Undo, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); showLayoutSheet = true }, label = { Text("Spread") }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); viewModel.resetAllGains() }, label = { Text("Reset gains") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); viewModel.undoEdit() }, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.Default.Undo, null, Modifier.size(18.dp)) })
             }
             if (state.settings.uiMode == EqualizerUiMode.SIMPLE && lockedCount > 0) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)),
-                    onClick = { advancedDetailsExpanded = !advancedDetailsExpanded },
+                    onClick = { haptic.quickClick(); advancedDetailsExpanded = !advancedDetailsExpanded },
                 ) {
                     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text("Advanced filters active · $lockedCount", style = MaterialTheme.typography.titleSmall)
@@ -513,8 +532,8 @@ internal fun EqualizerFrequencyEditor(
                 onDismissRequest = { pendingRemove = null },
                 title = { Text("Remove ${formatFrequency(band.frequencyHz)} band?") },
                 text = { Text(if (abs(band.gainDb) > 0.001) "This band has ${formatGain(band.gainDb)} gain." else "This is the final editable band.") },
-                confirmButton = { Button(onClick = { viewModel.removeBand(band.id); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Remove") } },
-                dismissButton = { TextButton(onClick = { pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+                confirmButton = { Button(onClick = { haptic.quickClick(); viewModel.removeBand(band.id); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Remove") } },
+                dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingRemove = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
             )
         } else {
             LaunchedEffect(band.id) {
@@ -608,9 +627,11 @@ private fun EqualizerBandFader(
     onFrequencyClick: () -> Unit,
     onGainClick: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var trackHeightPx by remember { mutableStateOf(1f) }
     var dragging by remember(band.id) { mutableStateOf(false) }
     var dragGain by remember(band.id) { mutableStateOf(band.gainDb) }
+    var lastWholeDb by remember(band.id) { mutableIntStateOf(0) }
     LaunchedEffect(band.gainDb, dragging) {
         if (!dragging) dragGain = band.gainDb
     }
@@ -630,7 +651,7 @@ private fun EqualizerBandFader(
             .padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        TextButton(onClick = { onSelect(); onFrequencyClick() }, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = { haptic.quickClick(); onSelect(); onFrequencyClick() }, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
             AnimatedContent(formatFrequency(band.frequencyHz), label = "frequency") { Text(it, style = MaterialTheme.typography.labelSmall) }
         }
         Box(
@@ -657,6 +678,8 @@ private fun EqualizerBandFader(
                             onDragStart = {
                                 dragging = true
                                 dragGain = band.gainDb
+                                lastWholeDb = band.gainDb.roundToInt()
+                                haptic.quickClick()
                                 onSelect()
                                 onGainStart()
                             },
@@ -668,6 +691,11 @@ private fun EqualizerBandFader(
                                     abs(raw) < 0.08 -> 0.0
                                     abs(raw - raw.toInt()) < 0.04 -> raw.toInt().toDouble()
                                     else -> raw
+                                }
+                                val wholeDb = dragGain.roundToInt()
+                                if (wholeDb != lastWholeDb) {
+                                    if (wholeDb == 0) haptic.toggleSwitch() else haptic.microDialPrecision()
+                                    lastWholeDb = wholeDb
                                 }
                                 onGainChange(dragGain)
                             },
@@ -697,7 +725,7 @@ private fun EqualizerBandFader(
                 }
             }
         }
-        TextButton(onClick = { onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = { haptic.quickClick(); onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
             Text(if (supportsGain) formatGain(band.gainDb) else band.type.shortName(), style = MaterialTheme.typography.labelSmall)
         }
     }
@@ -713,6 +741,7 @@ private fun SelectedBandEditor(
     onRemove: (EqualizerBand) -> Unit,
     modifier: Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (band == null) {
@@ -732,15 +761,15 @@ private fun SelectedBandEditor(
                         )
                     }
                 }
-                Switch(checked = band.enabled, onCheckedChange = { enabled -> viewModel.updateBand(band.id) { it.copy(enabled = enabled) } })
+                Switch(checked = band.enabled, onCheckedChange = { enabled -> haptic.toggleSwitch(); viewModel.updateBand(band.id) { it.copy(enabled = enabled) } })
             }
             if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onFilterType, shapes = ButtonDefaults.shapes()) { Text(band.type.displayName()) }
+                    OutlinedButton(onClick = { haptic.quickClick(); onFilterType() }, shapes = ButtonDefaults.shapes()) { Text(band.type.displayName()) }
                     FilterChip(
                         shape = RoundedCornerShape(32.dp),
                         selected = state.soloBandId == band.id,
-                        onClick = { viewModel.setSoloBand(band.id) },
+                        onClick = { haptic.quickClick(); viewModel.setSoloBand(band.id) },
                         label = { Text("Solo") },
                     )
                 }
@@ -779,7 +808,7 @@ private fun SelectedBandEditor(
                 }
                 Switch(
                     checked = autoWidth,
-                    onCheckedChange = { automatic ->
+                    onCheckedChange = { automatic -> haptic.toggleSwitch()
                         viewModel.updateBand(band.id) {
                             it.copy(qBehavior = if (automatic) BandQBehavior.AUTOMATIC_FROM_SPACING else BandQBehavior.MANUAL)
                         }
@@ -792,13 +821,14 @@ private fun SelectedBandEditor(
                         FilterChip(
                             shape = RoundedCornerShape(32.dp),
                             selected = band.bandwidthMode == EqualizerBandwidthMode.Q,
-                            onClick = { viewModel.updateBand(band.id) { it.copy(bandwidthMode = EqualizerBandwidthMode.Q) } },
+                            onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(bandwidthMode = EqualizerBandwidthMode.Q) } },
                             label = { Text("Q") },
                         )
                         FilterChip(
                             shape = RoundedCornerShape(32.dp),
                             selected = band.bandwidthMode == EqualizerBandwidthMode.OCTAVES,
                             onClick = {
+                                haptic.quickClick()
                                 viewModel.updateBand(band.id) {
                                     it.copy(
                                         bandwidthMode = EqualizerBandwidthMode.OCTAVES,
@@ -859,9 +889,10 @@ private fun SelectedBandEditor(
             if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
                 if (band.type in listOf(EqualizerFilterType.LOW_SHELF, EqualizerFilterType.HIGH_SHELF)) {
                     Text("Shelf slope ${String.format(Locale.ROOT, "%.2f", band.shelfSlope)}", style = MaterialTheme.typography.labelLarge)
+                    val slopeTicks = rememberSliderDetentHaptics(0.1f..1f)
                     Slider(
                         value = band.shelfSlope.toFloat(),
-                        onValueChange = { slope -> viewModel.updateBand(band.id) { it.copy(shelfSlope = slope.toDouble()) } },
+                        onValueChange = { slope -> slopeTicks(slope); viewModel.updateBand(band.id) { it.copy(shelfSlope = slope.toDouble()) } },
                         valueRange = 0.1f..1f,
                     )
                 }
@@ -869,7 +900,7 @@ private fun SelectedBandEditor(
                     Text("Order", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf(2, 4, 6, 8).forEach { order ->
-                            FilterChip(shape = RoundedCornerShape(32.dp), selected = band.order == order, onClick = { viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
+                            FilterChip(shape = RoundedCornerShape(32.dp), selected = band.order == order, onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(order = order) } }, label = { Text(order.toString()) })
                         }
                     }
                 }
@@ -879,18 +910,18 @@ private fun SelectedBandEditor(
                         FilterChip(
                             shape = RoundedCornerShape(32.dp),
                             selected = band.channelTarget == channel,
-                            onClick = { viewModel.updateBand(band.id) { it.copy(channelTarget = channel) } },
+                            onClick = { haptic.quickClick(); viewModel.updateBand(band.id) { it.copy(channelTarget = channel) } },
                             label = { Text(channel.name.lowercase().replaceFirstChar(Char::uppercase)) },
                         )
                     }
                 }
             }
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { viewModel.resetBand(band.id) }, label = { Text("Reset") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); viewModel.resetBand(band.id) }, label = { Text("Reset") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
                 if (state.settings.uiMode == EqualizerUiMode.ADVANCED) {
-                    AssistChip(shape = RoundedCornerShape(32.dp), onClick = { viewModel.duplicateBand(band.id) }, label = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
+                    AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); viewModel.duplicateBand(band.id) }, label = { Text("Duplicate") }, leadingIcon = { Icon(Icons.Default.ContentCopy, null, Modifier.size(18.dp)) })
                 }
-                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { onRemove(band) }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
+                AssistChip(shape = RoundedCornerShape(32.dp), onClick = { haptic.quickClick(); onRemove(band) }, label = { Text("Delete") }, leadingIcon = { Icon(Icons.Default.Delete, null, Modifier.size(18.dp)) })
             }
         }
     }
@@ -909,13 +940,16 @@ private fun ValueControl(
     onMinus: () -> Unit,
     onPlus: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         Text(label, style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = onPrecise, shapes = ButtonDefaults.shapes()) { Text(value) }
+        TextButton(onClick = { haptic.quickClick(); onPrecise() }, shapes = ButtonDefaults.shapes()) { Text(value) }
     }
+    val sliderTicks = rememberSliderDetentHaptics(range)
     Slider(
         value = sliderValue.coerceIn(range),
         onValueChange = {
+            sliderTicks(it)
             onSliderStart()
             onSliderChange(it)
         },
@@ -923,9 +957,9 @@ private fun ValueControl(
         valueRange = range,
     )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-        IconButton(onClick = onMinus, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, contentDescription = "Decrease $label") }
-        IconButton(onClick = onPlus, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, contentDescription = "Increase $label") }
-        IconButton(onClick = onPrecise, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Edit, contentDescription = "Edit $label precisely") }
+        IconButton(onClick = { haptic.microDialPrecision(); onMinus() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, contentDescription = "Decrease $label") }
+        IconButton(onClick = { haptic.microDialPrecision(); onPlus() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, contentDescription = "Increase $label") }
+        IconButton(onClick = { haptic.quickClick(); onPrecise() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Edit, contentDescription = "Edit $label precisely") }
     }
 }
 
@@ -936,6 +970,7 @@ private fun EqualizerBandLayoutSheet(
     onDismiss: () -> Unit,
     onApply: (EqualizerBandLayoutRequest) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val current = state.activePreset.bandLayout
     var mode by rememberSaveable { mutableStateOf(current?.mode ?: EqualizerBandLayoutMode.CUSTOM) }
     var countText by rememberSaveable { mutableStateOf((current?.preferredBandCount ?: 10).toString()) }
@@ -955,12 +990,12 @@ private fun EqualizerBandLayoutSheet(
                     EqualizerBandLayoutMode.THIRTY_ONE_BAND,
                     EqualizerBandLayoutMode.CUSTOM,
                 ).forEach { item ->
-                    FilterChip(shape = RoundedCornerShape(32.dp), selected = mode == item, onClick = { mode = item }, label = { Text(item.displayName()) })
+                    FilterChip(shape = RoundedCornerShape(32.dp), selected = mode == item, onClick = { haptic.quickClick(); mode = item }, label = { Text(item.displayName()) })
                 }
             }
             if (mode == EqualizerBandLayoutMode.CUSTOM) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { countText = (count - 1).coerceAtLeast(3).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, "Fewer bands") }
+                    IconButton(onClick = { haptic.quickClick(); countText = (count - 1).coerceAtLeast(3).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Remove, "Fewer bands") }
                     OutlinedTextField(
                         value = countText,
                         onValueChange = { countText = it.filter(Char::isDigit).take(2) },
@@ -968,7 +1003,7 @@ private fun EqualizerBandLayoutSheet(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.weight(1f).semantics { stateDescription = "$count bands" },
                     )
-                    IconButton(onClick = { countText = (count + 1).coerceAtMost(31).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, "More bands") }
+                    IconButton(onClick = { haptic.quickClick(); countText = (count + 1).coerceAtMost(31).toString() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Default.Add, "More bands") }
                 }
                 OutlinedTextField(value = minimumText, onValueChange = { minimumText = it }, label = { Text("Lowest frequency") }, suffix = { Text("Hz") }, modifier = Modifier.fillMaxWidth())
                 OutlinedTextField(value = maximumText, onValueChange = { maximumText = it }, label = { Text("Highest frequency") }, suffix = { Text("Hz") }, modifier = Modifier.fillMaxWidth())
@@ -979,12 +1014,13 @@ private fun EqualizerBandLayoutSheet(
                     Text("Preserve current curve", style = MaterialTheme.typography.titleSmall)
                     Text("Fit the new bands to the current response", style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = preserve, onCheckedChange = { preserve = it })
+                Switch(checked = preserve, onCheckedChange = { haptic.toggleSwitch(); preserve = it })
             }
             val minimum = parseFrequencyInput(minimumText) ?: 20.0
             val maximum = parseFrequencyInput(maximumText) ?: 20_000.0
             Button(
                 onClick = {
+                    haptic.quickClick()
                     onApply(
                         EqualizerBandLayoutRequest(
                             mode = mode,
@@ -1011,6 +1047,7 @@ private fun AddBandDialog(
     onDismiss: () -> Unit,
     onAdd: (Double, Double, Boolean) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var frequency by rememberSaveable { mutableStateOf(formatInputNumber(defaultFrequency)) }
     var gain by rememberSaveable { mutableStateOf("0") }
     var automatic by rememberSaveable { mutableStateOf(true) }
@@ -1025,12 +1062,12 @@ private fun AddBandDialog(
                 OutlinedTextField(value = gain, onValueChange = { gain = it }, label = { Text("Gain") }, suffix = { Text("dB") })
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Automatic width")
-                    Switch(checked = automatic, onCheckedChange = { automatic = it })
+                    Switch(checked = automatic, onCheckedChange = { haptic.toggleSwitch(); automatic = it })
                 }
             }
         },
-        confirmButton = { Button(onClick = { onAdd(parsedFrequency ?: return@Button, parsedGain ?: return@Button, automatic) }, enabled = parsedFrequency != null && parsedGain != null, shapes = ButtonDefaults.shapes()) { Text("Add") } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { haptic.quickClick(); onAdd(parsedFrequency ?: return@Button, parsedGain ?: return@Button, automatic) }, enabled = parsedFrequency != null && parsedGain != null, shapes = ButtonDefaults.shapes()) { Text("Add") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
@@ -1041,6 +1078,7 @@ private fun NumericValueSheet(
     onDismiss: () -> Unit,
     onApply: (String) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var value by rememberSaveable(target.band.id, target.kind) {
         mutableStateOf(
             when (target.kind) {
@@ -1068,7 +1106,7 @@ private fun NumericValueSheet(
                 isError = !valid,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Button(onClick = { onApply(value) }, enabled = valid, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Apply") }
+            Button(onClick = { haptic.quickClick(); onApply(value) }, enabled = valid, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Apply") }
             Spacer(Modifier.height(20.dp))
         }
     }
@@ -1081,12 +1119,13 @@ private fun FilterTypeSheet(
     onDismiss: () -> Unit,
     onSelect: (EqualizerFilterType) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Filter type", style = MaterialTheme.typography.headlineSmall)
             EqualizerFilterType.entries.forEach { type ->
                 Card(
-                    onClick = { onSelect(type) },
+                    onClick = { haptic.quickClick(); onSelect(type) },
                     colors = CardDefaults.cardColors(
                         containerColor = if (band.type == type) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                     ),

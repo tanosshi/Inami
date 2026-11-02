@@ -50,6 +50,7 @@ import com.tanos.inami.designsystem.component.WorkflowSection
 import com.tanos.inami.designsystem.component.WorkflowStatusCard
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DownloadState
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun DownloadsScreen(
@@ -96,6 +97,7 @@ fun DownloadsScreen(
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
 
@@ -138,7 +140,7 @@ fun DownloadsScreen(
                 scrollBehavior = scrollBehavior,
                 actions = {
                     if (completedCount > 0) {
-                        TextButton(onClick = onClearCompleted, shapes = ButtonDefaults.shapes()) { Text("Clear completed") }
+                        TextButton(onClick = { haptic.quickClick(); onClearCompleted() }, shapes = ButtonDefaults.shapes()) { Text("Clear completed") }
                     }
                 },
             )

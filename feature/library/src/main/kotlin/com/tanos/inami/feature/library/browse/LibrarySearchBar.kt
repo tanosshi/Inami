@@ -23,6 +23,7 @@ import com.tanos.inami.model.Song
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -35,6 +36,7 @@ fun LibrarySearchBar(
     onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     SearchBar(
         modifier = modifier.fillMaxWidth(),
         inputField = {
@@ -48,7 +50,7 @@ fun LibrarySearchBar(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = { haptic.quickClick(); onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Close, contentDescription = "Clear search")
                         }
                     }

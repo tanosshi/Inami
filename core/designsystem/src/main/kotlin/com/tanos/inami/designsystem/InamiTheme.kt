@@ -86,7 +86,7 @@ fun InamiTheme(
     amoledDark: Boolean = false,
     cornerRadiusDp: Int? = null,
     typographyOverride: Typography? = null,
-    hapticController: HapticController = rememberHapticController(),
+    hapticController: InamiHapticFeedback = rememberInheritedHapticController(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     reducedMotion: Boolean = false,
     applySystemBarIcons: Boolean = true,
@@ -142,6 +142,13 @@ fun InamiTheme(
     useDynamicColor = dynamicColor,
     content = content,
 )
+
+/** A nested preset theme keeps the app's controller so the Expressive vibrations toggle still applies inside it. */
+@Composable
+private fun rememberInheritedHapticController(): InamiHapticFeedback {
+    val inherited = LocalHapticController.current
+    return if (inherited !== NoOpHapticFeedback) inherited else rememberHapticController()
+}
 
 @Composable
 private fun ApplySystemBarIcons(darkTheme: Boolean) {

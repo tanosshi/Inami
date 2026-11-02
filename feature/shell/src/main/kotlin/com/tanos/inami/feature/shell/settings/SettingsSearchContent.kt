@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun SettingsSearchActionRow(
@@ -53,6 +54,7 @@ internal fun SettingsSearchActionRow(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -66,7 +68,7 @@ internal fun SettingsSearchActionRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        OutlinedButton(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes()) {
+        OutlinedButton(onClick = { haptic.quickClick(); onClick() }, enabled = enabled, shapes = ButtonDefaults.shapes()) {
             Text(actionLabel)
         }
     }
@@ -82,6 +84,7 @@ internal fun SettingsSearchContent(
     excludedSections: Set<String> = emptySet(),
     itemContent: @Composable (SettingsSearchEntry) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val focusRequester = remember { FocusRequester() }
     val providers = LocalProviders.current
@@ -120,7 +123,7 @@ internal fun SettingsSearchContent(
                 },
                 trailingIcon = if (query.isNotEmpty()) {
                     {
-                        IconButton(onClick = { onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = { haptic.quickClick(); onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Close, contentDescription = "Clear search")
                         }
                     }

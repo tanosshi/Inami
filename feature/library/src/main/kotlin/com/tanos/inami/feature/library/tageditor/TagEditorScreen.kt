@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.metadata.MetadataDiff
 import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun TagEditorScreen(
@@ -117,6 +118,7 @@ private fun EditForm(
     onPreview: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -128,7 +130,7 @@ private fun EditForm(
         TagField("Year", tags.year, onYearChange, numeric = true)
         TagField("Track #", tags.trackNumber, onTrackChange, numeric = true)
         Button(
-            onClick = onPreview,
+            onClick = { haptic.quickClick(); onPreview() },
             modifier = Modifier.fillMaxWidth(),
             enabled = tags.title.isNotBlank(),
             shapes = ButtonDefaults.shapes(),
@@ -167,6 +169,7 @@ private fun DiffPreview(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Column(modifier = modifier) {
         LazyColumn(
             modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -179,9 +182,9 @@ private fun DiffPreview(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Back") }
+            OutlinedButton(onClick = { haptic.quickClick(); onBack() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Back") }
             Button(
-                onClick = onConfirm,
+                onClick = { haptic.successPulse(); onConfirm() },
                 modifier = Modifier.weight(1f),
                 enabled = diff.any { it.changed },
                 shapes = ButtonDefaults.shapes(),

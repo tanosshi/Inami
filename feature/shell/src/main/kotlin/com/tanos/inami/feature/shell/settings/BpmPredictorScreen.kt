@@ -37,12 +37,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.playback.analysis.BpmAnalyzer
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun BpmPredictorRoute(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     viewModel: BpmPredictorViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val songs by viewModel.songs.collectAsStateWithLifecycle()
     val query by viewModel.searchQuery.collectAsStateWithLifecycle()
@@ -83,7 +85,7 @@ fun BpmPredictorRoute(
                                 Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             },
                             trailingContent = {
-                                OutlinedButton(onClick = { viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text("Analyze") }
+                                OutlinedButton(onClick = { haptic.quickClick(); viewModel.analyze(song) }, shapes = ButtonDefaults.shapes()) { Text("Analyze") }
                             },
                         )
                     }
@@ -121,7 +123,7 @@ fun BpmPredictorRoute(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = viewModel::toggleMetronome, shapes = ButtonDefaults.shapes()) {
+                    Button(onClick = { haptic.quickClick(); viewModel.toggleMetronome() }, shapes = ButtonDefaults.shapes()) {
                         Icon(
                             if (current.metronomeOn) Icons.Filled.Stop else Icons.Filled.PlayArrow,
                             contentDescription = null,
@@ -130,7 +132,7 @@ fun BpmPredictorRoute(
                             if (current.metronomeOn) " Stop metronome" else " Play with metronome",
                         )
                     }
-                    OutlinedButton(onClick = viewModel::reset, shapes = ButtonDefaults.shapes()) { Text("Another song") }
+                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text("Another song") }
                 }
                 Text(
                     "The metronome plays a soft tick and vibrates on every beat, " +
@@ -166,7 +168,7 @@ fun BpmPredictorRoute(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedButton(onClick = viewModel::reset, shapes = ButtonDefaults.shapes()) { Text("Pick another song") }
+                OutlinedButton(onClick = { haptic.quickClick(); viewModel.reset() }, shapes = ButtonDefaults.shapes()) { Text("Pick another song") }
             }
         }
     }

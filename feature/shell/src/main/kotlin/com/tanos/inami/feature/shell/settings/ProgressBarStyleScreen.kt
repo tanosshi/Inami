@@ -41,6 +41,7 @@ import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.playback.analysis.WaveformData
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -53,6 +54,7 @@ fun ProgressBarStyleScreen(
     onFluidChange: (Boolean) -> Unit,
     contentPadding: PaddingValues,
 ) {
+    val haptic = LocalHapticController.current
     var target by rememberSaveable { mutableStateOf(ProgressBarStyleTarget.DEFAULT) }
     val selectedStyle = when (target) {
         ProgressBarStyleTarget.DEFAULT -> defaultStyle
@@ -90,7 +92,7 @@ fun ProgressBarStyleScreen(
                 ProgressBarStyleTarget.entries.forEachIndexed { index, option ->
                     SegmentedButton(
                         selected = target == option,
-                        onClick = { target = option },
+                        onClick = { haptic.quickClick(); target = option },
                         shape = SegmentedButtonDefaults.itemShape(
                             index = index,
                             count = ProgressBarStyleTarget.entries.size,
@@ -109,6 +111,7 @@ fun ProgressBarStyleScreen(
             ) {
                 FilledTonalButton(
                     onClick = {
+                        haptic.quickClick()
                         when (target) {
                             ProgressBarStyleTarget.DEFAULT -> Unit
                             ProgressBarStyleTarget.DRAGGING -> onStateStylesChange(
@@ -154,7 +157,7 @@ fun ProgressBarStyleScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = fluid, onCheckedChange = onFluidChange)
+                    Switch(checked = fluid, onCheckedChange = { haptic.toggleSwitch(); onFluidChange(it) })
                 }
             }
         }
@@ -170,7 +173,7 @@ fun ProgressBarStyleScreen(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
-                                .clickable { onStyleSelected(style) },
+                                .clickable { haptic.quickClick(); onStyleSelected(style) },
                             shape = MaterialTheme.shapes.large,
                             color = if (style == selectedStyle) {
                                 MaterialTheme.colorScheme.primaryContainer

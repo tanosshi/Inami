@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.Song
+import com.tanos.inami.designsystem.LocalHapticController
 
 private enum class SongModalPage { Actions, Playlists, Properties, ConfirmDelete, ConfirmForceDelete, EditInfo, Download }
 
@@ -83,7 +84,7 @@ private data class SongActionItem(
 /** Queueing and sharing need the song's page; a name-only pick (Last.fm) can only be played and looked up. */
 private fun SongActionItem.availableOnline(song: Song): Boolean = when (label) {
     "Play", "Go to artist", "Show properties" -> true
-    "Play next", "Share" -> !song.streamSourceUrl.isNullOrBlank()
+    "Play next", "Download", "Share" -> !song.streamSourceUrl.isNullOrBlank()
     else -> false
 }
 
@@ -108,6 +109,8 @@ fun SongActionsPresentation(
     dropdownOffset: Offset = Offset.Zero,
     /** A song streamed online: it has no file, album or library entry to act on. */
     online: Boolean = false,
+    /** Saves an online song to the library; null hides the action. */
+    onDownload: (() -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
@@ -163,6 +166,9 @@ fun SongActionsPresentation(
             val mainActions = listOf(
                 SongActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
                 SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) },
+                if (online && onDownload != null && selectionCount == 1) {
+                    SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) }
+                } else null,
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
                 if (selectionCount == 1) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
                 if (selectionCount == 1) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
@@ -283,6 +289,7 @@ internal fun PlaylistPickerDialog(
     onDismiss: () -> Unit,
     onSelect: (Long) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (song != null) "Add \"${song.title}\" to playlist" else "Add to playlist") },
@@ -296,7 +303,7 @@ internal fun PlaylistPickerDialog(
                 ) {
                     items(playlists, key = Playlist::id) { playlist ->
                         ListItem(
-                            modifier = Modifier.clickable { onSelect(playlist.id) },
+                            modifier = Modifier.clickable { haptic.quickClick(); onSelect(playlist.id) },
                             colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent),
                             headlineContent = { Text(playlist.name) },
                             supportingContent = { Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}") },
@@ -315,13 +322,14 @@ internal fun PlaylistPickerDialog(
         },
         confirmButton = {},
         dismissButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
     )
 }
 
 @Composable
 private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Song properties") },
@@ -366,7 +374,7 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") }
         },
     )
 }
@@ -425,6 +433,7 @@ private fun PlaylistPickerModal(
     onDismiss: () -> Unit,
     onSelect: (Long) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -437,7 +446,7 @@ private fun PlaylistPickerModal(
                 LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
                     items(playlists, key = Playlist::id) { playlist ->
                         ListItem(
-                            modifier = Modifier.selectable(selected = false, onClick = { onSelect(playlist.id) }),
+                            modifier = Modifier.selectable(selected = false, onClick = { haptic.quickClick(); onSelect(playlist.id) }),
                             headlineContent = { Text(playlist.name) },
                             supportingContent = { Text("${playlist.trackCount} songs") },
                             leadingContent = {
@@ -457,6 +466,7 @@ private fun PlaylistPickerModal(
 
 @Composable
 private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () -> Unit) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -467,7 +477,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Song properties", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
+                IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
             }
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -490,6 +500,7 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
 
 @Composable
 private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -498,32 +509,34 @@ private fun ConfirmDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () 
         text = {
             Text("“${song.title}”. ${com.tanos.inami.app.deleteOutcomeText(1, com.tanos.inami.app.LocalRecycleBinEnabled.current)}")
         },
-        confirmButton = { Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text("Delete") } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        confirmButton = { Button(onClick = { haptic.successPulse(); onConfirm() }, shapes = ButtonDefaults.shapes()) { Text("Delete") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
 @Composable
 private fun ConfirmForceDeleteModal(song: Song, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Recycling failed", color = MaterialTheme.colorScheme.error) },
         text = { Text("Could not move \"${song.title}\" to the recycling bin. Would you like to force delete it from the device permanently?") },
         confirmButton = {
             Button(
-                onClick = onConfirm,
+                onClick = { haptic.successPulse(); onConfirm() },
                 colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                 shapes = ButtonDefaults.shapes(),
             ) {
                 Text("Force Delete")
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
 @Composable
 private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         ArtworkImage(song.artworkUri, null, Modifier.size(58.dp))
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
@@ -541,7 +554,7 @@ private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Un
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
     }
 }
 

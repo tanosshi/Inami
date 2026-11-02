@@ -2,6 +2,7 @@ package com.tanos.inami.designsystem.component
 
 import androidx.compose.animation.core.Animatable
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -57,6 +58,8 @@ fun SongSwipeContainer(
     var pendingCommit by remember { mutableStateOf<SwipeSkipDirection?>(null) }
     var pendingSong by remember { mutableStateOf<Song?>(null) }
     var dragDirection by remember { mutableStateOf<SwipeSkipDirection?>(null) }
+    var pastThreshold by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
 
     // Logic to sync displayed song and offset when the background currentSong changes
     LaunchedEffect(currentSong) {
@@ -109,9 +112,15 @@ fun SongSwipeContainer(
                         else -> null
                     }
                     if (dragDirection != direction) dragDirection = direction
+                    val beyond = widthPx > 0f && abs(target) > widthPx * COMMIT_FRACTION
+                    if (beyond != pastThreshold) {
+                        pastThreshold = beyond
+                        haptic.microDialPrecision()
+                    }
                     scope.launch { offset.snapTo(target) }
                 },
                 onDragStopped = { velocity ->
+                    pastThreshold = false
                     val width = widthPx
                     val currentOffset = offset.value
                     val commitNext = nextSong != null && currentOffset < 0f &&
@@ -128,6 +137,7 @@ fun SongSwipeContainer(
                             commitNext -> {
                                 pendingCommit = SwipeSkipDirection.NEXT
                                 pendingSong = nextSong
+                                haptic.raindropSplashClean()
                                 onCommit(SwipeSkipDirection.NEXT)
                                 offset.animateTo(-width, motion.fastSpatial(), initialVelocity = velocity)
                                 displayedSong = latestCurrentSong
@@ -139,6 +149,7 @@ fun SongSwipeContainer(
                             commitPrevious -> {
                                 pendingCommit = SwipeSkipDirection.PREVIOUS
                                 pendingSong = previousSong
+                                haptic.raindropSplashClean()
                                 onCommit(SwipeSkipDirection.PREVIOUS)
                                 offset.animateTo(width, motion.fastSpatial(), initialVelocity = velocity)
                                 displayedSong = latestCurrentSong

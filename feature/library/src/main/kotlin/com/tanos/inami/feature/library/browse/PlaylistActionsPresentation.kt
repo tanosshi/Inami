@@ -53,6 +53,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.designsystem.LocalHapticController
 
 private data class PlaylistActionItem(
     val label: String,
@@ -266,6 +267,7 @@ private fun ActionsDropdown(
 
 @Composable
 private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -291,7 +293,7 @@ private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
     }
 }
 
@@ -302,6 +304,7 @@ private fun OnlinePlaylistModalHeader(
     artworkModel: Any?,
     onDismiss: () -> Unit
 ) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -327,6 +330,6 @@ private fun OnlinePlaylistModalHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
     }
 }

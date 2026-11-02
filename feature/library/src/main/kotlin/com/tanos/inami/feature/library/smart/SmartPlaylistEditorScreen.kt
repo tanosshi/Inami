@@ -52,6 +52,7 @@ import com.tanos.inami.model.SmartPlaylistRule
 import com.tanos.inami.model.SmartPlaylistRuleSet
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun SmartPlaylistEditorScreen(
@@ -101,6 +102,7 @@ private fun SmartPlaylistEditorContent(
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     Scaffold(
         modifier = modifier,
         topBar = {
@@ -109,7 +111,7 @@ private fun SmartPlaylistEditorContent(
                 onNavigateUp = onNavigateUp,
                 actions = {
                     if (smartPlaylistId != null) {
-                        IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+                        IconButton(onClick = { haptic.quickClick(); onDelete() }, shapes = IconButtonDefaults.shapes()) {
                             Icon(Icons.Filled.Delete, contentDescription = "Delete")
                         }
                     }
@@ -134,13 +136,13 @@ private fun SmartPlaylistEditorContent(
                 FilterChip(
                     shape = RoundedCornerShape(32.dp),
                     selected = state.ruleSet.combine == RuleCombine.ALL,
-                    onClick = { onSetCombine(RuleCombine.ALL) },
+                    onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ALL) },
                     label = { Text("All") },
                 )
                 FilterChip(
                     shape = RoundedCornerShape(32.dp),
                     selected = state.ruleSet.combine == RuleCombine.ANY,
-                    onClick = { onSetCombine(RuleCombine.ANY) },
+                    onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ANY) },
                     label = { Text("Any") },
                 )
             }
@@ -160,7 +162,7 @@ private fun SmartPlaylistEditorContent(
                     )
                 }
                 item {
-                    OutlinedButton(onClick = onAddRule, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
+                    OutlinedButton(onClick = { haptic.quickClick(); onAddRule() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
                         Icon(Icons.Filled.Add, contentDescription = null)
                         Text("  Add rule")
                     }
@@ -186,7 +188,7 @@ private fun SmartPlaylistEditorContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(top = 12.dp),
                 )
-                Button(onClick = onSave, shapes = ButtonDefaults.shapes()) {
+                Button(onClick = { haptic.successPulse(); onSave() }, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Save, contentDescription = null)
                     Text("  Save")
                 }
@@ -203,6 +205,7 @@ private fun RuleRow(
     onValueChange: (Int, String) -> Unit,
     onRemove: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -222,7 +225,7 @@ private fun RuleRow(
                     onSelect = onOpChange,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Delete, contentDescription = "Remove rule")
                 }
             }
@@ -267,6 +270,7 @@ private fun <T> EnumDropdown(
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     var expanded by remember { mutableStateOf(false) }
     ExposedDropdownMenuBox(
         expanded = expanded,
@@ -289,6 +293,7 @@ private fun <T> EnumDropdown(
                 DropdownMenuItem(
                     text = { Text(optionLabel(option)) },
                     onClick = {
+                        haptic.quickClick()
                         onSelect(option)
                         expanded = false
                     },

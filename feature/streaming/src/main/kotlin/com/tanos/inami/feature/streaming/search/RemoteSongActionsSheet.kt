@@ -37,6 +37,7 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun RemoteSongActionsSheet(
@@ -92,8 +93,9 @@ fun RemoteSongActionsSheet(
 
 @Composable
 private fun ActionRow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
     Row(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 24.dp, vertical = 16.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = { haptic.quickClick(); onClick() }).padding(horizontal = 24.dp, vertical = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

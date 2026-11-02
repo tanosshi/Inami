@@ -41,6 +41,7 @@ import com.tanos.inami.designsystem.component.WorkflowStatusCard
 import com.tanos.inami.model.CrossSyncStrategy
 import java.text.DateFormat
 import java.util.Date
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun PlaylistCrossSyncScreen(
@@ -74,6 +75,7 @@ internal fun PlaylistCrossSyncContent(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    val haptic = LocalHapticController.current
     val presentation = playlistCrossSyncPresentation(state)
     val running = state.runState is PlaylistCrossSyncRunState.Running
     Scaffold(
@@ -130,7 +132,7 @@ internal fun PlaylistCrossSyncContent(
                         animationSpeed = state.animationSpeed,
                     ) {
                         Button(
-                            onClick = onSyncNow,
+                            onClick = { haptic.quickClick(); onSyncNow() },
                             enabled = state.connected && !running && !state.primaryUpdating,
                             modifier = Modifier.fillMaxWidth(),
                             shapes = ButtonDefaults.shapes(),
@@ -138,7 +140,7 @@ internal fun PlaylistCrossSyncContent(
                             Text("Sync now")
                         }
                         Button(
-                            onClick = onSyncBasedOnDateModified,
+                            onClick = { haptic.quickClick(); onSyncBasedOnDateModified() },
                             enabled = state.connected && !running && !state.primaryUpdating,
                             modifier = Modifier.fillMaxWidth(),
                             shapes = ButtonDefaults.shapes(),
@@ -186,10 +188,11 @@ private fun PrimaryPlaylistChoice(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, onClick = { haptic.quickClick(); onClick() }),
         shape = MaterialTheme.shapes.large,
         color = if (selected) {
             MaterialTheme.colorScheme.primaryContainer

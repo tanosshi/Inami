@@ -27,12 +27,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.feature.lyrics.overlay.FloatingLyricsOverlayContent
 import com.tanos.inami.feature.lyrics.overlay.toFloatingLyricsStyle
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.FloatingLyricAnimation
 import kotlinx.coroutines.delay
+import com.tanos.inami.designsystem.LocalHapticController
 
 private val DEMO = listOf(
     "And you don't seem to understand",
@@ -196,6 +198,7 @@ private fun AnimationPicker(
     selected: FloatingLyricAnimation,
     onSelect: (FloatingLyricAnimation) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Animation", style = MaterialTheme.typography.titleSmall)
         Row(
@@ -208,7 +211,7 @@ private fun AnimationPicker(
                 FilterChip(
                     shape = RoundedCornerShape(32.dp),
                     selected = selected == option,
-                    onClick = { onSelect(option) },
+                    onClick = { haptic.quickClick(); onSelect(option) },
                     label = { Text(animationLabel(option)) },
                 )
             }
@@ -235,6 +238,7 @@ private fun SliderControl(
 ) {
     val span = (valueRange.endInclusive - valueRange.start).toInt() - 1
     val steps = if (span in 1..30) span else 0
+    val ticks = rememberSliderDetentHaptics(valueRange, detents = if (steps > 0) steps + 1 else 20)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = if (unit.isEmpty()) "$label: $value" else "$label: $value $unit",
@@ -242,7 +246,7 @@ private fun SliderControl(
         )
         Slider(
             value = value.toFloat().coerceIn(valueRange),
-            onValueChange = { onChange(it.toInt()) },
+            onValueChange = { ticks(it); onChange(it.toInt()) },
             valueRange = valueRange,
             steps = steps,
         )

@@ -48,12 +48,14 @@ import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.metadata.MetadataResult
 import com.tanos.inami.data.metadata.toJson
 import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 fun MetadataInspectorScreen(
     onNavigateUp: () -> Unit,
     viewModel: MetadataInspectorViewModel = hiltViewModel(),
 ) {
+    val haptic = LocalHapticController.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val rows = viewModel.summaries.collectAsLazyPagingItems()
 
@@ -66,7 +68,7 @@ fun MetadataInspectorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
             }
             Text(
@@ -75,7 +77,7 @@ fun MetadataInspectorScreen(
                 modifier = Modifier.weight(1f).padding(start = 4.dp),
             )
             OutlinedButton(
-                onClick = viewModel::refreshAll,
+                onClick = { haptic.quickClick(); viewModel.refreshAll() },
                 enabled = !state.isRefreshingAll,
                 shapes = ButtonDefaults.shapes(),
             ) {
@@ -126,6 +128,7 @@ private fun StatusPanel(
     verboseLog: List<String>,
     onClearLog: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Surface(
         tonalElevation = 2.dp,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
@@ -138,7 +141,7 @@ private fun StatusPanel(
                     modifier = Modifier.weight(1f),
                 )
                 if (verboseLog.isNotEmpty()) {
-                    OutlinedButton(onClick = onClearLog, shapes = ButtonDefaults.shapes()) { Text("Clear log") }
+                    OutlinedButton(onClick = { haptic.quickClick(); onClearLog() }, shapes = ButtonDefaults.shapes()) { Text("Clear log") }
                 }
             }
             if (verboseLog.isNotEmpty()) {
@@ -165,6 +168,7 @@ private fun MetadataRow(
     onViewDetails: () -> Unit,
     onRefresh: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Surface(tonalElevation = 1.dp, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -176,11 +180,11 @@ private fun MetadataRow(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = onViewDetails, shapes = ButtonDefaults.shapes()) { Text("View JSON") }
+                TextButton(onClick = { haptic.quickClick(); onViewDetails() }, shapes = ButtonDefaults.shapes()) { Text("View JSON") }
                 if (isRefreshing) {
                     CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
-                    IconButton(onClick = onRefresh, shapes = IconButtonDefaults.shapes()) {
+                    IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
                         Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
                     }
                 }
@@ -213,6 +217,7 @@ private fun MetadataStatus(label: String, present: Boolean) {
 
 @Composable
 private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     val clipboard = LocalClipboardManager.current
     val json = remember(result) { result?.toJson(pretty = true) ?: "No cached metadata — refresh first" }
     AlertDialog(
@@ -231,10 +236,10 @@ private fun JsonDialog(result: MetadataResult?, onDismiss: () -> Unit) {
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") } },
+        confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") } },
         dismissButton = {
             if (result != null) {
-                TextButton(onClick = { clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text("Copy") }
+                TextButton(onClick = { haptic.quickClick(); clipboard.setText(AnnotatedString(json)) }, shapes = ButtonDefaults.shapes()) { Text("Copy") }
             }
         },
     )

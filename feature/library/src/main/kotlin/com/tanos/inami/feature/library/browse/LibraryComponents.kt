@@ -248,7 +248,10 @@ fun SongRow(
                 haptic.microDialPrecision()
                 onClick()
             },
-            onLongClick = onLongClick,
+            onLongClick = {
+                haptic.toggleSwitch()
+                onLongClick()
+            },
         )
         else -> Modifier.clickable(interactionSource = interactionSource, indication = indication) {
             haptic.microDialPrecision()

@@ -64,6 +64,7 @@ import com.tanos.inami.model.LastFmRecentTrack
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.ProfileUiState
 import java.text.NumberFormat
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -73,6 +74,7 @@ internal fun LastFmVerifyContent(
     onNotMe: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val profile = state.data.profile
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -140,7 +142,7 @@ internal fun LastFmVerifyContent(
                 onClick = onConfirm,
             )
             TextButton(
-                onClick = onNotMe,
+                onClick = { haptic.quickClick(); onNotMe() },
                 enabled = !state.isConfirming,
                 modifier = Modifier.fillMaxWidth(),
                 shapes = ButtonDefaults.shapes(),
@@ -206,9 +208,10 @@ internal fun ProminentButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val haptic = LocalHapticController.current
     val height = ButtonDefaults.MediumContainerHeight
     Button(
-        onClick = onClick,
+        onClick = { haptic.quickClick(); onClick() },
         enabled = !loading,
         modifier = modifier.fillMaxWidth().height(height),
         shapes = ButtonDefaults.shapesFor(height),

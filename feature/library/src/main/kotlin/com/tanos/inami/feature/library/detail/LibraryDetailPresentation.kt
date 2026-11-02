@@ -78,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.clip
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -1050,6 +1051,7 @@ private fun ArtistDetailColumn(
     val background = MaterialTheme.colorScheme.background
     val pages = remember(songs, favoriteSongIds) { rankedArtistSongs(songs, favoriteSongIds).chunked(5) }
     val pagerState = rememberPagerState(pageCount = { pages.size })
+    PagerSwipeHaptics(pagerState)
     val scope = rememberCoroutineScope()
     LaunchedEffect(pages.size) {
         if (pages.isNotEmpty() && pagerState.currentPage > pages.lastIndex) pagerState.scrollToPage(pages.lastIndex)

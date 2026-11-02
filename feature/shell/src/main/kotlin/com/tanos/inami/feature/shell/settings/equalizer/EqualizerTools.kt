@@ -72,9 +72,12 @@ import com.tanos.inami.model.SpectrumPosition
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
 internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val haptic = LocalHapticController.current
     var showSongPicker by rememberSaveable { mutableStateOf(false) }
     val song = state.playback.currentSong
     val size = state.settings.listeningLabSize
@@ -110,7 +113,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 }
                 TextButton(
                     enabled = song != null,
-                    onClick = viewModel::playPause,
+                    onClick = { haptic.raindropSplashClean(); viewModel.playPause() },
                     shapes = ButtonDefaults.shapes(),
                 ) { Text(if (state.playback.isPlaying) "Pause" else "Play") }
                 ListeningLabSizeControls(size, viewModel::setListeningLabSize)
@@ -126,9 +129,10 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (song != null && state.playback.durationMs > 0L) {
+                        val seekTicks = rememberSliderDetentHaptics(0f..state.playback.durationMs.toFloat())
                         Slider(
                             value = state.playback.positionMs.coerceIn(0L, state.playback.durationMs).toFloat(),
-                            onValueChange = { viewModel.seekTo(it.toLong()) },
+                            onValueChange = { seekTicks(it); viewModel.seekTo(it.toLong()) },
                             valueRange = 0f..state.playback.durationMs.toFloat(),
                         )
                         Text("${state.playback.positionMs.duration()} / ${state.playback.durationMs.duration()}")
@@ -139,13 +143,13 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                         exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = { showSongPicker = true }, shapes = ButtonDefaults.shapes()) { Text("Choose song") }
+                            OutlinedButton(onClick = { haptic.quickClick(); showSongPicker = true }, shapes = ButtonDefaults.shapes()) { Text("Choose song") }
                             if (state.temporarySongActive) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton(onClick = viewModel::returnToPreviousSong, shapes = ButtonDefaults.shapes()) {
+                                    OutlinedButton(onClick = { haptic.quickClick(); viewModel.returnToPreviousSong() }, shapes = ButtonDefaults.shapes()) {
                                         Text("Return to previous")
                                     }
-                                    TextButton(onClick = viewModel::keepListeningSong, shapes = ButtonDefaults.shapes()) { Text("Keep this song") }
+                                    TextButton(onClick = { haptic.quickClick(); viewModel.keepListeningSong() }, shapes = ButtonDefaults.shapes()) { Text("Keep this song") }
                                 }
                             }
                             HorizontalDivider()
@@ -155,7 +159,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                     FilterChip(
                                         shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.ORIGINAL,
-                                        onClick = { viewModel.selectComparison(ListeningComparison.ORIGINAL) },
+                                        onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.ORIGINAL) },
                                         label = { Text("Original") },
                                     )
                                 }
@@ -163,7 +167,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                     FilterChip(
                                         shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.A,
-                                        onClick = { viewModel.selectComparison(ListeningComparison.A) },
+                                        onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.A) },
                                         label = { Text("Current") },
                                     )
                                 }
@@ -171,7 +175,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                     FilterChip(
                                         shape = RoundedCornerShape(32.dp),
                                         selected = state.listeningComparison == ListeningComparison.B,
-                                        onClick = { viewModel.selectComparison(ListeningComparison.B) },
+                                        onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.B) },
                                         label = { Text("Saved") },
                                     )
                                 }
@@ -184,14 +188,16 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                             SettingSwitch("Loop range", state.loopEnabled, viewModel::setLoopEnabled)
                             if (state.loopEnabled && state.playback.durationMs >= 1_000L) {
                                 Text("${state.loopStartMs.duration()} – ${state.loopEndMs.duration()}")
+                                val loopStartTicks = rememberSliderDetentHaptics(0f..(state.playback.durationMs - 1_000L).coerceAtLeast(1L).toFloat())
+                                val loopEndTicks = rememberSliderDetentHaptics(1_000f..state.playback.durationMs.toFloat())
                                 Slider(
                                     value = state.loopStartMs.toFloat(),
-                                    onValueChange = { viewModel.setLoopRange(it.toLong(), state.loopEndMs) },
+                                    onValueChange = { loopStartTicks(it); viewModel.setLoopRange(it.toLong(), state.loopEndMs) },
                                     valueRange = 0f..(state.playback.durationMs - 1_000L).coerceAtLeast(1L).toFloat(),
                                 )
                                 Slider(
                                     value = state.loopEndMs.toFloat(),
-                                    onValueChange = { viewModel.setLoopRange(state.loopStartMs, it.toLong()) },
+                                    onValueChange = { loopEndTicks(it); viewModel.setLoopRange(state.loopStartMs, it.toLong()) },
                                     valueRange = 1_000f..state.playback.durationMs.toFloat(),
                                 )
                             }
@@ -207,7 +213,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                         FilterChip(
                                             shape = RoundedCornerShape(32.dp),
                                             selected = state.settings.analyzerPosition == position,
-                                            onClick = { viewModel.setSpectrumPosition(position) },
+                                            onClick = { haptic.quickClick(); viewModel.setSpectrumPosition(position) },
                                             label = {
                                                 Text(if (position == SpectrumPosition.PRE_EQ) "Pre-EQ" else "Post-EQ")
                                             },
@@ -247,9 +253,11 @@ private fun ListeningLabSizeControls(
     size: ListeningLabSize,
     onSize: (ListeningLabSize) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val collapsed = size == ListeningLabSize.COLLAPSED
     IconButton(
         onClick = {
+            haptic.quickClick()
             onSize(
                 if (collapsed) ListeningLabSize.EXPANDED else ListeningLabSize.COLLAPSED,
             )
@@ -272,6 +280,7 @@ private fun SongPickerDialog(
     onDismiss: () -> Unit,
     onSong: (com.tanos.inami.model.Song) -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     var query by rememberSaveable { mutableStateOf("") }
     val matches = songs.asSequence()
         .filter { query.isBlank() || it.title.contains(query, true) || it.artist.contains(query, true) }
@@ -295,7 +304,7 @@ private fun SongPickerDialog(
                     }
                     items(matches, key = { it.id }) { song ->
                         TextButton(
-                            onClick = { onSong(song) },
+                            onClick = { haptic.quickClick(); onSong(song) },
                             modifier = Modifier.fillMaxWidth(),
                             shapes = ButtonDefaults.shapes(),
                         ) {
@@ -309,12 +318,13 @@ private fun SongPickerDialog(
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") } },
+        dismissButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") } },
     )
 }
 
 @Composable
 internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val haptic = LocalHapticController.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var targetTypeName by rememberSaveable { mutableStateOf(EqualizerAssignmentTargetType.OUTPUT_DEVICE.name) }
     var targetKey by rememberSaveable { mutableStateOf("") }
@@ -333,7 +343,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .clickable { haptic.quickClick(); expanded = !expanded }
                     .semantics {
                         role = Role.Button
                         stateDescription = if (expanded) "Expanded" else "Collapsed"
@@ -378,6 +388,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                                 shape = RoundedCornerShape(32.dp),
                                 selected = targetType == type,
                                 onClick = {
+                                    haptic.quickClick()
                                     targetTypeName = type.name
                                     targetKey = suggestedTargetKey(type, state).orEmpty()
                                 },
@@ -396,6 +407,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     Button(
                         enabled = targetKey.isNotBlank(),
                         onClick = {
+                            haptic.quickClick()
                             if (state.isDirty) {
                                 pendingCopy = "${targetType.name}|$targetKey"
                             } else {
@@ -439,13 +451,14 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
             confirmButton = {
                 Button(
                     onClick = {
+                        haptic.quickClick()
                         viewModel.copyCurrentConfigurationToAssignment(pendingType, pendingKey)
                         pendingCopy = null
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) { Text("Use current settings") }
             },
-            dismissButton = { TextButton(onClick = { pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { haptic.quickClick(); pendingCopy = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 }
@@ -457,6 +470,7 @@ private fun AssignmentCard(
     onUpdate: () -> Unit,
     onRemove: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -467,7 +481,7 @@ private fun AssignmentCard(
                     Text(assignment.targetType.name.replace('_', ' '), style = MaterialTheme.typography.titleSmall)
                     Text(assignment.targetKey, style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = assignment.enabled, onCheckedChange = onEnabled)
+                Switch(checked = assignment.enabled, onCheckedChange = { haptic.toggleSwitch(); onEnabled(it) })
             }
             val snapshot = assignment.configurationSnapshot
             Text(
@@ -486,8 +500,8 @@ private fun AssignmentCard(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onUpdate, shapes = ButtonDefaults.shapes()) { Text("Update from current") }
-                TextButton(onClick = onRemove, shapes = ButtonDefaults.shapes()) { Text("Remove") }
+                OutlinedButton(onClick = { haptic.quickClick(); onUpdate() }, shapes = ButtonDefaults.shapes()) { Text("Update from current") }
+                TextButton(onClick = { haptic.quickClick(); onRemove() }, shapes = ButtonDefaults.shapes()) { Text("Remove") }
             }
         }
     }
@@ -496,6 +510,7 @@ private fun AssignmentCard(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerViewModel) {
+    val haptic = LocalHapticController.current
     var exportSheetVisible by rememberSaveable { mutableStateOf(false) }
     var exportFileName by rememberSaveable { mutableStateOf("") }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -525,12 +540,13 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(
-                    onClick = { importLauncher.launch(IMPORT_MIME_TYPES) },
+                    onClick = { haptic.quickClick(); importLauncher.launch(IMPORT_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
                     shapes = ButtonDefaults.shapes(),
                 ) { Text("Import preset") }
                 OutlinedButton(
                     onClick = {
+                        haptic.quickClick()
                         viewModel.cancelExport()
                         exportSheetVisible = true
                     },
@@ -568,11 +584,11 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                 }
             },
             confirmButton = {
-                Button(enabled = preview.presets.isNotEmpty(), onClick = viewModel::saveImport, shapes = ButtonDefaults.shapes()) {
+                Button(enabled = preview.presets.isNotEmpty(), onClick = { haptic.successPulse(); viewModel.saveImport() }, shapes = ButtonDefaults.shapes()) {
                     Text("Save presets")
                 }
             },
-            dismissButton = { TextButton(onClick = viewModel::dismissImportPreview, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { haptic.quickClick(); viewModel.dismissImportPreview() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
         )
     }
 
@@ -601,6 +617,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     )
                     TextButton(
                         onClick = {
+                            haptic.quickClick()
                             exportSheetVisible = false
                             viewModel.cancelExport()
                         },
@@ -618,7 +635,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { viewModel.prepareExport(option.format) },
+                                .clickable { haptic.quickClick(); viewModel.prepareExport(option.format) },
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                             ),
@@ -652,11 +669,11 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
                     document.warnings.forEach { warning -> Text("• $warning") }
                     Button(
                         enabled = exportFileName.isNotBlank(),
-                        onClick = { exportLauncher.launch(exportFileName) },
+                        onClick = { haptic.quickClick(); exportLauncher.launch(exportFileName) },
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),
                     ) { Text("Create file") }
-                    TextButton(onClick = viewModel::cancelExport, shapes = ButtonDefaults.shapes()) { Text("Choose another format") }
+                    TextButton(onClick = { haptic.quickClick(); viewModel.cancelExport() }, shapes = ButtonDefaults.shapes()) { Text("Choose another format") }
                 }
             }
         }
@@ -710,13 +727,14 @@ private fun suggestedTargetKey(
 
 @Composable
 private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    val haptic = LocalHapticController.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Switch(checked = checked, onCheckedChange = { haptic.toggleSwitch(); onCheckedChange(it) })
     }
 }
 

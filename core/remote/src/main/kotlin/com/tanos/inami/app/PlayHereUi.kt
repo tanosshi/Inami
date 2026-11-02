@@ -29,6 +29,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.remote.backend.playhere.OnlineMatchChoice
 import com.tanos.inami.remote.backend.playhere.PlayHereControls
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.LocalHapticController
 
 /** Play here's player actions for the active backend; null outside Play here. */
 val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
@@ -36,13 +37,14 @@ val LocalPlayHere = staticCompositionLocalOf<PlayHereControls?> { null }
 /** Where the current song's audio comes from ("Streaming from Galaxy · FLAC"); opens "Play from…". */
 @Composable
 fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
+    val haptic = LocalHapticController.current
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val playHere = LocalPlayHere.current ?: return
     val current by playHere.current.collectAsStateWithLifecycle(null)
     val state = current ?: return
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
-        TextButton(onClick = { expanded = true }, shapes = ButtonDefaults.shapes()) {
+        TextButton(onClick = { haptic.quickClick(); expanded = true }, shapes = ButtonDefaults.shapes()) {
             Text(state.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -54,12 +56,14 @@ fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
 /** "Play from…" choices for the current song, then "Save to this device". */
 @Composable
 internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
+    val haptic = LocalHapticController.current
     val current by playHere.current.collectAsStateWithLifecycle(null)
     playHere.sources.forEach { source ->
         DropdownMenuItem(
             text = { Text(playHere.sourceName(source)) },
             leadingIcon = { if (current?.source == source) Icon(Icons.Filled.Check, contentDescription = "Playing from here") },
             onClick = {
+                haptic.quickClick()
                 onDone()
                 playHere.playFrom(source)
             },
@@ -68,6 +72,7 @@ internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
     if (playHere.canSave) {
         HorizontalDivider()
         DropdownMenuItem(text = { Text("Save to this device") }, onClick = {
+            haptic.quickClick()
             onDone()
             playHere.saveCurrent()
         })
@@ -103,7 +108,8 @@ internal fun OnlineMatchDialog(playHere: PlayHereControls, deviceName: String) {
 
 @Composable
 private fun CandidateRow(track: RemoteTrack, onChoose: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(onClick = onChoose).padding(vertical = 8.dp)) {
+    val haptic = LocalHapticController.current
+    Column(Modifier.fillMaxWidth().clickable(onClick = { haptic.quickClick(); onChoose() }).padding(vertical = 8.dp)) {
         Text(track.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
         val details = listOfNotNull(track.artist?.takeIf { it.isNotBlank() }, track.durationMs.takeIf { it > 0 }?.let(::duration))
         Text(details.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
