@@ -34,6 +34,8 @@ internal class SmartShuffleOnlineMixer(
     private val streamingRepository: StreamingRepository,
     private val streamCache: StreamMediaCache,
     private val schedule: OnlinePickSchedule,
+    /** A pick just joined the queue, still under its raw upload name. */
+    private val onPickAdded: (Player) -> Unit = {},
 ) {
     private val picksByMediaId = LinkedHashMap<String, OnlineMixPick>()
     private val pickedKeys = LinkedHashSet<String>()
@@ -141,6 +143,7 @@ internal class SmartShuffleOnlineMixer(
                 // Scheduled before it is added, so the shuffle order puts it in place as soon as it arrives.
                 schedule.schedule(spec.id, anchor)
                 player.addMediaItem(MediaItemMapper.fromSpec(spec))
+                onPickAdded(player)
                 failuresThisSong = 0
                 preloadJobs.remove(spec.id)?.cancel()
                 preloadJobs[spec.id] = scope.launch {

@@ -1,10 +1,14 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.model.OnlineMixKind
+import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RemoteTrack
 
 interface OnlineMixRepository {
     suspend fun pick(request: OnlineMixRequest): OnlineMixPick?
+
+    /** [candidates] without the songs already in the library. */
+    suspend fun notInLibrary(candidates: List<RecommendationCandidate>): List<RecommendationCandidate>
 }
 
 data class OnlineMixRequest(

@@ -170,6 +170,7 @@ fun PlayerScreen(
             onSkipPrevious = viewModel::skipToPrevious,
             onSeekFraction = viewModel::seekToFraction,
             onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
+            onHoldShuffle = viewModel::startOnlineRadioShuffle,
             onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
             onToggleLike = { haptic.successPulse(); viewModel.toggleLike() },
             onStartSleepTimer = viewModel::startSleepTimer,
@@ -205,8 +206,8 @@ fun PlayerScreen(
             onRemove = viewModel::removeQueueItem,
             onRetryRadio = viewModel::retrySongRadio,
             onKeepPlaying = viewModel::dismissSongRadio,
-            onToggleShuffle = { haptic.successPulse(); viewModel.toggleShuffle() },
-            onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
+            onToggleShuffle = viewModel::toggleShuffle,
+            onCycleRepeat = viewModel::cycleRepeatMode,
         )
     }
 }
@@ -224,6 +225,7 @@ internal fun PlayerScreenContent(
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onStartSleepTimer: (Long) -> Unit,
+    onHoldShuffle: () -> Unit = {},
     onStartEndOfTrack: () -> Unit,
     onExtend: (Long) -> Unit,
     onCancelSleepTimer: () -> Unit,
@@ -300,6 +302,7 @@ internal fun PlayerScreenContent(
         onToggleShuffle = onToggleShuffle,
         onCycleRepeat = onCycleRepeat,
         onToggleLike = onToggleLike,
+        onHoldShuffle = onHoldShuffle,
         onOpenSleepTimer = { onShowSleepSheetChange(true) },
         commentButtonEnabled = commentButtonEnabled,
         onOpenComments = onOpenComments,

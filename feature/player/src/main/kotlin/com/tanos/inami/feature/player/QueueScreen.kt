@@ -50,6 +50,7 @@ import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.model.Song
+import com.tanos.inami.designsystem.LocalHapticController
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -63,6 +64,7 @@ fun QueueScreen(
     /** Null hides the drag handles, e.g. when the active device does not allow queue editing. */
     onMove: ((from: Int, to: Int) -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -124,8 +126,8 @@ fun QueueScreen(
             if (state.canRetryRadio) {
                 item(key = "song-radio-actions") {
                     Row(Modifier.padding(horizontal = 8.dp)) {
-                        TextButton(onClick = onRetryRadio, shapes = ButtonDefaults.shapes()) { Text("Retry") }
-                        TextButton(onClick = onKeepPlaying, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
+                        TextButton(onClick = { haptic.quickClick(); onRetryRadio() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                        TextButton(onClick = { haptic.quickClick(); onKeepPlaying() }, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
                     }
                 }
             }
@@ -167,6 +169,7 @@ internal fun QueueRow(
     handle: (@Composable () -> Unit)? = null,
     mixedIn: Boolean = false,
 ) {
+    val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
     val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
     val artistColor by animateColorAsState(
@@ -182,7 +185,7 @@ internal fun QueueRow(
                 selected = isCurrent
                 if (isCurrent) stateDescription = "Currently playing"
             }
-            .clickable(enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback, role = Role.Button, onClick = onClick),
+            .clickable(enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback, role = Role.Button, onClick = { haptic.raindropSplashClean(); onClick() }),
     ) {
         Row(
             modifier = Modifier

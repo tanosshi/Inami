@@ -14,11 +14,12 @@ import kotlinx.coroutines.flow.StateFlow
 interface RecommendationRepository {
     val songRadioState: StateFlow<SongRadioState>
 
-    suspend fun startSongRadio(seed: RecommendationSeed, limit: Int = 25): RadioPage?
+    /** [requireAutoplay] false: the caller asked for a radio itself, so the autoplay setting does not apply. */
+    suspend fun startSongRadio(seed: RecommendationSeed, limit: Int = 25, requireAutoplay: Boolean = true): RadioPage?
 
-    suspend fun continueSongRadio(limit: Int = 25): RadioPage?
+    suspend fun continueSongRadio(limit: Int = 25, requireAutoplay: Boolean = true): RadioPage?
 
-    suspend fun retrySongRadio(limit: Int = 25): RadioPage?
+    suspend fun retrySongRadio(limit: Int = 25, requireAutoplay: Boolean = true): RadioPage?
 
     suspend fun analyzeSongRadio(input: String, limit: Int = 25): RecommendationAnalysis
 

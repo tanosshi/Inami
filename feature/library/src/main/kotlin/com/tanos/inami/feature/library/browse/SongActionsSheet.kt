@@ -46,6 +46,9 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
+import com.tanos.inami.data.StreamSongDownloader
+import com.tanos.inami.data.message
+import android.widget.Toast
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
@@ -67,7 +70,16 @@ class SongActionsViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val musicRepository: MusicRepository,
     private val playlistRepository: PlaylistRepository,
+    private val streamSongDownloader: StreamSongDownloader,
 ) : ViewModel() {
+
+    fun canDownload(song: Song): Boolean = streamSongDownloader.canDownload(song)
+
+    fun download(song: Song, onMessage: (String) -> Unit) {
+        viewModelScope.launch {
+            streamSongDownloader.download(song).message(song.title)?.let(onMessage)
+        }
+    }
 
     val playlists = playlistRepository.observePlaylists()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -245,6 +257,15 @@ fun SongActionsSheet(
         },
         useActionGrid = false,
         online = online,
+        onDownload = if (viewModel.canDownload(song)) {
+            {
+                haptic.successPulse()
+                val appContext = context.applicationContext
+                viewModel.download(song) { message -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+            }
+        } else {
+            null
+        },
     )
 }
 

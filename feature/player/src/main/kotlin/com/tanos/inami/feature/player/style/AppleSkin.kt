@@ -24,6 +24,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -427,7 +428,13 @@ internal fun AppleVolumeRow() {
 }
 
 @Composable
-internal fun CircleGlyph(icon: ImageVector, contentDescription: String, onClick: () -> Unit, active: Boolean = false) {
+internal fun CircleGlyph(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    active: Boolean = false,
+    onLongClick: (() -> Unit)? = null,
+) {
     val haptic = LocalHapticController.current
     val discAlpha by animateFloatAsState(if (active) 0.34f else 0.18f, label = "circleGlyphDisc")
     Box(
@@ -435,7 +442,11 @@ internal fun CircleGlyph(icon: ImageVector, contentDescription: String, onClick:
             .size(34.dp)
             .clip(CircleShape)
             .background(playerInk.copy(alpha = discAlpha))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onLongClick = onLongClick,
+            ) {
                 haptic.quickClick()
                 onClick()
             }
@@ -456,6 +467,7 @@ internal fun BottomGlyph(
     highlighted: Boolean = false,
     enabled: Boolean = true,
     badge: ImageVector? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     Box(
@@ -463,19 +475,26 @@ internal fun BottomGlyph(
             .size(BottomActionSize)
             .clip(CircleShape)
             .background(if (highlighted) playerInk.copy(alpha = 0.20f) else Color.Transparent)
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, enabled = enabled) {
+            .combinedClickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                enabled = enabled,
+                onLongClick = onLongClick,
+            ) {
                 haptic.quickClick()
                 onClick()
             }
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = playerInk.copy(alpha = if (!enabled) 0.3f else if (highlighted) 1f else 0.75f),
-            modifier = Modifier.size(26.dp),
-        )
+        Crossfade(targetState = icon, animationSpec = tween(180), label = "bottomGlyph") { glyph ->
+            Icon(
+                glyph,
+                contentDescription = null,
+                tint = playerInk.copy(alpha = if (!enabled) 0.3f else if (highlighted) 1f else 0.75f),
+                modifier = Modifier.size(26.dp),
+            )
+        }
         if (badge != null) {
             Box(
                 Modifier.align(Alignment.TopEnd).size(16.dp).clip(CircleShape).background(playerInk.copy(alpha = 0.9f)),

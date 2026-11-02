@@ -1,28 +1,26 @@
 package com.tanos.inami.feature.player
 
-import java.util.Optional
-import kotlin.jvm.optionals.getOrNull
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.StreamSongDownloader
+import com.tanos.inami.data.message
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.StreamSource
-import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.playback.analysis.WaveformData
 import com.tanos.inami.playback.analysis.WaveformRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
@@ -40,15 +38,18 @@ import javax.inject.Inject
 class PlayerViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val sleepTimerController: SleepTimerController,
-    private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
-    private val soulseekController: Optional<SoulseekDownloadController>,
+    private val streamSongDownloader: StreamSongDownloader,
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
 ) : ViewModel() {
 
-    private val _findingDownloadSources = MutableStateFlow(false)
-    val findingDownloadSources: StateFlow<Boolean> = _findingDownloadSources
+    val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
+
+    private val _downloadMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** One-off notes about a download the user asked for, such as a missing download folder. */
+    val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
 
     /** Amplitude envelope for any enabled WAVEFORM progress-bar state. */
     val waveform: StateFlow<WaveformData?> =
@@ -182,6 +183,8 @@ class PlayerViewModel @Inject constructor(
         playerController.setShuffleEnabled(!playerController.state.value.shuffleEnabled)
     }
 
+    fun startOnlineRadioShuffle() = playerController.startOnlineRadioShuffle()
+
 
     fun toggleLike() {
         val state = playerController.state.value
@@ -194,42 +197,11 @@ class PlayerViewModel @Inject constructor(
 
     fun downloadCurrentSong() {
         val song = playerController.state.value.currentSong ?: return
-        if (song.source == SongSource.STREAM && song.streamSourceUrl != null && !_findingDownloadSources.value) {
-            viewModelScope.launch {
-                val settings = settingsRepository.observeSettings().first()
-                telemetryRepository.record("download", "request:${settings.streamLikeDownloadSource.name}")
-                when (settings.streamLikeDownloadSource) {
-                    StreamLikeDownloadSource.SOULSEEK -> if (soulseekController.isPresent) {
-                        _findingDownloadSources.value = true
-                        try {
-                            runCatching {
-                                soulseekController.get().startDownload(
-                                    track = RemoteTrack(
-                                        sourceId = song.id.toString(),
-                                        sourceUrl = song.streamSourceUrl.orEmpty(),
-                                        title = song.title,
-                                        artist = song.artist.takeIf { it.isNotBlank() },
-                                        album = song.album.takeIf { it.isNotBlank() },
-                                        durationMs = song.durationMs,
-                                        thumbnailUrl = song.artworkUri,
-                                        backend = song.streamSourceBackend ?: StreamSource.YT_DLP,
-                                    ),
-                                    format = settings.defaultDownloadFormat,
-                                )
-                            }
-                        } finally {
-                            _findingDownloadSources.value = false
-                        }
-                    }
-                    StreamLikeDownloadSource.YOUTUBE_MUSIC -> runCatching {
-                        song.toStreamDownloadRequest(settings)
-                            ?.let { downloadRepository.enqueue(it) }
-                    }
-                }
-            }
+        if (!streamSongDownloader.canDownload(song)) return
+        viewModelScope.launch {
+            streamSongDownloader.download(song).message(song.title)?.let(_downloadMessages::tryEmit)
         }
     }
-
 
     /** Telemetry: what time of day the sleep timer sheet gets opened. */
     fun onSleepTimerOpened() {

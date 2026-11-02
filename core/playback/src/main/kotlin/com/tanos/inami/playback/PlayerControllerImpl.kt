@@ -94,12 +94,13 @@ class PlayerControllerImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val smartShuffleRepository: SmartShuffleRepository,
     private val onlinePickSchedule: OnlinePickSchedule,
-    onlineMixRepository: OnlineMixRepository,
+    private val onlineMixRepository: OnlineMixRepository,
     private val streamMediaCache: StreamMediaCache,
     private val artworkPrefetcher: com.tanos.inami.data.ArtworkPrefetcher,
     private val artworkMatcherProvider: Lazy<com.tanos.inami.data.metadata.StreamArtworkMatcher>,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val freshMixSeedPicker: FreshMixSeedPicker,
+    private val distributionFeatures: com.tanos.inami.common.DistributionFeatures,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -163,15 +164,25 @@ class PlayerControllerImpl @Inject constructor(
         streamingRepository = streamingRepository,
         streamCache = streamMediaCache,
         schedule = onlinePickSchedule,
+        onPickAdded = { player -> polishUpcomingMetadata(player) },
     )
     @Volatile private var onlineMixSettings = com.tanos.inami.model.OnlineMixSettings()
+    private var onlineRadioJob: Job? = null
+    /** The running Song Radio was started by "Only add unknown songs", so its refills skip library songs too. */
+    private var onlineRadioSession = false
+    /** Shuffle was turned on by holding the button, for "Hold shuffle to start". Ends when shuffle turns off. */
+    private var onlineRadioArmed = false
+    private var onlineRadioRetryAtMs = 0L
 
     init {
         favoritesRepository.observeFavorites()
             .onEach { ids -> _state.value = _state.value.copy(favoriteSongIds = ids) }
             .launchIn(scope)
         recommendationRepository.get().songRadioState
-            .onEach { radio -> _state.value = _state.value.copy(songRadioState = radio) }
+            .onEach { radio ->
+                if (radio == SongRadioState.Idle && onlineRadioJob?.isActive != true) onlineRadioSession = false
+                _state.value = _state.value.copy(songRadioState = radio)
+            }
             .launchIn(scope)
         settingsRepository.observeSettings()
             .onEach { settings ->
@@ -192,8 +203,10 @@ class PlayerControllerImpl @Inject constructor(
                 autoplaySimilarSongs = settings.autoplaySimilarSongs
                 if (!freshMixAvailable()) hideFreshMixOffer()
                 onlineMixSettings = settings.listeningHabits.onlineMix
-                if (!onlineMixSettings.enabled || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
+                if (!onlineMixSettings.enabled || onlineMixSettings.onlineOnly || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
+                publishOnlineRadioState()
+                controller?.let(::maybeStartOnlineRadio)
                 if (!onlineSongPreloadingEnabled || offlineMode) resetStreamPreload()
                 if (!smartShuffleEnabled) resetSmartFallbackPreparation()
             }
@@ -232,11 +245,17 @@ class PlayerControllerImpl @Inject constructor(
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-            if (!shuffleModeEnabled) resetSmartFallbackPreparation()
+            if (!shuffleModeEnabled) {
+                resetSmartFallbackPreparation()
+                onlineRadioArmed = false
+            }
+            publishOnlineRadioState()
+            controller?.let(::maybeStartOnlineRadio)
         }
 
         override fun onRepeatModeChanged(repeatMode: Int) {
             if (repeatMode == Player.REPEAT_MODE_ONE) resetSmartFallbackPreparation()
+            publishOnlineRadioState()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -298,6 +317,7 @@ class PlayerControllerImpl @Inject constructor(
             controller?.let { liveController ->
                 onlineMixer.onTransition(liveController, mediaItem, reason, onlineMixSettings, isOnlineMixActive(liveController))
                     ?.let { notice -> _state.value = _state.value.copy(playbackNotice = notice) }
+                maybeStartOnlineRadio(liveController)
             }
             if (mediaItem != null && !MediaItemMapper.isPendingStream(mediaItem)) {
                 rememberSuccessfulSmartSeed(mediaItem)
@@ -503,6 +523,7 @@ class PlayerControllerImpl @Inject constructor(
         restartListeningStreak()
         cancelStreamResolve()
         onlineMixer.reset()
+        endOnlineRadio()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
         pendingStreamMediaId = null
@@ -524,14 +545,19 @@ class PlayerControllerImpl @Inject constructor(
                 .filter { it.remoteId !in existingIds }
                 .mapNotNull { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) }
                 .map { MediaItemMapper.fromSpec(it.toPendingSpec()) }
-            if (additions.isNotEmpty()) controller.addMediaItems(additions)
+            if (additions.isNotEmpty()) {
+                controller.addMediaItems(additions)
+                polishUpcomingMetadata(controller)
+            }
         }
     }
 
     override fun retrySongRadio() {
         scope.launch {
-            recommendationRepository.get().retrySongRadio(RADIO_TARGET_SIZE)
+            val unknownOnly = onlineRadioSession
+            recommendationRepository.get().retrySongRadio(RADIO_TARGET_SIZE, requireAutoplay = !unknownOnly)
                 ?.candidates
+                ?.let { if (unknownOnly) onlineMixRepository.notInLibrary(it) else it }
                 ?.let(::appendRadioItems)
         }
     }
@@ -686,6 +712,7 @@ class PlayerControllerImpl @Inject constructor(
         recommendationRepository.get().clearSongRadio()
         cancelStreamResolve()
         onlineMixer.reset()
+        endOnlineRadio()
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
         val queue = items.map { it.toPendingSong() }
@@ -1158,6 +1185,7 @@ class PlayerControllerImpl @Inject constructor(
     override fun release() {
         freshMixJob?.cancel()
         onlineMixer.release()
+        endOnlineRadio()
         recommendationRepository.get().clearSongRadio()
         radioRefillJob?.cancel()
         tickerJob?.cancel()
@@ -1266,6 +1294,8 @@ class PlayerControllerImpl @Inject constructor(
             currentIndex = displayedIndex,
             playOrder = playOrder,
             mixedInSongIds = onlineMixer.mixedInSongIds,
+            onlineRadioShuffle = isOnlineRadioActive(player),
+            onlineRadioOnHold = onlineRadioHoldAvailable(),
             isPlaying = player.isPlaying,
             isBuffering = isBufferingNow,
             isBufferingIndicatorVisible = publishedBuffering,
@@ -1368,6 +1398,7 @@ class PlayerControllerImpl @Inject constructor(
                     publishPosition(player)
                     maybePreloadUpcomingStreams(player)
                     onlineMixer.onTick(player, player.currentPosition, onlineMixSettings, isOnlineMixActive(player))
+                    maybeStartOnlineRadio(player)
                 }
             }
         } else {
@@ -1435,7 +1466,100 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun isOnlineMixActive(player: Player): Boolean =
-        onlineMixSettings.enabled && !offlineMode && isSmartFallbackActive(player)
+        distributionFeatures.onlineMusic && onlineMixSettings.enabled && !onlineMixSettings.onlineOnly &&
+            !offlineMode && isSmartFallbackActive(player)
+
+    private fun onlineRadioAvailable(): Boolean =
+        distributionFeatures.onlineMusic && onlineMixSettings.onlineOnly && smartShuffleEnabled && !offlineMode &&
+            streamingRepository.isAvailable
+
+    private fun onlineRadioHoldAvailable(): Boolean = onlineRadioAvailable() && onlineMixSettings.holdToStart
+
+    private fun isOnlineRadioActive(player: Player): Boolean =
+        onlineRadioAvailable() && (!onlineMixSettings.holdToStart || onlineRadioArmed) && isSmartFallbackActive(player)
+
+    private fun publishOnlineRadioState() {
+        val active = controller?.let(::isOnlineRadioActive) ?: false
+        val onHold = onlineRadioHoldAvailable()
+        val current = _state.value
+        if (current.onlineRadioShuffle != active || current.onlineRadioOnHold != onHold) {
+            _state.value = current.copy(onlineRadioShuffle = active, onlineRadioOnHold = onHold)
+        }
+    }
+
+    override fun startOnlineRadioShuffle() {
+        if (!onlineRadioHoldAvailable()) return
+        onlineRadioArmed = true
+        ensureConnected { player ->
+            if (player.repeatMode == Player.REPEAT_MODE_ONE) player.repeatMode = Player.REPEAT_MODE_OFF
+            if (!player.shuffleModeEnabled) player.shuffleModeEnabled = true
+            publishOnlineRadioState()
+            maybeStartOnlineRadio(player)
+        }
+    }
+
+    /**
+     * "Only add unknown songs" turns the queue into a Song Radio of the playing song: one YouTube Music request
+     * brings a page of songs, so nothing is searched song by song. The library queue stays until the page arrives.
+     */
+    /** A new queue gets its own radio once it plays. */
+    private fun endOnlineRadio() {
+        onlineRadioJob?.cancel()
+        onlineRadioJob = null
+        onlineRadioSession = false
+        onlineRadioRetryAtMs = 0L
+    }
+
+    private fun maybeStartOnlineRadio(player: Player) {
+        if (onlineRadioSession || !isOnlineRadioActive(player)) return
+        // A start that failed (no connection, no match) is tried again a little later instead of never.
+        val radioState = _state.value.songRadioState
+        val retrying = radioState is SongRadioState.Failed || radioState is SongRadioState.WaitingForConnection
+        if (radioState != SongRadioState.Idle && !retrying) return
+        if (SystemClock.elapsedRealtime() < onlineRadioRetryAtMs) return
+        val item = player.currentMediaItem ?: return
+        if (MediaItemMapper.isPendingStream(item) || MediaItemMapper.isPendingRemote(item)) return
+        val title = item.mediaMetadata.title?.toString().orEmpty()
+        val artist = item.mediaMetadata.artist?.toString().orEmpty()
+        if (title.isBlank() || artist.isBlank()) return
+        val seedMediaId = item.mediaId
+        val localSongId = MediaItemMapper.songIdOf(seedMediaId).takeUnless { MediaItemMapper.isStream(item) }
+        onlineRadioSession = true
+        onlineRadioJob?.cancel()
+        onlineRadioJob = scope.launch {
+            val unknown = try {
+                val radio = recommendationRepository.get()
+                val seed = freshMixSeedPicker.radioSeed(title, artist, item.mediaMetadata.albumTitle?.toString(), localSongId)
+                var found = radio.startSongRadio(seed, RADIO_TARGET_SIZE, requireAutoplay = false)
+                    ?.candidates?.let { onlineMixRepository.notInLibrary(it) }
+                // A page made only of library songs moves on to the next page instead of starting nothing.
+                repeat(ONLINE_RADIO_EXTRA_PAGES) {
+                    if (found?.isEmpty() == true) {
+                        found = radio.continueSongRadio(RADIO_TARGET_SIZE, requireAutoplay = false)
+                            ?.candidates?.let { onlineMixRepository.notInLibrary(it) }
+                    }
+                }
+                found
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Online radio failed", error)
+                null
+            }
+            val live = controller ?: return@launch
+            if (unknown.isNullOrEmpty()) {
+                onlineRadioRetryAtMs = SystemClock.elapsedRealtime() + ONLINE_RADIO_RETRY_MS
+                onlineRadioSession = false
+                if (_state.value.songRadioState is SongRadioState.Ready) recommendationRepository.get().clearSongRadio()
+                return@launch
+            }
+            if (live.currentMediaItem?.mediaId != seedMediaId) return@launch
+            val current = live.currentMediaItemIndex
+            if (current + 1 < live.mediaItemCount) live.removeMediaItems(current + 1, live.mediaItemCount)
+            if (current > 0) live.removeMediaItems(0, current)
+            appendRadioItems(unknown)
+        }
+    }
 
     private fun isSmartFallbackActive(player: Player): Boolean =
         smartShuffleEnabled &&
@@ -1897,8 +2021,10 @@ class PlayerControllerImpl @Inject constructor(
         if (now - lastRadioRefillAttemptMs < RADIO_REFILL_RETRY_COOLDOWN_MS) return
         lastRadioRefillAttemptMs = now
         radioRefillJob = scope.launch {
-            recommendationRepository.get().continueSongRadio(RADIO_TARGET_SIZE - itemsAhead)
+            val unknownOnly = onlineRadioSession
+            recommendationRepository.get().continueSongRadio(RADIO_TARGET_SIZE - itemsAhead, requireAutoplay = !unknownOnly)
                 ?.candidates
+                ?.let { if (unknownOnly) onlineMixRepository.notInLibrary(it) else it }
                 ?.take(RADIO_TARGET_SIZE - itemsAhead)
                 ?.let(::appendRadioItems)
         }
@@ -1917,9 +2043,12 @@ class PlayerControllerImpl @Inject constructor(
             )
         }
 
+    /**
+     * Online songs ahead in the queue get readable names: upload labels like "(Official Video)" always go, and the
+     * enricher (when allowed) finds the real artist and title. Covers the whole lookahead the radio and Smart Shuffle
+     * line up, nearest first, so the queue never lists raw upload titles.
+     */
     private fun polishUpcomingMetadata(player: Player) {
-        val improvesCovers = com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings)
-        if (offlineMode || (!minimalQuickFilterEnabled && !autoEnrichMetadataEnabled && !improvesCovers)) return
         val targets = upcomingIndices(player, UPCOMING_POLISHED_ITEMS).filter { index ->
             val item = player.getMediaItemAt(index)
             MediaItemMapper.sourceOf(item) == SongSource.STREAM && !MediaItemMapper.isPolished(item)
@@ -1927,21 +2056,28 @@ class PlayerControllerImpl @Inject constructor(
         if (targets.isEmpty()) return
         metadataPolishJob?.cancel()
         metadataPolishJob = scope.launch {
-            for (index in targets) {
+            val online = !offlineMode
+            val improvesCovers = online && com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings)
+            for ((position, index) in targets.withIndex()) {
                 val item = controller?.takeIf { index in 0 until it.mediaItemCount }?.getMediaItemAt(index) ?: continue
                 val raw = item.toRemoteTrack() ?: continue
-                val filtered = raw.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: raw
-                val polished = if (autoEnrichMetadataEnabled) {
+                val filtered = raw.applyMinimalQuickFilter(true) ?: raw
+                val polished = if (online && autoEnrichMetadataEnabled) {
                     runCatching { streamingRepository.cleanTrackMetadata(filtered) }.getOrDefault(filtered)
-                        .let { it.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: it }
+                        .let { it.applyMinimalQuickFilter(true) ?: it }
                 } else {
                     filtered
                 }
-                val matchedArtwork = runCatching {
-                    artworkMatcher.match(polished.artist.orEmpty(), polished.title, polished.album.orEmpty(), 0L, artworkSettings)
-                }.getOrNull()
+                val matchedArtwork = if (improvesCovers) {
+                    runCatching {
+                        artworkMatcher.match(polished.artist.orEmpty(), polished.title, polished.album.orEmpty(), 0L, artworkSettings)
+                    }.getOrNull()
+                } else {
+                    null
+                }
                 val artwork = matchedArtwork ?: polished.thumbnailUrl
-                artworkPrefetcher.prefetch(artwork)
+                // Only the next few covers are worth downloading now; the rest load when the queue shows them.
+                if (position < PREFETCHED_POLISHED_COVERS) artworkPrefetcher.prefetch(artwork)
                 val live = controller ?: return@launch
                 if (index !in 0 until live.mediaItemCount || index == live.currentMediaItemIndex) continue
                 val current = live.getMediaItemAt(index)
@@ -2086,11 +2222,14 @@ class PlayerControllerImpl @Inject constructor(
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
-        const val UPCOMING_POLISHED_ITEMS = 3
+        const val UPCOMING_POLISHED_ITEMS = 30
+        const val PREFETCHED_POLISHED_COVERS = 3
         const val MAX_STREAM_RECOVERIES = 2
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
+        const val ONLINE_RADIO_RETRY_MS = 10_000L
+        const val ONLINE_RADIO_EXTRA_PAGES = 2
         const val RECENT_QUEUE_WINDOW = 8
         const val TAG = "PlayerController"
         const val MAX_LOCAL_FALLBACK_ATTEMPTS = 4

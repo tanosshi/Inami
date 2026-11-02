@@ -8,6 +8,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -16,6 +17,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +91,7 @@ internal fun GlassCircleButton(
     activeContainer: Color = playerInk.copy(alpha = 0.92f),
     activeContent: Color = Color(0xFFE91E63),
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     val interaction = remember { MutableInteractionSource() }
@@ -114,7 +117,7 @@ internal fun GlassCircleButton(
                 scaleY = scale
             }
             .then(if (active) Modifier.clip(CircleShape).background(activeContainer) else Modifier.liquidGlass(CircleShape))
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
+            .combinedClickable(interactionSource = interaction, indication = null, enabled = enabled, onLongClick = onLongClick) {
                 haptic.raindropSplashClean()
                 onClick()
             }
@@ -124,7 +127,9 @@ internal fun GlassCircleButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = content, modifier = Modifier.size(iconSize))
+        Crossfade(targetState = icon, animationSpec = tween(180), label = "glassButtonIcon") { glyph ->
+            Icon(glyph, contentDescription = null, tint = content, modifier = Modifier.size(iconSize))
+        }
     }
 }
 
@@ -357,6 +362,7 @@ internal fun GlassModeButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
     val interaction = remember { MutableInteractionSource() }
@@ -385,7 +391,7 @@ internal fun GlassModeButton(
                     Modifier.liquidGlass(shape, fallback = playerInk.copy(alpha = 0.12f))
                 },
             )
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
+            .combinedClickable(interactionSource = interaction, indication = null, enabled = enabled, onLongClick = onLongClick) {
                 haptic.raindropSplashClean()
                 onClick()
             }
@@ -395,7 +401,9 @@ internal fun GlassModeButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = if (active) playerInk else content, modifier = Modifier.size(19.dp))
+        Crossfade(targetState = icon, animationSpec = tween(180), label = "modeIcon") { glyph ->
+            Icon(glyph, contentDescription = null, tint = if (active) playerInk else content, modifier = Modifier.size(19.dp))
+        }
         if (active) {
             Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 5.dp).size(4.dp).background(playerInk, CircleShape))
         }

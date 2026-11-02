@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.common.DistributionFeatures
 import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.AutoPlaylistStatus
 import com.tanos.inami.data.HabitDataReadiness
@@ -35,6 +36,7 @@ data class ListeningHabitsUiState(
     val habits: ListeningHabitsSettings = ListeningHabitsSettings(),
     val smartShuffleEnabled: Boolean = false,
     val offlineMode: Boolean = false,
+    val onlineMixAvailable: Boolean = false,
     val autoPlaylists: Map<AutoPlaylistKind, AutoPlaylistStatus> = emptyMap(),
 ) {
     val anyAutoPlaylistRefreshing: Boolean get() = autoPlaylists.values.any(AutoPlaylistStatus::refreshing)
@@ -46,7 +48,10 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
     private val autoPlaylistRepository: AutoPlaylistRepository,
     habitsRepository: ListeningHabitsRepository,
     musicRepository: MusicRepository,
+    distributionFeatures: DistributionFeatures,
 ) : ViewModel(), ExclusionSource {
+
+    private val onlineMixAvailable = distributionFeatures.onlineMusic
 
     private var exclusionRefresh: Job? = null
 
@@ -78,6 +83,7 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
                 habits = settings.listeningHabits,
                 smartShuffleEnabled = settings.smartShuffleEnabled,
                 offlineMode = settings.networking.offlineMode,
+                onlineMixAvailable = onlineMixAvailable,
                 autoPlaylists = statuses,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListeningHabitsUiState())
@@ -108,6 +114,10 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
     }
 
     fun setOnlineMixEnabled(enabled: Boolean) = updateOnlineMix { it.copy(enabled = enabled) }
+
+    fun setOnlineMixOnlineOnly(enabled: Boolean) = updateOnlineMix { it.copy(onlineOnly = enabled) }
+
+    fun setOnlineRadioHoldToStart(enabled: Boolean) = updateOnlineMix { it.copy(holdToStart = enabled) }
 
     fun setOnlineMixUnderplayed(enabled: Boolean) = updateOnlineMix { it.copy(includeUnderplayed = enabled) }
 
