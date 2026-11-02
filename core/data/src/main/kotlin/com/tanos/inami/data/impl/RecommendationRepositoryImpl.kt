@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import android.util.Log
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
@@ -100,8 +101,8 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private val radioRequestMutex = Mutex()
     private val radioGeneration = AtomicLong(0L)
 
-    override suspend fun startSongRadio(seed: RecommendationSeed, limit: Int): RadioPage? {
-        if (!settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+    override suspend fun startSongRadio(seed: RecommendationSeed, limit: Int, requireAutoplay: Boolean): RadioPage? {
+        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
             clearSongRadio()
             return null
         }
@@ -109,7 +110,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         _songRadioState.value = SongRadioState.Building(seed)
         return radioRequestMutex.withLock {
             if (generation != radioGeneration.get()) return@withLock null
-            val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl)
+            val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: musicSearchVideoId(seed)
             val primary = seedVideoId?.let {
                 youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
             } ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
@@ -157,6 +158,11 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                 )
             }
 
+            Log.w(
+                TAG,
+                "Song Radio failed for '${seed.artist} - ${seed.title}': youtube=$primaryFailure " +
+                    "videoId=$seedVideoId fallbackUrl=${seed.sourceUrl != null} fallbackHits=${fallback?.candidates?.size}",
+            )
             _songRadioState.value = SongRadioState.Failed(
                 seed = seed,
                 message = "Couldn’t build Song Radio",
@@ -166,8 +172,8 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun continueSongRadio(limit: Int): RadioPage? = radioRequestMutex.withLock {
-        if (!settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+    override suspend fun continueSongRadio(limit: Int, requireAutoplay: Boolean): RadioPage? = radioRequestMutex.withLock {
+        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
             clearSongRadio()
             return@withLock null
         }
@@ -215,8 +221,8 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun retrySongRadio(limit: Int): RadioPage? {
-        if (!settingsRepository.observeSettings().first().autoplaySimilarSongs) {
+    override suspend fun retrySongRadio(limit: Int, requireAutoplay: Boolean): RadioPage? {
+        if (requireAutoplay && !settingsRepository.observeSettings().first().autoplaySimilarSongs) {
             clearSongRadio()
             return null
         }
@@ -225,7 +231,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             is SongRadioState.WaitingForConnection -> state.session.seed
             else -> return null
         }
-        return startSongRadio(seed, limit)
+        return startSongRadio(seed, limit, requireAutoplay)
     }
 
     override fun recordSongRadioSkip(remoteId: String) {
@@ -433,6 +439,11 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         )
     }
 
+    /** A seed the stream search could not place: YouTube Music's own search, when an account is linked. */
+    private suspend fun musicSearchVideoId(seed: RecommendationSeed): String? =
+        youtubeMusicRepository.searchTrack("${seed.artist} ${seed.title}").getOrNull()
+            ?.let { track -> track.youtubeInfo?.videoId ?: youtubeVideoId(track.sourceUrl) }
+
     private suspend fun loadNewPipeFallback(seed: RecommendationSeed, limit: Int): RadioPage? {
         val seedUrl = seed.sourceUrl
             ?: seed.videoId?.let { "https://www.youtube.com/watch?v=$it" }
@@ -457,6 +468,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
+            Log.w(TAG, "NewPipe related fallback failed", error)
             null
         }
     }
@@ -642,6 +654,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     ): BoredSignal = BoredDetector.evaluate(skipsInRow, idleMs, sameTrackRepeats, pausedMs)
 
     private companion object {
+        const val TAG = "InamiSongRadio"
         const val ANALYSIS_SEARCH_LIMIT = 10
         const val MAX_RADIO_PAGE_SIZE = 50
         const val MAX_LAST_FM_INJECTIONS = 3

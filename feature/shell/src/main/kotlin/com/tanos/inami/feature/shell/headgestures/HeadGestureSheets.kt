@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.playback.headgesture.BudsDevice
+import com.tanos.inami.designsystem.LocalHapticController
 
 private data class BudsModel(val name: String, val verified: Boolean)
 
@@ -45,6 +46,7 @@ private val COMPATIBLE_MODELS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
+    val haptic = LocalHapticController.current
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
@@ -65,7 +67,7 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
                     Icon(Icons.Filled.Earbuds, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
                     Text(model.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                     AssistChip(
-                        onClick = {},
+                        onClick = { haptic.quickClick(); },
                         enabled = false,
                         label = { Text(if (model.verified) "Verified" else "Should work") },
                         colors = AssistChipDefaults.assistChipColors(
@@ -94,6 +96,7 @@ internal fun BudsPickerDialog(
     onSelect: (BudsDevice) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Choose your buds") },
@@ -104,7 +107,7 @@ internal fun BudsPickerDialog(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .selectable(selected = checked, role = Role.RadioButton, onClick = { onSelect(device) })
+                            .selectable(selected = checked, role = Role.RadioButton, onClick = { haptic.quickClick(); onSelect(device) })
                             .padding(vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -126,7 +129,7 @@ internal fun BudsPickerDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Close") }
+            TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("Close") }
         },
     )
 }

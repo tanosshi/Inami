@@ -3,7 +3,10 @@ package com.tanos.inami.data
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.RemoteTrack
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.takeWhile
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -36,6 +39,43 @@ suspend fun StreamingRepository.findRecording(
     return null
 }
 
+/**
+ * A good upload of one recording, fast: once a match turns up, other sources get [graceMs] to beat it. The search
+ * flow stays open for cover lookups, so waiting for it to finish would cost the whole [waitMs] every time.
+ */
+suspend fun StreamingRepository.quickRecording(
+    title: String,
+    artist: String?,
+    query: String,
+    limit: Int,
+    minimum: Float = TrackMatching.DefaultMinimum,
+    graceMs: Long = QUICK_MATCH_GRACE_MS,
+    waitMs: Long = RECORDING_SEARCH_WAIT_MS,
+): RemoteTrack? = coroutineScope {
+    val batches = Channel<List<RemoteTrack>>(Channel.CONFLATED)
+    val searching = launch {
+        search(query, limit).collect { result -> (result as? InamiResult.Success)?.let { batches.send(it.data) } }
+        batches.close()
+    }
+    var best: Pair<RemoteTrack, Float>? = null
+    val deadline = nowMs() + waitMs
+    try {
+        while ((best?.second ?: 0f) < STRONG_MATCH) {
+            val left = deadline - nowMs()
+            val wait = if (best == null) left else minOf(graceMs, left)
+            if (wait <= 0L) break
+            val batch = withTimeoutOrNull(wait) { batches.receiveCatching() }?.getOrNull() ?: break
+            batch.forEach { hit ->
+                val score = TrackMatching.score(title, artist, 0L, hit.title, hit.artist, hit.durationMs)
+                if (score != null && score >= minimum && score > (best?.second ?: 0f)) best = hit to score
+            }
+        }
+    } finally {
+        searching.cancel()
+    }
+    best?.first
+}
+
 /** Every backend's results for [query] once all have answered, or what arrived within [waitMs]. */
 suspend fun StreamingRepository.settledSearch(
     query: String,
@@ -50,4 +90,7 @@ suspend fun StreamingRepository.settledSearch(
 }
 
 private const val RECORDING_SEARCH_WAIT_MS = 5_000L
+private fun nowMs(): Long = System.nanoTime() / 1_000_000L
+
 private const val STRONG_MATCH = 0.95f
+private const val QUICK_MATCH_GRACE_MS = 400L

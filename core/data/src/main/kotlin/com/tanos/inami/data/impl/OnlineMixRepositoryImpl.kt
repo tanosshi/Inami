@@ -3,14 +3,13 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.OnlineMixPick
 import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.data.OnlineMixRequest
 import com.tanos.inami.data.OnlineMixSeed
 import com.tanos.inami.data.StreamingRepository
-import com.tanos.inami.data.settledSearch
+import com.tanos.inami.data.quickRecording
 import com.tanos.inami.data.history.LastFmSongLinker
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.internal.LastFmCatalogSource
@@ -18,6 +17,7 @@ import com.tanos.inami.data.internal.SmartShuffleIntensityRules
 import com.tanos.inami.database.ListeningHabitsDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.model.OnlineMixKind
+import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RemoteTrack
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +25,9 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -48,7 +51,7 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
         val random = Random(request.randomSeed)
         val owned = ownedKeys()
         val session = sessionOf(request)
-        val sessionEnergy = sessionEnergy(session)
+        val sessionEnergyLookup = async { sessionEnergy(session) }
         val shuffled = request.kinds.shuffled(random)
         val order = if (OnlineMixKind.SIMILAR in shuffled && random.nextDouble() < SIMILAR_FIRST_CHANCE) {
             listOf(OnlineMixKind.SIMILAR) + (shuffled - OnlineMixKind.SIMILAR)
@@ -71,19 +74,29 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
                 .shuffled(random)
                 .sortedBy { it.index / SHORTLIST_BAND }
                 .map { it.value }
+            val sessionEnergy = sessionEnergyLookup.await()
+            val energies = if (sessionEnergy != null) energiesOf(shortlist.take(MAX_ENERGY_CHECKS).map(Idea::artist)) else emptyMap()
             var resolveAttempts = 0
-            var energyChecks = 0
             for (idea in shortlist) {
                 if (resolveAttempts >= MAX_RESOLVE_ATTEMPTS) break
-                if (sessionEnergy != null && energyChecks < MAX_ENERGY_CHECKS) {
-                    energyChecks++
-                    if (!fitsEnergy(idea.artist, sessionEnergy)) continue
+                if (sessionEnergy != null) {
+                    val energy = energies[idea.artist.lowercase()]
+                    if (energy != null && abs(energy - sessionEnergy) >= MAX_ENERGY_GAP) continue
                 }
                 resolveAttempts++
                 resolve(idea)?.let { track -> return@withContext OnlineMixPick(track, kind, idea.reason, idea.key) }
             }
         }
         null
+    }
+
+    override suspend fun notInLibrary(candidates: List<RecommendationCandidate>): List<RecommendationCandidate> {
+        if (candidates.isEmpty()) return candidates
+        val owned = withContext(ioDispatcher) { ownedKeys() }
+        return candidates.filter { candidate ->
+            val artists = candidate.artists.ifEmpty { return@filter true }
+            (artists + artists.joinToString(", ")).none { identityKey(it, candidate.title) in owned }
+        }
     }
 
     /** The seed song first, then the rest of the session, without repeats. */
@@ -172,18 +185,23 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
 
     /** How calm or intense the session is, from the Last.fm tags of its artists; null when nothing is known. */
     private suspend fun sessionEnergy(session: List<OnlineMixSeed>): Double? {
-        val tiers = session.map(OnlineMixSeed::artist)
-            .distinctBy { it.lowercase() }
-            .take(ENERGY_SESSION_ARTISTS)
-            .mapIndexedNotNull { index, artist -> energyOf(artist)?.let { it to 1.0 / (index + 1.0) } }
+        val artists = session.map(OnlineMixSeed::artist).distinctBy { it.lowercase() }.take(ENERGY_SESSION_ARTISTS)
+        val known = energiesOf(artists)
+        val tiers = artists.mapIndexedNotNull { index, artist -> known[artist.lowercase()]?.let { it to 1.0 / (index + 1.0) } }
         if (tiers.isEmpty()) return null
         return tiers.sumOf { it.first * it.second } / tiers.sumOf { it.second }
     }
 
-    /** A loud session does not jump to ambient or piano, and a calm one does not jump to metal. */
-    private suspend fun fitsEnergy(artist: String, sessionEnergy: Double): Boolean {
-        val candidate = energyOf(artist) ?: return true
-        return abs(candidate - sessionEnergy) < MAX_ENERGY_GAP
+    /**
+     * Energy tiers by lowercase artist, looked up together. A loud session does not jump to ambient or piano, and a
+     * calm one does not jump to metal; artists with no known tier always fit.
+     */
+    private suspend fun energiesOf(artists: List<String>): Map<String, Double> = coroutineScope {
+        artists.distinctBy(String::lowercase)
+            .map { artist -> async { energyOf(artist)?.let { artist.lowercase() to it } } }
+            .awaitAll()
+            .filterNotNull()
+            .toMap()
     }
 
     private suspend fun energyOf(artist: String): Double? = try {
@@ -195,15 +213,11 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
     }
 
     private suspend fun resolve(idea: Idea): RemoteTrack? = try {
-        val hits = streamingRepository.settledSearch("${idea.artist} ${idea.title}", SEARCH_LIMIT)
-        TrackMatching.best(
-            targetTitle = idea.title,
-            targetArtist = idea.artist,
-            targetDurationMs = 0L,
-            candidates = hits,
-            title = { it.title },
-            artist = { it.artist },
-            durationMs = { it.durationMs },
+        streamingRepository.quickRecording(
+            title = idea.title,
+            artist = idea.artist,
+            query = "${idea.artist} ${idea.title}",
+            limit = SEARCH_LIMIT,
             minimum = MATCH_MINIMUM,
         )
     } catch (cancelled: CancellationException) {

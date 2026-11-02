@@ -58,6 +58,12 @@ fun NowPlayingRoute(
     val configuration = LocalConfiguration.current
     val snackbarHostState = remember { SnackbarHostState() }
 
+    LaunchedEffect(viewModel) {
+        viewModel.downloadMessages.collect { message ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(message)
+        }
+    }
     LaunchedEffect(findingDownloadSources) {
         if (findingDownloadSources) {
             snackbarHostState.showSnackbar("Finding download sources…", duration = SnackbarDuration.Indefinite)
@@ -96,6 +102,7 @@ fun NowPlayingRoute(
                 onSkipPrevious = viewModel::skipToPrevious,
                 onSeekFraction = viewModel::seekToFraction,
                 onToggleShuffle = { haptic.raindropSplashClean(); viewModel.toggleShuffle() },
+                onHoldShuffle = viewModel::startOnlineRadioShuffle,
                 onCycleRepeat = { haptic.raindropSplashClean(); viewModel.cycleRepeatMode() },
                 onToggleLike = { haptic.raindropSplashClean(); viewModel.toggleLike() },
                 onOpenSleepTimer = {

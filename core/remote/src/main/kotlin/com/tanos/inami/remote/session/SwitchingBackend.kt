@@ -65,6 +65,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun skipToPrevious() = current.skipToPrevious()
     override fun setRepeatMode(mode: RepeatMode) = current.setRepeatMode(mode)
     override fun setShuffleEnabled(enabled: Boolean) = current.setShuffleEnabled(enabled)
+    override fun startOnlineRadioShuffle() = current.startOnlineRadioShuffle()
     override fun setFavorite(mediaId: Long, favorite: Boolean) = current.setFavorite(mediaId, favorite)
     override fun enqueueResolved(spec: MediaItemSpec) = current.enqueueResolved(spec)
     override fun reResolveCurrentStream() = current.reResolveCurrentStream()

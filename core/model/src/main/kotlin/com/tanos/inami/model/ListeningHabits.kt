@@ -19,7 +19,12 @@ data class OnlineMixSettings(
     val interval: Int = DEFAULT_ONLINE_MIX_INTERVAL,
     /** How many online picks the queue keeps lined up ahead of the playing song. */
     val lookahead: Int = DEFAULT_ONLINE_MIX_LOOKAHEAD,
+    /** The queue becomes a Song Radio of the playing song, without songs already in the library. */
+    val onlineOnly: Boolean = false,
+    /** The radio starts only from a long press on the shuffle button; a tap stays plain Smart Shuffle. */
+    val holdToStart: Boolean = false,
 ) {
+
     val kinds: Set<OnlineMixKind>
         get() = buildSet {
             add(OnlineMixKind.SIMILAR)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -52,6 +53,7 @@ import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.model.Song
+import com.tanos.inami.designsystem.LocalHapticController
 
 private val QUEUE_ROW_HEIGHT = 64.dp
 private const val PLAYED_ALPHA = 0.6f
@@ -69,6 +71,7 @@ fun QueueSheet(
     onToggleShuffle: (() -> Unit)? = null,
     onCycleRepeat: (() -> Unit)? = null,
 ) {
+    val haptic = LocalHapticController.current
     val queue = state.queue
     val reorder = rememberReorderState()
     ModalBottomSheet(
@@ -93,19 +96,27 @@ fun QueueSheet(
                 if (onToggleShuffle != null) {
                     androidx.compose.material3.FilledTonalIconToggleButton(
                         checked = state.shuffleEnabled,
-                        onCheckedChange = { onToggleShuffle() },
+                        onCheckedChange = { haptic.toggleSwitch(); onToggleShuffle() },
                         shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
                     ) {
                         androidx.compose.material3.Icon(
-                            androidx.compose.material.icons.Icons.Filled.Shuffle,
-                            contentDescription = if (state.shuffleEnabled) "Shuffle on" else "Shuffle off",
+                            if (state.onlineRadioShuffle) {
+                                androidx.compose.material.icons.Icons.Filled.Radio
+                            } else {
+                                androidx.compose.material.icons.Icons.Filled.Shuffle
+                            },
+                            contentDescription = when {
+                                state.onlineRadioShuffle -> "Online radio shuffle on"
+                                state.shuffleEnabled -> "Shuffle on"
+                                else -> "Shuffle off"
+                            },
                         )
                     }
                 }
                 if (onCycleRepeat != null) {
                     androidx.compose.material3.FilledTonalIconToggleButton(
                         checked = state.repeatMode != com.tanos.inami.model.RepeatMode.OFF,
-                        onCheckedChange = { onCycleRepeat() },
+                        onCheckedChange = { haptic.toggleSwitch(); onCycleRepeat() },
                         shapes = androidx.compose.material3.IconButtonDefaults.toggleableShapes(),
                     ) {
                         androidx.compose.material3.Icon(
@@ -133,8 +144,8 @@ fun QueueSheet(
             }
             if (state.canRetryRadio) {
                 Row(Modifier.padding(horizontal = 12.dp)) {
-                    TextButton(onClick = onRetryRadio, shapes = ButtonDefaults.shapes()) { Text("Retry") }
-                    TextButton(onClick = onKeepPlaying, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
+                    TextButton(onClick = { haptic.quickClick(); onRetryRadio() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
+                    TextButton(onClick = { haptic.quickClick(); onKeepPlaying() }, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
                 }
             }
             if (queue.isEmpty()) {
@@ -204,6 +215,7 @@ internal fun QueueSheetRow(
     isPlayed: Boolean = false,
     mixedIn: Boolean = false,
 ) {
+    val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
     val titleColor by animateColorAsState(if (isCurrent) colors.primary else colors.onSurface, label = "queueTitle")
     val artistColor by animateColorAsState(
@@ -219,7 +231,7 @@ internal fun QueueSheetRow(
                 selected = isCurrent
                 if (isCurrent) stateDescription = "Currently playing"
             }
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(role = Role.Button, onClick = { haptic.raindropSplashClean(); onClick() }),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -259,7 +271,7 @@ internal fun QueueSheetRow(
                         .semantics { contentDescription = if (isPlaying) "Now playing" else "Paused" },
                 )
             }
-            IconButton(onClick = onRemove, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "Remove from queue",
