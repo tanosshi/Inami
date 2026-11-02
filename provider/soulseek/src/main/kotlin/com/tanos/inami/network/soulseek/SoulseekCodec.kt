@@ -29,8 +29,11 @@ internal object SoulseekCodec {
     const val PIERCE_FIREWALL = 0
     const val PEER_CONNECTION = "P"
     const val FILE_CONNECTION = "F"
-    /** Unique to Inami; 160 is Nicotine+, 182 Museek+. Reusing another client's number reads as impersonation. */
-    const val MAJOR_VERSION = 231
+    /**
+     * The server shortchanges majors it does not recognise: the login reply drops the hash and searches get
+     * almost no peer relays. 170 is the value Inami shipped with before that was noticed.
+     */
+    const val MAJOR_VERSION = 170
     const val MINOR_VERSION = 260615
 
     private const val MAX_FRAME_BYTES = 16 * 1024 * 1024

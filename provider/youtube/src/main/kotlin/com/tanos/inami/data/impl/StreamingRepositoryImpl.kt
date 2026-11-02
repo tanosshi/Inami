@@ -58,6 +58,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -116,6 +117,19 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ) {
         override fun removeEldestEntry(eldest: Map.Entry<String, List<RemoteTrack>>): Boolean =
             size > SEARCH_CACHE_CAP
+    }
+
+    /**
+     * A stalled DNS lookup or socket connect ignores interrupts, so a plain timeout would still wait for OkHttp's
+     * 45 s call timeout. The work runs apart from the caller, which stops waiting after [timeoutMs].
+     */
+    private suspend fun <T> awaitDetached(timeoutMs: Long, block: suspend () -> T): T {
+        val work = applicationScope.async(ioDispatcher) { block() }
+        try {
+            return withTimeout(timeoutMs) { work.await() }
+        } finally {
+            if (!work.isCompleted) work.cancel()
+        }
     }
 
     private fun searchCacheKey(
@@ -226,7 +240,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     activeExtractors.forEach { extractor ->
                         launch {
                             runCatching {
-                                withTimeout(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
+                                awaitDetached(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
                             }.onSuccess { hits ->
                                 val processed = applyStrictYouTubeSearch(
                                     query = query,

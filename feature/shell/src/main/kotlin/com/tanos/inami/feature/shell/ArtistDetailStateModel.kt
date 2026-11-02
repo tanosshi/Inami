@@ -15,11 +15,10 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.StreamSource
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
@@ -110,6 +109,8 @@ open class ArtistDetailStateModel(
         if (artistChanged) {
             pendingPlayShuffle = null
             metadataJob?.cancel()
+            enrichments.values.forEach { it.lookup.cancel() }
+            enrichments.clear()
             prefetchJob?.cancel()
             _state.update {
                 it.copy(displayName = null, imageUrl = null, songs = emptyList(), hasMoreSongs = true)
@@ -298,23 +299,39 @@ open class ArtistDetailStateModel(
         sourceBackend = streamSourceBackend?.name,
     )
 
-    private suspend fun enrichAll(songs: List<RemoteTrack>): List<RemoteTrack> = coroutineScope {
+    /**
+     * Search re-emits every few hundred ms while covers and Soulseek peers arrive, restarting the collector, so each
+     * lookup lives outside it and a restart awaits the same work. Lookups block on network calls that ignore
+     * cancellation, so the budget bounds the wait, never the lookup, and counts from when the lookup started.
+     */
+    private suspend fun enrichAll(songs: List<RemoteTrack>): List<RemoteTrack> {
         val enrich = settingsRepository.observeSettings().first().enricherBehavior
             .allows(com.tanos.inami.model.EnrichmentContext.ARTIST_PAGES)
-        if (!enrich) return@coroutineScope songs.map(streamingRepository::normalizeTrackMetadata)
-        songs.map { track ->
-            async {
-                enriched[track.sourceId] ?: (
-                    withTimeoutOrNull(ENRICH_BUDGET_MS) {
+        if (!enrich) return songs.map(streamingRepository::normalizeTrackMetadata)
+        val lookups = songs.map { track ->
+            enrichments.getOrPut(track.sourceId) {
+                Enrichment(
+                    lookup = viewModelScope.async {
                         runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrNull()
-                    }?.also { enriched[track.sourceId] = it }
-                        ?: streamingRepository.normalizeTrackMetadata(track)
-                    )
+                    },
+                    startedAtNanos = System.nanoTime(),
+                )
             }
-        }.awaitAll()
+        }
+        return songs.zip(lookups) { track, enrichment ->
+            val leftMs = ENRICH_BUDGET_MS - (System.nanoTime() - enrichment.startedAtNanos) / 1_000_000L
+            val cleaned = if (enrichment.lookup.isCompleted || leftMs > 0L) {
+                withTimeoutOrNull(leftMs.coerceAtLeast(1L)) { enrichment.lookup.await() }
+            } else {
+                null
+            }
+            cleaned ?: streamingRepository.normalizeTrackMetadata(track)
+        }
     }
 
-    private val enriched = java.util.concurrent.ConcurrentHashMap<String, RemoteTrack>()
+    private class Enrichment(val lookup: Deferred<RemoteTrack?>, val startedAtNanos: Long)
+
+    private val enrichments = HashMap<String, Enrichment>()
 
     private fun prefetchStreams(songs: List<RemoteTrack>) {
         if (playerResolvesPending) return
