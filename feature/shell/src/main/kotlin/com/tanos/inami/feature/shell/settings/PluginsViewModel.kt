@@ -6,6 +6,9 @@ import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.data.PluginCatalog
 import com.tanos.inami.data.PluginLinkInbox
 import com.tanos.inami.data.PluginRepository
+import com.tanos.inami.data.RepositoryState
+import com.tanos.inami.data.metadata.MetadataFetcher
+import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.PluginRepositorySource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -29,15 +32,19 @@ internal data class PluginsUiState(
     val linkError: String? = null,
     /** A plugin downloaded from a link, waiting for the user to confirm its install. */
     val linkPreview: AvailablePlugin? = null,
+    /** Repositories whose "Download everything" is running. */
+    val bulkRepositories: Set<String> = emptySet(),
 )
 
 @HiltViewModel
 internal class PluginsViewModel @Inject constructor(
     private val repository: PluginRepository,
     private val inbox: PluginLinkInbox,
+    metadataFetcher: MetadataFetcher,
 ) : ViewModel() {
     val catalog: StateFlow<PluginCatalog> = repository.catalog
     val canAddRepositories: Boolean = repository.canAddRepositories
+    val optionLabels: Map<MetadataEnricherOption, String> = metadataFetcher.optionLabels
 
     private val _state = MutableStateFlow(PluginsUiState())
     val state: StateFlow<PluginsUiState> = _state.asStateFlow()
@@ -63,9 +70,38 @@ internal class PluginsViewModel @Inject constructor(
         )
     }
 
-    fun updateAll() {
-        catalog.value.updates.forEach(::install)
+    fun updateAll() = installSequentially(catalog.value.updates, bulkKey = null)
+
+    fun downloadEverything(repository: RepositoryState) {
+        if (repository.source.url in _state.value.bulkRepositories) return
+        installSequentially(pendingIn(repository), bulkKey = repository.source.url)
     }
+
+    // One at a time: metadata installs rewrite the shared provider list, so parallel installs could drop each other.
+    private fun installSequentially(plugins: List<AvailablePlugin>, bulkKey: String?) {
+        val queue = plugins.filter { key(it) !in _state.value.busyIds }
+        if (queue.isEmpty()) return
+        val keys = queue.mapTo(hashSetOf(), ::key)
+        _state.update { it.copy(busyIds = it.busyIds + keys, bulkRepositories = it.bulkRepositories + listOfNotNull(bulkKey)) }
+        viewModelScope.launch {
+            var failed = 0
+            queue.forEach { plugin ->
+                if (repository.install(plugin).isFailure) failed++
+                _state.update { it.copy(busyIds = it.busyIds - key(plugin)) }
+            }
+            val done = queue.size - failed
+            val message = when {
+                queue.size == 1 && failed == 0 -> "${queue.single().entry.name} ${if (queue.single().installed == null) "installed" else "updated"}"
+                failed == 0 -> "$done plugins ready"
+                done == 0 -> "Couldn't install ${if (queue.size == 1) queue.single().entry.name else "any plugins"}"
+                else -> "$done of ${queue.size} plugins ready"
+            }
+            _state.update { it.copy(bulkRepositories = it.bulkRepositories - listOfNotNull(bulkKey).toSet(), message = message) }
+        }
+    }
+
+    fun pendingIn(repository: RepositoryState): List<AvailablePlugin> =
+        repository.plugins.filter { it.compatible && (it.installed == null || it.updatable) }
 
     fun uninstall(installed: InstalledPlugin) = runFor("${installed.repositoryUrl}/${installed.id}") {
         repository.uninstall(installed)

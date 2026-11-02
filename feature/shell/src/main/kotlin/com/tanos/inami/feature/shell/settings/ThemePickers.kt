@@ -46,6 +46,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Button
@@ -216,6 +217,7 @@ private class AccentTile(
     val label: String,
     val presetId: ThemePresetId?,
     val palette: List<Color>,
+    val pluginTheme: PluginThemeAccent? = null,
 )
 
 private fun ColorScheme.previewPalette(): List<Color> =
@@ -236,6 +238,8 @@ internal fun AccentPaletteGrid(
     customSeed: Long?,
     onSelectPreset: (ThemePresetId) -> Unit,
     onCustomSeedChange: (Long?) -> Unit,
+    pluginThemes: List<PluginThemeAccent> = emptyList(),
+    onSelectPluginTheme: (PluginThemeAccent) -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val context = LocalContext.current
@@ -254,13 +258,27 @@ internal fun AccentPaletteGrid(
     val customPalette = remember(customSeed, isDark) {
         customSeed?.let { ThemePresets.schemeFromSeed(it, dark = isDark).previewPalette() }
     }
-    val tiles = presetTiles + AccentTile(
+    val pluginTiles = remember(pluginThemes, isDark) {
+        pluginThemes.map { accent ->
+            AccentTile(
+                key = accent.key,
+                label = accent.name,
+                presetId = null,
+                palette = ThemePresets.schemeFromSeed(accent.seed, dark = isDark).previewPalette(),
+                pluginTheme = accent,
+            )
+        }
+    }
+    val activePlugin = customSeed?.let { seed -> pluginThemes.firstOrNull { it.seed == seed } }
+    val tiles = presetTiles + pluginTiles + AccentTile(
         key = "custom",
         label = "Custom",
         presetId = null,
         palette = customPalette.orEmpty(),
     )
-    val selectedLabel = if (customSeed != null) {
+    val selectedLabel = if (activePlugin != null) {
+        activePlugin.name
+    } else if (customSeed != null) {
         "Custom ${formatHex(customSeed)}"
     } else {
         presetTiles.firstOrNull { it.presetId == selectedPreset }?.label ?: "Material You"
@@ -290,8 +308,11 @@ internal fun AccentPaletteGrid(
                 ) {
                     row.forEach { tile ->
                         val presetId = tile.presetId
-                        val selected = if (presetId == null) {
-                            customSeed != null
+                        val pluginTheme = tile.pluginTheme
+                        val selected = if (pluginTheme != null) {
+                            activePlugin?.key == pluginTheme.key
+                        } else if (presetId == null) {
+                            customSeed != null && activePlugin == null
                         } else {
                             customSeed == null && presetId == selectedPreset
                         }
@@ -301,7 +322,9 @@ internal fun AccentPaletteGrid(
                             modifier = Modifier.weight(1f),
                             onClick = {
                                 haptic.quickClick()
-                                if (presetId == null) {
+                                if (pluginTheme != null) {
+                                    if (!selected) onSelectPluginTheme(pluginTheme)
+                                } else if (presetId == null) {
                                     showCustomSheet = true
                                 } else if (!selected) {
                                     onSelectPreset(presetId)
@@ -310,7 +333,10 @@ internal fun AccentPaletteGrid(
                         ) {
                             if (tile.palette.isNotEmpty()) {
                                 PalettePreview(tile.palette)
-                                if (presetId == null) CustomEditBadge()
+                                when {
+                                    pluginTheme != null -> TileBadge(Icons.Filled.Extension)
+                                    presetId == null -> TileBadge(Icons.Filled.Edit)
+                                }
                             } else {
                                 CustomGradientFill()
                             }
@@ -472,7 +498,7 @@ private fun CustomGradientFill() {
 }
 
 @Composable
-private fun BoxScope.CustomEditBadge() {
+private fun BoxScope.TileBadge(icon: ImageVector) {
     Box(
         modifier = Modifier
             .align(Alignment.BottomStart)
@@ -482,7 +508,7 @@ private fun BoxScope.CustomEditBadge() {
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            Icons.Filled.Edit,
+            icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(12.dp),

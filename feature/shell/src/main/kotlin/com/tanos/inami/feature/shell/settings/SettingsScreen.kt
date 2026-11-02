@@ -129,6 +129,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.getValue
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -152,6 +154,7 @@ import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.model.AnimationSpeed
@@ -554,7 +557,6 @@ fun SettingsScreen(
                     description = entry.description,
                     actionLabel = "Open",
                     onClick = {
-                        haptic.quickClick()
                         onSearchActiveChange(false)
                         onOpenCategory(entry.category, entry.id.name)
                     },
@@ -664,11 +666,15 @@ fun SettingsScreen(
             onCheckedChange = onSyncThemeToAlbumChange,
         )
         SettingsSubheader("Accent")
+        val pluginThemesViewModel: PluginThemesViewModel = hiltViewModel()
+        val pluginThemes by pluginThemesViewModel.themes.collectAsStateWithLifecycle()
         AccentPaletteGrid(
             selectedPreset = settings.themePresetId,
             customSeed = settings.customSeedColor,
             onSelectPreset = onThemePresetChange,
             onCustomSeedChange = onCustomSeedChange,
+            pluginThemes = pluginThemes,
+            onSelectPluginTheme = pluginThemesViewModel::apply,
         )
     }
 
@@ -736,14 +742,28 @@ fun SettingsScreen(
             exit = fadeOut(InamiMotion.current.effects()) +
                 shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
         ) {
+            // Dragging edits a local draft and saves once on release; saving per frame made the thumb trail the finger.
+            var crossfadeDraft by remember { mutableStateOf<Float?>(null) }
+            LaunchedEffect(settings.crossfadeDurationMs) { crossfadeDraft = null }
+            val crossfadeTicks = rememberSliderDetentHaptics(1000f..12000f, detents = 11)
+            val crossfadeShownMs = crossfadeDraft?.roundToInt() ?: settings.crossfadeDurationMs
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    "Crossfade duration: ${settings.crossfadeDurationMs / 1000}s",
+                    "Crossfade duration: ${crossfadeShownMs / 1000}s",
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Slider(
-                    value = settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
-                    onValueChange = { onCrossfadeDurationChange(it.toInt()) },
+                    value = crossfadeDraft ?: settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
+                    onValueChange = {
+                        crossfadeTicks(it)
+                        crossfadeDraft = it
+                    },
+                    onValueChangeFinished = {
+                        crossfadeDraft?.let { draft ->
+                            if (draft.roundToInt() == settings.crossfadeDurationMs) crossfadeDraft = null
+                            else onCrossfadeDurationChange(draft.roundToInt())
+                        }
+                    },
                     valueRange = 1000f..12000f,
                     steps = 10,
                 )
@@ -1076,7 +1096,7 @@ fun SettingsScreen(
             optimistic = false,
         )
         if (hasYouTube && settings.streamingEnabled) {
-            StreamingEngineRow()
+            YtDlpUpdateRow()
             YtDlpCustomFlagsRow(
                 value = settings.ytDlpCustomArguments,
                 onValueChange = onYtDlpCustomArgumentsChange,
@@ -1241,7 +1261,7 @@ fun SettingsScreen(
             selected = settings.streamLikeDownloadSource,
             soulseekEnabled = settings.soulseekSearchEnabled,
             streamingEnabled = settings.streamingEnabled,
-            onSelect = { haptic.quickClick(); onStreamLikeDownloadSourceChange(it) },
+            onSelect = onStreamLikeDownloadSourceChange,
         )
         SwitchRow(
             title = "Download resolved songs",
@@ -2093,25 +2113,6 @@ private fun LyricsSourceOptionRow(
             ) {
                 Icon(Icons.Filled.Check, contentDescription = null)
             }
-        }
-    }
-}
-
-@Composable
-private fun StreamingEngineRow() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        SettingsRowIcon(title = "yt-dlp")
-        Column(Modifier.weight(1f)) {
-            Text("yt-dlp", style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = "Updates with the app",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
 }

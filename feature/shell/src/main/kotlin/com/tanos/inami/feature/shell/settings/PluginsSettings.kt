@@ -3,7 +3,6 @@ package com.tanos.inami.feature.shell.settings
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,7 +28,8 @@ import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.DoneAll
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Lyrics
@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonGroupDefaults
@@ -67,7 +66,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -87,11 +85,10 @@ import com.tanos.inami.model.InstalledPlugin
 import com.tanos.inami.model.PluginType
 import com.tanos.inami.provider.ui.LocalProviders
 
-private enum class PluginFilter(val label: String, val type: PluginType?, val empty: String) {
-    ALL("All", null, "No plugins available."),
-    SOURCES("Sources", PluginType.SOURCE, "No sources available."),
-    METADATA("Metadata", PluginType.METADATA, "No metadata providers available."),
-    THEMES("Themes", PluginType.THEME, "No themes available yet."),
+private enum class PluginFilter(val label: String, val types: Set<PluginType>, val empty: String) {
+    ALL("All", emptySet(), "No plugins available."),
+    SOURCES("Sources", setOf(PluginType.SOURCE, PluginType.METADATA), "No sources available."),
+    THEMES("Themes", setOf(PluginType.THEME), "No themes available yet."),
 }
 
 /** Plugin repositories, and the sources, metadata providers and themes they offer. All of it is data; nothing runs. */
@@ -106,6 +103,8 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     var showLink by rememberSaveable { mutableStateOf(false) }
     var filter by rememberSaveable { mutableStateOf(PluginFilter.ALL) }
     var expandedRepository by rememberSaveable { mutableStateOf<String?>(null) }
+    var details by rememberSaveable { mutableStateOf<String?>(null) }
+    var confirmEverything by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
@@ -138,12 +137,16 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     catalog.repositories.forEach { repository ->
         key(repository.source.url) {
             val expanded = expandedRepository == repository.source.url
+            val pendingCount = remember(repository.plugins) { viewModel.pendingIn(repository).size }
             RepositoryCard(
                 repository = repository,
                 expanded = expanded,
                 removable = canAdd,
+                pendingCount = pendingCount,
+                downloading = repository.source.url in state.bulkRepositories,
                 onToggle = { expandedRepository = if (expanded) null else repository.source.url },
                 onRefresh = viewModel::refresh,
+                onDownloadEverything = { confirmEverything = repository.source.url },
                 onRemove = {
                     expandedRepository = null
                     viewModel.removeRepository(repository.source)
@@ -156,7 +159,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
         SettingsSubheader("Browse")
         PluginFilterRow(selected = filter, onSelect = { filter = it })
         val visible = remember(plugins, filter) {
-            plugins.filter { filter.type == null || it.entry.type == filter.type }.sortedBy { it.entry.type.ordinal }
+            plugins.filter { filter.types.isEmpty() || it.entry.type in filter.types }.sortedBy { it.entry.type.ordinal }
         }
         when {
             visible.isEmpty() && loading -> Box(
@@ -170,6 +173,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
                         plugin = plugin,
                         busy = viewModel.key(plugin) in state.busyIds,
                         onInstall = { confirm = viewModel.key(plugin) },
+                        onDetails = { details = viewModel.key(plugin) },
                         onRemove = { plugin.installed?.let(viewModel::uninstall) },
                         onApply = plugin.installed
                             ?.takeIf { it.type == PluginType.THEME }
@@ -190,7 +194,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
                     icon = pluginIcon(installed.type),
                     title = installed.name,
                     subtitle = "Installed · ${installed.repositoryUrl.removePrefix("https://")}",
-                    onClick = { if (installed.type == PluginType.THEME) viewModel.applyTheme(installed) },
+                    onClick = { details = "${installed.repositoryUrl}/${installed.id}" },
                     iconContainer = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                     trailing = {
@@ -219,6 +223,50 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     }
     state.linkPreview?.let { plugin ->
         InstallPluginDialog(plugin = plugin, onConfirm = viewModel::installLinked, onDismiss = viewModel::dismissLink)
+    }
+    details?.let { key ->
+        val installed = catalog.installed.firstOrNull { "${it.repositoryUrl}/${it.id}" == key }
+        if (installed == null) {
+            LaunchedEffect(key) { details = null }
+        } else {
+            val listing = plugins.firstOrNull { viewModel.key(it) == key }
+            InstalledPluginDialog(
+                installed = installed,
+                entry = listing?.entry,
+                repositoryName = listing?.repository?.name ?: installed.repositoryUrl.removePrefix("https://"),
+                optionLabels = viewModel.optionLabels,
+                onApply = if (installed.type == PluginType.THEME) {
+                    {
+                        details = null
+                        viewModel.applyTheme(installed)
+                    }
+                } else {
+                    null
+                },
+                onRemove = {
+                    details = null
+                    viewModel.uninstall(installed)
+                },
+                onDismiss = { details = null },
+            )
+        }
+    }
+    confirmEverything?.let { url ->
+        val repository = catalog.repositories.firstOrNull { it.source.url == url }
+        val pending = remember(repository?.plugins) { repository?.let(viewModel::pendingIn).orEmpty() }
+        if (repository == null || pending.isEmpty()) {
+            LaunchedEffect(url) { confirmEverything = null }
+        } else {
+            DownloadEverythingDialog(
+                repositoryName = repository.source.name,
+                plugins = pending,
+                onConfirm = {
+                    confirmEverything = null
+                    viewModel.downloadEverything(repository)
+                },
+                onDismiss = { confirmEverything = null },
+            )
+        }
     }
 
     val incoming = state.incomingRepository
@@ -264,7 +312,7 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     }
 }
 
-private fun pluginIcon(type: PluginType): ImageVector = when (type) {
+internal fun pluginIcon(type: PluginType): ImageVector = when (type) {
     PluginType.THEME -> Icons.Rounded.Palette
     PluginType.SOURCE -> Icons.Rounded.Lyrics
     PluginType.METADATA -> Icons.Rounded.Extension
@@ -364,8 +412,11 @@ private fun RepositoryCard(
     repository: RepositoryState,
     expanded: Boolean,
     removable: Boolean,
+    pendingCount: Int,
+    downloading: Boolean,
     onToggle: () -> Unit,
     onRefresh: () -> Unit,
+    onDownloadEverything: () -> Unit,
     onRemove: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -373,7 +424,6 @@ private fun RepositoryCard(
     val motion = InamiMotion.current
     val surface = rememberSettingsCardSurface()
     val failed = repository.error != null
-    val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "repositoryChevron")
     val subtitle = when {
         repository.loading -> "Checking…"
         failed -> "Couldn't reach · ${repository.error}"
@@ -413,16 +463,21 @@ private fun RepositoryCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
                 if (repository.loading) {
                     LoadingIndicator(Modifier.size(28.dp))
                 } else {
-                    Icon(
-                        Icons.Rounded.ExpandMore,
-                        contentDescription = if (expanded) "Collapse" else "Expand",
-                        tint = colors.onSurfaceVariant,
-                        modifier = Modifier.graphicsLayer { rotationZ = chevron },
-                    )
+                    IconButton(
+                        onClick = { haptic.quickClick(); onRefresh() },
+                        shapes = IconButtonDefaults.shapes(),
+                        colors = if (failed) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors(),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Refresh,
+                            contentDescription = if (failed) "Retry" else "Refresh",
+                            tint = if (failed) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
@@ -433,12 +488,25 @@ private fun RepositoryCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.onSurfaceVariant,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = { haptic.quickClick(); onRefresh() },
-                        enabled = !repository.loading,
-                        shapes = ButtonDefaults.shapes(),
-                    ) { ButtonIconLabel(Icons.Rounded.Refresh, if (failed) "Retry" else "Refresh") }
+                @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (!failed && repository.plugins.isNotEmpty()) {
+                        FilledTonalButton(
+                            onClick = { haptic.quickClick(); onDownloadEverything() },
+                            enabled = pendingCount > 0 && !downloading && !repository.loading,
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            when {
+                                downloading -> {
+                                    LoadingIndicator(Modifier.size(ButtonDefaults.IconSize))
+                                    Spacer(Modifier.width(ButtonDefaults.IconSpacing))
+                                    Text("Downloading…", maxLines = 1)
+                                }
+                                pendingCount == 0 -> ButtonIconLabel(Icons.Rounded.DoneAll, "All installed")
+                                else -> ButtonIconLabel(Icons.Rounded.Download, "Download everything")
+                            }
+                        }
+                    }
                     if (removable) {
                         TextButton(
                             onClick = { haptic.quickClick(); onRemove() },
@@ -493,6 +561,7 @@ private fun PluginRow(
     plugin: AvailablePlugin,
     busy: Boolean,
     onInstall: () -> Unit,
+    onDetails: () -> Unit,
     onRemove: () -> Unit,
     onApply: (() -> Unit)?,
 ) {
@@ -510,8 +579,8 @@ private fun PluginRow(
         icon = pluginIcon(entry.type),
         title = entry.name,
         subtitle = subtitle,
-        onClick = { if (installed == null || plugin.updatable) onInstall() else onApply?.invoke() },
-        enabled = plugin.compatible,
+        onClick = { if (installed == null) onInstall() else onDetails() },
+        enabled = plugin.compatible || installed != null,
         iconContainer = if (installed != null) colors.primaryContainer else colors.secondaryContainer,
         iconTint = if (installed != null) colors.onPrimaryContainer else colors.onSecondaryContainer,
         trailing = {
@@ -551,56 +620,6 @@ private fun InstalledActions(busy: Boolean, onApply: (() -> Unit)?, onRemove: ()
             Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val entry = plugin.entry
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(pluginIcon(entry.type), contentDescription = null) },
-        title = { Text(if (plugin.installed == null) "Install ${entry.name}?" else "Update ${entry.name}?") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
-                if (entry.type == PluginType.SOURCE && entry.hosts.isEmpty()) {
-                    Text("Turns on a service built into Inami.", style = MaterialTheme.typography.bodyMedium)
-                } else if (entry.hosts.isEmpty()) {
-                    Text("Contacts no servers.", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    Text(
-                        "Sends the song's title, artist, album, length and ISRC (or the lyrics, for translation sources) " +
-                            "and your IP address only to:",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        entry.hosts.forEach { host -> AssistChip(onClick = {}, label = { Text(host) }, shape = RoundedCornerShape(32.dp)) }
-                    }
-                    Text(
-                        "Nothing is sent until you install it. Uninstall it any time to stop.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Text(
-                    listOfNotNull(
-                        "v${entry.version}",
-                        entry.author.takeIf { it.isNotBlank() }?.let { "by $it" },
-                        entry.license.takeIf { it.isNotBlank() },
-                        plugin.repository.name,
-                    ).joinToString(" · "),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            Button(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(if (plugin.installed == null) "Install" else "Update") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
-    )
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
