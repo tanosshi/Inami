@@ -55,6 +55,9 @@ interface PlayerController {
 
     fun setShuffleEnabled(enabled: Boolean)
 
+    /** Turns shuffle on as Online radio shuffle, when the hold gesture is enabled. */
+    fun startOnlineRadioShuffle() = Unit
+
     fun setFavorite(mediaId: Long, favorite: Boolean)
 
     fun enqueueResolved(spec: MediaItemSpec)

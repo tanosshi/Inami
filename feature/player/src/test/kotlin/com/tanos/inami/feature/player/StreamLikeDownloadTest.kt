@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.data.toStreamDownloadRequest
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.Song

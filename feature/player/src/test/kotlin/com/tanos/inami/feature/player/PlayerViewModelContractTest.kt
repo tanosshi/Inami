@@ -1,10 +1,8 @@
 package com.tanos.inami.feature.player
 
-import java.util.Optional
-import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
-import com.tanos.inami.data.SoulseekDownloadController
+import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
@@ -39,9 +37,8 @@ class PlayerViewModelContractTest {
         val viewModel = PlayerViewModel(
             player,
             timer,
-            mockk<DownloadRepository>(relaxed = true),
             mockk<SettingsRepository>(relaxed = true),
-            Optional.of(mockk<SoulseekDownloadController>(relaxed = true)),
+            mockk<StreamSongDownloader>(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
         )
@@ -94,7 +91,6 @@ class PlayerViewModelContractTest {
         val viewModel = PlayerViewModel(
             player,
             timer,
-            mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),

@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.model.PlayButtonStyle
+import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun PlainPlayButton(
@@ -51,6 +52,7 @@ internal fun PlainPlayButton(
     shapeCorner: Dp,
     shapeWide: Boolean,
 ) {
+    val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
@@ -84,7 +86,7 @@ internal fun PlainPlayButton(
             }
             .clip(shape)
             .background(playerInk, shape)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onPlayPause)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = { haptic.raindropSplashClean(); onPlayPause() })
             .semantics { contentDescription = if (isPlaying) "Pause" else "Play" },
         contentAlignment = Alignment.Center,
     ) {

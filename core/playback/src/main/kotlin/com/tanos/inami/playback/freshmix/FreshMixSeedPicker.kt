@@ -16,6 +16,8 @@ import javax.inject.Inject
 import kotlin.random.Random
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -42,18 +44,23 @@ class FreshMixSeedPicker @Inject constructor(
     }
 
     /** The Song Radio seed for [song]: its YouTube match when one is found, title and artist otherwise. */
-    suspend fun radioSeed(song: Song): RecommendationSeed {
+    suspend fun radioSeed(song: Song): RecommendationSeed =
+        radioSeed(song.title, song.artist, song.album.takeIf { it.isNotBlank() }, song.id)
+
+    suspend fun radioSeed(title: String, artist: String, album: String?, localSongId: Long?): RecommendationSeed {
         val match = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-            val result = streaming.search("${song.artist} ${song.title}", SEARCH_LIMIT).first { it !is InamiResult.Loading }
-            (result as? InamiResult.Success<List<RemoteTrack>>)?.data?.firstOrNull(::isYouTube)
+            // Search emits once per backend; SoundCloud or Soulseek can answer before YouTube does.
+            streaming.search("$artist $title", SEARCH_LIMIT)
+                .mapNotNull { (it as? InamiResult.Success<List<RemoteTrack>>)?.data?.firstOrNull(::isYouTube) }
+                .firstOrNull()
         }
         return RecommendationSeed(
             videoId = match?.let(::videoIdOf),
-            title = song.title,
-            artist = song.artist,
-            album = song.album.takeIf { it.isNotBlank() },
+            title = title,
+            artist = artist,
+            album = album,
             sourceUrl = match?.sourceUrl,
-            localSongId = song.id,
+            localSongId = localSongId,
         )
     }
 

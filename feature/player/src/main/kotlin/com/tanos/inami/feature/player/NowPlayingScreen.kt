@@ -3,6 +3,8 @@ package com.tanos.inami.feature.player
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -105,6 +107,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
@@ -190,6 +193,7 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
+    onHoldShuffle: () -> Unit = {},
     onOpenSleepTimer: () -> Unit,
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
@@ -304,6 +308,14 @@ fun NowPlayingScreen(
             PlayerCustomAction.AMBIENCE -> onOpenAmbience()
         }
     }
+    val shuffleLongPress: (() -> Unit)? = if (state.playback.onlineRadioOnHold && !state.onlineRadioShuffle) {
+        {
+            haptic.successPulse()
+            onHoldShuffle()
+        }
+    } else {
+        null
+    }
     var showLyricsSources by remember { mutableStateOf(false) }
     val artworkPlaybackScale by animateFloatAsState(
         targetValue = if (state.isPlaying || animationSpeed == AnimationSpeed.NONE) 1f else PausedArtworkScale,
@@ -326,10 +338,12 @@ fun NowPlayingScreen(
             lyricsShown = showLyrics,
             enabled = action != PlayerCustomAction.LYRICS || lyricsAvailable || showLyrics,
             onClick = { actionClick(action) },
-            onLongClick = if (action == PlayerCustomAction.LYRICS) {
-                { showLyricsSources = true }
-            } else {
-                null
+            onLongClick = when (action) {
+                PlayerCustomAction.LYRICS -> {
+                    { showLyricsSources = true }
+                }
+                PlayerCustomAction.SHUFFLE -> shuffleLongPress
+                else -> null
             },
             modifier = buttonModifier,
             variant = variant,
@@ -508,6 +522,7 @@ fun NowPlayingScreen(
                     callbacks = SkinCallbacks(
                         onAction = actionClick,
                         onLyricsLongPress = { showLyricsSources = true },
+                        onShuffleLongPress = shuffleLongPress,
                         onOpenSongOptions = onOpenSongOptions,
                         onToggleLyrics = { showLyrics = !showLyrics },
                         onOpenQueue = onOpenQueue,
@@ -1219,7 +1234,7 @@ private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (t
     PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
     PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
     PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
-    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
+    PlayerCustomAction.SHUFFLE -> if (state.onlineRadioShuffle) Icons.Filled.Radio else Icons.Filled.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
     PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
@@ -1241,6 +1256,7 @@ internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: 
     PlayerCustomAction.LYRICS -> if (lyricsShown) "Hide lyrics" else "Show lyrics"
     PlayerCustomAction.QUEUE -> "Queue"
     PlayerCustomAction.SHUFFLE -> when {
+        state.onlineRadioShuffle -> "Online radio shuffle on"
         state.smartShuffleEnabled && state.shuffleEnabled -> "Smart shuffle on"
         state.smartShuffleEnabled -> "Smart shuffle off"
         state.shuffleEnabled -> "Shuffle on"
@@ -1381,16 +1397,20 @@ internal fun PlayerActionButton(
                 onLongClick = onLongClick,
             ),
     ) {
-        Icon(
-            imageVector = action.icon(state),
-            contentDescription = action.displayLabel(state, lyricsShown),
-            tint = iconTint,
-            modifier = if (variant == ActionButtonVariant.DISC) Modifier.size(20.dp) else Modifier,
-        )
+        val label = action.displayLabel(state, lyricsShown)
+        Crossfade(targetState = action.icon(state), animationSpec = tween(ActionIconMorphMs), label = "actionIcon") { icon ->
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = iconTint,
+                modifier = if (variant == ActionButtonVariant.DISC) Modifier.size(20.dp) else Modifier,
+            )
+        }
     }
 }
 
 private const val PausedArtworkScale = 0.88f
+private const val ActionIconMorphMs = 220
 private const val ActiveActionCornerPercent = 30
 private const val ArtworkRegionTopPaddingDp = 28f
 private const val LyricSlotTopPaddingDp = 5f

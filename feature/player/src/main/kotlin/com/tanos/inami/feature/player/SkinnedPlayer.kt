@@ -51,7 +51,9 @@ import androidx.compose.material.icons.filled.FormatQuote
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.Bedtime
@@ -191,7 +193,12 @@ internal class SkinCallbacks(
     val onSkipPrevious: () -> Unit,
     val onSeekFraction: (Float) -> Unit,
     val onHeroBottom: (Dp) -> Unit,
-)
+    /** Null when holding shuffle does nothing. */
+    val onShuffleLongPress: (() -> Unit)? = null,
+) {
+    fun longPressOf(action: PlayerCustomAction): (() -> Unit)? =
+        if (action == PlayerCustomAction.SHUFFLE) onShuffleLongPress else null
+}
 
 @Composable
 internal fun SkinnedPortraitPlayer(
@@ -436,6 +443,7 @@ private fun GlassAction(action: PlayerCustomAction, model: SkinModel, callbacks:
         icon = action.glassIcon(model.state, active),
         contentDescription = action.displayLabel(model.state, model.showLyrics),
         onClick = { callbacks.onAction(action) },
+        onLongClick = callbacks.longPressOf(action),
         size = size,
         iconSize = iconSize,
         active = action == PlayerCustomAction.LIKE && active,
@@ -451,6 +459,7 @@ private fun GlassBottomAction(action: PlayerCustomAction, model: SkinModel, call
         description = action.displayLabel(model.state, model.showLyrics),
         active = active,
         onClick = { callbacks.onAction(action) },
+        onLongClick = callbacks.longPressOf(action),
         modifier = modifier,
         enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
     )
@@ -461,7 +470,7 @@ private fun PlayerCustomAction.glassIcon(state: PlayerUiState, active: Boolean):
     PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
     PlayerCustomAction.LYRICS -> Icons.Filled.FormatQuote
     PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
-    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
+    PlayerCustomAction.SHUFFLE -> if (state.onlineRadioShuffle) Icons.Filled.Radio else Icons.Filled.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Filled.RepeatOne else Icons.Filled.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
     PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
@@ -732,6 +741,7 @@ private fun PlainBottomAction(action: PlayerCustomAction, model: SkinModel, call
     val hiddenModes = model.actions.none { it.first == PlayerCustomAction.SHUFFLE || it.first == PlayerCustomAction.REPEAT }
     val badge = if (action == PlayerCustomAction.QUEUE && hiddenModes) {
         when {
+            model.state.onlineRadioShuffle -> Icons.Rounded.Radio
             model.state.shuffleEnabled -> ReferenceIcons.Shuffle
             model.state.repeatMode == RepeatMode.ONE -> Icons.Rounded.RepeatOne
             model.state.repeatMode == RepeatMode.ALL -> ReferenceIcons.Repeat
@@ -744,6 +754,7 @@ private fun PlainBottomAction(action: PlayerCustomAction, model: SkinModel, call
         icon = action.plainIcon(model.state, active),
         contentDescription = action.displayLabel(model.state, model.showLyrics),
         onClick = { callbacks.onAction(action) },
+        onLongClick = callbacks.longPressOf(action),
         highlighted = active && action != PlayerCustomAction.LIKE,
         enabled = action != PlayerCustomAction.LYRICS || model.lyricsAvailable || model.showLyrics,
         badge = badge,
@@ -757,6 +768,7 @@ private fun PlainCircleAction(action: PlayerCustomAction, model: SkinModel, call
         icon = action.plainIcon(model.state, active),
         contentDescription = action.displayLabel(model.state, model.showLyrics),
         onClick = { callbacks.onAction(action) },
+        onLongClick = callbacks.longPressOf(action),
         active = active,
     )
 }
@@ -766,7 +778,7 @@ private fun PlayerCustomAction.plainIcon(state: PlayerUiState, active: Boolean):
     PlayerCustomAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
     PlayerCustomAction.LYRICS -> ReferenceIcons.LyricsQuote
     PlayerCustomAction.QUEUE -> ReferenceIcons.Queue
-    PlayerCustomAction.SHUFFLE -> ReferenceIcons.Shuffle
+    PlayerCustomAction.SHUFFLE -> if (state.onlineRadioShuffle) Icons.Rounded.Radio else ReferenceIcons.Shuffle
     PlayerCustomAction.REPEAT -> if (state.repeatMode == RepeatMode.ONE) Icons.Rounded.RepeatOne else ReferenceIcons.Repeat
     PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Rounded.Comment
     PlayerCustomAction.AMBIENCE -> Icons.Rounded.Waves

@@ -726,20 +726,40 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
     val motion = InamiMotion.current
     val mix = state.habits.onlineMix
     AnimatedVisibility(
-        visible = state.smartShuffleEnabled,
+        visible = state.smartShuffleEnabled && state.onlineMixAvailable,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow(
                 title = "Mix in online songs",
-                subtitle = "Add fitting online songs",
-                checked = mix.enabled,
-                enabled = state.loaded,
+                subtitle = if (mix.onlineOnly) "Off while Online radio shuffle is on" else "Add fitting online songs",
+                checked = mix.enabled && !mix.onlineOnly,
+                enabled = state.loaded && !mix.onlineOnly,
                 onCheckedChange = viewModel::setOnlineMixEnabled,
             )
+            SwitchRow(
+                title = "Online radio shuffle",
+                subtitle = "Turn the queue into a radio of songs you don't have",
+                checked = mix.onlineOnly,
+                enabled = state.loaded,
+                onCheckedChange = viewModel::setOnlineMixOnlineOnly,
+            )
             AnimatedVisibility(
-                visible = mix.enabled,
+                visible = mix.onlineOnly,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                SwitchRow(
+                    title = "Hold shuffle for Radio",
+                    subtitle = "Tap shuffle for Smart shuffle, hold it for the radio",
+                    checked = mix.holdToStart,
+                    enabled = state.loaded,
+                    onCheckedChange = viewModel::setOnlineRadioHoldToStart,
+                )
+            }
+            AnimatedVisibility(
+                visible = mix.enabled && !mix.onlineOnly,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
             ) {

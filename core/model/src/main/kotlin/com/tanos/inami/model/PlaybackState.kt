@@ -15,6 +15,10 @@ data class PlaybackState(
     val playOrder: List<Int> = emptyList(),
     /** Queue songs Smart Shuffle mixed in from online. */
     val mixedInSongIds: Set<Long> = emptySet(),
+    /** Shuffle plays as Online radio shuffle; the shuffle button shows a radio. */
+    val onlineRadioShuffle: Boolean = false,
+    /** Holding the shuffle button starts Online radio shuffle. */
+    val onlineRadioOnHold: Boolean = false,
     val favoriteSongIds: Set<Long> = emptySet(),
     val playbackError: String? = null,
     val playbackNotice: String? = null,
