@@ -116,12 +116,23 @@ baselineProfile {
     dexLayoutOptimization = true
 }
 
+// The yt-dlp the full build ships. Bump both together: the checksum is the release's SHA2-256SUMS entry for "yt-dlp".
+val bundleYtDlp = tasks.register<BundleYtDlpTask>("bundleYtDlp") {
+    description = "Downloads and verifies the yt-dlp release the full build ships."
+    group = "build"
+    version.set("2026.10.26")
+    sha256.set("e51e69e89489f199530f13d32a4342da3ddb2cf34842f364603a066db05afbf3")
+    cacheDir.set(File(gradle.gradleUserHomeDir, "caches/inami-ytdlp"))
+    outputDir.set(layout.buildDirectory.dir("generated/ytdlp/res"))
+}
+
 androidComponents {
     beforeVariants(selector().withBuildType("qa").withFlavor("distribution" to "play")) { it.enable = false }
     // yt-dlp ships Python as zipped .so files that must be extracted to disk, so only the full build needs legacy packaging.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->
         variant.packaging.jniLibs.useLegacyPackaging.set(true)
         variant.packaging.jniLibs.keepDebugSymbols.add("**/*.zip.so")
+        variant.sources.res?.addGeneratedSourceDirectory(bundleYtDlp, BundleYtDlpTask::outputDir)
     }
     // launchPlayDebug / launchFullDebug back the "play" and "full" run configurations, independent of the selected build variant.
     onVariants(selector().withBuildType("debug")) { variant ->
