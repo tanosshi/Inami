@@ -96,6 +96,8 @@ internal fun PersonalizationSettingsContent(
     onManageTabs: () -> Unit,
     onExpressiveVibrationsChange: (Boolean) -> Unit,
     onReduceMotionChange: (ReduceMotion) -> Unit,
+    activityMutedUntilMs: Long = 0L,
+    onUnmuteActivity: () -> Unit = {},
 ) {
     SettingsSubheader("Appearance")
     AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
@@ -128,6 +130,14 @@ internal fun PersonalizationSettingsContent(
 
     SettingsSubheader("Activity")
     ActivityIndicatorStyleCard(selected = activityIndicatorStyle, onSelect = onActivityIndicatorStyleChange)
+    if (com.tanos.inami.feature.shell.activity.rememberActivityMuted(activityMutedUntilMs)) {
+        SettingsActionRow(
+            title = "Activity indicator muted",
+            subtitle = com.tanos.inami.feature.shell.activity.activityMuteSummary(activityMutedUntilMs),
+            actionLabel = "Unmute",
+            onClick = onUnmuteActivity,
+        )
+    }
 
     SettingsSubheader("Motion & haptics")
     ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)

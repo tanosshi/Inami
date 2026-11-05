@@ -1,56 +1,98 @@
 package com.tanos.inami.feature.shell
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.predictiveBack
-import com.tanos.inami.designsystem.component.rememberPredictiveBack
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Forum
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material.icons.automirrored.filled.Sort
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.WifiOff
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.foundation.clickable
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.common.CommentDates
 import com.tanos.inami.data.EnrichedComment
-import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiErrorState
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
+import com.tanos.inami.feature.shell.uipresets.YtmCommentsViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Leftover upward scroll made the sheet spring past its anchor and show an empty band under the list. */
+private object KeepSheetAnchored : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        if (available.y < 0f) available.copy(x = 0f) else Offset.Zero
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity =
+        if (available.y < 0f) available.copy(x = 0f) else Velocity.Zero
+}
+
+private enum class CommentOrder(val label: String) { NEWEST("Newest"), OLDEST("Oldest") }
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun DefaultCommentsOverlay(
     onBack: () -> Unit,
@@ -64,90 +106,346 @@ internal fun DefaultCommentsOverlay(
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
     val song = playbackState.currentSong
-    val isAmoled = MaterialTheme.colorScheme.surface == Color.Black &&
-        MaterialTheme.colorScheme.surfaceContainerLow == Color.Black
 
     LaunchedEffect(song?.id, allowNetworkFetch) {
-        if (allowNetworkFetch) {
-            commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
-        }
+        if (allowNetworkFetch) commentsViewModel.load(song?.id, song?.artist, song?.title, song?.streamSourceUrl)
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 520.dp).predictiveBack(backPreview),
-        color = MaterialTheme.colorScheme.background,
+    var provider by rememberSaveable(song?.id) { mutableStateOf<String?>(null) }
+    var momentsOnly by rememberSaveable(song?.id) { mutableStateOf(false) }
+    var order by rememberSaveable { mutableStateOf(CommentOrder.NEWEST) }
+    val comments = commentsState.comments
+    val providers = remember(comments) {
+        comments.groupingBy { it.provider }.eachCount().entries
+            .filter { it.key.isNotBlank() }
+            .sortedByDescending { it.value }
+            .map { it.key to it.value }
+    }
+    val momentCount = remember(comments) { comments.count { it.streamPositionMs != null } }
+    val visible = remember(comments, provider, momentsOnly, order) {
+        comments.asSequence()
+            .filter { provider == null || it.provider == provider }
+            .filter { !momentsOnly || it.streamPositionMs != null }
+            .toList()
+            .let { list ->
+                when {
+                    momentsOnly -> list.sortedBy { it.streamPositionMs }
+                    order == CommentOrder.OLDEST -> list.sortedBy { it.date }
+                    else -> list.sortedByDescending { it.date }
+                }
+            }
+    }
+    val listState = rememberLazyListState()
+    LaunchedEffect(provider, momentsOnly, order) { listState.scrollToItem(0) }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fillMaxHeight(0.92f)
+            .predictiveBack(backPreview)
+            .nestedScroll(KeepSheetAnchored),
     ) {
-        Scaffold(
-            containerColor = MaterialTheme.colorScheme.background,
-            topBar = {
-                TopAppBar(
-                    title = { Text("Comments") },
-                    subtitle = {
-                        Text(
-                            text = song?.let { "${it.title} • ${commentsState.comments.size} comments" }
-                                ?: "Nothing is playing",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    titleHorizontalAlignment = Alignment.Start,
-                    navigationIcon = {
-                        InamiTooltip("Close comments") {
-                            IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close comments")
-                            }
-                        }
-                    },
-                    actions = {
-                        Box(
-                            modifier = Modifier
-                                .padding(end = 20.dp)
-                                .size(width = 36.dp, height = 4.dp)
-                                .background(
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    MaterialTheme.shapes.extraSmall,
-                                ),
-                        )
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.background,
-                    ),
-                )
-            },
-        ) { padding ->
+        BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+        CommentsHeader(
+            artwork = song?.artworkUri,
+            title = song?.title,
+            artist = song?.artist,
+            count = comments.size,
+            onClose = { haptic.quickClick(); onBack() },
+        )
+        AnimatedVisibility(
+            visible = comments.isNotEmpty(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            CommentFilters(
+                providers = providers,
+                total = comments.size,
+                selected = provider,
+                onSelect = { haptic.pillTabSwitch(); provider = it },
+                momentCount = momentCount,
+                momentsOnly = momentsOnly,
+                onMomentsChange = { haptic.toggleSwitch(); momentsOnly = it },
+                order = order,
+                onOrderChange = { haptic.quickClick(); order = it },
+            )
+        }
+        AnimatedVisibility(visible = commentsState.loading && comments.isNotEmpty()) {
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 4.dp))
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) {
             when {
-                commentsState.loading -> LoadingComments(Modifier.fillMaxSize().padding(padding))
-                commentsState.error != null -> CommentMessage(
-                    title = "Comments unavailable",
-                    message = commentsState.error ?: "Couldn't load comments.",
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                !allowNetworkFetch && comments.isEmpty() -> InamiEmptyState(
+                    message = "Offline mode is on",
+                    hint = "Comments load again once you're back online.",
+                    icon = Icons.Outlined.WifiOff,
                 )
-                commentsState.comments.isEmpty() -> CommentMessage(
-                    title = if (allowNetworkFetch) "No comments yet" else "Offline mode is active",
-                    message = if (allowNetworkFetch) {
-                        "There aren't any public comments for this song."
-                    } else {
-                        "Comments can be loaded again after offline mode is disabled."
-                    },
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                comments.isEmpty() && commentsState.loading -> LoadingComments()
+                comments.isEmpty() && commentsState.error != null -> InamiErrorState(
+                    message = commentsState.error ?: "Couldn't load comments",
+                    actionLabel = "Try again",
+                    onAction = commentsViewModel::retry,
+                )
+                comments.isEmpty() -> InamiEmptyState(
+                    message = if (song == null) "Nothing is playing" else "No comments yet",
+                    hint = song?.let { "None of your comment sources have anything for this song." },
+                    icon = Icons.Outlined.Forum,
+                    actionLabel = song?.let { "Look again" },
+                    onAction = commentsViewModel::retry,
+                )
+                visible.isEmpty() -> InamiEmptyState(
+                    message = "Nothing matches",
+                    hint = "Try another source or show every comment.",
+                    icon = Icons.Outlined.Forum,
+                    actionLabel = "Show all",
+                    onAction = { provider = null; momentsOnly = false },
+                    compact = true,
                 )
                 else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(padding),
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
-                        horizontal = if (isAmoled) 12.dp else 16.dp,
-                        vertical = if (isAmoled) 6.dp else 12.dp,
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 8.dp,
+                        bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                     ),
-                    verticalArrangement = Arrangement.spacedBy(if (isAmoled) 6.dp else 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
                 ) {
-                    items(
-                        items = commentsState.comments,
-                        key = { "${it.user}|${it.date}|${it.text}" },
-                    ) { comment ->
-                        MaterialCommentCard(
+                    itemsIndexed(
+                        items = visible,
+                        key = { _, comment -> "${comment.provider}|${comment.user}|${comment.date}|${comment.text.hashCode()}" },
+                        contentType = { _, _ -> "comment" },
+                    ) { index, comment ->
+                        CommentRow(
                             comment = comment,
-                            compact = isAmoled,
+                            index = index,
+                            count = visible.size,
                             showProfilePicture = showProfilePictures,
-                            onTimestampClick = playerViewModel::seekTo,
+                            onTimestampClick = { haptic.quickClick(); playerViewModel.seekTo(it) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CommentsHeader(
+    artwork: String?,
+    title: String?,
+    artist: String?,
+    count: Int,
+    onClose: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 4.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        ArtworkImage(
+            model = artwork,
+            contentDescription = null,
+            modifier = Modifier.size(52.dp),
+            shape = MaterialShapes.Cookie9Sided.toShape(),
+        )
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Comments", style = MaterialTheme.typography.headlineSmallEmphasized)
+                if (count > 0) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                        Text(
+                            text = count.toString(),
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = listOfNotNull(title, artist).joinToString(" • ").ifBlank { "Nothing is playing" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        InamiTooltip("Close comments") {
+            IconButton(
+                onClick = onClose,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = "Close comments")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentFilters(
+    providers: List<Pair<String, Int>>,
+    total: Int,
+    selected: String?,
+    onSelect: (String?) -> Unit,
+    momentCount: Int,
+    momentsOnly: Boolean,
+    onMomentsChange: (Boolean) -> Unit,
+    order: CommentOrder,
+    onOrderChange: (CommentOrder) -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp)
+            .padding(bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        FilterChip(
+            selected = !momentsOnly && order == CommentOrder.OLDEST,
+            onClick = {
+                onOrderChange(if (order == CommentOrder.NEWEST) CommentOrder.OLDEST else CommentOrder.NEWEST)
+            },
+            enabled = !momentsOnly,
+            label = { Text(order.label) },
+            leadingIcon = {
+                Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+            },
+        )
+        if (providers.size > 1) {
+            FilterChip(
+                selected = selected == null,
+                onClick = { onSelect(null) },
+                label = { Text("All $total") },
+            )
+            providers.forEach { (name, count) ->
+                FilterChip(
+                    selected = selected == name,
+                    onClick = { onSelect(if (selected == name) null else name) },
+                    label = { Text("$name $count") },
+                )
+            }
+        }
+        if (momentCount > 0) {
+            FilterChip(
+                selected = momentsOnly,
+                onClick = { onMomentsChange(!momentsOnly) },
+                label = { Text("Moments $momentCount") },
+                leadingIcon = {
+                    Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize))
+                },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LoadingComments() {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LoadingIndicator(Modifier.size(64.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Looking for comments",
+            style = MaterialTheme.typography.titleMediumEmphasized,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun CommentRow(
+    comment: EnrichedComment,
+    index: Int,
+    count: Int,
+    showProfilePicture: Boolean,
+    onTimestampClick: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    var expanded by rememberSaveable(comment.text) { mutableStateOf(false) }
+    val isLong = remember(comment.text) { comment.text.length > 280 || comment.text.count { it == '\n' } >= 5 }
+    SegmentedListItem(
+        index = index,
+        count = count,
+        modifier = modifier,
+        onClick = if (isLong) ({ haptic.quickClick(); expanded = !expanded }) else null,
+        onClickLabel = if (expanded) "Collapse comment" else "Expand comment",
+        contentPadding = PaddingValues(start = 14.dp, end = 16.dp, top = 14.dp, bottom = 14.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top,
+        ) {
+            CommentAvatar(comment, showProfilePicture)
+            Column(Modifier.weight(1f).animateContentSize()) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = comment.user,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (comment.date.isNotBlank()) {
+                        Text(
+                            text = CommentDates.display(comment.date),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                RichCommentText(
+                    text = comment.text,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    onTimestampClick = onTimestampClick,
+                    modifier = Modifier.padding(top = 4.dp),
+                    maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE,
+                )
+                Row(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (comment.provider.isNotBlank()) {
+                        Text(
+                            text = comment.provider,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    comment.streamPositionMs?.let { position ->
+                        Text(
+                            text = "at ${formatPosition(position)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            modifier = Modifier
+                                .background(MaterialTheme.colorScheme.tertiaryContainer, CircleShape)
+                                .clickable { onTimestampClick(position) }
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                        )
+                    }
+                    if (isLong) {
+                        Text(
+                            text = if (expanded) "Show less" else "Show more",
+                            style = MaterialTheme.typography.labelLargeEmphasized,
+                            color = MaterialTheme.colorScheme.primary,
                         )
                     }
                 }
@@ -157,142 +455,29 @@ internal fun DefaultCommentsOverlay(
 }
 
 @Composable
-private fun LoadingComments(modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        LoadingIndicator()
-    }
-}
-
-@Composable
-private fun CommentMessage(
-    title: String,
-    message: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(
-        modifier = modifier.padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            Icons.Filled.Forum,
+private fun CommentAvatar(comment: EnrichedComment, showProfilePicture: Boolean) {
+    if (showProfilePicture && comment.profile.isNotBlank()) {
+        ArtworkImage(
+            model = comment.profile,
             contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(40.dp),
+            shape = CircleShape,
         )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-            modifier = Modifier.padding(top = 16.dp),
-        )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-    }
-}
-
-@Composable
-private fun MaterialCommentCard(
-    comment: EnrichedComment,
-    compact: Boolean,
-    showProfilePicture: Boolean,
-    onTimestampClick: (Long) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(
-                horizontal = if (compact) 10.dp else 16.dp,
-                vertical = if (compact) 8.dp else 16.dp,
-            ),
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 12.dp),
-            verticalAlignment = Alignment.Top,
+    } else {
+        Box(
+            modifier = Modifier.size(40.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
         ) {
-            if (showProfilePicture && comment.profile.isNotBlank()) {
-                ArtworkImage(
-                    model = comment.profile,
-                    contentDescription = null,
-                    modifier = Modifier.size(if (compact) 40.dp else 44.dp),
-                    shape = CircleShape,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(if (compact) 40.dp else 44.dp)
-                        .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = comment.user.take(1).uppercase(),
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                    )
-                }
-            }
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = comment.user,
-                    style = if (compact) {
-                        MaterialTheme.typography.labelLargeEmphasized
-                    } else {
-                        MaterialTheme.typography.titleSmallEmphasized
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (comment.date.isNotBlank() || comment.provider.isNotBlank()) {
-                    Text(
-                        text = buildString {
-                            if (comment.provider.isNotBlank()) append(comment.provider)
-                            if (comment.provider.isNotBlank() && comment.date.isNotBlank()) append(" • ")
-                            if (comment.date.isNotBlank()) append(com.tanos.inami.common.CommentDates.display(comment.date))
-                        },
-                        style = if (compact) {
-                            MaterialTheme.typography.labelSmall
-                        } else {
-                            MaterialTheme.typography.labelMedium
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-                var expanded by remember(comment.text) { mutableStateOf(false) }
-                val lineCount = remember(comment.text) { comment.text.count { it == '\n' } + 1 }
-                val isLong = lineCount > 5 || comment.text.length > 300
-
-                RichCommentText(
-                    text = comment.text,
-                    style = if (compact) {
-                        MaterialTheme.typography.bodyMedium
-                    } else {
-                        MaterialTheme.typography.bodyLarge
-                    },
-                    color = MaterialTheme.colorScheme.onSurface,
-                    onTimestampClick = onTimestampClick,
-                    modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
-                    maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE
-                )
-
-                if (isLong) {
-                    Text(
-                        text = if (expanded) "collapse" else "show more",
-                        style = MaterialTheme.typography.labelLargeEmphasized.copy(
-                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .clickable { haptic.quickClick(); expanded = !expanded }
-                    )
-                }
-            }
+            Text(
+                text = comment.user.take(1).uppercase(),
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                style = MaterialTheme.typography.titleMediumEmphasized,
+            )
         }
     }
+}
+
+private fun formatPosition(ms: Long): String {
+    val seconds = ms / 1_000L
+    return "%d:%02d".format(seconds / 60, seconds % 60)
 }

@@ -2,6 +2,8 @@ package com.tanos.inami.feature.shell.settings
 
 internal enum class SettingsSearchId {
     CUSTOMIZE_ENRICHER,
+    LIKE_DOWNLOADS,
+    LIKE_LASTFM_LOVE,
     YOUTUBE_ENGINE,
     STREAMING_ENGINE,
     DOWNLOAD_SOURCE,
@@ -272,6 +274,18 @@ internal val settingsSearchEntries = listOf(
         "Player",
         "Player look",
         "Choose the player's style, save it as a preset, reset it or import a shared one.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LIKE_DOWNLOADS,
+        "Player",
+        "Download liked songs",
+        "Liking an online song downloads it.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.LIKE_LASTFM_LOVE,
+        "Player",
+        "Love on Last.fm",
+        "Liking a song loves it on Last.fm.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.MINIMAL_QUICK_FILTER,

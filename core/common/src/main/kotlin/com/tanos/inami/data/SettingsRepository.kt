@@ -245,6 +245,8 @@ interface SettingsRepository {
     suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
 
     suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)
+    suspend fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) = Unit
+    suspend fun setActivityIndicatorMutedUntil(untilMs: Long) = Unit
     suspend fun setStreamingEnabled(enabled: Boolean)
     suspend fun setAutoplaySimilarSongs(enabled: Boolean) = Unit
     suspend fun setFreshMixSuggestions(enabled: Boolean) = Unit

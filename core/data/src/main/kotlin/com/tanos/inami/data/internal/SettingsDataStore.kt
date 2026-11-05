@@ -478,6 +478,8 @@ internal class SettingsDataStore(
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
         fun setSoundCloudSearchEnabled(enabled: Boolean) { prefs[Keys.SOUNDCLOUD_SEARCH] = enabled }
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
+        fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) { prefs[Keys.LIKE_ACTIONS] = actions.mapTo(HashSet()) { it.name } }
+        fun setActivityIndicatorMutedUntil(untilMs: Long) { prefs[Keys.ACTIVITY_MUTED_UNTIL] = untilMs }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setAutoplaySimilarSongs(enabled: Boolean) { prefs[Keys.AUTOPLAY_SIMILAR_SONGS] = enabled }
         fun setFreshMixSuggestions(enabled: Boolean) { prefs[Keys.FRESH_MIX_SUGGESTIONS] = enabled }
@@ -688,6 +690,8 @@ internal class SettingsDataStore(
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
         val SOUNDCLOUD_SEARCH = booleanPreferencesKey("soundcloud_search_enabled")
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
+        val LIKE_ACTIONS = stringSetPreferencesKey("like_actions")
+        val ACTIVITY_MUTED_UNTIL = androidx.datastore.preferences.core.longPreferencesKey("activity_indicator_muted_until")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
@@ -1031,6 +1035,10 @@ internal class SettingsDataStore(
             soundCloudSearchEnabled = this[Keys.SOUNDCLOUD_SEARCH] ?: defaults.soundCloudSearchEnabled,
             resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
                 ?: defaults.resolveImportDownloadsEnabled,
+            likeActions = this[Keys.LIKE_ACTIONS]
+                ?.mapNotNullTo(HashSet()) { name -> com.tanos.inami.model.LikeAction.entries.firstOrNull { it.name == name } }
+                ?: defaults.likeActions,
+            activityIndicatorMutedUntilMs = this[Keys.ACTIVITY_MUTED_UNTIL] ?: defaults.activityIndicatorMutedUntilMs,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             autoplaySimilarSongs = this[Keys.AUTOPLAY_SIMILAR_SONGS] ?: defaults.autoplaySimilarSongs,
             freshMixSuggestions = this[Keys.FRESH_MIX_SUGGESTIONS] ?: defaults.freshMixSuggestions,

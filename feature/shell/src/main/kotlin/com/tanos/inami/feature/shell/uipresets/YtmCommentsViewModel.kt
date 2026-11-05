@@ -6,7 +6,8 @@ import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.MetadataRepository
-import com.tanos.inami.data.CommunityCommentsFetchResult
+import com.tanos.inami.data.metadata.CommentsFetchException
+import com.tanos.inami.model.MetadataEnricherOption
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -33,7 +34,9 @@ class YtmCommentsViewModel @Inject constructor(
     private val _state = MutableStateFlow(YtmCommentsUi())
     val state: StateFlow<YtmCommentsUi> = _state.asStateFlow()
 
-    private var lastKey: String? = null
+    private data class Request(val songId: Long?, val artist: String, val title: String, val sourceUrl: String?)
+
+    private var last: Request? = null
     private var observeJob: Job? = null
     private var fetchJob: Job? = null
 
@@ -41,58 +44,77 @@ class YtmCommentsViewModel @Inject constructor(
         val resolvedArtist = artist?.trim().orEmpty()
         val resolvedTitle = title?.trim().orEmpty()
         if (resolvedArtist.isBlank() || resolvedTitle.isBlank()) {
-            lastKey = null
+            last = null
             _state.value = YtmCommentsUi()
             observeJob?.cancel()
             fetchJob?.cancel()
             return
         }
-        val key = "${songId ?: 0L}|$resolvedArtist|$resolvedTitle|${sourceUrl.orEmpty()}"
-        if (key == lastKey && (_state.value.comments.isNotEmpty())) return
-        lastKey = key
+        val request = Request(songId, resolvedArtist, resolvedTitle, sourceUrl)
+        if (request == last && (_state.value.comments.isNotEmpty() || _state.value.loading)) return
+        last = request
+        start(request)
+    }
+
+    fun retry() {
+        last?.let(::start)
+    }
+
+    private fun start(request: Request) {
         _state.value = YtmCommentsUi(loading = true)
-        
         observeJob?.cancel()
-        if (songId != null) {
-            observeJob = viewModelScope.launch {
+        observeJob = request.songId?.let { songId ->
+            viewModelScope.launch {
                 metadataRepository.observe(songId).collect { info ->
-                    _state.update { it.copy(comments = info?.comments.orEmpty()) }
+                    val cached = info?.comments.orEmpty()
+                    if (cached.isNotEmpty()) _state.update { it.copy(comments = cached) }
                 }
             }
         }
-
         fetchJob?.cancel()
         fetchJob = viewModelScope.launch {
             try {
-                if (songId != null) {
-                    val comments = metadataRepository.fetchComments(songId, resolvedArtist, resolvedTitle, sourceUrl)
+                if (request.songId != null) {
+                    val comments = metadataRepository.fetchComments(
+                        request.songId,
+                        request.artist,
+                        request.title,
+                        request.sourceUrl,
+                    )
                     _state.value = YtmCommentsUi(comments = comments)
                 } else {
-                    val settings = settingsRepository.observeSettings().first()
-                    val options = settings.metadataEnricherOptions intersect setOf(
-                        com.tanos.inami.model.MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,
-                        com.tanos.inami.model.MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
-                        com.tanos.inami.model.MetadataEnricherOption.COMMENTS_LAST_FM,
-                    )
-                    metadataRepository.fetchCommentsIncremental(resolvedArtist, resolvedTitle, sourceUrl, options).collect { result ->
-                        _state.update { current ->
-                            val merged = (current.comments + result.comments)
-                                .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
-                                .sortedByDescending { it.date }
-                            current.copy(loading = result.isIncremental, comments = merged)
-                        }
-                    }
+                    fetchIncremental(request)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: CommentsFetchException) {
+                _state.update { it.copy(loading = false, error = null) }
             } catch (error: Exception) {
-                if (songId == null) {
-                    _state.value = YtmCommentsUi(
+                _state.update {
+                    it.copy(
                         loading = false,
-                        error = error.toUserMessage("Couldn't load comments"),
+                        error = error.toUserMessage("Couldn't load comments").takeIf { _ -> it.comments.isEmpty() },
                     )
                 }
             }
         }
+    }
+
+    private suspend fun fetchIncremental(request: Request) {
+        val options = settingsRepository.observeSettings().first().metadataEnricherOptions intersect setOf(
+            MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC,
+            MetadataEnricherOption.COMMENTS_SOUNDCLOUD,
+            MetadataEnricherOption.COMMENTS_LAST_FM,
+        )
+        metadataRepository.fetchCommentsIncremental(request.artist, request.title, request.sourceUrl, options)
+            .collect { result ->
+                _state.update { current ->
+                    val merged = (current.comments + result.comments)
+                        .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
+                        .sortedByDescending { it.date }
+                    current.copy(loading = result.isIncremental, comments = merged)
+                }
+            }
+        _state.update { it.copy(loading = false) }
     }
 }

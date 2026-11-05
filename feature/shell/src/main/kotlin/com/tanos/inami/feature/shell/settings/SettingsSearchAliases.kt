@@ -4,6 +4,26 @@ package com.tanos.inami.feature.shell.settings
  * Hidden intent phrases for settings search. These are never rendered in the UI.
  */
 private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
+    SettingsSearchId.LIKE_DOWNLOADS to listOf(
+        "like button downloads song",
+        "stop downloading when i like a song",
+        "heart button download",
+        "favourite downloads automatically",
+        "favorite song auto download",
+        "liking saves song offline",
+        "like without downloading",
+        "what the like button does",
+    ),
+    SettingsSearchId.LIKE_LASTFM_LOVE to listOf(
+        "like button loves on lastfm",
+        "stop loving tracks on last.fm",
+        "heart button last fm",
+        "sync likes to lastfm loved tracks",
+        "favourite to lastfm",
+        "favorite loved tracks",
+        "like only in the app",
+        "what the like button does",
+    ),
     SettingsSearchId.VISIONOS_FALLBACK to listOf(
         "sign in to confirm you are not a bot error",
         "youtube bot check blocks playback",

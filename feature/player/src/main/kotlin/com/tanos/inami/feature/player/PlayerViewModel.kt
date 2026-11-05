@@ -192,7 +192,11 @@ class PlayerViewModel @Inject constructor(
         val favorite = song.id !in state.favoriteSongIds
         recordAction(if (favorite) "like" else "unlike")
         playerController.setFavorite(song.id, favorite = favorite)
-        if (favorite) downloadCurrentSong()
+        if (!favorite) return
+        viewModelScope.launch {
+            val actions = settingsRepository.observeSettings().first().likeActions
+            if (com.tanos.inami.model.LikeAction.DOWNLOAD in actions) downloadCurrentSong()
+        }
     }
 
     fun downloadCurrentSong() {
