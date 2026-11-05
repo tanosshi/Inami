@@ -94,6 +94,16 @@ fun Modifier.expandedPlayerArtwork(): Modifier {
     }
 }
 
+/** Keeps chips drawn over the full player above the artwork's flight, which renders in the shared overlay. */
+@OptIn(ExperimentalSharedTransitionApi::class)
+@Composable
+fun Modifier.abovePlayerArtwork(): Modifier {
+    val transition = LocalPlayerSharedTransition.current ?: return this
+    return with(transition.scope) {
+        this@abovePlayerArtwork.renderInSharedTransitionScopeOverlay(zIndexInOverlay = 1f)
+    }
+}
+
 /**
  * Hosts the mini player's artwork. While the player is expanded the artwork hands over to the
  * expanded copy; the slot keeps its size so the mini player row never reflows. On close the flying

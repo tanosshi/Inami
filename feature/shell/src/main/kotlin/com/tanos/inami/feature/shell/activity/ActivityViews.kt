@@ -271,6 +271,7 @@ internal class ActivityActions(
     val onRetry: (ActivityTask) -> Unit,
     val onDismiss: (ActivityTask) -> Unit,
     val onDismissFinished: () -> Unit,
+    val onMute: () -> Unit = {},
 )
 
 private const val CYCLE_INTERVAL_MS = 3_000L

@@ -207,6 +207,9 @@ data class AppSettings(
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
     val streamLikeDownloadSource: StreamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC,
     val resolveImportDownloadsEnabled: Boolean = false,
+    val likeActions: Set<LikeAction> = LikeAction.entries.toSet(),
+    /** [Long.MAX_VALUE] until unmuted; 0 when shown. */
+    val activityIndicatorMutedUntilMs: Long = 0L,
     val allowLossyToFlac: Boolean = false,
     val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
     val legalDisclaimerAccepted: Boolean = false,
@@ -563,6 +566,12 @@ fun normalizeMaxConcurrentDownloads(value: Int): Int =
 enum class StreamLikeDownloadSource {
     SOULSEEK,
     YOUTUBE_MUSIC,
+}
+
+@Serializable
+enum class LikeAction {
+    DOWNLOAD,
+    LAST_FM_LOVE,
 }
 
 @Serializable

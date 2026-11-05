@@ -440,6 +440,7 @@ fun SettingsRoute(
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
             onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
+            onUnmuteActivity = { haptic.quickClick(); viewModel.setActivityIndicatorMutedUntil(0L) },
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
             onNavModeChange = viewModel::setNavMode,
             onBottomBarStyleChange = viewModel::setBottomBarStyle,
@@ -521,6 +522,7 @@ fun SettingsRoute(
             onAutoTranslateCommentsChange = viewModel::setAutoTranslateComments,
             onAutoSaveTranslationsChange = viewModel::setAutoSaveTranslations,
             onPlayerSwipeModeChange = viewModel::setPlayerSwipeMode,
+            onLikeActionChange = viewModel::setLikeAction,
             onHideDuplicatesChange = viewModel::setHideDuplicatesEnabled,
             onSaveAllTranslations = {
                 viewModel.startBatchTranslation()

@@ -53,12 +53,13 @@ internal object SettingsBackupKeys {
             "player_one_line_lyric", "player_floating_card", "player_show_separator", "player_show_drag_handle",
             "samsung_shrink_cover_on_pause")
         add(player, Kind.INT, "player_one_line_lyrics_font_scale_percent", "player_play_corner_radius", "player_play_playing_radius")
+        add(player, Kind.STRING_SET, "like_actions")
 
         val playback = BackupSettingsGroup.PLAYBACK
         add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "crossfade_curve",
             "volume_normalization_strength", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience")
         add(playback, Kind.BOOLEAN, "skip_silence", "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
-            "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs")
+            "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")
         add(playback, Kind.FLOAT, "pre_amp_db", "custom_crossfade_curve_strength")
         add(playback, Kind.INT, "auto_sleep_timer_bedtime_minutes", "crossfade_duration_ms")
         add(playback, Kind.STRING_SET, "auto_sleep_timer_inactivity_checks")
@@ -102,7 +103,7 @@ internal object SettingsBackupKeys {
         add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "custom_font", "installed_sources")
         add(null, Kind.INT, "metadata_backfill_version")
         add(null, Kind.BOOLEAN, "setup_completed")
-        add(null, Kind.LONG, "album_seed_argb")
+        add(null, Kind.LONG, "album_seed_argb", "activity_indicator_muted_until")
         add(null, Kind.STRING_SET, "saf_trees", "ignored_saf_trees", "debug_corrupted_song_ids")
     }
 

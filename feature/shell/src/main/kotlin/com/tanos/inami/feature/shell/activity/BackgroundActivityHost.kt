@@ -41,6 +41,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.SharingStarted
+import androidx.lifecycle.viewModelScope
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.outlined.NotificationsOff
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -96,8 +105,18 @@ import javax.inject.Inject
 @HiltViewModel
 class BackgroundActivityViewModel @Inject constructor(
     private val monitor: BackgroundActivityMonitor,
+    private val settingsRepository: com.tanos.inami.data.SettingsRepository,
 ) : ViewModel() {
     val tasks = monitor.tasks
+
+    val mutedUntilMs: kotlinx.coroutines.flow.StateFlow<Long> = settingsRepository.observeSettings()
+        .map { it.activityIndicatorMutedUntilMs }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
+
+    fun mute(untilMs: Long) {
+        viewModelScope.launch { settingsRepository.setActivityIndicatorMutedUntil(untilMs) }
+    }
 
     fun cancel(task: ActivityTask) = monitor.cancel(task)
 
@@ -147,6 +166,7 @@ fun BackgroundActivityHost(
     style: ActivityIndicatorStyle,
     miniPlayerActive: Boolean,
     hidden: Boolean,
+    navBarCovered: Boolean = false,
     onOpen: (ActivityKind) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: BackgroundActivityViewModel = hiltViewModel(),
@@ -160,6 +180,9 @@ fun BackgroundActivityHost(
     var indicatorHeightPx by remember { mutableIntStateOf(0) }
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var menuExpanded by rememberSaveable { mutableStateOf(false) }
+    var muteDialogOpen by rememberSaveable { mutableStateOf(false) }
+    val mutedUntil by viewModel.mutedUntilMs.collectAsStateWithLifecycle()
+    val muted = rememberActivityMuted(mutedUntil)
     val currentOnOpen by rememberUpdatedState(onOpen)
     val actions = remember(viewModel) {
         ActivityActions(
@@ -172,6 +195,11 @@ fun BackgroundActivityHost(
             onRetry = viewModel::retry,
             onDismiss = viewModel::dismiss,
             onDismissFinished = viewModel::dismissFinished,
+            onMute = {
+                sheetOpen = false
+                menuExpanded = false
+                muteDialogOpen = true
+            },
         )
     }
 
@@ -180,7 +208,7 @@ fun BackgroundActivityHost(
     }
 
     val miniPlayerTop = if (miniPlayerActive) anchor?.topInWindow ?: Float.NaN else Float.NaN
-    val navBarTop = anchor?.navBarTopInWindow ?: Float.NaN
+    val navBarTop = if (navBarCovered) Float.NaN else anchor?.navBarTopInWindow ?: Float.NaN
     val anchorTop = when {
         miniPlayerTop.isNaN() -> navBarTop
         navBarTop.isNaN() -> miniPlayerTop
@@ -189,7 +217,7 @@ fun BackgroundActivityHost(
     val restsOnChrome = !anchorTop.isNaN() && !hostBottom.isNaN() && hostBottom > anchorTop
     val restsOnMiniPlayer = restsOnChrome && anchorTop == miniPlayerTop
     val miniPlayerClearance: Dp = if (restsOnChrome) with(density) { (hostBottom - anchorTop).toDp() } else 0.dp
-    val visible = tasks.isNotEmpty() && !hidden
+    val visible = tasks.isNotEmpty() && !hidden && !muted
     val floatingPlacement = Modifier
         .then(
             if (restsOnChrome) {
@@ -270,6 +298,15 @@ fun BackgroundActivityHost(
             tasks = tasks,
             actions = actions,
             onDismissRequest = { sheetOpen = false },
+        )
+    }
+    if (muteDialogOpen) {
+        ActivityMuteDialog(
+            onMute = { until ->
+                viewModel.mute(until)
+                muteDialogOpen = false
+            },
+            onDismiss = { muteDialogOpen = false },
         )
     }
 }
@@ -396,7 +433,7 @@ private fun ActivityPanel(tasks: List<ActivityTask>, actions: ActivityActions) {
         modifier = Modifier.widthIn(min = 280.dp, max = 400.dp),
     ) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            PanelHeader(tasks = tasks, onClearFinished = actions.onDismissFinished)
+            PanelHeader(tasks = tasks, onClearFinished = actions.onDismissFinished, onMute = actions.onMute)
             Column(
                 modifier = Modifier
                     .heightIn(max = 380.dp)
@@ -414,7 +451,7 @@ private fun ActivityPanel(tasks: List<ActivityTask>, actions: ActivityActions) {
 }
 
 @Composable
-private fun PanelHeader(tasks: List<ActivityTask>, onClearFinished: () -> Unit) {
+private fun PanelHeader(tasks: List<ActivityTask>, onClearFinished: () -> Unit, onMute: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -430,6 +467,7 @@ private fun PanelHeader(tasks: List<ActivityTask>, onClearFinished: () -> Unit) 
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
+        MuteActivityButton(onMute)
         if (tasks.any { !it.phase.active }) {
             TextButton(onClick = onClearFinished, shapes = ButtonDefaults.shapes()) {
                 Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
@@ -624,7 +662,8 @@ private fun ActivitySheet(
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             item(key = "header") {
-                Column(Modifier.padding(start = 8.dp, bottom = 4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 8.dp, bottom = 4.dp)) {
                     Text("Background activity", style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(
                         if (tasks.isEmpty()) "Nothing is running right now." else tasks.headline(),
@@ -632,6 +671,8 @@ private fun ActivitySheet(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                     )
+                }
+                MuteActivityButton(actions.onMute)
                 }
             }
             section("Needs attention", problems, actions)
@@ -664,5 +705,15 @@ private fun LazyListScope.section(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
         )
+    }
+}
+
+@Composable
+private fun MuteActivityButton(onMute: () -> Unit) {
+    val haptic = LocalHapticController.current
+    com.tanos.inami.designsystem.component.InamiTooltip("Mute") {
+        IconButton(onClick = { haptic.quickClick(); onMute() }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Outlined.NotificationsOff, contentDescription = "Mute background activity")
+        }
     }
 }

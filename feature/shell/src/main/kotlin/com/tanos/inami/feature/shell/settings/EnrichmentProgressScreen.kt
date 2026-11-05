@@ -35,6 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.filled.Tune
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListItem
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -113,7 +117,6 @@ fun EnrichmentProgressScreen(
         )
         return
     }
-    val isRunning = state.status is EnrichmentStatus.Processing || state.status is EnrichmentStatus.Waiting
     var serviceActivityExpanded by rememberSaveable { mutableStateOf(false) }
     var showResetQueueSheet by rememberSaveable { mutableStateOf(false) }
     val currentStatus = state.status
@@ -133,6 +136,7 @@ fun EnrichmentProgressScreen(
     }
     val retainedProcessing = displayedProcessing ?: lastProcessingStatus
 
+    val motion = InamiMotion.current
     Scaffold(
         topBar = {
             InamiTopBar(
@@ -140,6 +144,14 @@ fun EnrichmentProgressScreen(
                 onNavigateUp = onNavigateUp,
                 navigationLabel = "Back",
                 actions = {
+                    InamiTooltip("Enricher sources") {
+                        IconButton(
+                            onClick = { haptic.quickClick(); onCustomizeEnricher() },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Default.Tune, contentDescription = "Enricher sources")
+                        }
+                    }
                     InamiTooltip("Restart entire queue") {
                         IconButton(
                             onClick = { haptic.sectionOpen(); showResetQueueSheet = true },
@@ -153,38 +165,47 @@ fun EnrichmentProgressScreen(
         },
     ) { padding ->
         val listState = rememberLazyListState()
+        val scope = state.scope
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding).scrollTopFade(listState),
             state = listState,
             contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
         ) {
-            item {
-                ProgressHero(
+            item(key = "hero") {
+                EnrichmentHero(
                     state = state,
-                    isRunning = isRunning,
                     onPause = viewModel::stopEnrichment,
                     onResume = {
-                        if (state.selectedOptions.isEmpty() && state.enabledCustomProviderCount == 0) {
-                            onCustomizeEnricher()
-                        }
+                        if (state.selectedOptions.isEmpty() && state.enabledCustomProviderCount == 0) onCustomizeEnricher()
                         else viewModel.forceRestart()
                     },
+                    onRun = viewModel::runSelected,
                     onRetryFailed = viewModel::retryAllFailed,
                     onDismiss = viewModel::dismissEnrichmentResult,
+                    onCustomize = onCustomizeEnricher,
                 )
             }
 
+            if (scope == EnrichmentScope.IDLE && state.backlogCount > 0) {
+                item(key = "kinds") {
+                    Column {
+                        SectionHeader("Fill in")
+                        KindPicker(state = state, onToggle = viewModel::setKindIncluded, onCustomize = onCustomizeEnricher)
+                    }
+                }
+            }
+
             if (retainedProcessing != null) {
-                item {
+                item(key = "current") {
                     AnimatedVisibility(
                         visible = displayedProcessing != null,
-                        enter = fadeIn(InamiMotion.current.effects()) +
-                            expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top) +
-                            scaleIn(InamiMotion.current.spatial(), initialScale = 0.97f),
-                        exit = fadeOut(InamiMotion.current.effects()) +
-                            shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top) +
-                            scaleOut(InamiMotion.current.spatial(), targetScale = 0.98f),
+                        enter = fadeIn(motion.effects()) +
+                            expandVertically(motion.spatial(), expandFrom = Alignment.Top) +
+                            scaleIn(motion.spatial(), initialScale = 0.97f),
+                        exit = fadeOut(motion.effects()) +
+                            shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top) +
+                            scaleOut(motion.spatial(), targetScale = 0.98f),
                         label = "now enriching visibility",
                     ) {
                         Column {
@@ -199,57 +220,72 @@ fun EnrichmentProgressScreen(
                 }
             }
 
-            if (state.logs.isNotEmpty()) {
-                item {
-                    SectionHeader("Service activity")
-                    ServiceLogCard(
-                        logs = state.logs,
-                        expanded = serviceActivityExpanded,
-                        onExpandedChange = { serviceActivityExpanded = it },
-                    )
-                }
-            }
-
-            if (state.pending.isNotEmpty() || state.retrySongs.isNotEmpty()) {
-                item {
+            if (state.retrySongs.isNotEmpty()) {
+                item(key = "retry-header") {
                     SectionHeader(
-                        title = "Up next · ${state.pending.size + state.retrySongs.size}",
+                        title = "Needs another try · ${state.retrySongs.size}",
                         action = {
-                            if (state.retries.isNotEmpty()) {
-                                TextButton(onClick = { haptic.quickClick(); viewModel.retryAllFailed() }, shapes = ButtonDefaults.shapes()) {
-                                    Text("Retry all failed")
-                                }
+                            TextButton(onClick = { haptic.quickClick(); viewModel.retryAllFailed() }, shapes = ButtonDefaults.shapes()) {
+                                Text("Retry all")
                             }
                         },
                     )
                 }
-                items(state.pending.take(12), key = { "pending:${it.id}" }) { song ->
-                    SongRow(
-                        song,
-                        Icons.Default.Pending,
-                        MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
-                    )
-                }
-                items(state.retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
+                itemsIndexed(state.retrySongs, key = { _, it -> "redo:${it.first.id}" }) { index, (song, fields) ->
                     SongRow(
                         song = song,
-                        icon = Icons.Default.Refresh,
+                        index = index,
+                        count = state.retrySongs.size,
+                        icon = Icons.Default.ErrorOutline,
                         tint = MaterialTheme.colorScheme.error,
-                        suffix = "[REDO: ${fields.joinToString(", ")}]",
-                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
+                        detail = "Missing ${fields.joinToString(", ") { it.lowercase() }}",
+                        modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
+                    )
+                }
+            }
+
+            val pendingTitle = when {
+                state.runCoversBacklog -> "Up next · ${(state.runTotal - state.runCompleted).coerceAtLeast(0)}"
+                scope == EnrichmentScope.BATCH -> null
+                else -> "Not enriched yet · ${state.backlogCount}"
+            }
+            if (pendingTitle != null && state.pending.isNotEmpty()) {
+                item(key = "pending-header") { SectionHeader(pendingTitle) }
+                val shown = state.pending.take(12)
+                itemsIndexed(shown, key = { _, it -> "pending:${it.id}" }) { index, song ->
+                    SongRow(
+                        song = song,
+                        index = index,
+                        count = shown.size,
+                        icon = Icons.Default.Pending,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
                     )
                 }
             }
 
             if (state.done.isNotEmpty()) {
-                item { SectionHeader("Enriched · ${state.done.size}") }
-                items(state.done.takeLast(12).reversed(), key = { "done:${it.id}" }) { song ->
+                item(key = "done-header") { SectionHeader("Recently enriched · ${state.enrichedCount} in total") }
+                val shown = state.done.takeLast(12).reversed()
+                itemsIndexed(shown, key = { _, it -> "done:${it.id}" }) { index, song ->
                     SongRow(
-                        song,
-                        Icons.Default.CheckCircle,
-                        MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
+                        song = song,
+                        index = index,
+                        count = shown.size,
+                        icon = Icons.Default.CheckCircle,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
+                    )
+                }
+            }
+
+            if (state.logs.isNotEmpty()) {
+                item(key = "logs") {
+                    SectionHeader("Service activity")
+                    ServiceLogCard(
+                        logs = state.logs,
+                        expanded = serviceActivityExpanded,
+                        onExpandedChange = { serviceActivityExpanded = it },
                     )
                 }
             }
@@ -375,24 +411,27 @@ private fun FileApplyProgressScreen(
             }
             if (pending.isNotEmpty()) {
                 item { SectionHeader("Up next · ${pending.size}") }
-                items(pending, key = { "apply-pending:${it.id}" }) { song ->
+                itemsIndexed(pending, key = { _, it -> "apply-pending:${it.id}" }) { index, song ->
                     SongRow(
                         song = song,
+                        index = index,
+                        count = pending.size,
                         icon = Icons.Default.AutoAwesome,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        suffix = "Enriched",
                         modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
             if (processed.isNotEmpty()) {
                 item { SectionHeader("Processed · ${processed.size}") }
-                items(processed.reversed(), key = { "apply-done:${it.id}" }) { song ->
+                val processedShown = processed.reversed()
+                itemsIndexed(processedShown, key = { _, it -> "apply-done:${it.id}" }) { index, song ->
                     SongRow(
                         song = song,
+                        index = index,
+                        count = processedShown.size,
                         icon = Icons.Default.CheckCircle,
                         tint = MaterialTheme.colorScheme.primary,
-                        suffix = "Processed",
                         modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
@@ -595,172 +634,6 @@ private fun ServiceLogCard(
 }
 
 @Composable
-private fun ProgressHero(
-    state: EnrichmentProgressUiState,
-    isRunning: Boolean,
-    onPause: () -> Unit,
-    onResume: () -> Unit,
-    onRetryFailed: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
-    val status = state.status
-    val run = state.run
-    val completed = when (status) {
-        is EnrichmentStatus.Processing -> status.completed
-        is EnrichmentStatus.Completed -> status.enriched
-        else -> run?.completedSongs ?: state.done.size
-    }
-    val total = (status as? EnrichmentStatus.Processing)?.total?.takeIf { it > 0 }
-        ?: run?.totalSongs?.takeIf { it > 0 }
-        ?: state.totalCount
-    val warningCount = maxOf(
-        run?.warningCount ?: 0,
-        when (status) {
-            is EnrichmentStatus.Processing -> status.failedCategories
-            is EnrichmentStatus.Failed -> status.failedCount
-            is EnrichmentStatus.Completed -> status.failed
-            else -> 0
-        },
-    )
-    val completedWithWarnings = run?.state == EnrichmentRunState.COMPLETED_WITH_WARNINGS ||
-        (status is EnrichmentStatus.Completed && warningCount > 0)
-    val failedOrStopped = run?.state in setOf(
-        EnrichmentRunState.FAILED,
-        EnrichmentRunState.CANCELLED,
-    ) || status is EnrichmentStatus.Failed
-    val needsAttention = completedWithWarnings || failedOrStopped || status is EnrichmentStatus.Paused
-    val progress = if (total > 0) (completed.toFloat() / total).coerceIn(0f, 1f) else 0f
-    val animatedProgress by animateFloatAsState(
-        targetValue = progress,
-        animationSpec = InamiMotion.current.slowEffects(),
-        label = "enrichment progress",
-    )
-    val (label, detail) = when {
-        completedWithWarnings -> "Completed with warnings" to "$completed succeeded · $warningCount failed"
-        failedOrStopped -> "Needs attention" to ((status as? EnrichmentStatus.Failed)?.message ?: "Enrichment stopped")
-        status is EnrichmentStatus.Processing -> "Running" to "You can leave Inami, we'll keep working in the background."
-        status is EnrichmentStatus.Waiting -> status.reason to "The queue will resume automatically."
-        status is EnrichmentStatus.Paused -> "Paused" to "Your place is safe. Resume whenever you're ready."
-        status is EnrichmentStatus.Completed -> "All done" to "${status.enriched} songs enriched"
-        else -> "Ready" to "Start enrichment to fill in artwork, lyrics, tags and more."
-    }
-
-    val heroColor by animateColorAsState(
-        targetValue = when {
-            needsAttention -> MaterialTheme.colorScheme.errorContainer
-            status is EnrichmentStatus.Completed -> MaterialTheme.colorScheme.secondaryContainer
-            else -> MaterialTheme.colorScheme.primaryContainer
-        },
-        animationSpec = InamiMotion.current.effects(),
-        label = "enrichment panel color",
-    )
-    val heroPadding by animateDpAsState(
-        targetValue = if (isRunning) 22.dp else 20.dp,
-        animationSpec = InamiMotion.current.spatial(),
-        label = "enrichment panel padding",
-    )
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .animateContentSize(animationSpec = InamiMotion.current.tuned(dampingRatio = 0.9f, stiffness = 380f)),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors = CardDefaults.cardColors(containerColor = heroColor),
-    ) {
-        Column(
-            modifier = Modifier.padding(heroPadding),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                Box(
-                    modifier = Modifier.size(48.dp).background(
-                        MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
-                        CircleShape,
-                    ),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                }
-                AnimatedContent(
-                    targetState = label to detail,
-                    modifier = Modifier.weight(1f),
-                    transitionSpec = {
-                        (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 5 }) togetherWith
-                            (fadeOut(motion.fastEffects()) + slideOutVertically(motion.spatial()) { -it / 5 })
-                    },
-                    label = "enrichment status text",
-                ) { (animatedLabel, animatedDetail) ->
-                    Column {
-                        Text(animatedLabel, style = MaterialTheme.typography.titleLargeEmphasized)
-                        Text(
-                            animatedDetail,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
-                        )
-                    }
-                }
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LinearWavyProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth(),
-                    trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("${(animatedProgress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
-                    Text("$completed of $total songs", style = MaterialTheme.typography.labelLarge)
-                }
-            }
-
-            AnimatedContent(
-                targetState = Triple(isRunning, needsAttention, status is EnrichmentStatus.Paused),
-                modifier = Modifier.fillMaxWidth(),
-                transitionSpec = {
-                    (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.96f)) togetherWith
-                        (fadeOut(motion.fastEffects()) + scaleOut(motion.spatial(), targetScale = 0.98f))
-                },
-                label = "enrichment controls",
-            ) { (running, attention, paused) ->
-                when {
-                    running -> OutlinedButton(onClick = { haptic.quickClick(); onPause() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Pause, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Pause enrichment")
-                    }
-                    paused -> Button(onClick = { haptic.quickClick(); onResume() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Resume enrichment")
-                    }
-                    attention -> Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(onClick = { haptic.quickClick(); onRetryFailed() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
-                            Icon(Icons.Default.Refresh, contentDescription = null)
-                            Spacer(Modifier.size(8.dp))
-                            Text("Retry failed")
-                        }
-                        TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) {
-                            Text("Dismiss")
-                        }
-                    }
-                    else -> Button(onClick = { haptic.quickClick(); onResume() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Refresh, contentDescription = null)
-                        Spacer(Modifier.size(8.dp))
-                        Text("Run enrichment")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -865,51 +738,56 @@ private fun SectionHeader(
     title: String,
     action: @Composable () -> Unit = {},
 ) {
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                title,
-                modifier = Modifier.weight(1f).padding(vertical = 14.dp),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            action()
-        }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 16.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            title,
+            modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            style = MaterialTheme.typography.titleSmallEmphasized,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        action()
     }
 }
 
 @Composable
 private fun SongRow(
     song: Song,
+    index: Int,
+    count: Int,
     icon: ImageVector,
     tint: androidx.compose.ui.graphics.Color,
-    suffix: String? = null,
+    detail: String? = null,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    SegmentedListItem(
+        index = index,
+        count = count,
+        modifier = modifier.padding(horizontal = 16.dp),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 10.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
     ) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Box(
+            modifier = Modifier.size(44.dp).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (song.artworkUri != null) {
+                AsyncImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Icon(Icons.Default.MusicNote, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Column(Modifier.weight(1f)) {
+            Text(song.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                text = if (suffix == null) song.title else "${song.title} $suffix",
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                color = if (suffix == null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.error,
-            )
-            Text(
-                song.artist,
+                detail ?: song.artist,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (detail != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
     }
 }

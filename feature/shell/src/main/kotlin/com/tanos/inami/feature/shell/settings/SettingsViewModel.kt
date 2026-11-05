@@ -858,6 +858,14 @@ class SettingsViewModel @Inject constructor(
     fun setPlayerSwipeMode(mode: PlayerSwipeMode) =
         launchUpdate { settingsRepository.setPlayerSwipeMode(mode) }
 
+    fun setLikeAction(action: com.tanos.inami.model.LikeAction, enabled: Boolean) = launchUpdate {
+        val current = settingsRepository.observeSettings().first().likeActions
+        settingsRepository.setLikeActions(if (enabled) current + action else current - action)
+    }
+
+    fun setActivityIndicatorMutedUntil(untilMs: Long) =
+        launchUpdate { settingsRepository.setActivityIndicatorMutedUntil(untilMs) }
+
     fun setTelemetryEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setTelemetryEnabled(enabled) }
 
