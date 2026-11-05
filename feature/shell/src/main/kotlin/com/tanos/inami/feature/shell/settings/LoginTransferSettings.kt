@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.IconButtonDefaults
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -265,7 +266,7 @@ private fun PassphraseDialog(
     val canConfirm = !busy && passphrase.isNotEmpty() && (!confirmRequired || (!tooShort && !mismatch))
     val submit = { if (canConfirm) onConfirm(passphrase.toCharArray()) }
     val transformation = if (visible) VisualTransformation.None else PasswordVisualTransformation()
-    val fieldShape = RoundedCornerShape(16.dp)
+    val fieldShape = MaterialTheme.shapes.large
 
     AlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
@@ -294,11 +295,13 @@ private fun PassphraseDialog(
                     ),
                     keyboardActions = KeyboardActions(onDone = { submit() }),
                     trailingIcon = {
-                        IconButton(onClick = { visible = !visible }) {
-                            Icon(
-                                if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = if (visible) "Hide passphrase" else "Show passphrase",
-                            )
+                        InamiTooltip(if (visible) "Hide passphrase" else "Show passphrase") {
+                            IconButton(onClick = { visible = !visible }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(
+                                    if (visible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (visible) "Hide passphrase" else "Show passphrase",
+                                )
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

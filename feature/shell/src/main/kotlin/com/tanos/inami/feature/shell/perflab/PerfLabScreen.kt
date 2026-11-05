@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.perflab
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import com.tanos.inami.designsystem.InamiMotion
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -38,7 +42,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -123,8 +126,8 @@ fun PerfLabRoute(
         item(key = "message") {
             AnimatedVisibility(
                 visible = tools.message != null,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
                 MessageCard(tools.message.orEmpty(), onDismiss = viewModel::dismissMessage)
             }
@@ -210,11 +213,13 @@ private fun BuildCard(buildLabel: String, command: String, diagnosticsOn: Boolea
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     modifier = Modifier.weight(1f).padding(vertical = 12.dp),
                 )
-                IconButton(onClick = {
-                    haptic.quickClick()
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("perfscope", command))) }
-                }) {
-                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy perfscope command")
+                InamiTooltip("Copy perfscope command") {
+                    IconButton(onClick = {
+                        haptic.quickClick()
+                        scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("perfscope", command))) }
+                    }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = "Copy perfscope command")
+                    }
                 }
             }
         }
@@ -473,7 +478,7 @@ private fun DatabaseSection(
             Text(if (benchmark.running) "Running ${benchmark.done} of ${benchmark.total}" else "Run query benchmark")
         }
         if (benchmark.running && benchmark.total > 0) {
-            LinearProgressIndicator(progress = { benchmark.done.toFloat() / benchmark.total }, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { benchmark.done.toFloat() / benchmark.total }, modifier = Modifier.fillMaxWidth())
         }
         if (benchmark.results.isNotEmpty()) {
             Text(
@@ -599,7 +604,7 @@ private fun StressSection(
             )
         }
         if (decode.running && decode.total > 0) {
-            LinearProgressIndicator(progress = { decode.done.toFloat() / decode.total }, modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(progress = { decode.done.toFloat() / decode.total }, modifier = Modifier.fillMaxWidth())
         }
         decode.summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
 

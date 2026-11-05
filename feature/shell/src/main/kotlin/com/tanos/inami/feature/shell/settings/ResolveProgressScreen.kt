@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.ResolveItem
@@ -107,7 +106,6 @@ fun ResolveProgressScreen(
                                 Text(
                                     text = entry.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 12.sp,
                                     color = if (entry.isError) {
                                         MaterialTheme.colorScheme.error
                                     } else {

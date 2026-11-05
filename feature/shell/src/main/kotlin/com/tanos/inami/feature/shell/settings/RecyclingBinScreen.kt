@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -58,8 +59,10 @@ fun RecyclingBinScreen(
                 title = "Recycling bin",
                 onNavigateUp = onNavigateUp,
                 actions = {
-                    IconButton(onClick = { haptic.quickClick(); folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.CreateNewFolder, contentDescription = "Grant folder access")
+                    InamiTooltip("Grant folder access") {
+                        IconButton(onClick = { haptic.quickClick(); folderPicker.launch(null) }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.CreateNewFolder, contentDescription = "Grant folder access")
+                        }
                     }
                 },
             )
@@ -106,11 +109,15 @@ fun RecyclingBinScreen(
                             supportingContent = { Text(song.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                             trailingContent = {
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    IconButton(onClick = { haptic.quickClick(); viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
-                                        Icon(Icons.Filled.Restore, contentDescription = "Restore")
+                                    InamiTooltip("Restore") {
+                                        IconButton(onClick = { haptic.quickClick(); viewModel.restore(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(Icons.Filled.Restore, contentDescription = "Restore")
+                                        }
                                     }
-                                    IconButton(onClick = { haptic.quickClick(); viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
-                                        Icon(Icons.Filled.DeleteForever, contentDescription = "Delete forever")
+                                    InamiTooltip("Delete forever") {
+                                        IconButton(onClick = { haptic.quickClick(); viewModel.purge(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(Icons.Filled.DeleteForever, contentDescription = "Delete forever")
+                                        }
                                     }
                                 }
                             },

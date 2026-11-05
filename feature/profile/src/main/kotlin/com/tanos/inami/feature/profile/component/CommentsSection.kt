@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.profile.component
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -41,7 +41,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
@@ -76,15 +75,17 @@ fun CommentsSection(
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    showAddDialog = true
-                },
-                enabled = state.trackId != null,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = "Add comment at current position")
+            InamiTooltip("Add comment at current position") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        showAddDialog = true
+                    },
+                    enabled = state.trackId != null,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.Add, contentDescription = "Add comment at current position")
+                }
             }
         }
 
@@ -158,7 +159,7 @@ private fun CommentMarkerBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest),
         )
         val playedFraction = (positionMs.toFloat() / safeDuration).coerceIn(0f, 1f)
@@ -166,7 +167,7 @@ private fun CommentMarkerBar(
             modifier = Modifier
                 .fillMaxWidth(playedFraction)
                 .height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .clip(MaterialTheme.shapes.extraSmall)
                 .background(MaterialTheme.colorScheme.primary),
         )
         comments.forEach { comment ->
@@ -198,7 +199,7 @@ private fun CommentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -218,23 +219,22 @@ private fun CommentRow(
                     )
                 }
             }
-            
+
             var expanded by remember(comment.body) { mutableStateOf(false) }
             val lineCount = remember(comment.body) { comment.body.count { it == '\n' } + 1 }
             val isLong = lineCount > 5
-            
+
             Text(
                 text = comment.body,
                 style = MaterialTheme.typography.bodyMedium,
                 maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE,
                 overflow = if (isLong && !expanded) TextOverflow.Ellipsis else TextOverflow.Clip,
             )
-            
+
             if (isLong) {
                 Text(
                     text = if (expanded) "collapse" else "show more",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLargeEmphasized.copy(
                         textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                     ),
                     color = MaterialTheme.colorScheme.primary,
@@ -244,12 +244,14 @@ private fun CommentRow(
                 )
             }
         }
-        IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
-            Icon(
-                Icons.Filled.Delete,
-                contentDescription = "Delete comment",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        InamiTooltip("Delete comment") {
+            IconButton(onClick = onDelete, shapes = IconButtonDefaults.shapes()) {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = "Delete comment",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }

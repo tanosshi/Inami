@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -110,7 +110,7 @@ fun FloatingPlayerCard(
         }
 
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 8.dp,
             shadowElevation = 12.dp,
@@ -139,18 +139,22 @@ fun FloatingPlayerCard(
                             Icon(Icons.Filled.DragIndicator, contentDescription = "Drag player")
                         }
                     }
-                    IconButton(onClick = {
-                        haptic.quickClick()
-                        mode = if (mode == FloatingMode.EXPANDED) FloatingMode.MINIMIZED else FloatingMode.EXPANDED
-                    },
-                        shapes = IconButtonDefaults.shapes(),) {
-                        Icon(
-                            if (mode == FloatingMode.EXPANDED) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
-                            contentDescription = if (mode == FloatingMode.EXPANDED) "Shrink player" else "Expand player",
-                        )
+                    InamiTooltip(if (mode == FloatingMode.EXPANDED) "Shrink player" else "Expand player") {
+                        IconButton(onClick = {
+                            haptic.quickClick()
+                            mode = if (mode == FloatingMode.EXPANDED) FloatingMode.MINIMIZED else FloatingMode.EXPANDED
+                        },
+                            shapes = IconButtonDefaults.shapes(),) {
+                            Icon(
+                                if (mode == FloatingMode.EXPANDED) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                                contentDescription = if (mode == FloatingMode.EXPANDED) "Shrink player" else "Expand player",
+                            )
+                        }
                     }
-                    IconButton(onClick = { haptic.quickClick(); onHidden() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Close, contentDescription = "Hide player")
+                    InamiTooltip("Hide player") {
+                        IconButton(onClick = { haptic.quickClick(); onHidden() }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.Close, contentDescription = "Hide player")
+                        }
                     }
                 }
             }

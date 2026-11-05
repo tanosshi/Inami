@@ -31,7 +31,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -365,7 +364,7 @@ internal fun OutputDeviceCaption(route: AndroidOutputRoute, modifier: Modifier =
     AnimatedContent(
         targetState = route.caption(),
         modifier = modifier,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = InamiMotion.current.crossfade(),
         label = "outputCaption",
     ) { caption ->
         Text(
@@ -401,7 +400,7 @@ internal fun PlayerHeaderTitle(style: PlayerStyle, song: Song?, lyricsMode: Bool
         PlayerHeaderStyle.NONE -> Unit
         PlayerHeaderStyle.NOW_PLAYING -> AnimatedContent(
             targetState = lyricsMode,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = InamiMotion.current.crossfade(),
             label = "headerMode",
         ) { lyrics ->
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -458,7 +457,7 @@ internal fun CompactLyricsHeader(
             model = song.artworkUri,
             contentDescription = null,
             modifier = Modifier.size(52.dp),
-            shape = RoundedCornerShape(8.dp),
+            shape = MaterialTheme.shapes.small,
             crossfade = false,
         )
         Column(Modifier.weight(1f)) {

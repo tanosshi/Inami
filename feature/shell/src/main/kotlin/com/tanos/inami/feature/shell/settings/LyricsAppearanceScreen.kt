@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
@@ -204,7 +203,7 @@ internal fun LyricsAppearanceScreen(
             look = look,
             style = previewStyle,
             fontScale = playerLyricsFontScale(previewFont),
-            modifier = previewModifier.clip(RoundedCornerShape(28.dp)),
+            modifier = previewModifier.clip(MaterialTheme.shapes.extraLarge),
         )
     }
 
@@ -227,7 +226,7 @@ internal fun LyricsAppearanceScreen(
                 }
                 Surface(
                     modifier = Modifier.width(400.dp).fillMaxHeight(),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column {

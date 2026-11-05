@@ -570,7 +570,7 @@ internal fun HomeEmptyLibrary(isRefreshing: Boolean, onRescan: () -> Unit, modif
 @Composable
 internal fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
     val motion = InamiMotion.current
-    val pulse = rememberInfiniteTransition(label = "homeSkeleton").animateFloat(
+    val pulse = if (!motion.decorative) null else rememberInfiniteTransition(label = "homeSkeleton").animateFloat(
         initialValue = 0.5f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(tween(durationMillis = 850), RepeatMode.Reverse),
@@ -585,7 +585,7 @@ internal fun HomeLoadingSkeleton(modifier: Modifier = Modifier) {
                 contentDescription = "Loading home"
                 progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
             }
-            .graphicsLayer { alpha = if (motion.decorative) pulse.value else 0.75f },
+            .graphicsLayer { alpha = pulse?.value ?: 0.75f },
         verticalArrangement = Arrangement.spacedBy(28.dp),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

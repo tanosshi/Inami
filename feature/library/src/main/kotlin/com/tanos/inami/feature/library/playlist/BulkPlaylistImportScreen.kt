@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material3.LinearWavyProgressIndicator
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -27,7 +29,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
@@ -42,7 +43,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -95,11 +94,12 @@ fun BulkPlaylistImportScreen(
                 title = "Import playlists",
                 onNavigateUp = onNavigateUp,
             )
+            val motion = InamiMotion.current
             AnimatedContent(
                 targetState = items.isNotEmpty(),
                 transitionSpec = {
-                    (fadeIn() + slideInHorizontally { it / 8 })
-                        .togetherWith(fadeOut() + slideOutHorizontally { -it / 8 })
+                    (fadeIn(motion.effects()) + slideInHorizontally(motion.spatial()) { it / 8 })
+                        .togetherWith(fadeOut(motion.effects()) + slideOutHorizontally(motion.spatial()) { -it / 8 })
                 },
                 label = "bulk_playlist_import_stage",
                 modifier = Modifier.weight(1f),
@@ -237,7 +237,7 @@ private fun BulkImportInput(
 private fun ImportHero() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Box(
@@ -271,15 +271,13 @@ private fun ImportHero() {
                     }
                     Text(
                         text = "PLAYLIST TRANSFER",
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelLargeEmphasized,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
                 }
                 Text(
                     text = "Bring your playlists over",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 Text(
@@ -302,7 +300,7 @@ private fun ImportAccessCard(
     val blocked = !engineEnabled
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         color = if (blocked) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -348,8 +346,7 @@ private fun ImportAccessCard(
                         loggedIn -> "YouTube connected"
                         else -> "Public imports are ready"
                     },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.titleSmallEmphasized,
                 )
                 Text(
                     text = when {
@@ -382,7 +379,7 @@ private fun UrlEditorCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(
@@ -397,8 +394,7 @@ private fun UrlEditorCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Playlist links",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLargeEmphasized,
                     )
                     Text(
                         text = "One URL per line",
@@ -414,8 +410,7 @@ private fun UrlEditorCard(
                     Text(
                         text = if (lineCount == 0) "EMPTY" else "$lineCount FOUND",
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.labelMediumEmphasized,
                     )
                 }
             }
@@ -443,7 +438,7 @@ private fun UrlEditorCard(
                 minLines = 5,
                 maxLines = 10,
                 enabled = engineEnabled,
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
             )
             Text(
                 text = "Duplicate playlist IDs are combined automatically.",
@@ -456,7 +451,7 @@ private fun UrlEditorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 54.dp),
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null)
                 Text(
@@ -466,7 +461,7 @@ private fun UrlEditorCard(
                         "Import $lineCount playlist${if (lineCount == 1) "" else "s"}"
                     },
                     modifier = Modifier.padding(start = 8.dp),
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.labelLargeEmphasized,
                 )
             }
         }
@@ -545,7 +540,7 @@ private fun ImportSummaryCard(
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
     ) {
         Box(
@@ -581,8 +576,7 @@ private fun ImportSummaryCard(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (active > 0) "Importing playlists" else "Import complete",
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Text(
@@ -600,7 +594,7 @@ private fun ImportSummaryCard(
                         Text("More", modifier = Modifier.padding(start = 6.dp))
                     }
                 }
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { progress },
                     modifier = Modifier.fillMaxWidth(),
                     trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.48f),
@@ -626,7 +620,7 @@ private fun SummaryStat(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.58f),
     ) {
         Column(
@@ -635,8 +629,7 @@ private fun SummaryStat(
         ) {
             Text(
                 text = value.toString(),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleLargeEmphasized,
             )
             Text(
                 text = label,
@@ -660,9 +653,9 @@ private fun BulkImportResultCard(
     val failed = item.status == BulkPlaylistImportStatus.FAILED
     Surface(
         modifier = modifier
-            .animateContentSize()
+            .animateContentSize(InamiMotion.current.spatial())
             .clickable(enabled = failed, onClick = onToggleExpanded),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = if (failed) {
             MaterialTheme.colorScheme.errorContainer
         } else {
@@ -692,8 +685,7 @@ private fun BulkImportResultCard(
                         text = item.playlist?.title
                             ?: item.request.playlistId
                             ?: "Invalid playlist URL",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -713,7 +705,7 @@ private fun BulkImportResultCard(
             AnimatedVisibility(visible = failed && expanded && error.isNotBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     color = MaterialTheme.colorScheme.surface.copy(alpha = 0.55f),
                 ) {
                     Text(
@@ -728,7 +720,7 @@ private fun BulkImportResultCard(
                     Button(
                         onClick = { onView(playlist) },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         Text("Open playlist", modifier = Modifier.weight(1f))
                         Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
@@ -740,7 +732,7 @@ private fun BulkImportResultCard(
                         onClick = onRetry,
                         enabled = item.request.playlistId != null,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = MaterialTheme.shapes.large,
                     ) {
                         Icon(Icons.Filled.Refresh, contentDescription = null)
                         Text("Retry", modifier = Modifier.padding(start = 8.dp))
@@ -761,7 +753,7 @@ private fun ResultArtwork(item: BulkPlaylistImportItem) {
             model = playlist.thumbnailUrl,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = RoundedCornerShape(18.dp),
+            shape = MaterialTheme.shapes.largeIncreased,
         )
         return
     }
@@ -773,7 +765,7 @@ private fun ResultArtwork(item: BulkPlaylistImportItem) {
         BulkPlaylistImportStatus.FAILED -> Icons.Filled.Error
     }
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         color = when (item.status) {
             BulkPlaylistImportStatus.FAILED -> MaterialTheme.colorScheme.error
             BulkPlaylistImportStatus.SUCCEEDED -> MaterialTheme.colorScheme.primaryContainer
@@ -808,8 +800,7 @@ private fun ResultStatusLabel(status: BulkPlaylistImportStatus) {
     }
     Text(
         text = text,
-        style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.labelSmallEmphasized,
         color = when (status) {
             BulkPlaylistImportStatus.FAILED -> MaterialTheme.colorScheme.error
             BulkPlaylistImportStatus.SUCCEEDED -> MaterialTheme.colorScheme.primary

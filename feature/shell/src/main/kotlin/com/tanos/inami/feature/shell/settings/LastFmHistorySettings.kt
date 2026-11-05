@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -120,10 +120,11 @@ internal fun LastFmHistorySettings(
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val motion = InamiMotion.current
         AnimatedContent(
             targetState = historyStatus(state.importState, connected, state.preparing),
             contentKey = { it.title },
-            transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
+            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.effects()) using SizeTransform(clip = false) { _, _ -> motion.spatial() } },
             label = "lastFmHistoryStatus",
         ) { status -> HistoryStatusCard(status) }
 
@@ -149,7 +150,7 @@ internal fun LastFmHistorySettings(
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = RoundedCornerShape(16.dp),
+                shape = MaterialTheme.shapes.large,
             ) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(state.errorMessage.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -300,7 +301,7 @@ private fun HistoryStatusCard(status: HistoryStatus) {
     }
     Surface(
         modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = container,
         contentColor = content,
     ) {
@@ -454,7 +455,7 @@ private fun DownloadConfirmationSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = MaterialTheme.shapes.largeIncreased, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     EstimateRow("Account", username)
                     EstimateRow("Scrobbles", state.estimate?.reportedScrobbles?.let(::formatCount) ?: "Unknown")

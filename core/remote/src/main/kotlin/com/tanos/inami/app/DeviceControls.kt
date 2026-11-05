@@ -1,5 +1,7 @@
 package com.tanos.inami.app
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -74,24 +76,24 @@ fun DeviceControlOverflow() {
     }
     Box {
         TextButton(onClick = { haptic.quickClick(); expanded = true }) { Text("More") }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; choosingSource = false }) {
+        InamiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; choosingSource = false }) {
             if (playHere != null && choosingSource) {
                 PlayFromItems(playHere, onDone = { expanded = false; choosingSource = false })
             } else {
-                DropdownMenuItem(text = { Text("Control device") }, onClick = {
+                InamiDropdownMenuItem(text = "Control device", onClick = {
                     haptic.quickClick()
                     expanded = false
                     controls.showSelector()
                 })
                 if (playHere != null) {
-                    DropdownMenuItem(text = { Text("Play from…") }, onClick = { haptic.quickClick(); choosingSource = true })
+                    InamiDropdownMenuItem(text = "Play from…", onClick = { haptic.quickClick(); choosingSource = true })
                 }
                 // The only actions that move the current song between devices (D1).
                 if (remote != null && remote.allowsCommands) {
                     when (remote.mode) {
-                        RemoteSessionMode.CONTROL -> DropdownMenuItem(text = { Text("Continue here") },
+                        RemoteSessionMode.CONTROL -> InamiDropdownMenuItem(text = "Continue here",
                             onClick = { haptic.quickClick(); handOver { continueHere() } })
-                        RemoteSessionMode.PLAY_HERE -> DropdownMenuItem(text = { Text("Continue on ${remote.device.displayName}") },
+                        RemoteSessionMode.PLAY_HERE -> InamiDropdownMenuItem(text = "Continue on ${remote.device.displayName}",
                             onClick = { haptic.quickClick(); handOver { continueOn() } })
                     }
                 }

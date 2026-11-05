@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.taildrive
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.text.format.Formatter
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -204,15 +205,17 @@ internal fun TaildriveFolderHeader(
                 Text("Shuffle")
             }
             val saving = folderTransfer is TaildriveTransfer.Queued || folderTransfer is TaildriveTransfer.Running
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    onSaveFolder()
-                },
-                enabled = !saving,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Rounded.SaveAlt, contentDescription = "Save folder to this device")
+            InamiTooltip("Save folder to this device") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onSaveFolder()
+                    },
+                    enabled = !saving,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Rounded.SaveAlt, contentDescription = "Save folder to this device")
+                }
             }
         }
     }
@@ -277,8 +280,10 @@ internal fun TaildriveFolderTransferCard(
                     if (failed != null) {
                         TextButton(onClick = onRetry, shapes = ButtonDefaults.shapes()) { Text("Retry") }
                     } else {
-                        IconButton(onClick = onCancel, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Cancel saving")
+                        InamiTooltip("Cancel saving") {
+                            IconButton(onClick = onCancel, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Cancel saving")
+                            }
                         }
                     }
                 }
@@ -335,8 +340,10 @@ internal fun TaildriveFolderRow(
             )
         }
         TransferIndicator(transfer = transfer?.takeUnless { it is TaildriveTransfer.Completed }, saved = false)
-        IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${folder.name}")
+        InamiTooltip("More for ${folder.name}") {
+            IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${folder.name}")
+            }
         }
     }
 }
@@ -410,8 +417,10 @@ internal fun TaildriveSongRow(
             }
         }
         TransferIndicator(transfer = transfer?.takeUnless { it is TaildriveTransfer.Completed }, saved = saved)
-        IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${song.label.title}")
+        InamiTooltip("More for ${song.label.title}") {
+            IconButton(onClick = onMore, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = "More for ${song.label.title}")
+            }
         }
     }
 }

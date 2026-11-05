@@ -1,9 +1,10 @@
 package com.tanos.inami.feature.widget.studio
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,15 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -85,47 +83,55 @@ internal fun WidgetEditorScreen(
         topBar = {
             TopAppBar(
                 navigationIcon = {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 title = {
-                    Column {
-                        Text(
-                            when (target) {
-                                is EditTarget.Widget -> "Home screen widget"
-                                is EditTarget.Preset -> style.displayName()
-                            },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = 1,
-                        )
-                        Text(
-                            if (editor.saving) "Saving…" else "All changes saved",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    Text(
+                        when (target) {
+                            is EditTarget.Widget -> "Home screen widget"
+                            is EditTarget.Preset -> style.displayName()
+                        },
+                        maxLines = 1,
+                    )
                 },
+                subtitle = {
+                    AnimatedContent(
+                        targetState = editor.saving,
+                        transitionSpec = InamiMotion.current.crossfade(),
+                        label = "editorSaveState",
+                    ) { saving -> Text(if (saving) "Saving…" else "All changes saved") }
+                },
+                titleHorizontalAlignment = Alignment.Start,
                 actions = {
-                    IconButton(onClick = { haptic.quickClick(); viewModel.undo() }, enabled = editor.canUndo, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+                    InamiTooltip("Undo") {
+                        IconButton(onClick = { haptic.quickClick(); viewModel.undo() }, enabled = editor.canUndo, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo")
+                        }
                     }
-                    IconButton(onClick = { haptic.quickClick(); viewModel.redo() }, enabled = editor.canRedo, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
+                    InamiTooltip("Redo") {
+                        IconButton(onClick = { haptic.quickClick(); viewModel.redo() }, enabled = editor.canRedo, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = "Redo")
+                        }
                     }
                     Box {
-                        IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More")
-                        }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            if (target is EditTarget.Preset) {
-                                DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renameOpen = true })
-                                DropdownMenuItem(text = { Text("Add to home screen") }, onClick = { menuOpen = false; viewModel.pin(style.layout.family, style) })
-                            } else {
-                                DropdownMenuItem(text = { Text("Apply a preset") }, onClick = { menuOpen = false; applyOpen = true })
+                        InamiTooltip("More") {
+                            IconButton(onClick = { menuOpen = true }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "More")
                             }
-                            DropdownMenuItem(text = { Text("Save as new preset") }, onClick = { menuOpen = false; saveAsOpen = true })
-                            DropdownMenuItem(text = { Text("Reset to layout defaults") }, onClick = { menuOpen = false; viewModel.resetToLayoutDefault() })
+                        }
+                        InamiDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            if (target is EditTarget.Preset) {
+                                InamiDropdownMenuItem(text = "Rename", onClick = { menuOpen = false; renameOpen = true })
+                                InamiDropdownMenuItem(text = "Add to home screen", onClick = { menuOpen = false; viewModel.pin(style.layout.family, style) })
+                            } else {
+                                InamiDropdownMenuItem(text = "Apply a preset", onClick = { menuOpen = false; applyOpen = true })
+                            }
+                            InamiDropdownMenuItem(text = "Save as new preset", onClick = { menuOpen = false; saveAsOpen = true })
+                            InamiDropdownMenuItem(text = "Reset to layout defaults", onClick = { menuOpen = false; viewModel.resetToLayoutDefault() })
                         }
                     }
                 },
@@ -137,7 +143,7 @@ internal fun WidgetEditorScreen(
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp)
-                    .clip(RoundedCornerShape(28.dp))
+                    .clip(MaterialTheme.shapes.extraLarge)
                     .background(
                         Brush.linearGradient(
                             listOf(MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer),
@@ -180,7 +186,7 @@ internal fun WidgetEditorScreen(
             }
             AnimatedContent(
                 targetState = tab,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = InamiMotion.current.crossfade(),
                 label = "editorTab",
                 modifier = Modifier.weight(1f),
             ) { current ->

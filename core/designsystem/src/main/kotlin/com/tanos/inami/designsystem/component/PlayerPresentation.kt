@@ -1,5 +1,6 @@
 package com.tanos.inami.designsystem.component
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Icon
@@ -146,21 +146,23 @@ fun InamiTransportControls(
                             .height(playButtonSize),
                         contentAlignment = Alignment.Center,
                     ) {
-                        IconButton(
-                            onClick = {
-                                haptic.raindropSplashClean()
-                                onSkipPrevious()
-                            },
-                            enabled = playbackEnabled && hasPrevious,
-                            shapes = skipShapes,
-                            interactionSource = previousInteraction,
-                            modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipPrevious,
-                                contentDescription = "Previous",
-                                modifier = Modifier.size(36.dp),
-                            )
+                        InamiTooltip("Previous") {
+                            IconButton(
+                                onClick = {
+                                    haptic.raindropSplashClean()
+                                    onSkipPrevious()
+                                },
+                                enabled = playbackEnabled && hasPrevious,
+                                shapes = skipShapes,
+                                interactionSource = previousInteraction,
+                                modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipPrevious,
+                                    contentDescription = "Previous",
+                                    modifier = Modifier.size(36.dp),
+                                )
+                            }
                         }
                     }
                 },
@@ -218,21 +220,23 @@ fun InamiTransportControls(
                             .height(playButtonSize),
                         contentAlignment = Alignment.Center,
                     ) {
-                        IconButton(
-                            onClick = {
-                                haptic.raindropSplashClean()
-                                onSkipNext()
-                            },
-                            enabled = playbackEnabled && hasNext,
-                            shapes = skipShapes,
-                            interactionSource = nextInteraction,
-                            modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.SkipNext,
-                                contentDescription = "Next",
-                                modifier = Modifier.size(36.dp),
-                            )
+                        InamiTooltip("Next") {
+                            IconButton(
+                                onClick = {
+                                    haptic.raindropSplashClean()
+                                    onSkipNext()
+                                },
+                                enabled = playbackEnabled && hasNext,
+                                shapes = skipShapes,
+                                interactionSource = nextInteraction,
+                                modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.SkipNext,
+                                    contentDescription = "Next",
+                                    modifier = Modifier.size(36.dp),
+                                )
+                            }
                         }
                     }
                 },
@@ -255,8 +259,8 @@ private fun TransportMenuItem(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    DropdownMenuItem(
-        text = { Text(label) },
+    InamiDropdownMenuItem(
+        text = label,
         leadingIcon = { Icon(icon, contentDescription = null) },
         enabled = enabled,
         onClick = onClick,

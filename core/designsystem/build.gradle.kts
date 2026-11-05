@@ -25,6 +25,7 @@ dependencies {
     implementation(libs.coil.gif)
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.activity.compose)
 
     testImplementation(libs.junit4)
 }

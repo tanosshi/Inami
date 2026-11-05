@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -337,7 +337,7 @@ private fun PluginsHero(
         modifier = Modifier
             .settingsRole(SettingsItemRole.PLAIN)
             .fillMaxWidth()
-            .background(colors.primaryContainer, RoundedCornerShape(32.dp))
+            .background(colors.primaryContainer, MaterialTheme.shapes.extraLargeIncreased)
             .padding(20.dp)
             .animateContentSize(motion.spatial()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
@@ -365,11 +365,13 @@ private fun PluginsHero(
                 if (loading) {
                     LoadingIndicator(Modifier.size(32.dp), color = colors.primary)
                 } else {
-                    IconButton(
-                        onClick = { haptic.quickClick(); onRefresh() },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onPrimaryContainer),
-                    ) { Icon(Icons.Rounded.Refresh, contentDescription = "Check for updates") }
+                    InamiTooltip("Check for updates") {
+                        IconButton(
+                            onClick = { haptic.quickClick(); onRefresh() },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = IconButtonDefaults.iconButtonColors(contentColor = colors.onPrimaryContainer),
+                        ) { Icon(Icons.Rounded.Refresh, contentDescription = "Check for updates") }
+                    }
                 }
             }
         }
@@ -467,16 +469,18 @@ private fun RepositoryCard(
                 if (repository.loading) {
                     LoadingIndicator(Modifier.size(28.dp))
                 } else {
-                    IconButton(
-                        onClick = { haptic.quickClick(); onRefresh() },
-                        shapes = IconButtonDefaults.shapes(),
-                        colors = if (failed) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors(),
-                    ) {
-                        Icon(
-                            Icons.Rounded.Refresh,
-                            contentDescription = if (failed) "Retry" else "Refresh",
-                            tint = if (failed) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                        )
+                    InamiTooltip(if (failed) "Retry" else "Refresh") {
+                        IconButton(
+                            onClick = { haptic.quickClick(); onRefresh() },
+                            shapes = IconButtonDefaults.shapes(),
+                            colors = if (failed) IconButtonDefaults.filledTonalIconButtonColors() else IconButtonDefaults.iconButtonColors(),
+                        ) {
+                            Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = if (failed) "Retry" else "Refresh",
+                                tint = if (failed) colors.onSecondaryContainer else colors.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }
@@ -610,14 +614,18 @@ private fun InstalledActions(busy: Boolean, onApply: (() -> Unit)?, onRemove: ()
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         if (onApply != null) {
-            IconButton(
-                onClick = { haptic.quickClick(); onApply() },
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledTonalIconButtonColors(),
-            ) { Icon(Icons.Rounded.Brush, contentDescription = "Apply") }
+            InamiTooltip("Apply") {
+                IconButton(
+                    onClick = { haptic.quickClick(); onApply() },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(),
+                ) { Icon(Icons.Rounded.Brush, contentDescription = "Apply") }
+            }
         }
-        IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        InamiTooltip("Remove") {
+            IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Remove", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
     }
 }
@@ -659,8 +667,10 @@ private fun AddressDialog(
                     keyboardActions = KeyboardActions(onDone = { if (url.isNotBlank() && !working) onConfirm(url) }),
                     trailingIcon = launchScan?.let { launch ->
                         {
-                            IconButton(onClick = launch, enabled = !working, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code")
+                            InamiTooltip("Scan a QR code") {
+                                IconButton(onClick = launch, enabled = !working, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Rounded.QrCodeScanner, contentDescription = "Scan a QR code")
+                                }
                             }
                         }
                     },

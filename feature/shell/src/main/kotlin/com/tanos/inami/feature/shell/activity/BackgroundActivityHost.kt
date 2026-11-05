@@ -390,7 +390,7 @@ private fun ActivityButton(tasks: List<ActivityTask>, expanded: Boolean, onClick
 @Composable
 private fun ActivityPanel(tasks: List<ActivityTask>, actions: ActivityActions) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shadowElevation = 6.dp,
         modifier = Modifier.widthIn(min = 280.dp, max = 400.dp),
@@ -649,7 +649,7 @@ private fun LazyListScope.section(
 ) {
     if (tasks.isEmpty()) return
     item(key = "header:$title", contentType = "header") {
-        SegmentedListHeader(title, Modifier.animateItem()) {
+        SegmentedListHeader(title, Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
             if (onClear != null) {
                 TextButton(onClick = onClear, shapes = ButtonDefaults.shapes()) { Text("Clear") }
             }
@@ -662,7 +662,7 @@ private fun LazyListScope.section(
             count = tasks.size,
             actions = actions,
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.animateItem(),
+            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
         )
     }
 }

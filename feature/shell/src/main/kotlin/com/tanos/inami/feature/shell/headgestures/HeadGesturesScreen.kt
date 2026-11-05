@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.Manifest
 import android.app.Activity
 import android.bluetooth.BluetoothAdapter
@@ -21,7 +22,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.height
@@ -61,7 +61,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -82,7 +81,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -292,8 +290,10 @@ fun HeadGesturesRoute(
                         title = { Text("Head gestures", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         subtitle = { Text(compatibility.subtitle(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = {
-                            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            InamiTooltip("Back") {
+                                IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                }
                             }
                         },
                         scrollBehavior = scrollBehavior,
@@ -364,7 +364,7 @@ fun HeadGesturesRoute(
                             onRestoreDefaults = viewModel::restoreDefaults,
                             modifier = Modifier
                                 .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
-                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = gesturesHighlight), RoundedCornerShape(28.dp)),
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = gesturesHighlight), MaterialTheme.shapes.extraLarge),
                         )
                     }
                     item(key = "sensitivity") {
@@ -380,12 +380,12 @@ fun HeadGesturesRoute(
                             onCommit = viewModel::setSensitivity,
                             modifier = Modifier
                                 .animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null)
-                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), RoundedCornerShape(28.dp)),
+                                .border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = sensitivityHighlight), MaterialTheme.shapes.extraLarge),
                         )
                     }
                     item(key = "buds") {
                         SettingsGroupedColumn(
-                            Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), RoundedCornerShape(28.dp)),
+                            Modifier.animateItem(fadeInSpec = null, placementSpec = motion.spatial(), fadeOutSpec = null).border(2.dp, MaterialTheme.colorScheme.primary.copy(alpha = budsHighlight), MaterialTheme.shapes.extraLarge),
                         ) {
                             SettingsSubheader("Your buds")
                             SettingsNavigationRow(
@@ -558,7 +558,7 @@ private fun FiredChip(fired: HeadGestureEngine.Fired?, modifier: Modifier) {
     AnimatedContent(
         targetState = fired,
         transitionSpec = {
-            (scaleIn(spring(dampingRatio = motion.damping(0.45f), stiffness = 500f), initialScale = 0.6f) + fadeIn(motion.fastEffects())) togetherWith
+            (scaleIn(motion.tuned(dampingRatio = 0.45f, stiffness = 500f), initialScale = 0.6f) + fadeIn(motion.fastEffects())) togetherWith
                 fadeOut(motion.fastEffects())
         },
         label = "firedChip",
@@ -601,7 +601,7 @@ private fun Unavailable(modifier: Modifier) {
         ) {
             Icon(Icons.Filled.BluetoothDisabled, contentDescription = null, tint = colors.onSurfaceVariant, modifier = Modifier.size(40.dp))
         }
-        Text("This device can't talk to earbuds.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+        Text("This device can't talk to earbuds.", style = MaterialTheme.typography.headlineSmallEmphasized, textAlign = TextAlign.Center)
         Text(
             "Head gestures read motion from Galaxy Buds over Bluetooth, which this device doesn't have.",
             style = MaterialTheme.typography.bodyMedium,

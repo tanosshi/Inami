@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,10 +37,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.VisibilityOff
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -46,7 +46,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
@@ -282,7 +281,7 @@ internal fun PlayerLookScreen(
                 }
                 Surface(
                     modifier = Modifier.width(400.dp).fillMaxHeight(),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                 ) {
                     Column {
@@ -743,15 +742,10 @@ internal fun LookSwitch(
                     Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
-            Switch(
+            InamiSwitch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                thumbContent = if (checked) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else {
-                    null
-                },
             )
         }
     }
@@ -839,10 +833,10 @@ private fun ActionPlacementRow(
                     )
                     Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
                 }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                InamiDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     if (canReorder) {
-                        DropdownMenuItem(
-                            text = { Text("Move earlier") },
+                        InamiDropdownMenuItem(
+                            text = "Move earlier",
                             leadingIcon = { Icon(Icons.Filled.ArrowUpward, null) },
                             enabled = index > 0,
                             onClick = {
@@ -851,8 +845,8 @@ private fun ActionPlacementRow(
                                 onMoveAction(action, -1)
                             },
                         )
-                        DropdownMenuItem(
-                            text = { Text("Move later") },
+                        InamiDropdownMenuItem(
+                            text = "Move later",
                             leadingIcon = { Icon(Icons.Filled.ArrowDownward, null) },
                             enabled = index in 0 until siblings.lastIndex,
                             onClick = {
@@ -864,8 +858,8 @@ private fun ActionPlacementRow(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                     PlayerActionPosition.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(option.label()) },
+                        InamiDropdownMenuItem(
+                            text = option.label(),
                             leadingIcon = {
                                 when {
                                     option == position -> Icon(Icons.Filled.Check, null)

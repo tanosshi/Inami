@@ -1,10 +1,10 @@
 package com.tanos.inami.app
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -141,7 +141,7 @@ fun RemoteChrome(
             details?.let { id -> RemoteDeviceDetailHost(manager, id, windowClass, onDismiss = { details = null }) }
             if (connecting) {
                 Dialog(onDismissRequest = { connecting = false }) {
-                    Surface(shape = RoundedCornerShape(28.dp)) {
+                    Surface(shape = MaterialTheme.shapes.extraLarge) {
                         SettingsConnectionFlow(
                             sessionManager = manager, initialDevice = initialDevice,
                             onDone = { connecting = false },

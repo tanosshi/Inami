@@ -150,7 +150,7 @@ fun PlaybackProgressBar(
     )
     val ribbonAmplitude by animateFloatAsState(
         targetValue = if (isPointerHeld || isScrubbing) 0f else 1f,
-        animationSpec = tween(180),
+        animationSpec = InamiMotion.current.fastEffects(),
         label = "ribbonAmplitude",
     )
     val ribbon = remember(activeColor, ribbonColors) { ribbonColors ?: RibbonColors.of(activeColor) }

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.activity
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAddCheck
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -190,7 +190,7 @@ internal fun ActivityTaskRow(
         Box(
             modifier = Modifier
                 .size(44.dp)
-                .background(tint.container, RoundedCornerShape(14.dp)),
+                .background(tint.container, MaterialTheme.shapes.large),
             contentAlignment = Alignment.Center,
         ) {
             Icon(task.kind.icon(), contentDescription = null, tint = tint.content, modifier = Modifier.size(22.dp))
@@ -241,18 +241,24 @@ internal fun ActivityTaskRow(
             }
         }
         if (task.phase.active && task.canCancel) {
-            IconButton(onClick = { haptic.quickClick(); actions.onCancel(task) }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Close, contentDescription = "Stop ${task.title}")
+            InamiTooltip("Stop ${task.title}") {
+                IconButton(onClick = { haptic.quickClick(); actions.onCancel(task) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Close, contentDescription = "Stop ${task.title}")
+                }
             }
         }
         if (!task.phase.active) {
             if (task.canRetry) {
-                IconButton(onClick = { haptic.quickClick(); actions.onRetry(task) }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Retry ${task.title}")
+                InamiTooltip("Retry ${task.title}") {
+                    IconButton(onClick = { haptic.quickClick(); actions.onRetry(task) }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.Refresh, contentDescription = "Retry ${task.title}")
+                    }
                 }
             }
-            IconButton(onClick = { haptic.quickClick(); actions.onDismiss(task) }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Close, contentDescription = "Dismiss ${task.title}")
+            InamiTooltip("Dismiss ${task.title}") {
+                IconButton(onClick = { haptic.quickClick(); actions.onDismiss(task) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Close, contentDescription = "Dismiss ${task.title}")
+                }
             }
         }
     }

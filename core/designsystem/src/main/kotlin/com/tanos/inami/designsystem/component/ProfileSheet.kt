@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -100,7 +99,7 @@ fun ProfileSheetContent(
                     enabled = state.isLoggedIn && state.username.isNotBlank(),
                     onClick = { haptic.quickClick(); onOpenLastFm() },
                 ),
-            shape = RoundedCornerShape(24.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             fallbackIcon = {
                 Icon(
                     imageVector = Icons.Filled.Person,
@@ -172,7 +171,7 @@ fun ProfileSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         ) {
-            OutlinedButton(onClick = { haptic.quickClick(); onConfigure() }, shape = RoundedCornerShape(24.dp)) {
+            OutlinedButton(onClick = { haptic.quickClick(); onConfigure() }, shape = MaterialTheme.shapes.extraLarge) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = null,
@@ -184,7 +183,7 @@ fun ProfileSheetContent(
             OutlinedButton(
                 onClick = { haptic.quickClick(); onOpenLastFm() },
                 enabled = state.isLoggedIn && state.username.isNotBlank(),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenInNew,

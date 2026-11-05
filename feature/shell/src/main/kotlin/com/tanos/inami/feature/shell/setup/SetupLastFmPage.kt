@@ -38,7 +38,6 @@ import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
@@ -420,7 +419,7 @@ private fun DataLine(status: DataStatus, onAction: (HistoryAction) -> Unit = {})
             if (status.action == HistoryAction.PAUSE) {
                 LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             } else {
-                LinearProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(progress = { fraction }, modifier = Modifier.fillMaxWidth())
             }
         }
     }

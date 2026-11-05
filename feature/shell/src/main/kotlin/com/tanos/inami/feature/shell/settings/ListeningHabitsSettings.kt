@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,7 +97,6 @@ import androidx.compose.material3.InputChip
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.ui.text.input.ImeAction
 import kotlinx.coroutines.flow.StateFlow
@@ -348,23 +349,25 @@ internal fun AutoPlaylistsSettings(
                 enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
                 exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
             ) {
-                FilledTonalIconButton(
-                    onClick = {
-                        haptic.quickClick()
-                        viewModel.refreshAutoPlaylists()
-                    },
-                    enabled = !state.anyAutoPlaylistRefreshing,
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    AnimatedContent(
-                        targetState = state.anyAutoPlaylistRefreshing,
-                        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-                        label = "autoPlaylistRefreshAll",
-                    ) { refreshing ->
-                        if (refreshing) {
-                            LoadingIndicator(Modifier.size(24.dp))
-                        } else {
-                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh auto playlists")
+                InamiTooltip("Refresh auto playlists") {
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            viewModel.refreshAutoPlaylists()
+                        },
+                        enabled = !state.anyAutoPlaylistRefreshing,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        AnimatedContent(
+                            targetState = state.anyAutoPlaylistRefreshing,
+                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                            label = "autoPlaylistRefreshAll",
+                        ) { refreshing ->
+                            if (refreshing) {
+                                LoadingIndicator(Modifier.size(24.dp))
+                            } else {
+                                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh auto playlists")
+                            }
                         }
                     }
                 }
@@ -534,7 +537,7 @@ private fun AutoPlaylistCard(
                 }
             }
         }
-        Switch(checked = enabled, onCheckedChange = null, enabled = loaded)
+        InamiSwitch(checked = enabled, onCheckedChange = null, enabled = loaded)
     }
 }
 
@@ -613,7 +616,7 @@ internal fun ExclusionChips(
                                 trailingIcon = {
                                     Icon(Icons.Rounded.Close, contentDescription = "Stop leaving out $value", modifier = Modifier.size(18.dp))
                                 },
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                             )
                         }
                         AssistChip(
@@ -623,7 +626,7 @@ internal fun ExclusionChips(
                             },
                             label = { Text(kind.addLabel) },
                             leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            shape = RoundedCornerShape(32.dp),
+                            shape = MaterialTheme.shapes.extraLargeIncreased,
                         )
                     }
                     if (values.isEmpty()) SupportingLine(kind.emptyLabel)
@@ -679,7 +682,7 @@ private fun ExclusionPickerSheet(
                 leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { if (canAddTyped) pick(typed) }),
-                shape = RoundedCornerShape(28.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 modifier = Modifier.fillMaxWidth(),
             )
             LazyColumn(
@@ -699,7 +702,7 @@ private fun ExclusionPickerSheet(
                         index = index,
                         count = rows.size,
                         onClick = { pick(value) },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     ) {
                         Icon(
                             if (index == 0 && canAddTyped) Icons.Rounded.Add else if (artists) Icons.Rounded.Person else Icons.Rounded.MusicNote,
@@ -836,7 +839,7 @@ private fun MixNotice(icon: ImageVector, text: String, warning: Boolean = false)
     Surface(
         color = if (warning) colors.errorContainer else colors.secondaryContainer,
         contentColor = if (warning) colors.onErrorContainer else colors.onSecondaryContainer,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
@@ -895,7 +898,7 @@ private fun MixChip(label: String, selected: Boolean, onClick: () -> Unit, enabl
         selected = selected,
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
         label = { Text(label) },
         leadingIcon = if (selected) {
             { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(FilterChipDefaults.IconSize)) }

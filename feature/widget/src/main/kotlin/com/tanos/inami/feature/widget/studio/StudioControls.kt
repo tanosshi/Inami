@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.studio
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -28,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -85,7 +85,7 @@ internal fun StudioSwitchRow(index: Int, count: Int, title: String, subtitle: St
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        InamiSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -145,7 +145,7 @@ internal fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String
                 } else {
                     null
                 },
-                shape = RoundedCornerShape(12.dp),
+                shape = MaterialTheme.shapes.medium,
             )
         }
     }
@@ -193,7 +193,7 @@ internal fun <T> ShapeGrid(options: List<T>, selected: T, shapeOf: @Composable (
             Box(
                 Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh)
                     .clickable(role = Role.RadioButton) { if (!isSelected) { haptic.quickClick(); onSelect(option) } }
                     .semantics { contentDescription = label(option) },
@@ -270,7 +270,7 @@ private fun ColorPickerDialog(title: String, initial: Long?, allowAuto: Boolean,
         title = { Text(title) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Box(Modifier.fillMaxWidth().height(56.dp).clip(RoundedCornerShape(18.dp)).background(current))
+                Box(Modifier.fillMaxWidth().height(56.dp).clip(MaterialTheme.shapes.largeIncreased).background(current))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Swatches.forEach { swatch ->
                         Box(
@@ -348,7 +348,7 @@ internal fun EmptyNote(text: String, modifier: Modifier = Modifier) {
         modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .padding(20.dp),
         verticalAlignment = Alignment.CenterVertically,

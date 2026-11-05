@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui
 
+import androidx.compose.ui.graphics.Shape
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.ProviderSettingsSection
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -103,9 +105,12 @@ import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.tabularFigures
 
 private val ContentMaxWidth = 720.dp
-private val HeroShape = RoundedCornerShape(32.dp)
-private val CardShape = RoundedCornerShape(28.dp)
-private val ArtworkShape = RoundedCornerShape(12.dp)
+private val HeroShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
+private val CardShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLarge
+private val ArtworkShape: Shape
+    @Composable get() = MaterialTheme.shapes.medium
 
 @Composable
 fun HigherQualitySongsScreen(
@@ -133,20 +138,24 @@ fun HigherQualitySongsScreen(
                 title = { Text("Higher quality", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text("Swap lossy songs for lossless copies", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            haptic.quickClick()
-                            viewModel.scan()
-                        },
-                        enabled = !state.running && state.upgrade.phase != LibraryUpgradePhase.SCANNING,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Scan again")
+                    InamiTooltip("Scan again") {
+                        IconButton(
+                            onClick = {
+                                haptic.quickClick()
+                                viewModel.scan()
+                            },
+                            enabled = !state.running && state.upgrade.phase != LibraryUpgradePhase.SCANNING,
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Scan again")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -191,7 +200,7 @@ fun HigherQualitySongsScreen(
                         state = state,
                         onScan = viewModel::scan,
                         onCancel = viewModel::cancel,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
                 val blocker = state.blocker
@@ -202,7 +211,7 @@ fun HigherQualitySongsScreen(
                             onOpenSettingsCategory = onOpenSettingsCategory,
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .animateItem(),
+                                .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -215,7 +224,7 @@ fun HigherQualitySongsScreen(
                             retryEnabled = state.blocker == null,
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .animateItem(),
+                                .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -229,7 +238,7 @@ fun HigherQualitySongsScreen(
                             content = MaterialTheme.colorScheme.onErrorContainer,
                             modifier = Modifier
                                 .padding(top = 12.dp)
-                                .animateItem(),
+                                .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -276,7 +285,7 @@ fun HigherQualitySongsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 8.dp, vertical = 24.dp)
-                                    .animateItem(),
+                                    .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                             )
                         }
                     }
@@ -300,7 +309,7 @@ fun HigherQualitySongsScreen(
                                 haptic.quickClick()
                                 viewModel.dismiss(item.song.id)
                             },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -774,8 +783,10 @@ private fun UpgradeSongRow(
                             tint = MaterialTheme.colorScheme.error,
                         )
                     } else {
-                        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Close, contentDescription = "Keep current file and hide")
+                        InamiTooltip("Keep current file and hide") {
+                            IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Filled.Close, contentDescription = "Keep current file and hide")
+                            }
                         }
                     }
                 else -> Checkbox(checked = selected, onCheckedChange = null, enabled = selectable)

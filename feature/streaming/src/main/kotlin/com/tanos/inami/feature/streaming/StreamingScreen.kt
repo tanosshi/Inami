@@ -1,9 +1,7 @@
 package com.tanos.inami.feature.streaming
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.togetherWith
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +26,7 @@ fun StreamingScreen(
 
     AnimatedContent(
         targetState = screen,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = InamiMotion.current.crossfade(),
         label = "streamingTab",
         modifier = modifier,
     ) { target ->

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import androidx.compose.ui.graphics.Shape
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
@@ -91,7 +93,8 @@ import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.feature.library.lastfm.LastFmTrackCard
 import kotlinx.coroutines.launch
 
-internal val PropertiesCoverShape = RoundedCornerShape(36.dp)
+internal val PropertiesCoverShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
 internal val PropertiesCoverSize = 224.dp
 
 @Composable
@@ -208,14 +211,16 @@ fun SongPropertiesScreen(
                         enter = scaleIn(motion.fastSpatial()) + fadeIn(motion.fastEffects()),
                         exit = scaleOut(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
                     ) {
-                        IconButton(
-                            onClick = {
-                                haptic.sectionOpen()
-                                viewModel.startEditing()
-                            },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.Outlined.Edit, contentDescription = "Edit tags")
+                        InamiTooltip("Edit tags") {
+                            IconButton(
+                                onClick = {
+                                    haptic.sectionOpen()
+                                    viewModel.startEditing()
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Outlined.Edit, contentDescription = "Edit tags")
+                            }
                         }
                     }
                 },

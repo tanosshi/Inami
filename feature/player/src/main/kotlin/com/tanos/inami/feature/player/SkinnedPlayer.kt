@@ -9,8 +9,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -297,8 +295,8 @@ private fun GlassPortrait(
             Column(Modifier.fillMaxWidth().graphicsLayer { translationY = -8.dp.toPx() }) {
                 AnimatedVisibility(
                     visible = !model.lyricsInRegion,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
+                    exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
                 ) {
                     Column {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -527,7 +525,7 @@ private fun PlainPortrait(
         }
         val compactHeader: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = RoundedCornerShape(8.dp), crossfade = false)
+                ArtworkImage(model = song.artworkUri, contentDescription = null, modifier = Modifier.size(54.dp), shape = MaterialTheme.shapes.small, crossfade = false)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(song.title, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), fontWeight = FontWeight.SemiBold, color = playerInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(song.artist, style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp), color = playerInk.copy(alpha = 0.55f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -552,8 +550,8 @@ private fun PlainPortrait(
         Column(Modifier.fillMaxWidth().padding(horizontal = 30.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedVisibility(
                 visible = !model.lyricsInRegion,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
+                exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     model.at(PlayerActionPosition.TRACK_INFO_START).forEach { PlainCircleAction(it, model, callbacks) }
@@ -788,8 +786,8 @@ private fun PlayerCustomAction.plainIcon(state: PlayerUiState, active: Boolean):
 private fun SectionSeparator(model: SkinModel, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = model.showSectionSeparator && !model.lyricsInRegion,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
+        enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
+        exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
     ) {
         HorizontalDivider(modifier.fillMaxWidth(), thickness = 1.dp, color = playerInk.copy(alpha = 0.18f))
     }
@@ -808,10 +806,11 @@ private fun OneLineLyric(model: SkinModel, color: Color, modifier: Modifier = Mo
             lineHeight = if (base.lineHeight.isSpecified) base.lineHeight * scale else base.lineHeight,
         )
     }
+    val motion = InamiMotion.current
     AnimatedContent(
         targetState = line,
         transitionSpec = {
-            (slideInVertically { it } + fadeIn()) togetherWith (slideOutVertically { -it } + fadeOut())
+            (slideInVertically(motion.spatial()) { it } + fadeIn(motion.effects())) togetherWith (slideOutVertically(motion.spatial()) { -it } + fadeOut(motion.effects()))
         },
         contentKey = { it?.startMs },
         contentAlignment = Alignment.TopStart,
@@ -847,7 +846,7 @@ private fun CoverRegion(
     val haptic = LocalHapticController.current
     val scope = rememberCoroutineScope()
     val dragX = remember(model.song.id) { Animatable(0f) }
-    val returnDamping = InamiMotion.current.damping(0.7f)
+    val returnSpring = InamiMotion.current.tuned<Float>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
     val swipeThreshold = with(density) { 88.dp.toPx() }
     val current by rememberUpdatedState(callbacks)
     val tapLyrics by rememberUpdatedState(model.artworkTapShowsLyrics && model.lyricsAvailable)
@@ -888,11 +887,11 @@ private fun CoverRegion(
                         horizontal == false && dy < -swipeThreshold -> { haptic.quickClick(); current.onOpenQueue() }
                         horizontal == null && tapLyrics -> current.onToggleLyrics()
                     }
-                    scope.launch { dragX.animateTo(0f, spring(dampingRatio = returnDamping, stiffness = Spring.StiffnessMediumLow)) }
+                    scope.launch { dragX.animateTo(0f, returnSpring) }
                 }
             },
     ) {
-        Crossfade(targetState = model.lyricsInRegion, animationSpec = tween(280), label = "skinCoverOrLyrics") { lyrics ->
+        Crossfade(targetState = model.lyricsInRegion, animationSpec = InamiMotion.current.effects(), label = "skinCoverOrLyrics") { lyrics ->
             if (lyrics) {
                 Column(Modifier.fillMaxSize()) {
                     compactHeader?.let {
@@ -906,8 +905,8 @@ private fun CoverRegion(
                     val side = (minOf(maxWidth, maxHeight) - 6.dp).coerceIn(0.dp, cardMaxSize)
                     val playingScale by animateFloatAsState(
                         if (model.state.isPlaying) 1f else pausedScale,
-                        spring(
-                            dampingRatio = InamiMotion.current.damping(Spring.DampingRatioMediumBouncy),
+                        InamiMotion.current.tuned(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
                             stiffness = Spring.StiffnessMediumLow,
                         ),
                         label = "skinCardScale",

@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings.remote
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.clickable
@@ -10,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -20,8 +22,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -177,7 +177,7 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
     }
     if (connecting) {
         Dialog(onDismissRequest = { connecting = false }) {
-            Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 SettingsConnectionFlow(
                     sessionManager = manager,
                     initialDevice = initialDevice,
@@ -522,16 +522,18 @@ private fun PairedDeviceRow(
             )
         }
         Box {
-            IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${device.name}")
-            }
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() })
-                if (!device.revoked) {
-                    DropdownMenuItem(text = { Text("Change access") }, onClick = { menu = false; onChangeAccess() })
-                    DropdownMenuItem(text = { Text("Revoke") }, onClick = { menu = false; onRevoke() })
+            InamiTooltip("Actions for ${device.name}") {
+                IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${device.name}")
                 }
-                DropdownMenuItem(text = { Text("Forget") }, onClick = { menu = false; onForget() })
+            }
+            InamiDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                InamiDropdownMenuItem(text = "Rename", onClick = { menu = false; onRename() })
+                if (!device.revoked) {
+                    InamiDropdownMenuItem(text = "Change access", onClick = { menu = false; onChangeAccess() })
+                    InamiDropdownMenuItem(text = "Revoke", onClick = { menu = false; onRevoke() })
+                }
+                InamiDropdownMenuItem(text = "Forget", onClick = { menu = false; onForget() })
             }
         }
     }

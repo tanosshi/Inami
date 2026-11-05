@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
@@ -213,7 +214,7 @@ private fun LastFmAccountHero(profile: ProfileUiState, actions: LastFmSettingsAc
     val colors = MaterialTheme.colorScheme
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = if (profile.isLoggedIn) colors.primaryContainer else colors.surfaceContainerHigh,
         contentColor = if (profile.isLoggedIn) colors.onPrimaryContainer else colors.onSurface,
     ) {
@@ -305,7 +306,7 @@ private fun LastFmSurfacesCard(
 ) {
     val haptic = LocalHapticController.current
     val chipsEnabled = enabled && connected
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -316,7 +317,7 @@ private fun LastFmSurfacesCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = enabled, onCheckedChange = {
+                InamiSwitch(checked = enabled, onCheckedChange = {
                     haptic.toggleSwitch()
                     onEnabledChange(it)
                 })
@@ -367,7 +368,7 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
             .fillMaxWidth()
             .settingsRole(SettingsItemRole.PLAIN)
             .semantics { role = Role.Switch },
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = container,
         onClick = {
             haptic.toggleSwitch()
@@ -392,7 +393,7 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
                 )
             }
             // The whole card toggles; a second click target on the switch would double-fire.
-            Switch(checked = enabled, onCheckedChange = null)
+            InamiSwitch(checked = enabled, onCheckedChange = null)
         }
     }
 }

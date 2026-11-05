@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -109,14 +110,20 @@ private fun LibraryContent(
             InamiTopBar(
                 title = "Library",
                 actions = {
-                    IconButton(onClick = onOpenMostPlayed, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.QueryStats, contentDescription = "Most played")
+                    InamiTooltip("Most played") {
+                        IconButton(onClick = onOpenMostPlayed, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.QueryStats, contentDescription = "Most played")
+                        }
                     }
-                    IconButton(onClick = onOpenFolderPicker, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.CreateNewFolder, contentDescription = "Manage sources / scan")
+                    InamiTooltip("Manage sources / scan") {
+                        IconButton(onClick = onOpenFolderPicker, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.CreateNewFolder, contentDescription = "Manage sources / scan")
+                        }
                     }
-                    IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                    InamiTooltip("Settings") {
+                        IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                        }
                     }
                 },
             )

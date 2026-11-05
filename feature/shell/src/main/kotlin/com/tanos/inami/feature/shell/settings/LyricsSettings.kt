@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Remove
@@ -97,7 +97,7 @@ internal fun LyricsSettingsContent(
         ) {
             LyricsLook.entries.forEach { option ->
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = settings.lyricsLook == option,
                     onClick = {
                         if (settings.lyricsLook != option) {
@@ -282,7 +282,7 @@ private fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit) 
                 color = if (draft == 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 modifier = Modifier.weight(1f),
             )
-            AnimatedVisibility(visible = draft != 0, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(visible = draft != 0, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
                 TextButton(
                     onClick = {
                         haptic.quickClick()
@@ -293,14 +293,16 @@ private fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit) 
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.microDialPrecision()
-                    commit(draft - LYRICS_TIMING_OFFSET_STEP_MS)
-                },
-                enabled = draft > -LYRICS_TIMING_OFFSET_LIMIT_MS,
-                shapes = IconButtonDefaults.shapes(),
-            ) { Icon(Icons.Filled.Remove, contentDescription = "Show lyrics later") }
+            InamiTooltip("Show lyrics later") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.microDialPrecision()
+                        commit(draft - LYRICS_TIMING_OFFSET_STEP_MS)
+                    },
+                    enabled = draft > -LYRICS_TIMING_OFFSET_LIMIT_MS,
+                    shapes = IconButtonDefaults.shapes(),
+                ) { Icon(Icons.Filled.Remove, contentDescription = "Show lyrics later") }
+            }
             Slider(
                 value = draft.toFloat(),
                 onValueChange = { raw ->
@@ -319,14 +321,16 @@ private fun LyricsTimingOffsetRow(offsetMs: Int, onOffsetChange: (Int) -> Unit) 
                         stateDescription = timingOffsetLabel(draft)
                     },
             )
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.microDialPrecision()
-                    commit(draft + LYRICS_TIMING_OFFSET_STEP_MS)
-                },
-                enabled = draft < LYRICS_TIMING_OFFSET_LIMIT_MS,
-                shapes = IconButtonDefaults.shapes(),
-            ) { Icon(Icons.Filled.Add, contentDescription = "Show lyrics earlier") }
+            InamiTooltip("Show lyrics earlier") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.microDialPrecision()
+                        commit(draft + LYRICS_TIMING_OFFSET_STEP_MS)
+                    },
+                    enabled = draft < LYRICS_TIMING_OFFSET_LIMIT_MS,
+                    shapes = IconButtonDefaults.shapes(),
+                ) { Icon(Icons.Filled.Add, contentDescription = "Show lyrics earlier") }
+            }
         }
     }
 }

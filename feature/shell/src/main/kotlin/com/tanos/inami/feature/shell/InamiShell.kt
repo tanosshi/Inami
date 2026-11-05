@@ -1,10 +1,16 @@
 package com.tanos.inami.feature.shell
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.data.PluginLinkInbox
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.designsystem.InamiMotion
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -20,8 +26,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.tanos.inami.designsystem.component.LocalPlayerSharedTransition
 import com.tanos.inami.designsystem.component.PlayerSharedTransition
 import com.tanos.inami.designsystem.component.PlayerArtworkTheme
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -30,7 +34,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -52,7 +55,6 @@ import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -600,14 +602,19 @@ private fun InamiShellContent(
                     }
                 },
                 largeTitle = true,
-                actionsBesideLargeTitle = true,
                 actions = {
                     if (selectedSettingsCategory == null) {
-                        IconButton(onClick = { settingsSearchActive = !settingsSearchActive }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(
-                                imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
-                                contentDescription = if (settingsSearchActive) "Close settings search" else "Search settings",
-                            )
+                        val searchLabel = if (settingsSearchActive) "Close settings search" else "Search settings"
+                        InamiTooltip(searchLabel) {
+                            IconButton(
+                                onClick = { haptic.quickClick(); settingsSearchActive = !settingsSearchActive },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = if (settingsSearchActive) Icons.Filled.Close else Icons.Filled.Search,
+                                    contentDescription = searchLabel,
+                                )
+                            }
                         }
                     }
                 },
@@ -845,8 +852,10 @@ private fun InamiShellContent(
                                 TopAppBar(
                                     title = { Text("Search") },
                                     navigationIcon = {
-                                        IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
-                                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                        InamiTooltip("Back") {
+                                            IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
+                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                            }
                                         }
                                     },
                                 )
@@ -1126,7 +1135,7 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
             .statusBarsPadding()
             .padding(top = 8.dp)
             .size(width = 36.dp, height = 4.dp)
-            .clip(RoundedCornerShape(2.dp))
+            .clip(MaterialTheme.shapes.extraSmall)
             .background(color),
     )
 }
@@ -1225,38 +1234,28 @@ private fun FullScreenOverlay(
     onBack: () -> Unit,
     centeredTitle: Boolean = false,
     largeTitle: Boolean = false,
-    actionsBesideLargeTitle: Boolean = false,
     actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
-    BackHandler(onBack = onBack)
-    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+    val backPreview = rememberPredictiveBack(onBack = onBack)
+    val collapse = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Surface(modifier = Modifier.fillMaxSize().predictiveBack(backPreview), color = MaterialTheme.colorScheme.surface) {
         Scaffold(
+            modifier = if (largeTitle) Modifier.nestedScroll(collapse.nestedScrollConnection) else Modifier,
             topBar = {
                 val navIcon: @Composable () -> Unit = {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 }
                 if (largeTitle) {
-                    LargeTopAppBar(
-                        title = {
-                            if (actionsBesideLargeTitle) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(title, style = MaterialTheme.typography.headlineLarge)
-                                    actions()
-                                }
-                            } else {
-                                Text(title, style = MaterialTheme.typography.headlineLarge)
-                            }
-                        },
+                    LargeFlexibleTopAppBar(
+                        title = { Text(title) },
                         navigationIcon = navIcon,
-                        actions = { if (!actionsBesideLargeTitle) actions() },
-                        expandedHeight = 96.dp,
+                        actions = { actions() },
+                        scrollBehavior = collapse,
                     )
                 } else if (centeredTitle) {
                     androidx.compose.material3.CenterAlignedTopAppBar(

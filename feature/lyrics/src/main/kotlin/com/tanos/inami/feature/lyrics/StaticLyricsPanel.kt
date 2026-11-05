@@ -7,7 +7,6 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -124,7 +123,7 @@ private fun staticLineTransition(animation: LyricsAnimation, motion: InamiMotion
         animation == LyricsAnimation.SNAPPY -> fadeIn(motion.fastEffects()) to fadeOut(motion.fastEffects())
         animation == LyricsAnimation.BOUNCY -> {
             val bounce: FiniteAnimationSpec<IntOffset> = if (motion.decorative) {
-                spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
+                motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
             } else {
                 motion.spatial()
             }

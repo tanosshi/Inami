@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.download
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,9 +60,9 @@ fun DownloadRow(
                         label = "downloadProgress",
                     )
                     if (state.totalBytes == null || state.progress <= 0f) {
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                     } else {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { animated },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -112,13 +113,17 @@ private fun DownloadActions(
     val haptic = LocalHapticController.current
     when (state) {
         DownloadState.Queued, is DownloadState.Running ->
-            IconButton(onClick = { haptic.quickClick(); onCancel() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
+            InamiTooltip("Cancel download") {
+                IconButton(onClick = { haptic.quickClick(); onCancel() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Cancel, contentDescription = "Cancel download")
+                }
             }
 
         is DownloadState.WaitingForPermission ->
-            IconButton(onClick = onRecoverPermission, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Choose download folder")
+            InamiTooltip("Choose download folder") {
+                IconButton(onClick = onRecoverPermission, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Choose download folder")
+                }
             }
 
         is DownloadState.Failed,

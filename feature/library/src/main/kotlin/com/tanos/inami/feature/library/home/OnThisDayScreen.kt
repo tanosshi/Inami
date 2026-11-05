@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -136,19 +138,21 @@ private fun OnThisDayList(
                     Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Text("Shuffle", Modifier.padding(start = 8.dp))
                 }
-                FilledTonalIconButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onSave()
-                    },
-                    enabled = !saving,
-                    shapes = IconButtonDefaults.shapes(),
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    if (saving) {
-                        LoadingIndicator(Modifier.size(24.dp))
-                    } else {
-                        Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Save as playlist")
+                InamiTooltip("Save as playlist") {
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onSave()
+                        },
+                        enabled = !saving,
+                        shapes = IconButtonDefaults.shapes(),
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        if (saving) {
+                            LoadingIndicator(Modifier.size(24.dp))
+                        } else {
+                            Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = "Save as playlist")
+                        }
                     }
                 }
             }
@@ -178,7 +182,7 @@ private fun OnThisDayList(
                 val isFirst = index == 0
                 Surface(
                     modifier = Modifier
-                        .animateItem()
+                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = segmentTopGap(isFirst)),
                     shape = segmentShape(isFirst, index == year.songs.lastIndex),

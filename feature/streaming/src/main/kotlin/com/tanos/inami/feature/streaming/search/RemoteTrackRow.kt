@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.filled.Download
@@ -18,8 +20,6 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +84,7 @@ fun RemoteTrackRow(
                 model = track.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
             )
             if (isResolving) {
                 LoadingIndicator(
@@ -131,16 +131,18 @@ fun RemoteTrackRow(
         }
 
         Box {
-            IconButton(onClick = { menuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = "More actions for ${track.title}",
-                )
+            InamiTooltip("More actions for ${track.title}") {
+                IconButton(onClick = { menuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        imageVector = Icons.Filled.MoreVert,
+                        contentDescription = "More actions for ${track.title}",
+                    )
+                }
             }
-            DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+            InamiDropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
                 if (streamable) {
-                    DropdownMenuItem(
-                        text = { Text("Add to queue") },
+                    InamiDropdownMenuItem(
+                        text = "Add to queue",
                         leadingIcon = { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, contentDescription = null) },
                         onClick = {
                             menuExpanded = false
@@ -148,24 +150,24 @@ fun RemoteTrackRow(
                             onEnqueue()
                         },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Download MP3") },
+                    InamiDropdownMenuItem(
+                        text = "Download MP3",
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                         onClick = { menuExpanded = false; download(DownloadFormat.MP3) },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Download FLAC") },
+                    InamiDropdownMenuItem(
+                        text = "Download FLAC",
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                         onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
                     )
                 } else {
-                    DropdownMenuItem(
-                        text = { Text("Stream now") },
+                    InamiDropdownMenuItem(
+                        text = "Stream now",
                         leadingIcon = { Icon(Icons.Filled.PlayArrow, contentDescription = null) },
                         onClick = { menuExpanded = false; play() },
                     )
-                    DropdownMenuItem(
-                        text = { Text("Download from Soulseek") },
+                    InamiDropdownMenuItem(
+                        text = "Download from Soulseek",
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
                         onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
                     )

@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -105,7 +104,7 @@ fun AmbiencePanel(
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
             ) {
                 Text(
                     "USB DAC direct output sends audio straight to the DAC, so Android can't mix Ambience in. " +
@@ -158,7 +157,7 @@ fun AmbiencePanel(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 timerPresetMinutes.forEach { minutes ->
                     AssistChip(
-                        shape = RoundedCornerShape(32.dp),
+                        shape = MaterialTheme.shapes.extraLargeIncreased,
                         enabled = state.isOn,
                         onClick = {
                             haptic.successPulse()
@@ -169,7 +168,7 @@ fun AmbiencePanel(
                 }
                 if (state.timerEndsAtMs != null) {
                     AssistChip(
-                        shape = RoundedCornerShape(32.dp),
+                        shape = MaterialTheme.shapes.extraLargeIncreased,
                         onClick = {
                             haptic.quickClick()
                             viewModel.cancelTimer()

@@ -1,5 +1,11 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LoadingIndicator
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -7,7 +13,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -33,17 +38,11 @@ import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Button
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -51,7 +50,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -259,13 +257,10 @@ fun CustomProviderEditorScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text("Custom provider") },
-                navigationIcon = {
-                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            InamiTopBar(
+                title = "Custom provider",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Back",
             )
         },
         bottomBar = {
@@ -296,13 +291,12 @@ fun CustomProviderEditorScreen(
                                 is CustomProviderTestState.Success -> "success"
                                 else -> "idle"
                             },
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = InamiMotion.current.crossfade(),
                             label = "test button icon",
                         ) { state ->
                             when (state) {
-                                "running" -> CircularProgressIndicator(
+                                "running" -> LoadingIndicator(
                                     modifier = Modifier.height(18.dp).widthIn(min = 18.dp, max = 18.dp),
-                                    strokeWidth = 2.dp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 "success" -> Icon(Icons.Filled.Check, contentDescription = null)
@@ -341,8 +335,8 @@ fun CustomProviderEditorScreen(
                 val errorMessage = validationMessage ?: (testState as? CustomProviderTestState.Failure)?.message
                 AnimatedVisibility(
                     visible = errorMessage != null,
-                    enter = fadeIn() + slideInVertically { -it },
-                    exit = fadeOut() + slideOutVertically { -it },
+                    enter = fadeIn(InamiMotion.current.effects()) + slideInVertically(InamiMotion.current.spatial()) { -it },
+                    exit = fadeOut(InamiMotion.current.effects()) + slideOutVertically(InamiMotion.current.spatial()) { -it },
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp),
                 ) {
                     errorMessage?.let { ResultCard(false, it) }
@@ -409,13 +403,13 @@ fun CustomProviderEditorScreen(
                             Text("Load an existing-provider preset")
                             Icon(Icons.Filled.ExpandMore, contentDescription = null)
                         }
-                        DropdownMenu(
+                        InamiDropdownMenu(
                             expanded = presetMenuExpanded,
                             onDismissRequest = { presetMenuExpanded = false },
                         ) {
                             presets.forEach { preset ->
-                                DropdownMenuItem(
-                                    text = { Text(preset.name) },
+                                InamiDropdownMenuItem(
+                                    text = preset.name,
                                     onClick = {
                                         haptic.quickClick()
                                         name = preset.name
@@ -445,7 +439,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderResponseFormat.entries.forEach { option ->
                             FilterChip(
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                                 selected = responseFormat == option,
                                 onClick = {
                                     haptic.quickClick()
@@ -463,7 +457,7 @@ fun CustomProviderEditorScreen(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CustomProviderCategory.entries.forEach { option ->
                             FilterChip(
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                                 selected = category == option,
                                 onClick = {
                                     haptic.quickClick()
@@ -488,7 +482,7 @@ fun CustomProviderEditorScreen(
                     if (responseFormat != CustomProviderResponseFormat.TEXT) Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(
@@ -558,15 +552,15 @@ fun CustomProviderEditorScreen(
                     }
                     AnimatedVisibility(
                         visible = advancedExpanded,
-                        enter = fadeIn() + slideInVertically(),
-                        exit = fadeOut() + slideOutVertically(),
+                        enter = fadeIn(InamiMotion.current.effects()) + slideInVertically(InamiMotion.current.spatial()),
+                        exit = fadeOut(InamiMotion.current.effects()) + slideOutVertically(InamiMotion.current.spatial()),
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text("Method", style = MaterialTheme.typography.titleSmall)
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 CustomProviderHttpMethod.entries.forEach { option ->
                                     FilterChip(
-                                        shape = RoundedCornerShape(32.dp),
+                                        shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = method == option,
                                         onClick = { haptic.quickClick(); methodName = option.name; onResetTest() },
                                         label = { Text(option.name) },
@@ -675,7 +669,7 @@ private fun ProviderTestResultDialog(
                         Surface(
                             shape = MaterialTheme.shapes.medium,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            modifier = Modifier.fillMaxWidth().animateContentSize(),
+                            modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
                         ) {
                             Text(
                                 responseSample,

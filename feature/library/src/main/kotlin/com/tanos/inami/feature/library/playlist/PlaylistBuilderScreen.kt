@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.InamiMotion
@@ -10,8 +11,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.animateColorAsState
@@ -30,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,14 +36,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -76,7 +72,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
@@ -88,8 +83,6 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -114,12 +107,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -574,35 +565,41 @@ private fun PlaylistBuilderContent(
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.weight(1f).padding(start = 12.dp),
                         )
-                        IconButton(
-                            onClick = {
-                                selectedSongIds = detail.tracks.mapTo(hashSetOf(), Song::id)
-                                selectedOnlineTrackIds = detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId)
-                                selectedPendingIds = detail.pendingTracks.mapTo(hashSetOf()) { it.pending.downloadId }
-                            },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(
-                                imageVector = if (allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
-                                contentDescription = "Select all songs",
-                            )
+                        InamiTooltip("Select all songs") {
+                            IconButton(
+                                onClick = {
+                                    selectedSongIds = detail.tracks.mapTo(hashSetOf(), Song::id)
+                                    selectedOnlineTrackIds = detail.onlineTracks.mapTo(hashSetOf(), RemoteTrack::sourceId)
+                                    selectedPendingIds = detail.pendingTracks.mapTo(hashSetOf()) { it.pending.downloadId }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(
+                                    imageVector = if (allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                    contentDescription = "Select all songs",
+                                )
+                            }
                         }
-                        IconButton(onClick = ::clearSelection, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                        InamiTooltip("Close selection") {
+                            IconButton(onClick = ::clearSelection, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                            }
                         }
                     } else {
-                        IconButton(
-                            onClick = onNavigateUp,
-                            shapes = IconButtonDefaults.shapes(),
-                            colors = if (immersive) {
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-                                )
-                            } else {
-                                IconButtonDefaults.iconButtonColors()
-                            },
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        InamiTooltip("Back") {
+                            IconButton(
+                                onClick = onNavigateUp,
+                                shapes = IconButtonDefaults.shapes(),
+                                colors = if (immersive) {
+                                    IconButtonDefaults.filledTonalIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                                    )
+                                } else {
+                                    IconButtonDefaults.iconButtonColors()
+                                },
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
                         if (immersive) {
                             Text(
@@ -1474,7 +1471,7 @@ private fun PlaylistTrackList(
                         onRetry = { onRetryPendingTrack(row.item) },
                         onRemove = { onRemovePendingTrack(row.item.pending) },
                         modifier = Modifier
-                            .animateItem()
+                            .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                             .testTag("pending_track_$downloadId"),
                     )
                 }
@@ -1706,8 +1703,10 @@ internal fun PlaylistTrackRow(
         AnimatedVisibility(visible = unavailable) {
             MissingSongIndicator(recovery)
         }
-        IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+        InamiTooltip("Track options") {
+            IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+            }
         }
     }
 }
@@ -1905,7 +1904,7 @@ private fun OnlineTrackSkeletonRow(
             Box(
                 Modifier
                     .size(14.dp)
-                    .background(color, RoundedCornerShape(4.dp)),
+                    .background(color, MaterialTheme.shapes.extraSmall),
             )
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1913,16 +1912,16 @@ private fun OnlineTrackSkeletonRow(
                 Modifier
                     .fillMaxWidth(0.55f)
                     .height(14.dp)
-                    .background(color, RoundedCornerShape(7.dp)),
+                    .background(color, MaterialTheme.shapes.small),
             )
             Box(
                 Modifier
                     .fillMaxWidth(0.35f)
                     .height(11.dp)
-                    .background(color.copy(alpha = alpha * 0.7f), RoundedCornerShape(6.dp)),
+                    .background(color.copy(alpha = alpha * 0.7f), MaterialTheme.shapes.small),
             )
         }
-        Box(Modifier.padding(12.dp).size(20.dp).background(color, RoundedCornerShape(10.dp)))
+        Box(Modifier.padding(12.dp).size(20.dp).background(color, MaterialTheme.shapes.medium))
     }
 }
 
@@ -2005,8 +2004,10 @@ private fun OnlineTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+        InamiTooltip("Track options") {
+            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+            }
         }
     }
 }

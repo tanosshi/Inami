@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +25,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -54,7 +55,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -79,12 +79,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation3.runtime.NavKey
@@ -836,13 +834,12 @@ private fun AlbumDetailContent(
                         model = artworkUri,
                         contentDescription = "$title artwork",
                         modifier = Modifier.size(160.dp),
-                        shape = RoundedCornerShape(6.dp),
+                        shape = MaterialTheme.shapes.small,
                     )
                     Column(Modifier.weight(1f)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -854,11 +851,13 @@ private fun AlbumDetailContent(
                         )
                         Spacer(Modifier.height(8.dp))
                         Row {
-                            IconButton(onClick = onToggleFavorite, enabled = playEnabled, shapes = IconButtonDefaults.shapes()) {
-                                Icon(
-                                    if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                    contentDescription = if (favorite) "Unlike album" else "Like album",
-                                )
+                            InamiTooltip(if (favorite) "Unlike album" else "Like album") {
+                                IconButton(onClick = onToggleFavorite, enabled = playEnabled, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(
+                                        if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                        contentDescription = if (favorite) "Unlike album" else "Like album",
+                                    )
+                                }
                             }
                         }
                     }
@@ -869,22 +868,22 @@ private fun AlbumDetailContent(
                         onClick = onPlay,
                         enabled = playEnabled && songs.isNotEmpty(),
                         modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                        shape = RoundedCornerShape(21.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                     ) {
                         Icon(Icons.Filled.PlayArrow, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Play", fontSize = 16.sp)
+                        Text("Play", style = MaterialTheme.typography.titleMedium)
                     }
                     OutlinedButton(
                         onClick = onShuffle,
                         enabled = playEnabled && songs.isNotEmpty(),
                         modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                        shape = RoundedCornerShape(21.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                         colors = ButtonDefaults.outlinedButtonColors(),
                     ) {
                         Icon(Icons.Filled.Shuffle, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", fontSize = 16.sp)
+                        Text("Shuffle", style = MaterialTheme.typography.titleMedium)
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -917,8 +916,10 @@ private fun AlbumDetailContent(
                     }
                 },
                 trailingContent = {
-                    IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+                    InamiTooltip("Track options") {
+                        IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
+                        }
                     }
                 },
             )
@@ -928,7 +929,7 @@ private fun AlbumDetailContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .animateItem()
+                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                         .padding(horizontal = 24.dp, vertical = 20.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -944,12 +945,11 @@ private fun AlbumDetailContent(
         }
         if (missingSongs.isNotEmpty()) {
             item {
-                Column(Modifier.fillMaxWidth().animateItem().padding(top = 12.dp)) {
+                Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()).padding(top = 12.dp)) {
                     HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
                     Text(
                         text = "Missing",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                     )
@@ -959,7 +959,7 @@ private fun AlbumDetailContent(
                 val isLoading = track.title in missingSongLoadingKeys
                 ListItem(
                     modifier = Modifier
-                        .animateItem()
+                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                         .combinedClickable(
                             onClick = { onMissingSongClick(track) },
                             onLongClick = { onMissingSongOptions(track) },
@@ -979,8 +979,10 @@ private fun AlbumDetailContent(
                         if (isLoading) {
                             LoadingIndicator(modifier = Modifier.size(22.dp))
                         } else {
-                            IconButton(onClick = { onMissingSongOptions(track) }, shapes = IconButtonDefaults.shapes()) {
-                                Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
+                            InamiTooltip("Options for ${track.title}") {
+                                IconButton(onClick = { onMissingSongOptions(track) }, shapes = IconButtonDefaults.shapes()) {
+                                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
+                                }
                             }
                         }
                     },
@@ -1040,8 +1042,7 @@ private fun MissingSongActionsSheet(
                 Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
                     Text(
                         text = track.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1052,8 +1053,10 @@ private fun MissingSongActionsSheet(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                InamiTooltip("Close") {
+                    IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                    }
                 }
             }
             HorizontalDivider(Modifier.padding(vertical = 6.dp))
@@ -1119,24 +1122,21 @@ private fun DetailHero(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 if (onNavigateUp != null) {
-                    IconButton(
-                        onClick = onNavigateUp,
-                        modifier = Modifier.align(Alignment.Start),
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back", modifier = Modifier.align(Alignment.Start)) {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 }
                 ArtworkImage(
                     model = artworkUri,
                     contentDescription = null,
                     modifier = Modifier.size(220.dp),
-                    shape = if (circularArt) CircleShape else RoundedCornerShape(16.dp),
+                    shape = if (circularArt) CircleShape else MaterialTheme.shapes.large,
                 )
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineMediumEmphasized,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 16.dp),
                 )
@@ -1150,7 +1150,7 @@ private fun DetailHero(
                 Button(
                     onClick = onPlay,
                     enabled = playEnabled,
-                    shape = RoundedCornerShape(24.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier.padding(top = 16.dp),
                 ) {
                     Icon(
@@ -1166,8 +1166,7 @@ private fun DetailHero(
             item {
                 Text(
                     text = listHeading,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleLargeEmphasized,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
@@ -1175,7 +1174,7 @@ private fun DetailHero(
         items(songs, key = { it.id }) { song ->
             ListItem(
                 modifier = Modifier
-                    .animateItem()
+                    .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                     .clickable { onSongClick(song.id) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 headlineContent = {
@@ -1194,7 +1193,7 @@ private fun DetailHero(
                         model = song.artworkUri,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        shape = RoundedCornerShape(8.dp),
+                        shape = MaterialTheme.shapes.small,
                     )
                 },
             )
@@ -1277,12 +1276,10 @@ private fun ArtistHero(
                         ),
                 )
                 if (onNavigateUp != null) {
-                    IconButton(
-                        onClick = onNavigateUp,
-                        modifier = Modifier.align(Alignment.TopStart).padding(8.dp),
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back", modifier = Modifier.align(Alignment.TopStart).padding(8.dp)) {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 }
                 Column(
@@ -1293,8 +1290,7 @@ private fun ArtistHero(
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.headlineLarge,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.headlineLargeEmphasized,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -1317,21 +1313,21 @@ private fun ArtistHero(
                     onClick = onPlay,
                     enabled = playEnabled,
                     modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(23.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Play", fontSize = 16.sp)
+                    Text("Play", style = MaterialTheme.typography.titleMedium)
                 }
                 OutlinedButton(
                     onClick = onRadio,
                     enabled = playEnabled,
                     modifier = Modifier.weight(1f).heightIn(min = 46.dp),
-                    shape = RoundedCornerShape(23.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                 ) {
                     Icon(Icons.Filled.Radio, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
-                    Text("Radio", fontSize = 16.sp)
+                    Text("Radio", style = MaterialTheme.typography.titleMedium)
                 }
             }
         }
@@ -1362,14 +1358,16 @@ private fun ArtistHero(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.Center,
                     ) {
-                        IconButton(
-                            enabled = songPagerState.currentPage > 0,
-                            onClick = {
-                                scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage - 1) }
-                            },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous songs")
+                        InamiTooltip("Previous songs") {
+                            IconButton(
+                                enabled = songPagerState.currentPage > 0,
+                                onClick = {
+                                    scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage - 1) }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Previous songs")
+                            }
                         }
                         Text(
                             text = "${songPagerState.currentPage + 1}/${songPages.size}",
@@ -1377,14 +1375,16 @@ private fun ArtistHero(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 12.dp),
                         )
-                        IconButton(
-                            enabled = songPagerState.currentPage < songPages.lastIndex,
-                            onClick = {
-                                scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage + 1) }
-                            },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next songs")
+                        InamiTooltip("Next songs") {
+                            IconButton(
+                                enabled = songPagerState.currentPage < songPages.lastIndex,
+                                onClick = {
+                                    scope.launch { songPagerState.animateScrollToPage(songPagerState.currentPage + 1) }
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next songs")
+                            }
                         }
                     }
                 }
@@ -1442,14 +1442,15 @@ private fun ArtistSectionHeader(title: String, onClick: (() -> Unit)? = null) {
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineSmallEmphasized,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
         if (onClick != null) {
-            IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
+            InamiTooltip("Show more $title") {
+                IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Show more $title")
+                }
             }
         }
     }
@@ -1473,7 +1474,7 @@ private fun OnlineArtistSongRow(track: RemoteTrack, onClick: () -> Unit) {
                 model = track.thumbnailUrl,
                 contentDescription = null,
                 modifier = Modifier.size(54.dp),
-                shape = RoundedCornerShape(7.dp),
+                shape = MaterialTheme.shapes.small,
             )
         },
     )
@@ -1492,7 +1493,7 @@ private fun ArtistSongRow(
         headlineContent = {
             Text(
                 text = song.title,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.bodyLargeEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -1528,12 +1529,14 @@ private fun ArtistSongRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(54.dp),
-                shape = RoundedCornerShape(7.dp),
+                shape = MaterialTheme.shapes.small,
             )
         },
         trailingContent = {
-            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${song.title}")
+            InamiTooltip("Options for ${song.title}") {
+                IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${song.title}")
+                }
             }
         },
     )

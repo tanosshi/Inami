@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings.remote
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -171,11 +172,15 @@ private fun SourceRow(
             Text(PlayHereSettingsText.description(source), style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        IconButton(onClick = { haptic.quickClick(); onUp?.invoke() }, enabled = onUp != null, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Try ${PlayHereSettingsText.name(source)} earlier")
+        InamiTooltip("Try ${PlayHereSettingsText.name(source)} earlier") {
+            IconButton(onClick = { haptic.quickClick(); onUp?.invoke() }, enabled = onUp != null, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.KeyboardArrowUp, contentDescription = "Try ${PlayHereSettingsText.name(source)} earlier")
+            }
         }
-        IconButton(onClick = { haptic.quickClick(); onDown?.invoke() }, enabled = onDown != null, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Try ${PlayHereSettingsText.name(source)} later")
+        InamiTooltip("Try ${PlayHereSettingsText.name(source)} later") {
+            IconButton(onClick = { haptic.quickClick(); onDown?.invoke() }, enabled = onDown != null, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.KeyboardArrowDown, contentDescription = "Try ${PlayHereSettingsText.name(source)} later")
+            }
         }
     }
 }

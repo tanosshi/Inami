@@ -5,9 +5,10 @@
 
 package com.tanos.inami.feature.library.detail
 
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -82,10 +83,8 @@ import com.tanos.inami.designsystem.PagerSwipeHaptics
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -217,8 +216,10 @@ fun CollectionDetailPresentation(
             LazyColumn(modifier = Modifier.fillMaxSize(), state = listState, contentPadding = listPadding) {
                 if (onNavigateUp != null && !poster) {
                     item(key = "collection-back") {
-                        IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        InamiTooltip("Back") {
+                            IconButton(onClick = onNavigateUp, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            }
                         }
                     }
                 }
@@ -242,13 +243,17 @@ fun CollectionDetailPresentation(
                                 onToggle = onToggleLiked,
                             )
                             if (onAddMusic != null && policy.playlistEditing) {
-                                IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Filled.Add, contentDescription = "Add music")
+                                InamiTooltip("Add music") {
+                                    IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) {
+                                        Icon(Icons.Filled.Add, contentDescription = "Add music")
+                                    }
                                 }
                             }
                             if (onCollectionOptions != null) {
-                                IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
+                                InamiTooltip("Collection options") {
+                                    IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
+                                        Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
+                                    }
                                 }
                             }
                         }
@@ -314,8 +319,10 @@ fun CollectionDetailPresentation(
             Row(
                 Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                InamiTooltip("Back") {
+                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 }
             }
         }
@@ -458,18 +465,24 @@ private fun CollectionMetadata(
         Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))
         Row {
-            IconButton(onClick = onToggleLiked, enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.favoritesEditing, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                    contentDescription = if (liked) "Unlike" else "Like",
-                )
+            InamiTooltip(if (liked) "Unlike" else "Like") {
+                IconButton(onClick = onToggleLiked, enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.favoritesEditing, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                        contentDescription = if (liked) "Unlike" else "Like",
+                    )
+                }
             }
             if (onAddMusic != null && com.tanos.inami.app.LocalBackendUiPolicy.current.playlistEditing) {
-                IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Add, contentDescription = "Add music") }
+                InamiTooltip("Add music") {
+                    IconButton(onClick = onAddMusic, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Add, contentDescription = "Add music") }
+                }
             }
             if (onCollectionOptions != null) {
-                IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
+                InamiTooltip("Collection options") {
+                    IconButton(onClick = onCollectionOptions, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Collection options")
+                    }
                 }
             }
         }
@@ -558,8 +571,7 @@ private fun LazyListScope.missingSongItems(
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
                 Text(
                     "Missing",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
                 )
@@ -671,7 +683,9 @@ internal fun CollectionSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.MoreVert, contentDescription = "Track options") }
+        InamiTooltip("Track options") {
+            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.MoreVert, contentDescription = "Track options") }
+        }
         handle?.invoke()
     }
 }
@@ -724,14 +738,16 @@ internal fun ArtistOnlineSongRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(
-            onClick = {
-                haptic.accordionUnfold()
-                onOptions()
-            },
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "More actions for ${track.title}")
+        InamiTooltip("More actions for ${track.title}") {
+            IconButton(
+                onClick = {
+                    haptic.accordionUnfold()
+                    onOptions()
+                },
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "More actions for ${track.title}")
+            }
         }
     }
 }
@@ -743,14 +759,12 @@ private val DETAIL_ROW_HEIGHT = 68.dp
 
 @Composable
 private fun EmptyCollection(kind: CollectionDetailKind) {
-    Column(
-        Modifier.fillMaxWidth().padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        Text("This ${kind.name.lowercase()} is empty", style = MaterialTheme.typography.titleMedium)
-        Text("No indexed tracks found.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
+    InamiEmptyState(
+        message = "This ${kind.name.lowercase()} is empty",
+        hint = "No indexed tracks found.",
+        compact = true,
+        modifier = Modifier.padding(vertical = 16.dp),
+    )
 }
 
 @Composable
@@ -804,8 +818,10 @@ fun YouTubeMusicPlaylistPresentation(
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
                 item(key = "collection-back") {
-                    IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 }
                 item(key = "collection-hero") {
@@ -849,8 +865,10 @@ fun YouTubeMusicPlaylistPresentation(
             Row(
                 Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
             ) {
-                IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                InamiTooltip("Back") {
+                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    }
                 }
             }
         }
@@ -1110,12 +1128,10 @@ private fun ArtistDetailColumn(
                     ),
                 )
                 if (onNavigateUp != null) {
-                    IconButton(
-                        onClick = onNavigateUp,
-                        modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp),
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back", modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)) {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 }
                 Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(24.dp, 16.dp)) {
@@ -1194,7 +1210,7 @@ private fun ArtistDetailColumn(
                     resolving = track.sourceId in onlineResolvingIds,
                     onClick = { onOnlineSongClick(track) },
                     onOptions = { onOnlineSongOptions(track) },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                 )
             }
         } else if (onlineLoading) {
@@ -1203,7 +1219,7 @@ private fun ArtistDetailColumn(
                     "Looking for songs by $title…",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.animateItem().fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }

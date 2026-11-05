@@ -13,7 +13,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.ui.Alignment
@@ -146,7 +145,7 @@ private fun AmbienceLinkRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(8.dp))
+            .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(interactionSource = surface.interactionSource, indication = LocalIndication.current) {

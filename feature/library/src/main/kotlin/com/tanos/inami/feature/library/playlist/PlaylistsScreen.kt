@@ -2,12 +2,9 @@ package com.tanos.inami.feature.library.playlist
 
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ProviderCapability
-import com.tanos.inami.common.userMessage
 
-import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,8 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -37,7 +31,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
@@ -55,7 +48,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.focus.FocusRequester
@@ -89,9 +81,7 @@ import com.tanos.inami.model.songCountLabel
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,6 +104,10 @@ fun PlaylistsScreen(
     val importState by viewModel.importState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
     var showCreate by remember { mutableStateOf(false) }
+    val importFile = rememberPlaylistFileImporter(
+        onImport = viewModel::importPlaylist,
+        onError = viewModel::reportImportError,
+    )
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
     val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
     val display by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
@@ -176,14 +170,10 @@ fun PlaylistsScreen(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
-            val haptic = LocalHapticController.current
-            ExtendedFloatingActionButton(
-                onClick = {
-                    haptic.sectionOpen()
-                    showCreate = true
-                },
-                icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                text = { Text("New playlist") },
+            PlaylistCreateFabMenu(
+                onNewPlaylist = { showCreate = true },
+                onImportFile = importFile,
+                onBulkImport = if (LocalProviders.current.supports(ProviderCapability.STREAM)) onOpenBulkImport else null,
                 modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
             )
         },
@@ -639,25 +629,7 @@ fun CreatePlaylistDialog(
     var showImportChoice by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) scope.launch {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    val sourceName = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                        ?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        } ?: "Imported playlist.m3u"
-                    val content = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                        ?: error("The selected file could not be read")
-                    Triple(name.ifBlank { sourceName.substringBeforeLast('.').ifBlank { "Imported playlist" } }, sourceName, content)
-                }
-            }.onSuccess { (playlistName, sourceName, content) ->
-                onImport(playlistName, sourceName, content)
-            }.onFailure { onError(it.userMessage ?: "The selected file could not be read") }
-        }
-    }
+    val importFile = rememberPlaylistFileImporter(onImport = onImport, onError = onError, name = { name })
     val playlistLinks = LocalProviders.current.supports(ProviderCapability.STREAM)
     if (showImportChoice) {
         AlertDialog(
@@ -676,15 +648,7 @@ fun CreatePlaylistDialog(
                     Button(
                         onClick = {
                             showImportChoice = false
-                            importer.launch(
-                                arrayOf(
-                                    "audio/x-mpegurl",
-                                    "audio/mpegurl",
-                                    "application/vnd.apple.mpegurl",
-                                    "text/plain",
-                                    "*/*",
-                                ),
-                            )
+                            importFile()
                         },
                         modifier = Modifier.fillMaxWidth(),
                         shapes = ButtonDefaults.shapes(),

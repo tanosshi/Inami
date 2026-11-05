@@ -165,7 +165,7 @@ private fun LayoutPreview(bottom: Boolean, color: Color) {
         modifier = Modifier
             .width(64.dp)
             .height(56.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(MaterialTheme.shapes.medium)
             .background(color.copy(alpha = 0.08f))
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -282,7 +282,7 @@ private fun DockedPreview(color: Color, content: @Composable RowScope.() -> Unit
         modifier = Modifier
             .fillMaxWidth()
             .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .background(color.copy(alpha = 0.1f))
             .padding(horizontal = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
