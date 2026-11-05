@@ -1,5 +1,6 @@
 package com.tanos.inami.data.scan
 
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.database.SongEntity
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.DuplicateKeepPreference
@@ -48,7 +49,8 @@ private fun keeperOrder(keep: DuplicateKeepPreference): Comparator<SongEntity> {
         DuplicateKeepPreference.BEST_QUALITY -> quality.then(descriptive).then(tags)
         DuplicateKeepPreference.MOST_COMPLETE -> tags.then(quality).then(descriptive)
     }
-    return primary.thenBy { it.id }
+    // A file on the device always beats the online copy of the same song.
+    return compareBy<SongEntity> { !LibraryStreams.isStream(it.mediaUri) }.then(primary).thenBy { it.id }
 }
 
 private fun SongEntity.isLossless(): Boolean =

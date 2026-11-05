@@ -33,9 +33,9 @@ enum class LastFmImportPeriod(val label: String, val lastFmPeriod: LastFmPeriod)
 
 @Serializable
 enum class LastFmImportMode {
-    /** Added as online songs in the "From Last.fm" playlist, streamed when played. */
+    /** Added to the library as online songs, streamed when played. */
     STREAM,
 
-    /** Also downloaded into the music folder, so they become ordinary library songs. */
+    /** Also downloaded into the music folder; each file replaces its online library song. */
     DOWNLOAD,
 }
