@@ -7,6 +7,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -33,6 +34,7 @@ class MetadataHttp(private val client: OkHttpClient) {
     private val failures = ConcurrentLinkedQueue<MetadataHttpFailure>()
     private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
     private val inFlight = ConcurrentHashMap<String, CompletableFuture<SharedBody>>()
+    private val itunesSearches = ConcurrentHashMap<String, CachedSearch>()
     private val customProviderHttp = CustomProviderHttp(client)
     private val cancelEpoch = AtomicLong(0)
 
@@ -110,6 +112,8 @@ class MetadataHttp(private val client: OkHttpClient) {
     ): String? {
         val timeout = callTimeoutMs ?: LAST_FM_CALL_TIMEOUT_MS.takeIf { url.isLastFmUrl() }
             ?: DEFAULT_CALL_TIMEOUT_MS
+        val search = ItunesSearch.of(url)
+        search?.let(::cachedItunes)?.let { return it }
         val key = sharedKey(url, headers)
         while (true) {
             val mine = CompletableFuture<SharedBody>()
@@ -132,6 +136,7 @@ class MetadataHttp(private val client: OkHttpClient) {
                 body = execute(url, builder.build(), timeout, onInconclusive = { inconclusive = true }) { response ->
                     response.body?.string()
                 }
+                if (search != null && body != null) rememberItunes(search, body)
                 return body
             } finally {
                 inFlight.remove(key, mine)
@@ -140,6 +145,41 @@ class MetadataHttp(private val client: OkHttpClient) {
             }
         }
     }
+
+    /**
+     * iTunes allows about 15 searches a minute and one enrich asks the same song search up to three times (track
+     * match, cover, word-synced lyrics) with different limits. A larger answer serves a smaller ask for a while.
+     */
+    private fun cachedItunes(search: ItunesSearch): String? {
+        val hit = itunesSearches[search.key] ?: return null
+        if (System.currentTimeMillis() - hit.savedAtMs > ITUNES_CACHE_MS || hit.limit < search.limit) return null
+        return hit.body
+    }
+
+    private fun rememberItunes(search: ItunesSearch, body: String) {
+        if (itunesSearches.size >= ITUNES_CACHE_SIZE) {
+            val cutoff = System.currentTimeMillis() - ITUNES_CACHE_MS
+            itunesSearches.entries.removeIf { it.value.savedAtMs < cutoff }
+            if (itunesSearches.size >= ITUNES_CACHE_SIZE) itunesSearches.clear()
+        }
+        itunesSearches.merge(search.key, CachedSearch(search.limit, body, System.currentTimeMillis())) { old, new ->
+            if (old.limit > new.limit && System.currentTimeMillis() - old.savedAtMs <= ITUNES_CACHE_MS) old else new
+        }
+    }
+
+    private class ItunesSearch(val key: String, val limit: Int) {
+        companion object {
+            fun of(url: String): ItunesSearch? {
+                val parsed = url.toHttpUrlOrNull() ?: return null
+                if (parsed.host != "itunes.apple.com" || parsed.encodedPath != "/search") return null
+                val key = parsed.queryParameterNames.filter { it != "limit" }.sorted()
+                    .joinToString("&") { "$it=${parsed.queryParameter(it).orEmpty().trim().lowercase()}" }
+                return ItunesSearch(key, parsed.queryParameter("limit")?.toIntOrNull() ?: DEFAULT_ITUNES_LIMIT)
+            }
+        }
+    }
+
+    private class CachedSearch(val limit: Int, val body: String, val savedAtMs: Long)
 
     private fun awaitShared(shared: CompletableFuture<SharedBody>, timeoutMs: Long): SharedBody? = try {
         shared.get(timeoutMs, TimeUnit.MILLISECONDS)
@@ -287,6 +327,9 @@ class MetadataHttp(private val client: OkHttpClient) {
         const val MAX_RECORDED_FAILURES = 200
         const val LAST_FM_CALL_TIMEOUT_MS = 7_000L
         const val DEFAULT_CALL_TIMEOUT_MS = 20_000L
+        const val ITUNES_CACHE_MS = 10 * 60_000L
+        const val ITUNES_CACHE_SIZE = 256
+        const val DEFAULT_ITUNES_LIMIT = 50
     }
 }
 

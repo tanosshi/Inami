@@ -182,6 +182,14 @@ internal class LibraryIndexer @Inject constructor(
                 old.artist != item.artist || old.album != item.album || old.durationMs != item.durationMs)
         }
         if (changed.isEmpty()) return@withContext
+        // A row from an older id scheme can hold the same upload; it steps aside for the new row and hands over
+        // its playlist entries, since the media URI must stay unique.
+        val displaced = changed.mapNotNull { item ->
+            songDao.getByUri(item.sourceUri)?.takeIf { it.id != item.id }?.let { old ->
+                songDao.update(old.copy(mediaUri = "${old.mediaUri}#replaced-${old.id}"))
+                old.id to item.id
+            }
+        }
         val nowSec = System.currentTimeMillis() / 1_000
         songDao.upsert(
             changed.map { item ->
@@ -194,7 +202,12 @@ internal class LibraryIndexer @Inject constructor(
                 )
             },
         )
+        displaced.forEach { (oldId, newId) -> replaceStream(streamId = oldId, localId = newId) }
         indexCatalog(changed)
+    }
+
+    suspend fun songsByIds(ids: Collection<Long>): List<SongEntity> = withContext(ioDispatcher) {
+        ids.chunked(STREAM_BIND_CHUNK).flatMap { songDao.getByIds(it) }
     }
 
     suspend fun streamRows(): List<SongEntity> = withContext(ioDispatcher) {

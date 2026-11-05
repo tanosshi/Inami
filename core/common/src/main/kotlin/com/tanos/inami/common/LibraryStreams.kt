@@ -27,8 +27,10 @@ object LibraryStreams {
     fun uriOf(backend: StreamSource, sourceUrl: String): String =
         "$PREFIX${backend.name}/${URLEncoder.encode(sourceUrl, Charsets.UTF_8.name())}"
 
-    fun idOf(backend: StreamSource, sourceId: String): Long =
-        ID_BASE + ("${backend.name}:$sourceId".hashCode().toLong() and 0x7fffffffL)
+    /** Keyed by the song ([songKey] = `onlineTrackKey`), not the upload, so a better pick keeps the same row. */
+    fun idOf(songKey: String): Long = ID_BASE + (songKey.hashCode().toLong() and 0x7fffffffL)
+
+    fun isLibraryId(id: Long?): Boolean = id != null && id >= ID_BASE && id <= ID_BASE + 0x7fffffffL
 
     fun parse(uri: String?): Target? {
         if (uri == null || !uri.startsWith(PREFIX)) return null

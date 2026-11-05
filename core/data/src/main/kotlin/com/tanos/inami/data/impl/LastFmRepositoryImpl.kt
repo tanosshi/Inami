@@ -23,6 +23,7 @@ import com.tanos.inami.data.scrobble.ScrobbleQueueFlush
 import com.tanos.inami.data.scrobble.ScrobbleSendOutcome
 import com.tanos.inami.data.scrobble.ScrobbleSyncWorker
 import com.tanos.inami.model.LastFmAlbumInfo
+import com.tanos.inami.model.withoutReleaseSuffix
 import com.tanos.inami.model.LastFmArtistInfo
 import com.tanos.inami.model.LastFmHomeFeed
 import com.tanos.inami.model.LastFmPeriod
@@ -174,7 +175,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     override suspend fun recommendationSignals(seed: RecommendationSeed?): LastFmSignalBundle = coroutineScope {
         val username = sessionStore.profile.value?.username?.takeIf { profileState.value.isLoggedIn || it.isNotBlank() }
-        val similarTracksRequest = seed?.let { async { catalog.similarTracks(cleanArtist(it.artist), cleanTitle(it.title), SimilarTrackLimit) } }
+        val similarTracksRequest = seed?.let { async { catalog.similarTracks(cleanArtist(it.artist), cleanTitle(it.title, it.artist), SimilarTrackLimit) } }
         val similarArtistsRequest = seed?.let { async { catalog.similarArtists(cleanArtist(it.artist), SimilarArtistLimit) } }
         val taste = username?.let { tasteSignals(it) }
         val similarTracks = similarTracksRequest?.await().orEmpty()
@@ -218,7 +219,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     override fun observePendingScrobbleCount(): Flow<Int> = pendingCount.asStateFlow()
 
     override suspend fun trackInfo(artist: String, title: String): LastFmTrackInfo? = withContext(ioDispatcher) {
-        catalog.trackInfo(cleanArtist(artist), cleanTitle(title), sessionStore.profile.value?.username)
+        catalog.trackInfo(cleanArtist(artist), cleanTitle(title, artist), sessionStore.profile.value?.username)
     }
 
     override suspend fun artistInfo(artist: String): LastFmArtistInfo? = withContext(ioDispatcher) {
@@ -236,7 +237,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     }
 
     override suspend fun similarTracks(artist: String, title: String, limit: Int): List<LastFmSimilarTrack> =
-        withContext(ioDispatcher) { catalog.similarTracks(cleanArtist(artist), cleanTitle(title), limit) }
+        withContext(ioDispatcher) { catalog.similarTracks(cleanArtist(artist), cleanTitle(title, artist), limit) }
 
     override suspend fun similarArtists(artist: String, limit: Int): List<LastFmSimilarArtist> =
         withContext(ioDispatcher) { catalog.similarArtists(cleanArtist(artist), limit) }
@@ -247,7 +248,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     override suspend fun setLoved(artist: String, title: String, loved: Boolean): InamiResult<Unit> = withContext(ioDispatcher) {
         if (sessionStore.profile.value == null) return@withContext InamiResult.Success(Unit)
         val cleanedArtist = cleanArtist(artist)
-        val cleanedTitle = cleanTitle(title)
+        val cleanedTitle = cleanTitle(title, artist)
         runCatching {
             if (loved) api.loveTrack(cleanedArtist, cleanedTitle) else api.unloveTrack(cleanedArtist, cleanedTitle)
         }.fold(
@@ -812,7 +813,8 @@ internal class LastFmRepositoryImpl @Inject constructor(
                 message = "Sending artist=${scrobble.artist.take(100)} track=${scrobble.track.take(100)}",
             )
             runCatching {
-                api.updateNowPlaying(cleanArtist(scrobble.artist), cleanTitle(scrobble.track), scrobble.album, scrobble.durationSec)
+                val cleaned = cleanScrobble(scrobble)
+                api.updateNowPlaying(cleaned.artist, cleaned.track, cleaned.album, cleaned.durationSec)
             }.map { Unit }.fold(
                 onSuccess = {
                     LastFmDebugLog.i("scrobble/nowPlaying", "Now-playing update accepted")
@@ -832,7 +834,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             LastFmDebugLog.d("scrobble/submit", "Skipped because no Last.fm session is stored")
             return@withContext InamiResult.Success(Unit)
         }
-        val cleaned = scrobble.copy(artist = cleanArtist(scrobble.artist), track = cleanTitle(scrobble.track))
+        val cleaned = cleanScrobble(scrobble)
         if (isOffline()) {
             LastFmDebugLog.d("scrobble/submit", "Offline mode; queued until back online")
             enqueuePending(cleaned, profile.username)
@@ -1212,7 +1214,18 @@ internal class LastFmRepositoryImpl @Inject constructor(
 
     private fun cleanArtist(artist: String): String = com.tanos.inami.common.TrackMatching.scrobbleArtist(artist)
 
-    private fun cleanTitle(title: String): String = com.tanos.inami.common.TrackMatching.scrobbleTitle(title)
+    private fun cleanTitle(title: String, artist: String?): String =
+        com.tanos.inami.common.TrackMatching.scrobbleTitle(title, artist)
+
+    private suspend fun cleanScrobble(scrobble: Scrobble): Scrobble {
+        val filter = runCatching { settingsRepository.observeSettings().first().minimalQuickFilterEnabled }.getOrDefault(false)
+        val title = cleanTitle(scrobble.track, scrobble.artist)
+        return scrobble.copy(
+            artist = cleanArtist(scrobble.artist).let { if (filter) it.withoutReleaseSuffix() else it },
+            track = if (filter) title.withoutReleaseSuffix() else title,
+            album = scrobble.album?.let { if (filter) it.withoutReleaseSuffix() else it }?.takeIf(String::isNotBlank),
+        )
+    }
 
     private fun identityKey(artist: String, title: String): String =
         "${artist.lowercase().filter(Char::isLetterOrDigit)}|${title.lowercase().filter(Char::isLetterOrDigit)}"

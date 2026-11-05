@@ -81,6 +81,7 @@ class LyricsFetcher(
         normalTrackDurationMs: Long? = null,
         onLyricsUpdate: suspend (String) -> Unit = {},
         enabledOptions: Set<MetadataEnricherOption>? = null,
+        settleAfterMs: Long? = null,
     ): FetchedLyrics = coroutineScope {
         if (artist.isBlank() && track.isBlank()) return@coroutineScope FetchedLyrics(null, emptyList())
         val ua = InamiConstants.USER_AGENT
@@ -156,13 +157,21 @@ class LyricsFetcher(
 
         providers.forEach { launch(it, artist, shortened = false) }
 
+        // With [settleAfterMs], the first fitting synced lyrics give the others that long to beat them instead of
+        // waiting out every provider's timeout; a batch enrich doesn't need the last provider's answer.
+        var settleDeadline: Long? = null
         try {
             while (searches.isNotEmpty()) {
-                val (completed, candidate) = select<Pair<ProviderSearch, LyricsCandidate?>> {
-                    searches.forEach { search ->
-                        search.result.onAwait { search to it }
+                val remaining = settleDeadline?.let { it - System.nanoTime() / 1_000_000L }
+                if (remaining != null && remaining <= 0L) break
+                val next = withTimeoutOrNull(remaining ?: Long.MAX_VALUE) {
+                    select<Pair<ProviderSearch, LyricsCandidate?>> {
+                        searches.forEach { search ->
+                            search.result.onAwait { search to it }
+                        }
                     }
-                }
+                } ?: break
+                val (completed, candidate) = next
                 searches.remove(completed)
                 if (candidate != null) {
                     completedCandidates += candidate
@@ -181,6 +190,9 @@ class LyricsFetcher(
                         if (score > bestDeliveredScore) {
                             bestDeliveredScore = score
                             onLyricsUpdate(candidate.adjusted(playbackDurationMs, normalTrackDurationMs, track, false))
+                        }
+                        if (settleAfterMs != null && settleDeadline == null) {
+                            settleDeadline = System.nanoTime() / 1_000_000L + settleAfterMs
                         }
                     }
                 }

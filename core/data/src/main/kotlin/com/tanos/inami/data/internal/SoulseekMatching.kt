@@ -122,7 +122,8 @@ object SoulseekMatching {
         } else if (firstSeparator != null && firstSeparator.range.first > 0) {
             val before = resolvedTitle.substring(0, firstSeparator.range.first).trim()
             val after = resolvedTitle.substring(firstSeparator.range.last + 1).trim()
-            if (before.isNotBlank() && after.isNotBlank()) {
+            // "My Destiny - 2026 Edit", "ステップ！ - GAME VERSION": the dash opens a version, not a title.
+            if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
                 if (before.isMostlyNonLatin() && after.hasLatinLetters()) {
                     // "すずめ - Suzume (feat. Toaka)": the prefix is a translation of the
                     // Latin title, not the artist — drop it and keep the English name.

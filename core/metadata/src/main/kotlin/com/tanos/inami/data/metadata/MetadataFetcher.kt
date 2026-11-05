@@ -435,6 +435,7 @@ class MetadataFetcher(
                             playbackDurationMs = input.durationMs,
                             normalTrackDurationMs = normalTrackDurationMs,
                             enabledOptions = options,
+                            settleAfterMs = LYRICS_SETTLE_MS,
                         )
                     } else FetchedLyrics(null, emptyList())
                 }
@@ -1114,6 +1115,10 @@ class MetadataOverloadedException : MetadataEnrichmentException("Metadata provid
 class CommentsFetchException(message: String) : MetadataEnrichmentException(message)
 
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70
+
+/** After the first fitting synced lyrics, how long slower providers get to beat them during enrichment. */
+private const val LYRICS_SETTLE_MS = 2_500L
+
 private const val COVER_MATCH_SIMILARITY = 0.5
 private const val MAX_MERGED_GENRES = 8
 private const val COVER_MISS_TTL_MS = 6 * 60 * 60_000L
@@ -1137,6 +1142,7 @@ private fun String.cleanTitle(): String {
 private fun splitTitle(title: String): Pair<String, String>? {
     val parts = title.split(Regex("\\s[-–—]{1,2}\\s"), limit = 2).map { it.trim() }
     if (parts.size < 2 || parts.any { it.isBlank() }) return null
+    if (com.tanos.inami.common.TrackMatching.isVersionSuffix(parts[1])) return null
     return parts[0] to parts[1]
 }
 

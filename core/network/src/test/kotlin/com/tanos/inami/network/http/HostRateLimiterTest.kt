@@ -12,16 +12,17 @@ class HostRateLimiterTest {
     private fun rule(name: String) = HostRateLimiter.DEFAULT_RULES.first { it.name == name }
 
     @Test
-    fun `itunes allows its burst then one request every four seconds`() {
+    fun `itunes allows its burst then one request every 60 over 57 seconds`() {
         val bucket = HostRateLimiter.TokenBucket(rule("iTunes"), startNanos = 0L)
-        repeat(3) { assertEquals(0L, bucket.tryTake(0L)) }
-        assertEquals(4_000L * ms, bucket.tryTake(0L))
-        assertEquals(0L, bucket.tryTake(4_000L * ms))
-        assertTrue(bucket.tryTake(4_000L * ms) > 0L)
+        val interval = 60_000L * ms / 57
+        repeat(5) { assertEquals(0L, bucket.tryTake(0L)) }
+        assertTrue(kotlin.math.abs(bucket.tryTake(0L) - interval) <= ms)
+        assertEquals(0L, bucket.tryTake(interval + ms))
+        assertTrue(bucket.tryTake(interval + ms) > 0L)
     }
 
     @Test
-    fun `itunes never exceeds burst plus fifteen in a minute`() {
+    fun `itunes never exceeds burst plus fifty seven in a minute`() {
         val bucket = HostRateLimiter.TokenBucket(rule("iTunes"), startNanos = 0L)
         var granted = 0
         var now = 0L
@@ -29,7 +30,7 @@ class HostRateLimiterTest {
             if (bucket.tryTake(now) == 0L) granted++
             now += 100L * ms
         }
-        assertTrue("granted $granted", granted in 17..18)
+        assertTrue("granted $granted", granted in 61..62)
     }
 
     @Test

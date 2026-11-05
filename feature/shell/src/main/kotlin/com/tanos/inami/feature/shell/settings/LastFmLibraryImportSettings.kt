@@ -37,6 +37,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.LastFmImportStage
 import com.tanos.inami.data.LastFmImportStatus
 import com.tanos.inami.data.LastFmLibraryImporter
 import com.tanos.inami.data.MusicRepository
@@ -237,6 +238,8 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when {
+                    status.running && status.total > 0 && status.stage == LastFmImportStage.DETAILS ->
+                        "Getting covers and lyrics · ${status.checked} of ${status.total}"
                     status.running && status.total > 0 -> "Adding your Last.fm favourites · ${status.checked} of ${status.total}"
                     status.running -> "Reading your Last.fm chart…"
                     status.waiting -> "Starting in the background…"

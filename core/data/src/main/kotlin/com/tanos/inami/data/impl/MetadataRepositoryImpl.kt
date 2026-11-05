@@ -140,9 +140,28 @@ internal class MetadataRepositoryImpl @Inject constructor(
         options: Set<MetadataEnricherOption>,
         customProviderCategories: Set<CustomProviderCategory>?,
         onProgress: (Song, String) -> Unit,
+    ): Pair<MetadataResult, List<MetadataDiff>> =
+        enrichSong(songId, input, batchCompleted, batchTotal, options, customProviderCategories, onProgress, tracked = true)
+
+    override suspend fun enrichQuietly(songId: Long, input: MetadataInput, options: Set<MetadataEnricherOption>) {
+        enrichSong(songId, input, 0, 0, options, null, { _, _ -> }, tracked = false)
+    }
+
+    /** Untracked runs (other features' background work) stay out of the enrichment status, stop and skip. */
+    private suspend fun enrichSong(
+        songId: Long,
+        input: MetadataInput,
+        batchCompleted: Int,
+        batchTotal: Int,
+        options: Set<MetadataEnricherOption>,
+        customProviderCategories: Set<CustomProviderCategory>?,
+        onProgress: (Song, String) -> Unit,
+        tracked: Boolean,
     ): Pair<MetadataResult, List<MetadataDiff>> = withContext(ioDispatcher) {
-        skipRequested.set(false)
-        currentEnrichJob = coroutineContext[Job]
+        if (tracked) {
+            skipRequested.set(false)
+            currentEnrichJob = coroutineContext[Job]
+        }
         val song = songDao.getById(songId)?.toSong()
         try {
             if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options ||
@@ -158,8 +177,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
             val customProviders = appSettings.customMetadataProviders
                 .filter { customProviderCategories == null || it.category in customProviderCategories }
             val reportProgress: (String) -> Unit = { step ->
-                if (skipRequested.getAndSet(false)) throw SkipEnrichmentException()
-                if (song != null) {
+                if (tracked && skipRequested.getAndSet(false)) throw SkipEnrichmentException()
+                if (tracked && song != null) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
                         song = song,
                         step = step,
@@ -207,10 +226,12 @@ internal class MetadataRepositoryImpl @Inject constructor(
             attachFetchedArtwork(songId, localCover)
             finalResult to finalResult.diffFrom(input)
         } finally {
-            if (currentCoroutineContext().isActive) {
-                _enrichmentStatus.value = EnrichmentStatus.Idle
+            if (tracked) {
+                if (currentCoroutineContext().isActive) {
+                    _enrichmentStatus.value = EnrichmentStatus.Idle
+                }
+                currentEnrichJob = null
             }
-            currentEnrichJob = null
         }
     }
 
@@ -223,12 +244,14 @@ internal class MetadataRepositoryImpl @Inject constructor(
     private suspend fun attachFetchedArtwork(songId: Long, artworkUrl: String?) {
         if (artworkUrl.isNullOrBlank()) return
         val row = songDao.getById(songId) ?: return
-        if (row.artworkUri.isNullOrBlank()) {
+        // An online library song starts with its upload's thumbnail, a stand-in the real cover replaces.
+        val standIn = row.artworkUri.takeIf { com.tanos.inami.common.LibraryStreams.isStream(row.mediaUri) }
+        if (row.artworkUri.isNullOrBlank() || standIn != null) {
             songDao.update(row.copy(artworkUri = artworkUrl))
         }
         val albumId = row.albumId ?: return
         val album = albumDao.observeById(albumId).first() ?: return
-        if (album.artworkUri.isNullOrBlank()) {
+        if (album.artworkUri.isNullOrBlank() || (standIn != null && album.artworkUri == standIn)) {
             albumDao.updateArtwork(albumId, artworkUrl)
         }
     }
@@ -363,7 +386,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
     ) {
         val providers = settings.activeTranslationProviders()
         if (settings.autoSaveTranslations && !result.lyrics.isNullOrBlank() && providers.isNotEmpty()) {
+            val startedAt = System.nanoTime()
             lyricsRepository.translate(songId, input.title, input.artist)
+            println("InamiMetadataTiming ${input.artist} - ${input.title} translate=${(System.nanoTime() - startedAt) / 1_000_000L}ms")
         }
         if (settings.autoTranslateComments && result.comments.isNotEmpty()) {
             val targetLanguage = resolveTargetLanguage(
