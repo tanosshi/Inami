@@ -79,6 +79,7 @@ data class PlaylistItemCountRow(
 data class PlaylistMemberArtworkRow(
     val playlistId: Long,
     val artworkUri: String?,
+    val artist: String? = null,
 )
 
 @Entity(

@@ -84,6 +84,10 @@ class LibraryViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySortFilterState())
 
     /** Saved tab layouts and page styles; null until read so no tab flashes its default first. */
+    fun setPlaylistsLayout(layout: com.tanos.inami.model.CollectionLayout) {
+        viewModelScope.launch { settingsRepository.updateLibraryDisplay { it.copy(playlistsLayout = layout) } }
+    }
+
     val libraryDisplay: StateFlow<LibraryDisplaySettings?> = settingsRepository.observeSettings()
         .map { it.libraryDisplay }
         .distinctUntilChanged()

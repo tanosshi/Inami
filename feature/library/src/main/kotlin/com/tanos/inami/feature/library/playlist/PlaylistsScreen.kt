@@ -5,8 +5,6 @@ import com.tanos.inami.provider.ProviderCapability
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,17 +19,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoMode
-import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,13 +29,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import com.tanos.inami.feature.library.browse.PlaylistLeadingArtwork
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -58,14 +48,13 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.designsystem.component.InamiArtworkShapes
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import androidx.compose.animation.Crossfade
 import com.tanos.inami.feature.library.browse.LibraryStateHost
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibrarySortField
@@ -77,7 +66,6 @@ import com.tanos.inami.feature.library.browse.ScrollToTopOnSortChange
 import com.tanos.inami.feature.library.browse.playlistListFastScrollLabel
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
-import com.tanos.inami.model.songCountLabel
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.feature.library.model.UiState
@@ -165,6 +153,14 @@ fun PlaylistsScreen(
     val filteredEmpty = sortFilter.filters.isNotEmpty() &&
         playlistItems.isEmpty() &&
         (entries.local.isNotEmpty() || entries.online.isNotEmpty())
+    var kindFilter by rememberSaveable { mutableStateOf<PlaylistKind?>(null) }
+    val availableKinds = remember(playlistItems, autoPlaylistIds) {
+        playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds) }.sortedBy(PlaylistKind::ordinal)
+    }
+    val activeKind = kindFilter?.takeIf { it in availableKinds }
+    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds) {
+        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds) == activeKind }
+    }
 
     Scaffold(
         modifier = modifier,
@@ -189,6 +185,15 @@ fun PlaylistsScreen(
                 .padding(top = contentPadding.calculateTopPadding())
                 .fillMaxSize(),
         ) {
+            if (playlistItems.isNotEmpty()) {
+                PlaylistsTabHeader(
+                    kinds = availableKinds,
+                    selectedKind = activeKind,
+                    onKindChange = { kindFilter = it },
+                    layout = playlistsLayout,
+                    onLayoutChange = libraryViewModel::setPlaylistsLayout,
+                )
+            }
             PlaylistRefreshBox(
                 isRefreshing = refreshing || repositoryRefreshing,
                 onRefresh = {
@@ -198,83 +203,85 @@ fun PlaylistsScreen(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
             ) {
                 if (playlistItems.isNotEmpty()) {
-                    LibraryCollection(
-                        layout = playlistsLayout,
-                        items = playlistItems,
-                        itemKey = PlaylistListItem::key,
-                        labelForItem = { item, index, totalCount ->
-                            playlistListFastScrollLabel(
-                                title = item.title,
-                                createdAtSec = item.createdAtSec,
-                                field = sortFilter.field,
-                                index = index,
-                                totalCount = totalCount,
-                                locale = locale,
-                            )
-                        },
-                        sortKey = sortFilter,
-                        contentPadding = listPadding,
-                        fadeInset = 0.dp,
-                        contentType = { item -> item::class },
-                    ) { item, index ->
-                        val haptic = LocalHapticController.current
-                        when (item) {
-                            is PlaylistListItem.Local -> {
-                                val playlist = item.playlist
-                                val open: () -> Unit = {
-                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                    Crossfade(targetState = playlistsLayout, animationSpec = InamiMotion.current.effects(), label = "playlistsLayout") { layout ->
+                        LibraryCollection(
+                            layout = layout,
+                            items = visibleItems,
+                            itemKey = PlaylistListItem::key,
+                            labelForItem = { item, index, totalCount ->
+                                playlistListFastScrollLabel(
+                                    title = item.title,
+                                    createdAtSec = item.createdAtSec,
+                                    field = sortFilter.field,
+                                    index = index,
+                                    totalCount = totalCount,
+                                    locale = locale,
+                                )
+                            },
+                            sortKey = sortFilter to activeKind,
+                            contentPadding = listPadding,
+                            fadeInset = 0.dp,
+                            contentType = { item -> item::class },
+                        ) { item, index ->
+                            val haptic = LocalHapticController.current
+                            when (item) {
+                                is PlaylistListItem.Local -> {
+                                    val playlist = item.playlist
+                                    val open: () -> Unit = {
+                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                                    }
+                                    val options: () -> Unit = {
+                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else selectedPlaylist = playlist
+                                    }
+                                    if (layout == CollectionLayout.LIST) {
+                                        LocalPlaylistListRow(
+                                            playlist = playlist,
+                                            auto = playlist.id in autoPlaylistIds,
+                                            onClick = {
+                                                haptic.microDialPrecision()
+                                                open()
+                                            },
+                                            onOptions = {
+                                                haptic.sectionOpen()
+                                                options()
+                                            },
+                                        )
+                                    } else {
+                                        PlaylistCollectionTile(
+                                            playlist = playlist,
+                                            auto = playlist.id in autoPlaylistIds,
+                                            layout = layout,
+                                            index = index,
+                                            count = visibleItems.size,
+                                            onClick = open,
+                                            onOptions = options,
+                                        )
+                                    }
                                 }
-                                val options: () -> Unit = {
-                                    if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else selectedPlaylist = playlist
-                                }
-                                if (playlistsLayout == CollectionLayout.LIST) {
-                                    PlaylistRow(
-                                        playlist = playlist,
-                                        auto = playlist.id in autoPlaylistIds,
-                                        onClick = {
-                                            haptic.microDialPrecision()
-                                            open()
-                                        },
-                                        onOptions = {
-                                            haptic.sectionOpen()
-                                            options()
-                                        },
-                                    )
-                                } else {
-                                    PlaylistCollectionTile(
-                                        playlist = playlist,
-                                        auto = playlist.id in autoPlaylistIds,
-                                        layout = playlistsLayout,
-                                        index = index,
-                                        count = playlistItems.size,
-                                        onClick = open,
-                                        onOptions = options,
-                                    )
-                                }
-                            }
-                            is PlaylistListItem.Online -> {
-                                val playlist = item.playlist
-                                if (playlistsLayout == CollectionLayout.LIST) {
-                                    YouTubeMusicPlaylistRow(
-                                        playlist = playlist,
-                                        onClick = {
-                                            haptic.microDialPrecision()
-                                            onOpenOnlinePlaylist(playlist)
-                                        },
-                                        onOptions = {
-                                            haptic.sectionOpen()
-                                            selectedOnlinePlaylist = playlist
-                                        },
-                                    )
-                                } else {
-                                    OnlinePlaylistCollectionTile(
-                                        playlist = playlist,
-                                        layout = playlistsLayout,
-                                        index = index,
-                                        count = playlistItems.size,
-                                        onClick = { onOpenOnlinePlaylist(playlist) },
-                                        onOptions = { selectedOnlinePlaylist = playlist },
-                                    )
+                                is PlaylistListItem.Online -> {
+                                    val playlist = item.playlist
+                                    if (layout == CollectionLayout.LIST) {
+                                        OnlinePlaylistListRow(
+                                            playlist = playlist,
+                                            onClick = {
+                                                haptic.microDialPrecision()
+                                                onOpenOnlinePlaylist(playlist)
+                                            },
+                                            onOptions = {
+                                                haptic.sectionOpen()
+                                                selectedOnlinePlaylist = playlist
+                                            },
+                                        )
+                                    } else {
+                                        OnlinePlaylistCollectionTile(
+                                            playlist = playlist,
+                                            layout = layout,
+                                            index = index,
+                                            count = visibleItems.size,
+                                            onClick = { onOpenOnlinePlaylist(playlist) },
+                                            onOptions = { selectedOnlinePlaylist = playlist },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -475,56 +482,6 @@ fun PlaylistsScreen(
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun YouTubeMusicPlaylistRow(
-    playlist: YouTubeMusicPlaylist,
-    onClick: () -> Unit,
-    onOptions: () -> Unit = {},
-) {
-    ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
-        headlineContent = { Text(playlist.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
-            Text(playlist.trackCount?.let { "$it songs" } ?: "YouTube Music playlist")
-        },
-        leadingContent = {
-            if (playlist.thumbnailUrl != null) {
-                ArtworkImage(
-                    model = playlist.thumbnailUrl,
-                    contentDescription = null,
-                    modifier = Modifier.size(48.dp),
-                    shape = InamiArtworkShapes.thumbnail,
-                    crossfade = false,
-                )
-            } else {
-                Surface(
-                    modifier = Modifier.size(48.dp),
-                    shape = InamiArtworkShapes.thumbnail,
-                    color = if (playlist.isLikedSongs) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainerHighest
-                    },
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            if (playlist.isLikedSongs) Icons.Filled.Favorite else Icons.Filled.Cloud,
-                            contentDescription = null,
-                            modifier = Modifier.size(28.dp),
-                            tint = if (playlist.isLikedSongs) {
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
-        },
-    )
-}
-
 @Composable
 fun PlaylistImportStateDialog(
     state: PlaylistImportState,
@@ -564,39 +521,6 @@ fun PlaylistImportStateDialog(
             confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
         )
     }
-}
-
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun PlaylistRow(
-    playlist: Playlist,
-    auto: Boolean,
-    onClick: () -> Unit,
-    onOptions: () -> Unit,
-) {
-    ListItem(
-        modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onOptions),
-        headlineContent = {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (auto) {
-                    Icon(
-                        Icons.Rounded.AutoAwesome,
-                        contentDescription = "Auto playlist",
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                Text(playlist.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        },
-        supportingContent = { Text(playlist.songCountLabel()) },
-        leadingContent = { PlaylistLeadingArtwork(playlist) },
-        trailingContent = {
-            if (playlist.isSmart) {
-                Icon(Icons.Filled.AutoMode, contentDescription = "Smart playlist")
-            }
-        },
-    )
 }
 
 private fun shareOnlinePlaylist(context: android.content.Context, playlist: YouTubeMusicPlaylist) {
