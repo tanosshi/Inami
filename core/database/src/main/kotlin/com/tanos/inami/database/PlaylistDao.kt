@@ -121,10 +121,10 @@ interface PlaylistDao {
     )
     fun observePlaylistTracks(playlistId: Long): Flow<List<SongListRow>>
 
-    /** Every playlist's members in order, two columns only: enough for list counts and cover collages. */
+    /** Every playlist's members in order, three narrow columns: enough for list counts, cover collages and lead artists. */
     @Query(
         """
-        SELECT ps.playlistId AS playlistId, s.artworkUri AS artworkUri
+        SELECT ps.playlistId AS playlistId, s.artworkUri AS artworkUri, s.artist AS artist
         FROM playlist_songs ps
         JOIN songs s ON s.id = ps.songId
         ORDER BY ps.playlistId, ps.position

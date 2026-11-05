@@ -3,6 +3,7 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistMemberArtworkRow
+import com.tanos.inami.model.artistSummary
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -67,6 +68,31 @@ class PlaylistSummaryTest {
 
         assertEquals(LocalPlaylistMembers(7, listOf("a", "b", "c", "d")), members[1])
         assertEquals(LocalPlaylistMembers(1, emptyList()), members[2])
+    }
+
+    @Test
+    fun `lead artists rank by frequency, keep playlist order on ties and skip featured and unknown names`() {
+        val members = localPlaylistMembers(
+            listOf(
+                PlaylistMemberArtworkRow(1, null, "Rick Astley"),
+                PlaylistMemberArtworkRow(1, null, "Ed Sheeran feat. Rick Astley"),
+                PlaylistMemberArtworkRow(1, null, "Ed Sheeran"),
+                PlaylistMemberArtworkRow(1, null, "Simon & Garfunkel"),
+                PlaylistMemberArtworkRow(1, null, "Unknown Artist"),
+                PlaylistMemberArtworkRow(1, null, "Rick Astley, Ed Sheeran"),
+                PlaylistMemberArtworkRow(2, null, "Solo"),
+            ),
+        )
+
+        assertEquals(listOf("Rick Astley", "Ed Sheeran"), members.getValue(1).leadArtists)
+        assertEquals(3, members.getValue(1).artistCount)
+        val playlist = playlistSummary(
+            entity = PlaylistEntity(id = 1, name = "Mix", createdAtSec = 1),
+            localMembers = members.getValue(1),
+            onlineTracks = emptyList(),
+        )
+        assertEquals("Rick Astley, Ed Sheeran and more", playlist.artistSummary())
+        assertEquals(listOf("Solo"), members.getValue(2).leadArtists)
     }
 
     private fun onlineTrack(id: String, thumbnailUrl: String) = CrossSyncRemoteItemEntity(

@@ -11,7 +11,19 @@ data class Playlist(
     val importLog: PlaylistImportLog? = null,
     /** Part of [trackCount] that is online entries (streamed, resolved or still downloading), not songs on this device. */
     val onlineTrackCount: Int = 0,
+    /** Most frequent artists among the songs on this device, most frequent first. */
+    val leadArtists: List<String> = emptyList(),
+    /** Distinct artists among the songs on this device. */
+    val artistCount: Int = 0,
 )
+
+/** "Ed Sheeran, Rick Astley and more", "A and B", "A", or null when no artist is known. */
+fun Playlist.artistSummary(): String? = when {
+    leadArtists.isEmpty() -> null
+    artistCount > leadArtists.size -> leadArtists.joinToString(", ") + " and more"
+    leadArtists.size == 2 -> "${leadArtists[0]} and ${leadArtists[1]}"
+    else -> leadArtists.joinToString(", ")
+}
 
 /** "12 songs", or "2 on device · 12 online" when a playlist mixes both. */
 fun Playlist.songCountLabel(): String {
