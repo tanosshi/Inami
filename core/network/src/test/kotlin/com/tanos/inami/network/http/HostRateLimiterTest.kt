@@ -45,8 +45,8 @@ class HostRateLimiterTest {
     fun `idle time never banks more than the burst`() {
         val bucket = HostRateLimiter.TokenBucket(rule("Last.fm"), startNanos = 0L)
         val later = 3_600_000L * ms
-        repeat(4) { assertEquals(0L, bucket.tryTake(later)) }
-        assertEquals(250L * ms, bucket.tryTake(later))
+        repeat(5) { assertEquals(0L, bucket.tryTake(later)) }
+        assertEquals(200L * ms, bucket.tryTake(later))
     }
 
     @Test

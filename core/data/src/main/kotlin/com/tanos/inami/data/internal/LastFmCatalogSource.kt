@@ -112,10 +112,9 @@ internal class LastFmCatalogSource @Inject constructor(
             )
         }
 
+    /** Tags come from `artist.getInfo`, so this shares [artistInfo]'s cache entry instead of paying for a second call. */
     suspend fun artistTags(artist: String): List<String> =
-        cached("artistTags|${key(artist)}", InfoTtlMs) {
-            api.getArtistInfo(artist, null).artist?.tags.lastFmObjects("tag").mapNotNull { it.string("name") }.take(MaxTags)
-        }.orEmpty()
+        artistInfo(artist, null)?.tags.orEmpty()
 
     suspend fun tagTopTracks(tag: String, limit: Int): List<LastFmTrackPlayCount> =
         cached("tagTop|${key(tag)}|$limit", SimilarTtlMs) {

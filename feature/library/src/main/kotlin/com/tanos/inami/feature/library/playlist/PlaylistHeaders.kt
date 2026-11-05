@@ -20,7 +20,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -270,17 +273,21 @@ internal fun PosterCollectionHeader(
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
     actionsHidden: Boolean = false,
+    artist: String? = null,
+    onOpenArtist: (() -> Unit)? = null,
     leadingActions: @Composable RowScope.() -> Unit,
 ) {
     val page = MaterialTheme.colorScheme.background
     Column(Modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val artworkPx = constraints.maxWidth
             Box(Modifier.fillMaxWidth().height(min(maxWidth, PosterMaxHeight))) {
                 ArtworkImage(
                     model = artwork,
                     contentDescription = "$title artwork",
                     modifier = Modifier.fillMaxSize(),
                     shape = RectangleShape,
+                    requestSizePx = artworkPx,
                 )
                 Box(
                     Modifier
@@ -304,6 +311,7 @@ internal fun PosterCollectionHeader(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    if (!artist.isNullOrBlank()) CollectionArtistLink(artist, onOpenArtist)
                     Text(
                         text = caption,
                         style = MaterialTheme.typography.bodyMedium,
@@ -326,6 +334,32 @@ internal fun PosterCollectionHeader(
             PlayPill(playEnabled, onPlay)
         }
     }
+}
+
+/** Artist credit under a collection title; opens the artist page when [onClick] is set. */
+@Composable
+internal fun CollectionArtistLink(name: String, onClick: (() -> Unit)?, modifier: Modifier = Modifier) {
+    val haptic = LocalHapticController.current
+    Text(
+        text = name,
+        style = MaterialTheme.typography.titleMediumEmphasized,
+        color = if (onClick != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(role = Role.Button, onClickLabel = "Open artist") {
+                        haptic.quickClick()
+                        onClick()
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = 2.dp),
+    )
 }
 
 /** Back button over a Poster header; the bar and its title fill in as [collapse] goes from 0 to 1. */

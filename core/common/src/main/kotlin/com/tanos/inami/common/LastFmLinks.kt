@@ -15,6 +15,8 @@ object LastFmLinks {
 
     fun userLoved(username: String): String? = user(username)?.let { "$it/loved" }
 
+    const val RECOMMENDED = "$HOME/music/+recommended"
+
     fun artist(name: String): String? = name.segment()?.let { "$HOME/music/$it" }
 
     fun track(artist: String, title: String): String? {

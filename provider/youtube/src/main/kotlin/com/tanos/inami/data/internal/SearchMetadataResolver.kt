@@ -83,7 +83,13 @@ internal class SearchMetadataResolver @Inject constructor(
                 }
             }
         }
-        val match = lookup.await()
+        val match = try {
+            lookup.await()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            synchronized(lookups) { if (lookups[key] === lookup) lookups.remove(key) }
+            lookup.cancel()
+            throw cancelled
+        }
         if (match == null) {
             // Misses are not remembered: a failed request (offline, timeout) must not hide the cover for good.
             synchronized(lookups) { if (lookups[key] === lookup) lookups.remove(key) }

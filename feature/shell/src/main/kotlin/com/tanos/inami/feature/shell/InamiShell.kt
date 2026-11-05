@@ -28,6 +28,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import com.tanos.inami.feature.shell.freshmix.FreshMixPickerSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.PaddingValues
@@ -233,6 +235,8 @@ private fun InamiShellContent(
 
     var showProfileSheet by rememberSaveable { mutableStateOf(false) }
     var showFullPlayer by rememberSaveable { mutableStateOf(false) }
+    var showFreshMixPicker by rememberSaveable { mutableStateOf(false) }
+    val openFreshMixPicker: () -> Unit = { showFreshMixPicker = true }
     var showPlayerSongOptions by remember { mutableStateOf(false) }
     var playerCardHidden by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
@@ -896,6 +900,7 @@ private fun InamiShellContent(
                                 modifier = Modifier.align(Alignment.TopCenter),
                             )
                         }
+                        PlayerFreshMixChip(playerBarViewModel, showFreshMixPicker, openFreshMixPicker)
                     }
                 }
             }
@@ -907,7 +912,12 @@ private fun InamiShellContent(
             hidden = playerCardHidden,
             onHidden = { playerCardHidden = true },
             onReopenAfterHidden = { playerCardHidden = false },
-            expandedContent = { defaultPlayerContent { showFullPlayer = false; playerCardHidden = false } },
+            expandedContent = {
+                Box(Modifier.fillMaxSize()) {
+                    defaultPlayerContent { showFullPlayer = false; playerCardHidden = false }
+                    PlayerFreshMixChip(playerBarViewModel, showFreshMixPicker || playerCardHidden, openFreshMixPicker)
+                }
+            },
             miniContent = {
                 ShellMiniPlayer(viewModel = playerBarViewModel, onClick = {})
             },
@@ -937,6 +947,7 @@ private fun InamiShellContent(
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
             },
         ) {
+            Box(Modifier.fillMaxSize()) {
             when (settings.uiPreset) {
                 UiPreset.DEFAULT -> Box(Modifier.fillMaxSize()) {
                     defaultPlayerContent(closePlayer)
@@ -972,10 +983,10 @@ private fun InamiShellContent(
                     showLike = settings.playerShowLike,
                     showComments = settings.playerCommentButtonEnabled,
                     autoLoadComments = settings.networking.automaticCommentFetchEnabled &&
-                        !settings.networking.offlineMode,
-                    allowManualCommentFetch = !settings.networking.offlineMode,
+                        !settings.networking.isOffline,
+                    allowManualCommentFetch = !settings.networking.isOffline,
                     showCommentProfilePictures = settings.networking.commentProfilePicturesEnabled &&
-                        !settings.networking.offlineMode,
+                        !settings.networking.isOffline,
                     showShare = settings.playerShowShare,
                     showDownload = settings.playerShowDownload,
                     showShuffle = settings.playerShowShuffle,
@@ -997,8 +1008,14 @@ private fun InamiShellContent(
                     shrinkCoverOnPause = settings.discodShrinkCoverOnPause,
                 )
             }
+            PlayerFreshMixChip(playerBarViewModel, showFreshMixPicker, openFreshMixPicker)
+            }
         }
         }
+    }
+
+    if (showFreshMixPicker) {
+        FreshMixPickerSheet(onDismiss = { showFreshMixPicker = false })
     }
 
     if (showFullPlayer && showDefaultComments && !vendorPlayer) {
@@ -1019,9 +1036,9 @@ private fun InamiShellContent(
         ) {
             DefaultCommentsOverlay(
                 onBack = closeComments,
-                allowNetworkFetch = !settings.networking.offlineMode,
+                allowNetworkFetch = !settings.networking.isOffline,
                 showProfilePictures = settings.networking.commentProfilePicturesEnabled &&
-                    !settings.networking.offlineMode,
+                    !settings.networking.isOffline,
             )
         }
     }
@@ -1075,8 +1092,8 @@ private fun InamiShellContent(
             val freshMixPrompt by playerBarViewModel.freshMixPrompt.collectAsStateWithLifecycle()
             FreshMixChip(
                 prompt = freshMixPrompt,
-                hidden = showFullPlayer || menuOpen,
-                onStart = playerBarViewModel::startFreshMix,
+                hidden = showFullPlayer || menuOpen || showFreshMixPicker,
+                onOpenPicker = openFreshMixPicker,
                 onDismiss = playerBarViewModel::dismissFreshMix,
                 modifier = placement,
             )
@@ -1084,6 +1101,22 @@ private fun InamiShellContent(
     )
 
     ResolvePickerHost()
+}
+
+/** The fresh mix chip over the full player, below the status bar so it clears the drag handle. */
+@Composable
+private fun BoxScope.PlayerFreshMixChip(viewModel: PlayerBarViewModel, hidden: Boolean, onOpenPicker: () -> Unit) {
+    val prompt by viewModel.freshMixPrompt.collectAsStateWithLifecycle()
+    FreshMixChip(
+        prompt = prompt,
+        hidden = hidden,
+        onOpenPicker = onOpenPicker,
+        onDismiss = viewModel::dismissFreshMix,
+        modifier = Modifier
+            .align(Alignment.TopCenter)
+            .statusBarsPadding()
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+    )
 }
 
 @Composable

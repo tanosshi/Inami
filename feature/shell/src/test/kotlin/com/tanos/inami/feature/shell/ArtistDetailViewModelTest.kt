@@ -41,6 +41,7 @@ class ArtistDetailViewModelTest {
         every { streaming.search("Artist", 10) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(10)))
         every { streaming.search("Artist", 20) } returns flowOf(com.tanos.inami.common.InamiResult.Success(tracks(20)))
         every { streaming.searchArtists(any(), any()) } returns flowOf(com.tanos.inami.common.InamiResult.Success(emptyList()))
+        every { streaming.normalizeTrackMetadata(any()) } answers { firstArg() }
         coEvery { streaming.cleanTrackMetadata(any()) } answers { firstArg() }
         val player = mockk<PlayerController>(relaxed = true)
         val model = ArtistDetailStateModel(streaming, settings, player, { _, _ -> }, playerResolvesPending = true)

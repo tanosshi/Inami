@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -195,7 +196,10 @@ fun ProfileSheetContent(
             }
         }
 
-        PoweredByAudioscrobbler(url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME)
+        PoweredByAudioscrobbler(
+            url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME,
+            contentPadding = PaddingValues(start = 12.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
+        )
     }
 }
 

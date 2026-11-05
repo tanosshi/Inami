@@ -149,22 +149,6 @@ internal class ProviderHealthCheck(
             }
         }
 
-        MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB ->
-            http.getJson("https://www.theaudiodb.com/api/v1/json/123/search.php?s=${ARTIST.metaEncoded()}")
-                ?.optJSONArray("artists")?.optJSONObject(0)?.optString("strArtistLogo")
-                ?.takeIf { it.startsWith("http") }
-                ?.let { ProbeOutcome.Found("Artist logo found") }
-                ?: ProbeOutcome.Missing()
-
-        MetadataEnricherOption.ARTIST_LOGOS_WIKIMEDIA ->
-            http.getJson(
-                "https://www.wikidata.org/w/api.php?action=wbsearchentities&search=${ARTIST.metaEncoded()}&language=en&type=item&limit=1&format=json",
-            )
-                ?.optJSONArray("search")?.optJSONObject(0)?.optString("id")
-                ?.takeIf(String::isNotEmpty)
-                ?.let { ProbeOutcome.Found("Artist identified · $it") }
-                ?: ProbeOutcome.Missing()
-
         MetadataEnricherOption.TAGS_ITUNES -> {
             val song = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
                 .fetch(ARTIST, TITLE, DURATION_MS, allowItunes = true, allowMusicBrainzFallback = false)

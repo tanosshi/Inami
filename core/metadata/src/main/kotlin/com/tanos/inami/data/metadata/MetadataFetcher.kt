@@ -31,6 +31,7 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.EnrichmentStatus
 import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.withSpeedTagsFrom
 
 class MetadataFetcher(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -344,7 +345,7 @@ class MetadataFetcher(
         var releaseDate = songResult?.optStr("releaseDate")
         val itunesGenre = songResult?.optStr("primaryGenreName")
         val resolvedArtist = artist
-        val resolvedTitle = title
+        val resolvedTitle = title.withSpeedTagsFrom(requestedTitle)
         val resolvedAlbum = album
         val normalTrackDurationMs = if (isSpeedVariant(requestedTitle) && useItunes) {
             fetchNormalTrackDuration(resolvedArtist, requestedTitle)

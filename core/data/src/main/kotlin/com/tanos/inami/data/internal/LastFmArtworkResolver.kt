@@ -130,7 +130,7 @@ internal class LastFmArtworkResolver @Inject constructor(
             }
         }
         val settings = settingsRepository.observeSettings().first()
-        if (settings.networking.offlineMode) return null
+        if (settings.networking.isOffline) return null
         val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries.toSet() }
         val providers = settings.customMetadataProviders.filter { it.enabled && it.category == CustomProviderCategory.COVERS }
         val useEnricher = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.LAST_FM)

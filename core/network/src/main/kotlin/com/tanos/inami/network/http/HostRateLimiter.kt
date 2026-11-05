@@ -96,7 +96,7 @@ class HostRateLimiter internal constructor(
         val DEFAULT_RULES = listOf(
             HostRateRule("iTunes", setOf("itunes.apple.com"), permits = 15, periodMs = 60_000L, burst = 3),
             HostRateRule("Discogs", setOf("api.discogs.com"), permits = 20, periodMs = 60_000L, burst = 3),
-            HostRateRule("Last.fm", setOf("audioscrobbler.com", "last.fm"), permits = 4, periodMs = 1_000L, burst = 4),
+            HostRateRule("Last.fm", setOf("audioscrobbler.com", "last.fm"), permits = 5, periodMs = 1_000L, burst = 5),
             HostRateRule("MusicBrainz", setOf("musicbrainz.org"), permits = 1, periodMs = 1_000L, burst = 1),
             HostRateRule("Cover Art Archive", setOf("coverartarchive.org"), permits = 1, periodMs = 1_000L, burst = 1),
             HostRateRule("Deezer", setOf("api.deezer.com"), permits = 50, periodMs = 5_000L, burst = 10),

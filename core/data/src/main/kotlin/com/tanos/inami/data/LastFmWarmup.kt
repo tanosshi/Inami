@@ -52,7 +52,7 @@ class LastFmWarmup @Inject constructor(
             combine(
                 repository.observeProfile().map { it.isLoggedIn to it.username }.distinctUntilChanged(),
                 settingsRepository.observeSettings()
-                    .map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+                    .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
                     .distinctUntilChanged(),
             ) { (loggedIn, username), enabled -> username.takeIf { loggedIn && enabled && it.isNotBlank() } }
                 .distinctUntilChanged()
@@ -61,8 +61,10 @@ class LastFmWarmup @Inject constructor(
                         _state.value = LastFmWarmupState.Idle
                     } else {
                         coroutineScope {
-                            launch { catchUpHistory(username) }
+                            // Warm what the user sees first. The history catch-up scrapes Last.fm page by page and
+                            // would otherwise share the same rate limit, stretching the warm-up out.
                             warm(this, repository)
+                            catchUpHistory(username)
                         }
                     }
                 }
@@ -122,6 +124,9 @@ class LastFmWarmup @Inject constructor(
         const val RECENT_LIMIT = 200
         const val TOP_LIMIT = 200
         const val LOVED_LIMIT = 200
-        const val COVER_LIMIT = 40
+
+        // Only the rows a screen shows right away: the rest resolve lazily when the list is opened, so eagerly
+        // filling hundreds of covers here just burns the shared Last.fm budget the charts and tags need.
+        const val COVER_LIMIT = 5
     }
 }

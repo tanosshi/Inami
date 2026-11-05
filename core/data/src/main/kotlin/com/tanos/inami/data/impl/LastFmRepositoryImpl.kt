@@ -139,7 +139,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
             combine(
                 sessionStore.profile,
                 settingsRepository.observeSettings()
-                    .map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+                    .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
                     .distinctUntilChanged(),
             ) { storedProfile, trackingEnabled -> storedProfile to trackingEnabled }
                 .collectLatest { (storedProfile, trackingEnabled) ->
@@ -225,6 +225,10 @@ internal class LastFmRepositoryImpl @Inject constructor(
         val info = catalog.artistInfo(cleanArtist(artist), sessionStore.profile.value?.username) ?: return@withContext null
         if (!info.imageUrl.isNullOrBlank()) return@withContext info
         artworkResolver.resolve(CoverTarget(info.name, null, null, artistPhoto = true))?.let { info.copy(imageUrl = it) } ?: info
+    }
+
+    override suspend fun artistTags(artist: String): List<String> = withContext(ioDispatcher) {
+        catalog.artistTags(cleanArtist(artist))
     }
 
     override suspend fun albumInfo(artist: String, album: String): LastFmAlbumInfo? = withContext(ioDispatcher) {
@@ -906,7 +910,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
     }
 
     private suspend fun isOffline(): Boolean =
-        runCatching { settingsRepository.observeSettings().first().networking.offlineMode }.getOrDefault(false)
+        runCatching { settingsRepository.observeSettings().first().networking.isOffline }.getOrDefault(false)
 
     private fun oldestAcceptedSec(): Long = System.currentTimeMillis() / 1000L - MaxScrobbleAgeSec
 

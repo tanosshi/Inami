@@ -52,6 +52,7 @@ import androidx.compose.material3.carousel.HorizontalMultiBrowseCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -69,7 +70,12 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -92,11 +98,16 @@ internal fun HomeSectionHeader(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    titleLink: TitleLink? = null,
 ) {
     val haptic = LocalHapticController.current
     Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+            if (titleLink == null) {
+                Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
+            } else {
+                LinkedTitle(title, titleLink)
+            }
             if (subtitle != null) {
                 Text(
                     subtitle,
@@ -120,6 +131,37 @@ internal fun HomeSectionHeader(
     }
 }
 
+/** Turns the first occurrence of [text] inside a section title into a tappable, accent-colored link. */
+@Immutable
+internal class TitleLink(val text: String, val onClick: () -> Unit)
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun LinkedTitle(title: String, link: TitleLink) {
+    val color = MaterialTheme.colorScheme.primary
+    val annotated = remember(title, link, color) {
+        val start = title.indexOf(link.text)
+        buildAnnotatedString {
+            append(title)
+            if (start >= 0) {
+                addLink(
+                    LinkAnnotation.Clickable(
+                        tag = link.text,
+                        styles = TextLinkStyles(
+                            style = SpanStyle(color = color),
+                            pressedStyle = SpanStyle(color = color, textDecoration = TextDecoration.Underline),
+                        ),
+                        linkInteractionListener = { link.onClick() },
+                    ),
+                    start,
+                    start + link.text.length,
+                )
+            }
+        }
+    }
+    Text(annotated, style = MaterialTheme.typography.titleLargeEmphasized)
+}
+
 @Composable
 internal fun HomeSection(
     title: String,
@@ -128,6 +170,7 @@ internal fun HomeSection(
     actionLabel: String? = null,
     onAction: (() -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
+    titleLink: TitleLink? = null,
     content: @Composable () -> Unit,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -137,6 +180,7 @@ internal fun HomeSection(
             actionLabel = actionLabel,
             onAction = onAction,
             trailing = trailing,
+            titleLink = titleLink,
             modifier = Modifier.padding(horizontal = HomeEdgePadding),
         )
         content()

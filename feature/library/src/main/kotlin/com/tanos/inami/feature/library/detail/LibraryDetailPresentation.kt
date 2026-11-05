@@ -145,6 +145,8 @@ fun CollectionDetailPresentation(
     footer: (@Composable () -> Unit)? = null,
     /** Follows the playlist page's Poster style: full-bleed cover under a top bar that fills in on scroll. */
     poster: Boolean = false,
+    artist: String? = null,
+    onOpenArtist: (() -> Unit)? = null,
 ) {
     val reorder = rememberReorderState()
     val rowHeightPx = with(LocalDensity.current) { DETAIL_ROW_HEIGHT.toPx() }
@@ -173,6 +175,8 @@ fun CollectionDetailPresentation(
                     onShuffle = onShuffle,
                     onAddMusic = onAddMusic,
                     onCollectionOptions = onCollectionOptions,
+                    artist = artist,
+                    onOpenArtist = onOpenArtist,
                     vertical = true,
                     modifier = Modifier.width(340.dp).fillMaxHeight(),
                 )
@@ -228,6 +232,8 @@ fun CollectionDetailPresentation(
                             playEnabled = songs.isNotEmpty() && policy.playback && policy.queueEditing,
                             onPlay = onPlay,
                             onShuffle = onShuffle,
+                            artist = artist,
+                            onOpenArtist = onOpenArtist,
                         ) {
                             CollectionLikeButton(
                                 liked = liked,
@@ -258,6 +264,8 @@ fun CollectionDetailPresentation(
                         onShuffle = onShuffle,
                         onAddMusic = onAddMusic,
                         onCollectionOptions = onCollectionOptions,
+                        artist = artist,
+                        onOpenArtist = onOpenArtist,
                         vertical = false,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -327,6 +335,8 @@ private fun CollectionHero(
     onShuffle: () -> Unit,
     onAddMusic: (() -> Unit)?,
     onCollectionOptions: (() -> Unit)?,
+    artist: String?,
+    onOpenArtist: (() -> Unit)?,
     vertical: Boolean,
     modifier: Modifier,
 ) {
@@ -340,7 +350,7 @@ private fun CollectionHero(
                 contentScale = ContentScale.Crop,
             )
             Spacer(Modifier.height(18.dp))
-            CollectionMetadata(title, metadata, liked, enabled, onToggleLiked, onAddMusic, onCollectionOptions)
+            CollectionMetadata(title, metadata, liked, enabled, onToggleLiked, onAddMusic, onCollectionOptions, artist, onOpenArtist)
         } else {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -361,6 +371,8 @@ private fun CollectionHero(
                     onToggleLiked,
                     onAddMusic,
                     onCollectionOptions,
+                    artist,
+                    onOpenArtist,
                     Modifier.weight(1f),
                 )
             }
@@ -427,6 +439,8 @@ private fun CollectionMetadata(
     onToggleLiked: () -> Unit,
     onAddMusic: (() -> Unit)?,
     onCollectionOptions: (() -> Unit)?,
+    artist: String?,
+    onOpenArtist: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -436,6 +450,10 @@ private fun CollectionMetadata(
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
+        if (!artist.isNullOrBlank()) {
+            Spacer(Modifier.height(2.dp))
+            com.tanos.inami.feature.library.playlist.CollectionArtistLink(artist, onOpenArtist)
+        }
         Spacer(Modifier.height(4.dp))
         Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(8.dp))

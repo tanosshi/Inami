@@ -380,8 +380,8 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
         item(key = "lastfm-week-tracks") {
             HomeSection(
                 title = "On repeat this week",
-                actionLabel = LAST_FM_LINK_LABEL,
-                onAction = rememberLastFmLink(LastFmLinks.userWeeklyTracks(state.username)),
+                actionLabel = LAST_FM_LINK_TEXT,
+                onAction = rememberLastFmLink(LastFmLinks.userWeeklyTracks(state.username))?.onClick,
                 modifier = Modifier.homeSection(this),
             ) {
                 LastFmTopTracksRow(feed.weeklyTracks, actions, state.resolvingKeys, ranked = true, covers = covers)
@@ -393,8 +393,7 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
             HomeSection(
                 title = "Your week on Last.fm",
                 subtitle = "Most scrobbled artists",
-                actionLabel = LAST_FM_LINK_LABEL,
-                onAction = rememberLastFmLink(LastFmLinks.userWeeklyArtists(state.username)),
+                titleLink = rememberLastFmLink(LastFmLinks.userWeeklyArtists(state.username)),
                 modifier = Modifier.homeSection(this),
             ) {
                 LastFmArtistsRow(feed.weeklyArtists, actions)
@@ -403,7 +402,12 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
     if (feed.discover.isNotEmpty()) {
         item(key = "lastfm-discover") {
-            HomeSection(title = "Discover via Last.fm", subtitle = "Similar to what you've been playing", modifier = Modifier.homeSection(this)) {
+            HomeSection(
+                title = "Discover via Last.fm",
+                subtitle = "Similar to what you've been playing",
+                titleLink = rememberLastFmLink(LastFmLinks.RECOMMENDED),
+                modifier = Modifier.homeSection(this),
+            ) {
                 LastFmDiscoverRow(feed.discover, actions, state.resolvingKeys, covers)
             }
         }
@@ -412,8 +416,7 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
         item(key = "lastfm-loved") {
             HomeSection(
                 title = "Loved on Last.fm",
-                actionLabel = LAST_FM_LINK_LABEL,
-                onAction = rememberLastFmLink(LastFmLinks.userLoved(state.username)),
+                titleLink = rememberLastFmLink(LastFmLinks.userLoved(state.username)),
                 modifier = Modifier.homeSection(this),
             ) {
                 LastFmTopTracksRow(feed.lovedTracks, actions, state.resolvingKeys, ranked = false, covers = covers)
@@ -429,16 +432,16 @@ private val SectionsWithoutPlaceholders = setOf(
     HomeSection.ON_THIS_DAY,
 )
 
-private const val LAST_FM_LINK_LABEL = "Last.fm"
+private const val LAST_FM_LINK_TEXT = "Last.fm"
 
-/** Opens the Last.fm chart a section was built from; null hides the action while the username is unknown. */
+/** Opens the Last.fm page a section was built from; null leaves the title plain while the username is unknown. */
 @Composable
-private fun rememberLastFmLink(url: String?): (() -> Unit)? {
+private fun rememberLastFmLink(url: String?): TitleLink? {
     val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticController.current
     if (url == null) return null
-    return remember<() -> Unit>(url, uriHandler) {
-        { haptic.quickClick(); runCatching { uriHandler.openUri(url) } }
+    return remember(url, uriHandler) {
+        TitleLink(LAST_FM_LINK_TEXT) { haptic.quickClick(); runCatching { uriHandler.openUri(url) } }
     }
 }
 
