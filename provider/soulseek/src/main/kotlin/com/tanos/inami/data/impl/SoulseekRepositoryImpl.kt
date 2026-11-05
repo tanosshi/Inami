@@ -42,6 +42,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val credentialStore: SoulseekCredentialStore,
     private val libraryRepository: LibraryRepository,
     private val uploaderFilter: SoulseekUploaderFilter,
+    private val tagCleaner: com.tanos.inami.data.DownloadedFileTagCleaner,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SoulseekRepository {
     private val accountState = MutableStateFlow<String?>(null)
@@ -108,6 +109,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
                 client.download(credentials.username, credentials.password, item, destFile)
             }
             if (result.ok && result.localFile != null) {
+                tagCleaner.clean(File(result.localFile))
                 MediaScannerConnection.scanFile(context, arrayOf(result.localFile), null, null)
             }
             return result
@@ -123,6 +125,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             return result
         }
 
+        tagCleaner.clean(cacheFile)
         val libraryUri = copyIntoTree(tree, cacheFile, sanitized)
         runCatching { cacheFile.delete() }
         if (libraryUri == null) {
@@ -171,13 +174,21 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             val name = sanitizedName(item, "soulseek_stream")
             val tree = destTreeUri?.takeIf { it.isNotBlank() }
             val libraryUri = if (tree != null) {
-                runCatching { copyIntoTree(tree, file, name) }.getOrNull()
+                val workDir = File(context.cacheDir, "soulseek_save")
+                // [file] is the live stream cache, so the tags are cleaned on a copy.
+                val cleaned = runCatching { tagCleaner.cleanedCopy(file, workDir) }.getOrNull()?.takeIf(File::isFile)
+                try {
+                    runCatching { copyIntoTree(tree, cleaned ?: file, name) }.getOrNull()
+                } finally {
+                    cleaned?.delete()
+                }
             } else {
                 context.getExternalFilesDir("SoulseekDownloads")?.let { directory ->
                     runCatching {
                         val finalFile = File(directory, name)
                         finalFile.parentFile?.mkdirs()
                         file.copyTo(finalFile, overwrite = true)
+                        tagCleaner.clean(finalFile)
                         finalFile.absolutePath
                     }.getOrNull()
                 }

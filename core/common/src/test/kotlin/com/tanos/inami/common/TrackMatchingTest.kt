@@ -66,4 +66,21 @@ class TrackMatchingTest {
     fun `unrelated titles do not match`() {
         assertNull(score("Please Please Please"))
     }
+
+    @Test
+    fun `scrobble titles keep a dash that opens a version`() {
+        assertEquals("My Destiny - 2026 Edit", TrackMatching.scrobbleTitle("My Destiny - 2026 Edit", "Delinquent"))
+        assertEquals("ステップ！ - GAME VERSION", TrackMatching.scrobbleTitle("ステップ！ - GAME VERSION", "本田未央 (CV: 原 紗友里)"))
+        assertEquals("Black Sheep - Brie Larson Vocal Version", TrackMatching.scrobbleTitle("Black Sheep - Brie Larson Vocal Version", "Metric"))
+        assertEquals("Espresso", TrackMatching.scrobbleTitle("Sabrina Carpenter - Espresso", "Sabrina Carpenter"))
+        assertEquals("Espresso", TrackMatching.scrobbleTitle("Sabrina Carpenter - Espresso [Official Video]"))
+    }
+
+    @Test
+    fun `other versions are told apart from the recording`() {
+        assertEquals(true, TrackMatching.isOtherVersion("Internet Girl", "KATSEYE - INTERNET GIRL (PERFORMANCE)"))
+        assertEquals(true, TrackMatching.isOtherVersion("every day", "bo en - every day [8 bit; VRC6]"))
+        assertEquals(false, TrackMatching.isOtherVersion("Espresso", "Sabrina Carpenter - Espresso (Official Video)"))
+        assertEquals(false, TrackMatching.isOtherVersion("Medley", "Artist - Medley"))
+    }
 }

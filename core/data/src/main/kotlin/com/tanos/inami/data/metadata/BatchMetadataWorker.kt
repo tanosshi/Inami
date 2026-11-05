@@ -30,7 +30,11 @@ import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.model.providerCategory
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
@@ -108,145 +112,59 @@ class BatchMetadataWorker @AssistedInject constructor(
             if (pending.isEmpty()) break
             val pageLastSongId = pending.maxOf(PendingEnrichment::songId)
             if (pageLastSongId <= cursor) break
-            for (item in pending) {
-            updateCategories(
-                runId = runId,
-                item = item,
-                categories = requestedCategories,
-                state = EnrichmentCategoryState.RUNNING,
-            )
-                var processed = false
-                while (!processed) {
-                    try {
-                        val outcome = repository.enrich(
-                            songId = item.songId,
-                            input = item.input,
-                            batchCompleted = completed,
-                            batchTotal = total,
-                            options = options,
-                            customProviderCategories = categories,
-                        ) { song, step ->
-                            notificationManager.notify(
-                                NOTIFICATION_ID,
-                                progressNotification(
-                                    title = song.title,
-                                    artist = song.artist,
-                                    step = step,
-                                    completed = completed,
-                                    total = total,
-                                ),
-                            )
-                        }.first
-                        repository.recordEnrichmentDiagnostics(
-                            songId = item.songId,
-                            title = outcome.searchLabel(item.input),
-                            attempts = outcome.sourceAttempts,
-                            missingFields = outcome.missingFields,
-                        )
-                        requestedCategories.forEach { category ->
-                            updateCategory(
-                                runId = runId,
-                                item = item,
-                                category = category,
-                                state = if (categoryMissing(category, outcome.missingFields)) {
-                                    EnrichmentCategoryState.NO_MATCH
-                                } else {
-                                    EnrichmentCategoryState.SUCCESSFUL
-                                },
-                                reason = if (categoryMissing(category, outcome.missingFields)) {
-                                    "No matching $category data"
-                                } else {
-                                    null
-                                },
-                            )
+            // Several songs at once: each spends most of its time waiting on providers, and the per-host rate
+            // limits keep the combined traffic polite.
+            for (chunk in pending.chunked(PARALLEL_SONGS)) {
+                val outcomes = try {
+                    coroutineScope {
+                        chunk.map { item ->
+                            async {
+                                enrichItem(runId, item, requestedCategories, options, categories, completed, total)
+                            }
+                        }.awaitAll()
+                    }
+                } catch (error: CancellationException) {
+                    chunk.forEach { updateCategories(runId, it, requestedCategories, EnrichmentCategoryState.CANCELLED) }
+                    repository.finishEnrichmentRun(runId, EnrichmentRunState.CANCELLED, completed, failed)
+                    activeRunId = null
+                    clearCursor(runId)
+                    throw error
+                }
+                for ((item, outcome) in chunk.zip(outcomes)) {
+                    when (outcome) {
+                        ItemOutcome.ENRICHED -> {
+                            completed++
+                            completedBeforeStop = completed
+                            cursorPreferences.edit().putInt(completedKey(runId), completed).apply()
+                            consecutiveFailures = 0
                         }
-                        completed++
-                        completedBeforeStop = completed
-                        cursorPreferences.edit().putInt(completedKey(runId), completed).apply()
-                        consecutiveFailures = 0
-                        processed = true
-                    } catch (error: SkipEnrichmentException) {
-                        updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.SKIPPED)
-                        processed = true
-                    } catch (error: CancellationException) {
-                        updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.CANCELLED)
-                        repository.finishEnrichmentRun(runId, EnrichmentRunState.CANCELLED, completed, failed)
-                        activeRunId = null
-                        clearCursor(runId)
-                        throw error
-                    } catch (error: Throwable) {
-                        Log.e(TAG, "Failed to enrich ${item.input.artist} - ${item.input.title}", error)
-                        when (classify(error)) {
-                            FailureKind.OFFLINE -> {
-                                updateCategories(
-                                    runId,
-                                    item,
-                                    requestedCategories,
-                                    EnrichmentCategoryState.RETRYING,
-                                    reason = "No connection",
-                                    retrySafe = true,
-                                )
+                        ItemOutcome.SKIPPED -> Unit
+                        ItemOutcome.OFFLINE -> {
+                            repository.updateEnrichmentStatus(
+                                EnrichmentStatus.Waiting("No connection", System.currentTimeMillis(), runId),
+                            )
+                            showAlert("No connection", "Metadata enrichment will continue when you're online.")
+                            return Result.retry()
+                        }
+                        ItemOutcome.FAILED -> {
+                            failed++
+                            failedBeforeStop = failed
+                            cursorPreferences.edit().putInt(failedKey(runId), failed).apply()
+                            consecutiveFailures++
+                            showAlert(
+                                "Couldn't enrich ${item.input.title}",
+                                "Continuing with the next song. Tap to view debug logs.",
+                                openLogs = true,
+                            )
+                            if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+                                val message = "Paused after three songs failed in a row"
                                 repository.updateEnrichmentStatus(
-                                    EnrichmentStatus.Waiting("No connection", System.currentTimeMillis(), runId),
+                                    EnrichmentStatus.Failed(message, runId = runId, failedCount = failed),
                                 )
-                                showAlert("No connection", "Metadata enrichment will continue when you're online.")
-                                return Result.retry()
-                            }
-                            FailureKind.OVERLOADED -> {
-                                val resumesAt = System.currentTimeMillis() + OVERLOAD_COOLDOWN_MS
-                                updateCategories(
-                                    runId,
-                                    item,
-                                    requestedCategories,
-                                    EnrichmentCategoryState.RETRYING,
-                                    reason = "Provider overloaded",
-                                    retrySafe = true,
-                                )
-                                repository.updateEnrichmentStatus(
-                                    EnrichmentStatus.Waiting("Overloaded, waiting for a little bit", resumesAt, runId),
-                                )
-                                notificationManager.notify(
-                                    NOTIFICATION_ID,
-                                    statusNotification(
-                                        "Overloaded, waiting for a little bit",
-                                        "Trying again in one minute",
-                                    ),
-                                )
-                                delay(OVERLOAD_COOLDOWN_MS)
-                            }
-                            FailureKind.OTHER -> {
-                                failed++
-                                failedBeforeStop = failed
-                                cursorPreferences.edit().putInt(failedKey(runId), failed).apply()
-                                updateCategories(
-                                    runId,
-                                    item,
-                                    requestedCategories,
-                                    EnrichmentCategoryState.FAILED,
-                                    reason = "Provider request failed",
-                                )
-                                consecutiveFailures++
-                                processed = true
-                                showAlert(
-                                    "Couldn't enrich ${item.input.title}",
-                                    "Continuing with the next song. Tap to view debug logs.",
-                                    openLogs = true,
-                                )
-                                if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
-                                    val message = "Paused after three songs failed in a row"
-                                    repository.updateEnrichmentStatus(
-                                        EnrichmentStatus.Failed(message, runId = runId, failedCount = failed),
-                                    )
-                                    repository.finishEnrichmentRun(
-                                        runId,
-                                        EnrichmentRunState.FAILED,
-                                        completed,
-                                        failed,
-                                    )
-                                    showAlert("Metadata enrichment paused", "$message. Tap to view debug logs.", true)
-                                    clearCursor(runId)
-                                    return Result.failure()
-                                }
+                                repository.finishEnrichmentRun(runId, EnrichmentRunState.FAILED, completed, failed)
+                                showAlert("Metadata enrichment paused", "$message. Tap to view debug logs.", true)
+                                clearCursor(runId)
+                                return Result.failure()
                             }
                         }
                     }
@@ -308,6 +226,110 @@ class BatchMetadataWorker @AssistedInject constructor(
             clearCursor(runId)
         }
         activeRunId = null
+    }
+
+    private enum class ItemOutcome { ENRICHED, SKIPPED, OFFLINE, FAILED }
+
+    /** One song's attempt; an overloaded provider waits out its cooldown and tries the same song again. */
+    private suspend fun enrichItem(
+        runId: String,
+        item: PendingEnrichment,
+        requestedCategories: Set<String>,
+        options: Set<MetadataEnricherOption>,
+        categories: Set<CustomProviderCategory>?,
+        completed: Int,
+        total: Int,
+    ): ItemOutcome {
+        updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.RUNNING)
+        while (true) {
+            try {
+                val outcome = repository.enrich(
+                    songId = item.songId,
+                    input = item.input,
+                    batchCompleted = completed,
+                    batchTotal = total,
+                    options = options,
+                    customProviderCategories = categories,
+                ) { song, step ->
+                    notificationManager.notify(
+                        NOTIFICATION_ID,
+                        progressNotification(
+                            title = song.title,
+                            artist = song.artist,
+                            step = step,
+                            completed = completed,
+                            total = total,
+                        ),
+                    )
+                }.first
+                repository.recordEnrichmentDiagnostics(
+                    songId = item.songId,
+                    title = outcome.searchLabel(item.input),
+                    attempts = outcome.sourceAttempts,
+                    missingFields = outcome.missingFields,
+                )
+                requestedCategories.forEach { category ->
+                    val missing = categoryMissing(category, outcome.missingFields)
+                    updateCategory(
+                        runId = runId,
+                        item = item,
+                        category = category,
+                        state = if (missing) EnrichmentCategoryState.NO_MATCH else EnrichmentCategoryState.SUCCESSFUL,
+                        reason = if (missing) "No matching $category data" else null,
+                    )
+                }
+                return ItemOutcome.ENRICHED
+            } catch (error: SkipEnrichmentException) {
+                updateCategories(runId, item, requestedCategories, EnrichmentCategoryState.SKIPPED)
+                return ItemOutcome.SKIPPED
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Throwable) {
+                Log.e(TAG, "Failed to enrich ${item.input.artist} - ${item.input.title}", error)
+                when (classify(error)) {
+                    FailureKind.OFFLINE -> {
+                        updateCategories(
+                            runId,
+                            item,
+                            requestedCategories,
+                            EnrichmentCategoryState.RETRYING,
+                            reason = "No connection",
+                            retrySafe = true,
+                        )
+                        return ItemOutcome.OFFLINE
+                    }
+                    FailureKind.OVERLOADED -> {
+                        val resumesAt = System.currentTimeMillis() + OVERLOAD_COOLDOWN_MS
+                        updateCategories(
+                            runId,
+                            item,
+                            requestedCategories,
+                            EnrichmentCategoryState.RETRYING,
+                            reason = "Provider overloaded",
+                            retrySafe = true,
+                        )
+                        repository.updateEnrichmentStatus(
+                            EnrichmentStatus.Waiting("Overloaded, waiting for a little bit", resumesAt, runId),
+                        )
+                        notificationManager.notify(
+                            NOTIFICATION_ID,
+                            statusNotification("Overloaded, waiting for a little bit", "Trying again in one minute"),
+                        )
+                        delay(OVERLOAD_COOLDOWN_MS)
+                    }
+                    FailureKind.OTHER -> {
+                        updateCategories(
+                            runId,
+                            item,
+                            requestedCategories,
+                            EnrichmentCategoryState.FAILED,
+                            reason = "Provider request failed",
+                        )
+                        return ItemOutcome.FAILED
+                    }
+                }
+            }
+        }
     }
 
     private fun updateCategories(
@@ -473,6 +495,7 @@ class BatchMetadataWorker @AssistedInject constructor(
         private const val PAGE_SIZE = 250
         private const val TAG = "MetadataEnrichment"
         private const val MAX_CONSECUTIVE_FAILURES = 3
+        private const val PARALLEL_SONGS = 4
         private const val OVERLOAD_COOLDOWN_MS = 60_000L
         private const val CHANNEL_PROGRESS = "metadata_enrichment"
         private const val CHANNEL_ALERTS = "metadata_enrichment_alerts"

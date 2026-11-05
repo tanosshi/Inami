@@ -94,7 +94,7 @@ class HostRateLimiter internal constructor(
         const val MAX_WAIT_MS = 90_000L
 
         val DEFAULT_RULES = listOf(
-            HostRateRule("iTunes", setOf("itunes.apple.com"), permits = 15, periodMs = 60_000L, burst = 3),
+            HostRateRule("iTunes", setOf("itunes.apple.com"), permits = 57, periodMs = 60_000L, burst = 5),
             HostRateRule("Discogs", setOf("api.discogs.com"), permits = 20, periodMs = 60_000L, burst = 3),
             HostRateRule("Last.fm", setOf("audioscrobbler.com", "last.fm"), permits = 5, periodMs = 1_000L, burst = 5),
             HostRateRule("MusicBrainz", setOf("musicbrainz.org"), permits = 1, periodMs = 1_000L, burst = 1),
