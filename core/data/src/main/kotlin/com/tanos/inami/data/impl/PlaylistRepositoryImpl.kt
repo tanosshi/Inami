@@ -591,7 +591,12 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     autoLinked = autoLinked,
 )
 
-internal data class LocalPlaylistMembers(val count: Int, val artworkUris: List<String>) {
+internal data class LocalPlaylistMembers(
+    val count: Int,
+    val artworkUris: List<String>,
+    val leadArtists: List<String> = emptyList(),
+    val artistCount: Int = 0,
+) {
     companion object {
         val EMPTY = LocalPlaylistMembers(0, emptyList())
     }
@@ -600,14 +605,35 @@ internal data class LocalPlaylistMembers(val count: Int, val artworkUris: List<S
 internal fun localPlaylistMembers(rows: List<PlaylistMemberArtworkRow>): Map<Long, LocalPlaylistMembers> {
     val counts = HashMap<Long, Int>()
     val artwork = HashMap<Long, LinkedHashSet<String>>()
+    val artists = HashMap<Long, LinkedHashMap<String, Int>>()
     rows.forEach { row ->
         counts[row.playlistId] = (counts[row.playlistId] ?: 0) + 1
-        val uri = row.artworkUri ?: return@forEach
-        val uris = artwork.getOrPut(row.playlistId) { LinkedHashSet() }
-        if (uris.size < PLAYLIST_COLLAGE_SIZE) uris += uri
+        row.artworkUri?.let { uri ->
+            val uris = artwork.getOrPut(row.playlistId) { LinkedHashSet() }
+            if (uris.size < PLAYLIST_COLLAGE_SIZE) uris += uri
+        }
+        row.artist?.leadArtistName()?.let { name ->
+            val tally = artists.getOrPut(row.playlistId) { LinkedHashMap() }
+            tally[name] = (tally[name] ?: 0) + 1
+        }
     }
-    return counts.mapValues { (id, count) -> LocalPlaylistMembers(count, artwork[id]?.toList().orEmpty()) }
+    return counts.mapValues { (id, count) ->
+        val tally = artists[id]
+        LocalPlaylistMembers(
+            count = count,
+            artworkUris = artwork[id]?.toList().orEmpty(),
+            // Stable sort keeps first appearance as the tie-break, so equal counts follow playlist order.
+            leadArtists = tally?.entries?.sortedByDescending { it.value }?.take(PLAYLIST_LEAD_ARTISTS)?.map { it.key }.orEmpty(),
+            artistCount = tally?.size ?: 0,
+        )
+    }
 }
+
+private val LeadArtistSeparators = Regex("""\s*(?:,|;|\s+(?:feat\.?|ft\.?|featuring|x|with)\s+)\s*""", RegexOption.IGNORE_CASE)
+
+private fun String.leadArtistName(): String? =
+    split(LeadArtistSeparators, limit = 2).first().trim()
+        .takeUnless { it.isEmpty() || it.equals("Unknown Artist", ignoreCase = true) || it == "<unknown>" }
 
 internal fun playlistSummary(
     entity: PlaylistEntity,
@@ -621,15 +647,20 @@ internal fun playlistSummary(
     onlineTrackCount = pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     artworkUris = (localMembers.artworkUris + onlineTracks.mapNotNull { it.thumbnailUrl })
         .distinct().take(PLAYLIST_COLLAGE_SIZE),
+    leadArtists = localMembers.leadArtists,
+    artistCount = localMembers.artistCount,
 )
 
 private const val PLAYLIST_COLLAGE_SIZE = 4
+private const val PLAYLIST_LEAD_ARTISTS = 2
 
 private fun PlaylistEntity.toPlaylist(
     trackCount: Int = 0,
     artworkUris: List<String> = emptyList(),
     importLog: PlaylistImportLog? = null,
     onlineTrackCount: Int = 0,
+    leadArtists: List<String> = emptyList(),
+    artistCount: Int = 0,
 ): Playlist = Playlist(
     id = id,
     name = name,
@@ -640,6 +671,8 @@ private fun PlaylistEntity.toPlaylist(
     customArtworkUri = customArtworkUri,
     importLog = importLog,
     onlineTrackCount = onlineTrackCount,
+    leadArtists = leadArtists,
+    artistCount = artistCount,
 )
 
 private fun SongEntity.toSong(): Song = Song(
