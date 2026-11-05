@@ -447,6 +447,10 @@ class SettingsViewModel @Inject constructor(
     fun setStreamingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setStreamingEnabled(enabled) }
 
+    fun setFreshMixSuggestions(enabled: Boolean) = launchUpdate {
+        settingsRepository.setFreshMixSuggestions(enabled)
+    }
+
     fun setAutoplaySimilarSongs(enabled: Boolean) = launchUpdate {
         settingsRepository.setAutoplaySimilarSongs(enabled)
         if (!enabled) recommendationRepository.clearSongRadio()

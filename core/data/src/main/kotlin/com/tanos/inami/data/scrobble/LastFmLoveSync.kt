@@ -37,7 +37,7 @@ class LastFmLoveSync @Inject constructor(
                     val removed = before - after
                     if (added.isEmpty() && removed.isEmpty() || added.size + removed.size > MaxChangesPerBatch) return@collect
                     val settings = settingsRepository.observeSettings().first()
-                    if (!settings.scrobblingEnabled || !settings.networking.lastFmTrackingEnabled || settings.networking.offlineMode) return@collect
+                    if (!settings.scrobblingEnabled || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) return@collect
                     added.forEach { id -> songFor(id)?.let { lastFmRepository.get().setLoved(it.artist, it.title, loved = true) } }
                     removed.forEach { id -> songFor(id)?.let { lastFmRepository.get().setLoved(it.artist, it.title, loved = false) } }
                 }

@@ -1,6 +1,13 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +28,9 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -86,11 +96,11 @@ fun QueueSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(state.radioTitle ?: "Playing queue", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                QueueSheetHeading(
+                    title = state.radioTitle ?: "Playing queue",
+                    countLabel = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
+                    status = state.radioSubtitle,
+                    isBuilding = state.isRadioBuilding,
                     modifier = Modifier.weight(1f),
                 )
                 if (onToggleShuffle != null) {
@@ -134,18 +144,26 @@ fun QueueSheet(
                     }
                 }
             }
-            state.radioSubtitle?.let { subtitle ->
-                Text(
-                    text = subtitle,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (state.canRetryRadio) {
-                Row(Modifier.padding(horizontal = 12.dp)) {
-                    TextButton(onClick = { haptic.quickClick(); onRetryRadio() }, shapes = ButtonDefaults.shapes()) { Text("Retry") }
-                    TextButton(onClick = { haptic.quickClick(); onKeepPlaying() }, shapes = ButtonDefaults.shapes()) { Text("Keep playing") }
+            AnimatedVisibility(
+                visible = state.canRetryRadio,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) {
+                Row(
+                    modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = { haptic.quickClick(); onRetryRadio() },
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.SmallContentPadding,
+                        modifier = Modifier.heightIn(min = ButtonDefaults.MinHeight),
+                    ) { Text("Retry") }
+                    TextButton(
+                        onClick = { haptic.quickClick(); onKeepPlaying() },
+                        shapes = ButtonDefaults.shapes(),
+                        contentPadding = ButtonDefaults.SmallContentPadding,
+                    ) { Text("Keep playing") }
                 }
             }
             if (queue.isEmpty()) {
@@ -199,6 +217,45 @@ fun QueueSheet(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun QueueSheetHeading(
+    title: String,
+    countLabel: String,
+    status: String?,
+    isBuilding: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedVisibility(
+                visible = isBuilding,
+                enter = fadeIn() + expandHorizontally(),
+                exit = fadeOut() + shrinkHorizontally(),
+            ) {
+                LoadingIndicator(
+                    modifier = Modifier.padding(end = 4.dp).size(18.dp),
+                    color = colors.primary,
+                )
+            }
+            Text(
+                text = if (status != null) "$countLabel · $status" else countLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

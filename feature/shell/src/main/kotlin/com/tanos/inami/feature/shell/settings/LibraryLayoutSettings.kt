@@ -25,7 +25,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.model.ArtistPageStyle
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.PlaylistScreenStyle
@@ -75,13 +74,11 @@ internal fun PlaylistDisplaySettings(
     )
 }
 
-/** Emits direct children of [SettingsGroupedColumn]: album and artist tab layouts and the artist page style. */
+/** Emits direct children of [SettingsGroupedColumn]: album and artist tab layouts. */
 @Composable
 internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = hiltViewModel()) {
     val display by viewModel.display.collectAsStateWithLifecycle()
     val current = display ?: LibraryDisplaySettings()
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
     CollectionLayoutPicker(
         title = "Albums tab",
         selected = current.albumsLayout,
@@ -94,33 +91,6 @@ internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = 
         round = true,
         onSelect = { layout -> viewModel.update { it.copy(artistsLayout = layout) } },
     )
-    PickerBlock("Artist page", "The look of an artist once you open them.") {
-        MotionChoiceGrid(
-            options = ArtistPageStyle.entries,
-            selected = current.artistPageStyle,
-            label = { it.label },
-            description = { it.description },
-            preview = { style, modifier -> ArtistStylePreview(style, modifier) },
-            onSelect = { style ->
-                haptic.toggleSwitch()
-                viewModel.update { it.copy(artistPageStyle = style) }
-            },
-            previewHeight = 96.dp,
-        )
-    }
-    AnimatedVisibility(
-        visible = current.artistPageStyle == ArtistPageStyle.APPLE,
-        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
-    ) {
-        SwitchRow(
-            title = "Artist logos",
-            subtitle = "Logos over artist photos when available",
-            checked = current.artistLogos,
-            enabled = display != null,
-            onCheckedChange = { enabled -> viewModel.update { it.copy(artistLogos = enabled) } },
-        )
-    }
 }
 
 @Composable
@@ -231,41 +201,11 @@ private fun CollectionLayoutPreview(layout: CollectionLayout, round: Boolean, mo
     )
 }
 
-@Composable
-private fun ArtistStylePreview(style: ArtistPageStyle, modifier: Modifier) {
-    val colors = PreviewColors.current()
-    Box(
-        modifier.drawBehind {
-            val w = size.width
-            val h = size.height
-            when (style) {
-                ArtistPageStyle.MATERIAL -> {
-                    drawRoundRect(colors.wash, size = Size(w, h * 0.6f), cornerRadius = CornerRadius(h * 0.14f))
-                    drawCircle(colors.cover, radius = h * 0.18f, center = Offset(w / 2f, h * 0.27f))
-                    bar(colors.ink, w * 0.3f, h * 0.48f, w * 0.4f, h * 0.07f)
-                    bar(colors.accent, w * 0.32f, h * 0.68f, w * 0.36f, h * 0.12f)
-                    bar(colors.faint, 0f, h * 0.88f, w * 0.7f, h * 0.07f)
-                }
-                ArtistPageStyle.APPLE -> {
-                    drawRect(
-                        Brush.verticalGradient(0f to colors.cover, 0.75f to colors.cover, 1f to Color.Transparent, endY = h * 0.72f),
-                        size = Size(w, h * 0.72f),
-                    )
-                    bar(Color.White.copy(alpha = 0.9f), w * 0.06f, h * 0.5f, w * 0.46f, h * 0.1f)
-                    drawCircle(colors.accent, radius = h * 0.07f, center = Offset(w * 0.88f, h * 0.55f))
-                    bar(colors.faint, 0f, h * 0.82f, w * 0.7f, h * 0.07f)
-                }
-            }
-        },
-    )
-}
-
 private class PreviewColors(
     val cover: Color,
     val ink: Color,
     val faint: Color,
     val accent: Color,
-    val wash: Color,
     val card: Color,
 ) {
     companion object {
@@ -277,7 +217,6 @@ private class PreviewColors(
                 ink = scheme.onSurface.copy(alpha = 0.7f),
                 faint = scheme.onSurfaceVariant.copy(alpha = 0.35f),
                 accent = scheme.primary,
-                wash = scheme.primaryContainer,
                 card = scheme.surfaceContainerHighest,
             )
         }

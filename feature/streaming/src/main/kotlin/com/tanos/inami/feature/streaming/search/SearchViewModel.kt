@@ -117,13 +117,14 @@ class SearchViewModel @Inject constructor(
 
     private val remoteSearchProviders = settingsRepository.observeSettings()
         .map { settings ->
+            val online = !settings.networking.isOffline
             SearchProviders(
-                tracksEnabled = settings.streamingEnabled ||
+                tracksEnabled = online && (settings.streamingEnabled ||
                     settings.soundCloudSearchEnabled ||
-                    settings.soulseekSearchEnabled,
-                soundCloudEnabled = settings.soundCloudSearchEnabled,
-                youtubeMusicEnabled = settings.streamingEnabled,
-                deezerArtistsEnabled = settings.deezerArtistSearchEnabled,
+                    settings.soulseekSearchEnabled),
+                soundCloudEnabled = online && settings.soundCloudSearchEnabled,
+                youtubeMusicEnabled = online && settings.streamingEnabled,
+                deezerArtistsEnabled = online && settings.deezerArtistSearchEnabled,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled,
             )
@@ -388,7 +389,7 @@ class SearchViewModel @Inject constructor(
 
     /** All-time Last.fm top artists (cached chart), so years of scrobbles count, not only plays on this device. */
     private val lastFmTopArtists: Flow<List<com.tanos.inami.model.LastFmArtistPlayCount>> = settingsRepository.observeSettings()
-        .map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+        .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
         .distinctUntilChanged()
         .mapLatest { enabled ->
             if (!enabled) return@mapLatest emptyList()
@@ -488,9 +489,9 @@ class SearchViewModel @Inject constructor(
                         settings.soundCloudSearchEnabled ||
                         settings.soulseekSearchEnabled ||
                         settings.deezerArtistSearchEnabled,
-                    soulseekFilterEnabled = settings.soulseekSearchEnabled,
-                    soundCloudFilterEnabled = settings.soundCloudSearchEnabled,
-                    youtubeMusicFilterEnabled = settings.streamingEnabled,
+                    soulseekFilterEnabled = settings.soulseekSearchEnabled && !settings.networking.isOffline,
+                    soundCloudFilterEnabled = settings.soundCloudSearchEnabled && !settings.networking.isOffline,
+                    youtubeMusicFilterEnabled = settings.streamingEnabled && !settings.networking.isOffline,
                 )
             },
         ) { args ->

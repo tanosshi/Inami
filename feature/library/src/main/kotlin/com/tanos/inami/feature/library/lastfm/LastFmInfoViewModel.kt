@@ -6,33 +6,34 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.LastFmAlbumInfo
 import com.tanos.inami.model.LastFmArtistInfo
 import com.tanos.inami.model.LastFmSimilarArtist
-import kotlinx.coroutines.flow.Flow
 import com.tanos.inami.model.LastFmTrackInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 @HiltViewModel
 class LastFmInfoViewModel @Inject constructor(
     private val lastFmRepository: LastFmRepository,
-    private val settingsRepository: SettingsRepository,
+    settingsRepository: SettingsRepository,
 ) : ViewModel() {
     val profile = lastFmRepository.observeProfile()
 
-    private suspend fun allowed(): Boolean {
-        val settings = settingsRepository.observeSettings().first()
-        return settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode
-    }
+    /** Re-emits on every connectivity or setting change so cards hide and refetch live. */
+    val allowed: Flow<Boolean> = settingsRepository.observeSettings()
+        .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
+        .distinctUntilChanged()
 
     suspend fun artist(name: String): LastFmArtistInfo? =
-        if (name.isBlank() || !allowed()) null else lastFmRepository.artistInfo(name)
+        if (name.isBlank()) null else lastFmRepository.artistInfo(name)
 
     fun similarWithPhotos(artists: List<LastFmSimilarArtist>): Flow<List<LastFmSimilarArtist>> =
         lastFmRepository.withArtistPhotos(artists)
 
     suspend fun album(artist: String, album: String): LastFmAlbumInfo? =
-        if (artist.isBlank() || album.isBlank() || !allowed()) null else lastFmRepository.albumInfo(artist, album)
+        if (artist.isBlank() || album.isBlank()) null else lastFmRepository.albumInfo(artist, album)
 
     suspend fun track(artist: String, title: String): LastFmTrackInfo? =
-        if (artist.isBlank() || title.isBlank() || !allowed()) null else lastFmRepository.trackInfo(artist, title)
+        if (artist.isBlank() || title.isBlank()) null else lastFmRepository.trackInfo(artist, title)
 }

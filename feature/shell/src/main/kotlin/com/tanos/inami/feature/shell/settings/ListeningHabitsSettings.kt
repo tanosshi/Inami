@@ -780,7 +780,7 @@ private fun OnlineMixOptions(state: ListeningHabitsUiState, viewModel: Listening
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         AnimatedVisibility(visible = state.offlineMode) {
-            MixNotice(Icons.Rounded.CloudOff, "Paused while offline mode is on")
+            MixNotice(Icons.Rounded.CloudOff, "Paused while offline")
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MixChip(label = "Similar", selected = true, enabled = false, onClick = {})

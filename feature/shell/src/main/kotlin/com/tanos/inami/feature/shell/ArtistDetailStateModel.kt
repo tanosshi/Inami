@@ -16,6 +16,7 @@ import com.tanos.inami.model.StreamSource
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -62,11 +63,12 @@ open class ArtistDetailStateModel(
     private var pendingPlayShuffle: Boolean? = null
     private var loadedArtist: String? = null
     private var requestedLimit: Int = ONLINE_SONG_LIMIT
+    private var artistScreensWereDisabled = false
 
     init {
         viewModelScope.launch {
             settingsRepository.observeSettings().collectLatest { settings ->
-                val networkEnabled = !settings.networking.offlineMode
+                val networkEnabled = !settings.networking.isOffline
                 val onlineSongsEnabled = networkEnabled &&
                     (settings.streamingEnabled || settings.soundCloudSearchEnabled || settings.soulseekSearchEnabled)
                 val artistScreensEnabled = networkEnabled &&
@@ -86,14 +88,42 @@ open class ArtistDetailStateModel(
                     loadedArtist?.let { load(it, requestedLimit) }
                 } else {
                     searchJob?.cancel()
-                    metadataJob?.cancel()
+                    cancelEnrichments()
                     prefetchJob?.cancel()
                 }
                 if (!artistScreensEnabled) {
                     canonicalNameJob?.cancel()
                     artistImageJob?.cancel()
+                } else if (artistScreensWereDisabled) {
+                    val current = _state.value
+                    if (current.displayName == null || current.imageUrl == null) loadedArtist?.let(::loadArtistExtras)
                 }
+                artistScreensWereDisabled = !artistScreensEnabled
             }
+        }
+    }
+
+    private fun loadArtistExtras(name: String) {
+        canonicalNameJob?.cancel()
+        canonicalNameJob = viewModelScope.launch {
+            if (!anyOnlineProviderEnabled()) return@launch
+            val canonical = runCatching { streamingRepository.canonicalizeArtistName(name) }.getOrNull()
+            if (loadedArtist == name && !canonical.isNullOrBlank()) {
+                _state.update { it.copy(displayName = canonical) }
+            }
+        }
+        artistImageJob?.cancel()
+        artistImageJob = viewModelScope.launch {
+            if (!anyOnlineProviderEnabled()) return@launch
+            runCatching {
+                streamingRepository.searchArtists(name, limit = 3).first { it !is InamiResult.Loading }
+            }.getOrNull()
+                ?.let { it as? InamiResult.Success }
+                ?.data
+                ?.firstOrNull { it.name.equals(name, ignoreCase = true) && !it.imageUrl.isNullOrBlank() }
+                ?.let { artist ->
+                    if (loadedArtist == name) _state.update { it.copy(imageUrl = artist.imageUrl) }
+                }
         }
     }
 
@@ -108,34 +138,12 @@ open class ArtistDetailStateModel(
         requestedLimit = normalizedLimit
         if (artistChanged) {
             pendingPlayShuffle = null
-            metadataJob?.cancel()
-            enrichments.values.forEach { it.lookup.cancel() }
-            enrichments.clear()
+            cancelEnrichments()
             prefetchJob?.cancel()
             _state.update {
                 it.copy(displayName = null, imageUrl = null, songs = emptyList(), hasMoreSongs = true)
             }
-            canonicalNameJob?.cancel()
-            canonicalNameJob = viewModelScope.launch {
-                if (!anyOnlineProviderEnabled()) return@launch
-                val canonical = runCatching { streamingRepository.canonicalizeArtistName(name) }.getOrNull()
-                if (loadedArtist == name && !canonical.isNullOrBlank()) {
-                    _state.update { it.copy(displayName = canonical) }
-                }
-            }
-            artistImageJob?.cancel()
-            artistImageJob = viewModelScope.launch {
-                if (!anyOnlineProviderEnabled()) return@launch
-                runCatching {
-                    streamingRepository.searchArtists(name, limit = 3).first { it !is InamiResult.Loading }
-                }.getOrNull()
-                    ?.let { it as? InamiResult.Success }
-                    ?.data
-                    ?.firstOrNull { it.name.equals(name, ignoreCase = true) && !it.imageUrl.isNullOrBlank() }
-                    ?.let { artist ->
-                        if (loadedArtist == name) _state.update { it.copy(imageUrl = artist.imageUrl) }
-                    }
-            }
+            loadArtistExtras(name)
         }
         searchJob?.cancel()
         if (!state.value.onlineSongsEnabled) return
@@ -151,10 +159,9 @@ open class ArtistDetailStateModel(
                             .filter { track -> track.matchesArtist(expected) }
                             .dedupeArtistTracks()
                         // Providers may return more than asked for; a page never grows past what was requested.
-                        // Raw upload titles ("【MV】song / singer") never reach the screen: songs appear once cleaned.
-                        _state.update { it.copy(isLoading = true, message = null) }
-                        val songs = enrichAll(matched.take(normalizedLimit)).dedupeArtistTracks()
-                        if (loadedArtist != name || requestedLimit != normalizedLimit) return@collectLatest
+                        val page = matched.take(normalizedLimit)
+                        val lookups = startEnrichments(page)
+                        val songs = page.map { track -> lookups[track.sourceId].finishedOr(track) }.dedupeArtistTracks()
                         val previousSize = state.value.songs.size
                         val hasMore = (matched.size > normalizedLimit && normalizedLimit < MAX_ONLINE_SONG_LIMIT) || artistHasMoreSongs(
                             previousSize = previousSize,
@@ -169,6 +176,10 @@ open class ArtistDetailStateModel(
                         pendingPlayShuffle?.let { shuffle ->
                             pendingPlayShuffle = null
                             if (songs.isNotEmpty()) playAll(emptyList(), shuffle)
+                        }
+                        metadataJob?.cancel()
+                        metadataJob = viewModelScope.launch {
+                            applyEnrichments(page, lookups)
                         }
                     }
                     is InamiResult.Error -> _state.update {
@@ -300,38 +311,62 @@ open class ArtistDetailStateModel(
     )
 
     /**
-     * Search re-emits every few hundred ms while covers and Soulseek peers arrive, restarting the collector, so each
-     * lookup lives outside it and a restart awaits the same work. Lookups block on network calls that ignore
-     * cancellation, so the budget bounds the wait, never the lookup, and counts from when the lookup started.
+     * Songs show with the local cleanup at once and take the enricher's names as lookups finish. Lookups queue behind
+     * rate-limited sources such as MusicBrainz, so ones for songs that left the page are cancelled to keep that queue
+     * free for the songs on screen and for other screens.
      */
-    private suspend fun enrichAll(songs: List<RemoteTrack>): List<RemoteTrack> {
+    private suspend fun startEnrichments(page: List<RemoteTrack>): Map<String, Deferred<RemoteTrack?>> {
         val enrich = settingsRepository.observeSettings().first().enricherBehavior
             .allows(com.tanos.inami.model.EnrichmentContext.ARTIST_PAGES)
-        if (!enrich) return songs.map(streamingRepository::normalizeTrackMetadata)
-        val lookups = songs.map { track ->
-            enrichments.getOrPut(track.sourceId) {
-                Enrichment(
-                    lookup = viewModelScope.async {
-                        runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrNull()
-                    },
-                    startedAtNanos = System.nanoTime(),
-                )
-            }
+        if (!enrich) {
+            cancelEnrichments()
+            return emptyMap()
         }
-        return songs.zip(lookups) { track, enrichment ->
-            val leftMs = ENRICH_BUDGET_MS - (System.nanoTime() - enrichment.startedAtNanos) / 1_000_000L
-            val cleaned = if (enrichment.lookup.isCompleted || leftMs > 0L) {
-                withTimeoutOrNull(leftMs.coerceAtLeast(1L)) { enrichment.lookup.await() }
-            } else {
-                null
+        val wanted = page.mapTo(HashSet()) { it.sourceId }
+        enrichments.entries.removeAll { (id, lookup) ->
+            val stale = id !in wanted
+            if (stale && !lookup.isCompleted) lookup.cancel()
+            stale
+        }
+        return page.associate { track ->
+            track.sourceId to enrichments.getOrPut(track.sourceId) {
+                viewModelScope.async {
+                    runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrNull()
+                }
             }
-            cleaned ?: streamingRepository.normalizeTrackMetadata(track)
         }
     }
 
-    private class Enrichment(val lookup: Deferred<RemoteTrack?>, val startedAtNanos: Long)
+    private fun cancelEnrichments() {
+        metadataJob?.cancel()
+        enrichments.values.forEach { it.cancel() }
+        enrichments.clear()
+    }
 
-    private val enrichments = HashMap<String, Enrichment>()
+    override fun onCleared() {
+        super.onCleared()
+        cancelEnrichments()
+    }
+
+    private suspend fun applyEnrichments(page: List<RemoteTrack>, lookups: Map<String, Deferred<RemoteTrack?>>) =
+        coroutineScope {
+            page.forEach { track ->
+                val lookup = lookups[track.sourceId]?.takeUnless { it.isCompleted } ?: return@forEach
+                launch {
+                    val cleaned = lookup.await() ?: return@launch
+                    _state.update { state ->
+                        state.copy(songs = state.songs.map { if (it.sourceId == cleaned.sourceId) cleaned else it }.dedupeArtistTracks())
+                    }
+                }
+            }
+        }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private fun Deferred<RemoteTrack?>?.finishedOr(track: RemoteTrack): RemoteTrack =
+        this?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
+            ?: streamingRepository.normalizeTrackMetadata(track)
+
+    private val enrichments = HashMap<String, Deferred<RemoteTrack?>>()
 
     private fun prefetchStreams(songs: List<RemoteTrack>) {
         if (playerResolvesPending) return
@@ -348,7 +383,7 @@ open class ArtistDetailStateModel(
     /** Guards network lookups so a fully-local artist page never makes online requests. */
     private suspend fun anyOnlineProviderEnabled(): Boolean =
         settingsRepository.observeSettings().first().let {
-            !it.networking.offlineMode &&
+            !it.networking.isOffline &&
                 (it.streamingEnabled || it.soundCloudSearchEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled)
         }
 

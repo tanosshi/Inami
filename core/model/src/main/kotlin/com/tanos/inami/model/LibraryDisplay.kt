@@ -10,9 +10,6 @@ data class LibraryDisplaySettings(
     val playlistsLayout: CollectionLayout = CollectionLayout.LIST,
     val albumsLayout: CollectionLayout = CollectionLayout.GRID,
     val artistsLayout: CollectionLayout = CollectionLayout.LIST,
-    val artistPageStyle: ArtistPageStyle = ArtistPageStyle.MATERIAL,
-    /** Apple Music style only: draws the artist's logo in place of the name when one can be found. */
-    val artistLogos: Boolean = true,
 )
 
 /** How an opened playlist is laid out. */
@@ -29,10 +26,4 @@ enum class CollectionLayout(val label: String, val description: String) {
     CARDS("Cards", "Large rounded rows"),
     GRID("Grid", "Two big covers a row"),
     COMPACT_GRID("Small grid", "Three covers a row"),
-}
-
-@Serializable
-enum class ArtistPageStyle(val label: String, val description: String) {
-    MATERIAL("Material You", "Photo banner with the name beneath"),
-    APPLE("Poster", "Edge-to-edge photo with the name or logo on it"),
 }

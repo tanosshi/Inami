@@ -92,7 +92,7 @@ class LastFmHomeViewModel @Inject constructor(
             fromLastFm { it.observeProfile() }.map { it.isLoggedIn to it.username }.distinctUntilChanged(),
             settingsRepository.observeSettings().map { settings ->
                 Triple(
-                    settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode,
+                    settings.networking.lastFmTrackingEnabled && !settings.networking.isOffline,
                     settings.scrobblingEnabled,
                     settings.lastFm.shows(LastFmSurface.HOME_FEED),
                 )

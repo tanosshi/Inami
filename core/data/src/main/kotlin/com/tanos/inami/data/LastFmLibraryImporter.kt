@@ -22,6 +22,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +36,8 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
@@ -74,7 +79,7 @@ class LastFmLibraryImporter @Inject constructor(
             combine(
                 settingsRepository.observeSettings().map { settings ->
                     settings.lastFm.libraryImport.normalized().takeIf {
-                        settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode
+                        settings.networking.lastFmTrackingEnabled && !settings.networking.isOffline
                     }
                 },
                 lastFmRepository.get().observeProfile().map { it.isLoggedIn },
@@ -152,25 +157,40 @@ class LastFmLibraryImporter @Inject constructor(
         val chart = lastFm.topTracks(config.period.lastFmPeriod, config.maxSongs * CHART_HEADROOM)
         val excludedArtists = config.excludedArtists.mapNotNullTo(HashSet(), LastFmTrackIdentity::primaryArtistKey)
         val excludedGenres = config.excludedGenres.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
-        val artistGenres = HashMap<String, Set<String>>()
-        val kept = ArrayList<LastFmTrackPlayCount>()
+        val candidates = ArrayList<LastFmTrackPlayCount>()
         for (track in chart) {
-            if (kept.size >= config.maxSongs) break
+            if (excludedGenres.isEmpty() && candidates.size >= config.maxSongs) break
             val artistKey = LastFmTrackIdentity.primaryArtistKey(track.artist)
             if (artistKey != null && artistKey in excludedArtists) continue
-            if (excludedGenres.isNotEmpty()) {
-                val genres = artistGenres.getOrPut(track.artist) {
-                    runCatching { lastFm.artistInfo(track.artist)?.tags.orEmpty() }.getOrDefault(emptyList())
-                        .mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
-                }
-                if (genres.any(excludedGenres::contains)) continue
-            }
             if (inLibrary(track)) continue
-            kept += track
+            candidates += track
+        }
+        val kept = if (excludedGenres.isEmpty()) {
+            candidates
+        } else {
+            val genres = artistGenres(lastFm, candidates.mapTo(LinkedHashSet(), LastFmTrackPlayCount::artist))
+            candidates.filterNot { track -> genres[track.artist].orEmpty().any(excludedGenres::contains) }.take(config.maxSongs)
         }
         val wanted = kept.count { it.playCount >= MIN_PLAYS }.coerceIn(config.minSongs, config.maxSongs)
         return kept.take(wanted)
     }
+
+    private suspend fun artistGenres(lastFm: LastFmRepository, artists: Collection<String>): Map<String, Set<String>> =
+        coroutineScope {
+            val permits = Semaphore(TAG_LOOKUP_PARALLELISM)
+            artists.map { artist ->
+                async {
+                    val tags = try {
+                        permits.withPermit { lastFm.artistTags(artist) }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    artist to tags.mapTo(HashSet()) { it.trim().lowercase(Locale.ROOT) }
+                }
+            }.awaitAll().toMap()
+        }
 
     private suspend fun inLibrary(track: LastFmTrackPlayCount): Boolean {
         val hits = runCatching { musicRepository.search(TrackMatching.scrobbleTitle(track.name)).first() }.getOrDefault(emptyList())
@@ -223,5 +243,6 @@ class LastFmLibraryImporter @Inject constructor(
         const val CHART_HEADROOM = 3
         const val MIN_PLAYS = 3
         const val LIBRARY_MATCH = 0.75f
+        const val TAG_LOOKUP_PARALLELISM = 4
     }
 }

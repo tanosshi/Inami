@@ -71,7 +71,7 @@ class ProviderTestViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             settingsRepository.observeSettings()
-                .map { it.networking.offlineMode }
+                .map { it.networking.isOffline }
                 .distinctUntilChanged()
                 .collect { offline -> _state.update { it.copy(offline = offline) } }
         }

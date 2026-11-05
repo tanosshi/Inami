@@ -511,7 +511,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         emittedKeys: Set<String> = emptySet(),
     ): Pair<List<RecommendationCandidate>, LastFmRecommendationMode> {
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.lastFmRecommendationImprovementEnabled || settings.networking.offlineMode) {
+        if (!settings.lastFmRecommendationImprovementEnabled || settings.networking.isOffline) {
             return candidates to LastFmRecommendationMode.NONE
         }
         return try {

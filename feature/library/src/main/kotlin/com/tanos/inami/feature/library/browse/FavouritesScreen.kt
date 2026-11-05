@@ -366,7 +366,7 @@ class FavouritesViewModel @Inject constructor(
     val lastFmLoved: StateFlow<LastFmLovedState> = combine(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
         settingsRepository.observeSettings().map { settings ->
-            settings.networking.lastFmTrackingEnabled && !settings.networking.offlineMode &&
+            settings.networking.lastFmTrackingEnabled && !settings.networking.isOffline &&
                 settings.lastFm.shows(LastFmSurface.FAVOURITES)
         },
     ) { connected, enabled -> connected && enabled }

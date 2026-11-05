@@ -39,15 +39,16 @@ data class PlayerUiState(
     val radioTitle: String?
         get() = when (playback.songRadioState) {
             SongRadioState.Idle -> null
-            is SongRadioState.Building -> "Building Song Radio"
+            is SongRadioState.Building -> "Song Radio"
             is SongRadioState.Ready -> "Song Radio"
             is SongRadioState.WaitingForConnection -> "Song Radio"
-            is SongRadioState.Failed -> "Song Radio unavailable"
+            is SongRadioState.Failed -> "Song Radio"
         }
+    val isRadioBuilding: Boolean get() = playback.songRadioState is SongRadioState.Building
     val radioSubtitle: String?
         get() = when (val radio = playback.songRadioState) {
             SongRadioState.Idle -> null
-            is SongRadioState.Building -> "Based on ${radio.seed.title}"
+            is SongRadioState.Building -> "Building from ${radio.seed.title}"
             is SongRadioState.Ready -> when {
                 radio.session.providerHealth.reconnectRequired ->
                     "Using anonymous recommendations · reconnect YouTube Music"
@@ -59,7 +60,7 @@ data class PlayerUiState(
                 else -> "Using anonymous recommendations"
             }
             is SongRadioState.WaitingForConnection -> "Waiting for connection"
-            is SongRadioState.Failed -> "Couldn’t build Song Radio · keep playing"
+            is SongRadioState.Failed -> "Couldn’t build radio"
         }
 
     val progressFraction: Float get() = playbackFraction(positionMs, durationMs)

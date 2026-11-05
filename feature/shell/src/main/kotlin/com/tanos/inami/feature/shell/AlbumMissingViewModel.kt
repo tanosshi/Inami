@@ -19,11 +19,13 @@ import com.tanos.inami.model.RemoteTrack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -48,15 +50,35 @@ class AlbumMissingViewModel @Inject constructor(
     private var loadedKey: String? = null
     private var loadJob: Job? = null
     private var currentAlbum: String = ""
+    private var lastRequest: Triple<String, String, List<String>>? = null
+
+    init {
+        viewModelScope.launch {
+            settingsRepository.observeSettings()
+                .map { it.networking.isOffline }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { offline ->
+                    if (offline) {
+                        loadJob?.cancel()
+                        loadedKey = null
+                        _state.value = AlbumMissingUiState()
+                    } else {
+                        lastRequest?.let { (artist, album, owned) -> load(artist, album, owned) }
+                    }
+                }
+        }
+    }
 
     fun load(artist: String, album: String, ownedTitles: List<String>) {
         val key = listOf(artist, album, *ownedTitles.sorted().toTypedArray()).joinToString("\u0000")
         if (key == loadedKey && loadJob?.isActive == true) return
         loadJob?.cancel()
+        lastRequest = Triple(artist, album, ownedTitles)
         currentAlbum = album
         loadJob = viewModelScope.launch {
             val settings = settingsRepository.observeSettings().first()
-            if (!streamingRepository.isAvailable || !settings.findMissingAlbumSongs || settings.networking.offlineMode) {
+            if (!streamingRepository.isAvailable || !settings.findMissingAlbumSongs || settings.networking.isOffline) {
                 loadedKey = null
                 _state.value = AlbumMissingUiState()
                 return@launch
@@ -66,10 +88,7 @@ class AlbumMissingViewModel @Inject constructor(
             _state.value = AlbumMissingUiState(isLoading = true)
             val owned = ownedTitles.mapTo(hashSetOf()) { it.catalogKey() }
             val catalogTracks = try {
-                streamingRepository.albumTracks(artist, album).ifEmpty {
-                    delay(350)
-                    streamingRepository.albumTracks(artist, album)
-                }
+                streamingRepository.albumTracks(artist, album)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

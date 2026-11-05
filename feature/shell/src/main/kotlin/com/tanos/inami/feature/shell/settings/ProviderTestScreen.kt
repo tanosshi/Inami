@@ -534,7 +534,7 @@ private fun OfflineBanner() {
     ) {
         Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
         Text(
-            "Offline mode is on. Providers may fail until you turn it off in Networking settings.",
+            "You're offline. Providers fail until you reconnect or turn off offline mode in Networking settings.",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onErrorContainer,
         )

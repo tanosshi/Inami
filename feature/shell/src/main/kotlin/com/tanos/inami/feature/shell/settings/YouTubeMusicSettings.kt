@@ -58,6 +58,7 @@ class YouTubeMusicSettingsActions(
     val onRefresh: () -> Unit,
     val onDisconnect: () -> Unit,
     val onAutoplaySimilarChange: (Boolean) -> Unit,
+    val onFreshMixSuggestionsChange: (Boolean) -> Unit,
     val onAutoDownloadPlaylistsChange: (Boolean) -> Unit,
     val onAutoDownloadLikedChange: (Boolean) -> Unit,
     val onStartDownloads: () -> Unit,
@@ -90,6 +91,17 @@ internal fun YouTubeMusicSettingsContent(
         subtitle = "Similar songs when the queue ends",
         checked = settings.autoplaySimilarSongs,
         onCheckedChange = actions.onAutoplaySimilarChange,
+    )
+    SwitchRow(
+        title = "Fresh mix suggestions",
+        subtitle = if (settings.autoplaySimilarSongs) {
+            "Offer a new mix after a few skips or a long break"
+        } else {
+            "Needs online recommendations"
+        },
+        checked = settings.freshMixSuggestions && settings.autoplaySimilarSongs,
+        enabled = settings.autoplaySimilarSongs,
+        onCheckedChange = actions.onFreshMixSuggestionsChange,
     )
 
     SettingsSubheader("Offline downloads")

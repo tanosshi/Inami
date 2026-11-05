@@ -23,6 +23,8 @@ data class DeezerRelease(
     val recordType: String,
 )
 
+data class DeezerAlbumMatch(val id: Long, val title: String, val artist: String, val trackCount: Int)
+
 data class DeezerReleaseTrack(val title: String, val artist: String, val durationMs: Long, val position: Int)
 
 @Singleton
@@ -57,8 +59,13 @@ class DeezerReleaseService @Inject constructor(
             )
         }
 
+    suspend fun searchAlbums(query: String, limit: Int = ALBUM_CANDIDATES): List<DeezerAlbumMatch> =
+        api.searchAlbums(query, limit).data.map { album ->
+            DeezerAlbumMatch(album.id, album.title, album.artist?.name.orEmpty(), album.trackCount)
+        }
+
     suspend fun tracks(albumId: Long): List<DeezerReleaseTrack> =
-        api.albumTracks(albumId).data.mapIndexed { index, track ->
+        api.albumTracks(albumId, TRACK_PAGE).data.mapIndexed { index, track ->
             DeezerReleaseTrack(
                 title = track.title,
                 artist = track.artist?.name.orEmpty(),
@@ -74,8 +81,11 @@ class DeezerReleaseService @Inject constructor(
         @GET("artist/{id}/albums")
         suspend fun artistAlbums(@Path("id") id: Long, @Query("limit") limit: Int): DataPage<AlbumDto>
 
+        @GET("search/album")
+        suspend fun searchAlbums(@Query("q") query: String, @Query("limit") limit: Int): DataPage<SearchAlbumDto>
+
         @GET("album/{id}/tracks")
-        suspend fun albumTracks(@Path("id") id: Long): DataPage<TrackDto>
+        suspend fun albumTracks(@Path("id") id: Long, @Query("limit") limit: Int): DataPage<TrackDto>
     }
 
     @Serializable
@@ -101,6 +111,14 @@ class DeezerReleaseService @Inject constructor(
     )
 
     @Serializable
+    private data class SearchAlbumDto(
+        val id: Long,
+        val title: String,
+        @SerialName("nb_tracks") val trackCount: Int = 0,
+        val artist: TrackArtistDto? = null,
+    )
+
+    @Serializable
     private data class TrackDto(
         val title: String,
         val duration: Long = 0L,
@@ -115,6 +133,8 @@ class DeezerReleaseService @Inject constructor(
         const val BASE_URL = "https://api.deezer.com/"
         const val ARTIST_CANDIDATES = 5
         const val RELEASE_PAGE = 25
+        const val ALBUM_CANDIDATES = 10
+        const val TRACK_PAGE = 200
         val JSON = Json {
             ignoreUnknownKeys = true
             coerceInputValues = true

@@ -515,6 +515,7 @@ fun SettingsRoute(
             onOnlineSongPreloadingChange = viewModel::setOnlineSongPreloadingEnabled,
             onStreamingFallbacksChange = viewModel::updateStreamingFallbacks,
             onAutoplaySimilarSongsChange = viewModel::setAutoplaySimilarSongs,
+            onFreshMixSuggestionsChange = viewModel::setFreshMixSuggestions,
             onLastFmRecommendationImprovementChange = viewModel::setLastFmRecommendationImprovementEnabled,
             onStrictYouTubeSearchChange = viewModel::setStrictYouTubeSearchEnabled,
             onEnsureYouTubeMusicResultsChange = viewModel::setEnsureYouTubeMusicResults,

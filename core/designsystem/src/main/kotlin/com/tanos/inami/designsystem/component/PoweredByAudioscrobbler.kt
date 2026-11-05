@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -36,6 +37,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 fun PoweredByAudioscrobbler(
     modifier: Modifier = Modifier,
     url: String = LastFmLinks.HOME,
+    contentPadding: PaddingValues = PaddingValues(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
 ) {
     val uriHandler = LocalUriHandler.current
     val haptic = LocalHapticController.current
@@ -50,7 +52,7 @@ fun PoweredByAudioscrobbler(
         modifier = modifier.semantics { role = Role.Button },
     ) {
         Row(
-            modifier = Modifier.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
