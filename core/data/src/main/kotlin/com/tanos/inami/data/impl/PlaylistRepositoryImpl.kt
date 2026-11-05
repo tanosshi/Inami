@@ -31,6 +31,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.internal.withLibraryStream
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
@@ -660,7 +661,7 @@ private fun SongEntity.toSong(): Song = Song(
     sampleRate = sampleRate,
     discNumber = discNumber ?: 0,
     dateAddedSec = dateAddedSec,
-)
+).withLibraryStream()
 
 private fun PlaylistImportLogWithItems.toModel(): PlaylistImportLog = PlaylistImportLog(
     sourceName = log.sourceName,

@@ -15,4 +15,5 @@ data class TagEditRequest(
 )
 
 fun String.isOnlineMediaUri(): Boolean =
-    startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true)
+    startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true) ||
+        com.tanos.inami.common.LibraryStreams.isStream(this)

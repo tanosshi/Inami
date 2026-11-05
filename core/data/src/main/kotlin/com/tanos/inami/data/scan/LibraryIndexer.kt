@@ -5,6 +5,7 @@ import com.tanos.inami.model.DuplicateRules
 import android.net.Uri
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.common.diagnostics.FakeLibrary
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.data.ScanState
@@ -153,7 +154,7 @@ internal class LibraryIndexer @Inject constructor(
 
         val scannedIds = items.mapTo(HashSet()) { it.id }
         val removedIds = if (removeMissing) {
-            existing.filter { !it.isDeleted && it.id !in scannedIds && !FakeLibrary.isFake(it.mediaUri) }.map { it.id }
+            existing.filter { !it.isDeleted && it.id !in scannedIds && !FakeLibrary.isFake(it.mediaUri) && !LibraryStreams.isStream(it.mediaUri) }.map { it.id }
         } else {
             emptyList()
         }
@@ -166,6 +167,53 @@ internal class LibraryIndexer @Inject constructor(
                 "added=$added updated=$updated removed=${removedIds.size} removeMissing=$removeMissing"
         }
         done
+    }
+
+    /**
+     * Adds or refreshes online library rows ([LibraryStreams]) with their artists and albums. Rows the user recycled
+     * or that were hidden as duplicates stay as they are; play history, playlists and the date added are kept.
+     */
+    suspend fun indexStreams(items: List<RawScanItem>): Unit = withContext(ioDispatcher) {
+        if (items.isEmpty()) return@withContext
+        val prior = songDao.getByIds(items.map { it.id }).associateBy { it.id }
+        val changed = items.filter { item ->
+            val old = prior[item.id] ?: return@filter true
+            !old.isDeleted && (old.mediaUri != item.sourceUri || old.title != item.title ||
+                old.artist != item.artist || old.album != item.album || old.durationMs != item.durationMs)
+        }
+        if (changed.isEmpty()) return@withContext
+        val nowSec = System.currentTimeMillis() / 1_000
+        songDao.upsert(
+            changed.map { item ->
+                val old = prior[item.id]
+                item.toEntity().copy(
+                    artistId = old?.artistId,
+                    albumId = old?.albumId,
+                    artworkUri = item.artworkUri ?: old?.artworkUri,
+                    dateAddedSec = old?.dateAddedSec ?: nowSec,
+                )
+            },
+        )
+        indexCatalog(changed)
+    }
+
+    suspend fun streamRows(): List<SongEntity> = withContext(ioDispatcher) {
+        songDao.getByUriRange(LibraryStreams.URI_LOW, LibraryStreams.URI_HIGH)
+    }
+
+    /** Removes online rows; with [keepPlaylisted] the ones the user put in a playlist stay. Returns the removed ids. */
+    suspend fun removeStreams(ids: Collection<Long>, keepPlaylisted: Boolean): List<Long> = withContext(ioDispatcher) {
+        if (ids.isEmpty()) return@withContext emptyList()
+        val kept = if (keepPlaylisted) songDao.playlistedIds(ids.toList()).toSet() else emptySet()
+        val removed = ids.filter { it !in kept }
+        removed.chunked(STREAM_BIND_CHUNK).forEach { songDao.deleteByIds(it) }
+        removed
+    }
+
+    /** Swaps an online row for the device file of the same song, carrying its playlist entries over. */
+    suspend fun replaceStream(streamId: Long, localId: Long): Unit = withContext(ioDispatcher) {
+        songDao.movePlaylistEntries(fromId = streamId, toId = localId)
+        songDao.deleteByIds(listOf(streamId))
     }
 
     private fun withGains(item: RawScanItem): RawScanItem {
@@ -311,6 +359,7 @@ internal class LibraryIndexer @Inject constructor(
 
     private companion object {
         const val MAX_PARALLEL_TAG_READS = 5
+        const val STREAM_BIND_CHUNK = 500
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
     }

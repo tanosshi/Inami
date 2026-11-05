@@ -32,6 +32,7 @@ import com.tanos.inami.data.internal.trackIdentityKey
 import com.tanos.inami.data.internal.youtubeVideoId
 import com.tanos.inami.data.internal.toModel
 import com.tanos.inami.data.internal.toSong
+import com.tanos.inami.data.internal.withLibraryStream
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.SongDao
@@ -625,7 +626,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
                     sizeBytes = row.sizeBytes,
                     dateAddedSec = row.dateAddedSec,
                     genres = genres
-                )
+                ).withLibraryStream()
             }
             val playCountByTrack = candidates.associate { it.id to playStatsDao.playCount(it.id) }
 

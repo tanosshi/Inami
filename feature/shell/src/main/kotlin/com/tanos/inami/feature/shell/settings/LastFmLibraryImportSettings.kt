@@ -2,6 +2,7 @@ package com.tanos.inami.feature.shell.settings
 
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -90,7 +91,7 @@ class LastFmLibraryImportViewModel @Inject constructor(
         }
     }
 
-    fun syncNow() = importer.syncNow(viewModelScope)
+    fun syncNow() = importer.syncNow()
 
     override fun addExclusion(artist: Boolean, value: String) = update {
         if (artist) it.copy(excludedArtists = it.excludedArtists + value.trim()) else it.copy(excludedGenres = it.excludedGenres + value.trim())
@@ -115,7 +116,7 @@ internal fun LastFmLibraryImportSettings(
     SwitchRow(
         title = "Bring Last.fm favourites into your library",
         subtitle = if (connected) {
-            "Recent top songs you don't have go to \"From Last.fm\""
+            "Recent top songs you don't have join your songs, artists and albums"
         } else {
             "Connect Last.fm to use your scrobbles"
         },
@@ -148,9 +149,9 @@ internal fun LastFmLibraryImportSettings(
             )
             Text(
                 if (config.mode == LastFmImportMode.STREAM) {
-                    "They play online and take no space on this device."
+                    "They play online and take no space on this device. Songs that leave your chart leave the library, unless they're in a playlist."
                 } else {
-                    "They're also saved to your music folder in your download format and join the library."
+                    "They're also saved to your music folder in your download format; each saved file takes its online copy's place."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -236,11 +237,13 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = when {
-                    status.running -> "Looking for your Last.fm favourites…"
+                    status.running && status.total > 0 -> "Adding your Last.fm favourites · ${status.checked} of ${status.total}"
+                    status.running -> "Reading your Last.fm chart…"
+                    status.waiting -> "Starting in the background…"
                     status.failure != null -> "Couldn't update: ${status.failure}"
                     lastRun == null -> "Not brought in yet"
                     else -> buildString {
-                        append(if (status.songCount == 1) "1 song" else "${status.songCount} songs")
+                        append(if (status.songCount == 1) "1 song in your library" else "${status.songCount} songs in your library")
                         if (status.queuedDownloads > 0) append(" · ${status.queuedDownloads} downloading")
                         append(" · ")
                         append(DateUtils.getRelativeTimeSpanString(lastRun, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS))
@@ -251,12 +254,29 @@ private fun ImportStatusRow(status: LastFmImportStatus, onSync: () -> Unit) {
                 modifier = Modifier.weight(1f),
             )
             Box {
-                TextButton(onClick = onSync, enabled = !status.running, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = onSync, enabled = !status.running && !status.waiting, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
                     Text("Update now", modifier = Modifier.padding(start = 6.dp))
                 }
             }
         }
-        if (status.running) LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        when {
+            status.running && status.total > 0 -> {
+                val progress by animateFloatAsState(
+                    targetValue = status.checked.toFloat() / status.total,
+                    animationSpec = InamiMotion.current.effects(),
+                    label = "lastFmImportProgress",
+                )
+                LinearWavyProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            }
+            status.running || status.waiting -> LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+        if (status.running || status.waiting) {
+            Text(
+                "You can leave this screen; it keeps going in the background.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

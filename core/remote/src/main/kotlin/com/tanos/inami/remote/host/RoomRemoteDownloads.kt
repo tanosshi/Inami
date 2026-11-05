@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.host
 
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.data.isOnlineMediaUri
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.AppSettings
@@ -36,7 +37,7 @@ open class RoomRemoteDownloads(
         online.forEach { song ->
             start(RemoteTrack(
                 sourceId = song.id.toString(),
-                sourceUrl = song.mediaUri,
+                sourceUrl = LibraryStreams.parse(song.mediaUri)?.sourceUrl ?: song.mediaUri,
                 title = song.title,
                 artist = song.artist.takeIf(String::isNotBlank),
                 album = song.album.takeIf(String::isNotBlank),
