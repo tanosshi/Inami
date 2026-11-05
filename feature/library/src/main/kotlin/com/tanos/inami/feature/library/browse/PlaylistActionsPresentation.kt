@@ -1,10 +1,8 @@
 package com.tanos.inami.feature.library.browse
 
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,7 +16,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
@@ -28,7 +25,6 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -47,7 +43,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -212,12 +207,10 @@ private fun ActionsDropdown(
     offset: Offset,
 ) {
     Box(Modifier.offset { IntOffset(offset.x.toInt(), offset.y.toInt()) }) {
-        DropdownMenu(
+        InamiDropdownMenu(
             expanded = true,
             onDismissRequest = onDismiss,
             modifier = Modifier.widthIn(min = 200.dp, max = 260.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             actions.forEach { item ->
                 DropdownMenuItem(
@@ -276,13 +269,12 @@ private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
             model = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
         )
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(
                 playlist.name,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -293,7 +285,9 @@ private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        InamiTooltip("Close") {
+            IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        }
     }
 }
 
@@ -313,13 +307,12 @@ private fun OnlinePlaylistModalHeader(
             model = artworkModel,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
-            shape = RoundedCornerShape(10.dp),
+            shape = MaterialTheme.shapes.medium,
         )
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(
                 title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -330,6 +323,8 @@ private fun OnlinePlaylistModalHeader(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        InamiTooltip("Close") {
+            IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        }
     }
 }

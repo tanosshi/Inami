@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SwapVert
@@ -36,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -71,7 +69,7 @@ internal fun HeadSyncCard(
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = if (sync is SyncUi.Done) colors.tertiaryContainer else colors.secondaryContainer,
     ) {
         AnimatedContent(
@@ -94,8 +92,7 @@ internal fun HeadSyncCard(
                                 FitSource.MIRRORED, FitSource.UNSURE -> "Sync your $budName"
                                 FitSource.DEFAULT -> "Sync your head"
                             },
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.headlineSmallEmphasized,
                         )
                         Text(
                             when (fit.source) {
@@ -142,7 +139,7 @@ internal fun HeadSyncCard(
                                 Icon(Icons.Filled.Check, contentDescription = null, tint = colors.onTertiary)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text("Got it, we're in sync.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Got it, we're in sync.", style = MaterialTheme.typography.headlineSmallEmphasized)
                                 Text("Your fit is saved. I'll tell you if it changes.", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -169,8 +166,7 @@ private fun ActiveSync(state: SyncUi.Active, onCancel: () -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 if (settling != null) "Look straight ahead… freeze for a sec." else "Now nod once.",
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
             Text(
                 when (state.rejection) {

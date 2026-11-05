@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
@@ -18,7 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
@@ -34,8 +34,6 @@ import com.tanos.inami.designsystem.LocalReducedMotion
 import com.tanos.inami.model.ReduceMotion
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -250,15 +248,19 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Edit, contentDescription = "Enter a custom radius")
+            InamiTooltip("Enter a custom radius") {
+                IconButton(onClick = { haptic.quickClick(); showCustomDialog = true }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Edit, contentDescription = "Enter a custom radius")
+                }
             }
-            IconButton(
-                onClick = { haptic.quickClick(); onChange(null) },
-                enabled = valueDp != null,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to theme default")
+            InamiTooltip("Reset to theme default") {
+                IconButton(
+                    onClick = { haptic.quickClick(); onChange(null) },
+                    enabled = valueDp != null,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.RestartAlt, contentDescription = "Reset to theme default")
+                }
             }
         }
         Slider(

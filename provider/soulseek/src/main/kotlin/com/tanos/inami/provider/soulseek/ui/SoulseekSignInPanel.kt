@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
@@ -26,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -92,7 +93,7 @@ internal fun SoulseekSignInPanel(
     ) {
         item(key = "soulseek-sign-in") {
             Surface(
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                 modifier = Modifier
                     .widthIn(max = 520.dp)
@@ -209,7 +210,7 @@ private fun SignInForm(
             label = { Text("Username") },
             singleLine = true,
             enabled = !state.isSigningIn,
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
             modifier = Modifier.fillMaxWidth(),
         )
@@ -219,16 +220,18 @@ private fun SignInForm(
             label = { Text("Password") },
             singleLine = true,
             enabled = !state.isSigningIn,
-            shape = RoundedCornerShape(16.dp),
+            shape = MaterialTheme.shapes.large,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
             trailingIcon = {
-                IconButton(onClick = { showPassword = !showPassword }) {
-                    Icon(
-                        if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                        contentDescription = if (showPassword) "Hide password" else "Show password",
-                    )
+                InamiTooltip(if (showPassword) "Hide password" else "Show password") {
+                    IconButton(onClick = { showPassword = !showPassword }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(
+                            if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                            contentDescription = if (showPassword) "Hide password" else "Show password",
+                        )
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth(),
@@ -239,7 +242,7 @@ private fun SignInForm(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(MaterialTheme.colorScheme.errorContainer, RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.errorContainer, MaterialTheme.shapes.large)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
                 Icon(

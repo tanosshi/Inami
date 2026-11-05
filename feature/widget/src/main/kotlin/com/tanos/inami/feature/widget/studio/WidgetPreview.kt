@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.studio
 
+import com.tanos.inami.designsystem.InamiMotion
 import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
@@ -87,7 +88,7 @@ internal fun WidgetPreview(
                         scaleY = scale
                     },
             )
-            AnimatedVisibility(visible = views == null && !failed, enter = fadeIn(), exit = fadeOut()) {
+            AnimatedVisibility(visible = views == null && !failed, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
                 LoadingIndicator()
             }
             error?.let { message ->

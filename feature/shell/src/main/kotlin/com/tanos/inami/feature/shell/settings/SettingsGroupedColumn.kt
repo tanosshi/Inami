@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -50,7 +49,6 @@ import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
@@ -125,7 +123,7 @@ internal fun rememberSettingsCardSurface(): SettingsCardSurface {
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner = animateDpAsState(
         targetValue = if (pressed) PressedInnerCorner else CardInnerCorner,
-        animationSpec = spring(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
+        animationSpec = InamiMotion.current.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "settingsCardInnerCorner",
     )
     return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }
@@ -272,8 +270,7 @@ private fun CardBackground(first: Boolean, last: Boolean, color: Color) {
 internal fun SettingsSubheader(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall,
-        fontWeight = FontWeight.SemiBold,
+        style = MaterialTheme.typography.titleSmallEmphasized,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier.settingsRole(SettingsItemRole.HEADER).padding(horizontal = 8.dp),
     )
@@ -324,7 +321,8 @@ internal fun SettingsExplainer(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-private val ExplainerShape = RoundedCornerShape(20.dp)
+private val ExplainerShape: Shape
+    @Composable get() = MaterialTheme.shapes.largeIncreased
 
 @Composable
 internal fun SettingsActionRow(
@@ -361,11 +359,10 @@ internal fun SettingsActionRow(
             shapes = ButtonDefaults.shapes(),
         ) {
             AnimatedVisibility(visible = busy) {
-                CircularProgressIndicator(
+                LoadingIndicator(
                     modifier = Modifier
                         .padding(end = 8.dp)
                         .size(16.dp),
-                    strokeWidth = 2.dp,
                 )
             }
             Text(actionLabel)
@@ -374,7 +371,8 @@ internal fun SettingsActionRow(
 }
 
 private const val DisabledContentAlpha = 0.38f
-private val IconTileShape = RoundedCornerShape(16.dp)
+private val IconTileShape: Shape
+    @Composable get() = MaterialTheme.shapes.large
 
 /** Full-bleed tappable row with the same icon tile, text and chevron as the settings root rows. */
 @Composable

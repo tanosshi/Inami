@@ -1,11 +1,15 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.material3.IconToggleButton
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.IconButtonDefaults
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -15,7 +19,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
@@ -30,20 +33,16 @@ import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Search
@@ -72,7 +71,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -281,56 +279,47 @@ fun TopNavShell(
                     ) { selecting ->
                         if (selecting) {
                             TopAppBar(
-                                title = {
-                                    Text(
-                                        text = "${trackSelection.selectedIds.size} selected",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                navigationIcon = {
+                                    InamiTooltip("Close selection") {
+                                        IconButton(onClick = { haptic.sectionClose(); trackSelection.clear() }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                                        }
+                                    }
                                 },
-                                actions = {
-                                    IconButton(onClick = trackSelection::selectAll) {
-                                        Icon(
-                                            imageVector = if (trackSelection.allSelected) {
-                                                Icons.Filled.CheckCircle
-                                            } else {
-                                                Icons.Filled.RadioButtonUnchecked
-                                            },
-                                            contentDescription = "Select all tracks",
+                                title = {
+                                    AnimatedContent(
+                                        targetState = trackSelection.selectedIds.size,
+                                        transitionSpec = {
+                                            val up = targetState > initialState
+                                            (slideInVertically(motion.fastSpatial()) { if (up) it else -it } + fadeIn(motion.fastEffects())) togetherWith
+                                                (slideOutVertically(motion.fastSpatial()) { if (up) -it else it } + fadeOut(motion.fastEffects()))
+                                        },
+                                        label = "selectionCount",
+                                    ) { count ->
+                                        Text(
+                                            text = "$count selected",
+                                            style = MaterialTheme.typography.titleLargeEmphasized,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     }
-                                    if (showDownloadsAction) {
-                                        IconButton(onClick = {}, enabled = false) {
-                                            Icon(Icons.Filled.Download, contentDescription = "Downloads disabled")
+                                },
+                                actions = {
+                                    val selectAllLabel = if (trackSelection.allSelected) "Deselect all tracks" else "Select all tracks"
+                                    InamiTooltip(selectAllLabel) {
+                                        IconToggleButton(
+                                            checked = trackSelection.allSelected,
+                                            onCheckedChange = { checked ->
+                                                haptic.toggleSwitch()
+                                                if (checked) trackSelection.selectAll() else trackSelection.clear()
+                                            },
+                                            shapes = IconButtonDefaults.toggleableShapes(),
+                                        ) {
+                                            Icon(
+                                                imageVector = if (trackSelection.allSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                                                contentDescription = selectAllLabel,
+                                            )
                                         }
-                                    }
-                                    IconButton(onClick = {}, enabled = false) {
-                                        Icon(Icons.Filled.Search, contentDescription = "Search disabled")
-                                    }
-                                    if (showProfileAction) {
-                                        IconButton(onClick = {}, enabled = false) {
-                                            if (avatarUrl.isNullOrEmpty()) {
-                                                Icon(
-                                                    Icons.Filled.AccountCircle,
-                                                    contentDescription = "Profile disabled",
-                                                    modifier = Modifier.size(32.dp),
-                                                )
-                                            } else {
-                                                ArtworkImage(
-                                                    model = avatarUrl,
-                                                    contentDescription = "Profile disabled",
-                                                    modifier = Modifier.size(32.dp).alpha(0.38f),
-                                                    shape = CircleShape,
-                                                )
-                                            }
-                                        }
-                                    } else {
-                                        IconButton(onClick = {}, enabled = false) {
-                                            Icon(Icons.Filled.Settings, contentDescription = "Settings disabled")
-                                        }
-                                    }
-                                    IconButton(onClick = trackSelection::clear) {
-                                        Icon(Icons.Filled.Close, contentDescription = "Close selection")
                                     }
                                 },
                             )
@@ -350,8 +339,10 @@ fun TopNavShell(
                                         com.tanos.inami.feature.library.home.HomeRangeAction(
                                             visible = visibleTabs.getOrNull(selectedIndex) == com.tanos.inami.feature.shell.nav.Home,
                                         )
-                                        IconButton(onClick = onOpenSearch) {
-                                            Icon(Icons.Filled.Search, contentDescription = "Search")
+                                        InamiTooltip("Search") {
+                                            IconButton(onClick = onOpenSearch, shapes = IconButtonDefaults.shapes()) {
+                                                Icon(Icons.Filled.Search, contentDescription = "Search")
+                                            }
                                         }
                                         AnimatedVisibility(
                                             visible = libraryEntityType != null,
@@ -360,47 +351,53 @@ fun TopNavShell(
                                             exit = fadeOut(motion.fastEffects()) +
                                                 shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
                                         ) {
-                                            IconButton(onClick = { showLibrarySortFilter.value = true }) {
-                                                Box(modifier = Modifier.size(24.dp)) {
-                                                    Icon(
-                                                        Icons.Filled.FilterList,
-                                                        contentDescription = "Sort and filter",
-                                                        modifier = Modifier.fillMaxSize(),
-                                                    )
-                                                    if (showLibrarySortFilterIndicator) {
-                                                        Box(
-                                                            modifier = Modifier
-                                                                .align(Alignment.TopEnd)
-                                                                .size(6.dp)
-                                                                .background(
-                                                                    MaterialTheme.colorScheme.primary,
-                                                                    CircleShape,
-                                                                ),
+                                            InamiTooltip("Sort and filter") {
+                                                IconButton(onClick = { showLibrarySortFilter.value = true }, shapes = IconButtonDefaults.shapes()) {
+                                                    BadgedBox(
+                                                        badge = {
+                                                            androidx.compose.animation.AnimatedVisibility(
+                                                                visible = showLibrarySortFilterIndicator,
+                                                                enter = scaleIn(motion.fastSpatial()),
+                                                                exit = scaleOut(motion.fastSpatial()),
+                                                            ) { Badge() }
+                                                        },
+                                                    ) {
+                                                        Icon(
+                                                            Icons.Filled.FilterList,
+                                                            contentDescription = if (showLibrarySortFilterIndicator) {
+                                                                "Sort and filter, filters active"
+                                                            } else {
+                                                                "Sort and filter"
+                                                            },
                                                         )
                                                     }
                                                 }
                                             }
                                         }
                                         if (showProfileAction) {
-                                            IconButton(onClick = onOpenProfile) {
-                                                if (avatarUrl.isNullOrEmpty()) {
-                                                    Icon(
-                                                        Icons.Filled.AccountCircle,
-                                                        contentDescription = "Profile",
-                                                        modifier = Modifier.size(32.dp),
-                                                    )
-                                                } else {
-                                                    ArtworkImage(
-                                                        model = avatarUrl,
-                                                        contentDescription = "Profile",
-                                                        modifier = Modifier.size(32.dp),
-                                                        shape = CircleShape,
-                                                    )
+                                            InamiTooltip("Profile") {
+                                                IconButton(onClick = onOpenProfile, shapes = IconButtonDefaults.shapes()) {
+                                                    if (avatarUrl.isNullOrEmpty()) {
+                                                        Icon(
+                                                            Icons.Filled.AccountCircle,
+                                                            contentDescription = "Profile",
+                                                            modifier = Modifier.size(32.dp),
+                                                        )
+                                                    } else {
+                                                        ArtworkImage(
+                                                            model = avatarUrl,
+                                                            contentDescription = "Profile",
+                                                            modifier = Modifier.size(32.dp),
+                                                            shape = CircleShape,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         } else {
-                                            IconButton(onClick = onOpenSettings) {
-                                                Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                            InamiTooltip("Settings") {
+                                                IconButton(onClick = onOpenSettings, shapes = IconButtonDefaults.shapes()) {
+                                                    Icon(Icons.Filled.Settings, contentDescription = "Settings")
+                                                }
                                             }
                                         }
                                     },

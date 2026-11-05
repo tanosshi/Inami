@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -59,11 +59,11 @@ internal fun HomePreviewCard(
     val ready = visible.count { availability[it.section]?.ready == true }
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
     ) {
-        Column(Modifier.padding(vertical = 18.dp).animateContentSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.padding(vertical = 18.dp).animateContentSize(InamiMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.padding(horizontal = 20.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -105,7 +105,7 @@ internal fun HomePreviewCard(
 @Composable
 private fun SectionPill(section: HomeSection, ready: Boolean) {
     Surface(
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
         color = if (ready) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0.45f),
         contentColor = if (ready) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
@@ -245,10 +245,10 @@ private fun lastFmHistoryTip(state: LastFmHistoryImportState): HomeTip? {
 @Composable
 internal fun HomeTipList(tips: List<HomeTip>, onAction: (HomeTipAction) -> Unit) {
     val haptic = LocalHapticController.current
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         tips.forEach { tip ->
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.fillMaxWidth(),

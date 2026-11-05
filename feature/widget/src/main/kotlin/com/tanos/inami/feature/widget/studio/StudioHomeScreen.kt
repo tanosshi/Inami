@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.widget.studio
 
+import com.tanos.inami.designsystem.component.rememberFabScrollState
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
@@ -95,15 +96,19 @@ internal fun StudioHomeScreen(
         }
     }
 
+    val fabScroll = rememberFabScrollState()
+
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection).nestedScroll(fabScroll),
         topBar = {
             LargeFlexibleTopAppBar(
                 title = { Text("Widgets") },
                 subtitle = { Text("Design home screen players") },
                 navigationIcon = {
-                    IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onClose, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -114,6 +119,7 @@ internal fun StudioHomeScreen(
                 onClick = { haptic.quickClick(); pickBase = true },
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                 text = { Text("New preset") },
+                expanded = fabScroll.expanded,
             )
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -131,8 +137,10 @@ internal fun StudioHomeScreen(
                         subtitle = "${style.layout.title} · ${family.label}",
                         onClick = { viewModel.customizeWidget(appWidgetId) },
                     ) {
-                        FilledTonalIconButton(onClick = { viewModel.customizeWidget(appWidgetId) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Edit, contentDescription = "Customize")
+                        InamiTooltip("Customize") {
+                            FilledTonalIconButton(onClick = { viewModel.customizeWidget(appWidgetId) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Customize")
+                            }
                         }
                     }
                 }
@@ -143,7 +151,7 @@ internal fun StudioHomeScreen(
                 LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(WidgetFamily.entries.toList(), key = { it.name }) { family ->
                         val style = WidgetPresets.defaultFor(family.defaultLayout())
-                        Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainer) {
+                        Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer) {
                             Column(Modifier.width(220.dp).padding(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                 WidgetPreview(style, previewSnapshot, family.typicalSize(), viewModel.artwork, Modifier.fillMaxWidth().height(110.dp))
                                 Spacer(Modifier.height(10.dp))
@@ -183,15 +191,21 @@ internal fun StudioHomeScreen(
                     subtitle = "${preset.layout.title} · ${preset.layout.family.label}",
                     onClick = { viewModel.openPreset(preset) },
                 ) {
-                    IconButton(onClick = { viewModel.pin(preset.layout.family, preset) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.Widgets, contentDescription = "Add to home screen")
+                    InamiTooltip("Add to home screen") {
+                        IconButton(onClick = { viewModel.pin(preset.layout.family, preset) }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.Widgets, contentDescription = "Add to home screen")
+                        }
                     }
-                    IconButton(onClick = { viewModel.duplicate(preset) }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate")
+                    InamiTooltip("Duplicate") {
+                        IconButton(onClick = { viewModel.duplicate(preset) }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Duplicate")
+                        }
                     }
                     if (mine) {
-                        IconButton(onClick = { haptic.quickClick(); viewModel.deletePreset(preset) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                        InamiTooltip("Delete") {
+                            IconButton(onClick = { haptic.quickClick(); viewModel.deletePreset(preset) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete")
+                            }
                         }
                     }
                 }
@@ -215,11 +229,15 @@ internal fun StudioHomeScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                        IconButton(onClick = { viewModel.restore(item.style.id) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Restore, contentDescription = "Restore as preset")
+                        InamiTooltip("Restore as preset") {
+                            IconButton(onClick = { viewModel.restore(item.style.id) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.Restore, contentDescription = "Restore as preset")
+                            }
                         }
-                        IconButton(onClick = { viewModel.deleteForever(item.style.id) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete forever")
+                        InamiTooltip("Delete forever") {
+                            IconButton(onClick = { viewModel.deleteForever(item.style.id) }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete forever")
+                            }
                         }
                     }
                 }
@@ -262,7 +280,7 @@ private fun StyleCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),
     ) {

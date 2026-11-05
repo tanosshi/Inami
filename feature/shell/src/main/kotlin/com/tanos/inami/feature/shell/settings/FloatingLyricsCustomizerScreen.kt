@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -93,7 +92,7 @@ fun FloatingLyricsCustomizerScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(200.dp)
-                .clip(RoundedCornerShape(20.dp))
+                .clip(MaterialTheme.shapes.largeIncreased)
                 .background(MaterialTheme.colorScheme.primary),
             contentAlignment = Alignment.Center,
         ) {
@@ -209,7 +208,7 @@ private fun AnimationPicker(
         ) {
             FloatingLyricAnimation.entries.forEach { option ->
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = selected == option,
                     onClick = { haptic.quickClick(); onSelect(option) },
                     label = { Text(animationLabel(option)) },

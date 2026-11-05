@@ -1,5 +1,7 @@
 package com.tanos.inami.app
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,8 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,7 +47,7 @@ fun PlayHereSourceBadge(modifier: Modifier = Modifier) {
         TextButton(onClick = { haptic.quickClick(); expanded = true }, shapes = ButtonDefaults.shapes()) {
             Text(state.label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+        InamiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PlayFromItems(playHere, onDone = { expanded = false })
         }
     }
@@ -59,8 +59,8 @@ internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
     val haptic = LocalHapticController.current
     val current by playHere.current.collectAsStateWithLifecycle(null)
     playHere.sources.forEach { source ->
-        DropdownMenuItem(
-            text = { Text(playHere.sourceName(source)) },
+        InamiDropdownMenuItem(
+            text = playHere.sourceName(source),
             leadingIcon = { if (current?.source == source) Icon(Icons.Filled.Check, contentDescription = "Playing from here") },
             onClick = {
                 haptic.quickClick()
@@ -71,7 +71,7 @@ internal fun PlayFromItems(playHere: PlayHereControls, onDone: () -> Unit) {
     }
     if (playHere.canSave) {
         HorizontalDivider()
-        DropdownMenuItem(text = { Text("Save to this device") }, onClick = {
+        InamiDropdownMenuItem(text = "Save to this device", onClick = {
             haptic.quickClick()
             onDone()
             playHere.saveCurrent()

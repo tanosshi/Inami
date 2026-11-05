@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +19,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.data.TranslationBatchItem
@@ -93,7 +92,7 @@ fun TranslationProgressScreen(
             }
             (status as? TranslationBatchStatus.Running)?.let { running ->
                 if (running.total > 0) {
-                    LinearProgressIndicator(
+                    LinearWavyProgressIndicator(
                         progress = { running.done.toFloat() / running.total },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )
@@ -136,7 +135,6 @@ fun TranslationProgressScreen(
                                 Text(
                                     text = entry.message,
                                     style = MaterialTheme.typography.bodySmall,
-                                    fontSize = 12.sp,
                                     color = if (entry.isError) {
                                         MaterialTheme.colorScheme.error
                                     } else {

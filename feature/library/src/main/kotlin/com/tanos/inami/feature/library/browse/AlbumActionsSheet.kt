@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.PlayArrow
@@ -72,7 +71,7 @@ fun AlbumActionsSheet(
         title = album.name,
         subtitle = album.artistName,
         artworkUri = album.artworkUri,
-        artworkShape = RoundedCornerShape(8.dp),
+        artworkShape = MaterialTheme.shapes.small,
         declaredTrackCount = album.trackCount,
         emptyMessage = "No songs in this album",
         deleteTitle = "Delete album?",

@@ -1,9 +1,11 @@
 package com.tanos.inami.feature.player.style
 
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.IntOffset
+import com.tanos.inami.designsystem.delayedBy
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -30,6 +32,7 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun MorphingText(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
+    val motion = InamiMotion.current
     var settled by remember { mutableStateOf(text) }
     var morphing by remember { mutableStateOf<String?>(null) }
     var slots by remember { mutableIntStateOf(text.length) }
@@ -42,7 +45,7 @@ internal fun MorphingText(text: String, style: TextStyle, color: Color, modifier
         }
         slots = maxOf(slots, text.length)
         morphing = text
-        delay(MorphMs + StaggerMs.toLong() * slots)
+        delay(MorphSettleMs + StaggerMs.toLong() * slots)
         slots = text.length
         settled = text
         morphing = null
@@ -61,11 +64,11 @@ internal fun MorphingText(text: String, style: TextStyle, color: Color, modifier
                     targetState = current.getOrNull(index),
                     transitionSpec = {
                         val delay = index * StaggerMs
-                        val enter = slideInVertically(tween(MorphMs.toInt(), delay, FastOutSlowInEasing)) { it / 2 } +
-                            fadeIn(tween(MorphMs.toInt(), delay))
-                        val exit = slideOutVertically(tween(MorphMs.toInt(), delay, FastOutSlowInEasing)) { -it / 2 } +
-                            fadeOut(tween(MorphMs.toInt() / 2, delay))
-                        (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> tween(MorphMs.toInt(), delay, FastOutSlowInEasing) })
+                        val enter = slideInVertically(motion.fastSpatial<IntOffset>().delayedBy(delay)) { it / 2 } +
+                            fadeIn(motion.fastEffects<Float>().delayedBy(delay))
+                        val exit = slideOutVertically(motion.fastSpatial<IntOffset>().delayedBy(delay)) { -it / 2 } +
+                            fadeOut(motion.fastEffects<Float>().delayedBy(delay))
+                        (enter togetherWith exit).using(SizeTransform(clip = false) { _, _ -> motion.fastSpatial<IntSize>().delayedBy(delay) })
                     },
                     label = "morphingChar",
                 ) { char ->
@@ -76,5 +79,6 @@ internal fun MorphingText(text: String, style: TextStyle, color: Color, modifier
     }
 }
 
-private const val MorphMs = 260L
+// Upper bound for one character's fast spatial spring to settle before the plain text takes over.
+private const val MorphSettleMs = 420L
 private const val StaggerMs = 22

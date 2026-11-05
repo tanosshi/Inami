@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -64,7 +63,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .clip(MaterialTheme.shapes.medium)
                 .clickable {
                     haptic.quickClick()
                     expanded = !expanded
@@ -109,7 +108,7 @@ internal fun YtDlpCustomFlagsRow(value: String, onValueChange: (String) -> Unit)
                         Text(validationError ?: "Applied to every stream and download once they pass validation.")
                     },
                     textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = MaterialTheme.shapes.large,
                     minLines = 2,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth(),

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
@@ -23,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
@@ -44,7 +45,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -257,7 +257,7 @@ private fun EnrichStatus(editor: SongTagEditorState) {
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
         ) {
@@ -295,7 +295,7 @@ private fun EnrichStatus(editor: SongTagEditorState) {
 private fun FieldGroup(content: @Composable () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
@@ -331,7 +331,7 @@ private fun TagTextField(
         enabled = enabled,
         singleLine = true,
         isError = error,
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         modifier = modifier.fillMaxWidth(),
         keyboardOptions = KeyboardOptions(
             capitalization = if (numeric) KeyboardCapitalization.None else KeyboardCapitalization.Words,
@@ -340,15 +340,17 @@ private fun TagTextField(
         ),
         trailingIcon = if (editor.isChanged(field)) {
             {
-                IconButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onRevert(field)
-                    },
-                    enabled = enabled,
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo ${field.label.lowercase()} change")
+                InamiTooltip("Undo ${field.label.lowercase()} change") {
+                    IconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onRevert(field)
+                        },
+                        enabled = enabled,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo ${field.label.lowercase()} change")
+                    }
                 }
             }
         } else {
@@ -411,7 +413,7 @@ private fun LyricsToggle(lyrics: String, embed: Boolean, enabled: Boolean, onEmb
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = embed, onCheckedChange = null, enabled = enabled)
+        InamiSwitch(checked = embed, onCheckedChange = null, enabled = enabled)
     }
 }
 
@@ -462,12 +464,14 @@ internal fun SongTagEditorToolbar(
             }
         },
     ) {
-        IconButton(
-            onClick = onRevertAll,
-            enabled = (editor.hasChanges || editor.enriching) && !editor.saving,
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo all changes")
+        InamiTooltip("Undo all changes") {
+            IconButton(
+                onClick = onRevertAll,
+                enabled = (editor.hasChanges || editor.enriching) && !editor.saving,
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo all changes")
+            }
         }
         CompositionLocalProvider(LocalContentColor provides colors.toolbarContentColor) {
             TextButton(

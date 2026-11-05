@@ -11,7 +11,6 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -30,16 +29,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
@@ -87,7 +83,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -133,9 +128,11 @@ import javax.inject.Inject
 
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 
-private val HeroShape = RoundedCornerShape(32.dp)
+private val HeroShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
 private val HeroInset = 12.dp
-private val CardShape = RoundedCornerShape(28.dp)
+private val CardShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLarge
 private val TileOuterCorner = 28.dp
 private val TileInnerCorner = 8.dp
 private val TileGap = 6.dp
@@ -301,7 +298,7 @@ private fun AboutHero(driver: DriverVersionState) {
 
     val badgeScale by animateFloatAsState(
         targetValue = if (badgePressed) 1.22f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
+        animationSpec = InamiMotion.current.tuned(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow),
         label = "badgeSpringScale",
     )
 
@@ -482,7 +479,7 @@ private fun ExpressiveHighlights() {
             var pressed by remember { mutableStateOf(false) }
             val scale by animateFloatAsState(
                 targetValue = if (pressed) 0.94f else 1f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                animationSpec = InamiMotion.current.tuned(dampingRatio = Spring.DampingRatioMediumBouncy),
                 label = "highlightScale",
             )
             val containerColor = when (spec.accentIndex) {
@@ -505,7 +502,7 @@ private fun ExpressiveHighlights() {
             }
 
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
                 color = colors.surfaceContainer,
                 modifier = Modifier
                     .graphicsLayer {
@@ -576,7 +573,7 @@ private fun VersionChip(
     val pressed by interactionSource.collectIsPressedAsState()
     val inner by animateDpAsState(
         targetValue = if (pressed) ChipPressedInnerCorner else ChipInnerCorner,
-        animationSpec = spring(dampingRatio = motion.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "versionChipCorner",
     )
     val shape = when (side) {
@@ -859,7 +856,7 @@ private fun LicenceChip(label: String, onClick: () -> Unit) {
     AssistChip(
         onClick = { haptic.quickClick(); onClick() },
         label = { Text(label, style = MaterialTheme.typography.labelMedium) },
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
     )
 }
 

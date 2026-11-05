@@ -1,10 +1,8 @@
 package com.tanos.inami.feature.lyrics
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -431,7 +429,7 @@ private fun LyricRow(
 internal fun LyricsCredit(text: String, color: Color, modifier: Modifier = Modifier) {
     AnimatedContent(
         targetState = text,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = InamiMotion.current.crossfade(),
         label = "lyricsCredit",
         modifier = modifier,
     ) { credit ->

@@ -2,6 +2,8 @@
 
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.model.visibleTextOrNull
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,7 +57,7 @@ fun RemoteSongActionsSheet(
             Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
                 Text("Download and add to playlist", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(24.dp, 12.dp))
                 if (playlists.isEmpty()) {
-                    Text("No playlists yet", modifier = Modifier.padding(24.dp, 28.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    InamiEmptyState(message = "No playlists yet", icon = Icons.AutoMirrored.Outlined.QueueMusic, hint = "Create one from the Playlists tab.", compact = true, modifier = Modifier.padding(24.dp, 28.dp))
                 } else {
                     LazyColumn {
                         items(playlists, key = Playlist::id) { playlist ->

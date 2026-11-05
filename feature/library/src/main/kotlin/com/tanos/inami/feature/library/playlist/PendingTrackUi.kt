@@ -1,25 +1,26 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.ui.draw.clip
+import com.tanos.inami.designsystem.component.InamiSwitch
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -29,7 +30,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -171,8 +171,7 @@ internal fun PendingTrackRow(
                     )
                     Text(
                         text = "REMOVE",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodySmallEmphasized,
                         color = actionColor,
                         maxLines = 1,
                         modifier = Modifier
@@ -183,14 +182,12 @@ internal fun PendingTrackRow(
             }
         }
         when (val state = item.downloadState) {
-            is DownloadState.Running -> CircularProgressIndicator(
+            is DownloadState.Running -> CircularWavyProgressIndicator(
                 progress = { state.progress.coerceIn(0f, 1f) },
                 modifier = Modifier.padding(12.dp).size(24.dp),
-                strokeWidth = 2.dp,
             )
-            DownloadState.Queued, is DownloadState.Completed -> CircularProgressIndicator(
+            DownloadState.Queued, is DownloadState.Completed -> LoadingIndicator(
                 modifier = Modifier.padding(12.dp).size(24.dp),
-                strokeWidth = 2.dp,
             )
             else -> IconButton(onClick = onRetry, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Rounded.Refresh, contentDescription = "Retry ${track.title}")
@@ -260,7 +257,7 @@ internal fun PendingRetrySheet(
                         )
                     },
                     trailingContent = {
-                        Switch(
+                        InamiSwitch(
                             checked = keepDetails,
                             onCheckedChange = {
                                 haptic.quickClick()
@@ -269,10 +266,7 @@ internal fun PendingRetrySheet(
                         )
                     },
                     colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                    modifier = Modifier.graphicsLayer {
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp)
-                        clip = true
-                    },
+                    modifier = Modifier.clip(MaterialTheme.shapes.largeIncreased),
                 )
             }
             val height = ButtonDefaults.MediumContainerHeight

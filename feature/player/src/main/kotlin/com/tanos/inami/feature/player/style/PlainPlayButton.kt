@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -58,13 +56,13 @@ internal fun PlainPlayButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(
         if (pressed) 0.9f else 1f,
-        spring(dampingRatio = motion.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
+        motion.tuned(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "plainPlayScale",
     )
     val resting = ShapeHeight / 2 * (shapeCorner.value.coerceIn(0f, 36f) / 36f)
     val corner by animateDpAsState(
         if (pressed) resting * 0.55f else resting,
-        spring(dampingRatio = motion.damping(Spring.DampingRatioMediumBouncy), stiffness = Spring.StiffnessMediumLow),
+        motion.tuned(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
         label = "plainPlayCorner",
     )
     val shapeWidth by animateDpAsState(if (shapeWide) ShapeHeight * 1.5f else ShapeHeight, motion.spatial(), label = "plainPlayWidth")
@@ -91,12 +89,11 @@ internal fun PlainPlayButton(
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-            val glyphDamping = motion.damping(0.7f)
             AnimatedContent(
                 targetState = isPlaying,
                 transitionSpec = {
-                    (fadeIn(tween(120)) + scaleIn(spring(dampingRatio = glyphDamping, stiffness = 500f), initialScale = 0.7f)) togetherWith
-                        (fadeOut(tween(120)) + scaleOut(tween(120), targetScale = 0.7f))
+                    (fadeIn(motion.fastEffects()) + scaleIn(motion.tuned(dampingRatio = 0.7f, stiffness = 500f), initialScale = 0.7f)) togetherWith
+                        (fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.7f))
                 },
                 label = "plainPlayGlyph",
             ) { playing ->

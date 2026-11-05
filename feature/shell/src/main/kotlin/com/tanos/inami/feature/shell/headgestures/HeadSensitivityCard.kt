@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Tune
@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -78,7 +77,7 @@ internal fun HeadSensitivityCard(
     val chevron by animateFloatAsState(if (expanded) 180f else 0f, motion.spatial(), label = "sensitivityChevron")
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = colors.surfaceContainerHigh,
     ) {
         Column {
@@ -96,7 +95,7 @@ internal fun HeadSensitivityCard(
             ) {
                 SettingsIconTile(Icons.Filled.Tune, colors.secondaryContainer, colors.onSecondaryContainer)
                 Column(Modifier.weight(1f)) {
-                    Text("Sensitivity", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Sensitivity", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
                         listOfNotNull(
                             "${description.first} · past $trigger°",
@@ -204,7 +203,7 @@ internal fun HeadSensitivityCard(
                                 color = colors.onSurfaceVariant,
                             )
                         }
-                        Switch(checked = snapCheck, onCheckedChange = null)
+                        InamiSwitch(checked = snapCheck, onCheckedChange = null)
                     }
                 }
             }

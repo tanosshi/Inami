@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,7 +18,6 @@ import androidx.compose.material.icons.filled.PauseCircle
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -146,9 +146,8 @@ internal fun PlaylistCrossSyncContent(
                             shapes = ButtonDefaults.shapes(),
                         ) {
                             if ((state.runState as? PlaylistCrossSyncRunState.Running)?.strategy == CrossSyncStrategy.ADDED_DATE) {
-                                CircularProgressIndicator(
+                                LoadingIndicator(
                                     modifier = Modifier.padding(end = 8.dp),
-                                    strokeWidth = 2.dp,
                                 )
                             }
                             Text("Sync based off date modified")

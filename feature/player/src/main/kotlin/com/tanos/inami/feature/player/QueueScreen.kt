@@ -1,9 +1,10 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.VisibilityThreshold
-import androidx.compose.animation.core.spring
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.clickable
@@ -19,11 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -142,7 +141,7 @@ fun QueueScreen(
                     mixedIn = song.id in state.playback.mixedInSongIds,
                     onClick = { onPlayIndex(index) },
                     modifier = Modifier
-                        .animateItem(placementSpec = if (reorder.draggingIndex == null) QueuePlacementSpring else null)
+                        .animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)
                         .reorderableRow(reorder, index),
                     handle = onMove?.let { move ->
                         { ReorderHandle(reorder, index, queue.size, rowHeightPx, move) }
@@ -153,7 +152,8 @@ fun QueueScreen(
     }
 }
 
-internal val QueuePlacementSpring = spring<IntOffset>(
+@Composable
+internal fun queuePlacementSpring(): FiniteAnimationSpec<IntOffset> = InamiMotion.current.tuned(
     dampingRatio = Spring.DampingRatioNoBouncy,
     stiffness = Spring.StiffnessMediumLow,
     visibilityThreshold = IntOffset.VisibilityThreshold,

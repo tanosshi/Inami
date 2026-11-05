@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
@@ -104,7 +104,7 @@ internal fun FreshMixChip(
                 haptic.quickClick()
                 onOpenPicker()
             },
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
             contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
             shadowElevation = 6.dp,
@@ -153,14 +153,16 @@ internal fun FreshMixChip(
                     }
                 }
                 if (shown !is FreshMixPrompt.Starting) {
-                    IconButton(
-                        onClick = {
-                            haptic.quickClick()
-                            onDismiss()
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss suggestion")
+                    InamiTooltip("Dismiss suggestion") {
+                        IconButton(
+                            onClick = {
+                                haptic.quickClick()
+                                onDismiss()
+                            },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss suggestion")
+                        }
                     }
                 }
             }

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.RotateLeft
 import androidx.compose.material.icons.automirrored.filled.RotateRight
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.East
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Forward10
@@ -49,7 +48,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -61,7 +59,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
@@ -290,7 +287,7 @@ private fun MasterSwitch(checked: Boolean, enabled: Boolean, subtitle: String, o
                 haptic.toggleSwitch()
                 onToggle(it)
             },
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = container,
     ) {
         Row(
@@ -320,15 +317,10 @@ private fun MasterSwitch(checked: Boolean, enabled: Boolean, subtitle: String, o
                     color = if (checked) colors.onPrimaryContainer else colors.onSurfaceVariant,
                 )
             }
-            Switch(
+            InamiSwitch(
                 checked = checked,
                 onCheckedChange = null,
                 enabled = enabled,
-                thumbContent = if (checked) {
-                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-                } else {
-                    null
-                },
             )
         }
     }
@@ -393,7 +385,7 @@ private fun GesturePresetRow(
                 )
             }
         }
-        Switch(
+        InamiSwitch(
             checked = preset.enabled,
             onCheckedChange = {
                 haptic.toggleSwitch()
@@ -439,6 +431,6 @@ internal fun SwitchRow(
             Text(title, style = MaterialTheme.typography.titleMedium)
             Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        InamiSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }

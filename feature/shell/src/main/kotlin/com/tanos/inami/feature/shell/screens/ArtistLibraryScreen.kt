@@ -1,12 +1,14 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -66,7 +68,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -226,22 +227,21 @@ fun ArtistLibraryScreen(
         modifier = modifier.fillMaxSize(),
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
-            TopAppBar(
-                title = { Text("Local music") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            InamiTopBar(
+                title = "Local music",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Back",
                 actions = {
-                    IconButton(
-                        onClick = {
-                            haptic.sectionOpen()
-                            showActions = true
-                        },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Filled.MoreVert, contentDescription = "Artist song actions")
+                    InamiTooltip("Artist song actions") {
+                        IconButton(
+                            onClick = {
+                                haptic.sectionOpen()
+                                showActions = true
+                            },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.MoreVert, contentDescription = "Artist song actions")
+                        }
                     }
                 },
             )
@@ -294,7 +294,7 @@ fun ArtistLibraryScreen(
             Spacer(Modifier.height(4.dp))
             AnimatedContent(
                 targetState = selectedView,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = InamiMotion.current.crossfade(),
                 label = "artist_library_view",
                 modifier = Modifier
                     .weight(1f)
@@ -522,13 +522,12 @@ private fun ArtistLibraryExpandedHero(
                 model = artworkUri,
                 contentDescription = "Artwork for $artistName",
                 modifier = Modifier.size(96.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = artistName,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -548,20 +547,22 @@ private fun ArtistLibraryExpandedHero(
                 onClick = onPlay,
                 enabled = actionsEnabled,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
                 Text("Play all")
             }
             Spacer(Modifier.width(10.dp))
-            FilledTonalIconButton(
-                onClick = onShuffle,
-                enabled = actionsEnabled,
-                modifier = Modifier.size(48.dp),
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
+            InamiTooltip("Shuffle all") {
+                FilledTonalIconButton(
+                    onClick = onShuffle,
+                    enabled = actionsEnabled,
+                    modifier = Modifier.size(48.dp),
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
+                }
             }
             Spacer(Modifier.width(8.dp))
             FilledTonalIconButton(
@@ -603,13 +604,12 @@ private fun ArtistLibraryCompactHero(
             model = artworkUri,
             contentDescription = "Artwork for $artistName",
             modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.large,
         )
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = artistName,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -621,21 +621,25 @@ private fun ArtistLibraryCompactHero(
                 maxLines = 1,
             )
         }
-        FilledTonalIconButton(
-            onClick = onPlay,
-            enabled = actionsEnabled,
-            modifier = Modifier.size(48.dp),
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
+        InamiTooltip("Play all") {
+            FilledTonalIconButton(
+                onClick = onPlay,
+                enabled = actionsEnabled,
+                modifier = Modifier.size(48.dp),
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Filled.PlayArrow, contentDescription = "Play all")
+            }
         }
-        FilledTonalIconButton(
-            onClick = onShuffle,
-            enabled = actionsEnabled,
-            modifier = Modifier.size(48.dp),
-            shapes = IconButtonDefaults.shapes(),
-        ) {
-            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
+        InamiTooltip("Shuffle all") {
+            FilledTonalIconButton(
+                onClick = onShuffle,
+                enabled = actionsEnabled,
+                modifier = Modifier.size(48.dp),
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle all")
+            }
         }
     }
 }
@@ -657,7 +661,7 @@ private fun ArtistLibraryViewSwitcher(
     ) {
         Surface(
             modifier = Modifier.weight(1f).wrapContentHeight(),
-            shape = RoundedCornerShape(22.dp),
+            shape = MaterialTheme.shapes.largeIncreased,
             color = MaterialTheme.colorScheme.surfaceContainer,
         ) {
             Row(modifier = Modifier.padding(4.dp).height(IntrinsicSize.Min)) {
@@ -679,14 +683,16 @@ private fun ArtistLibraryViewSwitcher(
         }
         AnimatedVisibility(
             visible = selectedView == ArtistLibraryView.ALBUMS,
-            enter = fadeIn() + expandHorizontally(expandFrom = Alignment.End),
-            exit = fadeOut() + shrinkHorizontally(shrinkTowards = Alignment.End),
+            enter = fadeIn(InamiMotion.current.effects()) + expandHorizontally(expandFrom = Alignment.End),
+            exit = fadeOut(InamiMotion.current.effects()) + shrinkHorizontally(shrinkTowards = Alignment.End),
             label = "artist_album_sort",
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(8.dp))
-                FilledTonalIconButton(onClick = onSort, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort albums")
+                InamiTooltip("Sort albums") {
+                    FilledTonalIconButton(onClick = onSort, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.AutoMirrored.Filled.Sort, contentDescription = "Sort albums")
+                    }
                 }
             }
         }
@@ -709,7 +715,7 @@ private fun ArtistLibraryViewTab(
     Surface(
         onClick = onClick,
         modifier = modifier.heightIn(min = 48.dp),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         color = container,
         contentColor = if (selected) {
             MaterialTheme.colorScheme.onSecondaryContainer
@@ -818,7 +824,7 @@ private fun AlbumGroupHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 6.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
@@ -830,13 +836,12 @@ private fun AlbumGroupHeader(
                 model = album.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(56.dp),
-                shape = RoundedCornerShape(15.dp),
+                shape = MaterialTheme.shapes.large,
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = album.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -867,7 +872,7 @@ private fun ArtistTrackRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 2.dp),
-        shape = RoundedCornerShape(16.dp),
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         ListItem(
@@ -879,14 +884,13 @@ private fun ArtistTrackRow(
             leadingContent = {
                 Surface(
                     modifier = Modifier.size(40.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = MaterialTheme.shapes.medium,
                     color = MaterialTheme.colorScheme.surfaceContainerHigh,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = song.trackNumber.takeIf { it > 0 }?.toString() ?: "•",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.labelLargeEmphasized,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -909,8 +913,10 @@ private fun ArtistTrackRow(
                 )
             },
             trailingContent = {
-                IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Song actions")
+                InamiTooltip("Song actions") {
+                    IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.MoreVert, contentDescription = "Song actions")
+                    }
                 }
             },
         )

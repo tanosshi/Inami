@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.Bolt
@@ -175,7 +174,7 @@ private fun PreviewTile(
                 modifier = Modifier
                     .fillMaxWidth(0.62f)
                     .aspectRatio(0.56f)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(MaterialTheme.shapes.large)
                     .background(colors.surface)
                     .padding(6.dp),
                 content = preview,
@@ -194,7 +193,7 @@ private fun ColumnScope.NavPreview(bottom: Boolean) {
     Column(Modifier.weight(1f).fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         repeat(4) { index ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(colors.secondaryContainer))
+                Box(Modifier.size(12.dp).clip(MaterialTheme.shapes.extraSmall).background(colors.secondaryContainer))
                 Box(
                     Modifier.height(5.dp).fillMaxWidth(if (index % 2 == 0) 0.8f else 0.6f)
                         .clip(CircleShape).background(colors.outlineVariant),
@@ -204,7 +203,7 @@ private fun ColumnScope.NavPreview(bottom: Boolean) {
     }
     if (bottom) {
         Row(
-            Modifier.fillMaxWidth().height(16.dp).clip(RoundedCornerShape(6.dp)).background(colors.surfaceContainerHigh),
+            Modifier.fillMaxWidth().height(16.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainerHigh),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {

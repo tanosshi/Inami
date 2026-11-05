@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.LinearWavyProgressIndicator
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
@@ -13,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,7 +100,7 @@ internal fun TranslationSettingsSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable { showProvidersDialog = true }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -180,7 +180,7 @@ internal fun TranslationSettingsSection(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable { showLanguageDialog = true }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -269,7 +269,7 @@ internal fun TranslationSettingsSection(
         TranslationBatchState.Idle -> Unit
         TranslationBatchState.Cancelled -> Text("Translation cancelled", color = MaterialTheme.colorScheme.onSurfaceVariant)
         is TranslationBatchState.Running -> {
-            androidx.compose.material3.LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { batchState.completed.toFloat() / batchState.total.coerceAtLeast(1) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -366,7 +366,7 @@ private fun TranslationProvidersDialog(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(MaterialTheme.shapes.small)
                             .clickable { onToggle(provider, provider !in enabled) }
                             .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -432,10 +432,10 @@ private fun ProviderPriorityBox(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(MaterialTheme.shapes.large)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(vertical = 4.dp)
-            .animateContentSize(),
+            .animateContentSize(InamiMotion.current.spatial()),
     ) {
         localOrder.forEachIndexed { index, provider ->
             key(provider) {
@@ -580,7 +580,7 @@ private fun LanguageRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(MaterialTheme.shapes.medium)
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.ContainedLoadingIndicator
+import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,7 +78,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -158,8 +161,10 @@ fun ArtistOnlineSongsScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -223,7 +228,7 @@ fun ArtistOnlineSongsScreen(
                                 selected = sourceFilter == null,
                                 onClick = { haptic.pillTabSwitch(); sourceFilter = null },
                                 label = { Text("All") },
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                             )
                         }
                         items(sources) { source ->
@@ -231,7 +236,7 @@ fun ArtistOnlineSongsScreen(
                                 selected = sourceFilter == source,
                                 onClick = { haptic.pillTabSwitch(); sourceFilter = source },
                                 label = { Text(source.label()) },
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                             )
                         }
                     }
@@ -242,18 +247,14 @@ fun ArtistOnlineSongsScreen(
                     OnlineSongSkeleton(first = index == 0, last = index == SKELETON_ROWS - 1)
                 }
                 shown.isEmpty() -> item(key = "empty") {
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(Icons.Filled.CloudOff, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                        Text("No online songs found", style = MaterialTheme.typography.titleMedium)
-                        FilledTonalButton(
-                            onClick = { viewModel.load(key.artistName, limit = FULL_PAGE + 1) },
-                            shapes = ButtonDefaults.shapes(),
-                        ) { Text("Search again") }
-                    }
+                    InamiEmptyState(
+                        message = "No online songs found",
+                        icon = Icons.Filled.CloudOff,
+                        actionLabel = "Search again",
+                        onAction = { viewModel.load(key.artistName, limit = FULL_PAGE + 1) },
+                        compact = true,
+                        modifier = Modifier.padding(vertical = 32.dp),
+                    )
                 }
                 else -> itemsIndexed(shown, key = { _, track -> "online:${track.backend}:${track.sourceId}" }) { index, track ->
                     OnlineSongListRow(
@@ -270,7 +271,7 @@ fun ArtistOnlineSongsScreen(
                             haptic.accordionUnfold()
                             optionsFor = track
                         },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -324,12 +325,12 @@ private fun OnlineSongListRow(
             modifier = Modifier.padding(end = 2.dp),
         )
         Box(contentAlignment = Alignment.Center) {
-            ArtworkImage(track.thumbnailUrl, null, Modifier.size(52.dp), RoundedCornerShape(12.dp))
-            androidx.compose.animation.AnimatedVisibility(visible = resolving, enter = fadeIn(), exit = fadeOut()) {
+            ArtworkImage(track.thumbnailUrl, null, Modifier.size(52.dp), MaterialTheme.shapes.medium)
+            androidx.compose.animation.AnimatedVisibility(visible = resolving, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
                 Box(
-                    Modifier.size(52.dp).background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
+                    Modifier.size(52.dp),
                     contentAlignment = Alignment.Center,
-                ) { LoadingIndicator(color = Color.White, modifier = Modifier.size(28.dp)) }
+                ) { ContainedLoadingIndicator(modifier = Modifier.size(40.dp)) }
             }
         }
         Column(Modifier.weight(1f)) {
@@ -346,8 +347,10 @@ private fun OnlineSongListRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.MoreVert, contentDescription = "More actions for ${track.title}")
+        InamiTooltip("More actions for ${track.title}") {
+            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.MoreVert, contentDescription = "More actions for ${track.title}")
+            }
         }
     }
 }
@@ -430,7 +433,7 @@ internal fun OnlineTrackActionsSheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                ArtworkImage(track.thumbnailUrl, null, Modifier.size(56.dp), RoundedCornerShape(14.dp))
+                ArtworkImage(track.thumbnailUrl, null, Modifier.size(56.dp), MaterialTheme.shapes.large)
                 Column(Modifier.padding(start = 16.dp).weight(1f)) {
                     Text(track.title, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(

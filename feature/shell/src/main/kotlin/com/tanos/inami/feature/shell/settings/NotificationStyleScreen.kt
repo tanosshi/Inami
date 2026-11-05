@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -57,7 +58,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -106,7 +106,7 @@ private fun NotificationStyleScreen(
     ) {
         item(key = "header") {
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
-                Text("Notification player", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                Text("Notification player", style = MaterialTheme.typography.headlineMediumEmphasized)
                 Text(
                     "Up to four buttons, shown around play and pause",
                     style = MaterialTheme.typography.bodyMedium,
@@ -122,7 +122,7 @@ private fun NotificationStyleScreen(
             SectionHeader(
                 title = "In the notification",
                 trailing = "${enabled.size} of $MAX_ACTIONS",
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
             )
         }
         itemsIndexed(enabled, key = { _, action -> "on-${action.name}" }) { index, action ->
@@ -145,7 +145,7 @@ private fun NotificationStyleScreen(
                     haptic.quickClick()
                     update(enabled - action)
                 },
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
             )
         }
 
@@ -154,7 +154,7 @@ private fun NotificationStyleScreen(
                 SectionHeader(
                     title = "More buttons",
                     trailing = if (full) "Remove one to add another" else null,
-                    modifier = Modifier.padding(top = 20.dp).animateItem(),
+                    modifier = Modifier.padding(top = 20.dp).animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                 )
             }
             itemsIndexed(available, key = { _, action -> "off-${action.name}" }) { index, action ->
@@ -167,7 +167,7 @@ private fun NotificationStyleScreen(
                         haptic.successPulse()
                         update(enabled + action)
                     },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                 )
             }
         }
@@ -185,7 +185,7 @@ private fun NotificationPreview(actions: List<NotificationPlayerAction>) {
         modifier = Modifier.fillMaxWidth().semantics {
             contentDescription = "Preview: " + actions.joinToString { it.label() }
         },
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
         color = colors.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -371,12 +371,14 @@ private fun AvailableActionRow(
                 Text(action.label(), style = MaterialTheme.typography.titleMedium)
                 Text(action.description(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-            FilledTonalIconButton(
-                onClick = onAdd,
-                enabled = enabled,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = "Add ${action.label()}")
+            InamiTooltip("Add ${action.label()}") {
+                FilledTonalIconButton(
+                    onClick = onAdd,
+                    enabled = enabled,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Add ${action.label()}")
+                }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -124,17 +125,21 @@ fun ProviderTestScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = retest,
-                        enabled = !state.running && state.total > 0,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Filled.Refresh, contentDescription = "Test again")
+                    InamiTooltip("Test again") {
+                        IconButton(
+                            onClick = retest,
+                            enabled = !state.running && state.total > 0,
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.Refresh, contentDescription = "Test again")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -184,7 +189,7 @@ fun ProviderTestScreen(
                 }
                 visibleSections.forEach { section ->
                     item(key = "section:${section.title}") {
-                        SectionCard(section = section, results = state.results, modifier = Modifier.animateItem())
+                        SectionCard(section = section, results = state.results, modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()))
                     }
                 }
                 item(key = "footnote") {
@@ -392,7 +397,7 @@ private fun SectionCard(
     Surface(
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surfaceContainer,
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
     ) {
         Column(Modifier.padding(vertical = 12.dp)) {
             Row(

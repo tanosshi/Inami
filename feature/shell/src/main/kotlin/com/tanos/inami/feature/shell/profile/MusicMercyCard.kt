@@ -1,9 +1,7 @@
 package com.tanos.inami.feature.shell.profile
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -31,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.MusicMercyResult
@@ -53,7 +50,7 @@ internal fun MusicMercyCard(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Music Mercy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Music Mercy", style = MaterialTheme.typography.titleMediumEmphasized)
             Text(
                 "Songs you once played often but have not returned to in a while.",
                 style = MaterialTheme.typography.bodySmall,
@@ -61,7 +58,7 @@ internal fun MusicMercyCard(
             )
             AnimatedContent(
                 targetState = state.status,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = InamiMotion.current.crossfade(),
                 label = "Music Mercy state",
             ) { status ->
                 when (status) {

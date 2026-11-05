@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -335,7 +334,7 @@ internal fun OpenSourceLicencesSheet(onDismiss: () -> Unit) {
                                         AssistChip(
                                             onClick = { url?.let { haptic.quickClick(); uriHandler.openSafely(it) } },
                                             label = { Text(name) },
-                                            shape = RoundedCornerShape(32.dp),
+                                            shape = MaterialTheme.shapes.extraLargeIncreased,
                                             colors = AssistChipDefaults.assistChipColors(labelColor = MaterialTheme.colorScheme.primary),
                                         )
                                     }

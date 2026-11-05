@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
@@ -38,7 +39,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.toShape
@@ -300,7 +300,7 @@ private fun HomeSourceRow(
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
+        InamiSwitch(
             checked = checked,
             enabled = enabled,
             onCheckedChange = {
@@ -406,7 +406,7 @@ private fun HomeSectionList(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(end = 8.dp).rotate(chevron),
                         )
-                        Switch(
+                        InamiSwitch(
                             checked = setting.visible,
                             onCheckedChange = {
                                 haptic.toggleSwitch()
@@ -471,7 +471,7 @@ private fun SectionDetails(
     ) {
         Text(section.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (visible && loaded && status != null && !status.ready) {
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
+            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -504,7 +504,7 @@ private fun SectionDetails(
                         } else {
                             null
                         },
-                        shape = RoundedCornerShape(32.dp),
+                        shape = MaterialTheme.shapes.extraLargeIncreased,
                     )
                 }
             }

@@ -48,6 +48,8 @@ private val interFamily = FontFamily(
 private val robotoFamily = FontFamily(
     Font(R.font.roboto_regular, FontWeight.Normal),
     Font(R.font.roboto_medium, FontWeight.Medium),
+    // No 600 face is bundled; without this SemiBold resolves to Bold and matches emphasized text.
+    Font(R.font.roboto_medium, FontWeight.SemiBold),
     Font(R.font.roboto_bold, FontWeight.Bold),
 )
 

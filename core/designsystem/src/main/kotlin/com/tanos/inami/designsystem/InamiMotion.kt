@@ -1,13 +1,23 @@
 package com.tanos.inami.designsystem
 
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.AnimatedContentTransitionScope
 import android.content.ContentResolver
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.SnapSpec
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
@@ -63,6 +73,26 @@ class InamiMotion(
 
     fun <T> slowEffects(): FiniteAnimationSpec<T> = pick(scheme.slowEffectsSpec(), scheme.slowEffectsSpec())
 
+    /**
+     * A hand-tuned spring for one spot that the scheme tokens do not cover. It keeps its feel when
+     * expressive, settles without overshoot when calm, slows with SLOW and snaps with NONE.
+     */
+    fun <T> tuned(
+        dampingRatio: Float = Spring.DampingRatioNoBouncy,
+        stiffness: Float = Spring.StiffnessMedium,
+        visibilityThreshold: T? = null,
+    ): FiniteAnimationSpec<T> = when (speed) {
+        AnimationSpeed.NONE -> snap()
+        AnimationSpeed.FAST -> spring(damping(dampingRatio), stiffness, visibilityThreshold)
+        AnimationSpeed.SLOW -> spring(damping(dampingRatio), stiffness / SLOW_STIFFNESS_DIVISOR, visibilityThreshold)
+    }
+
+    /** `AnimatedContent` cross-fade on the effects spring. */
+    fun <S> crossfade(): AnimatedContentTransitionScope<S>.() -> ContentTransform {
+        val spec = effects<Float>()
+        return { fadeIn(spec) togetherWith fadeOut(spec) }
+    }
+
     private fun <T> pick(fast: FiniteAnimationSpec<T>, slow: FiniteAnimationSpec<T>): FiniteAnimationSpec<T> =
         when (speed) {
             AnimationSpeed.NONE -> snap()
@@ -71,6 +101,8 @@ class InamiMotion(
         }
 
     companion object {
+        const val SLOW_STIFFNESS_DIVISOR = 2.5f
+
         val current: InamiMotion
             @Composable
             @ReadOnlyComposable
@@ -109,3 +141,34 @@ private fun rememberSystemReducedMotion(enabled: Boolean): Boolean {
 
 private fun ContentResolver.animationsRemoved(): Boolean =
     runCatching { Settings.Global.getFloat(this, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)
+
+/**
+ * Starts this spec [millis] later. Springs have no delay of their own; this lets staggered entrances keep
+ * spring physics (and velocity on interruption) instead of falling back to a timed curve.
+ */
+fun <T> FiniteAnimationSpec<T>.delayedBy(millis: Int): FiniteAnimationSpec<T> =
+    if (millis <= 0 || this is SnapSpec<*>) this else DelayedSpec(this, millis * 1_000_000L)
+
+private class DelayedSpec<T>(
+    private val inner: FiniteAnimationSpec<T>,
+    private val delayNanos: Long,
+) : FiniteAnimationSpec<T> {
+    override fun <V : AnimationVector> vectorize(converter: TwoWayConverter<T, V>): VectorizedFiniteAnimationSpec<V> =
+        DelayedVectorizedSpec(inner.vectorize(converter), delayNanos)
+}
+
+private class DelayedVectorizedSpec<V : AnimationVector>(
+    private val inner: VectorizedFiniteAnimationSpec<V>,
+    private val delayNanos: Long,
+) : VectorizedFiniteAnimationSpec<V> {
+    override fun getValueFromNanos(playTimeNanos: Long, initialValue: V, targetValue: V, initialVelocity: V): V =
+        if (playTimeNanos < delayNanos) initialValue
+        else inner.getValueFromNanos(playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity)
+
+    override fun getVelocityFromNanos(playTimeNanos: Long, initialValue: V, targetValue: V, initialVelocity: V): V =
+        if (playTimeNanos < delayNanos) initialVelocity
+        else inner.getVelocityFromNanos(playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity)
+
+    override fun getDurationNanos(initialValue: V, targetValue: V, initialVelocity: V): Long =
+        delayNanos + inner.getDurationNanos(initialValue, targetValue, initialVelocity)
+}

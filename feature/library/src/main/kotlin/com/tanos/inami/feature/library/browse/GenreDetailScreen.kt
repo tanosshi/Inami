@@ -288,7 +288,7 @@ fun GenreDetailScreen(
                             album = song.album,
                             artworkUri = song.artworkUri,
                             onClick = { onSongClick(song.id) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -444,7 +444,7 @@ private fun LazyListScope.onlineSections(
 
 private fun LazyListScope.sectionHeader(title: String, subtitle: String?) {
     item(key = "header:$title", contentType = "header") {
-        Column(Modifier.fillMaxWidth().animateItem().padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp)) {
+        Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 6.dp)) {
             Text(title, style = MaterialTheme.typography.titleMediumEmphasized, modifier = Modifier.semantics { heading() })
             subtitle?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -468,7 +468,7 @@ private fun LazyListScope.onlineRows(
             enabled = resolvingKey == null,
             showPlays = showPlays,
             onClick = { onPlay(track) },
-            modifier = Modifier.animateItem(),
+            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
         )
     }
 }

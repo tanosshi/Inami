@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
 import android.text.format.DateUtils
 import android.widget.Toast
@@ -131,8 +133,8 @@ internal fun CrashReportsCard(
             }
             AnimatedVisibility(
                 visible = expanded && hasReports,
-                enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(),
-                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(),
+                enter = expandVertically(MaterialTheme.motionScheme.defaultSpatialSpec()) + fadeIn(InamiMotion.current.effects()),
+                exit = shrinkVertically(MaterialTheme.motionScheme.fastSpatialSpec()) + fadeOut(InamiMotion.current.effects()),
             ) {
                 Column(modifier = Modifier.padding(bottom = 6.dp)) {
                     Column(modifier = Modifier.heightIn(max = 220.dp).verticalScroll(rememberScrollState())) {
@@ -239,14 +241,16 @@ private fun CrashReportSheet(report: CrashReport, onDismiss: () -> Unit, onDelet
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                IconButton(
-                    onClick = {
-                        haptics.quickClick()
-                        scope.launch { sheetState.hide() }.invokeOnCompletion { onDelete() }
-                    },
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Delete report", tint = MaterialTheme.colorScheme.error)
+                InamiTooltip("Delete report") {
+                    IconButton(
+                        onClick = {
+                            haptics.quickClick()
+                            scope.launch { sheetState.hide() }.invokeOnCompletion { onDelete() }
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Delete report", tint = MaterialTheme.colorScheme.error)
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

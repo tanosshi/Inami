@@ -68,12 +68,17 @@ val isDynamicColorSupported: Boolean
 
 private fun shapesFromRadius(radiusDp: Int): Shapes {
     val r = radiusDp.coerceIn(0, 48).dp
+    val max = 48.dp
+    fun scaled(factor: Float) = RoundedCornerShape((r * factor).coerceAtMost(max))
     return Shapes(
-        extraSmall = RoundedCornerShape(r * 0.25f),
-        small = RoundedCornerShape(r * 0.5f),
-        medium = RoundedCornerShape(r),
-        large = RoundedCornerShape(r * 1.25f),
-        extraLarge = RoundedCornerShape(r * 1.75f),
+        extraSmall = scaled(0.25f),
+        small = scaled(0.5f),
+        medium = scaled(1f),
+        large = scaled(1.25f),
+        extraLarge = scaled(1.75f),
+        largeIncreased = scaled(1.5f),
+        extraLargeIncreased = scaled(2f),
+        extraExtraLarge = scaled(3f),
     )
 }
 

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,7 +22,6 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -138,7 +139,7 @@ fun PagedTracksContent(
             }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
-        if (pages.loadState.refresh is LoadState.Loading || building) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (pages.loadState.refresh is LoadState.Loading || building) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         when {
             pages.loadState.refresh is LoadState.Error -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 TextButton(onClick = { haptic.quickClick(); pages.retry() }, shapes = ButtonDefaults.shapes()) { Text("Couldn't load songs. Retry") }
@@ -167,21 +168,25 @@ fun PagedTracksContent(
                         trailing = {
                             Row {
                                 if (policy.favoritesEditing) {
-                                    IconButton(onClick = { haptic.raindropSplashClean(); onFavoriteChange(song.id, !favorite) }, shapes = IconButtonDefaults.shapes()) {
-                                        Icon(
-                                            if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                            contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
-                                        )
+                                    InamiTooltip(if (favorite) "Remove from favourites" else "Add to favourites") {
+                                        IconButton(onClick = { haptic.raindropSplashClean(); onFavoriteChange(song.id, !favorite) }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(
+                                                if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                                                contentDescription = if (favorite) "Remove from favourites" else "Add to favourites",
+                                            )
+                                        }
                                     }
                                 }
-                                IconButton(onClick = { haptic.accordionUnfold(); openOptions(song.id) }, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+                                InamiTooltip("Track actions") {
+                                    IconButton(onClick = { haptic.accordionUnfold(); openOptions(song.id) }, shapes = IconButtonDefaults.shapes()) {
+                                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+                                    }
                                 }
                             }
                         },
                     )
                 }
-                if (pages.loadState.append is LoadState.Loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                if (pages.loadState.append is LoadState.Loading) item { LinearWavyProgressIndicator(Modifier.fillMaxWidth()) }
                 if (pages.loadState.append is LoadState.Error) item {
                     TextButton(onClick = { haptic.quickClick(); pages.retry() }, shapes = ButtonDefaults.shapes()) { Text("Couldn't load more songs. Retry") }
                 }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
@@ -146,8 +148,8 @@ fun QueueSheet(
             }
             AnimatedVisibility(
                 visible = state.canRetryRadio,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
+                enter = expandVertically(InamiMotion.current.spatial()) + fadeIn(InamiMotion.current.effects()),
+                exit = shrinkVertically(InamiMotion.current.spatial()) + fadeOut(InamiMotion.current.effects()),
             ) {
                 Row(
                     modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 8.dp),
@@ -207,7 +209,7 @@ fun QueueSheet(
                         onRemove = { onRemove(actual) },
                         // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
                         modifier = Modifier
-                            .animateItem(placementSpec = if (reorder.draggingIndex == null) QueuePlacementSpring else null)
+                            .animateItem(placementSpec = if (reorder.draggingIndex == null) queuePlacementSpring() else null)
                             .reorderableRow(reorder, actual),
                         dragHandle = {
                             if (!shuffleOn) {
@@ -241,8 +243,8 @@ private fun QueueSheetHeading(
         Row(verticalAlignment = Alignment.CenterVertically) {
             AnimatedVisibility(
                 visible = isBuilding,
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
+                enter = fadeIn(InamiMotion.current.effects()) + expandHorizontally(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + shrinkHorizontally(InamiMotion.current.spatial()),
             ) {
                 LoadingIndicator(
                     modifier = Modifier.padding(end = 4.dp).size(18.dp),
@@ -328,12 +330,14 @@ internal fun QueueSheetRow(
                         .semantics { contentDescription = if (isPlaying) "Now playing" else "Paused" },
                 )
             }
-            IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    imageVector = Icons.Filled.Close,
-                    contentDescription = "Remove from queue",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            InamiTooltip("Remove from queue") {
+                IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Remove from queue",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
             dragHandle()
         }

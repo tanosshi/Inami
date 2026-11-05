@@ -1,5 +1,8 @@
 package com.tanos.inami.app
 
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +12,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -146,7 +148,7 @@ fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: (
                         draft = draft.copy(trackNumber = it)
                     }
                 }
-                if (saving) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (saving) LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 (error ?: draft.problem)?.let {
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
@@ -201,12 +203,15 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
     val haptic = LocalHapticController.current
     if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     var text by remember(songIds) { mutableStateOf<String?>(null) }
+    var failed by remember(songIds) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(songIds) {
         text = try {
             downloadStartText(actions.downloads.download(songIds), songIds.distinct().size, actions.deviceName)
+                .also { haptic.successPulse() }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
+            failed = true
             actions.failureText(failure, "Couldn't start downloading on ${actions.deviceName}.")
         }
     }
@@ -214,8 +219,31 @@ fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onD
         onDismissRequest = onDismiss,
         title = { Text("Download on ${actions.deviceName}") },
         text = {
-            val message = text
-            if (message == null) LinearProgressIndicator(Modifier.fillMaxWidth()) else Text(message)
+            androidx.compose.animation.AnimatedContent(
+                targetState = text,
+                transitionSpec = com.tanos.inami.designsystem.InamiMotion.current.crossfade(),
+                label = "remoteDownloadStatus",
+            ) { message ->
+                if (message == null) {
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                } else {
+                    androidx.compose.foundation.layout.Row(
+                        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.Icon(
+                            imageVector = if (failed) {
+                                androidx.compose.material.icons.Icons.Outlined.ErrorOutline
+                            } else {
+                                androidx.compose.material.icons.Icons.Outlined.CheckCircle
+                            },
+                            contentDescription = null,
+                            tint = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        )
+                        Text(message)
+                    }
+                }
+            }
         },
         confirmButton = { TextButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = ButtonDefaults.shapes()) { Text("OK") } },
     )

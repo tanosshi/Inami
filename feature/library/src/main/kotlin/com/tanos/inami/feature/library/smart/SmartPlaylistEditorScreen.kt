@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.smart
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +23,6 @@ import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -111,8 +111,10 @@ private fun SmartPlaylistEditorContent(
                 onNavigateUp = onNavigateUp,
                 actions = {
                     if (smartPlaylistId != null) {
-                        IconButton(onClick = { haptic.quickClick(); onDelete() }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                        InamiTooltip("Delete") {
+                            IconButton(onClick = { haptic.quickClick(); onDelete() }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Filled.Delete, contentDescription = "Delete")
+                            }
                         }
                     }
                 },
@@ -134,13 +136,13 @@ private fun SmartPlaylistEditorContent(
             ) {
                 Text("Match", modifier = Modifier.padding(top = 8.dp))
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = state.ruleSet.combine == RuleCombine.ALL,
                     onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ALL) },
                     label = { Text("All") },
                 )
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = state.ruleSet.combine == RuleCombine.ANY,
                     onClick = { haptic.quickClick(); onSetCombine(RuleCombine.ANY) },
                     label = { Text("Any") },
@@ -225,8 +227,10 @@ private fun RuleRow(
                     onSelect = onOpChange,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Remove rule")
+                InamiTooltip("Remove rule") {
+                    IconButton(onClick = { haptic.quickClick(); onRemove() }, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.Delete, contentDescription = "Remove rule")
+                    }
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

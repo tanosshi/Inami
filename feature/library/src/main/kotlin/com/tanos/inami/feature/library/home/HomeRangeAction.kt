@@ -1,5 +1,11 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
@@ -8,22 +14,14 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,28 +54,26 @@ fun HomeRangeAction(visible: Boolean, viewModel: HomeRangeViewModel = hiltViewMo
             label = "homeRangeTint",
         )
         Box {
-            IconButton(onClick = {
-                haptic.sectionOpen()
-                open = true
-            }) {
-                Box(Modifier.size(24.dp)) {
-                    Icon(
-                        Icons.Rounded.DateRange,
-                        contentDescription = range?.let { "Home shows ${it.label}" } ?: "Pick a time range for Home",
-                        tint = tint,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    AnimatedVisibility(
-                        visible = range != null,
-                        enter = scaleIn(motion.fastSpatial()),
-                        exit = scaleOut(motion.fastSpatial()),
-                        modifier = Modifier.align(Alignment.TopEnd),
+            val rangeLabel = range?.let { "Home shows ${it.label}" } ?: "Pick a time range for Home"
+            InamiTooltip(rangeLabel) {
+                IconButton(onClick = {
+                    haptic.sectionOpen()
+                    open = true
+                }, shapes = IconButtonDefaults.shapes()) {
+                    BadgedBox(
+                        badge = {
+                            AnimatedVisibility(
+                                visible = range != null,
+                                enter = scaleIn(motion.fastSpatial()),
+                                exit = scaleOut(motion.fastSpatial()),
+                            ) { Badge() }
+                        },
                     ) {
-                        Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.primary, CircleShape))
+                        Icon(Icons.Rounded.DateRange, contentDescription = rangeLabel, tint = tint)
                     }
                 }
             }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                 HomeRangeMenuItem(
                     label = "Each section's own range",
                     icon = { Icon(Icons.Rounded.Tune, contentDescription = null) },
@@ -108,14 +104,10 @@ fun HomeRangeAction(visible: Boolean, viewModel: HomeRangeViewModel = hiltViewMo
 
 @Composable
 private fun HomeRangeMenuItem(label: String, icon: (@Composable () -> Unit)?, selected: Boolean, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
+    InamiDropdownMenuItem(
+        text = label,
         onClick = onClick,
+        selected = selected,
         leadingIcon = icon,
-        trailingIcon = if (selected) {
-            { Icon(Icons.Rounded.Check, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary) }
-        } else {
-            null
-        },
     )
 }

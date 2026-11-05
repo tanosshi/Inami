@@ -25,7 +25,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.playback.headgesture.BudsDevice
 import com.tanos.inami.designsystem.LocalHapticController
@@ -52,7 +51,7 @@ internal fun CompatibleModelsSheet(onDismiss: () -> Unit) {
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("Buds with head tracking", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text("Buds with head tracking", style = MaterialTheme.typography.headlineSmallEmphasized)
             Text(
                 "These Galaxy Buds have the motion sensor.",
                 style = MaterialTheme.typography.bodyMedium,

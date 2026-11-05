@@ -1,12 +1,15 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.SearchOff
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -43,7 +45,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -83,7 +84,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
     val size = state.settings.listeningLabSize
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.animateContentSize(
             animationSpec = InamiMotion.current.spatial(),
         ),
@@ -157,7 +158,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item {
                                     FilterChip(
-                                        shape = RoundedCornerShape(32.dp),
+                                        shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.ORIGINAL,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.ORIGINAL) },
                                         label = { Text("Original") },
@@ -165,7 +166,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
-                                        shape = RoundedCornerShape(32.dp),
+                                        shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.A,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.A) },
                                         label = { Text("Current") },
@@ -173,7 +174,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 }
                                 item {
                                     FilterChip(
-                                        shape = RoundedCornerShape(32.dp),
+                                        shape = MaterialTheme.shapes.extraLargeIncreased,
                                         selected = state.listeningComparison == ListeningComparison.B,
                                         onClick = { haptic.quickClick(); viewModel.selectComparison(ListeningComparison.B) },
                                         label = { Text("Saved") },
@@ -211,7 +212,7 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     SpectrumPosition.entries.forEach { position ->
                                         FilterChip(
-                                            shape = RoundedCornerShape(32.dp),
+                                            shape = MaterialTheme.shapes.extraLargeIncreased,
                                             selected = state.settings.analyzerPosition == position,
                                             onClick = { haptic.quickClick(); viewModel.setSpectrumPosition(position) },
                                             label = {
@@ -255,22 +256,24 @@ private fun ListeningLabSizeControls(
 ) {
     val haptic = LocalHapticController.current
     val collapsed = size == ListeningLabSize.COLLAPSED
-    IconButton(
-        onClick = {
-            haptic.quickClick()
-            onSize(
-                if (collapsed) ListeningLabSize.EXPANDED else ListeningLabSize.COLLAPSED,
+    InamiTooltip(if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab") {
+        IconButton(
+            onClick = {
+                haptic.quickClick()
+                onSize(
+                    if (collapsed) ListeningLabSize.EXPANDED else ListeningLabSize.COLLAPSED,
+                )
+            },
+            modifier = Modifier.semantics {
+                stateDescription = if (collapsed) "Collapsed" else "Expanded"
+            },
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(
+                imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                contentDescription = if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab",
             )
-        },
-        modifier = Modifier.semantics {
-            stateDescription = if (collapsed) "Collapsed" else "Expanded"
-        },
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        Icon(
-            imageVector = if (collapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-            contentDescription = if (collapsed) "Expand Listening Lab" else "Collapse Listening Lab",
-        )
+        }
     }
 }
 
@@ -300,7 +303,7 @@ private fun SongPickerDialog(
                 )
                 LazyColumn(modifier = Modifier.height(360.dp)) {
                     if (matches.isEmpty()) {
-                        item { Text("No matching songs") }
+                        item { InamiEmptyState(message = "No matching songs", icon = Icons.Outlined.SearchOff, compact = true) }
                     }
                     items(matches, key = { it.id }) { song ->
                         TextButton(
@@ -337,7 +340,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column {
             Row(
@@ -385,7 +388,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(EqualizerAssignmentTargetType.entries, key = { it.name }) { type ->
                             FilterChip(
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                                 selected = targetType == type,
                                 onClick = {
                                     haptic.quickClick()
@@ -417,7 +420,7 @@ internal fun AssignmentSection(state: EqualizerUiState, viewModel: EqualizerView
                         shapes = ButtonDefaults.shapes(),
                     ) { Text("Use current configuration") }
                     if (state.assignments.isEmpty()) {
-                        Text("No saved assignments", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        InamiEmptyState(message = "No saved assignments", icon = Icons.Outlined.Tune, hint = "Save the current sound for a song, album or output.", compact = true)
                     } else {
                         state.assignments
                             .sortedWith(compareBy({ it.targetType.name }, { it.targetKey }))
@@ -481,7 +484,7 @@ private fun AssignmentCard(
                     Text(assignment.targetType.name.replace('_', ' '), style = MaterialTheme.typography.titleSmall)
                     Text(assignment.targetKey, style = MaterialTheme.typography.bodySmall)
                 }
-                Switch(checked = assignment.enabled, onCheckedChange = { haptic.toggleSwitch(); onEnabled(it) })
+                InamiSwitch(checked = assignment.enabled, onCheckedChange = { haptic.toggleSwitch(); onEnabled(it) })
             }
             val snapshot = assignment.configurationSnapshot
             Text(
@@ -524,7 +527,7 @@ internal fun ImportExportSection(state: EqualizerUiState, viewModel: EqualizerVi
     }
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -734,7 +737,7 @@ private fun SettingSwitch(label: String, checked: Boolean, onCheckedChange: (Boo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = { haptic.toggleSwitch(); onCheckedChange(it) })
+        InamiSwitch(checked = checked, onCheckedChange = { haptic.toggleSwitch(); onCheckedChange(it) })
     }
 }
 

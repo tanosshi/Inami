@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
@@ -18,8 +22,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,14 +30,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -53,20 +53,16 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,22 +135,21 @@ fun EnrichmentProgressScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Metadata enrichment") },
-                navigationIcon = {
-                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            InamiTopBar(
+                title = "Metadata enrichment",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Back",
+                actions = {
+                    InamiTooltip("Restart entire queue") {
+                        IconButton(
+                            onClick = { haptic.sectionOpen(); showResetQueueSheet = true },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Restart entire queue")
+                        }
                     }
                 },
             )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { haptic.quickClick(); showResetQueueSheet = true },
-                shape = RoundedCornerShape(16.dp),
-            ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Restart entire queue")
-            }
         },
     ) { padding ->
         val listState = rememberLazyListState()
@@ -233,7 +228,7 @@ fun EnrichmentProgressScreen(
                         song,
                         Icons.Default.Pending,
                         MaterialTheme.colorScheme.outline,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
                 items(state.retrySongs, key = { "redo:${it.first.id}" }) { (song, fields) ->
@@ -242,7 +237,7 @@ fun EnrichmentProgressScreen(
                         icon = Icons.Default.Refresh,
                         tint = MaterialTheme.colorScheme.error,
                         suffix = "[REDO: ${fields.joinToString(", ")}]",
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -254,7 +249,7 @@ fun EnrichmentProgressScreen(
                         song,
                         Icons.Default.CheckCircle,
                         MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -348,13 +343,10 @@ private fun FileApplyProgressScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Applying metadata") },
-                navigationIcon = {
-                    IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            InamiTopBar(
+                title = "Applying metadata",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Back",
             )
         },
     ) { padding ->
@@ -389,7 +381,7 @@ private fun FileApplyProgressScreen(
                         icon = Icons.Default.AutoAwesome,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         suffix = "Enriched",
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -401,7 +393,7 @@ private fun FileApplyProgressScreen(
                         icon = Icons.Default.CheckCircle,
                         tint = MaterialTheme.colorScheme.primary,
                         suffix = "Processed",
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -478,8 +470,8 @@ private fun MetadataFileApplyHero(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
-        shape = RoundedCornerShape(28.dp),
+            .animateContentSize(animationSpec = InamiMotion.current.tuned(dampingRatio = 0.9f, stiffness = 380f)),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
     ) {
         Column(
@@ -501,7 +493,7 @@ private fun MetadataFileApplyHero(
                     modifier = Modifier.size(42.dp),
                 )
                 Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(label, style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         detail,
                         style = MaterialTheme.typography.bodyMedium,
@@ -509,12 +501,11 @@ private fun MetadataFileApplyHero(
                     )
                 }
             }
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 progress = { animatedProgress },
-                modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
+                modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
             )
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("$completed of $total processed", style = MaterialTheme.typography.labelLarge)
@@ -542,9 +533,9 @@ private fun ServiceLogCard(
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .animateContentSize(
-                animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                animationSpec = InamiMotion.current.tuned(dampingRatio = 0.88f, stiffness = 420f),
             ),
-        shape = RoundedCornerShape(18.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)),
     ) {
         Column(Modifier.padding(vertical = 8.dp)) {
@@ -675,8 +666,8 @@ private fun ProgressHero(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
-        shape = RoundedCornerShape(28.dp),
+            .animateContentSize(animationSpec = InamiMotion.current.tuned(dampingRatio = 0.9f, stiffness = 380f)),
+        shape = MaterialTheme.shapes.extraLarge,
         colors = CardDefaults.cardColors(containerColor = heroColor),
     ) {
         Column(
@@ -703,7 +694,7 @@ private fun ProgressHero(
                     label = "enrichment status text",
                 ) { (animatedLabel, animatedDetail) ->
                     Column {
-                        Text(animatedLabel, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(animatedLabel, style = MaterialTheme.typography.titleLargeEmphasized)
                         Text(
                             animatedDetail,
                             style = MaterialTheme.typography.bodyMedium,
@@ -714,11 +705,10 @@ private fun ProgressHero(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LinearProgressIndicator(
+                LinearWavyProgressIndicator(
                     progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     trackColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
-                    strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text("${(animatedProgress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
@@ -778,8 +768,8 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .animateContentSize(animationSpec = spring(dampingRatio = 0.9f, stiffness = 380f)),
-        shape = RoundedCornerShape(22.dp),
+            .animateContentSize(animationSpec = InamiMotion.current.tuned(dampingRatio = 0.9f, stiffness = 380f)),
+        shape = MaterialTheme.shapes.largeIncreased,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -800,7 +790,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                            .clip(MaterialTheme.shapes.large)
                             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -823,8 +813,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                     Column(Modifier.weight(1f)) {
                         Text(
                             animatedSong.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMediumEmphasized,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -839,7 +828,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                 }
             }
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f),
             ) {
                 Row(
@@ -847,7 +836,7 @@ private fun CurrentSongCard(song: Song, step: String, onSkip: (() -> Unit)?) {
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                 ) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.25.dp)
+                    LoadingIndicator(modifier = Modifier.size(18.dp))
                     Column {
                         Text("Current step", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         AnimatedContent(
