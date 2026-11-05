@@ -1028,6 +1028,7 @@ class PlayerControllerImpl @Inject constructor(
         positionMs: Long,
         playAfter: Boolean,
         forceRefresh: Boolean = false,
+        attempt: Int = 0,
     ) {
         // A resolve for another item is stale (the user moved on): dropping the new request instead left the
         // tapped song stopped, and the stale one's failure handling could skip within the new queue.
@@ -1109,6 +1110,7 @@ class PlayerControllerImpl @Inject constructor(
                             scope.launch { applyLateMetadata(item.mediaId, enriched.await()) }
                         }
                     } else if (resolved is InamiResult.Error) {
+                        if (retryResolve(index, item, positionMs, playAfter, attempt)) return@launch
                         _state.value = _state.value.copy(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
                         )
@@ -1128,6 +1130,7 @@ class PlayerControllerImpl @Inject constructor(
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {
+                    if (retryResolve(index, item, positionMs, playAfter, attempt)) return@launch
                     _state.value = _state.value.copy(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
                     )
@@ -1146,6 +1149,14 @@ class PlayerControllerImpl @Inject constructor(
                 }
             }
         }
+    }
+
+    private suspend fun retryResolve(index: Int, item: MediaItem, positionMs: Long, playAfter: Boolean, attempt: Int): Boolean {
+        if (attempt > 0 || controller?.currentMediaItem?.mediaId != item.mediaId) return false
+        delay(SECOND_TRY_DELAY_MS)
+        if (controller?.currentMediaItem?.mediaId != item.mediaId) return true
+        resolveStreamItem(index, item, positionMs, playAfter, forceRefresh = true, attempt = 1)
+        return true
     }
 
     private fun applyLateMetadata(mediaId: String, metadata: RemoteTrack) {
@@ -1402,6 +1413,8 @@ class PlayerControllerImpl @Inject constructor(
         if (!player.playWhenReady || item == null || artworkJob != null ||
             MediaItemMapper.sourceOf(item) != SongSource.STREAM || MediaItemMapper.isPendingStream(item)) return
         if (MediaItemMapper.streamBackendOf(item) == StreamSource.SOULSEEK.name && item.mediaMetadata.artworkUri != null) return
+        // Online library songs already carry their enriched cover; a second search here swapped it after a few seconds.
+        if (com.tanos.inami.common.LibraryStreams.isLibraryId(item.mediaId.toLongOrNull()) && item.mediaMetadata.artworkUri != null) return
         artworkJob = scope.launch {
             val song = item.toSong()
             val artwork = artworkMatcher.match(song.artist, song.title, song.album, song.durationMs, artworkSettings) ?: return@launch
@@ -1676,7 +1689,6 @@ class PlayerControllerImpl @Inject constructor(
         }
         startSmartFallbackPreparation(
             player = player,
-            remoteIndex = nextIndex,
             remoteItem = remoteItem,
             deadlineMs = SmartShuffleFallbackPolicy.readinessDeadlineMs(
                 durationMs = player.duration,
@@ -1695,16 +1707,7 @@ class PlayerControllerImpl @Inject constructor(
             )
             return
         }
-        val reservation = reservedSmartFallback
-        if (reservation?.remoteMediaId == remoteItem.mediaId) {
-            activateSmartFallback(
-                player = player,
-                failedItem = remoteItem,
-                reservation = reservation,
-                failureKind = SmartShuffleRemoteFailureKind.TEMPORARY,
-            )
-            return
-        }
+        // The song always gets its own lookup before a stand-in reserved for it can play.
         if (
             smartFallbackAnchorMediaId == remoteItem.mediaId &&
             smartFallbackJob?.isActive == true
@@ -1713,7 +1716,6 @@ class PlayerControllerImpl @Inject constructor(
         }
         startSmartFallbackPreparation(
             player = player,
-            remoteIndex = player.currentMediaItemIndex,
             remoteItem = remoteItem,
             deadlineMs = SmartShuffleFallbackPolicy.DEMANDED_REMOTE_TIMEOUT_MS,
         )
@@ -1721,7 +1723,6 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun startSmartFallbackPreparation(
         player: Player,
-        remoteIndex: Int,
         remoteItem: MediaItem,
         deadlineMs: Long,
     ) {
@@ -1738,11 +1739,21 @@ class PlayerControllerImpl @Inject constructor(
                     val track = remoteItem.toRemoteTrack()
                     if (track == null) null else streamingRepository.prefetchToSpec(track)
                 }
-                val resolved = withTimeoutOrNull(deadlineMs) { remoteDeferred.await() }
+                var resolved = withTimeoutOrNull(deadlineMs) { remoteDeferred.await() }
+                if (resolved !is InamiResult.Success && player.currentMediaItem?.mediaId == remoteItem.mediaId) {
+                    remoteDeferred.cancel()
+                    delay(SECOND_TRY_DELAY_MS)
+                    val track = remoteItem.toRemoteTrack()
+                    resolved = if (track == null) {
+                        resolved
+                    } else {
+                        withTimeoutOrNull(deadlineMs) { streamingRepository.resolveToSpec(track = track, forceRefresh = true) }
+                    }
+                }
                 when (resolved) {
                     is InamiResult.Success -> {
                         fallbackDeferred.cancel()
-                        replacePreparedRemote(player, remoteIndex, remoteItem, resolved.data)
+                        replacePreparedRemote(player, remoteItem, resolved.data)
                         smartFallbackSession.resolved(remoteItem.mediaId)
                         recordSmartFallbackDiagnostic(
                             request = fallbackRequest,
@@ -1801,15 +1812,22 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun replacePreparedRemote(
         player: Player,
-        expectedIndex: Int,
         expectedItem: MediaItem,
         resolvedSpec: MediaItemSpec,
     ) {
-        val liveIndex = player.indexOfMediaId(expectedItem.mediaId)
-        if (liveIndex == C.INDEX_UNSET || liveIndex != expectedIndex) return
+        // The playing entry first (a song can be queued twice); its index may have moved since the lookup began.
+        val liveIndex = if (player.currentMediaItem?.mediaId == expectedItem.mediaId) {
+            player.currentMediaItemIndex
+        } else {
+            player.indexOfMediaId(expectedItem.mediaId)
+        }
+        if (liveIndex == C.INDEX_UNSET) return
+        if (player.getMediaItemAt(liveIndex).localConfiguration?.uri != expectedItem.localConfiguration?.uri) return
+        val wasCurrent = liveIndex == player.currentMediaItemIndex
         val resolvedItem = MediaItemMapper.fromSpec(resolvedSpec)
+        // Replacing the playing entry moves the player on in shuffle order, so this is read before the replace.
         player.replaceMediaItem(liveIndex, resolvedItem)
-        if (liveIndex == player.currentMediaItemIndex) {
+        if (wasCurrent) {
             player.seekTo(liveIndex, 0L)
             player.prepare()
             player.play()
@@ -1830,7 +1848,7 @@ class PlayerControllerImpl @Inject constructor(
         val secondary = remoteItem.toSmartShuffleQueueItem(player.indexOfMediaId(remoteItem.mediaId))
             .takeIf { it.title.isNotBlank() || it.artists.isNotEmpty() }
         val nearbyLocalIds = (0 until player.mediaItemCount)
-            .mapNotNull { index -> localSongId(player.getMediaItemAt(index)) }
+            .mapNotNull { index -> player.getMediaItemAt(index).mediaId.toLongOrNull() }
             .toSet()
         val queueId = (0 until player.mediaItemCount)
             .joinToString(separator = "|") { index -> player.getMediaItemAt(index).mediaId }
@@ -1844,6 +1862,14 @@ class PlayerControllerImpl @Inject constructor(
             stableQueueId = queueId,
             seed = queueId.hashCode().toLong(),
         )
+    }
+
+    private fun MediaItem.titleOrSong(): String = mediaMetadata.title?.toString()?.takeIf(String::isNotBlank) ?: "the song"
+
+    private fun SmartShuffleRemoteFailureKind.reason(): String = when (this) {
+        SmartShuffleRemoteFailureKind.TEMPORARY -> "its sources didn't answer in time"
+        SmartShuffleRemoteFailureKind.PERMANENT -> "every source refused it"
+        SmartShuffleRemoteFailureKind.NOT_ELIGIBLE -> "it can't be streamed"
     }
 
     private suspend fun reserveRelatedLocalFallback(
@@ -1861,7 +1887,7 @@ class PlayerControllerImpl @Inject constructor(
             )
             if (result !is SmartShuffleFallbackResult.Found) return null
             val song = musicRepository.getSong(result.localSongId)
-            if (song != null && song.sourceUri.isNotBlank()) {
+            if (song != null && song.sourceUri.isNotBlank() && song.source == SongSource.LOCAL) {
                 val reservation = ReservedSmartFallback(
                     remoteMediaId = remoteMediaId,
                     song = song,
@@ -1986,6 +2012,13 @@ class PlayerControllerImpl @Inject constructor(
     ) {
         if (reservation == null) {
             smartFallbackUnavailableRemoteIds += failedItem.mediaId
+            if (player.currentMediaItem?.mediaId == failedItem.mediaId) {
+                if (pendingStreamMediaId == failedItem.mediaId) pendingStreamMediaId = null
+                _state.value = _state.value.copy(
+                    playbackError = "Stream URL refresh failed: no source could play \u201c${failedItem.titleOrSong()}\u201d " +
+                        "after two tries (${failureKind.reason()}).",
+                )
+            }
             return
         }
         activateSmartFallback(player, failedItem, reservation, failureKind)
@@ -2021,7 +2054,8 @@ class PlayerControllerImpl @Inject constructor(
         insertedFallbackLocalSongId = reservation.song.id
         _state.value = _state.value.copy(
             playbackError = null,
-            playbackNotice = SMART_SHUFFLE_FALLBACK_MESSAGE,
+            playbackNotice = "\u201c${failedItem.titleOrSong()}\u201d couldn't stream (${failureKind.reason()}), " +
+                "so Smart Shuffle played \u201c${reservation.song.title}\u201d from your library instead.",
         )
         if (replacingCurrent) {
             player.seekTo(failedIndex, 0L)
@@ -2308,6 +2342,7 @@ class PlayerControllerImpl @Inject constructor(
         const val UPCOMING_POLISHED_ITEMS = 30
         const val PREFETCHED_POLISHED_COVERS = 3
         const val MAX_STREAM_RECOVERIES = 2
+        const val SECOND_TRY_DELAY_MS = 1_500L
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
         private const val FRESH_MIX_RESOLVE_TIMEOUT_MS = 30_000L
@@ -2319,8 +2354,6 @@ class PlayerControllerImpl @Inject constructor(
         const val MAX_LOCAL_FALLBACK_ATTEMPTS = 4
         const val MAX_SMART_SHUFFLE_HISTORY = 100
         const val MAX_CONSECUTIVE_UNPLAYABLE_SKIPS = 5
-        const val SMART_SHUFFLE_FALLBACK_MESSAGE =
-            "The online song was unavailable, so Smart Shuffle continued with a local track."
         val ARTIST_SEPARATORS = Regex("[,;&/]")
     }
 }

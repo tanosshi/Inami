@@ -12,6 +12,8 @@ import androidx.media3.common.util.UnstableApi
  * `content://` artwork address makes system_server check grant permissions through MediaProvider inside every
  * `setMetadata` binder call, which blocked the main thread for up to ~90 ms per track change. The address is
  * re-encoded under a private scheme the platform does not validate; [SessionArtworkBitmapLoader] decodes it back.
+ * `file://` covers in app storage are wrapped too: System UI can't open them and logged ENOENT on every frame
+ * instead of using the bitmap it was given.
  */
 @UnstableApi
 internal class SessionArtworkPlayer(player: Player) : ForwardingPlayer(player) {
@@ -22,7 +24,7 @@ internal class SessionArtworkPlayer(player: Player) : ForwardingPlayer(player) {
         val source = super.getMediaMetadata()
         if (source === lastSource) return lastPublished
         val artwork = source.artworkUri
-        val published = if (artwork != null && artwork.scheme == ContentResolver.SCHEME_CONTENT) {
+        val published = if (artwork != null && artwork.scheme in PrivateSchemes) {
             source.buildUpon().setArtworkUri(SessionArtworkUri.wrap(artwork)).build()
         } else {
             source
@@ -30,6 +32,10 @@ internal class SessionArtworkPlayer(player: Player) : ForwardingPlayer(player) {
         lastSource = source
         lastPublished = published
         return published
+    }
+
+    private companion object {
+        val PrivateSchemes = setOf(ContentResolver.SCHEME_CONTENT, ContentResolver.SCHEME_FILE)
     }
 }
 
