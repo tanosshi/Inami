@@ -72,7 +72,8 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
             addAll(request.recentHistory.mapNotNull { it.localSongId })
             request.primarySeed.localSongId?.let(::add)
         }
-        val filtered = candidates.filterNot { it.songId in excluded }
+        // A stand-in must play at once; online library songs still need a stream.
+        val filtered = candidates.filterNot { it.songId in excluded || com.tanos.inami.common.LibraryStreams.isLibraryId(it.songId) }
         val transitions = request.primarySeed.localSongId?.let { signalStore.transitionsFrom(it) }.orEmpty()
         val selected = SmartShufflePlanner.selectFallback(
             seed = request.primarySeed,
