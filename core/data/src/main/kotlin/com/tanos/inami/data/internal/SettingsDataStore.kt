@@ -480,6 +480,7 @@ internal class SettingsDataStore(
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
         fun setStreamingEnabled(enabled: Boolean) { prefs[Keys.STREAMING_ENABLED] = enabled }
         fun setAutoplaySimilarSongs(enabled: Boolean) { prefs[Keys.AUTOPLAY_SIMILAR_SONGS] = enabled }
+        fun setFreshMixSuggestions(enabled: Boolean) { prefs[Keys.FRESH_MIX_SUGGESTIONS] = enabled }
         fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) {
             prefs[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT] = enabled
         }
@@ -689,6 +690,7 @@ internal class SettingsDataStore(
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
+        val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
@@ -1031,6 +1033,7 @@ internal class SettingsDataStore(
                 ?: defaults.resolveImportDownloadsEnabled,
             streamingEnabled = this[Keys.STREAMING_ENABLED] ?: defaults.streamingEnabled,
             autoplaySimilarSongs = this[Keys.AUTOPLAY_SIMILAR_SONGS] ?: defaults.autoplaySimilarSongs,
+            freshMixSuggestions = this[Keys.FRESH_MIX_SUGGESTIONS] ?: defaults.freshMixSuggestions,
             lastFmRecommendationImprovementEnabled = this[Keys.LASTFM_RECOMMENDATION_IMPROVEMENT]
                 ?: defaults.lastFmRecommendationImprovementEnabled,
             strictYouTubeSearchEnabled = this[Keys.STRICT_YOUTUBE_SEARCH]

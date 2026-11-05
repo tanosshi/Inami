@@ -24,7 +24,7 @@ fun effectiveTranslationProviders(
 ): List<TranslationProvider> = order.filter { it in enabled }
 
 fun AppSettings.activeTranslationProviders(): List<TranslationProvider> {
-    if (networking.offlineMode || !networking.translationsEnabled) return emptyList()
+    if (networking.isOffline || !networking.translationsEnabled) return emptyList()
     val providers = effectiveTranslationProviders(translationProviderOrder, translationProvidersEnabled)
     return if (networking.singleTranslationEngine) providers.take(1) else providers
 }

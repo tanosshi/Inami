@@ -284,6 +284,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
                     onOpenArtist = { id -> backStack.add(ArtistDetail(id.toString())) },
+                    onOpenAlbumArtist = { id, name -> backStack.add(ArtistDetail(id?.toString() ?: name, artistName = name)) },
                     onOpenProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenOnlineProperties = { track ->
                         backStack.add(

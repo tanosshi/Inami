@@ -47,7 +47,7 @@ internal class HistoryTrackStreams @Inject constructor(
 
     suspend fun canStream(): Boolean {
         val current = settings.observeSettings().first()
-        return current.streamingEnabled && !current.networking.offlineMode
+        return current.streamingEnabled && !current.networking.isOffline
     }
 
     /**

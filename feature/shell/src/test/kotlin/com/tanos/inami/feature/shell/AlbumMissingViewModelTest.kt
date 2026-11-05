@@ -165,6 +165,7 @@ class AlbumMissingViewModelTest {
             backend = StreamSource.NEWPIPE,
         )
         val streaming = mockk<StreamingRepository> {
+            every { isAvailable } returns true
             coEvery { albumTracks("Catalog Artist", "Catalog Album") } returns listOf(catalog)
             every { search(any(), any()) } returns flowOf(InamiResult.Success(listOf(remote)))
             coEvery { resolveToSpec(any()) } returns InamiResult.Success(resolvedSpec())

@@ -41,6 +41,7 @@ internal enum class SettingsSearchId {
     DEEZER_ARTIST_SEARCH,
     FIND_MISSING_ALBUM_SONGS,
     AUTOPLAY_ONLINE_RECOMMENDATIONS,
+    FRESH_MIX_SUGGESTIONS,
     AUTO_DOWNLOAD_PLAYLISTS,
     AUTO_DOWNLOAD_LIKED,
     LASTFM_RECOMMENDATIONS,
@@ -92,8 +93,6 @@ internal enum class SettingsSearchId {
     TAILDRIVE,
     PLAYLIST_PAGE_STYLE,
     LIBRARY_TAB_LAYOUT,
-    ARTIST_PAGE_STYLE,
-    ARTIST_LOGOS,
     NAVIGATION_LAYOUT,
     BOTTOM_BAR_STYLE,
 }
@@ -425,6 +424,12 @@ internal val settingsSearchEntries = listOf(
         "Continue playback automatically with similar online songs.",
     ),
     SettingsSearchEntry(
+        SettingsSearchId.FRESH_MIX_SUGGESTIONS,
+        "YouTube Music",
+        "Fresh mix suggestions",
+        "Offer a new mix after a few skips, a song on repeat or a long break.",
+    ),
+    SettingsSearchEntry(
         SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS,
         "YouTube Music",
         "Download all playlist songs",
@@ -651,18 +656,6 @@ internal val settingsSearchEntries = listOf(
         "Library",
         "Albums and artists tab layout",
         "Show albums and artists as a list, cards or a grid.",
-    ),
-    SettingsSearchEntry(
-        SettingsSearchId.ARTIST_PAGE_STYLE,
-        "Library",
-        "Artist page",
-        "Show artists in the Material You or Poster style.",
-    ),
-    SettingsSearchEntry(
-        SettingsSearchId.ARTIST_LOGOS,
-        "Library",
-        "Artist logos",
-        "Show the artist's logo or signature over their photo.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.NAVIGATION_LAYOUT,

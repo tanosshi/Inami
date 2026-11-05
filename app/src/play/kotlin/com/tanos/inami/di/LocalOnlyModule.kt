@@ -43,15 +43,14 @@ object LocalOnlyModule {
     fun provideSponsorBlockRepository(): SponsorBlockRepository = NoSponsorBlock
 
     /**
-     * iTunes Search's terms only allow use that promotes Apple's store, TheAudioDB's free key doesn't allow app-store
-     * builds, and Tumblr isn't a declared source, so the play build never calls them.
+     * iTunes Search's terms only allow use that promotes Apple's store, and Tumblr isn't a declared source, so the
+     * play build never calls them.
      */
     @Provides
     fun provideMetadataPolicy(): MetadataPolicy = MetadataPolicy(
         blockedOptions = setOf(
             MetadataEnricherOption.COVERS_ITUNES,
             MetadataEnricherOption.TAGS_ITUNES,
-            MetadataEnricherOption.ARTIST_LOGOS_THEAUDIODB,
             MetadataEnricherOption.ARTIST_IMAGES_TUMBLR,
         ),
     )

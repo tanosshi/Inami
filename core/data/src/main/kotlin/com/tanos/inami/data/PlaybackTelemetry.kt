@@ -73,7 +73,7 @@ class PlaybackTelemetry @Inject constructor(
                     shuffleEnabled = state.shuffleEnabled,
                     repeatMode = state.repeatMode,
                     lastFmEnabled = settings.scrobblingEnabled && settings.networking.lastFmTrackingEnabled,
-                    online = !settings.networking.offlineMode,
+                    online = !settings.networking.isOffline,
                     scrobbleRules = settings.lastFm,
                 )
             }
@@ -82,7 +82,7 @@ class PlaybackTelemetry @Inject constructor(
         }
         scope.launch(ioDispatcher) {
             settingsRepository.observeSettings()
-                .map { it.scrobblingEnabled && it.networking.lastFmTrackingEnabled && !it.networking.offlineMode }
+                .map { it.scrobblingEnabled && it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
                 .distinctUntilChanged()
                 .filter { it }
                 .collect {

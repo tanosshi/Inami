@@ -39,7 +39,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -65,6 +67,22 @@ private sealed interface Lookup<out T> {
 }
 
 @Composable
+private fun <T> rememberLookup(
+    viewModel: LastFmInfoViewModel,
+    vararg keys: Any,
+    fetch: suspend () -> T?,
+): State<Lookup<T>> = produceState<Lookup<T>>(Lookup.Loading, viewModel, *keys) {
+    viewModel.allowed.collectLatest { allowed ->
+        if (!allowed) {
+            value = Lookup.Ready(null)
+            return@collectLatest
+        }
+        if (value !is Lookup.Ready || (value as Lookup.Ready).value == null) value = Lookup.Loading
+        value = Lookup.Ready(fetch())
+    }
+}
+
+@Composable
 fun LastFmArtistCard(
     artist: String,
     onOpenArtist: (String) -> Unit,
@@ -72,9 +90,7 @@ fun LastFmArtistCard(
     inset: Dp = 16.dp,
     viewModel: LastFmInfoViewModel = hiltViewModel(),
 ) {
-    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmArtistInfo>>(Lookup.Loading, artist) {
-        value = Lookup.Ready(viewModel.artist(artist))
-    }
+    val lookup by rememberLookup(viewModel, artist) { viewModel.artist(artist) }
     LastFmCardFrame(lookup, modifier, inset) { info ->
         StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
         Tags(info.tags)
@@ -98,9 +114,7 @@ fun LastFmAlbumCard(
     inset: Dp = 16.dp,
     viewModel: LastFmInfoViewModel = hiltViewModel(),
 ) {
-    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmAlbumInfo>>(Lookup.Loading, artist, album) {
-        value = Lookup.Ready(viewModel.album(artist, album))
-    }
+    val lookup by rememberLookup(viewModel, artist, album) { viewModel.album(artist, album) }
     LastFmCardFrame(lookup, modifier, inset) { info ->
         StatLine(listeners = info.listeners, plays = info.playCount, yours = info.userPlayCount)
         Tags(info.tags)
@@ -117,9 +131,7 @@ fun LastFmTrackCard(
     inset: Dp = 16.dp,
     viewModel: LastFmInfoViewModel = hiltViewModel(),
 ) {
-    val lookup by produceState<Lookup<com.tanos.inami.model.LastFmTrackInfo>>(Lookup.Loading, artist, title) {
-        value = Lookup.Ready(viewModel.track(artist, title))
-    }
+    val lookup by rememberLookup(viewModel, artist, title) { viewModel.track(artist, title) }
     LastFmCardFrame(lookup, modifier, inset) { info ->
         if (info.loved) {
             Row(verticalAlignment = Alignment.CenterVertically) {

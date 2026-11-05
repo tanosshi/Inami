@@ -12,6 +12,7 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.internal.HedgedTask
+import com.tanos.inami.data.internal.AlbumCatalogLookup
 import com.tanos.inami.data.internal.ItunesLookup
 import com.tanos.inami.data.internal.ResolveLane
 import com.tanos.inami.data.internal.ResolveLaneHealth
@@ -43,6 +44,7 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.visibleTextOrNull
+import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.invidious.InvidiousClient
@@ -88,6 +90,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val soulseekRepository: java.util.Optional<Lazy<SoulseekRepository>>,
     private val itunesLookup: ItunesLookup,
+    private val albumCatalogLookup: AlbumCatalogLookup,
     private val metadataFetcher: MetadataFetcher,
     private val searchMetadata: SearchMetadataResolver,
     private val invidiousClient: InvidiousClient,
@@ -160,7 +163,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val trimmed = query.trim()
         if (trimmed.length < MIN_SUGGESTION_QUERY) return emptyList()
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.streamingEnabled || settings.networking.offlineMode) return emptyList()
+        if (!settings.streamingEnabled || settings.networking.isOffline) return emptyList()
         return try {
             kotlinx.coroutines.withTimeoutOrNull(SUGGESTION_TIMEOUT_MS) {
                 extractorByBackend[StreamSource.NEWPIPE]?.suggestions(trimmed)
@@ -211,7 +214,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
         val resultsMap = ConcurrentHashMap<StreamSource, List<RemoteTrack>>()
         var lastError: Throwable? = null
-        val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.offlineMode
+        val withCovers = settings.improveStreamedAlbumCovers && !settings.networking.isOffline
         val streamCovers = ConcurrentHashMap<String, CoverMatch>()
         val coverRequests: MutableSet<String> = ConcurrentHashMap.newKeySet()
         val coversSincePublish = AtomicBoolean(false)
@@ -343,7 +346,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                             parsed[result.items[index].stableId()] = info
                                         }
                                         val ranked = publish()
-                                        if (settings.networking.offlineMode) return@collect
+                                        if (settings.networking.isOffline) return@collect
                                         val byRank = ranked.mapNotNull { it.soulseekItem } + result.items
                                         byRank.forEach { item ->
                                             val info = infoOf(item)
@@ -397,7 +400,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun withAlbumCover(track: RemoteTrack): RemoteTrack {
         val settings = settingsRepository.observeSettings().first()
         val normalized = track.withNormalizedDisplay()
-        if (!settings.improveStreamedAlbumCovers || settings.networking.offlineMode) return normalized
+        if (!settings.improveStreamedAlbumCovers || settings.networking.isOffline) return normalized
         val info = normalized.coverLookupInfo() ?: return normalized
         val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
         val match = try {
@@ -464,7 +467,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             return track.copy(artist = mainArtist.ifBlank { track.artist.orEmpty() }, title = titled)
         }
         Log.i(TAG, "\"$artist - $title\" identified by ${identity.source} as \"${identity.artist} - ${identity.title}\"")
-        val (identityArtist, identityTitle) = creditGuestsOnTitle(identity.artist, identity.title, guests)
+        val (identityArtist, creditedTitle) = creditGuestsOnTitle(identity.artist, identity.title, guests)
+        val identityTitle = creditedTitle.withSpeedTagsFrom(title)
         return track.copy(
             artist = identityArtist,
             title = identityTitle,
@@ -484,7 +488,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         GUEST_CREDIT_IN_ARTIST.find(artist)?.groupValues?.get(1)?.trim()?.takeIf(String::isNotEmpty)
 
     override suspend fun albumTracks(artist: String, album: String) =
-        itunesLookup.albumTracks(artist, album)
+        albumCatalogLookup.albumTracks(artist, album)
 
     override fun searchArtists(query: String, limit: Int): Flow<InamiResult<List<RemoteArtist>>> = flow {
         emit(InamiResult.Loading)

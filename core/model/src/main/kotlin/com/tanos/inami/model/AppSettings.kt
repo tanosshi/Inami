@@ -1,6 +1,7 @@
 package com.tanos.inami.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 const val DEFAULT_YT_DLP_CUSTOM_ARGUMENTS = "--extractor-retries 3 --fragment-retries 3"
 
@@ -20,7 +21,12 @@ data class NetworkingSettings(
     val translationsEnabled: Boolean = true,
     val singleTranslationEngine: Boolean = false,
     val onlineSongPreloadingEnabled: Boolean = true,
-)
+    /** Live device connectivity, never stored. */
+    @Transient val connected: Boolean = true,
+) {
+    /** Offline mode is on or the device has no internet; gate every online feature on this. */
+    val isOffline: Boolean get() = offlineMode || !connected
+}
 
 /**
  * What Inami may try when a song's own source cannot play it. Every fallback is tried in order and only after the
@@ -212,6 +218,7 @@ data class AppSettings(
     val soundCloudSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val autoplaySimilarSongs: Boolean = true,
+    val freshMixSuggestions: Boolean = true,
     val lastFmRecommendationImprovementEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
     val ensureYouTubeMusicResults: Boolean = false,
@@ -371,12 +378,6 @@ enum class MetadataEnricherOption {
     COMMENTS_YOUTUBE_MUSIC,
     COMMENTS_SOUNDCLOUD,
     COMMENTS_LAST_FM,
-
-    /** Artist logos from Wikidata and Wikimedia Commons on artist pages. */
-    ARTIST_LOGOS_WIKIMEDIA,
-
-    /** Artist logos and photos from TheAudioDB; its free key doesn't allow app-store builds. */
-    ARTIST_LOGOS_THEAUDIODB,
 
     /** An artist's Tumblr avatar when their metadata links a blog. */
     ARTIST_IMAGES_TUMBLR,

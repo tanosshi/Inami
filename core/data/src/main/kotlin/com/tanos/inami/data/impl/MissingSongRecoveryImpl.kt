@@ -60,6 +60,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
     override fun recover(song: Song) = launchRecovery(song) { runRecovery(song) }
 
     override fun addAsOnlineEntry(playlistId: Long, song: Song) = launchRecovery(song) {
+        if (settingsRepository.observeSettings().first().networking.isOffline) return@launchRecovery OFFLINE_FAILURE
         val track = findOnlineTrack(song) ?: return@launchRecovery "No online match found for this song."
         playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track))
         playlistRepository.removeFromPlaylist(playlistId, song.id)
@@ -101,6 +102,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
 
         val downloadController = downloadControllerSlot.getOrNull()
             ?: return "This song isn't on the phone any more. Copy it back, then rescan the library."
+        if (settings.networking.isOffline) return OFFLINE_FAILURE
         val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
             settings.soulseekSearchEnabled
         if (!preferSoulseek && settings.downloadTreeUri.isNullOrBlank()) {
@@ -208,5 +210,6 @@ internal class MissingSongRecoveryImpl @Inject constructor(
     private companion object {
         const val SEARCH_TIMEOUT_MS = 20_000L
         const val SEARCH_LIMIT = 10
+        const val OFFLINE_FAILURE = "You're offline. Reconnect to find an online copy."
     }
 }

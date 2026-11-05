@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.FreshMixChoice
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlaybackPositionState
@@ -27,9 +28,13 @@ interface PlayerController {
     fun retrySongRadio() = Unit
     fun dismissSongRadio() = Unit
 
-    /** Accepts the shown [com.tanos.inami.model.FreshMixPrompt.Offer]: a liked song by another artist starts a new Song Radio. */
-    fun startFreshMix() = Unit
+    /** Builds a Song Radio around [choice] and plays it once the radio is ready. */
+    fun startFreshMix(choice: FreshMixChoice) = Unit
 
+    /** Stops a fresh mix that is still being built. */
+    fun cancelFreshMix() = Unit
+
+    /** Hides a shown fresh mix offer or failure. */
     fun dismissFreshMix() = Unit
     fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)

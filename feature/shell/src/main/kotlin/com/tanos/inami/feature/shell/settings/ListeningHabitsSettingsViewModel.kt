@@ -82,7 +82,7 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
                 loaded = true,
                 habits = settings.listeningHabits,
                 smartShuffleEnabled = settings.smartShuffleEnabled,
-                offlineMode = settings.networking.offlineMode,
+                offlineMode = settings.networking.isOffline,
                 onlineMixAvailable = onlineMixAvailable,
                 autoPlaylists = statuses,
             )

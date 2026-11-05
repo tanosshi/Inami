@@ -18,6 +18,16 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `speed tags survive normalization while upload noise goes`() {
+        assertEquals(
+            "Artist" to "Song (sped up)",
+            SoulseekMatching.normalizeArtistTitle("Artist", "Song (sped up) (Official Music Video)"),
+        )
+        assertEquals("Artist" to "Song - Slowed", SoulseekMatching.normalizeArtistTitle("Artist", "Song - Slowed"))
+        assertEquals("Artist" to "Song (but slower)", SoulseekMatching.normalizeArtistTitle("", "Artist - Song (but slower)"))
+    }
+
+    @Test
     fun `japanese uploads keep the quoted song and drop the channel suffix`() {
         assertEquals(
             "YURiKA" to "MIND CONDUCTOR",

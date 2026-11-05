@@ -193,7 +193,7 @@ class ListeningHistoryViewModel @Inject constructor(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
         settingsRepository.observeSettings(),
     ) { connected, settings ->
-        if (!connected || !settings.networking.lastFmTrackingEnabled || settings.networking.offlineMode) {
+        if (!connected || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) {
             emptySet()
         } else {
             buildSet {

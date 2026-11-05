@@ -57,7 +57,7 @@ class GenresViewModel @Inject constructor(
     private val lastFmActive = combine(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
         settingsRepository.observeSettings().map {
-            it.networking.lastFmTrackingEnabled && !it.networking.offlineMode && it.lastFm.shows(LastFmSurface.YOUR_TASTE)
+            it.networking.lastFmTrackingEnabled && !it.networking.isOffline && it.lastFm.shows(LastFmSurface.YOUR_TASTE)
         },
     ) { connected, enabled -> connected && enabled }
         .distinctUntilChanged()

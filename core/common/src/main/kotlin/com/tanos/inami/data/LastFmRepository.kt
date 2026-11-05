@@ -49,6 +49,9 @@ interface LastFmRepository {
 
     suspend fun artistInfo(artist: String): LastFmArtistInfo? = null
 
+    /** Tags only: shares the anonymous artist cache and skips the photo fallback [artistInfo] pays for. */
+    suspend fun artistTags(artist: String): List<String> = emptyList()
+
     suspend fun albumInfo(artist: String, album: String): LastFmAlbumInfo? = null
 
     suspend fun similarTracks(artist: String, title: String, limit: Int = 50): List<LastFmSimilarTrack> = emptyList()

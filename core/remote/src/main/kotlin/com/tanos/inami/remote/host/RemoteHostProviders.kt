@@ -11,7 +11,7 @@ import com.tanos.inami.remote.protocol.RemoteProviderKind
  */
 fun AppSettings.remoteProviders(): List<RemoteProviderDto> = buildList {
     // Offline mode turns every online lookup off.
-    val online = !networking.offlineMode
+    val online = !networking.isOffline
     fun add(name: String, kind: RemoteProviderKind, enabled: Boolean) {
         val clean = name.filterNot(Char::isISOControl).trim().take(64)
         if (clean.isNotEmpty()) add(RemoteProviderDto(clean, kind, online && enabled))

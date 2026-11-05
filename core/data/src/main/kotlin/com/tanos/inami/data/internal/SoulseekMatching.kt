@@ -2,6 +2,8 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.SoulseekSearchItem
+import com.tanos.inami.model.withSpeedTagsFrom
+import com.tanos.inami.model.withoutSpeedTags
 
 object SoulseekMatching {
     const val SEARCH_LIMIT = 30
@@ -89,6 +91,11 @@ object SoulseekMatching {
     }
 
     fun normalizeArtistTitle(artist: String, title: String): Pair<String, String> {
+        val (resolvedArtist, resolvedTitle) = normalizeWithoutSpeedTags(artist, title.withoutSpeedTags())
+        return resolvedArtist to resolvedTitle.withSpeedTagsFrom(title)
+    }
+
+    private fun normalizeWithoutSpeedTags(artist: String, title: String): Pair<String, String> {
         var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
         var resolvedTitle = cleanJapaneseUpload(title.trim(), resolvedArtist)
             .let { TITLE_NOISE_BRACKET.replace(it, " ") }

@@ -488,7 +488,7 @@ class PlaylistResolveController @Inject constructor(
     // Search publishes covers after its first results, which resolve never waits for, so the row asks for one itself.
     private suspend fun withOnlineDetails(track: RemoteTrack): RemoteTrack {
         val current = settings.observeSettings().first()
-        if (current.networking.offlineMode) return track
+        if (current.networking.isOffline) return track
         val identified = if (current.autoEnrichEnabled) {
             runCatchingCancellable { streaming.get().cleanTrackMetadata(track) } ?: track
         } else {
@@ -502,7 +502,7 @@ class PlaylistResolveController @Inject constructor(
     fun fillMissingCovers(playlistId: Long) {
         appScope.launch {
             val current = settings.observeSettings().first()
-            if (current.networking.offlineMode || !current.improveStreamedAlbumCovers) return@launch
+            if (current.networking.isOffline || !current.improveStreamedAlbumCovers) return@launch
             val rows = playlists.observeResolvedOnlineTracks(playlistId).first() +
                 playlists.observeCrossSyncOnlineTracks(playlistId).first()
             rows.filter { it.thumbnailUrl.isNullOrBlank() && coverLookups.add(it.sourceId) }.forEach { row ->

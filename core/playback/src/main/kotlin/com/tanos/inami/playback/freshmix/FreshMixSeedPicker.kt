@@ -43,6 +43,22 @@ class FreshMixSeedPicker @Inject constructor(
             ?: choose(music.observeRecentlyAddedSongs(RECENTLY_ADDED).first(), avoidArtists, recentSongIds)
     }
 
+    /** Most played and favourite library songs, most loved first, for the user to start a mix from. */
+    suspend fun suggestions(limit: Int): List<Song> = withContext(ioDispatcher) {
+        val loved = buildList {
+            addAll(playStats.observeTopSongs(TOP_SONGS).first().map { it.songId })
+            addAll(favorites.observeFavorites().first())
+        }.distinct()
+        music.getPlayableSongs(loved)
+            .filter { it.source == SongSource.LOCAL }
+            .distinctBy { artistKey(it.artist) to it.title.lowercase() }
+            .take(limit)
+    }
+
+    suspend fun searchLibrary(query: String, limit: Int): List<Song> = withContext(ioDispatcher) {
+        music.search(query).first().filter { it.source == SongSource.LOCAL }.take(limit)
+    }
+
     /** The Song Radio seed for [song]: its YouTube match when one is found, title and artist otherwise. */
     suspend fun radioSeed(song: Song): RecommendationSeed =
         radioSeed(song.title, song.artist, song.album.takeIf { it.isNotBlank() }, song.id)

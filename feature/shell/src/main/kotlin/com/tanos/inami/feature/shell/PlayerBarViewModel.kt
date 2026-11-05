@@ -56,7 +56,7 @@ class PlayerBarViewModel @Inject constructor(
                 .map { settings ->
                     settings.playerCommentButtonEnabled &&
                         settings.networking.automaticCommentFetchEnabled &&
-                        !settings.networking.offlineMode &&
+                        !settings.networking.isOffline &&
                         (
                             settings.metadataEnricherOptions.any {
                                 it.name.startsWith("COMMENTS_")
@@ -108,8 +108,6 @@ class PlayerBarViewModel @Inject constructor(
         .map { it.freshMixPrompt }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), state.value.freshMixPrompt)
-
-    fun startFreshMix() = playerController.startFreshMix()
 
     fun dismissFreshMix() = playerController.dismissFreshMix()
 

@@ -24,6 +24,7 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
+import com.tanos.inami.network.http.ConnectivityMonitor
 import com.tanos.inami.network.http.NetworkAccessPolicy
 import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.CustomMetadataProvider
@@ -56,6 +57,7 @@ import com.tanos.inami.model.UiPreset
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
@@ -67,6 +69,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     private val store: SettingsDataStore,
     private val customProviderSecretStore: CustomProviderSecretStore,
     private val networkAccessPolicy: NetworkAccessPolicy,
+    private val connectivityMonitor: ConnectivityMonitor,
     private val launcherAliasSwitcher: LauncherAliasSwitcher,
     @ApplicationScope applicationScope: CoroutineScope,
 ) : SettingsRepository {
@@ -75,6 +78,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
         .map { current ->
             networkAccessPolicy.setOffline(current.networking.offlineMode)
             secureCustomProviderHeaders(current)
+        }
+        .combine(connectivityMonitor.isConnected) { current, connected ->
+            if (current.networking.connected == connected) current
+            else current.copy(networking = current.networking.copy(connected = connected))
         }
         .distinctUntilChanged()
         .shareIn(
@@ -384,6 +391,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
     override suspend fun setAutoplaySimilarSongs(enabled: Boolean) =
         store.edit { it.setAutoplaySimilarSongs(enabled) }
+
+    override suspend fun setFreshMixSuggestions(enabled: Boolean) =
+        store.edit { it.setFreshMixSuggestions(enabled) }
     override suspend fun setLastFmRecommendationImprovementEnabled(enabled: Boolean) =
         store.edit { it.setLastFmRecommendationImprovementEnabled(enabled) }
     override suspend fun setStrictYouTubeSearchEnabled(enabled: Boolean) =

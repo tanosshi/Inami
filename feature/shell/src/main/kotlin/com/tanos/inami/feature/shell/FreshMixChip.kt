@@ -13,16 +13,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,6 +33,7 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,27 +57,33 @@ import kotlinx.coroutines.delay
 private const val OFFER_VISIBLE_MS = 12_000L
 
 /**
- * "Want something different?" above the mini player. An offer that is ignored while on screen dismisses
- * itself; one raised while [hidden] waits until it can be seen.
+ * "Want something different?" above the mini player or over the full player. Offers and failures that are ignored
+ * while on screen dismiss themselves; one raised while [hidden] waits until it can be seen. A build in progress
+ * stays until it finishes, and tapping it brings the picker back.
  */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FreshMixChip(
     prompt: FreshMixPrompt,
     hidden: Boolean,
-    onStart: () -> Unit,
+    onOpenPicker: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    var lastShown by remember { mutableStateOf<FreshMixPrompt>(FreshMixPrompt.Starting) }
+    var lastShown by remember { mutableStateOf<FreshMixPrompt>(FreshMixPrompt.Starting()) }
     if (prompt != FreshMixPrompt.Hidden) lastShown = prompt
     val visible = prompt != FreshMixPrompt.Hidden && !hidden
 
-    val offer = prompt as? FreshMixPrompt.Offer
-    LaunchedEffect(offer?.id, visible) {
-        if (offer == null || !visible) return@LaunchedEffect
+    val timedId = when (prompt) {
+        is FreshMixPrompt.Offer -> prompt.id
+        is FreshMixPrompt.Failed -> -prompt.id
+        else -> null
+    }
+    LaunchedEffect(timedId, visible) {
+        if (timedId == null || !visible) return@LaunchedEffect
         haptic.elasticBounce()
         delay(OFFER_VISIBLE_MS)
         currentOnDismiss()
@@ -89,89 +98,100 @@ internal fun FreshMixChip(
         modifier = modifier,
     ) {
         val shown = lastShown
+        val failed = shown is FreshMixPrompt.Failed
         Surface(
+            onClick = {
+                haptic.quickClick()
+                onOpenPicker()
+            },
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+            color = if (failed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+            contentColor = if (failed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
             shadowElevation = 6.dp,
             modifier = Modifier
                 .widthIn(max = 440.dp)
-                .heightIn(min = 64.dp)
                 .semantics { liveRegion = LiveRegionMode.Polite },
         ) {
             Row(
-                modifier = Modifier.padding(start = 10.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiary,
-                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                    modifier = Modifier.size(40.dp),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(22.dp))
-                    }
-                }
-                Column(Modifier.weight(1f, fill = false)) {
-                    Text(
-                        "Want something different?",
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        shown.reason(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                AnimatedContent(
-                    targetState = shown is FreshMixPrompt.Starting,
-                    transitionSpec = { (fadeIn(motion.effects()) + scaleIn(motion.spatial())) togetherWith fadeOut(motion.fastEffects()) },
-                    contentAlignment = Alignment.Center,
-                    label = "freshMixAction",
-                ) { starting ->
-                    if (starting) {
-                        Box(Modifier.size(width = 96.dp, height = 40.dp), contentAlignment = Alignment.Center) {
-                            LoadingIndicator(
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.size(36.dp),
+                ChipBadge(shown)
+                Column(Modifier.weight(1f).padding(top = 2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AnimatedContent(
+                        targetState = shown.title() to shown.reason(),
+                        transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                        label = "freshMixText",
+                    ) { (title, reason) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(title, style = MaterialTheme.typography.titleSmallEmphasized)
+                            Text(
+                                reason,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = LocalContentColor.current.copy(alpha = 0.8f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                    } else {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Button(
-                                onClick = {
-                                    haptic.quickClick()
-                                    onStart()
-                                },
-                                shapes = ButtonDefaults.shapes(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.tertiary,
-                                    contentColor = MaterialTheme.colorScheme.onTertiary,
-                                ),
-                            ) {
-                                Text("Fresh mix", maxLines = 1)
-                            }
-                            IconButton(
-                                onClick = {
-                                    haptic.quickClick()
-                                    onDismiss()
-                                },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss suggestion")
-                            }
+                    }
+                    if (shown !is FreshMixPrompt.Starting) {
+                        Button(
+                            onClick = {
+                                haptic.quickClick()
+                                onOpenPicker()
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                            contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MinHeight),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+                                contentColor = if (failed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary,
+                            ),
+                            modifier = Modifier.padding(top = 6.dp),
+                        ) {
+                            Text(if (failed) "Try another song" else "Start a fresh mix", maxLines = 1)
                         }
+                    }
+                }
+                if (shown !is FreshMixPrompt.Starting) {
+                    IconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onDismiss()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss suggestion")
                     }
                 }
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ChipBadge(prompt: FreshMixPrompt) {
+    val failed = prompt is FreshMixPrompt.Failed
+    Surface(
+        shape = MaterialShapes.Cookie9Sided.toShape(),
+        color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.tertiary,
+        contentColor = if (failed) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onTertiary,
+        modifier = Modifier.size(44.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            when (prompt) {
+                is FreshMixPrompt.Starting -> LoadingIndicator(color = LocalContentColor.current, modifier = Modifier.size(32.dp))
+                is FreshMixPrompt.Failed -> Icon(Icons.Rounded.ErrorOutline, contentDescription = null, modifier = Modifier.size(22.dp))
+                else -> Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+}
+
+private fun FreshMixPrompt.title(): String = when (this) {
+    is FreshMixPrompt.Starting -> "Building a fresh mix"
+    is FreshMixPrompt.Failed -> "Couldn't build a mix"
+    else -> "Want something different?"
 }
 
 private fun FreshMixPrompt.reason(): String = when (this) {
@@ -181,6 +201,7 @@ private fun FreshMixPrompt.reason(): String = when (this) {
         BoredSignal.LONG_PAUSE, BoredSignal.LONG_IDLE -> "Welcome back. Start fresh from a song you like"
         BoredSignal.NONE -> "Start a mix from a song you like"
     }
-    FreshMixPrompt.Starting -> "Picking a song you like by another artist…"
+    is FreshMixPrompt.Starting -> seedTitle?.let { "Finding songs that go with “$it”" } ?: "Picking a song you love to start from"
+    is FreshMixPrompt.Failed -> message
     FreshMixPrompt.Hidden -> ""
 }

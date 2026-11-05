@@ -138,7 +138,7 @@ class HomeViewModel @Inject constructor(
 
     private val lastFmActive: Flow<Boolean> = combine(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
-        settings.map { it.networking.lastFmTrackingEnabled && !it.networking.offlineMode },
+        settings.map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline },
         surfaces.map { it.any },
     ) { connected, enabled, wanted -> connected && enabled && wanted }
         .distinctUntilChanged()
@@ -383,7 +383,7 @@ class HomeViewModel @Inject constructor(
     private val newReleaseFetch: StateFlow<NewReleaseFetch> = combine(
         settings.map {
             NewReleaseGate(
-                shown = it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.offlineMode,
+                shown = it.homeLayout.isVisible(HomeSection.NEW_RELEASES) && !it.networking.isOffline,
                 sourceInstalled = it.installedSources.options.any(NEW_RELEASE_SOURCES::contains),
             )
         }.distinctUntilChanged(),

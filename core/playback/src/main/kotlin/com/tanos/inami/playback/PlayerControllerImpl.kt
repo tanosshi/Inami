@@ -38,7 +38,9 @@ import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.BoredSignal
+import com.tanos.inami.model.FreshMixChoice
 import com.tanos.inami.model.FreshMixPrompt
+import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.SongRadioState
@@ -64,6 +66,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -150,6 +153,7 @@ class PlayerControllerImpl @Inject constructor(
     private var skippedToMediaId: String? = null
     private var consecutiveUnplayableSkips = 0
     @Volatile private var autoplaySimilarSongs: Boolean = true
+    @Volatile private var freshMixSuggestions: Boolean = true
     private val listeningStreak = ListeningStreakTracker()
     private var streakItemIndex = C.INDEX_UNSET
     private var freshMixJob: Job? = null
@@ -198,10 +202,11 @@ class PlayerControllerImpl @Inject constructor(
                 autoEnrichMetadataEnabled = settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.STREAMING)
                 smartShuffleEnabled = settings.smartShuffleEnabled
                 onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
-                offlineMode = settings.networking.offlineMode
+                offlineMode = settings.networking.isOffline
                 skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
                 autoplaySimilarSongs = settings.autoplaySimilarSongs
-                if (!freshMixAvailable()) hideFreshMixOffer()
+                freshMixSuggestions = settings.freshMixSuggestions
+                if (!freshMixAvailable() || !freshMixSuggestions) hideFreshMixOffer()
                 onlineMixSettings = settings.listeningHabits.onlineMix
                 if (!onlineMixSettings.enabled || onlineMixSettings.onlineOnly || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
@@ -566,54 +571,132 @@ class PlayerControllerImpl @Inject constructor(
         recommendationRepository.get().clearSongRadio()
     }
 
-    override fun startFreshMix() {
-        if (_state.value.freshMixPrompt !is FreshMixPrompt.Offer || !freshMixAvailable()) return hideFreshMixOffer()
+    override fun startFreshMix(choice: FreshMixChoice) {
+        if (!freshMixAvailable()) {
+            _state.value = _state.value.copy(
+                freshMixPrompt = FreshMixPrompt.Hidden,
+                playbackNotice = "Fresh mixes need online recommendations turned on",
+            )
+            return
+        }
         val recent = recentQueueSongs()
-        _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Starting)
+        _state.value = _state.value.copy(freshMixPrompt = choice.startingPrompt())
         freshMixJob?.cancel()
         freshMixJob = scope.launch {
-            val seed = try {
-                freshMixSeedPicker.pick(recent.map(Song::artist), recent.mapTo(hashSetOf(), Song::id))
+            val built = try {
+                buildFreshMix(choice, recent)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                Log.w(TAG, "Fresh mix seed lookup failed", error)
-                null
+                Log.w(TAG, "Fresh mix failed", error)
+                FreshMixBuild.Failed("Couldn't build a fresh mix. Check your connection and try again.")
             }
-            if (seed == null) {
-                _state.value = _state.value.copy(
-                    freshMixPrompt = FreshMixPrompt.Hidden,
-                    playbackNotice = "Play or favourite a few songs from your library to get a fresh mix",
-                )
-                return@launch
+            when (built) {
+                is FreshMixBuild.Failed -> {
+                    recommendationRepository.get().clearSongRadio()
+                    _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Failed(built.message, ++freshMixOfferId))
+                }
+                is FreshMixBuild.Ready -> {
+                    setRadioSeed(built.seed)
+                    play()
+                    built.radio?.let(::appendRadioItems)
+                    _state.value = _state.value.copy(
+                        freshMixPrompt = FreshMixPrompt.Hidden,
+                        playbackNotice = if (built.radio == null) {
+                            "Couldn't find similar songs, so only “${built.seed.title}” will play"
+                        } else {
+                            _state.value.playbackNotice
+                        },
+                    )
+                }
             }
-            val seedId = seed.id.toString()
-            recommendationRepository.get().clearSongRadio()
-            setRadioSeed(seed.toFreshMixSpec())
-            _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Hidden)
-            val radioSeed = try {
-                freshMixSeedPicker.radioSeed(seed)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.w(TAG, "Fresh mix YouTube match failed", error)
-                RecommendationSeed(videoId = null, title = seed.title, artist = seed.artist, localSongId = seed.id)
-            }
-            if (controller?.currentMediaItem?.mediaId != seedId) return@launch
-            val page = try {
-                recommendationRepository.get().startSongRadio(radioSeed, RADIO_TARGET_SIZE)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.w(TAG, "Fresh mix radio failed", error)
-                null
-            }
-            if (page != null && controller?.currentMediaItem?.mediaId == seedId) appendRadioItems(page.candidates)
         }
     }
 
+    /** Finds the seed, then waits for its radio, so the mix starts whole instead of trickling in. */
+    private suspend fun buildFreshMix(choice: FreshMixChoice, recent: List<Song>): FreshMixBuild = coroutineScope {
+        when (choice) {
+            FreshMixChoice.Surprise -> {
+                val song = freshMixSeedPicker.pick(recent.map(Song::artist), recent.mapTo(hashSetOf(), Song::id))
+                    ?: return@coroutineScope FreshMixBuild.Failed("Play or favourite a few songs from your library first")
+                _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri))
+                buildLibraryMix(song)
+            }
+            is FreshMixChoice.Library -> buildLibraryMix(choice.song)
+            is FreshMixChoice.Online -> {
+                val track = choice.track
+                val radio = async { freshMixRadio(track.toFreshMixSeed()) }
+                val resolved = withTimeoutOrNull(FRESH_MIX_RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }
+                val spec = (resolved as? InamiResult.Success)?.data
+                if (spec == null) {
+                    radio.cancel()
+                    return@coroutineScope FreshMixBuild.Failed("Couldn't play “${track.title}”. Try another song.")
+                }
+                FreshMixBuild.Ready(
+                    seed = spec.copy(
+                        title = track.title.ifBlank { spec.title },
+                        artist = track.artist?.takeIf(String::isNotBlank) ?: spec.artist,
+                        artworkUri = track.thumbnailUrl ?: spec.artworkUri,
+                    ),
+                    radio = radio.await(),
+                )
+            }
+        }
+    }
+
+    private suspend fun buildLibraryMix(song: Song): FreshMixBuild {
+        val seed = try {
+            freshMixSeedPicker.radioSeed(song)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Fresh mix YouTube match failed", error)
+            RecommendationSeed(videoId = null, title = song.title, artist = song.artist, localSongId = song.id)
+        }
+        return FreshMixBuild.Ready(song.toFreshMixSpec(), freshMixRadio(seed))
+    }
+
+    private suspend fun freshMixRadio(seed: RecommendationSeed): List<RecommendationCandidate>? = try {
+        recommendationRepository.get().startSongRadio(seed, RADIO_TARGET_SIZE)?.candidates?.takeIf(List<*>::isNotEmpty)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        Log.w(TAG, "Fresh mix radio failed", error)
+        null
+    }
+
+    override fun cancelFreshMix() {
+        if (_state.value.freshMixPrompt !is FreshMixPrompt.Starting) return
+        freshMixJob?.cancel()
+        freshMixJob = null
+        recommendationRepository.get().clearSongRadio()
+        _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Hidden)
+    }
+
     override fun dismissFreshMix() {
-        if (_state.value.freshMixPrompt is FreshMixPrompt.Offer) hideFreshMixOffer()
+        val prompt = _state.value.freshMixPrompt
+        if (prompt is FreshMixPrompt.Offer || prompt is FreshMixPrompt.Failed) {
+            _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Hidden)
+        }
+    }
+
+    private fun FreshMixChoice.startingPrompt(): FreshMixPrompt.Starting = when (this) {
+        FreshMixChoice.Surprise -> FreshMixPrompt.Starting()
+        is FreshMixChoice.Library -> FreshMixPrompt.Starting(song.title, song.artworkUri)
+        is FreshMixChoice.Online -> FreshMixPrompt.Starting(track.title, track.thumbnailUrl)
+    }
+
+    private fun RemoteTrack.toFreshMixSeed() = RecommendationSeed(
+        videoId = youtubeInfo?.videoId ?: youtubeVideoIdOf(sourceUrl),
+        title = title,
+        artist = artist.orEmpty(),
+        album = album,
+        sourceUrl = sourceUrl,
+    )
+
+    private sealed interface FreshMixBuild {
+        data class Ready(val seed: MediaItemSpec, val radio: List<RecommendationCandidate>?) : FreshMixBuild
+        data class Failed(val message: String) : FreshMixBuild
     }
 
     private fun freshMixAvailable(): Boolean =
@@ -652,7 +735,7 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun offerFreshMix(streak: ListeningStreakTracker.Streak?) {
-        if (streak == null || _state.value.freshMixPrompt != FreshMixPrompt.Hidden || !freshMixAvailable()) return
+        if (streak == null || _state.value.freshMixPrompt != FreshMixPrompt.Hidden || !freshMixAvailable() || !freshMixSuggestions) return
         if (_state.value.songRadioState is SongRadioState.Building) return
         val signal = recommendationRepository.get().evaluateBored(
             skipsInRow = streak.skipsInRow,
@@ -2227,6 +2310,7 @@ class PlayerControllerImpl @Inject constructor(
         const val MAX_STREAM_RECOVERIES = 2
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
+        private const val FRESH_MIX_RESOLVE_TIMEOUT_MS = 30_000L
         const val RADIO_REFILL_RETRY_COOLDOWN_MS = 30_000L
         const val ONLINE_RADIO_RETRY_MS = 10_000L
         const val ONLINE_RADIO_EXTRA_PAGES = 2
