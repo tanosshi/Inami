@@ -374,6 +374,7 @@ fun SettingsScreen(
     onNavModeChange: (com.tanos.inami.model.NavMode) -> Unit = {},
     onBottomBarStyleChange: (com.tanos.inami.model.BottomBarStyle) -> Unit = {},
     onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit = {},
+    onUnmuteActivity: () -> Unit = {},
     onExpressiveVibrationsEnabledChange: (Boolean) -> Unit = {},
     onReduceMotionChange: (com.tanos.inami.model.ReduceMotion) -> Unit = {},
     onEnabledTabsChange: (List<LibraryTab>) -> Unit = {},
@@ -444,6 +445,7 @@ fun SettingsScreen(
     onAutoTranslateCommentsChange: (Boolean) -> Unit = {},
     onAutoSaveTranslationsChange: (Boolean) -> Unit = {},
     onPlayerSwipeModeChange: (PlayerSwipeMode) -> Unit = {},
+    onLikeActionChange: (com.tanos.inami.model.LikeAction, Boolean) -> Unit = { _, _ -> },
     onHideDuplicatesChange: (Boolean) -> Unit = {},
     onTelemetryChange: (Boolean) -> Unit = {},
     onSaveAllTranslations: () -> Unit = {},
@@ -693,6 +695,8 @@ fun SettingsScreen(
             onManageTabs = { showManageTabs = true },
             onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
             onReduceMotionChange = onReduceMotionChange,
+            activityMutedUntilMs = settings.activityIndicatorMutedUntilMs,
+            onUnmuteActivity = onUnmuteActivity,
         )
     }
 
@@ -861,6 +865,19 @@ fun SettingsScreen(
                 onSelect = onPlayerSwipeModeChange,
             )
         }
+        SettingsSubheader("Like button")
+        if (providers.supports(ProviderCapability.DOWNLOAD)) SwitchRow(
+            title = "Download liked songs",
+            subtitle = "Online songs only",
+            checked = com.tanos.inami.model.LikeAction.DOWNLOAD in settings.likeActions,
+            onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.DOWNLOAD, it) },
+        )
+        SwitchRow(
+            title = "Love on Last.fm",
+            subtitle = "While scrobbling",
+            checked = com.tanos.inami.model.LikeAction.LAST_FM_LOVE in settings.likeActions,
+            onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.LAST_FM_LOVE, it) },
+        )
     }
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Lyrics") {

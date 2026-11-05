@@ -381,11 +381,7 @@ private fun SuggestionCard(song: Song, drawInfo: CarouselItemDrawInfo, resolving
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        OnlinePickOverlay(
-            song = song,
-            resolving = resolving,
-            badgeModifier = Modifier.graphicsLayer { translationX = drawInfo.maskRect.left },
-        )
+        OnlinePickOverlay(song = song, resolving = resolving)
     }
 }
 

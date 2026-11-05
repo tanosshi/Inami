@@ -10,6 +10,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.translation.detectLyricsSourceLanguage
 import com.tanos.inami.model.Lyrics
+import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.activeTranslationProviders
@@ -110,6 +111,11 @@ class LyricsViewModel @Inject constructor(
                                 translationDiffers(lyrics, it.lyrics)
                         }
                         val untranslatable = song.id in transientState.untranslatableSongIds
+                        // With online lyrics preferred, unsynced lyrics wait until the synced search has finished.
+                        val holdingPlain = lyrics is Lyrics.Plain &&
+                            settings.lyricsSource == LyricsSource.PREFER_ONLINE &&
+                            transientState.loadingSongId == song.id
+                        val lyrics = if (holdingPlain) Lyrics.None else lyrics
                         LyricsUiState(
                             lyrics = lyrics,
                             songId = song.id,

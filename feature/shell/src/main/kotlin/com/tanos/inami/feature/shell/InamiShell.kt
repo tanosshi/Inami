@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import com.tanos.inami.designsystem.component.abovePlayerArtwork
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
@@ -270,6 +271,11 @@ private fun InamiShellContent(
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
+    val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
+        showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
+        showEqualizer || showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance ||
+        showLogs || showBpmPredictor || showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab ||
+        showHeadGestures
 
     LaunchedEffect(backStack.topLevelRoute) {
         showFullPlayer = false
@@ -461,6 +467,7 @@ private fun InamiShellContent(
                     viewModel = playerBarViewModel,
                     onClick = openFullPlayer,
                     includeNavigationBarInset = includeNavigationBarInset,
+                    reportBounds = !shellChromeCovered,
                 )
             },
         )
@@ -1040,8 +1047,8 @@ private fun InamiShellContent(
             sheetState = commentsSheetState,
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-            containerColor = MaterialTheme.colorScheme.background,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         ) {
             DefaultCommentsOverlay(
                 onBack = closeComments,
@@ -1074,6 +1081,7 @@ private fun InamiShellContent(
         style = settings.activityIndicatorStyle,
         miniPlayerActive = miniPlayerActive,
         hidden = showFullPlayer,
+        navBarCovered = shellChromeCovered,
         onOpen = { kind ->
             haptic.screenTransition()
             when (kind) {
@@ -1123,6 +1131,7 @@ private fun BoxScope.PlayerFreshMixChip(viewModel: PlayerBarViewModel, hidden: B
         onDismiss = viewModel::dismissFreshMix,
         modifier = Modifier
             .align(Alignment.TopCenter)
+            .abovePlayerArtwork()
             .statusBarsPadding()
             .padding(horizontal = 16.dp, vertical = 20.dp),
     )
@@ -1145,10 +1154,11 @@ private fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
     includeNavigationBarInset: Boolean = true,
+    reportBounds: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
-    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current)) {
+    Box(Modifier.testTag(MINI_PLAYER_TEST_TAG).reportMiniPlayerBounds(LocalMiniPlayerAnchor.current.takeIf { reportBounds })) {
         MiniPlayerBar(
             state = state,
             onPlayPause = viewModel::playPause,

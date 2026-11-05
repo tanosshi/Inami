@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
 
 /**
- * Mirrors likes to Last.fm's loved tracks while scrobbling is on. Only individual changes are sent; a
+ * Mirrors likes to Last.fm's loved tracks while scrobbling is on and the like button is set to love. Only individual changes are sent; a
  * large batch (a favourites import or restore) is assumed not to be a listener's intent and skipped.
  */
 @Singleton
@@ -38,6 +38,7 @@ class LastFmLoveSync @Inject constructor(
                     if (added.isEmpty() && removed.isEmpty() || added.size + removed.size > MaxChangesPerBatch) return@collect
                     val settings = settingsRepository.observeSettings().first()
                     if (!settings.scrobblingEnabled || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) return@collect
+                    if (com.tanos.inami.model.LikeAction.LAST_FM_LOVE !in settings.likeActions) return@collect
                     added.forEach { id -> songFor(id)?.let { lastFmRepository.get().setLoved(it.artist, it.title, loved = true) } }
                     removed.forEach { id -> songFor(id)?.let { lastFmRepository.get().setLoved(it.artist, it.title, loved = false) } }
                 }

@@ -388,6 +388,10 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setResolveImportDownloadsEnabled(enabled: Boolean) =
         store.edit { it.setResolveImportDownloadsEnabled(enabled) }
+    override suspend fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) =
+        store.edit { it.setLikeActions(actions) }
+    override suspend fun setActivityIndicatorMutedUntil(untilMs: Long) =
+        store.edit { it.setActivityIndicatorMutedUntil(untilMs) }
     override suspend fun setStreamingEnabled(enabled: Boolean) = store.edit { it.setStreamingEnabled(enabled) }
     override suspend fun setAutoplaySimilarSongs(enabled: Boolean) =
         store.edit { it.setAutoplaySimilarSongs(enabled) }

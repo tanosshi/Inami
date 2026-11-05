@@ -2,8 +2,6 @@ package com.tanos.inami.feature.library.home
 
 import androidx.compose.material3.ContainedLoadingIndicator
 import com.tanos.inami.designsystem.delayedBy
-import com.tanos.inami.provider.ProviderCapability
-import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.AnimatedVisibility
@@ -17,7 +15,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material.icons.filled.Cloud
 import com.tanos.inami.model.SongSource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -271,32 +268,13 @@ private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 8.dp),
         )
-        OnlinePickOverlay(song = song, resolving = resolving, showBadge = false)
+        OnlinePickOverlay(song = song, resolving = resolving)
     }
 }
 
 @Composable
-internal fun BoxScope.OnlinePickOverlay(
-    song: Song,
-    resolving: Boolean,
-    badgeModifier: Modifier = Modifier,
-    showBadge: Boolean = true,
-) {
+internal fun BoxScope.OnlinePickOverlay(song: Song, resolving: Boolean) {
     if (song.source != SongSource.STREAM) return
-    if (showBadge) {
-        Surface(
-            shape = CircleShape,
-            color = Color.Black.copy(alpha = 0.45f),
-            contentColor = Color.White,
-            modifier = badgeModifier.align(Alignment.TopStart).padding(8.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Filled.Cloud,
-                contentDescription = if (LocalProviders.current.supports(ProviderCapability.STREAM)) "Streams online" else "Not in your library",
-                modifier = Modifier.padding(5.dp).size(14.dp),
-            )
-        }
-    }
     AnimatedVisibility(
         visible = resolving,
         enter = fadeIn(InamiMotion.current.effects()),

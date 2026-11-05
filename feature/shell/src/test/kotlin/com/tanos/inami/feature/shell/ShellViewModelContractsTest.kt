@@ -244,6 +244,19 @@ class ShellViewModelContractsTest {
         advanceUntilIdle()
         assertEquals("Couldn't load comments", viewModel.state.value.error)
         assertTrue(viewModel.state.value.comments.isEmpty())
+
+        coEvery { repository.fetchComments(2, "Artist", "Quiet", null) } throws
+            com.tanos.inami.data.metadata.CommentsFetchException("none")
+        viewModel.load(2, "Artist", "Quiet")
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.loading)
+        assertEquals(null, viewModel.state.value.error)
+
+        coEvery { repository.fetchComments(3, "Artist", "Down", null) } throws IllegalStateException("offline")
+        viewModel.load(3, "Artist", "Down")
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.loading)
+        assertEquals("Couldn't load comments", viewModel.state.value.error)
     }
 
     private fun song(id: Long) = Song(
