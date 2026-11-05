@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -196,14 +197,16 @@ private fun FolderLocationBar(
     LaunchedEffect(crumbs.size) { if (crumbs.isNotEmpty()) crumbState.animateScrollToItem(crumbs.size) }
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         AnimatedVisibility(visible = crumbs.isNotEmpty()) {
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    navigation.up()
-                },
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up one folder")
+            InamiTooltip("Up one folder") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        navigation.up()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Up one folder")
+                }
             }
         }
         LazyRow(
@@ -224,7 +227,7 @@ private fun FolderLocationBar(
             }
             itemsIndexed(crumbs, key = { _, id -> id }) { index, id ->
                 val crumb by remember(music, id) { music.observeFolder(id) }.collectAsState(null)
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.animateItem()) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
                     Icon(
                         Icons.Rounded.ChevronRight,
                         contentDescription = null,
@@ -414,7 +417,7 @@ private fun SubfolderList(
                 count = pages.itemCount,
                 onClick = { onOpen(child.id) },
                 onClickLabel = "Open ${folderLabel(child.name)}",
-                modifier = Modifier.animateItem(),
+                modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
             ) {
                 Box(
                     modifier = Modifier
@@ -467,7 +470,7 @@ private fun FolderError(message: String, onRetry: (() -> Unit)?, modifier: Modif
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(
@@ -500,7 +503,7 @@ private fun DelayedLoading(modifier: Modifier = Modifier) {
         visible = true
     }
     Box(modifier.padding(32.dp), contentAlignment = Alignment.Center) {
-        AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = visible, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
             LoadingIndicator(Modifier.semantics { contentDescription = "Loading folders" })
         }
     }

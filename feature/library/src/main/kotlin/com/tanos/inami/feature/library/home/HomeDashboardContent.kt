@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -28,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Close
@@ -177,7 +177,7 @@ fun HomeDashboardContent(
                             trailingIcon = {
                                 Icon(Icons.Rounded.Close, contentDescription = "Back to each section's own range", modifier = Modifier.size(InputChipDefaults.IconSize))
                             },
-                            shape = RoundedCornerShape(32.dp),
+                            shape = MaterialTheme.shapes.extraLargeIncreased,
                         )
                     }
                 }

@@ -1,6 +1,8 @@
 package com.tanos.inami.feature.shell
 
-import androidx.activity.compose.BackHandler
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,13 +17,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -41,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -61,7 +60,7 @@ internal fun DefaultCommentsOverlay(
     playerViewModel: PlayerBarViewModel = hiltViewModel(),
 ) {
     val haptic = LocalHapticController.current
-    BackHandler(onBack = onBack)
+    val backPreview = rememberPredictiveBack(onBack = onBack)
     val commentsState by commentsViewModel.state.collectAsStateWithLifecycle()
     val playbackState by playerViewModel.state.collectAsStateWithLifecycle()
     val song = playbackState.currentSong
@@ -75,29 +74,28 @@ internal fun DefaultCommentsOverlay(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth().heightIn(min = 520.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 520.dp).predictiveBack(backPreview),
         color = MaterialTheme.colorScheme.background,
     ) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
                 TopAppBar(
-                    title = {
-                        Column {
-                            Text("Comments", fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = song?.let { "${it.title} • ${commentsState.comments.size} comments" }
-                                    ?: "Nothing is playing",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
+                    title = { Text("Comments") },
+                    subtitle = {
+                        Text(
+                            text = song?.let { "${it.title} • ${commentsState.comments.size} comments" }
+                                ?: "Nothing is playing",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     },
+                    titleHorizontalAlignment = Alignment.Start,
                     navigationIcon = {
-                        IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close comments")
+                        InamiTooltip("Close comments") {
+                            IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Close comments")
+                            }
                         }
                     },
                     actions = {
@@ -107,7 +105,7 @@ internal fun DefaultCommentsOverlay(
                                 .size(width = 36.dp, height = 4.dp)
                                 .background(
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                    RoundedCornerShape(2.dp),
+                                    MaterialTheme.shapes.extraSmall,
                                 ),
                         )
                     },
@@ -184,8 +182,7 @@ private fun CommentMessage(
         )
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleLargeEmphasized,
             modifier = Modifier.padding(top = 16.dp),
         )
         Text(
@@ -207,7 +204,7 @@ private fun MaterialCommentCard(
     val haptic = LocalHapticController.current
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -235,7 +232,7 @@ private fun MaterialCommentCard(
                     Text(
                         text = comment.user.take(1).uppercase(),
                         color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleMediumEmphasized,
                     )
                 }
             }
@@ -243,11 +240,10 @@ private fun MaterialCommentCard(
                 Text(
                     text = comment.user,
                     style = if (compact) {
-                        MaterialTheme.typography.labelLarge
+                        MaterialTheme.typography.labelLargeEmphasized
                     } else {
-                        MaterialTheme.typography.titleSmall
+                        MaterialTheme.typography.titleSmallEmphasized
                     },
-                    fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -266,11 +262,11 @@ private fun MaterialCommentCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                
+
                 var expanded by remember(comment.text) { mutableStateOf(false) }
                 val lineCount = remember(comment.text) { comment.text.count { it == '\n' } + 1 }
                 val isLong = lineCount > 5 || comment.text.length > 300
-                
+
                 RichCommentText(
                     text = comment.text,
                     style = if (compact) {
@@ -283,12 +279,11 @@ private fun MaterialCommentCard(
                     modifier = Modifier.padding(top = if (compact) 4.dp else 8.dp),
                     maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE
                 )
-                
+
                 if (isLong) {
                     Text(
                         text = if (expanded) "collapse" else "show more",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.labelLargeEmphasized.copy(
                             textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline
                         ),
                         color = MaterialTheme.colorScheme.primary,

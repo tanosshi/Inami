@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,7 +87,7 @@ internal fun <T> LookChips(
         ) {
             options.forEach { option ->
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = option == selected,
                     onClick = {
                         if (option != selected) {
@@ -251,25 +252,29 @@ internal fun LyricsPresetPicker(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    onReset()
-                },
-                enabled = canReset,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.RestartAlt, contentDescription = "Reset lyrics style")
+            InamiTooltip("Reset lyrics style") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onReset()
+                    },
+                    enabled = canReset,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.RestartAlt, contentDescription = "Reset lyrics style")
+                }
             }
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    onUndo()
-                },
-                enabled = canUndo,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+            InamiTooltip("Undo last change") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onUndo()
+                    },
+                    enabled = canUndo,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+                }
             }
         }
         LazyRow(
@@ -370,7 +375,7 @@ private fun LyricsPresetSchematic(look: LyricsLook) {
             .padding(8.dp)
             .then(
                 if (look == LyricsLook.DEFAULT || look == LyricsLook.CIRCLE || look == LyricsLook.KARAOKE) {
-                    Modifier.clip(RoundedCornerShape(10.dp)).background(card)
+                    Modifier.clip(MaterialTheme.shapes.medium).background(card)
                 } else {
                     Modifier
                 },

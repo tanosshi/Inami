@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.picker
 
+import androidx.compose.ui.graphics.Shape
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -32,7 +35,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CreateNewFolder
@@ -63,7 +65,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -99,8 +100,10 @@ import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.ScanSource
 
 private val ContentMaxWidth = 720.dp
-private val HeroShape = RoundedCornerShape(32.dp)
-private val IconTileShape = RoundedCornerShape(16.dp)
+private val HeroShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLargeIncreased
+private val IconTileShape: Shape
+    @Composable get() = MaterialTheme.shapes.large
 
 @Composable
 fun FolderPickerScreen(
@@ -166,8 +169,10 @@ fun FolderPickerScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -390,10 +395,10 @@ private fun LazyListScope.sourcesSection(
 ) {
     val count = state.folders.size + 2
     item(key = "sources-header", contentType = "header") {
-        SegmentedListHeader("Sources", Modifier.animateItem())
+        SegmentedListHeader("Sources", Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()))
     }
     item(key = "device-library", contentType = "row") {
-        SegmentedListItem(index = 0, count = count, modifier = Modifier.animateItem()) {
+        SegmentedListItem(index = 0, count = count, modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
             IconTile(Icons.Filled.PhoneAndroid, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
             RowText(
                 title = "Device library",
@@ -420,7 +425,7 @@ private fun LazyListScope.sourcesSection(
     }
     itemsIndexed(state.folders, key = { _, folder -> "folder:${folder.treeUri}" }, contentType = { _, _ -> "row" }) { index, folder ->
         val context = LocalContext.current
-        SegmentedListItem(index = index + 1, count = count, modifier = Modifier.animateItem()) {
+        SegmentedListItem(index = index + 1, count = count, modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
             if (folder.accessible) {
                 IconTile(Icons.Filled.Folder, MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.onPrimaryContainer)
             } else {
@@ -445,8 +450,10 @@ private fun LazyListScope.sourcesSection(
                     Text("Reconnect")
                 }
             }
-            IconButton(onClick = { onRemove(folder) }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.DeleteOutline, contentDescription = "Remove ${folder.name}")
+            InamiTooltip("Remove ${folder.name}") {
+                IconButton(onClick = { onRemove(folder) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.DeleteOutline, contentDescription = "Remove ${folder.name}")
+                }
             }
         }
     }
@@ -457,7 +464,7 @@ private fun LazyListScope.sourcesSection(
             onClick = onAddFolder,
             onClickLabel = "Add a music folder",
             containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.animateItem(),
+            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
         ) {
             IconTile(Icons.Filled.CreateNewFolder, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
             RowText(
@@ -481,10 +488,10 @@ private fun LazyListScope.excludedSection(
 ) {
     val count = ignored.size + 1
     item(key = "excluded-header", contentType = "header") {
-        SegmentedListHeader("Excluded", Modifier.animateItem())
+        SegmentedListHeader("Excluded", Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()))
     }
     itemsIndexed(ignored, key = { _, folder -> "ignored:${folder.treeUri}" }, contentType = { _, _ -> "row" }) { index, folder ->
-        SegmentedListItem(index = index, count = count, modifier = Modifier.animateItem()) {
+        SegmentedListItem(index = index, count = count, modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
             IconTile(Icons.Filled.FolderOff, MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.onSurfaceVariant)
             RowText(
                 title = folder.name,
@@ -492,8 +499,10 @@ private fun LazyListScope.excludedSection(
                 detail = "Skipped with all its subfolders",
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { onInclude(folder) }, enabled = !busy, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Restore, contentDescription = "Include ${folder.name} again")
+            InamiTooltip("Include ${folder.name} again") {
+                IconButton(onClick = { onInclude(folder) }, enabled = !busy, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Restore, contentDescription = "Include ${folder.name} again")
+                }
             }
         }
     }
@@ -503,7 +512,7 @@ private fun LazyListScope.excludedSection(
             count = count,
             onClick = onExclude,
             onClickLabel = "Exclude a folder",
-            modifier = Modifier.animateItem(),
+            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
         ) {
             IconTile(Icons.Filled.Security, MaterialTheme.colorScheme.tertiaryContainer, MaterialTheme.colorScheme.onTertiaryContainer)
             RowText(
@@ -526,7 +535,7 @@ private fun LazyListScope.automationSection(
     onAutoRescanChange: (Boolean) -> Unit,
 ) {
     item(key = "automation-header", contentType = "header") {
-        SegmentedListHeader("Automatic scanning", Modifier.animateItem())
+        SegmentedListHeader("Automatic scanning", Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()))
     }
     item(key = "periodic", contentType = "row") {
         SwitchRow(
@@ -571,7 +580,7 @@ private fun SwitchRow(
     ) {
         IconTile(icon, MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
         RowText(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = null)
+        InamiSwitch(checked = checked, onCheckedChange = null)
     }
 }
 

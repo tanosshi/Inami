@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ProviderCapability
 import android.app.DatePickerDialog
@@ -293,7 +294,7 @@ fun ListeningHistoryScreen(
                             isLast = renderedRows.getOrNull(index + 1) !is HistoryRenderedRow.Entry,
                             onClick = { onSongClick(row.entry) },
                             onMoreClick = { onMoreClick(row.entry) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -386,8 +387,10 @@ private fun HistorySongRow(
                     modifier = Modifier.padding(top = 2.dp),
                 )
             }
-            IconButton(onClick = onMoreClick, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${entry.title}")
+            InamiTooltip("More options for ${entry.title}") {
+                IconButton(onClick = onMoreClick, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = "More options for ${entry.title}")
+                }
             }
         }
     }

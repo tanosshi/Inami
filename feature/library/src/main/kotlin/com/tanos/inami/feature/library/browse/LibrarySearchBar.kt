@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,8 +51,10 @@ fun LibrarySearchBar(
                 leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
-                        IconButton(onClick = { haptic.quickClick(); onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                        InamiTooltip("Clear search") {
+                            IconButton(onClick = { haptic.quickClick(); onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                            }
                         }
                     }
                 },

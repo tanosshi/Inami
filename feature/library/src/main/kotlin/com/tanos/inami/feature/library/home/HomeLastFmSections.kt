@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
@@ -100,7 +99,7 @@ internal fun EnableScrobblingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit
 internal fun LastFmConnectCard(onConnect: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.padding(horizontal = HomeEdgePadding),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
@@ -155,7 +154,7 @@ private fun EqualiserBars(color: Color, modifier: Modifier = Modifier) {
                         scaleY = phase.value
                         transformOrigin = TransformOrigin(0.5f, 1f)
                     }
-                    .background(color, RoundedCornerShape(2.dp)),
+                    .background(color, MaterialTheme.shapes.extraSmall),
             )
         }
     }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -23,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -52,7 +53,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -273,14 +273,14 @@ fun CrossSyncingSettingsContent(
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SetupSteps(enabled: Boolean, connected: Boolean, hasLinks: Boolean, onEnabledChange: (Boolean) -> Unit) {
-    Surface(shape = RoundedCornerShape(28.dp), color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(vertical = 8.dp)) {
             StepRow(
                 number = 1,
                 done = enabled,
                 title = "Turn on cross-syncing",
                 detail = "Keeps your local and YouTube Music playlists in step.",
-                trailing = { Switch(checked = enabled, onCheckedChange = onEnabledChange) },
+                trailing = { InamiSwitch(checked = enabled, onCheckedChange = onEnabledChange) },
             )
             StepRow(
                 number = 2,
@@ -334,7 +334,7 @@ private fun SectionTitle(title: String, subtitle: String) {
 
 @Composable
 private fun EmptyLinks() {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
         Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.SyncAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.size(16.dp))
@@ -350,7 +350,7 @@ private fun EmptyLinks() {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun LinkCard(link: CrossSyncPlaylistLink, local: Playlist?, remote: YouTubeMusicPlaylist?, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
+    Surface(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlaylistEnd(
@@ -397,7 +397,7 @@ private fun PlaylistEnd(artwork: String?, name: String, caption: String, icon: I
             model = artwork,
             contentDescription = null,
             modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = MaterialTheme.shapes.medium,
             fallbackIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
         )
         Column(Modifier.padding(start = 10.dp)) {
@@ -432,10 +432,12 @@ private fun LinkWizardSheet(
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (step != WizardStep.LOCAL) {
-                    IconButton(
-                        onClick = { step = if (step == WizardStep.POLICY) WizardStep.REMOTE else WizardStep.LOCAL },
-                        shapes = IconButtonDefaults.shapes(),
-                    ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                    InamiTooltip("Back") {
+                        IconButton(
+                            onClick = { step = if (step == WizardStep.POLICY) WizardStep.REMOTE else WizardStep.LOCAL },
+                            shapes = IconButtonDefaults.shapes(),
+                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
+                    }
                 }
                 Column(Modifier.weight(1f)) {
                     Text("Step ${step.ordinal + 1} of 3", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
@@ -535,7 +537,7 @@ private fun <T> PickerList(
                     haptic.quickClick()
                     onPick(item)
                 },
-                shape = RoundedCornerShape(18.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
                 color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
                 modifier = Modifier.fillMaxWidth().semantics {
                     role = Role.RadioButton
@@ -547,7 +549,7 @@ private fun <T> PickerList(
                         model = artwork(item),
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = MaterialTheme.shapes.medium,
                         fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                     )
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {

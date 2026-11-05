@@ -1,9 +1,11 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.ContainedLoadingIndicator
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -12,7 +14,6 @@ import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -22,7 +23,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -57,7 +57,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -124,8 +123,8 @@ internal fun NewReleaseSection(
             }
             androidx.compose.animation.AnimatedVisibility(
                 visible = counterVisible,
-                enter = fadeIn(tween(COUNTER_FADE_MS)),
-                exit = fadeOut(tween(COUNTER_FADE_MS)),
+                enter = fadeIn(InamiMotion.current.effects()),
+                exit = fadeOut(InamiMotion.current.effects()),
                 modifier = Modifier.align(Alignment.TopEnd).padding(end = HomeEdgePadding),
             ) {
                 PageCounter("${pagerState.currentPage + 1} of ${releases.size}")
@@ -193,7 +192,7 @@ private fun NewReleaseCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .pressScale(releaseInteraction)
-                    .clip(RoundedCornerShape(20.dp))
+                    .clip(MaterialTheme.shapes.largeIncreased)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "${release.type.label} ${release.title} by ${release.artistName}"
                     }
@@ -209,19 +208,19 @@ private fun NewReleaseCard(
                         model = release.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.size(88.dp),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                     )
                     androidx.compose.animation.AnimatedVisibility(
                         visible = resolving,
-                        enter = fadeIn(),
-                        exit = fadeOut(),
+                        enter = fadeIn(InamiMotion.current.effects()),
+                        exit = fadeOut(InamiMotion.current.effects()),
                         modifier = Modifier.matchParentSize(),
                     ) {
                         Box(
-                            Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f), RoundedCornerShape(18.dp)),
+                            Modifier.fillMaxSize(),
                             contentAlignment = Alignment.Center,
                         ) {
-                            LoadingIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+                            ContainedLoadingIndicator(modifier = Modifier.size(44.dp))
                         }
                     }
                 }
@@ -279,7 +278,7 @@ internal fun NewReleaseSheet(
                         model = release.coverUrl,
                         contentDescription = null,
                         modifier = Modifier.size(112.dp),
-                        shape = RoundedCornerShape(24.dp),
+                        shape = MaterialTheme.shapes.extraLarge,
                     )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(release.title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -367,7 +366,6 @@ internal fun NewReleaseSheet(
 }
 
 private const val COUNTER_LINGER_MS = 700L
-private const val COUNTER_FADE_MS = 220
 
 internal fun NewRelease.resolvingKey(): Long = onlineSongId(onlineTrackKey(title, artistName))
 
@@ -379,15 +377,17 @@ internal fun NewRelease.resolvingKey(): Long = onlineSongId(onlineTrackKey(title
 @Composable
 internal fun NewReleaseDismissButton(onDismiss: () -> Unit, modifier: Modifier = Modifier) {
     val haptic = LocalHapticController.current
-    FilledTonalIconButton(
-        onClick = {
-            haptic.successPulse()
-            onDismiss()
-        },
-        shapes = IconButtonDefaults.shapes(),
-        modifier = modifier.size(IconButtonDefaults.smallContainerSize()),
-    ) {
-        Icon(Icons.Rounded.Done, contentDescription = "Mark new releases as seen", modifier = Modifier.size(20.dp))
+    InamiTooltip("Mark new releases as seen") {
+        FilledTonalIconButton(
+            onClick = {
+                haptic.successPulse()
+                onDismiss()
+            },
+            shapes = IconButtonDefaults.shapes(),
+            modifier = modifier.size(IconButtonDefaults.smallContainerSize()),
+        ) {
+            Icon(Icons.Rounded.Done, contentDescription = "Mark new releases as seen", modifier = Modifier.size(20.dp))
+        }
     }
 }
 

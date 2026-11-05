@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.studio
 
+import com.tanos.inami.designsystem.component.InamiTopBar
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Button
@@ -26,7 +26,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +61,7 @@ internal fun LayoutChooserScreen(
     val others = all.filter { it.layout.family != family }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Pick a look") }) },
+        topBar = { InamiTopBar(title = "Pick a look") },
         bottomBar = {
             Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
                 Row(
@@ -104,7 +103,7 @@ internal fun LayoutChooserScreen(
 private fun ChooserCard(style: WidgetStyle, snapshot: NowPlayingSnapshot, viewModel: WidgetStudioViewModel, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp),

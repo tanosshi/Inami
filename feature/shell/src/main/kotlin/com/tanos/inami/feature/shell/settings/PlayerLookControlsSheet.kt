@@ -1,9 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -107,6 +107,7 @@ internal fun PlayerLookControlsSheet(
     body: @Composable (Modifier) -> Unit,
 ) {
     val density = LocalDensity.current
+    val motion = InamiMotion.current
     val state = remember { LookSheetState(0f) }
     var chromePx by remember { mutableIntStateOf(0) }
     var settleTick by remember { mutableIntStateOf(0) }
@@ -138,7 +139,7 @@ internal fun PlayerLookControlsSheet(
         }
         val velocity = -releaseVelocity
         releaseVelocity = 0f
-        animate(state.bodyPx, target, velocity, spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { value, _ ->
+        animate(state.bodyPx, target, velocity, motion.tuned(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)) { value, _ ->
             state.bodyPx = value
         }
     }

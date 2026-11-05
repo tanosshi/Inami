@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.streaming.download
 
+import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -194,7 +195,7 @@ fun DownloadsScreen(
                 }
                 items(items = state.items, key = { it.id }) { item ->
                     Surface(
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {

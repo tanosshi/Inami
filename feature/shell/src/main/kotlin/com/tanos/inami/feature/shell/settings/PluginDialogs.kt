@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
@@ -43,7 +42,7 @@ private const val SENT_DATA =
 @Composable
 private fun ChipFlow(labels: List<String>) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        labels.forEach { label -> SuggestionChip(onClick = {}, label = { Text(label) }, shape = RoundedCornerShape(32.dp)) }
+        labels.forEach { label -> SuggestionChip(onClick = {}, label = { Text(label) }, shape = MaterialTheme.shapes.extraLargeIncreased) }
     }
 }
 

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -57,14 +58,16 @@ fun SelectionActionBar(
         modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
         leadingContent = if (onClear != null) {
             {
-                IconButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onClear()
-                    },
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                InamiTooltip("Close selection") {
+                    IconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onClear()
+                        },
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close selection")
+                    }
                 }
                 AnimatedContent(
                     targetState = selectedCount,
@@ -100,12 +103,16 @@ fun SelectionActionBar(
                 action.onClick()
             }
             if (index == 0) {
-                FilledIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-                    Icon(action.icon, contentDescription = action.label)
+                InamiTooltip(action.label) {
+                    FilledIconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+                        Icon(action.icon, contentDescription = action.label)
+                    }
                 }
             } else {
-                IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
-                    Icon(action.icon, contentDescription = action.label)
+                InamiTooltip(action.label) {
+                    IconButton(onClick = onClick, shapes = IconButtonDefaults.shapes()) {
+                        Icon(action.icon, contentDescription = action.label)
+                    }
                 }
             }
         }

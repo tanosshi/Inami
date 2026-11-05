@@ -5,7 +5,6 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Spacer
@@ -63,7 +62,7 @@ internal fun NavTabIcon(
         if (motion.decorative) {
             pop.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
+                animationSpec = motion.tuned(dampingRatio = 0.4f, stiffness = Spring.StiffnessMedium),
                 initialVelocity = if (selected) SelectPopVelocity else DeselectDipVelocity,
             )
         }
@@ -106,7 +105,7 @@ internal fun rememberPressScale(
     LaunchedEffect(interactionSource, motion.enabled, motion.calm) {
         val pressSpec: AnimationSpec<Float> = if (motion.enabled) motion.fastSpatial() else snap()
         val releaseSpec: AnimationSpec<Float> = if (motion.enabled) {
-            spring(dampingRatio = motion.damping(0.42f), stiffness = Spring.StiffnessMedium)
+            motion.tuned(dampingRatio = 0.42f, stiffness = Spring.StiffnessMedium)
         } else {
             snap()
         }

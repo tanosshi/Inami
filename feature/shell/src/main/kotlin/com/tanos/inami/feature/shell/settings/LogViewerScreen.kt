@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,12 +21,10 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -149,8 +149,10 @@ fun LogViewerScreen(
             label = { Text("Filter by word or tag") },
             trailingIcon = {
                 if (filter.isNotEmpty()) {
-                    IconButton(onClick = { haptic.quickClick(); filter = "" }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                    InamiTooltip("Clear filter") {
+                        IconButton(onClick = { haptic.quickClick(); filter = "" }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Filled.Close, contentDescription = "Clear filter")
+                        }
                     }
                 }
             },
@@ -161,19 +163,25 @@ fun LogViewerScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             FilterChip(
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 selected = errorsOnly,
                 onClick = { haptic.quickClick(); errorsOnly = !errorsOnly },
                 label = { Text("Errors only") },
             )
-            IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+            InamiTooltip("Refresh") {
+                IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Refresh")
+                }
             }
-            IconButton(onClick = { haptic.quickClick(); logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
+            InamiTooltip("Save logs to file") {
+                IconButton(onClick = { haptic.quickClick(); logSaver.launch("inami-logs.txt") }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Save, contentDescription = "Save logs to file")
+                }
             }
-            IconButton(onClick = { haptic.quickClick(); onClear() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Delete, contentDescription = "Clear")
+            InamiTooltip("Clear") {
+                IconButton(onClick = { haptic.quickClick(); onClear() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Clear")
+                }
             }
         }
         Row(
@@ -186,7 +194,7 @@ fun LogViewerScreen(
         ) {
             TimeWindow.entries.forEach { option ->
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = window == option,
                     onClick = { haptic.quickClick(); window = option },
                     label = { Text(option.label) },
@@ -200,7 +208,7 @@ fun LogViewerScreen(
             modifier = Modifier.padding(bottom = 4.dp),
         )
         if (loading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
         }
         LazyColumn(
             modifier = Modifier.fillMaxWidth().weight(1f).scrollTopFade(listState),

@@ -2,6 +2,11 @@
 
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -42,7 +46,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,7 +67,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -229,12 +231,10 @@ private fun SongActionsDropdown(
     // A zero-size Box positioned at the exact pixel click location acts as the anchor,
     // so DropdownMenu opens precisely from the cursor without any Compose auto-centering.
     Box(Modifier.offset { IntOffset(offset.x.toInt(), offset.y.toInt()) }) {
-        DropdownMenu(
+        InamiDropdownMenu(
             expanded = true,
             onDismissRequest = onDismiss,
             modifier = Modifier.widthIn(min = 200.dp, max = 260.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             actions.forEach { item ->
                 DropdownMenuItem(
@@ -295,7 +295,7 @@ internal fun PlaylistPickerDialog(
         title = { Text(if (song != null) "Add \"${song.title}\" to playlist" else "Add to playlist") },
         text = {
             if (playlists.isEmpty()) {
-                Text("No playlists yet", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                InamiEmptyState(message = "No playlists yet", icon = Icons.AutoMirrored.Outlined.QueueMusic, hint = "Create one from the Playlists tab.", compact = true)
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
@@ -312,7 +312,7 @@ internal fun PlaylistPickerDialog(
                                     playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
                                     null,
                                     Modifier.size(44.dp),
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = MaterialTheme.shapes.small,
                                 )
                             },
                         )
@@ -346,12 +346,11 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth().padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = RoundedCornerShape(8.dp))
+                        ArtworkImage(song.artworkUri, null, Modifier.size(68.dp), shape = MaterialTheme.shapes.small)
                         Column(Modifier.padding(start = 14.dp).weight(1f)) {
                             Text(
                                 song.title,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                style = MaterialTheme.typography.titleMediumEmphasized,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -365,7 +364,7 @@ private fun SongPropertiesDialog(song: Song, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                Text("Details", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text("Details", style = MaterialTheme.typography.titleSmallEmphasized)
                 SelectionContainer {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         song.detailRows().forEach { (label, value) -> PropertyRow(label, value) }
@@ -441,7 +440,7 @@ private fun PlaylistPickerModal(
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             Text("Add ${song.title} to", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(20.dp, 8.dp))
             if (playlists.isEmpty()) {
-                Text("No playlists yet", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp, 28.dp))
+                InamiEmptyState(message = "No playlists yet", icon = Icons.AutoMirrored.Outlined.QueueMusic, hint = "Create one from the Playlists tab.", compact = true, modifier = Modifier.padding(20.dp, 28.dp))
             } else {
                 LazyColumn(contentPadding = PaddingValues(bottom = 12.dp)) {
                     items(playlists, key = Playlist::id) { playlist ->
@@ -477,13 +476,15 @@ private fun SongPropertiesModal(song: Song, onDismiss: () -> Unit, onBack: () ->
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Song properties", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
+                InamiTooltip("Back to actions") {
+                    IconButton(onClick = { haptic.quickClick(); onBack() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Back to actions") }
+                }
             }
             Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     ArtworkImage(song.artworkUri, null, Modifier.size(88.dp))
                     Column(Modifier.padding(start = 16.dp).weight(1f)) {
-                        Text(song.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(song.title, style = MaterialTheme.typography.titleLargeEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
@@ -542,8 +543,7 @@ private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Un
         Column(Modifier.padding(horizontal = 14.dp).weight(1f)) {
             Text(
                 if (selectionCount > 1) "$selectionCount songs selected" else song.title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -554,7 +554,9 @@ private fun SongModalHeader(song: Song, selectionCount: Int, onDismiss: () -> Un
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        InamiTooltip("Close") {
+            IconButton(onClick = { haptic.quickClick(); onDismiss() }, shapes = IconButtonDefaults.shapes()) { Icon(Icons.Filled.Close, contentDescription = "Close") }
+        }
     }
 }
 

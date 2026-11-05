@@ -504,7 +504,7 @@ internal fun ArtworkMeshBackdrop(mesh: ArtworkMesh?, seam: Dp, modifier: Modifie
 internal fun FullArtworkBlurBackdrop(image: ImageBitmap?, modifier: Modifier = Modifier) {
     val imageAlpha by animateFloatAsState(
         targetValue = if (image != null) 1f else 0f,
-        animationSpec = tween(320, easing = FastOutSlowInEasing),
+        animationSpec = InamiMotion.current.effects(),
         label = "fullBlurAlpha",
     )
     Box(modifier.fillMaxSize().background(FallbackBackdrop)) {

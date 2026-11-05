@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -44,7 +44,6 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,7 +55,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -148,7 +146,7 @@ fun InamiSettingsCategoryRow(
     val isLast = index >= members.lastIndex
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val cornerSpring = spring<Dp>(dampingRatio = InamiMotion.current.damping(0.6f), stiffness = Spring.StiffnessMediumLow)
+    val cornerSpring = InamiMotion.current.tuned<Dp>(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow)
     val innerCorner by animateDpAsState(
         targetValue = if (pressed) PressedInnerCorner else GroupInnerCorner,
         animationSpec = cornerSpring,
@@ -168,8 +166,7 @@ fun InamiSettingsCategoryRow(
         if (isFirst && group != null) {
             Text(
                 text = group.title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 color = colors.primary,
                 modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp),
             )
@@ -229,7 +226,7 @@ fun InamiSettingsIntroCard(
     val haptic = LocalHapticController.current
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
         color = MaterialTheme.colorScheme.primaryContainer,
         onClick = { onClick?.let { haptic.quickClick(); it() } },
         enabled = onClick != null,
@@ -264,7 +261,7 @@ fun InamiSettingsIntroCard(
                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                 )
                 if (progress != null) {
-                    LinearProgressIndicator(
+                    LinearWavyProgressIndicator(
                         progress = { progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                     )

@@ -1,9 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +44,7 @@ internal fun DuplicateRulesSettings(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         AnimatedContent(
             targetState = hidden,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = InamiMotion.current.crossfade(),
             label = "hiddenDuplicates",
             modifier = Modifier.weight(1f),
         ) { count ->
@@ -92,19 +88,13 @@ internal fun DuplicateRulesSettings(
     )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Keep the copy with", style = MaterialTheme.typography.bodyLarge)
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            DuplicateKeepPreference.entries.forEachIndexed { index, preference ->
-                SegmentedButton(
-                    selected = rules.keep == preference,
-                    onClick = {
-                        haptic.toggleSwitch()
-                        viewModel.setDuplicateRules(rules.copy(keep = preference))
-                    },
-                    shape = SegmentedButtonDefaults.itemShape(index, DuplicateKeepPreference.entries.size),
-                    label = { Text(preference.label) },
-                )
-            }
-        }
+        InamiConnectedChoiceGroup(
+            options = DuplicateKeepPreference.entries,
+            selected = rules.keep,
+            onSelect = { viewModel.setDuplicateRules(rules.copy(keep = it)) },
+            label = { it.label },
+            modifier = Modifier.fillMaxWidth(),
+        )
         Text(
             rules.keep.description + ". On a tie, the title with brackets wins.",
             style = MaterialTheme.typography.bodySmall,

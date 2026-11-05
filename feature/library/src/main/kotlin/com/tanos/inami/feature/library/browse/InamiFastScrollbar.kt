@@ -4,10 +4,8 @@ import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -377,7 +375,7 @@ private fun <T> FastScrollbarEngine(
                 Surface(
                     color = MaterialTheme.colorScheme.inverseSurface,
                     contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                    shape = RoundedCornerShape(22.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                     tonalElevation = 3.dp,
                     modifier = Modifier.animateContentSize(
                         animationSpec = InamiMotion.current.fastSpatial(),

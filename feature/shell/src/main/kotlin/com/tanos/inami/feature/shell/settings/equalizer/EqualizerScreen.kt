@@ -1,13 +1,16 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.foundation.layout.Box
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import androidx.compose.foundation.lazy.rememberLazyListState
 import com.tanos.inami.designsystem.InamiMotion
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -28,28 +31,22 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -85,7 +82,7 @@ fun EqualizerRoute(
     val requestNavigateUp = {
         if (viewModel.requestNavigateUp()) onNavigateUp()
     }
-    BackHandler(onBack = requestNavigateUp)
+    val backPreview = rememberPredictiveBack(onBack = requestNavigateUp)
     DisposableEffect(viewModel) {
         viewModel.setScreenVisible(true)
         viewModel.startListeningLab()
@@ -100,29 +97,31 @@ fun EqualizerRoute(
             onNavigateUp()
         }
     }
-    EqualizerScreen(
-        state = state,
-        onNavigateUp = requestNavigateUp,
-        onEnabledChange = viewModel::setEnabled,
-        onPresetSelected = viewModel::requestPresetSelection,
-        onUiModeChange = viewModel::setUiMode,
-        onSave = { viewModel.requestSave() },
-        onRevert = viewModel::revertChanges,
-        graphEditor = {
-            val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
-            EqualizerInteractiveGraph(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
-        },
-        listeningLab = {
-            val meters by viewModel.meters.collectAsStateWithLifecycle()
-            ListeningLabSection(state.copy(meters = meters), viewModel)
-        },
-        frequencyEditor = {
-            val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
-            EqualizerFrequencyEditor(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
-        },
-        assignments = { AssignmentSection(state, viewModel) },
-        importExport = { ImportExportSection(state, viewModel) },
-    )
+    Box(Modifier.predictiveBack(backPreview)) {
+        EqualizerScreen(
+            state = state,
+            onNavigateUp = requestNavigateUp,
+            onEnabledChange = viewModel::setEnabled,
+            onPresetSelected = viewModel::requestPresetSelection,
+            onUiModeChange = viewModel::setUiMode,
+            onSave = { viewModel.requestSave() },
+            onRevert = viewModel::revertChanges,
+            graphEditor = {
+                val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
+                EqualizerInteractiveGraph(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
+            },
+            listeningLab = {
+                val meters by viewModel.meters.collectAsStateWithLifecycle()
+                ListeningLabSection(state.copy(meters = meters), viewModel)
+            },
+            frequencyEditor = {
+                val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
+                EqualizerFrequencyEditor(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
+            },
+            assignments = { AssignmentSection(state, viewModel) },
+            importExport = { ImportExportSection(state, viewModel) },
+        )
+    }
     if (state.saveDialogVisible) {
         SavePresetDialog(state, viewModel)
     } else {
@@ -151,15 +150,12 @@ fun EqualizerScreen(
     val haptic = LocalHapticController.current
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Equalizer") },
-                navigationIcon = {
-                    IconButton(onClick = { haptic.sectionClose(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Navigate up")
-                    }
-                },
+            InamiTopBar(
+                title = "Equalizer",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Navigate up",
                 actions = {
-                    Switch(
+                    InamiSwitch(
                         checked = state.settings.enabled,
                         onCheckedChange = { haptic.toggleSwitch(); onEnabledChange(it) },
                     )
@@ -351,7 +347,7 @@ private fun PresetCarousel(
             items(state.presets, key = EqualizerPreset::id) { preset ->
                 val edited = state.isDirty && preset.id == state.sourcePresetId
                 FilterChip(
-                    shape = RoundedCornerShape(32.dp),
+                    shape = MaterialTheme.shapes.extraLargeIncreased,
                     selected = preset.id == state.sourcePresetId,
                     onClick = { haptic.quickClick(); onPresetSelected(preset.id) },
                     label = {
@@ -385,7 +381,7 @@ private fun EqualizerModeSelector(
     ) {
         EqualizerUiMode.entries.forEach { mode ->
             FilterChip(
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 selected = state.settings.uiMode == mode,
                 onClick = { haptic.quickClick(); onUiModeChange(mode) },
                 label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },
@@ -499,7 +495,7 @@ private fun BandCard(
     val qTicks = rememberSliderDetentHaptics(0.05f..10f)
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = RoundedCornerShape(20.dp),
+        shape = MaterialTheme.shapes.largeIncreased,
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(band.label ?: band.type.name.replace('_', ' '), style = MaterialTheme.typography.titleSmall)
@@ -551,7 +547,7 @@ private fun EqualizerResponseGraph(
     val grid = MaterialTheme.colorScheme.outlineVariant
     val line = MaterialTheme.colorScheme.primary
     val spectrumColor = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp))) {
+    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)) {
         repeat(7) { index ->
             val y = size.height * index / 6f
             drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)

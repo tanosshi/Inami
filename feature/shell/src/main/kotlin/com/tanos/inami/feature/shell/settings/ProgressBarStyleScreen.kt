@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -22,11 +25,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,30 +83,21 @@ fun ProgressBarStyleScreen(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            SingleChoiceSegmentedButtonRow(
+            InamiConnectedChoiceGroup(
+                options = ProgressBarStyleTarget.entries,
+                selected = target,
+                onSelect = { target = it },
+                label = { it.label },
                 modifier = Modifier
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth(),
-            ) {
-                ProgressBarStyleTarget.entries.forEachIndexed { index, option ->
-                    SegmentedButton(
-                        selected = target == option,
-                        onClick = { haptic.quickClick(); target = option },
-                        shape = SegmentedButtonDefaults.itemShape(
-                            index = index,
-                            count = ProgressBarStyleTarget.entries.size,
-                        ),
-                        modifier = Modifier.weight(1f),
-                        label = { Text(option.label) },
-                    )
-                }
-            }
+            )
         }
         item {
             AnimatedVisibility(
                 visible = target != ProgressBarStyleTarget.DEFAULT,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
                 FilledTonalButton(
                     onClick = {
@@ -157,15 +147,15 @@ fun ProgressBarStyleScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    Switch(checked = fluid, onCheckedChange = { haptic.toggleSwitch(); onFluidChange(it) })
+                    InamiSwitch(checked = fluid, onCheckedChange = { haptic.toggleSwitch(); onFluidChange(it) })
                 }
             }
         }
         item {
             AnimatedVisibility(
                 visible = customEnabled,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically(),
+                enter = fadeIn(InamiMotion.current.effects()) + expandVertically(InamiMotion.current.spatial()),
+                exit = fadeOut(InamiMotion.current.effects()) + shrinkVertically(InamiMotion.current.spatial()),
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     ProgressBarStyle.entries.forEach { style ->

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -12,7 +14,6 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -62,7 +63,6 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -245,15 +245,10 @@ internal fun SetupSwitchItem(
             Text(title, style = MaterialTheme.typography.titleSmall)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
+        InamiSwitch(
             checked = checked,
             onCheckedChange = toggle,
             enabled = enabled,
-            thumbContent = if (checked) {
-                { Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(SwitchDefaults.IconSize)) }
-            } else {
-                null
-            },
         )
     }
 }
@@ -320,7 +315,7 @@ internal fun pressMorphShape(corners: OuterCorners, interactionSource: Interacti
     val pressed by interactionSource.collectIsPressedAsState()
     val inner by animateDpAsState(
         targetValue = if (pressed) SegmentedListDefaults.PressedInnerCorner else SegmentedListDefaults.InnerCorner,
-        animationSpec = spring(dampingRatio = motion.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "setupGroupInnerCorner",
     )
     return groupShape(corners, inner)
@@ -548,7 +543,7 @@ fun SetupFeatureLine(icon: ImageVector, label: String, note: String? = null) {
 
 @Composable
 fun SetupNote(icon: ImageVector, text: String, modifier: Modifier = Modifier, tone: Color = MaterialTheme.colorScheme.tertiaryContainer) {
-    Surface(color = tone, shape = RoundedCornerShape(18.dp), modifier = modifier.fillMaxWidth()) {
+    Surface(color = tone, shape = MaterialTheme.shapes.largeIncreased, modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -582,15 +577,17 @@ internal fun SetupTopBar(
                 enter = scaleIn(motion.spatial()) + fadeIn(motion.effects()),
                 exit = scaleOut(motion.fastEffects()) + fadeOut(motion.fastEffects()),
             ) {
-                IconButton(
-                    onClick = {
-                        haptic.quickClick()
-                        onBack()
-                    },
-                    enabled = enabled,
-                    shapes = IconButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                InamiTooltip("Back") {
+                    IconButton(
+                        onClick = {
+                            haptic.quickClick()
+                            onBack()
+                        },
+                        enabled = enabled,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    }
                 }
             }
         }

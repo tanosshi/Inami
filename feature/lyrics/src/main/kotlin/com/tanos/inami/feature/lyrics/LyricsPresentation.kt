@@ -3,7 +3,6 @@ package com.tanos.inami.feature.lyrics
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -152,7 +151,7 @@ internal fun rememberLyricsPresentation(
         val scrollSpec: AnimationSpec<Float> = when {
             !motion.enabled || animation == LyricsAnimation.NONE -> snap()
             animation == LyricsAnimation.BOUNCY && motion.decorative ->
-                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
+                motion.tuned(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
             animation == LyricsAnimation.SNAPPY -> motion.fastSpatial()
             else -> motion.slowSpatial()
         }

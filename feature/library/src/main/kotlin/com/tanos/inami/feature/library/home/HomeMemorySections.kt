@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.text.format.DateFormat
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -79,19 +80,21 @@ internal fun OnThisDayCard(
                 Text(memory.date.format(DayMonth), style = MaterialTheme.typography.titleLargeEmphasized)
                 Text(summary, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
-            FilledIconButton(
-                onClick = {
-                    haptic.successPulse()
-                    onPlay()
-                },
-                shapes = IconButtonDefaults.shapes(),
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = colors.tertiary,
-                    contentColor = colors.onTertiary,
-                ),
-                modifier = Modifier.size(52.dp),
-            ) {
-                Icon(Icons.Rounded.PlayArrow, contentDescription = "Play songs from this day")
+            InamiTooltip("Play songs from this day") {
+                FilledIconButton(
+                    onClick = {
+                        haptic.successPulse()
+                        onPlay()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = colors.tertiary,
+                        contentColor = colors.onTertiary,
+                    ),
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Icon(Icons.Rounded.PlayArrow, contentDescription = "Play songs from this day")
+                }
             }
         }
     }

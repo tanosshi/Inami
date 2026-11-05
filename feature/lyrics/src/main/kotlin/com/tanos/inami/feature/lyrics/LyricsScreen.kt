@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -365,7 +364,7 @@ fun YoutubeLyricsHeader(
             model = state.artworkUri,
             contentDescription = null,
             modifier = Modifier.size(48.dp),
-            shape = RoundedCornerShape(4.dp),
+            shape = MaterialTheme.shapes.extraSmall,
             requestSizePx = 96,
         )
         Spacer(modifier = Modifier.width(16.dp))
@@ -470,8 +469,7 @@ fun YoutubeTabs(
                 text = {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleSmallEmphasized,
                         color = if (selectedTabIndex == index) Color.White else Color.White.copy(alpha = 0.58f),
                     )
                 },
@@ -506,7 +504,7 @@ fun ShareButton(
                     .graphicsLayer { scaleX = -1f },
             )
             Spacer(modifier = Modifier.width(12.dp))
-            Text("Share", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("Share", style = MaterialTheme.typography.titleMediumEmphasized)
         }
     }
 }
@@ -613,8 +611,7 @@ fun PlainLyricsView(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.headlineMediumEmphasized,
             color = Color.White.copy(alpha = 0.8f),
         )
     }

@@ -260,7 +260,7 @@ private fun CreditsList(credits: List<WikimediaCredit>) {
                                     uriHandler.openSafely(credit.licenseUrl ?: credit.filePageUrl)
                                 },
                                 label = { Text(license) },
-                                shape = RoundedCornerShape(32.dp),
+                                shape = MaterialTheme.shapes.extraLargeIncreased,
                                 colors = AssistChipDefaults.assistChipColors(
                                     labelColor = MaterialTheme.colorScheme.primary,
                                 ),
@@ -287,7 +287,7 @@ internal fun WikimediaCreditsButton() {
         onClick = { haptic.quickClick(); show = true },
         label = { Text("Photo credits") },
         leadingIcon = { Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
     )
     if (show) WikimediaCreditsSheet(onDismiss = { show = false })
 }

@@ -1,5 +1,6 @@
 package com.tanos.inami.designsystem.component
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
@@ -205,20 +206,22 @@ fun MiniPlayerBar(
                             )
                         }
                     }
-                    IconButton(
-                        onClick = {
-                            haptic.raindropSplashClean()
-                            onSkipNext()
-                        },
-                        enabled = playbackEnabled && nextSong != null,
-                        shapes = IconButtonDefaults.shapes(),
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.SkipNext,
-                            contentDescription = "Skip to next",
-                            modifier = Modifier.size(27.dp),
-                        )
+                    InamiTooltip("Skip to next") {
+                        IconButton(
+                            onClick = {
+                                haptic.raindropSplashClean()
+                                onSkipNext()
+                            },
+                            enabled = playbackEnabled && nextSong != null,
+                            shapes = IconButtonDefaults.shapes(),
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                Icons.Filled.SkipNext,
+                                contentDescription = "Skip to next",
+                                modifier = Modifier.size(27.dp),
+                            )
+                        }
                     }
                 }
                 val progress by rememberLivePlaybackFraction(state, livePosition)

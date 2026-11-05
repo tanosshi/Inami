@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiErrorState
+import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedContent
@@ -14,21 +16,18 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.selected
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.MusicOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -46,15 +45,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
@@ -85,95 +81,21 @@ fun EmptyState(
     hint: String? = null,
     actionLabel: String? = null,
     onAction: () -> Unit = {},
+    icon: ImageVector = Icons.Outlined.MusicOff,
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(24.dp).semantics(mergeDescendants = true) {
-                liveRegion = LiveRegionMode.Polite
-            },
-        ) {
-            StateIllustration(
-                icon = Icons.Outlined.MusicOff,
-                containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            Text(
-                message,
-                style = MaterialTheme.typography.titleLargeEmphasized,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            if (hint != null) {
-                Text(
-                    hint,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
-            if (actionLabel != null) {
-                Button(
-                    onClick = onAction,
-                    shapes = ButtonDefaults.shapes(),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    Text(actionLabel)
-                }
-            }
-        }
-    }
+    InamiEmptyState(
+        message = message,
+        modifier = modifier,
+        icon = icon,
+        hint = hint,
+        actionLabel = actionLabel,
+        onAction = onAction,
+    )
 }
 
 @Composable
 fun ErrorState(message: String, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize().semantics(mergeDescendants = true) {
-            liveRegion = LiveRegionMode.Assertive
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(24.dp),
-        ) {
-            StateIllustration(
-                icon = Icons.Outlined.ErrorOutline,
-                containerColor = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-            )
-            Text(
-                message,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(top = 8.dp),
-            )
-        }
-    }
-}
-
-@Composable
-private fun StateIllustration(
-    icon: ImageVector,
-    containerColor: Color,
-    contentColor: Color,
-) {
-    Box(
-        modifier = Modifier
-            .size(96.dp)
-            .background(containerColor, InamiDecorativeShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = contentColor,
-        )
-    }
+    InamiErrorState(message = message, modifier = modifier)
 }
 
 @Composable

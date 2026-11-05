@@ -1,10 +1,10 @@
 package com.tanos.inami.feature.player
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
@@ -67,8 +67,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -113,7 +111,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
@@ -459,7 +456,7 @@ fun NowPlayingScreen(
     if (showLyricsSources) {
         LyricsSourcesDialog(report = lyricsSourceReport, onDismiss = { showLyricsSources = false })
     }
-    
+
     Box(modifier = modifier.fillMaxSize().onGloballyPositioned { rootCoordinates[0] = it }) {
         PlayerStyleTheme(style) {
         if (backdropColors != null) {
@@ -574,16 +571,18 @@ fun NowPlayingScreen(
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 androidx.compose.animation.AnimatedVisibility(
                                     visible = topActionsExpanded,
-                                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
-                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(),
+                                    enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(InamiMotion.current.effects()),
+                                    exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut(InamiMotion.current.effects()),
                                 ) {
                                     Row { topActions.forEach { actionButton(it) } }
                                 }
-                                IconButton(onClick = { topActionsExpanded = !topActionsExpanded }, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(
-                                        if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
-                                        contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
-                                    )
+                                InamiTooltip(if (topActionsExpanded) "Collapse actions" else "Expand actions") {
+                                    IconButton(onClick = { topActionsExpanded = !topActionsExpanded }, shapes = IconButtonDefaults.shapes()) {
+                                        Icon(
+                                            if (topActionsExpanded) Icons.Filled.ChevronRight else Icons.Filled.ChevronLeft,
+                                            contentDescription = if (topActionsExpanded) "Collapse actions" else "Expand actions",
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -990,8 +989,8 @@ fun NowPlayingScreen(
 
                             androidx.compose.animation.AnimatedVisibility(
                                 visible = showOneLineLyric && !showLyrics && lyricsAvailable && visibleLine != null,
-                                enter = fadeIn(),
-                                exit = fadeOut(),
+                                enter = fadeIn(InamiMotion.current.effects()),
+                                exit = fadeOut(InamiMotion.current.effects()),
                             ) {
                                 AnimatedContent(
                                     targetState = visibleLine,
@@ -1398,7 +1397,7 @@ internal fun PlayerActionButton(
             ),
     ) {
         val label = action.displayLabel(state, lyricsShown)
-        Crossfade(targetState = action.icon(state), animationSpec = tween(ActionIconMorphMs), label = "actionIcon") { icon ->
+        Crossfade(targetState = action.icon(state), animationSpec = InamiMotion.current.fastEffects(), label = "actionIcon") { icon ->
             Icon(
                 imageVector = icon,
                 contentDescription = label,
@@ -1410,7 +1409,6 @@ internal fun PlayerActionButton(
 }
 
 private const val PausedArtworkScale = 0.88f
-private const val ActionIconMorphMs = 220
 private const val ActiveActionCornerPercent = 30
 private const val ArtworkRegionTopPaddingDp = 28f
 private const val LyricSlotTopPaddingDp = 5f

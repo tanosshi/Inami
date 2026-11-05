@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
@@ -69,7 +68,7 @@ fun SegmentedListItem(
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner = animateDpAsState(
         targetValue = if (pressed && onClick != null) SegmentedListDefaults.PressedInnerCorner else SegmentedListDefaults.InnerCorner,
-        animationSpec = spring(dampingRatio = motion.damping(0.6f), stiffness = Spring.StiffnessMediumLow),
+        animationSpec = motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
         label = "segmentedInnerCorner",
     )
     val fill = animateColorAsState(containerColor, motion.effects(), label = "segmentedFill")
@@ -122,8 +121,7 @@ fun SegmentedListHeader(
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleSmallEmphasized,
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier
                 .weight(1f)

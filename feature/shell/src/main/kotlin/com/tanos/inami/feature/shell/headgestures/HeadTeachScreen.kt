@@ -1,10 +1,11 @@
 package com.tanos.inami.feature.shell.headgestures
 
-import androidx.activity.compose.BackHandler
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -111,7 +112,7 @@ internal fun HeadTeachScreen(
 ) {
     val motion = InamiMotion.current
     val colors = MaterialTheme.colorScheme
-    BackHandler(onBack = actions.close)
+    val backPreview = rememberPredictiveBack(onBack = actions.close)
     val capturing = ui.step == TeachStep.RECORD && ui.recorder is RecorderUi.Capturing
     val progress by animateFloatAsState(ui.progress, motion.slowSpatial(), label = "teachProgress")
     val amplitude by animateFloatAsState(if (capturing) 1f else 0f, motion.effects(), label = "teachWave")
@@ -129,15 +130,17 @@ internal fun HeadTeachScreen(
         }
         else -> null
     }
-    Surface(modifier.fillMaxSize(), color = colors.surface) {
+    Surface(modifier.fillMaxSize().predictiveBack(backPreview), color = colors.surface) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp, top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                IconButton(onClick = actions.close, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.Close, contentDescription = "Close")
+                InamiTooltip("Close") {
+                    IconButton(onClick = actions.close, shapes = IconButtonDefaults.shapes()) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                    }
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
@@ -235,7 +238,7 @@ private fun CoachLine(text: String) {
 @Composable
 private fun PausedBanner() {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = RoundedCornerShape(24.dp), color = colors.errorContainer) {
+    Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.errorContainer) {
         Row(
             Modifier.fillMaxWidth().padding(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -401,7 +404,7 @@ private fun TakeDots(ui: TeachUi, actions: TeachActions) {
             val kept = index < ui.kept.size
             val scale by animateFloatAsState(
                 if (kept) 1f else 0.82f,
-                spring(dampingRatio = motion.damping(0.45f), stiffness = 500f),
+                motion.tuned(dampingRatio = 0.45f, stiffness = 500f),
                 label = "takeDot",
             )
             val fill by animateColorAsState(if (kept) colors.tertiary else colors.surface, motion.effects(), label = "takeDotFill")
@@ -538,7 +541,7 @@ private fun RoundShapes(ui: TeachUi) {
             )
             val scale by animateFloatAsState(
                 if (outcome != null || running) 1f else 0.85f,
-                spring(dampingRatio = motion.damping(0.4f), stiffness = 450f),
+                motion.tuned(dampingRatio = 0.4f, stiffness = 450f),
                 label = "roundScale",
             )
             val shape = when (outcome) {
@@ -635,7 +638,7 @@ private fun StageOverlay(ui: TeachUi, modifier: Modifier) {
     AnimatedContent(
         targetState = bumps,
         transitionSpec = {
-            (scaleIn(spring(dampingRatio = motion.damping(0.4f), stiffness = 600f), initialScale = 0.4f) + fadeIn(motion.fastEffects())) togetherWith
+            (scaleIn(motion.tuned(dampingRatio = 0.4f, stiffness = 600f), initialScale = 0.4f) + fadeIn(motion.fastEffects())) togetherWith
                 (scaleOut(motion.fastSpatial(), targetScale = 1.3f) + fadeOut(motion.fastEffects()))
         },
         label = "bumpPop",

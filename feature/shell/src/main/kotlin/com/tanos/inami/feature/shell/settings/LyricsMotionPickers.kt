@@ -179,13 +179,16 @@ internal fun LineMotionPreview(animation: LyricsAnimation, modifier: Modifier) {
 @Composable
 internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
     val motion = InamiMotion.current
-    val transition = rememberInfiniteTransition(label = "wordStylePreview")
-    val beat by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = WORDS.toFloat(),
-        animationSpec = infiniteRepeatable(tween(WORD_LOOP_MS, easing = LinearEasing), RepeatMode.Restart),
-        label = "wordStyleBeat",
-    )
+    val beat = if (!motion.decorative) {
+        WORDS.toFloat()
+    } else {
+        rememberInfiniteTransition(label = "wordStylePreview").animateFloat(
+            initialValue = 0f,
+            targetValue = WORDS.toFloat(),
+            animationSpec = infiniteRepeatable(tween(WORD_LOOP_MS, easing = LinearEasing), RepeatMode.Restart),
+            label = "wordStyleBeat",
+        ).value
+    }
     val sung = MaterialTheme.colorScheme.primary
     val unsung = MaterialTheme.colorScheme.outlineVariant
     Box(modifier, contentAlignment = Alignment.CenterStart) {

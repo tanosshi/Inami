@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -136,8 +138,10 @@ private fun EnricherBehaviorScreen(
                 title = { Text("Enricher behaviour", maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 subtitle = { Text("$onCount of $totalCount places on", maxLines = 1) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -300,7 +304,7 @@ private data class PriorityEntry(val key: String, val label: String, val enabled
 @Composable
 private fun BehaviorHero(onCount: Int, total: Int) {
     Surface(
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.primaryContainer,
         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -368,7 +372,7 @@ private fun ContextRow(
                 Text(title, style = if (checked) MaterialTheme.typography.titleMediumEmphasized else MaterialTheme.typography.titleMedium)
                 Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Switch(checked = checked, onCheckedChange = onCheckedChange)
+            InamiSwitch(checked = checked, onCheckedChange = onCheckedChange)
         }
     }
 }
@@ -379,7 +383,7 @@ private fun PriorityList(entries: List<PriorityEntry>, onMove: (Int, Int) -> Uni
     val reorder = rememberReorderState()
     var rowHeightPx by remember { mutableFloatStateOf(1f) }
     val haptic = LocalHapticController.current
-    Column(Modifier.fillMaxWidth().animateContentSize(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         entries.forEachIndexed { index, entry ->
             val dragging = reorder.draggingIndex == index
             val top = if (index == 0) 24.dp else 6.dp
@@ -398,7 +402,7 @@ private fun PriorityList(entries: List<PriorityEntry>, onMove: (Int, Int) -> Uni
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.primary) {
+                    Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.primary) {
                         Text(
                             "${index + 1}",
                             style = MaterialTheme.typography.labelLarge,
@@ -440,7 +444,7 @@ private fun RaceRow(title: String, description: String, checked: Boolean, onChec
             Text(title, style = MaterialTheme.typography.bodyLarge)
             Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(
+        InamiSwitch(
             checked = checked,
             onCheckedChange = {
                 haptic.toggleSwitch()

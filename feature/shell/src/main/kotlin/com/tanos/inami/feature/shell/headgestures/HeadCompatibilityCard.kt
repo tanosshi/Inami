@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
 import androidx.compose.material.icons.filled.BluetoothDisabled
@@ -56,17 +55,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import com.tanos.inami.designsystem.theme.WarningSeed
+import com.tanos.inami.designsystem.theme.rememberCustomColorRoles
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import kotlin.math.roundToInt
@@ -97,32 +95,15 @@ private enum class Tone { NEUTRAL, WARNING, ERROR }
 
 private class ToneColors(val container: Color, val content: Color, val badge: Color, val onBadge: Color)
 
-/**
- * Material has no warning role, so amber is mixed a little toward the dynamic primary to sit in the
- * user's palette while still reading as "careful", not "broken".
- */
+/** Material has no warning role; amber is harmonised into the current scheme as its own tonal roles. */
 @Composable
 private fun toneColors(tone: Tone): ToneColors {
     val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < 0.5f
+    val warning = rememberCustomColorRoles(WarningSeed)
     return when (tone) {
         Tone.ERROR -> ToneColors(colors.errorContainer, colors.onErrorContainer, colors.error, colors.onError)
         Tone.NEUTRAL -> ToneColors(colors.surfaceContainerHigh, colors.onSurface, colors.secondaryContainer, colors.onSecondaryContainer)
-        Tone.WARNING -> if (dark) {
-            ToneColors(
-                container = lerp(Color(0xFF4A3500), colors.primaryContainer, 0.12f),
-                content = Color(0xFFFFDEA8),
-                badge = lerp(Color(0xFFFFB94C), colors.primary, 0.1f),
-                onBadge = Color(0xFF432C00),
-            )
-        } else {
-            ToneColors(
-                container = lerp(Color(0xFFFFE6B3), colors.primaryContainer, 0.12f),
-                content = Color(0xFF3D2A00),
-                badge = lerp(Color(0xFF8B5D00), colors.primary, 0.1f),
-                onBadge = Color.White,
-            )
-        }
+        Tone.WARNING -> ToneColors(warning.container, warning.onContainer, warning.color, warning.onColor)
     }
 }
 
@@ -237,7 +218,7 @@ internal fun HeadCompatibilityCard(
     val content by animateColorAsState(tone.content, motion.effects(), label = "compatibilityContent")
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = container,
         contentColor = content,
     ) {
@@ -257,7 +238,7 @@ internal fun HeadCompatibilityCard(
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     StatusBadge(compatibility, shown, pose)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(shown.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(shown.title, style = MaterialTheme.typography.titleMediumEmphasized)
                         Text(
                             shown.body,
                             style = MaterialTheme.typography.bodyMedium,
@@ -404,8 +385,7 @@ private fun FixChecklist(run: FixRun, compatibility: Compatibility, actions: Com
             }
             Text(
                 if (run.fixed) "Fixed. That's you!" else manual.orEmpty(),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleSmallEmphasized,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (!run.fixed && compatibility is Compatibility.NoBuds) {

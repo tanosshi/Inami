@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Close
@@ -81,14 +80,14 @@ fun SleepTimerSheet(
             ) {
                 sleepTimerPresetMinutes.forEach { minutes ->
                     AssistChip(
-                        shape = RoundedCornerShape(32.dp),
+                        shape = MaterialTheme.shapes.extraLargeIncreased,
                         onClick = { haptics.successPulse(); onStartDuration(minutes.minutes.inWholeMilliseconds) },
                         label = { Text("$minutes min") },
                     )
                 }
             }
             FilterChip(
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 selected = state is SleepTimerState.EndOfTrack,
                 onClick = { haptics.successPulse(); onStartEndOfTrack() },
                 label = { Text("End of current track") },

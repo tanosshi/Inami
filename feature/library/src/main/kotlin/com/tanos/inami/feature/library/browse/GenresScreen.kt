@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.ui.graphics.Shape
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
@@ -136,12 +137,12 @@ private fun GenresContent(
                     contentType = { it::class },
                 ) { entry ->
                     when (entry) {
-                        is GenreGridEntry.Header -> GenreSectionHeader(entry, Modifier.animateItem())
+                        is GenreGridEntry.Header -> GenreSectionHeader(entry, Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()))
                         is GenreGridEntry.Item -> GenreCard(
                             genre = entry.genre,
                             onLastFm = entry.onLastFm,
                             onClick = { onGenreClick(entry.genre.id, entry.genre.name) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                         )
                     }
                 }
@@ -227,7 +228,8 @@ private fun GenreCard(
     }
 }
 
-private val GenreCardShape = RoundedCornerShape(28.dp)
+private val GenreCardShape: Shape
+    @Composable get() = MaterialTheme.shapes.extraLarge
 private const val GenreCardAspect = 1.25f
 
 @Preview

@@ -1,5 +1,7 @@
 package com.tanos.inami.remote.ui
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -20,7 +21,6 @@ import androidx.compose.material.icons.filled.Devices
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -90,7 +90,7 @@ fun DeviceSelector(
             )
         }
     } else {
-        DropdownMenu(expanded = true, onDismissRequest = onDismiss) {
+        InamiDropdownMenu(expanded = true, onDismissRequest = onDismiss) {
             DeviceSelectorContent(
                 model = model,
                 error = error,
@@ -275,7 +275,7 @@ private fun DeviceRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.largeIncreased)
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -326,8 +326,10 @@ private fun DeviceRow(
         }
         secondaryAction?.let { (label, run) -> TextButton(onClick = run, shapes = ButtonDefaults.shapes()) { Text(label) } }
         if (onDetails != null) {
-            IconButton(onClick = onDetails, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Outlined.Info, contentDescription = "Device details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            InamiTooltip("Device details") {
+                IconButton(onClick = onDetails, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Outlined.Info, contentDescription = "Device details", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

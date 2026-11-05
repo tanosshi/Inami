@@ -144,7 +144,7 @@ internal fun PlayerLookPreview(
             style = style,
             artworkUri = artworkUri,
             palette = palette,
-            shape = RoundedCornerShape(32.dp),
+            shape = MaterialTheme.shapes.extraLargeIncreased,
             coverBottomFraction = 1.0f,
         ) {
         Column(
@@ -191,7 +191,7 @@ internal fun PlayerLookPreview(
                             model = artworkUri,
                             contentDescription = null,
                             modifier = Modifier.size(168.dp),
-                            shape = RoundedCornerShape(28.dp),
+                            shape = MaterialTheme.shapes.extraLarge,
                         )
                     }
                 }
@@ -222,11 +222,10 @@ internal fun PlayerLookPreview(
                         Text(
                             songTitle,
                             style = when (style.titleSize) {
-                                PlayerTitleSize.COMPACT -> MaterialTheme.typography.titleSmall
-                                PlayerTitleSize.REGULAR -> MaterialTheme.typography.titleMedium
-                                PlayerTitleSize.LARGE -> MaterialTheme.typography.titleLarge
+                                PlayerTitleSize.COMPACT -> MaterialTheme.typography.titleSmallEmphasized
+                                PlayerTitleSize.REGULAR -> MaterialTheme.typography.titleMediumEmphasized
+                                PlayerTitleSize.LARGE -> MaterialTheme.typography.titleLargeEmphasized
                             },
-                            fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = if (style.marqueeTitle) TextOverflow.Clip else TextOverflow.Ellipsis,
                             textAlign = textAlign,
@@ -424,8 +423,7 @@ private fun PreviewLyrics() {
         Text("And you don't seem to understand", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(
             "A shame, you seemed an honest man",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
+            style = MaterialTheme.typography.titleMediumEmphasized,
             color = MaterialTheme.colorScheme.primary,
             textAlign = TextAlign.Center,
         )

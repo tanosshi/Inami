@@ -2,8 +2,15 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.ui.graphics.Shape
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import androidx.compose.material3.LinearWavyProgressIndicator
+import com.tanos.inami.designsystem.delayedBy
 import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.AnimatedContentTransitionScope
 import com.tanos.inami.feature.shell.BuildConfig
 import com.tanos.inami.designsystem.InamiMotion
@@ -12,7 +19,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ContentTransform
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -40,7 +46,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,7 +64,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.ManageSearch
@@ -95,23 +99,15 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -144,7 +140,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -173,7 +168,6 @@ import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
-import androidx.compose.ui.unit.sp
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.PlayerSwipeMode
 import com.tanos.inami.model.ProfileUiState
@@ -226,7 +220,7 @@ internal fun LyricsIndexCard(
                     }
 
                     is IndexState.Indexing -> {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { displayedState.progress.coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -261,7 +255,7 @@ internal fun LyricsIndexCard(
                     }
 
                     is IndexState.Paused -> {
-                        LinearProgressIndicator(
+                        LinearWavyProgressIndicator(
                             progress = { displayedState.progress.coerceIn(0f, 1f) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -772,7 +766,7 @@ fun SettingsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
                         FilterChip(
-                            shape = RoundedCornerShape(32.dp),
+                            shape = MaterialTheme.shapes.extraLargeIncreased,
                             selected = settings.crossfadeCurve == option,
                             onClick = { 
                                 haptic.quickClick()
@@ -1505,7 +1499,7 @@ fun FontPicker(
         )
         Box {
             Surface(
-                shape = RoundedCornerShape(14.dp),
+                shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.primaryContainer,
                 onClick = { haptic.quickClick(); expanded = true },
             ) {
@@ -1515,24 +1509,20 @@ fun FontPicker(
                     modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
                 )
             }
-            DropdownMenu(
+            InamiDropdownMenu(
                 expanded = expanded,
                 onDismissRequest = { expanded = false },
             ) {
                 options.forEach { font ->
                     val label = appFontDisplayName(font)
-                    DropdownMenuItem(
+                    InamiDropdownMenuItem(
                         text = {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.titleMedium.copy(fontFamily = appFontFamily(font)),
                             )
                         },
-                        leadingIcon = if (font == selected) {
-                            { Icon(Icons.Filled.Check, contentDescription = null) }
-                        } else {
-                            null
-                        },
+                        selected = font == selected,
                         onClick = {
                             haptic.quickClick()
                             onSelect(font)
@@ -1639,11 +1629,13 @@ private fun SettingsCategoryHeader(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (showBack) {
-            IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back to settings",
-                )
+            InamiTooltip("Back to settings") {
+                IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to settings",
+                    )
+                }
             }
         }
         Surface(
@@ -1662,8 +1654,7 @@ private fun SettingsCategoryHeader(
         Column(Modifier.weight(1f)) {
             Text(
                 text = category.title,
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.headlineSmallEmphasized,
             )
             Text(
                 text = category.description,
@@ -1785,7 +1776,7 @@ fun SwitchRow(
                 color = if (enabled) subtitleColor else subtitleColor.copy(alpha = DisabledSwitchRowTextAlpha),
             )
         }
-        Switch(
+        InamiSwitch(
             checked = shown,
             onCheckedChange = null,
             enabled = enabled,
@@ -1793,7 +1784,8 @@ fun SwitchRow(
     }
 }
 
-private val SwitchRowStandaloneShape = RoundedCornerShape(8.dp)
+private val SwitchRowStandaloneShape: Shape
+    @Composable get() = MaterialTheme.shapes.small
 private const val DisabledSwitchRowTextAlpha = 0.38f
 
 private const val PendingSwitchTimeoutMillis = 2_000L
@@ -1804,27 +1796,18 @@ internal fun PlayerSwipeModeSelector(
     onSelect: (PlayerSwipeMode) -> Unit,
 ) {
     val entries = listOf(PlayerSwipeMode.ARTWORK, PlayerSwipeMode.FULL_PAGE)
-    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        entries.forEachIndexed { index, mode ->
-            SegmentedButton(
-                selected = mode == selected,
-                onClick = { onSelect(mode) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = entries.size,
-                ),
-                modifier = Modifier.weight(1f),
-                label = {
-                    Text(
-                        when (mode) {
-                            PlayerSwipeMode.ARTWORK -> "Album art"
-                            PlayerSwipeMode.FULL_PAGE -> "Whole page"
-                        },
-                    )
-                },
-            )
-        }
-    }
+    InamiConnectedChoiceGroup(
+        options = entries,
+        selected = selected,
+        onSelect = onSelect,
+        label = { mode ->
+            when (mode) {
+                PlayerSwipeMode.ARTWORK -> "Album art"
+                PlayerSwipeMode.FULL_PAGE -> "Whole page"
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }
 
 @Composable
@@ -2270,7 +2253,7 @@ private fun AnimatedSettingsChip(
     )
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(32.dp),
+        shape = MaterialTheme.shapes.extraLargeIncreased,
         color = containerColor,
         contentColor = contentColor,
     ) {
@@ -2289,17 +2272,14 @@ fun <S> fadeThroughSpec(): AnimatedContentTransitionScope<S>.() -> ContentTransf
     return { fadeThroughTransition(motion) }
 }
 
-// The incoming fade keeps a delayed tween: fade-through needs the outgoing content gone first,
-// which a spring cannot express.
-internal fun InamiMotion.fadeThroughEnter(): FiniteAnimationSpec<Float> =
-    if (enabled) tween(durationMillis = FADE_THROUGH_ENTER_MS, delayMillis = FADE_THROUGH_DELAY_MS) else snap()
+// Fade-through: the incoming fade waits until the outgoing content is gone.
+internal fun InamiMotion.fadeThroughEnter(): FiniteAnimationSpec<Float> = effects<Float>().delayedBy(FADE_THROUGH_DELAY_MS)
 
 fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
     (fadeIn(motion.fadeThroughEnter()) + slideInVertically(motion.spatial()) { it / 10 }) togetherWith
         (fadeOut(motion.effects()) +
             slideOutVertically(motion.spatial()) { -it / 12 })
 
-private const val FADE_THROUGH_ENTER_MS = 420
 private const val FADE_THROUGH_DELAY_MS = 60
 
 @Composable
@@ -2494,7 +2474,7 @@ private fun VolumeNormalizationSettings(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 VolumeNormalizationStrength.entries.forEach { option ->
                     FilterChip(
-                        shape = RoundedCornerShape(32.dp),
+                        shape = MaterialTheme.shapes.extraLargeIncreased,
                         selected = strength == option,
                         onClick = {
                             haptic.quickClick()
@@ -2619,7 +2599,7 @@ private fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - valu
 
 @Composable
 private fun RgbSliderBox(selected: Long?, isDark: Boolean, onSelect: (Long?) -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
+    val shape = MaterialTheme.shapes.largeIncreased
     val haptic = LocalHapticController.current
     var fraction by remember { mutableFloatStateOf(selected?.let(::hueFraction) ?: 0f) }
     val accentGradient = remember(isDark) {

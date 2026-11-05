@@ -1,11 +1,10 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.ui.graphics.Shape
 import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -123,7 +121,7 @@ private fun GenreTagCloud(
     var revealed by rememberSaveable { mutableStateOf(false) }
     val reveal = remember { Animatable(if (revealed) 1f else 0f) }
     val revealSpec = if (InamiMotion.current.enabled) {
-        tween<Float>(REVEAL_DURATION_MS, easing = FastOutSlowInEasing)
+        InamiMotion.current.slowEffects<Float>()
     } else {
         snap()
     }
@@ -266,8 +264,8 @@ private fun cloudTagColor(score: Float, stableId: String, colors: ColorScheme): 
 }
 
 private const val MINIMUM_GENRE_COUNT = 6
-private const val REVEAL_DURATION_MS = 900
 private const val REVEAL_STAGGER = 0.6f
 private val TAG_GAP = 6.dp
 private val EDGE_PADDING = 8.dp
-private val TAG_SHAPE = RoundedCornerShape(8.dp)
+private val TAG_SHAPE: Shape
+    @Composable get() = MaterialTheme.shapes.small

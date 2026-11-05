@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LinearProgressIndicator
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedContent
@@ -17,7 +20,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -54,7 +56,6 @@ import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -62,8 +63,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -71,7 +70,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -81,7 +79,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.ui.window.Dialog
@@ -143,7 +140,7 @@ internal fun SpecificEnrichmentSheet(
                 }
                 if (enabledGroups.isEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                         color = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ) {
@@ -326,13 +323,14 @@ fun MetadataEnricherSettingsRoute(
         if (selected == null) selected = settings.metadataEnricherOptions
         if (customProviders == null) customProviders = settings.customMetadataProviders
     }
+    val motion = InamiMotion.current
     AnimatedContent(
         targetState = page,
         transitionSpec = {
             if (targetState != EnricherPage.PROVIDERS) {
-                slideInHorizontally { it } + fadeIn() togetherWith slideOutHorizontally { -it / 3 } + fadeOut()
+                slideInHorizontally(motion.spatial()) { it } + fadeIn(motion.effects()) togetherWith slideOutHorizontally(motion.spatial()) { -it / 3 } + fadeOut(motion.effects())
             } else {
-                slideInHorizontally { -it / 3 } + fadeIn() togetherWith slideOutHorizontally { it } + fadeOut()
+                slideInHorizontally(motion.spatial()) { -it / 3 } + fadeIn(motion.effects()) togetherWith slideOutHorizontally(motion.spatial()) { it } + fadeOut(motion.effects())
             }
         },
         label = "custom provider screen",
@@ -409,7 +407,7 @@ fun MetadataEnricherSettingsScreen(
         MetadataEnricherOption.COMMENTS_SOUNDCLOUD in selected
     val selectedProgress by animateFloatAsState(
         targetValue = selectedCount.toFloat() / providerCount.coerceAtLeast(1),
-        animationSpec = spring(),
+        animationSpec = InamiMotion.current.spatial(),
         label = "enricher selection progress",
     )
 
@@ -427,13 +425,10 @@ fun MetadataEnricherSettingsScreen(
     Scaffold(
         modifier = modifier,
         topBar = {
-            TopAppBar(
-                title = { Text("Customize enricher") },
-                navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
+            InamiTopBar(
+                title = "Customize enricher",
+                onNavigateUp = onNavigateUp,
+                navigationLabel = "Back",
             )
         },
         bottomBar = {
@@ -441,13 +436,13 @@ fun MetadataEnricherSettingsScreen(
                 Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), contentAlignment = Alignment.Center) {
                     Button(
                         onClick = onSave,
-                        modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).animateContentSize(),
+                        modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).animateContentSize(InamiMotion.current.spatial()),
                         shapes = ButtonDefaults.shapes(),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null)
                         AnimatedContent(
                             targetState = selectedCount,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = InamiMotion.current.crossfade(),
                             label = "save selection label",
                         ) { count ->
                             Text(
@@ -500,7 +495,7 @@ fun MetadataEnricherSettingsScreen(
                                 )
                                 AnimatedContent(
                                     targetState = selectedCount,
-                                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                    transitionSpec = InamiMotion.current.crossfade(),
                                     label = "selection summary",
                                 ) { count ->
                                     Text(
@@ -537,7 +532,7 @@ fun MetadataEnricherSettingsScreen(
                         ) {
                             AnimatedContent(
                                 targetState = allEnabled,
-                                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                transitionSpec = InamiMotion.current.crossfade(),
                                 label = "toggle all label",
                             ) { enabled ->
                                 Text(if (enabled) "Disable everything" else "Enable everything")
@@ -567,7 +562,7 @@ fun MetadataEnricherSettingsScreen(
                                 MaterialTheme.colorScheme.surfaceContainer
                             },
                             tonalElevation = if (enabledCount > 0) 2.dp else 0.dp,
-                            modifier = Modifier.animateContentSize(),
+                            modifier = Modifier.animateContentSize(InamiMotion.current.spatial()),
                         ) {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 Row(
@@ -611,7 +606,7 @@ fun MetadataEnricherSettingsScreen(
                                 ) {
                                     group.options.forEach { (option, label) ->
                                         FilterChip(
-                                            shape = RoundedCornerShape(32.dp),
+                                            shape = MaterialTheme.shapes.extraLargeIncreased,
                                             selected = option in selected,
                                             onClick = { toggle(option, option !in selected) },
                                             label = { Text(label) },
@@ -627,7 +622,7 @@ fun MetadataEnricherSettingsScreen(
                                     }
                                     groupCustomProviders.forEach { provider ->
                                         FilterChip(
-                                            shape = RoundedCornerShape(32.dp),
+                                            shape = MaterialTheme.shapes.extraLargeIncreased,
                                             selected = provider.enabled,
                                             onClick = {
                                                 onCustomProvidersChange(
@@ -669,11 +664,11 @@ fun MetadataEnricherSettingsScreen(
                         } else {
                             MaterialTheme.colorScheme.surfaceContainer
                         },
-                        modifier = Modifier.fillMaxWidth().animateContentSize(),
+                        modifier = Modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
                     ) {
                         AnimatedContent(
                             targetState = showAdvancedDisclaimer,
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            transitionSpec = InamiMotion.current.crossfade(),
                             label = "advanced provider disclaimer",
                         ) { showDisclaimer ->
                             if (showDisclaimer) {

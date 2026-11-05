@@ -176,7 +176,7 @@ internal fun HeadStage(
                 detectHorizontalDragGestures(
                     onDragEnd = {
                         scope.launch {
-                            cameraOffset.animateTo(0f, spring(dampingRatio = motion.damping(0.55f), stiffness = Spring.StiffnessLow))
+                            cameraOffset.animateTo(0f, motion.tuned(dampingRatio = 0.55f, stiffness = Spring.StiffnessLow))
                         }
                     },
                     onDragCancel = { scope.launch { cameraOffset.animateTo(0f, motion.spatial()) } },
@@ -267,7 +267,7 @@ private fun StageBackdrop(mood: StageMood, color: Color, modifier: Modifier) {
         to = mood.ordinal
         if (motion.decorative) {
             progress.snapTo(0f)
-            progress.animateTo(1f, spring(dampingRatio = motion.damping(0.62f), stiffness = Spring.StiffnessLow))
+            progress.animateTo(1f, motion.tuned(dampingRatio = 0.62f, stiffness = Spring.StiffnessLow))
         } else {
             progress.snapTo(1f)
         }

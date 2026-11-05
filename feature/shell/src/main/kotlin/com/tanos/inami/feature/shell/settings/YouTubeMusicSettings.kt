@@ -1,10 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.InamiMotion
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -80,7 +77,7 @@ internal fun YouTubeMusicSettingsContent(
         AnimatedContent(
             targetState = connection,
             contentKey = { it::class },
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            transitionSpec = InamiMotion.current.crossfade(),
             label = "youtubeMusicAccount",
         ) { state -> AccountCard(state, actions) }
     }
@@ -155,7 +152,7 @@ private fun AccountCard(connection: YouTubeMusicConnection, actions: YouTubeMusi
         is YouTubeMusicConnection.Error -> colors.errorContainer to colors.onErrorContainer
         else -> colors.surfaceContainerHigh to colors.onSurface
     }
-    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp), color = container, contentColor = content) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.extraLarge, color = container, contentColor = content) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -207,7 +204,7 @@ private fun AccountCard(connection: YouTubeMusicConnection, actions: YouTubeMusi
                                     model = playlist.thumbnailUrl,
                                     contentDescription = null,
                                     modifier = Modifier.size(76.dp),
-                                    shape = RoundedCornerShape(16.dp),
+                                    shape = MaterialTheme.shapes.large,
                                     fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                                 )
                                 Text(

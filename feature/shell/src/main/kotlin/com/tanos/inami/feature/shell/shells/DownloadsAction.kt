@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.shells
 
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.IconButtonDefaults
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -29,19 +32,22 @@ internal fun DownloadsAction(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn() + scaleIn(),
-        exit = fadeOut() + scaleOut(),
+        enter = fadeIn(InamiMotion.current.effects()) + scaleIn(InamiMotion.current.spatial()),
+        exit = fadeOut(InamiMotion.current.effects()) + scaleOut(InamiMotion.current.spatial()),
     ) {
         BadgedBox(badge = { Badge() }) {
-            IconButton(
-                onClick = { haptic.quickClick(); onClick() },
-                modifier = Modifier.testTag("downloads_action"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Download,
-                    contentDescription = "Open downloads",
-                    tint = tint,
-                )
+            InamiTooltip("Open downloads") {
+                IconButton(
+                    shapes = IconButtonDefaults.shapes(),
+                    onClick = { haptic.quickClick(); onClick() },
+                    modifier = Modifier.testTag("downloads_action"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Download,
+                        contentDescription = "Open downloads",
+                        tint = tint,
+                    )
+                }
             }
         }
     }

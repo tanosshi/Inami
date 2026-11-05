@@ -4,7 +4,6 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -87,9 +86,9 @@ internal fun PlayerBackdropLayer(
 ) {
     val fullBleed = style.coverStyle == com.tanos.inami.model.PlayerCoverStyle.FULL_BLEED && heroBottom > 0.dp
     val glass = style.controlStyle == PlayerControlStyle.GLASS
-    val heroAlpha by animateFloatAsState(if (fullBleed && !focusLyrics) 1f else 0f, tween(350), label = "heroAlpha")
-    val heroBlur by animateDpAsState(if (focusLyrics) 32.dp else 0.dp, tween(350), label = "heroBlur")
-    val veil by animateFloatAsState(if (focusLyrics) 1f else 0f, tween(350), label = "lyricsVeil")
+    val heroAlpha by animateFloatAsState(if (fullBleed && !focusLyrics) 1f else 0f, InamiMotion.current.effects(), label = "heroAlpha")
+    val heroBlur by animateDpAsState(if (focusLyrics) 32.dp else 0.dp, InamiMotion.current.effects(), label = "heroBlur")
+    val veil by animateFloatAsState(if (focusLyrics) 1f else 0f, InamiMotion.current.effects(), label = "lyricsVeil")
     val dim = style.dimPercent / 100f
     val veilStrength = if (style.backdrop == PlayerBackdrop.FLUID) 0.4f else 1f
     val heroFade = style.coverFadePercent / 100f
@@ -122,7 +121,7 @@ internal fun PlayerBackdropLayer(
         if (heroAlpha > 0.001f && artworkUri != null) {
             Crossfade(
                 targetState = artworkUri,
-                animationSpec = tween(400),
+                animationSpec = InamiMotion.current.slowEffects(),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .fillMaxWidth()

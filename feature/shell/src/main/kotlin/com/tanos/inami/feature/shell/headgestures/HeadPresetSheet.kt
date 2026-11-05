@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.headgestures
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
@@ -114,7 +114,7 @@ internal fun PresetSheet(
                         color = colors.onSurfaceVariant,
                     )
                 }
-                Switch(
+                InamiSwitch(
                     checked = preset.enabled,
                     onCheckedChange = {
                         haptic.toggleSwitch()
@@ -123,7 +123,7 @@ internal fun PresetSheet(
                     modifier = Modifier.semantics { role = Role.Switch },
                 )
             }
-            Surface(shape = RoundedCornerShape(28.dp), color = colors.surfaceContainerHigh) {
+            Surface(shape = MaterialTheme.shapes.extraLarge, color = colors.surfaceContainerHigh) {
                 Column(Modifier.padding(bottom = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     HeadStage(
                         pose = pose,

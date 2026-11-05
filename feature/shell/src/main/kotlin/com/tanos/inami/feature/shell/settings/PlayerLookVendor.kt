@@ -208,7 +208,7 @@ internal fun VendorPlayerPreview(
     VendorPlayerTheme(settings) {
         Surface(
             modifier = modifier.semantics { contentDescription = "${vendor.displayName()} player preview" },
-            shape = RoundedCornerShape(28.dp),
+            shape = MaterialTheme.shapes.extraLarge,
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {

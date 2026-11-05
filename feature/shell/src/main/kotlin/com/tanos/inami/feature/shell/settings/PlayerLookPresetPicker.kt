@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.material3.DropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.DistributionChannel
 import androidx.compose.animation.animateColorAsState
@@ -39,8 +43,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
@@ -107,20 +109,20 @@ private fun SavedLookMenu(
     onShare: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(if (applied) "Applied" else "Apply") },
+    InamiDropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        InamiDropdownMenuItem(
+            text = if (applied) "Applied" else "Apply",
             leadingIcon = { Icon(if (applied) Icons.Rounded.Check else Icons.Rounded.Brush, contentDescription = null) },
             enabled = !applied,
             onClick = onApply,
         )
-        DropdownMenuItem(
-            text = { Text("Rename") },
+        InamiDropdownMenuItem(
+            text = "Rename",
             leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
             onClick = onRename,
         )
-        DropdownMenuItem(
-            text = { Text("Share") },
+        InamiDropdownMenuItem(
+            text = "Share",
             leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
             onClick = onShare,
         )
@@ -238,15 +240,17 @@ internal fun PlayerLookPresetPicker(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            FilledTonalIconButton(
-                onClick = {
-                    haptic.quickClick()
-                    onUndo()
-                },
-                enabled = canUndo,
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+            InamiTooltip("Undo last change") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onUndo()
+                    },
+                    enabled = canUndo,
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
+                }
             }
         }
         LazyRow(
@@ -269,7 +273,7 @@ internal fun PlayerLookPresetPicker(
                                 onCustomSelected(custom)
                             }
                         },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -281,7 +285,7 @@ internal fun PlayerLookPresetPicker(
                         onSavedSelected(look)
                     }
                 }
-                Box(Modifier.animateItem()) {
+                Box(Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())) {
                     PresetCard(
                         title = look.name,
                         vendor = look.look.uiPreset,
@@ -336,7 +340,7 @@ internal fun PlayerLookPresetPicker(
                             onPresetSelected(preset)
                         }
                     },
-                    modifier = Modifier.animateItem(),
+                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                 )
             }
         }
@@ -456,7 +460,7 @@ private fun PresetSchematic(style: PlayerStyle, artworkUri: String?) {
                     model = artworkUri,
                     contentDescription = null,
                     modifier = Modifier.fillMaxWidth().height(ThumbWidth - 26.dp),
-                    shape = RoundedCornerShape(10.dp),
+                    shape = MaterialTheme.shapes.medium,
                 )
             }
         }
@@ -481,7 +485,7 @@ private fun SchematicPlay(style: PlayerStyle) {
     val glass = style.controlStyle == PlayerControlStyle.GLASS
     val (width, shape) = when (style.playButtonStyle) {
         PlayButtonStyle.PILL -> 52.dp to CircleShape
-        PlayButtonStyle.SHAPE -> 26.dp to RoundedCornerShape(9.dp)
+        PlayButtonStyle.SHAPE -> 26.dp to MaterialTheme.shapes.small
         PlayButtonStyle.CIRCLE -> 26.dp to CircleShape
         PlayButtonStyle.GLYPH -> 26.dp to CircleShape
     }

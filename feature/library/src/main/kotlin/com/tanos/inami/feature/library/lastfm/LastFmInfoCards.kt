@@ -1,10 +1,8 @@
 package com.tanos.inami.feature.library.lastfm
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
@@ -151,7 +148,7 @@ fun LastFmTrackCard(
 private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp, content: @Composable (T) -> Unit) {
     AnimatedContent(
         targetState = lookup,
-        transitionSpec = { fadeIn() togetherWith fadeOut() },
+        transitionSpec = InamiMotion.current.crossfade(),
         contentKey = { it is Lookup.Ready },
         label = "lastFmCard",
         modifier = modifier,
@@ -159,7 +156,7 @@ private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp
         when (state) {
             Lookup.Loading -> Surface(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
-                shape = RoundedCornerShape(28.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainer,
             ) {
                 Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -171,11 +168,11 @@ private fun <T> LastFmCardFrame(lookup: Lookup<T>, modifier: Modifier, inset: Dp
             is Lookup.Ready -> state.value?.let { value ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = inset, vertical = 8.dp),
-                    shape = RoundedCornerShape(28.dp),
+                    shape = MaterialTheme.shapes.extraLarge,
                     color = MaterialTheme.colorScheme.surfaceContainer,
                 ) {
                     Column(
-                        Modifier.padding(20.dp).animateContentSize(),
+                        Modifier.padding(20.dp).animateContentSize(InamiMotion.current.spatial()),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         CardHeader()
@@ -259,7 +256,7 @@ private fun SimilarArtists(artists: List<LastFmSimilarArtist>, onOpenArtist: (St
     LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(end = 4.dp)) {
         items(artists, key = { it.name }) { artist ->
             Column(
-                Modifier.width(84.dp).clip(RoundedCornerShape(16.dp)).clickable {
+                Modifier.width(84.dp).clip(MaterialTheme.shapes.large).clickable {
                     haptic.quickClick()
                     onOpenArtist(artist.name)
                 },

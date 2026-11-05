@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
@@ -32,8 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -226,7 +225,7 @@ fun StreamResultsList(
                                     onPlay = { onPlay(track) },
                                     onEnqueue = { onEnqueue(track) },
                                     onDownload = { format -> onDownload(track, format) },
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                                     searchQuery = searchQuery,
                                 )
                             }
@@ -318,7 +317,7 @@ private fun OnlinePlaylistSearchRow(
                     model = playlist.thumbnailUrl,
                     contentDescription = null,
                     modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = MaterialTheme.shapes.small,
                 )
             } else {
                 Icon(
@@ -336,8 +335,7 @@ private fun OnlinePlaylistSearchRow(
 internal fun SectionLabel(text: String) {
     Text(
         text = text,
-        style = MaterialTheme.typography.headlineSmall,
-        fontWeight = FontWeight.Bold,
+        style = MaterialTheme.typography.headlineSmallEmphasized,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 22.dp, bottom = 10.dp),
     )
@@ -380,8 +378,7 @@ private fun RemoteArtistRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = remember(artist.name, searchQuery) { highlightSearchMatch(artist.name, searchQuery) },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMediumEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -422,7 +419,7 @@ internal fun LocalSongRow(
                 model = song.artworkUri,
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                shape = RoundedCornerShape(8.dp),
+                shape = MaterialTheme.shapes.small,
             )
             Column(modifier = Modifier.weight(1f)) {
                 val highlight = SpanStyle(color = MaterialTheme.colorScheme.primary)
@@ -478,32 +475,17 @@ internal fun EmptyState(
     title: String,
     body: String,
     modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: () -> Unit = {},
 ) {
-    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.padding(32.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.padding(bottom = 4.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                textAlign = TextAlign.Center,
-            )
-            Text(
-                text = body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
+    InamiEmptyState(
+        message = title,
+        modifier = modifier,
+        icon = icon,
+        hint = body,
+        actionLabel = actionLabel,
+        onAction = onAction,
+    )
 }
 
 @Preview(showBackground = true)

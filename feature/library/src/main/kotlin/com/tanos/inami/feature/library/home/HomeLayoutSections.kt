@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.home
 
+import androidx.compose.material3.ContainedLoadingIndicator
+import com.tanos.inami.designsystem.delayedBy
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.animation.AnimatedContent
@@ -9,8 +11,6 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateColorAsState
@@ -18,7 +18,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.material.icons.filled.Cloud
-import androidx.compose.material3.LoadingIndicator
 import com.tanos.inami.model.SongSource
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -46,7 +45,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -169,7 +167,7 @@ internal val HomeSection.icon: ImageVector
 internal fun HomeSectionPlaceholder(section: HomeSection, hint: String, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.padding(horizontal = HomeEdgePadding),
-        shape = RoundedCornerShape(28.dp),
+        shape = MaterialTheme.shapes.extraLarge,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Row(
@@ -301,15 +299,15 @@ internal fun BoxScope.OnlinePickOverlay(
     }
     AnimatedVisibility(
         visible = resolving,
-        enter = fadeIn(),
-        exit = fadeOut(),
+        enter = fadeIn(InamiMotion.current.effects()),
+        exit = fadeOut(InamiMotion.current.effects()),
         modifier = Modifier.matchParentSize(),
     ) {
         Box(
-            modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxSize(),
             contentAlignment = Alignment.Center,
         ) {
-            LoadingIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+            ContainedLoadingIndicator(modifier = Modifier.size(44.dp))
         }
     }
 }
@@ -347,7 +345,7 @@ internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
         items(columns, key = { column -> "quick-${column.first().id}" }) { column ->
             Surface(
                 modifier = Modifier.width(300.dp),
-                shape = RoundedCornerShape(24.dp),
+                shape = MaterialTheme.shapes.extraLarge,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
             ) {
                 Column(Modifier.padding(vertical = 6.dp)) {
@@ -360,7 +358,7 @@ internal fun QuickPicksRow(songs: List<Song>, onSongClick: (Long) -> Unit) {
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            ArtworkImage(song.artworkUri, null, Modifier.size(48.dp), RoundedCornerShape(12.dp))
+                            ArtworkImage(song.artworkUri, null, Modifier.size(48.dp), MaterialTheme.shapes.medium)
                             Column(Modifier.weight(1f)) {
                                 Text(song.title, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Text(
@@ -402,12 +400,12 @@ internal fun QuickPlaylistGrid(playlists: List<Playlist>, onPlaylistClick: (Play
                             .fillMaxHeight()
                             .heightIn(min = 64.dp)
                             .pressScale(interaction, pressedScale = 0.96f)
-                            .clip(RoundedCornerShape(20.dp))
+                            .clip(MaterialTheme.shapes.largeIncreased)
                             .clickable(interactionSource = interaction, indication = null, role = Role.Button) {
                                 haptic.quickClick()
                                 onPlaylistClick(playlist)
                             },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                         color = container,
                         contentColor = content,
                     ) {
@@ -452,8 +450,6 @@ private fun PlaylistCover(playlist: Playlist, modifier: Modifier) {
 }
 
 private const val SPEED_DIAL_PAGE = 9
-private const val TILE_SWAP_MS = 320
-private const val TILE_EXIT_MS = 160
 private const val TILE_STAGGER_MS = 35
 private const val TILE_STAGGER_CAP = 8
 
@@ -464,9 +460,9 @@ private const val TILE_STAGGER_CAP = 8
 internal fun AnimatedContentTransitionScope<Song>.homeTileSwap(motion: InamiMotion, order: Int): ContentTransform {
     if (!motion.enabled) return EnterTransition.None togetherWith ExitTransition.None
     val delay = order.coerceAtMost(TILE_STAGGER_CAP) * TILE_STAGGER_MS
-    val enter = fadeIn(tween(TILE_SWAP_MS, delay, FastOutSlowInEasing)) +
-        scaleIn(tween(TILE_SWAP_MS, delay, FastOutSlowInEasing), initialScale = 0.9f)
-    return enter togetherWith fadeOut(tween(TILE_EXIT_MS, delay)) using SizeTransform(clip = false)
+    val enter = fadeIn(motion.effects<Float>().delayedBy(delay)) +
+        scaleIn(motion.spatial<Float>().delayedBy(delay), initialScale = 0.9f)
+    return enter togetherWith fadeOut(motion.fastEffects<Float>().delayedBy(delay)) using SizeTransform(clip = false)
 }
 private const val QUICK_PICK_COLUMN = 4
 private const val MIN_SPEED_DIAL = 12

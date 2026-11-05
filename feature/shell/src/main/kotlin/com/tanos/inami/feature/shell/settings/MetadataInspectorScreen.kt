@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,6 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,8 +68,10 @@ fun MetadataInspectorScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            InamiTooltip("Back") {
+                IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
             }
             Text(
                 text = "Metadata inspector",
@@ -182,10 +184,12 @@ private fun MetadataRow(
                 }
                 TextButton(onClick = { haptic.quickClick(); onViewDetails() }, shapes = ButtonDefaults.shapes()) { Text("View JSON") }
                 if (isRefreshing) {
-                    CircularProgressIndicator(modifier = Modifier.padding(end = 8.dp))
+                    LoadingIndicator(modifier = Modifier.padding(end = 8.dp))
                 } else {
-                    IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
+                    InamiTooltip("Refresh metadata") {
+                        IconButton(onClick = { haptic.quickClick(); onRefresh() }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Default.Refresh, contentDescription = "Refresh metadata")
+                        }
                     }
                 }
             }

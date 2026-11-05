@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.home
 
+import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -204,7 +205,7 @@ private fun RecentlyAddedList(
                 val isFirst = index == 0
                 Surface(
                     modifier = Modifier
-                        .animateItem()
+                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
                         .fillMaxWidth()
                         .padding(start = 16.dp, end = 16.dp, top = segmentTopGap(isFirst)),
                     shape = segmentShape(isFirst, index == group.songs.lastIndex),

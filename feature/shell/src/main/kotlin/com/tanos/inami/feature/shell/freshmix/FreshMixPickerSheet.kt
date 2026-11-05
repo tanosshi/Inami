@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.freshmix
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -214,9 +214,11 @@ private fun PickingContent(viewModel: FreshMixPickerViewModel) {
             placeholder = { Text("Song or artist") },
             leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
             trailingIcon = {
-                AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn(), exit = fadeOut()) {
-                    IconButton(onClick = { viewModel.onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                AnimatedVisibility(visible = query.isNotEmpty(), enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
+                    InamiTooltip("Clear search") {
+                        IconButton(onClick = { viewModel.onQueryChange("") }, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Clear search")
+                        }
                     }
                 }
             },
@@ -292,7 +294,7 @@ private fun SurpriseRow(onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(MaterialTheme.shapes.extraLarge)
             .background(MaterialTheme.colorScheme.tertiaryContainer)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
@@ -325,7 +327,7 @@ private fun SongChoiceRow(title: String, artist: String, artwork: String?, onlin
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(MaterialTheme.shapes.largeIncreased)
             .clickable(role = Role.Button, onClickLabel = "Start a mix from this song", onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -335,7 +337,7 @@ private fun SongChoiceRow(title: String, artist: String, artwork: String?, onlin
             model = artwork,
             contentDescription = null,
             modifier = Modifier.size(52.dp),
-            shape = RoundedCornerShape(14.dp),
+            shape = MaterialTheme.shapes.large,
             requestSizePx = 192,
         )
         Column(Modifier.weight(1f)) {
@@ -373,7 +375,7 @@ private fun SectionHeader(text: String, loading: Boolean = false) {
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.weight(1f),
         )
-        AnimatedVisibility(visible = loading, enter = fadeIn(), exit = fadeOut()) {
+        AnimatedVisibility(visible = loading, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {
             LoadingIndicator(modifier = Modifier.size(24.dp))
         }
     }

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -212,11 +213,13 @@ internal fun AppFontSheet(
                             viewModel.apply(font)
                         },
                         trailing = {
-                            IconButton(
-                                onClick = { haptic.quickClick(); viewModel.delete(font) },
-                                shapes = IconButtonDefaults.shapes(),
-                            ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Remove ${font.name}")
+                            InamiTooltip("Remove ${font.name}") {
+                                IconButton(
+                                    onClick = { haptic.quickClick(); viewModel.delete(font) },
+                                    shapes = IconButtonDefaults.shapes(),
+                                ) {
+                                    Icon(Icons.Rounded.Delete, contentDescription = "Remove ${font.name}")
+                                }
                             }
                         },
                     )
@@ -338,8 +341,10 @@ private fun ImportStatus(state: FontImportState, onDismiss: () -> Unit) {
                     is FontImportState.Failed -> {
                         Icon(Icons.Rounded.ErrorOutline, contentDescription = null)
                         Text(current.message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                        IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
+                        InamiTooltip("Dismiss") {
+                            IconButton(onClick = onDismiss, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
+                            }
                         }
                     }
                     else -> Unit

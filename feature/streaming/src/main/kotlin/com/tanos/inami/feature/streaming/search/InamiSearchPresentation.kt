@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import androidx.compose.material3.SearchBarDefaults
+import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -158,19 +159,23 @@ fun InamiSearchPresentation(
     }
     val searchTrailingIcon: (@Composable () -> Unit)? = when {
         query.isNotEmpty() -> {{
-            IconButton(
-                onClick = {
-                    fieldValue = TextFieldValue()
-                    onClearQuery()
-                },
-                shapes = IconButtonDefaults.shapes(),
-            ) {
-                Icon(Icons.Filled.Close, contentDescription = "Clear search")
+            InamiTooltip("Clear search") {
+                IconButton(
+                    onClick = {
+                        fieldValue = TextFieldValue()
+                        onClearQuery()
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = "Clear search")
+                }
             }
         }}
         onOpenDownloads != null -> {{
-            IconButton(onClick = onOpenDownloads, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+            InamiTooltip("Open downloads") {
+                IconButton(onClick = onOpenDownloads, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Download, contentDescription = "Open downloads")
+                }
             }
         }}
         else -> null
@@ -191,14 +196,15 @@ fun InamiSearchPresentation(
             singleLine = true,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { onSubmit() }),
-            shape = RoundedCornerShape(28.dp),
+            shape = SearchBarDefaults.inputFieldShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
+                .heightIn(min = SearchBarDefaults.InputFieldHeight)
                 .focusRequester(focusRequester),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                focusedContainerColor = SearchBarDefaults.colors().containerColor,
+                unfocusedContainerColor = SearchBarDefaults.colors().containerColor,
                 focusedBorderColor = Color.Transparent,
                 unfocusedBorderColor = Color.Transparent,
             ),
@@ -361,7 +367,7 @@ private fun SearchFilters(
                     scaleX = scale
                     scaleY = scale
                 },
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 colors = FilterChipDefaults.filterChipColors(
                     containerColor = Color.Transparent,
                     labelColor = labelColor,

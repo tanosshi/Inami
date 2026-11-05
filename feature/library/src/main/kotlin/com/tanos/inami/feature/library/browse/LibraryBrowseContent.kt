@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,15 +46,12 @@ import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.ListItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -61,11 +62,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -149,8 +147,10 @@ fun InamiTracksContent(
                                         onFavoriteChange = { onFavoriteChange(song.id, !favorite) },
                                     )
                                 } else {
-                                    IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
-                                        Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+                                    InamiTooltip("Track actions") {
+                                        IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
+                                            Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+                                        }
                                     }
                                 }
                             },
@@ -177,12 +177,14 @@ private fun TrackActions(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
-            Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+        InamiTooltip("Track actions") {
+            IconButton(onClick = { expanded = true }, shapes = IconButtonDefaults.shapes()) {
+                Icon(Icons.Filled.MoreHoriz, contentDescription = "Track actions")
+            }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            DropdownMenuItem(
-                text = { Text(if (favorite) "Remove from favourites" else "Add to favourites") },
+        InamiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            InamiDropdownMenuItem(
+                text = if (favorite) "Remove from favourites" else "Add to favourites",
                 leadingIcon = {
                     Icon(
                         if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
@@ -234,12 +236,14 @@ private fun LibraryManagementBar(
                 Icon(Icons.Filled.CreateNewFolder, contentDescription = null)
                 Text(" Add folder")
             }
-            IconButton(onClick = onRescan, enabled = state.phase != LibraryScanPhase.SCANNING, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Filled.Refresh, contentDescription = "Rescan library")
+            InamiTooltip("Rescan library") {
+                IconButton(onClick = onRescan, enabled = state.phase != LibraryScanPhase.SCANNING, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Rescan library")
+                }
             }
         }
         if (state.phase == LibraryScanPhase.SCANNING) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearWavyProgressIndicator(Modifier.fillMaxWidth())
         }
         if (state.roots.isNotEmpty()) {
             Row(

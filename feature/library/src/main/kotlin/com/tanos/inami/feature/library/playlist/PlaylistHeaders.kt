@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -27,7 +28,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
@@ -63,14 +63,11 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.min
-import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -162,8 +159,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
             Column(Modifier.weight(1f)) {
                 Text(
                     text = ui.title,
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
+                    style = MaterialTheme.typography.headlineSmallEmphasized,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -187,11 +183,11 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                 onClick = actions.onPlay,
                 enabled = ui.playable,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                shape = RoundedCornerShape(21.dp),
+                shape = MaterialTheme.shapes.largeIncreased,
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null)
                 Spacer(Modifier.width(8.dp))
-                Text("Play", fontSize = 16.sp)
+                Text("Play", style = MaterialTheme.typography.titleMedium)
             }
             if (ui.onlineInLibrary != null) {
                 val haptic = LocalHapticController.current
@@ -202,7 +198,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                     },
                     enabled = !ui.onlineLibraryUpdating && ui.enabled,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(21.dp),
+                    shape = MaterialTheme.shapes.largeIncreased,
                     colors = ButtonDefaults.outlinedButtonColors(),
                 ) {
                     AnimatedContent(
@@ -216,7 +212,7 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                                 contentDescription = null,
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(if (isInLibrary) "In Library" else "Add", fontSize = 16.sp)
+                            Text(if (isInLibrary) "In Library" else "Add", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -231,12 +227,12 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                         onClick = actions.onShuffle,
                         enabled = ui.playable,
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                        shape = RoundedCornerShape(21.dp),
+                        shape = MaterialTheme.shapes.largeIncreased,
                         colors = ButtonDefaults.outlinedButtonColors(),
                     ) {
                         Icon(Icons.Filled.Shuffle, contentDescription = null)
                         Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", fontSize = 16.sp)
+                        Text("Shuffle", style = MaterialTheme.typography.titleMedium)
                     }
                 }
             }
@@ -347,7 +343,7 @@ internal fun CollectionArtistLink(name: String, onClick: (() -> Unit)?, modifier
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(MaterialTheme.shapes.small)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = Role.Button, onClickLabel = "Open artist") {
@@ -380,14 +376,16 @@ internal fun PosterTopBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(
-            onClick = onNavigateUp,
-            shapes = IconButtonDefaults.shapes(),
-            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
-            ),
-        ) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        InamiTooltip("Back") {
+            IconButton(
+                onClick = onNavigateUp,
+                shapes = IconButtonDefaults.shapes(),
+                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+                ),
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+            }
         }
         Text(
             text = title,
@@ -430,16 +428,18 @@ private fun PlayPill(enabled: Boolean, onPlay: () -> Unit) {
 @Composable
 private fun ShuffleCircle(enabled: Boolean, onShuffle: () -> Unit) {
     val haptic = LocalHapticController.current
-    FilledTonalIconButton(
-        onClick = {
-            haptic.quickClick()
-            onShuffle()
-        },
-        enabled = enabled,
-        shapes = IconButtonDefaults.shapes(),
-        modifier = Modifier.size(HeaderActionSize),
-    ) {
-        Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+    InamiTooltip("Shuffle") {
+        FilledTonalIconButton(
+            onClick = {
+                haptic.quickClick()
+                onShuffle()
+            },
+            enabled = enabled,
+            shapes = IconButtonDefaults.shapes(),
+            modifier = Modifier.size(HeaderActionSize),
+        ) {
+            Icon(Icons.Filled.Shuffle, contentDescription = "Shuffle")
+        }
     }
 }
 
@@ -452,26 +452,28 @@ private fun LikeButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
 internal fun CollectionLikeButton(liked: Boolean, enabled: Boolean, subject: String, onToggle: () -> Unit) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    IconButton(
-        onClick = {
-            haptic.toggleSwitch()
-            onToggle()
-        },
-        enabled = enabled,
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        AnimatedContent(
-            targetState = liked,
-            transitionSpec = {
-                (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.6f)) togetherWith fadeOut(motion.fastEffects())
+    InamiTooltip(if (liked) "Unlike $subject" else "Like $subject") {
+        IconButton(
+            onClick = {
+                haptic.toggleSwitch()
+                onToggle()
             },
-            label = "playlistLike",
-        ) { liked ->
-            Icon(
-                imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                contentDescription = if (liked) "Unlike $subject" else "Like $subject",
-                tint = if (liked) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
-            )
+            enabled = enabled,
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            AnimatedContent(
+                targetState = liked,
+                transitionSpec = {
+                    (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.6f)) togetherWith fadeOut(motion.fastEffects())
+                },
+                label = "playlistLike",
+            ) { liked ->
+                Icon(
+                    imageVector = if (liked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                    contentDescription = if (liked) "Unlike $subject" else "Like $subject",
+                    tint = if (liked) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
+                )
+            }
         }
     }
 }
@@ -481,39 +483,45 @@ private fun OnlineLibraryButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderAct
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val inLibrary = ui.onlineInLibrary == true
-    IconButton(
-        onClick = {
-            haptic.successPulse()
-            actions.onToggleOnlineLibrary()
-        },
-        enabled = ui.enabled && !ui.onlineLibraryUpdating,
-        shapes = IconButtonDefaults.shapes(),
-    ) {
-        AnimatedContent(
-            targetState = inLibrary,
-            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
-            label = "onlinePlaylistLibraryIcon",
-        ) { saved ->
-            Icon(
-                imageVector = if (saved) Icons.Filled.Check else Icons.Filled.LibraryAdd,
-                contentDescription = if (saved) "Remove from library" else "Add to library",
-                tint = if (saved) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
-            )
+    InamiTooltip(if (inLibrary) "Remove from library" else "Add to library") {
+        IconButton(
+            onClick = {
+                haptic.successPulse()
+                actions.onToggleOnlineLibrary()
+            },
+            enabled = ui.enabled && !ui.onlineLibraryUpdating,
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            AnimatedContent(
+                targetState = inLibrary,
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "onlinePlaylistLibraryIcon",
+            ) { saved ->
+                Icon(
+                    imageVector = if (saved) Icons.Filled.Check else Icons.Filled.LibraryAdd,
+                    contentDescription = if (saved) "Remove from library" else "Add to library",
+                    tint = if (saved) MaterialTheme.colorScheme.primary else androidx.compose.material3.LocalContentColor.current,
+                )
+            }
         }
     }
 }
 
 @Composable
 private fun AddMusicButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
-    IconButton(onClick = actions.onAddMusic, enabled = ui.enabled, shapes = IconButtonDefaults.shapes()) {
-        Icon(Icons.Filled.Add, contentDescription = "Add music")
+    InamiTooltip("Add music") {
+        IconButton(onClick = actions.onAddMusic, enabled = ui.enabled, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.Add, contentDescription = "Add music")
+        }
     }
 }
 
 @Composable
 private fun MoreButton(ui: PlaylistHeaderUi, actions: PlaylistHeaderActions) {
-    IconButton(onClick = actions.onMore, enabled = ui.enabled, shapes = IconButtonDefaults.shapes()) {
-        Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
+    InamiTooltip("Playlist options") {
+        IconButton(onClick = actions.onMore, enabled = ui.enabled, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Filled.MoreVert, contentDescription = "Playlist options")
+        }
     }
 }
 

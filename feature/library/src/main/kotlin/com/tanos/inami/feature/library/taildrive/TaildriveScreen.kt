@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.taildrive
 
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiTooltip
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
@@ -32,7 +35,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -45,11 +47,8 @@ import androidx.compose.material.icons.rounded.SaveAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -85,10 +84,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -186,43 +182,49 @@ fun TaildriveScreen(
                 },
                 subtitle = { Text(subtitleFor(path), maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = {
-                    IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                    InamiTooltip("Back") {
+                        IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
                     }
                 },
                 actions = {
-                    IconButton(
-                        onClick = {
-                            haptic.quickClick()
-                            viewModel.refresh()
-                        },
-                        enabled = path != null && !state.refreshing,
-                        shapes = IconButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
-                    }
-                    Box {
+                    InamiTooltip("Refresh") {
                         IconButton(
                             onClick = {
                                 haptic.quickClick()
-                                menuOpen = true
+                                viewModel.refresh()
                             },
+                            enabled = path != null && !state.refreshing,
                             shapes = IconButtonDefaults.shapes(),
                         ) {
-                            Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
+                            Icon(Icons.Rounded.Refresh, contentDescription = "Refresh")
+                        }
+                    }
+                    Box {
+                        InamiTooltip("More options") {
+                            IconButton(
+                                onClick = {
+                                    haptic.quickClick()
+                                    menuOpen = true
+                                },
+                                shapes = IconButtonDefaults.shapes(),
+                            ) {
+                                Icon(Icons.Rounded.MoreVert, contentDescription = "More options")
+                            }
                         }
                         val isStartFolder = path != null && state.settings.startFolder == path
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Go to address") },
+                        InamiDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            InamiDropdownMenuItem(
+                                text = "Go to address",
                                 leadingIcon = { Icon(Icons.Rounded.Link, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
                                     enterAddress()
                                 },
                             )
-                            DropdownMenuItem(
-                                text = { Text(if (isStartFolder) "Stop opening here" else "Open here by default") },
+                            InamiDropdownMenuItem(
+                                text = if (isStartFolder) "Stop opening here" else "Open here by default",
                                 leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
                                 enabled = path != null && (path.depth > 0 || isStartFolder),
                                 onClick = {
@@ -231,8 +233,8 @@ fun TaildriveScreen(
                                 },
                             )
                             if (path?.isInsideShare == true) {
-                                DropdownMenuItem(
-                                    text = { Text("Save this folder") },
+                                InamiDropdownMenuItem(
+                                    text = "Save this folder",
                                     leadingIcon = { Icon(Icons.Rounded.SaveAlt, contentDescription = null) },
                                     onClick = {
                                         menuOpen = false
@@ -240,8 +242,8 @@ fun TaildriveScreen(
                                     },
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("Downloads") },
+                            InamiDropdownMenuItem(
+                                text = "Downloads",
                                 leadingIcon = { Icon(Icons.Rounded.Download, contentDescription = null) },
                                 onClick = {
                                     menuOpen = false
@@ -494,7 +496,7 @@ private fun TaildriveListingContent(
                         transfer = state.transfers[folder.path.key],
                         onOpen = { onOpenFolder(folder) },
                         onMore = { onFolderMore(folder) },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }
@@ -513,7 +515,7 @@ private fun TaildriveListingContent(
                         isPlaying = state.isPlaying,
                         onClick = { onSongClick(song) },
                         onMore = { onSongMore(song) },
-                        modifier = Modifier.animateItem(),
+                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                     )
                 }
             }

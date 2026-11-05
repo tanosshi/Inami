@@ -1,8 +1,8 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -24,7 +24,6 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -142,7 +141,7 @@ fun LibrarySortFilterSheet(
 
             AnimatedContent(
                 targetState = showingFilters,
-                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                transitionSpec = InamiMotion.current.crossfade(),
                 contentAlignment = Alignment.TopStart,
                 label = "library-sort-filter-content",
                 modifier = Modifier.fillMaxWidth(),
@@ -329,7 +328,7 @@ private fun SortChoices(
                     )
                 },
                 leadingContent = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
-                trailingContent = { Switch(checked = state.pinAutoPlaylists, onCheckedChange = null) },
+                trailingContent = { InamiSwitch(checked = state.pinAutoPlaylists, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -413,7 +412,7 @@ private fun FilterChoices(
         }
         choices.forEach { option ->
             FilterChip(
-                shape = RoundedCornerShape(32.dp),
+                shape = MaterialTheme.shapes.extraLargeIncreased,
                 selected = option in selected,
                 onClick = {
                     haptics.toggleSwitch()

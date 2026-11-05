@@ -1,8 +1,8 @@
 package com.tanos.inami.designsystem.component
 
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -89,9 +88,9 @@ fun WorkflowStatusCard(
             if (progress != null || indeterminateProgress) {
                 Spacer(Modifier.height(16.dp))
                 if (indeterminateProgress) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
+                    LinearWavyProgressIndicator(Modifier.fillMaxWidth())
                 } else {
-                    LinearProgressIndicator(
+                    LinearWavyProgressIndicator(
                         progress = { progress?.coerceIn(0f, 1f) ?: 0f },
                         modifier = Modifier.fillMaxWidth(),
                     )
