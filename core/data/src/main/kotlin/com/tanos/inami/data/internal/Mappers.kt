@@ -1,5 +1,6 @@
 package com.tanos.inami.data.internal
 
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.database.CommentEntity
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlaylistEntity
@@ -49,7 +50,7 @@ fun SongListRow.toSong(): Song = Song(
     trackNumber = trackNumber ?: 0,
     sizeBytes = sizeBytes,
     dateAddedSec = dateAddedSec,
-)
+).withLibraryStream()
 
 fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     id = id,
@@ -72,7 +73,18 @@ fun SongEntity.toSong(genres: List<String> = emptyList()): Song = Song(
     discNumber = discNumber ?: 0,
     dateAddedSec = dateAddedSec,
     albumId = albumId,
-)
+).withLibraryStream()
+
+/** A library row holding an online song plays like any streamed song: from its source URL, resolved on demand. */
+fun Song.withLibraryStream(): Song {
+    val target = LibraryStreams.parse(sourceUri) ?: return this
+    return copy(
+        sourceUri = target.sourceUrl,
+        source = SongSource.STREAM,
+        streamSourceUrl = target.sourceUrl,
+        streamSourceBackend = target.backend,
+    )
+}
 
 fun Song.toEntity(): SongEntity = SongEntity(
     id = id,

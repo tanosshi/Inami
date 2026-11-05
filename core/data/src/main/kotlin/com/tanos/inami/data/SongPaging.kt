@@ -41,7 +41,7 @@ fun SongPagingRequest.toSqlQuery(folderUri: String? = null, limit: Int? = null, 
                     .takeIf(Set<Long>::isNotEmpty)
                     ?.joinToString(prefix = "songs.id IN (", postfix = ")")
                     ?: "0"
-                SongLibraryFilter.DOWNLOADED -> "songs.mediaUri <> ''"
+                SongLibraryFilter.DOWNLOADED -> "songs.mediaUri <> '' AND songs.mediaUri NOT LIKE 'inami-stream:%'"
                 SongLibraryFilter.NEVER_PLAYED ->
                     "NOT EXISTS (SELECT 1 FROM play_events never_played " +
                         "WHERE never_played.songId = songs.id AND never_played.completed = 1)"

@@ -1,6 +1,8 @@
 package com.tanos.inami.data.scan
 
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.DuplicateKeepPreference
 import com.tanos.inami.model.DuplicateRules
 import org.junit.Assert.assertEquals
@@ -35,6 +37,24 @@ class DuplicateResolverTest {
         bitrate = bitrate,
         artworkUri = artworkUri,
     )
+
+    @Test
+    fun `device file beats a better scoring online library row`() {
+        val online = song(9, bitrate = 999_000, year = 2024, artworkUri = "https://x/cover.jpg", album = "Single")
+            .copy(mediaUri = LibraryStreams.uriOf(StreamSource.NEWPIPE, "https://music.youtube.com/watch?v=abc&list=x"))
+        val groups = resolveDuplicates(listOf(online, song(1, bitrate = 128_000)))
+        assertEquals(1L, groups.single().keeperId)
+    }
+
+    @Test
+    fun `online library uri round trips backend and source url`() {
+        val url = "https://music.youtube.com/watch?v=abc&list=x y"
+        val uri = LibraryStreams.uriOf(StreamSource.SOUNDCLOUD, url)
+        assertTrue(LibraryStreams.isStream(uri))
+        assertEquals(LibraryStreams.Target(StreamSource.SOUNDCLOUD, url), LibraryStreams.parse(uri))
+        assertEquals(null, LibraryStreams.parse("content://media/external/audio/media/1"))
+        assertTrue(LibraryStreams.idOf(StreamSource.NEWPIPE, "abc") > 7_000_000_000_000L)
+    }
 
     @Test
     fun `same title artist and duration collapse to one keeper`() {

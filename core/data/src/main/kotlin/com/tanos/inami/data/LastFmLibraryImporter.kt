@@ -5,14 +5,23 @@ import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.data.history.LastFmTrackIdentity
+import com.tanos.inami.data.scan.LibraryIndexer
+import com.tanos.inami.data.scan.RawScanItem
+import com.tanos.inami.data.work.LastFmLibraryImportWorker
+import com.tanos.inami.database.SongEntity
+import com.tanos.inami.model.onlineTrackKey
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.LastFmImportMode
 import com.tanos.inami.model.LastFmLibraryImport
 import com.tanos.inami.model.LastFmTrackPlayCount
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.Locale
 import javax.inject.Inject
@@ -25,21 +34,24 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withPermit
 
 data class LastFmImportStatus(
     val running: Boolean = false,
@@ -49,21 +61,29 @@ data class LastFmImportStatus(
     /** Download mode is on but no music folder is chosen, so the songs are only streamed. */
     val needsDownloadFolder: Boolean = false,
     val failure: String? = null,
+    /** An update was asked for and waits for the background worker (and a connection) to start. */
+    val waiting: Boolean = false,
+    /** Chart songs looked at so far out of [total] during a run. */
+    val checked: Int = 0,
+    val total: Int = 0,
 )
 
 /**
- * Keeps a "From Last.fm" playlist of the songs played most on Last.fm in the chosen window that this device does not
- * have, streamed when played, and in download mode queues them into the music folder too. It runs when the settings
- * change and at most once a day otherwise, since the charts move slowly.
+ * Adds the songs played most on Last.fm in the chosen window that this device does not have to the library as online
+ * songs ([LibraryStreams]): they sit in Tracks, Artists, Albums and Genres and stream when played. In download mode
+ * they are queued into the music folder too, and the downloaded file takes the online row's place. Songs that leave
+ * the chart leave the library unless the user put them in a playlist. It runs when the settings change and at most
+ * once a day otherwise, since the charts move slowly.
  */
 @Singleton
-class LastFmLibraryImporter @Inject constructor(
+class LastFmLibraryImporter @Inject internal constructor(
     private val settingsRepository: SettingsRepository,
     private val lastFmRepository: Provider<LastFmRepository>,
     @param:LocalBackend private val musicRepository: MusicRepository,
     private val streamingRepository: StreamingRepository,
     @param:LocalBackend private val playlistRepository: Provider<PlaylistRepository>,
     private val downloadRepository: Provider<DownloadRepository>,
+    private val indexer: LibraryIndexer,
     @ApplicationContext private val context: Context,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -72,46 +92,80 @@ class LastFmLibraryImporter @Inject constructor(
     private val _status = MutableStateFlow(LastFmImportStatus())
     val status: StateFlow<LastFmImportStatus> = _status.asStateFlow()
 
+    enum class Outcome { DONE, FAILED }
+
     @OptIn(FlowPreview::class)
     fun attach(scope: CoroutineScope) {
-        _status.value = _status.value.copy(lastRunAtMs = prefs.getLong(KEY_LAST_RUN, 0L).takeIf { it > 0L })
+        _status.value = _status.value.copy(
+            lastRunAtMs = prefs.getLong(KEY_LAST_RUN, 0L).takeIf { it > 0L },
+            songCount = prefs.getInt(KEY_SONG_COUNT, 0),
+        )
         scope.launch(ioDispatcher) {
-            combine(
-                settingsRepository.observeSettings().map { settings ->
-                    settings.lastFm.libraryImport.normalized().takeIf {
-                        settings.networking.lastFmTrackingEnabled && !settings.networking.isOffline
-                    }
-                },
-                lastFmRepository.get().observeProfile().map { it.isLoggedIn },
-            ) { config, loggedIn -> config?.takeIf { loggedIn } }
+            activeConfig()
                 .distinctUntilChanged()
                 .debounce(SETTLE_MS)
                 .collect { config ->
                     when {
                         config == null -> Unit
-                        !config.enabled -> removePlaylist()
-                        configKey(config) != prefs.getString(KEY_CONFIG, null) || isDue() -> sync(config)
+                        !config.enabled -> {
+                            LastFmLibraryImportWorker.cancel(context)
+                            removeAll()
+                        }
+                        configKey(config) != prefs.getString(KEY_CONFIG, null) ->
+                            LastFmLibraryImportWorker.enqueue(context, force = false, replace = true)
+                        isDue() -> LastFmLibraryImportWorker.enqueue(context, force = false, replace = false)
                     }
                 }
         }
-    }
-
-    /** Asked for from settings: runs now whatever the daily schedule says. */
-    fun syncNow(scope: CoroutineScope) {
+        // A finished download lands as a device file; its online row then steps aside.
         scope.launch(ioDispatcher) {
-            val config = settingsRepository.observeSettings().first().lastFm.libraryImport.normalized()
-            if (config.enabled) sync(config)
+            indexer.scanState
+                .filterIsInstance<ScanState.Done>()
+                .filter { it.added > 0 }
+                .debounce(SETTLE_MS)
+                .collect { mutex.withLock { swapDownloaded() } }
         }
     }
 
-    private suspend fun sync(config: LastFmLibraryImport) = mutex.withLock {
-        _status.value = _status.value.copy(running = true, failure = null)
+    /** Asked for from settings: runs now in the background whatever the daily schedule says. */
+    fun syncNow() {
+        _status.update { it.copy(waiting = true, failure = null) }
+        LastFmLibraryImportWorker.enqueue(context, force = true, replace = true)
+    }
+
+    /** Called by [LastFmLibraryImportWorker]; skips when nothing changed and the daily run isn't due, unless [force]. */
+    internal suspend fun runSync(force: Boolean): Outcome {
+        val config = activeConfig().first()
+        if (config == null || !config.enabled ||
+            (!force && configKey(config) == prefs.getString(KEY_CONFIG, null) && !isDue())
+        ) {
+            _status.update { it.copy(waiting = false) }
+            return Outcome.DONE
+        }
+        return sync(config)
+    }
+
+    private fun activeConfig(): Flow<LastFmLibraryImport?> = combine(
+        settingsRepository.observeSettings().map { settings ->
+            settings.lastFm.libraryImport.normalized().takeIf {
+                settings.networking.lastFmTrackingEnabled && !settings.networking.isOffline
+            }
+        },
+        lastFmRepository.get().observeProfile().map { it.isLoggedIn },
+    ) { config, loggedIn -> config?.takeIf { loggedIn } }
+
+    private suspend fun sync(config: LastFmLibraryImport): Outcome = mutex.withLock {
+        _status.update { it.copy(running = true, waiting = false, failure = null, checked = 0, total = 0) }
         try {
-            val picks = pick(config)
-            val tracks = resolve(picks)
-            val playlistId = ensurePlaylist()
-            playlistRepository.get().clearResolvedOnlineTracks(playlistId)
-            if (tracks.isNotEmpty()) playlistRepository.get().addResolvedOnlineTracks(playlistId, tracks)
+            val added = addToLibrary(pick(config))
+            val tracks = added.map(LibraryPick::track)
+            val picked = added.mapTo(HashSet(), LibraryPick::id)
+            indexer.removeStreams(
+                ids = indexer.streamRows().filter { !it.isDeleted && it.id !in picked }.map { it.id },
+                keepPlaylisted = true,
+            )
+            swapDownloaded()
+            removeLegacyPlaylist()
             var queued = 0
             var needsFolder = false
             if (config.mode == LastFmImportMode.DOWNLOAD) {
@@ -121,18 +175,19 @@ class LastFmLibraryImporter @Inject constructor(
                     needsFolder = tracks.isNotEmpty()
                 } else {
                     val already = prefs.getStringSet(KEY_DOWNLOADED, emptySet()).orEmpty()
-                    val fresh = tracks.filter { it.sourceId !in already }
+                    val fresh = tracks.filter { it.sourceUrl !in already }
                     fresh.forEach { track ->
                         runCatching { downloadRepository.get().enqueue(DownloadRequest(track, settings.defaultDownloadFormat, folder)) }
                             .onSuccess { queued++ }
                     }
-                    prefs.edit { putStringSet(KEY_DOWNLOADED, already + fresh.map(RemoteTrack::sourceId)) }
+                    prefs.edit { putStringSet(KEY_DOWNLOADED, already + fresh.map(RemoteTrack::sourceUrl)) }
                 }
             }
             val now = System.currentTimeMillis()
             prefs.edit {
                 putLong(KEY_LAST_RUN, now)
                 putString(KEY_CONFIG, configKey(config))
+                putInt(KEY_SONG_COUNT, tracks.size)
             }
             _status.value = LastFmImportStatus(
                 lastRunAtMs = now,
@@ -140,16 +195,18 @@ class LastFmLibraryImporter @Inject constructor(
                 queuedDownloads = queued,
                 needsDownloadFolder = needsFolder,
             )
+            Outcome.DONE
         } catch (cancelled: CancellationException) {
-            _status.value = _status.value.copy(running = false)
+            _status.update { it.copy(running = false, waiting = false) }
             throw cancelled
         } catch (error: Exception) {
-            _status.value = _status.value.copy(running = false, failure = error.message ?: "Couldn't reach Last.fm")
+            _status.update { it.copy(running = false, waiting = false, failure = error.message ?: "Couldn't reach Last.fm") }
+            Outcome.FAILED
         }
     }
 
     /**
-     * The window's chart without excluded artists or genres and without songs already in the library. As many as
+     * The window's chart without excluded artists or genres and without songs already on the device. As many as
      * were played at least a few times, never fewer than the minimum nor more than the maximum.
      */
     private suspend fun pick(config: LastFmLibraryImport): List<LastFmTrackPlayCount> {
@@ -162,7 +219,7 @@ class LastFmLibraryImporter @Inject constructor(
             if (excludedGenres.isEmpty() && candidates.size >= config.maxSongs) break
             val artistKey = LastFmTrackIdentity.primaryArtistKey(track.artist)
             if (artistKey != null && artistKey in excludedArtists) continue
-            if (inLibrary(track)) continue
+            if (deviceCopyOf(track.name, track.artist) != null) continue
             candidates += track
         }
         val kept = if (excludedGenres.isEmpty()) {
@@ -192,57 +249,156 @@ class LastFmLibraryImporter @Inject constructor(
             }.awaitAll().toMap()
         }
 
-    private suspend fun inLibrary(track: LastFmTrackPlayCount): Boolean {
-        val hits = runCatching { musicRepository.search(TrackMatching.scrobbleTitle(track.name)).first() }.getOrDefault(emptyList())
-        return hits.any { song ->
-            (TrackMatching.score(track.name, track.artist, 0L, song.title, song.artist, song.durationMs) ?: 0f) >= LIBRARY_MATCH
+    /** The library song that is a file on this device for this title and artist; online rows don't count. */
+    private suspend fun deviceCopyOf(title: String, artist: String): Song? {
+        val hits = runCatching { musicRepository.search(TrackMatching.scrobbleTitle(title)).first() }.getOrDefault(emptyList())
+        return hits.firstOrNull { song ->
+            song.source == SongSource.LOCAL &&
+                (TrackMatching.score(title, artist, 0L, song.title, song.artist, song.durationMs) ?: 0f) >= LIBRARY_MATCH
         }
     }
 
-    private suspend fun resolve(picks: List<LastFmTrackPlayCount>): List<RemoteTrack> = picks.mapNotNull { track ->
-        streamingRepository.findRecording(
-            title = track.name,
-            artist = track.artist,
-            durationMs = 0L,
-            queries = listOf("${track.artist} ${track.name}", "${track.artist} ${track.name} official audio"),
-        )?.copy(title = track.name, artist = track.artist)
-    }.distinctBy(RemoteTrack::sourceId)
+    private data class LibraryPick(val id: Long, val track: RemoteTrack)
 
-    private suspend fun ensurePlaylist(): Long = withContext(ioDispatcher) {
-        val repository = playlistRepository.get()
-        val stored = prefs.getLong(KEY_PLAYLIST, -1L)
-        if (stored > 0L && repository.observePlaylist(stored).firstOrNull() != null) return@withContext stored
-        repository.createPlaylist(PLAYLIST_NAME).also { id -> prefs.edit { putLong(KEY_PLAYLIST, id) } }
+    /**
+     * Puts [picks] in the library. Songs already there as online rows are reused without a search, so only new chart
+     * entries cost a lookup; those run a few at a time and land in batches, so the library fills while it works.
+     * Songs the user removed from the library stay out.
+     */
+    private suspend fun addToLibrary(picks: List<LastFmTrackPlayCount>): List<LibraryPick> {
+        _status.update { it.copy(checked = 0, total = picks.size) }
+        val rows = indexer.streamRows().associateBy { onlineTrackKey(it.title, it.artist) }
+        val added = ArrayList<LibraryPick>(picks.size)
+        val toFind = ArrayList<LastFmTrackPlayCount>()
+        for (pick in picks) {
+            val row = rows[onlineTrackKey(pick.name, pick.artist)]
+            when {
+                row == null -> toFind += pick
+                row.isDeleted -> Unit
+                else -> {
+                    val reused = row.toPick()
+                    if (reused != null) added += reused else toFind += pick
+                }
+            }
+        }
+        _status.update { it.copy(checked = picks.size - toFind.size) }
+        val permits = Semaphore(RESOLVE_PARALLELISM)
+        for (batch in toFind.chunked(RESOLVE_BATCH)) {
+            val found = coroutineScope {
+                batch.map { pick ->
+                    async {
+                        permits.withPermit { find(pick) }.also { _status.update { it.copy(checked = it.checked + 1) } }
+                    }
+                }.awaitAll()
+            }.filterNotNull()
+            val items = found.map { it.toLibraryItem() }
+            indexer.indexStreams(items)
+            items.zip(found).mapTo(added) { (item, track) -> LibraryPick(item.id, track) }
+        }
+        return added.distinctBy(LibraryPick::id)
     }
 
-    private suspend fun removePlaylist() = mutex.withLock {
-        val stored = prefs.getLong(KEY_PLAYLIST, -1L)
-        if (stored <= 0L) return@withLock
+    private suspend fun find(pick: LastFmTrackPlayCount): RemoteTrack? {
+        val queries = listOf("${pick.artist} ${pick.name}", "${pick.artist} ${pick.name} official audio")
+        val hit = queries.firstNotNullOfOrNull { query ->
+            try {
+                streamingRepository.quickRecording(title = pick.name, artist = pick.artist, query = query, limit = SEARCH_LIMIT)
+                    ?.takeIf { it.backend != StreamSource.SOULSEEK && it.sourceUrl.isNotBlank() }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        } ?: return null
+        return hit.copy(title = pick.name, artist = pick.artist, thumbnailUrl = hit.thumbnailUrl ?: pick.artworkUrl)
+    }
+
+    private fun SongEntity.toPick(): LibraryPick? {
+        val target = LibraryStreams.parse(mediaUri) ?: return null
+        return LibraryPick(
+            id = id,
+            track = RemoteTrack(
+                sourceId = target.sourceUrl,
+                sourceUrl = target.sourceUrl,
+                title = title,
+                artist = artist,
+                album = album,
+                durationMs = durationMs,
+                thumbnailUrl = artworkUri,
+                backend = target.backend,
+            ),
+        )
+    }
+
+    private fun RemoteTrack.toLibraryItem(): RawScanItem {
+        val name = title.trim()
+        return RawScanItem(
+            id = LibraryStreams.idOf(backend, sourceId),
+            displayName = name,
+            title = name,
+            artist = artist.orEmpty().trim(),
+            // Uploads without an album read as singles, as streaming services list them.
+            album = album?.trim()?.takeIf(String::isNotEmpty) ?: name,
+            durationMs = durationMs,
+            trackNumber = 0,
+            year = 0,
+            sourceUri = LibraryStreams.uriOf(backend, sourceUrl),
+            artworkUri = thumbnailUrl,
+            dateModifiedSec = 0L,
+            sizeBytes = 0L,
+        )
+    }
+
+    /** Online rows whose song is now a file on the device give way to it. */
+    private suspend fun swapDownloaded() {
+        for (row in indexer.streamRows()) {
+            val local = deviceCopyOf(row.title, row.artist) ?: continue
+            indexer.replaceStream(streamId = row.id, localId = local.id)
+        }
+    }
+
+    private suspend fun removeAll() = mutex.withLock {
+        val rows = indexer.streamRows()
+        if (rows.isNotEmpty()) indexer.removeStreams(rows.map { it.id }, keepPlaylisted = false)
+        removeLegacyPlaylist()
+        prefs.edit { remove(KEY_CONFIG).remove(KEY_SONG_COUNT) }
+        _status.value = LastFmImportStatus(lastRunAtMs = _status.value.lastRunAtMs)
+    }
+
+    /** Earlier versions kept the picks in a "From Last.fm" playlist instead of the library. */
+    private suspend fun removeLegacyPlaylist() {
+        val stored = prefs.getLong(KEY_LEGACY_PLAYLIST, -1L)
+        if (stored <= 0L) return
         runCatching {
             val repository = playlistRepository.get()
             repository.clearResolvedOnlineTracks(stored)
             repository.observePlaylist(stored).firstOrNull()?.let { repository.deletePlaylist(it.id) }
         }
-        prefs.edit { remove(KEY_PLAYLIST).remove(KEY_CONFIG) }
-        _status.value = LastFmImportStatus(lastRunAtMs = _status.value.lastRunAtMs)
+        prefs.edit { remove(KEY_LEGACY_PLAYLIST) }
     }
 
     private fun isDue(): Boolean = System.currentTimeMillis() - prefs.getLong(KEY_LAST_RUN, 0L) > DAY_MS
 
-    private fun configKey(config: LastFmLibraryImport): String = config.copy(enabled = true).toString()
+    private fun configKey(config: LastFmLibraryImport): String = "$CONFIG_VERSION:${config.copy(enabled = true)}"
 
     private companion object {
         const val PREFS_NAME = "lastfm_library_import"
         const val KEY_LAST_RUN = "last_run"
         const val KEY_CONFIG = "config"
-        const val KEY_PLAYLIST = "playlist_id"
-        const val KEY_DOWNLOADED = "downloaded"
-        const val PLAYLIST_NAME = "From Last.fm"
+        const val KEY_SONG_COUNT = "song_count"
+        const val KEY_LEGACY_PLAYLIST = "playlist_id"
+        const val KEY_DOWNLOADED = "downloaded_urls"
+
+        /** Bumped when picks are stored differently, so the next launch re-syncs instead of waiting a day. */
+        const val CONFIG_VERSION = 2
         const val SETTLE_MS = 2_000L
         const val DAY_MS = 24 * 60 * 60 * 1_000L
         const val CHART_HEADROOM = 3
         const val MIN_PLAYS = 3
         const val LIBRARY_MATCH = 0.75f
         const val TAG_LOOKUP_PARALLELISM = 4
+        const val RESOLVE_PARALLELISM = 4
+        const val RESOLVE_BATCH = 8
+        const val SEARCH_LIMIT = 12
     }
 }

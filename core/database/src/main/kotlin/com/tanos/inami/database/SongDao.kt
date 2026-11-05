@@ -77,11 +77,14 @@ interface SongDao {
     /** Songs per folder URI (everything up to the last "/"), for the local folder browser. */
     @Query(
         "SELECT rtrim(mediaUri, replace(mediaUri, '/', '')) AS folderUri, COUNT(*) AS songCount FROM songs " +
-            "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' GROUP BY folderUri",
+            "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' AND mediaUri NOT LIKE 'inami-stream:%' GROUP BY folderUri",
     )
     fun observeFolderCounts(): Flow<List<SongFolderCountRow>>
 
-    @Query("SELECT id, mediaUri, isSafSourced FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> ''")
+    @Query(
+        "SELECT id, mediaUri, isSafSourced FROM songs " +
+            "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' AND mediaUri NOT LIKE 'inami-stream:%'",
+    )
     fun observeFolderSources(): Flow<List<SongFolderSourceRow>>
 
     @Query(
@@ -158,7 +161,7 @@ interface SongDao {
             END AS path,
             COUNT(*) AS trackCount
         FROM songs
-        WHERE isDeleted = 0 AND isUnavailable = 0
+        WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri NOT LIKE 'inami-stream:%'
         GROUP BY path
         ORDER BY path COLLATE NOCASE ASC
         """,
@@ -273,7 +276,7 @@ interface SongDao {
 
     @Query(
         """
-        SELECT * FROM songs WHERE isDeleted = 0 AND (
+        SELECT * FROM songs WHERE isDeleted = 0 AND mediaUri NOT LIKE 'inami-stream:%' AND (
             bitrate IS NULL OR sampleRate IS NULL OR mimeType = ''
             OR id NOT IN (SELECT songId FROM song_genres)
         )
@@ -286,6 +289,20 @@ interface SongDao {
 
     @Query("UPDATE songs SET isUnavailable = 0")
     suspend fun markAllAvailable(): Int
+
+    /** Online library rows (`inami-stream:` URIs), recycled and duplicate-hidden ones included. */
+    @Query("SELECT * FROM songs WHERE mediaUri >= :uriLow AND mediaUri < :uriHigh")
+    suspend fun getByUriRange(uriLow: String, uriHigh: String): List<SongEntity>
+
+    @Query("SELECT DISTINCT songId FROM playlist_songs WHERE songId IN (:songIds)")
+    suspend fun playlistedIds(songIds: List<Long>): List<Long>
+
+    /** Points playlist entries at another song; entries whose playlist already holds it stay and cascade away later. */
+    @Query("UPDATE OR IGNORE playlist_songs SET songId = :toId WHERE songId = :fromId")
+    suspend fun movePlaylistEntries(fromId: Long, toId: Long)
+
+    @Query("DELETE FROM songs WHERE id IN (:songIds)")
+    suspend fun deleteByIds(songIds: List<Long>)
 
     @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND mediaUri LIKE 'content://media/%'")
     suspend fun mediaStoreActiveCount(): Int
