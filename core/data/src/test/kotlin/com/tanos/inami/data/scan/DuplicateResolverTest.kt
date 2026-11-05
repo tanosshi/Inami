@@ -6,6 +6,7 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.DuplicateKeepPreference
 import com.tanos.inami.model.DuplicateRules
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,7 +54,8 @@ class DuplicateResolverTest {
         assertTrue(LibraryStreams.isStream(uri))
         assertEquals(LibraryStreams.Target(StreamSource.SOUNDCLOUD, url), LibraryStreams.parse(uri))
         assertEquals(null, LibraryStreams.parse("content://media/external/audio/media/1"))
-        assertTrue(LibraryStreams.idOf(StreamSource.NEWPIPE, "abc") > 7_000_000_000_000L)
+        assertTrue(LibraryStreams.isLibraryId(LibraryStreams.idOf("artist|title")))
+        assertFalse(LibraryStreams.isLibraryId(1_000_377_106L))
     }
 
     @Test

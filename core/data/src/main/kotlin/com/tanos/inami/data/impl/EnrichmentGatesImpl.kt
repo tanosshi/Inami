@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.common.diagnostics.FakeLibrary
 import androidx.core.net.toUri
 import com.tanos.inami.data.internal.SettingsDataStore
@@ -63,9 +64,10 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
             cursor = candidates.last().songId
             for (song in candidates) {
                 if (FakeLibrary.isFake(song.mediaUri)) continue
+                val stream = LibraryStreams.parse(song.mediaUri)
                 val uri = song.mediaUri.toUri()
-                if (matcher.containsDocument(uri)) continue
-                if (onlineOnly && onlineMatcher?.containsDocument(uri) != true) continue
+                if (stream == null && matcher.containsDocument(uri)) continue
+                if (onlineOnly && stream == null && onlineMatcher?.containsDocument(uri) != true) continue
 
                 result += PendingEnrichment(
                     songId = song.songId,
@@ -74,7 +76,7 @@ internal class EnrichmentSongSourceImpl @Inject constructor(
                         artist = song.artist,
                         album = song.album,
                         durationMs = song.durationMs,
-                        sourceUrl = null,
+                        sourceUrl = stream?.sourceUrl,
                     ),
                 )
                 if (result.size >= limit) break

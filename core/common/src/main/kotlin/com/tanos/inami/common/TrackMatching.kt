@@ -60,6 +60,14 @@ object TrackMatching {
         return titleScore * 0.55f + artistScore * 0.25f + durationScore * 0.20f
     }
 
+    /** Stage sets, reactions, chiptune covers, club mixes and other variants the wanted title doesn't name itself. */
+    fun isOtherVersion(targetTitle: String, candidateText: String): Boolean {
+        val wanted = normalize(targetTitle)
+        val upload = normalize(candidateText)
+        if ((variantsIn(upload) - variantsIn(wanted)).isNotEmpty()) return true
+        return OtherVersionPatterns.any { it.containsMatchIn(upload) && !it.containsMatchIn(wanted) }
+    }
+
     fun <T> best(
         targetTitle: String,
         targetArtist: String?,
@@ -89,12 +97,24 @@ object TrackMatching {
         return lead.ifBlank { trimmed }
     }
 
-    fun scrobbleTitle(title: String): String {
+    /** Drops an "Artist - " prefix unless the dash opens a version ("My Destiny - 2026 Edit" stays whole). */
+    fun scrobbleTitle(title: String, artist: String? = null): String {
         var result = title.trim()
         UploadDecorations.forEach { result = result.replace(it, " ") }
-        val dash = Regex("^[^-–—]{1,60}\\s[-–—]\\s(.+)$").find(result)
-        if (dash != null && !result.contains("(")) result = dash.groupValues[1]
+        val dash = Regex("^([^-–—]{1,60})\\s[-–—]\\s(.+)$").find(result)
+        if (dash != null && !result.contains("(")) {
+            val (prefix, rest) = dash.destructured
+            val prefixIsArtist = !artist.isNullOrBlank() && sameName(prefix, artist)
+            if (prefixIsArtist || !isVersionSuffix(rest)) result = rest
+        }
         return result.replace(Regex("\\s{2,}"), " ").trim().ifBlank { title.trim() }
+    }
+
+    fun isVersionSuffix(text: String): Boolean = VersionSuffix.matches(text.trim())
+
+    private fun sameName(a: String, b: String): Boolean {
+        fun key(value: String) = normalize(value).replace(Regex("\\s*-\\s*topic$"), "").filter(Char::isLetterOrDigit)
+        return key(a).isNotEmpty() && key(a) == key(b)
     }
 
     private val UploadDecorations = listOf(
@@ -169,6 +189,20 @@ object TrackMatching {
         "pitch" to Regex("\\bpitch(ed)?\\b|\\b(male|female)\\s*version\\b"),
         "edit" to Regex("\\bedit\\s*audio\\b|\\baudio\\s*edit\\b"),
         "preview" to Regex("\\bpreview\\b|\\bsnippet\\b"),
+    )
+
+    private val VersionSuffix = Regex(
+        """(?i)(?:[\p{L}\p{N}'.&]+\s+){0,4}(?:edit|remix|mix|version|ver\.?|remaster(?:ed)?|vip|bootleg|flip|rework|cover|live|acoustic|instrumental|extended|demo|size|cut|take|session|dub|re-?recorded|redux)""",
+    )
+
+    private val OtherVersionPatterns = listOf(
+        Regex("""\bperformance\b|\bperformed\b|\blive\s+(at|in|from|on|session)\b|\bfestival\b|\brock\s*in\s*rio\b"""),
+        Regex("""\bmusic\s*core\b|\binkigayo\b|\bm\s*countdown\b|\bmusic\s*bank\b|\bshow\s*champion\b|\bcomeback\s*stage\b|\bstage\s*mix\b|\btiny\s*desk\b|\bfan\s*cam\b|\bfocus\s*cam\b|\baired\s+on\b"""),
+        Regex("""\breact(s|ion|ing)?\b|\breview\b|\bbreakdown\b|\bfirst\s*time\s*hearing\b"""),
+        Regex("""\b(8|16)\s*-?\s*bit\b|\bchiptune\b|\bvrc6\b|\bfamitracker\b|\bmusic\s*box\b|\bkalimba\b|\bmidi\b"""),
+        Regex("""\bdance\s*(practice|cover|tutorial)\b|\bchoreography\b|\bmirrored\b"""),
+        Regex("""\b(club|dub|radio)\s*mix\b|\bmegamix\b|\bmedley\b"""),
+        Regex("""\btutorial\b|\blesson\b|\bhow\s*to\s*play\b|\borchestra(l)?\b|\bsymphonic\b"""),
     )
 
     private val NeutralPatterns = listOf(

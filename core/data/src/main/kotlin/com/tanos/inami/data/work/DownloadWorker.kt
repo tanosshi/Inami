@@ -80,6 +80,7 @@ internal class DownloadWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     ytDlpEngineSlot: Optional<YtDlpEngine>,
     private val tagWriter: TagWriter,
+    private val tagCleaner: com.tanos.inami.data.DownloadedFileTagCleaner,
     private val libraryRepository: LibraryRepository,
     private val settingsRepository: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
@@ -215,6 +216,7 @@ internal class DownloadWorker @AssistedInject constructor(
                         ),
                     )
                 }
+                tagCleaner.clean(cacheFile)
 
                 reportProgress(
                     DownloadPhase.MOVING_TO_DESTINATION,

@@ -26,6 +26,7 @@ suspend fun StreamingRepository.findRecording(
         withTimeoutOrNull(RECORDING_SEARCH_WAIT_MS) {
             search(query, limit).takeWhile { result ->
                 (result as? InamiResult.Success)?.data?.forEach { hit ->
+                    if (TrackMatching.isOtherVersion(title, hit.title)) return@forEach
                     val score = TrackMatching.score(title, artist, durationMs, hit.title, hit.artist, hit.durationMs)
                     if (score != null && score >= TrackMatching.DefaultMinimum && score > (best?.second ?: 0f)) {
                         best = hit to score
@@ -66,6 +67,7 @@ suspend fun StreamingRepository.quickRecording(
             if (wait <= 0L) break
             val batch = withTimeoutOrNull(wait) { batches.receiveCatching() }?.getOrNull() ?: break
             batch.forEach { hit ->
+                if (TrackMatching.isOtherVersion(title, hit.title)) return@forEach
                 val score = TrackMatching.score(title, artist, 0L, hit.title, hit.artist, hit.durationMs)
                 if (score != null && score >= minimum && score > (best?.second ?: 0f)) best = hit to score
             }
