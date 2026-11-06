@@ -20,10 +20,6 @@ internal object InamiPalette {
     val PlayfulPink = Color(0xFFFF4D9D)
     val PlayfulPurple = Color(0xFF9C4DFF)
 
-    val ImmersingGreen = Color(0xFF1DB954)
-    val ImmersingDarkSurface = Color(0xFF121212)
-    val ImmersingDarkSurfaceContainer = Color(0xFF181818)
-
     val SharpAccent = Color(0xFF4DD0E1)
     val SharpBlack = Color(0xFF000000)
     val SharpSurfaceContainer = Color(0xFF101012)

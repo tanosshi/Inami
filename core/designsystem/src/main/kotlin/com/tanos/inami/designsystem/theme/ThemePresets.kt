@@ -123,20 +123,6 @@ object ThemePresets {
         )
     }
 
-    private val immersing by lazy {
-        ResolvedThemePreset(
-            id = ThemePresetId.IMMERSING,
-            name = "Sceneric Green",
-            isBuiltIn = true,
-            seedColor = InamiPalette.ImmersingGreen.toArgbLong(),
-            lightScheme = seedScheme(InamiPalette.ImmersingGreen, dark = false, style = PaletteStyle.TonalSpot),
-            darkScheme = seedScheme(InamiPalette.ImmersingGreen, dark = true, style = PaletteStyle.TonalSpot)
-                .withDarkSurfaces(InamiPalette.ImmersingDarkSurface, InamiPalette.ImmersingDarkSurfaceContainer),
-            typography = InamiType.Spotify,
-            shapes = InamiShapes.Soft,
-        )
-    }
-
     private val sharpDark by lazy {
         ResolvedThemePreset(
             id = ThemePresetId.SHARP_DARK,
@@ -171,7 +157,6 @@ object ThemePresets {
             ThemePresetId.DYNAMIC to dynamic,
             ThemePresetId.CLASSIC to classic,
             ThemePresetId.PLAYFUL_PINK to playfulPink,
-            ThemePresetId.IMMERSING to immersing,
             ThemePresetId.SHARP_DARK to sharpDark,
             ThemePresetId.DISCOD to discod,
         )

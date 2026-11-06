@@ -163,6 +163,8 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerHeaderStyle
+import com.tanos.inami.model.withEdgeActions
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.ProgressBarStateStyles
@@ -369,7 +371,7 @@ fun NowPlayingScreen(
         outputRoute.placedAt(style, position)?.let { route ->
             OutputDevice(
                 route = route,
-                look = style.outputDeviceLook,
+                look = style.resolvedOutputDeviceLook,
                 iconButton = { open ->
                     StyledIconButton(
                         icon = route.icon(),
@@ -544,10 +546,21 @@ fun NowPlayingScreen(
                     showBack -> onNavigateUp
                     else -> null
                 }
+                val centerDevice = outputRoute.placedAt(style, OutputDevicePosition.CENTER_TOP_BAR) != null
                 PlayerStyleTheme(style, forceImmersive = overArtwork) {
                 CenterAlignedTopAppBar(
-                    title = { PlayerHeaderTitle(style, state.currentSong) },
+                    title = {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            PlayerHeaderTitle(style, state.currentSong)
+                            outputDevice(OutputDevicePosition.CENTER_TOP_BAR, false)
+                        }
+                    },
                     modifier = Modifier.padding(top = 8.dp),
+                    expandedHeight = if (centerDevice && style.header != PlayerHeaderStyle.NONE) {
+                        CenterTopBarWithDeviceHeight
+                    } else {
+                        TopAppBarDefaults.TopAppBarExpandedHeight
+                    },
                     navigationIcon = {
                         if (navigateUp != null) {
                             StyledIconButton(Icons.Filled.ExpandMore, "Navigate up", navigateUp)
@@ -558,11 +571,6 @@ fun NowPlayingScreen(
                         scrolledContainerColor = Color.Transparent,
                     ),
                     actions = {
-                        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                            com.tanos.inami.app.PlayHereSourceBadge()
-                            com.tanos.inami.app.DeviceTargetChip()
-                            com.tanos.inami.app.DeviceControlOverflow()
-                        }
                         val sleepLabel = state.sleepTimer.remainingLabel()
                         if (topBarStyle != PlayerTopBarStyle.COLLAPSIBLE) {
                             topActions.forEach { actionButton(it) }
@@ -1105,7 +1113,7 @@ fun NowPlayingScreen(
 
                 transport(bottomPrefLayout)
 
-                val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }
+                val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }.withEdgeActions()
                 val overflowInBottom = overflowPosition == PlayerOverflowPosition.BOTTOM ||
                     (!showSongProperties && bottomActions.isNotEmpty())
                 val badgeInBottom = style.qualityBadge != QualityBadgeStyle.HIDDEN &&
@@ -1409,6 +1417,7 @@ internal fun PlayerActionButton(
 }
 
 private const val PausedArtworkScale = 0.88f
+private val CenterTopBarWithDeviceHeight = 88.dp
 private const val ActiveActionCornerPercent = 30
 private const val ArtworkRegionTopPaddingDp = 28f
 private const val LyricSlotTopPaddingDp = 5f

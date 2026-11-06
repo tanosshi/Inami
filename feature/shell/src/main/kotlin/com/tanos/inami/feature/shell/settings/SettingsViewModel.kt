@@ -48,6 +48,7 @@ import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NetworkingSettings
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.DefaultPlayerLayout
@@ -211,7 +212,6 @@ class SettingsViewModel @Inject constructor(
             VendorPlayerToggle.REPEAT -> settingsRepository.setPlayerShowRepeat(shown)
             VendorPlayerToggle.LYRICS -> settingsRepository.setPlayerShowLyrics(shown)
             VendorPlayerToggle.QUEUE -> settingsRepository.setPlayerTopShowQueue(shown)
-            VendorPlayerToggle.SLEEP_TIMER -> settingsRepository.setPlayerTopShowSleepTimer(shown)
             VendorPlayerToggle.SHARE -> settingsRepository.setPlayerShowShare(shown)
             VendorPlayerToggle.DOWNLOAD -> settingsRepository.setPlayerShowDownload(shown)
             VendorPlayerToggle.COMMENTS -> settingsRepository.setPlayerCommentButtonEnabled(shown)
@@ -397,6 +397,9 @@ class SettingsViewModel @Inject constructor(
     fun updatePlayerStyle(transform: (PlayerStyle) -> PlayerStyle) = launchUpdate {
         settingsRepository.updatePlayerLook { it.copy(playerStyle = transform(it.playerStyle)) }
     }
+    fun setClassicPlayerStyle(style: ClassicPlayerStyle) =
+        launchUpdate { settingsRepository.updatePlayerLook { it.copy(classicPlayerStyle = style) } }
+
     fun setDiscodShrinkCoverOnPause(enabled: Boolean) =
         launchUpdate { settingsRepository.setDiscodShrinkCoverOnPause(enabled) }
 

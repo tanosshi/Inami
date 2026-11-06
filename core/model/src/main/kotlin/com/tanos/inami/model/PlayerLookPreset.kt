@@ -10,7 +10,6 @@ enum class PlayerLookPreset(
     GLASS("Glass", "Poster cover over a flowing artwork glow, liquid-glass controls"),
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
-    IMMERSING("Immersing", "Full-bleed artwork, bold type and a lyrics card below", UiPreset.IMMERSING),
     CLASSIC("Classic", "Big cover with comments and up next a swipe away", UiPreset.CLASSIC),
     DISCOD("Disco'd", "Rounded player whose cover rests small while paused", UiPreset.DISCOD),
     ;
@@ -53,11 +52,12 @@ enum class PlayerLookPreset(
                     animatedBackdrop = true,
                     controlStyle = PlayerControlStyle.GLASS,
                     playButtonStyle = PlayButtonStyle.PILL,
-                    header = PlayerHeaderStyle.NOW_PLAYING,
                     qualityBadge = QualityBadgeStyle.DETAILED,
                     qualityBadgePosition = QualityBadgePosition.BOTTOM,
                     remainingTime = true,
                     marqueeTitle = true,
+                    outputDevicePosition = OutputDevicePosition.CENTER_TOP_BAR,
+                    outputDeviceOnlyWithDevices = true,
                 ),
             )
             FROSTED -> settings.appleLook(comments).let { base ->
@@ -80,7 +80,7 @@ enum class PlayerLookPreset(
                     ),
                 )
             }
-            IMMERSING, CLASSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.ROUNDED)
+            CLASSIC -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.WAVY)
             DISCOD -> settings.copy(uiPreset = vendor, progressBarStyle = ProgressBarStyle.CAPSULE)
         }
     }

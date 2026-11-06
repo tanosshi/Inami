@@ -186,7 +186,7 @@ data class AppSettings(
     val playerShufflePosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_START,
     val playerRepeatPosition: PlayerActionPosition = PlayerActionPosition.TRANSPORT_END,
     val playerCommentsPosition: PlayerActionPosition = PlayerActionPosition.HIDDEN,
-    val playerArtworkTapShowsLyrics: Boolean = false,
+    val playerArtworkTapShowsLyrics: Boolean = true,
     val playerAlwaysShowLyrics: Boolean = false,
     val playerCenterTrackInfo: Boolean = false,
     val playerPlayButtonCornerRadiusDp: Int = 36,
@@ -206,6 +206,7 @@ data class AppSettings(
     val savedPlayerLooks: List<SavedPlayerLook> = emptyList(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
     val discodShrinkCoverOnPause: Boolean = true,
+    val classicPlayerStyle: ClassicPlayerStyle = ClassicPlayerStyle(),
 
     val downloadTreeUri: String? = null,
     val defaultDownloadFormat: DownloadFormat = DownloadFormat.MP3,
@@ -535,6 +536,18 @@ enum class PlayerCustomAction {
     REPEAT,
     COMMENTS,
     AMBIENCE,
+}
+
+/**
+ * Bottom-row order: lyrics opens the row and the queue closes it, so the queue sits at the right edge or right beside
+ * an output device placed there, following the device wherever it moves.
+ */
+fun List<PlayerCustomAction>.withEdgeActions(): List<PlayerCustomAction> = sortedBy {
+    when (it) {
+        PlayerCustomAction.LYRICS -> 0
+        PlayerCustomAction.QUEUE -> 2
+        else -> 1
+    }
 }
 
 @Serializable
