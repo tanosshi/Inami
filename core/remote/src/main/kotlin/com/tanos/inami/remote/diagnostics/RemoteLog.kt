@@ -37,6 +37,14 @@ object RemoteLog {
         }
     }
 
+    /** A request that never got a response; only the exception type is logged, never its message (it names the host). */
+    fun failure(method: String, path: List<String>, error: Throwable) = write {
+        "remote http " + word(method) + ' ' + endpoint(path) + " failed=" + error.javaClass.simpleName
+    }
+
+    /** One Play here source that gave nothing (`none`) or refused (`failed`) for a song. */
+    fun source(source: String, outcome: String) = write { "remote source " + word(source) + ' ' + word(outcome) }
+
     fun event(type: String, revision: Long?) = write {
         "remote event ${word(type)}" + (revision?.let { " revision=$it" } ?: "")
     }

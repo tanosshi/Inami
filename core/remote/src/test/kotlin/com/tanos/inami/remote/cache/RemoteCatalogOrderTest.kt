@@ -36,7 +36,7 @@ class RemoteCatalogOrderTest {
     @Test fun moreThanTenThousandAlbumsAreListedInSqlOrder() = runBlocking<Unit> {
         val random = java.util.Random(7)
         val albums = (1..10_500).map { index ->
-            RemoteAlbumDto("a$index", title = "Album %05d".format(random.nextInt(100_000)),
+            RemoteAlbumDto("a$index", title = "Album %05d %05d".format(random.nextInt(100_000), index),
                 albumArtist = "Artist %03d".format(index % 700), year = 1960 + index % 60, dateAddedMs = index * 10L)
         }
         albums.chunked(500).forEach { cache.putAlbums("phone", it) }

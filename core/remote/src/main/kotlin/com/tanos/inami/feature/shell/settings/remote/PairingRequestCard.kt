@@ -25,17 +25,30 @@ fun PairingRequestCard(request: RemotePairingRequestUi, onAllow: () -> Unit, onD
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Allow ${request.deviceName} to control this device?", style = MaterialTheme.typography.titleMedium)
-            Text(RemoteUiText.platform(request.platform), style = MaterialTheme.typography.bodyMedium)
-            Text("Requested access: ${request.access}", style = MaterialTheme.typography.bodyMedium)
             Text(
-                text = "Code: ${RemoteUiText.pairingCode(request.code)}",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
+                "Allow ${request.deviceName} to connect?",
+                style = MaterialTheme.typography.titleLargeEmphasized,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { haptic.quickClick(); onDeny() }, shapes = ButtonDefaults.shapes()) { Text("Deny") }
-                Button(onClick = { haptic.successPulse(); onAllow() }, shapes = ButtonDefaults.shapes()) { Text("Allow") }
+            Text(
+                "${RemoteUiText.platform(request.platform)} · Asks for ${request.access.lowercase()}",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                text = RemoteUiText.pairingCode(request.code),
+                style = MaterialTheme.typography.displaySmallEmphasized,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
+            Text(
+                "Only allow it if the other device shows the same code.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { haptic.quickClick(); onDeny() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Deny") }
+                Button(onClick = { haptic.successPulse(); onAllow() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) { Text("Allow") }
             }
         }
     }

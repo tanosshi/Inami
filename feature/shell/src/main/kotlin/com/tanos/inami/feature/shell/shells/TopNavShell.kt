@@ -327,13 +327,27 @@ fun TopNavShell(
                             )
                         } else {
                             Column {
+                                val devicesAvailable = com.tanos.inami.app.rememberOtherDevicesAvailable()
                                 InamiTopBar(
-                                    title = "Inami",
-                                    actions = {
-                                        // Which library and player this is; opens the device selector (D12).
-                                        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                                            com.tanos.inami.app.DeviceTargetChip()
+                                    title = {
+                                        // With another device around, the target chip (D12) takes the title's place.
+                                        AnimatedContent(
+                                            targetState = devicesAvailable,
+                                            transitionSpec = {
+                                                (fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.9f))
+                                                    .togetherWith(fadeOut(motion.fastEffects()))
+                                            },
+                                            contentAlignment = Alignment.CenterStart,
+                                            label = "topBarTitle",
+                                        ) { available ->
+                                            if (available) {
+                                                com.tanos.inami.app.DeviceTargetChip(available = true)
+                                            } else {
+                                                Text("Inami", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            }
                                         }
+                                    },
+                                    actions = {
                                         DownloadsAction(
                                             visible = showDownloadsAction,
                                             onClick = onOpenDownloads,

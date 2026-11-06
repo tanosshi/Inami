@@ -16,7 +16,10 @@ import androidx.media3.exoplayer.hls.HlsMediaSource
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.remote.backend.RemoteUris
 import com.tanos.inami.playback.audio.dsd.InamiExtractorsFactory
+import com.tanos.inami.network.http.RemoteLanDns
+import com.tanos.inami.network.http.RemoteLanHost
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -39,6 +42,19 @@ class InamiMediaSourceFactory(
             okHttpClient.newBuilder()
                 .readTimeout(0, TimeUnit.MILLISECONDS)
                 .callTimeout(0, TimeUnit.MILLISECONDS)
+                .retryOnConnectionFailure(false)
+                .build(),
+        )
+    }
+    // Another Inami device's audio session over the LAN: no interceptors or cache, and its own resolver for the
+    // cleartext-allowed LAN names (RemoteLanHost).
+    private val remoteLanHttpFactory by lazy {
+        OkHttpDataSource.Factory(
+            OkHttpClient.Builder()
+                .dns(RemoteLanDns())
+                .proxy(java.net.Proxy.NO_PROXY)
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(30, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(false)
                 .build(),
         )
@@ -85,6 +101,8 @@ class InamiMediaSourceFactory(
         val isStream = MediaItemMapper.sourceOf(mediaItem) == SongSource.STREAM
         // Another device's songs (REMOTE) never reach the stream cache: their session URLs are one-off, and
         // saved copies live in the Remote audio cache instead (I07).
+        if (isUnresolvedRemote(mediaItem)) return UnresolvedRemoteDataSource.Factory
+        if (isRemoteLan(mediaItem)) return remoteLanHttpFactory
         if (!isStream) return localDataSourceFactory
         if (isLoopback(mediaItem)) return loopbackHttpFactory
 
@@ -106,6 +124,14 @@ class InamiMediaSourceFactory(
         return factory.setCacheKeyFactory { dataSpec ->
             dataSpec.key ?: if (dataSpec.uri == itemUri) stableKey else dataSpec.uri.toString()
         }
+    }
+
+    private fun isUnresolvedRemote(mediaItem: MediaItem): Boolean =
+        mediaItem.localConfiguration?.uri?.toString()?.let(RemoteUris::isRemote) == true
+
+    private fun isRemoteLan(mediaItem: MediaItem): Boolean {
+        val host = mediaItem.localConfiguration?.uri?.host ?: return false
+        return RemoteLanHost.unwrap(host) != null
     }
 
     private fun isLoopback(mediaItem: MediaItem): Boolean {

@@ -32,7 +32,9 @@ class RemoteSettingsStore @Inject constructor(@ApplicationContext context: Conte
         ?: HostPreferences(UUID.randomUUID().toString()).also { writeAtomic(file, RemoteProtocol.json.encodeToString(it)) })
         .let { stored ->
             // Other devices list this phone by its model until it is renamed (G09); the old fixed name counts as unset.
-            if (stored.settings.deviceName != LEGACY_DEFAULT_NAME) stored
+            // Earlier builds stored the raw model code ("Samsung SM-S926B"); that also counts as unset.
+            val unset = stored.settings.deviceName == LEGACY_DEFAULT_NAME || stored.settings.deviceName == rawDefaultName()
+            if (!unset || stored.settings.deviceName == defaultName()) stored
             else stored.copy(settings = stored.settings.copy(deviceName = defaultName()))
         }
     val deviceId: String get() = saved.deviceId
@@ -57,14 +59,11 @@ class RemoteSettingsStore @Inject constructor(@ApplicationContext context: Conte
     private companion object {
         const val LEGACY_DEFAULT_NAME = "Inami"
 
-        fun defaultName(): String {
-            val model = android.os.Build.MODEL.orEmpty().trim()
-            val maker = android.os.Build.MANUFACTURER.orEmpty().trim()
-            val name = if (maker.isNotEmpty() && !model.startsWith(maker, ignoreCase = true)) {
-                "${maker.replaceFirstChar(Char::uppercaseChar)} $model"
-            } else model
-            return name.filterNot(Char::isISOControl).take(128).ifBlank { "Android" }
-        }
+        fun defaultName(): String =
+            FriendlyDeviceName.of(android.os.Build.MANUFACTURER.orEmpty(), android.os.Build.MODEL.orEmpty())
+
+        fun rawDefaultName(): String =
+            FriendlyDeviceName.raw(android.os.Build.MANUFACTURER.orEmpty(), android.os.Build.MODEL.orEmpty())
     }
 }
 

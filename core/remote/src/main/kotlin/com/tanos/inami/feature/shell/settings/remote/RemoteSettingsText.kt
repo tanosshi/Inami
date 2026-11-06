@@ -2,6 +2,8 @@ package com.tanos.inami.feature.shell.settings.remote
 
 import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.model.RemotePermission
+import com.tanos.inami.remote.session.InamiSession
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.remote.ui.RemoteUiText
 
 /** Labels and input checks for the Remote settings page (FOCUS §53, §60-61, §125-126, §174). */
@@ -24,6 +26,7 @@ object RemoteSettingsText {
         RemotePermission.PLAYLIST_EDIT,
         RemotePermission.FAVOURITES_EDIT,
         RemotePermission.LISTENING_HISTORY,
+        RemotePermission.AUDIO_STREAM,
     )
 
     fun accessLevel(level: RemoteAccessLevel): String = when (level) {
@@ -38,7 +41,7 @@ object RemoteSettingsText {
         RemoteAccessLevel.PLAYBACK_ONLY -> "Play, pause, skip and change the queue"
         RemoteAccessLevel.LIBRARY -> "Playback, plus browsing the library and listening history"
         RemoteAccessLevel.LIBRARY_AND_PLAYLISTS -> "Library, plus editing playlists and favourites"
-        RemoteAccessLevel.FULL_CONTROL -> "Everything Remote can do today"
+        RemoteAccessLevel.FULL_CONTROL -> "Library & playlists, plus playing songs on that device (Play here)"
         RemoteAccessLevel.CUSTOM -> "Choose each permission yourself"
     }
 
@@ -65,7 +68,35 @@ object RemoteSettingsText {
             ?: "Port $port"
     }
 
-    fun connectedDevices(count: Int): String = "Connected devices: ${count.coerceAtLeast(0)}"
+    fun connectedDevices(count: Int): String = when (val devices = count.coerceAtLeast(0)) {
+        0 -> "No devices connected"
+        1 -> "1 device connected"
+        else -> "$devices devices connected"
+    }
+
+    /** Status card headline: what this device is doing right now. */
+    fun statusTitle(remote: InamiSession.Remote?, sharing: Boolean): String {
+        val name = remote?.device?.displayName
+        return when (remote) {
+            is InamiSession.Connecting, is InamiSession.Pairing -> "Connecting to $name…"
+            is InamiSession.RemoteReconnecting -> "Reconnecting to $name…"
+            is InamiSession.RemoteOfflineCache -> "$name is away"
+            is InamiSession.ConnectionFailed -> "Couldn't reach $name"
+            is InamiSession.RemoteConnected ->
+                if (remote.mode == RemoteSessionMode.PLAY_HERE) "Playing $name's library here" else "Controlling $name"
+            null -> if (sharing) "Shared on your network" else "Using this device"
+        }
+    }
+
+    /** Status card second line: the sharing side, in plain words. */
+    fun statusSubtitle(host: RemoteHostSettingsUiState?, hostAvailable: Boolean): String = when {
+        !hostAvailable || host == null -> "Sharing isn't available on this device"
+        !host.settings.enabled -> "Sharing is off. Other devices can't see or control this one."
+        host.running -> connectedDevices(host.connectedDevices)
+        host.error != null -> "Sharing couldn't start"
+        host.supportsBackgroundAvailability -> "Sharing pauses while Inami is in the background"
+        else -> "Starting…"
+    }
 
     /** One line under a paired device: platform, access and last connection, or its revoked state. */
     fun pairedDeviceSummary(device: RemotePairedDeviceUi, nowEpochMs: Long): String {

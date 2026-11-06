@@ -4,6 +4,8 @@ import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.transport.*
+import com.tanos.inami.network.http.RemoteLanDns
+import com.tanos.inami.network.http.RemoteLanHost
 import java.io.IOException
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
@@ -33,7 +35,7 @@ class OkHttpRemoteTransport(
         .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
         .retryOnConnectionFailure(false).connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
         .readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
-        .pingInterval(20, TimeUnit.SECONDS).build()
+        .pingInterval(20, TimeUnit.SECONDS).dns(RemoteLanDns()).build()
     private val lifecycle = Mutex()
     private val state = MutableStateFlow<RemoteConnectionState>(RemoteConnectionState.Disconnected)
     override val connectionState: StateFlow<RemoteConnectionState> = state.asStateFlow()
@@ -205,7 +207,7 @@ class OkHttpRemoteTransport(
         safely { request(target, null, "POST", listOf("pairing", requestId, "status"), body = encode(RemotePairingStatusRequest(clientSecret))) }
 
     private fun url(target: RemoteTarget, path: List<String>, query: Map<String, String>): HttpUrl {
-        val builder = HttpUrl.Builder().scheme("http").host(target.host).port(target.port)
+        val builder = HttpUrl.Builder().scheme("http").host(RemoteLanHost.wrap(target.host)).port(target.port)
             .addPathSegment("api").addPathSegment("v1")
         path.forEach { segment ->
             require(segment.isNotBlank() && segment != "." && segment != ".." && segment.length <= 4096)
@@ -235,6 +237,7 @@ class OkHttpRemoteTransport(
                 continuation.invokeOnCancellation { call.cancel() }
                 call.enqueue(object : Callback {
                     override fun onFailure(call: Call, e: IOException) {
+                        RemoteLog.failure(method, path, e)
                         if (continuation.isActive) continuation.resume(RemoteResult.Failure(RemoteErrorCode.HOST_OFFLINE, retryable = true))
                     }
                     override fun onResponse(call: Call, response: Response) {

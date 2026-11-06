@@ -5,10 +5,14 @@ import com.tanos.inami.remote.host.RemoteAccessPolicy
 
 /** What a pairing request may be granted from a prompt, and how that access is described to the user. */
 object RemotePairingAccess {
-    /** Approving from a prompt never grants more than these; anything else is granted later in settings. */
+    /**
+     * Approving from a prompt never grants more than these; anything else is granted later in settings.
+     * Streaming is included so Play here works right after pairing; the host's Allow streaming switch still gates it.
+     */
     val SAFE_PERMISSIONS = setOf(
         RemotePermission.PLAYBACK_CONTROL, RemotePermission.QUEUE_EDIT, RemotePermission.LIBRARY_BROWSE,
         RemotePermission.PLAYLIST_EDIT, RemotePermission.FAVOURITES_EDIT, RemotePermission.LISTENING_HISTORY,
+        RemotePermission.AUDIO_STREAM,
     )
 
     fun safePermissions(prompt: RemotePairingPrompt): Set<RemotePermission> =
@@ -23,6 +27,7 @@ object RemotePairingAccess {
                 RemotePermission.PLAYLIST_EDIT -> "Playlists"
                 RemotePermission.FAVOURITES_EDIT -> "Favourites"
                 RemotePermission.LISTENING_HISTORY -> "Listening history"
+                RemotePermission.AUDIO_STREAM -> "Streaming"
                 else -> ""
             }
         }

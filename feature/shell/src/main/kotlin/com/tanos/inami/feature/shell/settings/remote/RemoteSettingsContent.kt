@@ -1,67 +1,96 @@
 package com.tanos.inami.feature.shell.settings.remote
 
-import com.tanos.inami.designsystem.component.InamiTooltip
-import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
-import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Computer
+import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Restore
+import androidx.compose.material.icons.filled.SettingsRemote
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.filled.WifiTethering
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.graphics.shapes.Morph
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.feature.shell.settings.SettingsSearchActionRow
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.shell.settings.LocalSettingsSearchTargetTitle
+import com.tanos.inami.feature.shell.settings.SettingsGroupedColumn
+import com.tanos.inami.feature.shell.settings.SettingsIconTile
+import com.tanos.inami.feature.shell.settings.SettingsItemRole
+import com.tanos.inami.feature.shell.settings.SettingsNavigationRow
+import com.tanos.inami.feature.shell.settings.SettingsNote
+import com.tanos.inami.feature.shell.settings.SettingsRowIcon
+import com.tanos.inami.feature.shell.settings.SettingsSubheader
 import com.tanos.inami.feature.shell.settings.SwitchRow
-import com.tanos.inami.model.RemoteAccessLevel
-import com.tanos.inami.model.RemotePermission
-import com.tanos.inami.model.RemoteSettings
+import com.tanos.inami.feature.shell.settings.rememberSettingsCardSurface
+import com.tanos.inami.feature.shell.settings.settingsCardSurface
+import com.tanos.inami.feature.shell.settings.settingsRole
+import com.tanos.inami.feature.shell.setup.MorphShape
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.session.InamiDevice
-import com.tanos.inami.remote.ui.ConnectToInamiContent
-import com.tanos.inami.remote.ui.ConnectFlowScreen
-import com.tanos.inami.remote.ui.PairingWaitingContent
-import com.tanos.inami.remote.ui.RemoteConnectFlow
-import com.tanos.inami.remote.ui.RemoteUnreachableContent
-import com.tanos.inami.remote.session.InamiDeviceStatus
-import com.tanos.inami.remote.session.InamiSessionManager
+import com.tanos.inami.remote.session.InamiSession
+import com.tanos.inami.remote.session.RemoteSessionMode
 import com.tanos.inami.remote.ui.RemoteDeviceDetailHost
 import com.tanos.inami.remote.ui.RemoteUiText
 import com.tanos.inami.remote.ui.deviceSelectorModel
@@ -69,12 +98,11 @@ import kotlin.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
- * The shared Remote settings page on both platforms (FOCUS §125-126, D13): "Control other devices" and "Allow
- * this device to be controlled". A side whose controller is null is not available and says so instead of
- * pretending; platform differences (background availability) come from the controllers' state.
+ * The Remote settings page (FOCUS §125-126, D13). A status card on top, then one of two panes:
+ * "Use other devices" (control or play from them) and "Share this device" (let them control this one).
+ * A side whose controller is null says it is not available instead of pretending.
  */
 @Composable
 fun RemoteSettingsContent(
@@ -83,24 +111,193 @@ fun RemoteSettingsContent(
     layoutMode: InamiLayoutMode,
     modifier: Modifier = Modifier,
 ) {
-    val now by produceState(Clock.System.now().toEpochMilliseconds()) {
-        while (true) {
-            delay(CLOCK_TICK_MS)
-            value = Clock.System.now().toEpochMilliseconds()
-        }
+    val motion = InamiMotion.current
+    val searchTarget = LocalSettingsSearchTargetTitle.current
+    var pane by rememberSaveable {
+        mutableStateOf(RemotePane.forSearchTarget(searchTarget) ?: if (client == null && host != null) RemotePane.SHARE else RemotePane.USE)
     }
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        RemoteGroupTitle("Control other devices")
-        if (client == null) NotAvailable() else RemoteClientSection(client, layoutMode)
-        RemoteGroupTitle("Allow this device to be controlled")
-        if (host == null) NotAvailable() else RemoteHostSection(host, now)
+    LaunchedEffect(searchTarget) { RemotePane.forSearchTarget(searchTarget)?.let { pane = it } }
+
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        RemoteStatusCard(client = client, host = host, onOpenPane = { pane = it })
+        InamiConnectedChoiceGroup(
+            options = RemotePane.entries,
+            selected = pane,
+            onSelect = { pane = it },
+            label = { it.label },
+            icon = { it.icon },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        AnimatedContent(
+            targetState = pane,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                (slideInHorizontally(motion.spatial()) { width -> if (forward) width / 6 else -width / 6 } + fadeIn(motion.effects()))
+                    .togetherWith(slideOutHorizontally(motion.spatial()) { width -> if (forward) -width / 6 else width / 6 } + fadeOut(motion.fastEffects()))
+                    .using(SizeTransform(clip = false))
+            },
+            label = "remoteSettingsPane",
+        ) { target ->
+            SettingsGroupedColumn {
+                when (target) {
+                    RemotePane.USE -> if (client == null) RemoteUnavailable(RemotePane.USE) else RemoteClientPane(client, layoutMode)
+                    RemotePane.SHARE -> if (host == null) RemoteUnavailable(RemotePane.SHARE) else RemoteHostPane(host)
+                }
+            }
+        }
     }
 }
 
-// Control other devices.
+internal enum class RemotePane(val label: String, val icon: ImageVector) {
+    USE("Use other devices", Icons.Filled.SettingsRemote),
+    SHARE("Share this device", Icons.Filled.WifiTethering),
+    ;
+
+    companion object {
+        private val SHARE_TITLES = setOf(
+            "Remote access", "Paired devices", "Sharing", "Audio", "Require approval for new devices",
+        )
+        private val USE_TITLES = setOf(
+            "Control other devices", "Reconnect automatically", "Playing other libraries here",
+            "Saved songs", "Online matches", "Report plays",
+        )
+
+        fun forSearchTarget(title: String?): RemotePane? = when (title) {
+            null -> null
+            in SHARE_TITLES -> SHARE
+            in USE_TITLES -> USE
+            else -> null
+        }
+    }
+}
+
+/** The one hero on this page: what this device is doing right now, with the single most useful next step. */
+@Composable
+private fun RemoteStatusCard(
+    client: RemoteClientSettingsController?,
+    host: RemoteHostSettingsController?,
+    onOpenPane: (RemotePane) -> Unit,
+) {
+    val session = client?.sessionManager?.activeSession?.collectAsStateWithLifecycle()?.value
+    val hostState = host?.state?.collectAsStateWithLifecycle()?.value
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticController.current
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun perform(failure: String, action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = null
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = failure
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val remote = session as? InamiSession.Remote
+    val sharing = hostState?.settings?.enabled == true && hostState.running
+    val active = remote is InamiSession.RemoteConnected || sharing
+    val colors = MaterialTheme.colorScheme
+    val motion = InamiMotion.current
+    val container by animateColorAsState(
+        if (active) colors.primaryContainer else colors.surfaceContainerHigh,
+        motion.effects(),
+        label = "remoteStatusContainer",
+    )
+    val content = if (active) colors.onPrimaryContainer else colors.onSurface
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.extraLarge)
+            .drawBehind { drawRect(container) }
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            RemoteStatusShape(
+                active = active,
+                icon = when {
+                    remote?.mode == RemoteSessionMode.PLAY_HERE -> Icons.Filled.Speaker
+                    remote != null -> Icons.Filled.SettingsRemote
+                    sharing -> Icons.Filled.WifiTethering
+                    else -> Icons.Filled.PhoneAndroid
+                },
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    RemoteSettingsText.statusTitle(remote, sharing),
+                    style = MaterialTheme.typography.titleLargeEmphasized,
+                    color = content,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    RemoteSettingsText.statusSubtitle(hostState, hostAvailable = host != null),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = content.copy(alpha = 0.8f),
+                )
+            }
+        }
+        val manager = client?.sessionManager
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (remote != null && manager != null) {
+                FilledTonalButton(
+                    onClick = { haptic.quickClick(); perform("Couldn't switch back. Try again") { manager.useLocalDevice() } },
+                    enabled = !busy,
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Use this device") }
+            }
+            if (host != null && hostState?.settings?.enabled == false) {
+                Button(
+                    onClick = {
+                        haptic.successPulse()
+                        onOpenPane(RemotePane.SHARE)
+                        perform("Couldn't turn on sharing. Try again") {
+                            host.updateSettings(host.state.value.settings.copy(enabled = true))
+                        }
+                    },
+                    enabled = !busy,
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Turn on sharing") }
+            }
+        }
+        error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error) }
+    }
+}
+
+/** Circle while idle, nine-sided cookie while connected or sharing; the morph runs on a spatial spring at draw time. */
+@Composable
+private fun RemoteStatusShape(active: Boolean, icon: ImageVector) {
+    val motion = InamiMotion.current
+    val colors = MaterialTheme.colorScheme
+    val morph = remember { Morph(MaterialShapes.Circle, MaterialShapes.Cookie9Sided) }
+    val progress by animateFloatAsState(if (active) 1f else 0f, motion.spatial(), label = "remoteStatusMorph")
+    val fill by animateColorAsState(if (active) colors.primary else colors.secondaryContainer, motion.effects(), label = "remoteStatusFill")
+    val tint by animateColorAsState(if (active) colors.onPrimary else colors.onSecondaryContainer, motion.effects(), label = "remoteStatusTint")
+    Box(
+        modifier = Modifier
+            .size(64.dp)
+            .graphicsLayer {
+                shape = MorphShape(morph, progress.coerceIn(0f, 1f))
+                clip = true
+            }
+            .drawBehind { drawRect(fill) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(28.dp))
+    }
+}
 
 @Composable
-private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMode: InamiLayoutMode) {
+private fun RemoteClientPane(client: RemoteClientSettingsController, layoutMode: InamiLayoutMode) {
     val manager = client.sessionManager
     val session by manager.activeSession.collectAsStateWithLifecycle()
     val devices by manager.knownDevices.collectAsStateWithLifecycle()
@@ -115,61 +312,78 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
         onDispose { client.setDiscoveryActive(false) }
     }
     val model = remember(client.thisDeviceName, session, devices) { deviceSelectorModel(client.thisDeviceName, session, devices) }
-    fun connect(device: InamiDevice) {
+    fun connect(device: InamiDevice?) {
         if (deviceControls != null) { deviceControls.connect(device); return }
         initialDevice = device
         connecting = true
     }
-    Text(
-        text = "Now controlling: " + (RemoteUiText.targetLabel(session) ?: "this device"),
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    SubsectionTitle("Paired devices")
+
+    SettingsSubheader("Paired devices")
     if (model.paired.isEmpty()) {
-        Hint("No paired devices yet. Connect to a nearby device or enter its address.")
+        SettingsNote("No paired devices yet. Pick one under Nearby, or add it by its address.")
     }
     model.paired.forEach { entry ->
-        DeviceRow(
-            title = entry.device.displayName,
-            description = listOfNotNull(entry.status, "In use".takeIf { entry.active }, "Playing".takeIf { entry.playing })
-                .joinToString(" · "),
-            primaryLabel = if (entry.active) null else (entry.action ?: "Connect"),
-            onPrimary = { connect(entry.device) },
-            onDetails = { detailsFor = entry.device.id },
-        )
+        key(entry.device.id) {
+            RemoteDeviceRow(
+                name = entry.device.displayName,
+                platform = entry.device.platform,
+                status = listOfNotNull(entry.status, "In use".takeIf { entry.active }, "Playing".takeIf { entry.playing })
+                    .joinToString(" · "),
+                active = entry.active,
+                onClick = { detailsFor = entry.device.id },
+            ) {
+                if (!entry.active) {
+                    FilledTonalButton(onClick = { connect(entry.device) }, shapes = ButtonDefaults.shapes()) {
+                        Text(entry.action ?: "Connect")
+                    }
+                }
+                DetailsButton(entry.device.displayName) { detailsFor = entry.device.id }
+            }
+        }
     }
-    SubsectionTitle("Nearby")
-    if (model.nearby.isEmpty()) {
-        Hint("Looking for Inami devices with Remote access turned on…")
-    }
+
+    SettingsSubheader("Nearby")
+    if (model.nearby.isEmpty()) SearchingRow()
     model.nearby.forEach { entry ->
-        DeviceRow(
-            title = entry.device.displayName,
-            description = RemoteUiText.platform(entry.device.platform),
-            primaryLabel = entry.action,
-            onPrimary = { connect(entry.device) },
-            onDetails = null,
-        )
+        key(entry.device.id) {
+            RemoteDeviceRow(
+                name = entry.device.displayName,
+                platform = entry.device.platform,
+                status = RemoteUiText.platform(entry.device.platform),
+                active = false,
+                onClick = { connect(entry.device) },
+            ) {
+                FilledTonalButton(onClick = { connect(entry.device) }, shapes = ButtonDefaults.shapes()) {
+                    Text(entry.action ?: "Pair")
+                }
+            }
+        }
     }
-    OutlinedButton(onClick = {
-        if (deviceControls != null) deviceControls.connect(null)
-        else { initialDevice = null; connecting = true }
-    }, modifier = Modifier.fillMaxWidth(),
-        shapes = ButtonDefaults.shapes(),) {
-        Text("Connect to another device")
-    }
+    SettingsNavigationRow(
+        icon = Icons.Filled.Add,
+        title = "Add by address",
+        subtitle = "For a device that doesn't show up, e.g. 192.168.1.20:3001",
+        onClick = { connect(null) },
+        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+    )
+
+    SettingsSubheader("Connection")
     SwitchRow(
         title = "Reconnect when Inami starts",
-        subtitle = "Reconnect to the last device",
+        subtitle = "Go back to the last device you used",
         checked = restoreLast,
         onCheckedChange = { client.setRestoreLastDevice(it) },
+        icon = Icons.Filled.Restore,
     )
     SwitchRow(
         title = "Reconnect automatically",
-        subtitle = "Keep trying in the background when the connection to a device drops.",
+        subtitle = "Keep trying when the connection drops",
         checked = reconnect,
         onCheckedChange = { client.setReconnectAutomatically(it) },
+        icon = Icons.Filled.Sync,
     )
+
     client.playHere?.let { PlayHereSettingsSection(it) }
 
     detailsFor?.let { id ->
@@ -192,487 +406,181 @@ private fun RemoteClientSection(client: RemoteClientSettingsController, layoutMo
     }
 }
 
-
 @Composable
-private fun RemoteHostSection(host: RemoteHostSettingsController, nowEpochMs: Long) {
-    val state by host.state.collectAsStateWithLifecycle()
-    val settings = state.settings
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    var dialog by remember { mutableStateOf<HostDialog?>(null) }
-    fun perform(failureText: String, action: suspend () -> Unit) {
-        error = null
-        scope.launch {
-            try {
-                action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                error = failureText
-            }
-        }
-    }
-    // Always edit the newest stored settings, not the ones this composition started with.
-    fun update(transform: (RemoteSettings) -> RemoteSettings) =
-        perform("Couldn't save that change. Try again") { host.updateSettings(transform(host.state.value.settings)) }
-    // While this page is open it shows pairing requests, and the app-wide dialog stays hidden (I12).
-    DisposableEffect(host) {
-        val release = com.tanos.inami.remote.ui.RemotePairingPromptOwner.claim()
-        onDispose { release() }
-    }
-
-    SwitchRow(
-        title = "Remote access",
-        subtitle = "Allow other Inami devices on this local network to control this device.",
-        checked = settings.enabled,
-        onCheckedChange = { enabled -> update { it.copy(enabled = enabled) } },
-    )
-    state.pendingPairing?.let { request ->
-        PairingRequestCard(
-            request = request,
-            onAllow = { perform("Couldn't allow this device. Try again") { check(host.approvePairing(request.requestId)) } },
-            onDeny = { perform("Couldn't deny this request. Try again") { host.denyPairing(request.requestId) } },
-        )
-    }
-
-    SubsectionTitle("This device")
-    SettingsSearchActionRow(
-        title = "Device name",
-        description = settings.deviceName,
-        actionLabel = "Rename",
-        onClick = { dialog = HostDialog.DeviceName },
-    )
-    Text(
-        text = when {
-            !settings.enabled -> "Remote access is off"
-            state.running -> RemoteSettingsText.addresses(state.addresses, state.port) ?: "Starting…"
-            // A failed start is its own state, never mistaken for being in the background (I11).
-            state.error != null -> "Not running"
-            state.supportsBackgroundAvailability -> "Not running while Inami is in the background"
-            else -> "Starting…"
-        },
-        style = MaterialTheme.typography.bodyMedium,
-    )
-    if (settings.enabled && state.running) {
-        Text(RemoteSettingsText.connectedDevices(state.connectedDevices), style = MaterialTheme.typography.bodyMedium)
-    }
-    state.error?.let { ErrorText(it) }
-    state.discoveryError?.let { Hint(it) }
-
-    SubsectionTitle("Sharing")
-    val sharing = settings.sharing
-    SwitchRow("Playback control", "Let allowed devices play, pause, skip and change the queue here.", sharing.allowPlaybackControl, { on ->
-        update { it.copy(sharing = it.sharing.copy(allowPlaybackControl = on)) }
-    })
-    SwitchRow("Send metadata", "Share song details such as album, genre and year.", sharing.sendMetadata, { on ->
-        update { it.copy(sharing = it.sharing.copy(sendMetadata = on)) }
-    })
-    SwitchRow("Lookup details", "Let other devices find these songs in their own library or online.", sharing.allowLookupIdentity, { on ->
-        update { it.copy(sharing = it.sharing.copy(allowLookupIdentity = on)) }
-    })
-    SwitchRow("Send artwork", "Share album and artist artwork.", sharing.sendArtwork, { on ->
-        update { it.copy(sharing = it.sharing.copy(sendArtwork = on)) }
-    })
-    if (sharing.sendArtwork) {
-        SwitchRow("Full-size artwork", "Off saves data", sharing.fullSizeArtwork, { on ->
-            update { it.copy(sharing = it.sharing.copy(fullSizeArtwork = on)) }
-        })
-    }
-    SwitchRow("Send lyrics", "Share lyrics saved on this device.", sharing.sendLyrics, { on ->
-        update { it.copy(sharing = it.sharing.copy(sendLyrics = on)) }
-    })
-    SwitchRow("Send listening history", "Share recently played songs.", sharing.sendListeningHistory, { on ->
-        update { it.copy(sharing = it.sharing.copy(sendListeningHistory = on)) }
-    })
-    SwitchRow("Send play statistics", "Share play counts and most played songs.", sharing.sendPlayStatistics, { on ->
-        update { it.copy(sharing = it.sharing.copy(sendPlayStatistics = on)) }
-    })
-    SwitchRow("Full library access", "Let allowed devices browse your whole library.", sharing.fullLibraryAccess, { on ->
-        update { it.copy(sharing = it.sharing.copy(fullLibraryAccess = on)) }
-    })
-    SwitchRow("Playlist access", "Let allowed devices see and edit playlists.", sharing.playlistAccess, { on ->
-        update { it.copy(sharing = it.sharing.copy(playlistAccess = on)) }
-    })
-
-    SubsectionTitle("Audio")
-    val audio = sharing.audio
-    SwitchRow("Allow streaming", "Let allowed devices play songs from this device on their own speakers.", audio.allowStreaming, { on ->
-        update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowStreaming = on))) }
-    })
-    SwitchRow("Allow saving", "Let allowed devices save copies of songs from this device.", audio.allowFullFileDownloads, { on ->
-        update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(allowFullFileDownloads = on))) }
-    })
-    SettingsSearchActionRow(
-        title = "Simultaneous transfers",
-        description = RemoteSettingsText.transfers(audio.maximumSimultaneousTransfers),
-        actionLabel = "Change",
-        onClick = { dialog = HostDialog.Transfers },
-    )
-
-    SubsectionTitle("Security")
-    SwitchRow(
-        title = "Require approval for new devices",
-        subtitle = "Confirm a matching code on both devices",
-        checked = settings.requirePairingApproval,
-        onCheckedChange = { on ->
-            if (on) update { it.copy(requirePairingApproval = true) } else dialog = HostDialog.StopApproval
-        },
-        optimistic = false,
-    )
-    SubsectionTitle("Paired devices")
-    if (state.pairedDevices.isEmpty()) Hint("No devices can control this one yet.")
-    state.pairedDevices.forEach { device ->
-        PairedDeviceRow(
-            device = device,
-            nowEpochMs = nowEpochMs,
-            onRename = { dialog = HostDialog.Rename(device) },
-            onChangeAccess = { dialog = HostDialog.Access(device) },
-            onRevoke = { dialog = HostDialog.Revoke(device) },
-            onForget = { dialog = HostDialog.Forget(device) },
-        )
-    }
-
-    SubsectionTitle("Advanced")
-    SwitchRow(
-        title = "Show on the local network",
-        subtitle = "Let nearby Inami devices find this one while Remote access is on.",
-        checked = settings.discoveryEnabled,
-        onCheckedChange = { on -> update { it.copy(discoveryEnabled = on) } },
-    )
-    SettingsSearchActionRow(
-        title = "Port",
-        description = settings.port.toString(),
-        actionLabel = "Change",
-        onClick = { dialog = HostDialog.Port },
-    )
-    SwitchRow(
-        title = "Start automatically",
-        subtitle = "Turn Remote access on when Inami starts.",
-        checked = settings.startAutomatically,
-        onCheckedChange = { on -> update { it.copy(startAutomatically = on) } },
-    )
-    if (state.supportsBackgroundAvailability) {
-        SwitchRow(
-            title = "Keep available in background",
-            subtitle = "Stay reachable while Inami is in the background. Uses more battery.",
-            checked = settings.keepAvailableInBackground,
-            onCheckedChange = { on -> update { it.copy(keepAvailableInBackground = on) } },
-        )
-    } else {
-        Text(RemoteSettingsText.AVAILABLE_WHILE_OPEN, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    error?.let { ErrorText(it) }
-
-    when (val open = dialog) {
-        null -> Unit
-        HostDialog.DeviceName -> TextEntryDialog(
-            title = "Device name",
-            initial = settings.deviceName,
-            validate = { RemoteSettingsText.deviceNameError(it) },
-            onConfirm = { name ->
-                dialog = null
-                update { it.copy(deviceName = name.trim()) }
-            },
-            onDismiss = { dialog = null },
-        )
-        HostDialog.Port -> TextEntryDialog(
-            title = "Port",
-            initial = settings.port.toString(),
-            numeric = true,
-            validate = { if (RemoteSettingsText.parsePort(it) == null) "Enter a port between 1 and 65535" else null },
-            onConfirm = { text ->
-                dialog = null
-                val port = RemoteSettingsText.parsePort(text)
-                if (port != null) update { it.copy(port = port) }
-            },
-            onDismiss = { dialog = null },
-        )
-        is HostDialog.Rename -> TextEntryDialog(
-            title = "Rename device",
-            initial = open.device.name,
-            validate = { RemoteSettingsText.deviceNameError(it) },
-            onConfirm = { name ->
-                dialog = null
-                perform("Couldn't rename this device. Try again") { host.rename(open.device.id, name.trim()) }
-            },
-            onDismiss = { dialog = null },
-        )
-        is HostDialog.Access -> AccessDialog(
-            device = open.device,
-            onConfirm = { level, permissions ->
-                dialog = null
-                perform("Couldn't change access. Try again") { host.changeAccess(open.device.id, level, permissions) }
-            },
-            onDismiss = { dialog = null },
-        )
-        is HostDialog.Revoke -> ConfirmDialog(
-            title = "Revoke ${open.device.name}?",
-            text = "${open.device.name} can no longer control this device. It stays in this list as revoked " +
-                "until you forget it, and it must pair again to reconnect.",
-            confirmLabel = "Revoke",
-            onConfirm = {
-                dialog = null
-                perform("Couldn't revoke this device. Try again") { host.revoke(open.device.id) }
-            },
-            onDismiss = { dialog = null },
-        )
-        is HostDialog.Forget -> ConfirmDialog(
-            title = "Forget ${open.device.name}?",
-            text = "${open.device.name} is removed from this list and can no longer connect. " +
-                "To control this device again it must pair from the start.",
-            confirmLabel = "Forget",
-            onConfirm = {
-                dialog = null
-                perform("Couldn't forget this device. Try again") { host.forget(open.device.id) }
-            },
-            onDismiss = { dialog = null },
-        )
-        HostDialog.StopApproval -> ConfirmDialog(
-            title = "Stop asking before pairing?",
-            text = "Any Inami device on this network can then pair without your approval. It gets playback, " +
-                "library and playlist access; anything more still has to be allowed here. Only do this on a " +
-                "network you trust.",
-            confirmLabel = "Stop asking",
-            onConfirm = {
-                dialog = null
-                update { it.copy(requirePairingApproval = false) }
-            },
-            onDismiss = { dialog = null },
-        )
-        HostDialog.Transfers -> ChoiceDialog(
-            title = "Simultaneous transfers",
-            options = RemoteSettingsText.TRANSFER_CHOICES,
-            selected = settings.sharing.audio.maximumSimultaneousTransfers,
-            label = RemoteSettingsText::transfers,
-            onChoose = { count ->
-                dialog = null
-                update { it.copy(sharing = it.sharing.copy(audio = it.sharing.audio.copy(maximumSimultaneousTransfers = count))) }
-            },
-            onDismiss = { dialog = null },
-        )
-    }
-}
-
-@Composable
-internal fun <T> ChoiceDialog(
-    title: String,
-    options: List<T>,
-    selected: T,
-    label: (T) -> String,
-    onChoose: (T) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            Column {
-                options.forEach { option ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth().clickable { onChoose(option) }.padding(vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(selected = option == selected, onClick = { onChoose(option) })
-                        Text(label(option), style = MaterialTheme.typography.bodyLarge)
-                    }
-                }
-            }
-        },
-        confirmButton = {},
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("Cancel") } },
-    )
-}
-
-private sealed interface HostDialog {
-    data object DeviceName : HostDialog
-
-    data object Port : HostDialog
-
-    data class Rename(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Access(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Revoke(val device: RemotePairedDeviceUi) : HostDialog
-
-    data class Forget(val device: RemotePairedDeviceUi) : HostDialog
-
-    data object StopApproval : HostDialog
-
-    data object Transfers : HostDialog
-}
-
-@Composable
-private fun PairedDeviceRow(
-    device: RemotePairedDeviceUi,
-    nowEpochMs: Long,
-    onRename: () -> Unit,
-    onChangeAccess: () -> Unit,
-    onRevoke: () -> Unit,
-    onForget: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+private fun SearchingRow() {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
         Column(Modifier.weight(1f)) {
-            Text(device.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Looking for devices…", style = MaterialTheme.typography.bodyLarge)
             Text(
-                RemoteSettingsText.pairedDeviceSummary(device, nowEpochMs),
+                "Open Inami on the other device and turn on sharing there. Both need the same Wi-Fi.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Box {
-            InamiTooltip("Actions for ${device.name}") {
-                IconButton(onClick = { menu = true }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(Icons.Filled.MoreVert, contentDescription = "Actions for ${device.name}")
-                }
-            }
-            InamiDropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                InamiDropdownMenuItem(text = "Rename", onClick = { menu = false; onRename() })
-                if (!device.revoked) {
-                    InamiDropdownMenuItem(text = "Change access", onClick = { menu = false; onChangeAccess() })
-                    InamiDropdownMenuItem(text = "Revoke", onClick = { menu = false; onRevoke() })
-                }
-                InamiDropdownMenuItem(text = "Forget", onClick = { menu = false; onForget() })
-            }
-        }
     }
 }
 
 @Composable
-private fun AccessDialog(
-    device: RemotePairedDeviceUi,
-    onConfirm: (RemoteAccessLevel, Set<RemotePermission>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var level by remember { mutableStateOf(device.accessLevel) }
-    var custom by remember { mutableStateOf(device.permissions intersect RemoteSettingsText.CUSTOM_PERMISSIONS.toSet()) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Access for ${device.name}") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                RemoteAccessLevel.entries.forEach { option ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = level == option, role = Role.RadioButton, onClick = { level = option }),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = level == option, onClick = null)
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(RemoteSettingsText.accessLevel(option), style = MaterialTheme.typography.bodyLarge)
-                            Text(
-                                RemoteSettingsText.accessLevelDescription(option),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-                if (level == RemoteAccessLevel.CUSTOM) {
-                    RemoteSettingsText.CUSTOM_PERMISSIONS.forEach { permission ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Checkbox(
-                                checked = permission in custom,
-                                onCheckedChange = { on -> custom = if (on) custom + permission else custom - permission },
-                            )
-                            Text(RemoteSettingsText.permission(permission))
-                        }
-                    }
-                }
-            }
+private fun RemoteUnavailable(pane: RemotePane) {
+    SettingsNote(
+        when (pane) {
+            RemotePane.USE -> "Using other devices isn't available on this device yet."
+            RemotePane.SHARE -> "Sharing this device isn't available here yet."
         },
-        confirmButton = {
-            TextButton(onClick = { onConfirm(level, if (level == RemoteAccessLevel.CUSTOM) custom else emptySet()) }, shapes = ButtonDefaults.shapes()) {
-                Text("Save")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
     )
 }
 
+/** A device as a full-bleed card row: platform tile, name and status, then its actions. */
 @Composable
-private fun TextEntryDialog(
-    title: String,
-    initial: String,
-    validate: (String) -> String?,
-    onConfirm: (String) -> Unit,
-    onDismiss: () -> Unit,
-    numeric: Boolean = false,
+internal fun RemoteDeviceRow(
+    name: String,
+    platform: String,
+    status: String,
+    active: Boolean,
+    onClick: (() -> Unit)?,
+    statusColor: Color = Color.Unspecified,
+    dimmed: Boolean = false,
+    trailing: @Composable RowScope.() -> Unit,
 ) {
-    var text by remember { mutableStateOf(initial) }
-    val problem = validate(text)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = if (numeric) it.filter { char -> char in '0'..'9' }.take(5) else it },
-                singleLine = true,
-                isError = problem != null,
-                supportingText = { problem?.let { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = if (numeric) KeyboardType.Number else KeyboardType.Text),
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val surface = rememberSettingsCardSurface()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsCardSurface(surface, colors.surfaceContainer, RectangleShape)
+            .clickable(
+                interactionSource = surface.interactionSource,
+                indication = LocalIndication.current,
+                enabled = onClick != null,
+            ) {
+                haptic.quickClick()
+                onClick?.invoke()
+            }
+            .padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.alpha(if (dimmed) 0.5f else 1f)) {
+            SettingsIconTile(
+                icon = platformIcon(platform),
+                container = if (active) colors.primary else colors.secondaryContainer,
+                tint = if (active) colors.onPrimary else colors.onSecondaryContainer,
             )
-        },
-        confirmButton = { TextButton(onClick = { onConfirm(text) }, enabled = problem == null, shapes = ButtonDefaults.shapes()) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
-    )
-}
-
-@Composable
-internal fun ConfirmDialog(title: String, text: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = { TextButton(onClick = onConfirm, shapes = ButtonDefaults.shapes()) { Text(confirmLabel, color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
-    )
-}
-
-// Shared bits.
-
-@Composable
-private fun DeviceRow(
-    title: String,
-    description: String,
-    primaryLabel: String?,
-    onPrimary: () -> Unit,
-    onDetails: (() -> Unit)?,
-) {
-    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        if (primaryLabel != null) OutlinedButton(onClick = onPrimary, shapes = ButtonDefaults.shapes()) { Text(primaryLabel) }
-        if (onDetails != null) TextButton(onClick = onDetails, shapes = ButtonDefaults.shapes()) { Text("Details") }
+        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+            Text(name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (status.isNotEmpty()) {
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = when {
+                        statusColor != Color.Unspecified -> statusColor
+                        active -> colors.primary
+                        else -> colors.onSurfaceVariant
+                    },
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        trailing()
     }
 }
 
 @Composable
-private fun RemoteGroupTitle(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+private fun DetailsButton(name: String, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    InamiTooltip("Details for $name") {
+        IconButton(onClick = { haptic.quickClick(); onClick() }, shapes = IconButtonDefaults.shapes()) {
+            Icon(Icons.Outlined.Info, contentDescription = "Details for $name")
+        }
+    }
+}
+
+/** Same look as a [SwitchRow], ending in an edit button instead of a switch. */
+@Composable
+internal fun RemoteValueRow(
+    title: String,
+    value: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    enabled: Boolean = true,
+) {
+    val haptic = LocalHapticController.current
+    val surface = rememberSettingsCardSurface()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, RectangleShape)
+            .clickable(
+                interactionSource = surface.interactionSource,
+                indication = LocalIndication.current,
+                enabled = enabled,
+            ) {
+                haptic.quickClick()
+                onClick()
+            }
+            .padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp)
+            .alpha(if (enabled) 1f else 0.38f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        SettingsRowIcon(title = title, icon = icon, enabled = enabled)
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(
+            Icons.Filled.Edit,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(end = 8.dp),
+        )
+    }
+}
+
+/** A labelled block inside a card, for controls that are neither a switch nor a single value. */
+@Composable
+internal fun RemoteCardBlock(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    content: @Composable () -> Unit,
+) {
+    Column(Modifier.fillMaxWidth().settingsRole(SettingsItemRole.CARD), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            SettingsRowIcon(title = title, icon = icon)
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        content()
+    }
+}
+
+internal fun platformIcon(platform: String): ImageVector = when (platform.trim().uppercase()) {
+    "ANDROID" -> Icons.Filled.PhoneAndroid
+    "WINDOWS", "LINUX", "MACOS" -> Icons.Filled.Computer
+    else -> Icons.Filled.Devices
 }
 
 @Composable
-internal fun SubsectionTitle(title: String) {
-    Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+internal fun rememberMinuteClock(): Long {
+    val now by produceState(Clock.System.now().toEpochMilliseconds()) {
+        while (true) {
+            delay(CLOCK_TICK_MS)
+            value = Clock.System.now().toEpochMilliseconds()
+        }
+    }
+    return now
 }
 
-@Composable
-private fun NotAvailable() = Hint(RemoteSettingsText.NOT_AVAILABLE)
-
-@Composable
-internal fun Hint(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-private fun ErrorText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-}
 
 private const val CLOCK_TICK_MS = 30_000L

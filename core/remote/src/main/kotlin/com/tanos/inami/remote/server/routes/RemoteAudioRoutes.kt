@@ -119,7 +119,7 @@ private suspend fun serveAudio(server: RemoteHostServer, call: ApplicationCall, 
         return
     }
     val job = currentCoroutineContext()[Job] ?: throw RemoteServerException(RemoteErrorCode.INTERNAL_ERROR)
-    if (!server.audioTransfers.acquire(session.mode, job)) throw RemoteServerException(RemoteErrorCode.SERVER_BUSY)
+    if (!server.audioTransfers.acquire(session.mode, job, session.id, session.clientId)) throw RemoteServerException(RemoteErrorCode.SERVER_BUSY)
     val start = (range as? RemoteAudioRange.Partial)?.startInclusive ?: 0L
     call.respond(object : OutgoingContent.WriteChannelContent() {
         override val status = status

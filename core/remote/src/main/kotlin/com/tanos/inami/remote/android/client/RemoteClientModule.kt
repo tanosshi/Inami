@@ -32,5 +32,8 @@ object RemoteClientModule {
     fun lyricsRepository(active: ActiveBackend): LyricsRepository = active.switching.lyrics
 
     @Provides @Singleton
+    fun listeningHistory(active: ActiveBackend): com.tanos.inami.data.ListeningHistorySource = active.history
+
+    @Provides @Singleton
     fun homeStatsRepository(active: ActiveBackend): HomeStatsRepository = active.switching.homeStats
 }

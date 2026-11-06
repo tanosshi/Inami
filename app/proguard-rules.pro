@@ -28,3 +28,7 @@
 
 # --- Home screen widgets: Glance creates action callbacks by class name through their no-arg constructor ---
 -keep class com.tanos.inami.feature.widget.glance.** implements androidx.glance.appwidget.action.ActionCallback { <init>(); }
+
+# --- ktor: IntellijIdeaDebugDetector probes JDK management beans that do not exist on Android ---
+-dontwarn java.lang.management.ManagementFactory
+-dontwarn java.lang.management.RuntimeMXBean

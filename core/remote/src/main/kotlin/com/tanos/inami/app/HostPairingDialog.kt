@@ -21,7 +21,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
  */
 @Composable
 internal fun HostPairingDialog(host: RemoteHostSettingsController) {
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val state by host.state.collectAsStateWithLifecycle()
     val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsStateWithLifecycle()
     // The Remote settings page shows the request itself while it is open (I12).

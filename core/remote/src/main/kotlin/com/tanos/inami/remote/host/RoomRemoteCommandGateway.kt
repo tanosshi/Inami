@@ -43,6 +43,8 @@ open class RoomRemoteCommandGateway(
             if (song.sourceUri.isBlank()) unavailable()
             MediaItemSpec(song.id.toString(), song.sourceUri, song.title, song.artist, song.album,
                 artworkUri = song.artworkUri, source = song.source, durationMs = song.durationMs,
+                // Online songs keep their page URL as the source so the player resolves a stream, never plays the page.
+                sourceUrl = song.streamSourceUrl, sourceBackend = song.streamSourceBackend?.name,
                 trackGainDb = song.trackGainDb, albumGainDb = song.albumGainDb)
         }
     }
