@@ -22,6 +22,7 @@ import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.DuplicateMaintainer
+import com.tanos.inami.data.YouTubeMusicAutoDownloader
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
@@ -69,6 +70,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
+
+    @Inject
+    lateinit var youtubeMusicAutoDownloader: Lazy<YouTubeMusicAutoDownloader>
 
     @Inject
     lateinit var genreCurator: Lazy<com.tanos.inami.data.GenreCurator>
@@ -171,6 +175,7 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Last.fm warm-up") { lastFmWarmup.get().attach(applicationScope) }
                     runStartupTask("Last.fm library import") { lastFmLibraryImporter.get().attach(applicationScope) }
                     runStartupTask("Duplicate upkeep") { duplicateMaintainer.get().attach(applicationScope) }
+                    runStartupTask("YouTube Music downloads") { youtubeMusicAutoDownloader.get().start() }
                     runStartupTask("Genre cleanup") { genreCurator.get().attach(applicationScope) }
                 }
                 launch {

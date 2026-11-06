@@ -129,6 +129,8 @@ class SoulseekMatchingTest {
         assertEquals("Tiesto", SoulseekMatching.primaryArtist("Tiesto, Ava Max"))
         assertEquals("Skrillex", SoulseekMatching.primaryArtist("Skrillex feat. Sirah"))
         assertEquals(null, SoulseekMatching.primaryArtist("Radiohead"))
+        assertEquals(null, SoulseekMatching.primaryArtist("COOL & CREATE"))
+        assertEquals("COOL & CREATE", SoulseekMatching.primaryArtist("COOL & CREATE feat. Guest"))
     }
 
     @Test

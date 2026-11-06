@@ -43,6 +43,8 @@ class DownloadsViewModel @Inject constructor(
 
     private val retryPayloads = MutableStateFlow<Map<String, RetryPayload>>(emptyMap())
 
+    private val preparing = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
     private val feedback = combine(message, activityStatus) { msg, status ->
@@ -93,43 +95,55 @@ class DownloadsViewModel @Inject constructor(
 
     fun download(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
         val formatName = format.name
+        // A Soulseek search runs before anything is queued; repeated taps meanwhile would start parallel searches.
+        if (!preparing.add(track.sourceUrl)) return
         activityStatus.value = "Preparing $formatName download for \"${track.title}\"..."
         message.value = "Preparing $formatName download..."
         viewModelScope.launch {
-            val settings = currentSettings()
-            val soulseek = soulseekController.getOrNull()
-            if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
-                soulseek.startDownload(track, format, embedThumbnail)
-                return@launch
+            try {
+                startDownload(track, format, embedThumbnail)
+            } finally {
+                preparing.remove(track.sourceUrl)
             }
-            val tree = settings.downloadTreeUri
-            if (tree.isNullOrBlank()) {
-                val status = "Download cannot start: no download folder is configured in Settings."
+        }
+    }
+
+    private suspend fun startDownload(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean) {
+        val formatName = format.name
+        val settings = currentSettings()
+        val soulseek = soulseekController.getOrNull()
+        if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
+            soulseek.startDownload(track, format, embedThumbnail)
+            return
+        }
+        val tree = settings.downloadTreeUri
+        if (tree.isNullOrBlank()) {
+            val status = "Download cannot start: no download folder is configured in Settings."
+            activityStatus.value = status
+            message.value = status
+            return
+        }
+        val request = DownloadRequest(
+            track = track,
+            format = format,
+            destTreeUri = tree,
+            embedThumbnail = embedThumbnail,
+        )
+        runCatching { downloadRepository.enqueueOnce(request) }
+            .onSuccess { id ->
+                val alreadyWatched = id in titles.value
+                titles.value = titles.value + (id to track.title)
+                retryPayloads.value = retryPayloads.value + (id to RetryPayload(track, format, embedThumbnail))
+                activityStatus.value =
+                    "$formatName request accepted for \"${track.title}\". Waiting for yt-dlp to start..."
+                message.value = "$formatName download accepted for \"${track.title}\""
+                if (!alreadyWatched) monitorDownload(id, track.title, format)
+            }
+            .onFailure { error ->
+                val status = "Could not start $formatName download: ${error.userMessage ?: error.javaClass.simpleName}"
                 activityStatus.value = status
                 message.value = status
-                return@launch
             }
-            val request = DownloadRequest(
-                track = track,
-                format = format,
-                destTreeUri = tree,
-                embedThumbnail = embedThumbnail,
-            )
-            runCatching { downloadRepository.enqueue(request) }
-                .onSuccess { id ->
-                    titles.value = titles.value + (id to track.title)
-                    retryPayloads.value = retryPayloads.value + (id to RetryPayload(track, format, embedThumbnail))
-                    activityStatus.value =
-                        "$formatName request accepted for \"${track.title}\". Waiting for yt-dlp to start..."
-                    message.value = "$formatName download accepted for \"${track.title}\""
-                    monitorDownload(id, track.title, format)
-                }
-                .onFailure { error ->
-                    val status = "Could not start $formatName download: ${error.userMessage ?: error.javaClass.simpleName}"
-                    activityStatus.value = status
-                    message.value = status
-                }
-        }
     }
 
     fun downloadToFolder(

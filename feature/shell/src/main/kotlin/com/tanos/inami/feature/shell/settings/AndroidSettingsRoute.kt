@@ -226,6 +226,7 @@ fun SettingsRoute(
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
     val lyricsIndexState by viewModel.lyricsIndexState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val youtubeMusicAutoDownloadState by viewModel.youtubeMusicAutoDownloadState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
     val downloadsState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
@@ -379,6 +380,7 @@ fun SettingsRoute(
             lyricsExportState = lyricsExportState,
             lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
+            youtubeMusicAutoDownloadState = youtubeMusicAutoDownloadState,
             searchActive = searchActive,
             onSearchActiveChange = onSearchActiveChange,
             selectedCategory = selectedCategory,

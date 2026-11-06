@@ -24,6 +24,7 @@ internal class EmbeddedTagReader @Inject constructor(
         }
         val needsTags = item.artist == UNKNOWN_ARTIST ||
             item.album == UNKNOWN_ALBUM ||
+            item.albumFromFolder ||
             item.durationMs <= 0L ||
             item.artworkUri == null ||
             item.bitrate == null ||
@@ -55,7 +56,8 @@ internal class EmbeddedTagReader @Inject constructor(
             item.copy(
                 title = title ?: item.title,
                 artist = artist ?: item.artist,
-                album = album ?: item.album,
+                album = album ?: item.taglessAlbum(),
+                albumFromFolder = false,
                 durationMs = if (item.durationMs > 0L) item.durationMs else durationMs,
                 trackNumber = if (item.trackNumber > 0) item.trackNumber else track,
                 year = if (item.year > 0) item.year else year,
@@ -99,7 +101,8 @@ internal class EmbeddedTagReader @Inject constructor(
                 item.copy(
                     title = tags.title ?: item.title,
                     artist = tags.artist ?: tags.albumArtist ?: item.artist,
-                    album = tags.album ?: item.album,
+                    album = tags.album ?: item.taglessAlbum(),
+                    albumFromFolder = false,
                     durationMs = tags.durationMs.takeIf { it > 0 } ?: item.durationMs,
                     trackNumber = if (item.trackNumber > 0) item.trackNumber else tags.trackNumber ?: 0,
                     year = if (item.year > 0) item.year else tags.year ?: 0,
@@ -114,6 +117,9 @@ internal class EmbeddedTagReader @Inject constructor(
             }
         }
     }.getOrNull()
+
+    /** No album tag: a folder-named album from MediaStore is not a real album. */
+    private fun RawScanItem.taglessAlbum(): String = if (albumFromFolder) UNKNOWN_ALBUM else album
 
     private fun String?.isDsdMime(): Boolean =
         this?.lowercase()?.let { it.contains("dsf") || it.contains("dff") || it.contains("dsd") } == true

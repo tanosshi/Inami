@@ -3,6 +3,7 @@ package com.tanos.inami.data.metadata.fetchers
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
+import com.tanos.inami.model.ArtistCredit
 import org.json.JSONArray
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
@@ -190,10 +191,9 @@ class AlbumFromTrackFetcher(
     }
 }
 
-internal fun String.substringBeforeContributorSeparator(): String {
-    val separator = indexOfAny(charArrayOf('&', ','))
-    return if (separator > 0) substring(0, separator).trim() else trim()
-}
+internal fun String.substringBeforeContributorSeparator(): String = ArtistCredit.leadOn(this, CONTRIBUTOR_SEPARATOR)
+
+private val CONTRIBUTOR_SEPARATOR = Regex("[&,]")
 
 private fun String.forItunesMatch(): String = lowercase()
     .replace(Regex("\\b(feat(?:uring)?|ft|with)\\b.*$"), " ")
