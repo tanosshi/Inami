@@ -42,19 +42,6 @@ internal object InamiType {
         )
     }
 
-    val Spotify: Typography = Typography().run {
-        copy(
-            titleLarge = titleLarge.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.2).sp),
-            titleLargeEmphasized = titleLargeEmphasized.copy(fontWeight = FontWeight.Bold, letterSpacing = (-0.2).sp),
-            titleMedium = titleMedium.copy(fontWeight = FontWeight.SemiBold),
-            titleMediumEmphasized = titleMediumEmphasized.copy(fontWeight = FontWeight.Bold),
-            bodyMedium = bodyMedium.copy(letterSpacing = 0.sp),
-            bodyMediumEmphasized = bodyMediumEmphasized.copy(letterSpacing = 0.sp),
-            labelLarge = labelLarge.copy(fontWeight = FontWeight.SemiBold),
-            labelLargeEmphasized = labelLargeEmphasized.copy(fontWeight = FontWeight.Bold),
-        )
-    }
-
     val SharpDark: Typography = Typography().run {
         val sharp = TextStyle(fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp)
         val sharpEmphasized = TextStyle(fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)

@@ -63,7 +63,6 @@ enum class LibraryTab {
 @Serializable
 enum class UiPreset {
     DEFAULT,
-    @JsonNames("SPOTIFY") IMMERSING,
     @JsonNames("YOUTUBE_MUSIC") CLASSIC,
     @JsonNames("SAMSUNG_MUSIC") DISCOD,
     ;
@@ -71,7 +70,7 @@ enum class UiPreset {
     companion object {
         /** Reads a stored name, including the names older versions saved. */
         fun fromStored(name: String?): UiPreset? = when (name) {
-            "SPOTIFY" -> IMMERSING
+            "SPOTIFY", "IMMERSING" -> DEFAULT
             "YOUTUBE_MUSIC" -> CLASSIC
             "SAMSUNG_MUSIC" -> DISCOD
             else -> entries.firstOrNull { it.name == name }

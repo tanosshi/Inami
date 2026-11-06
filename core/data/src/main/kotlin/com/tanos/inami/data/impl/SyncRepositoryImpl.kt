@@ -438,6 +438,9 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setPlayerShowSectionSeparator(s.playerShowSectionSeparator)
                 if ("playerShowDragHandle" in present) settingsRepository.setPlayerShowDragHandle(s.playerShowDragHandle)
                 if ("playerStyle" in present) settingsRepository.updatePlayerLook { it.copy(playerStyle = s.playerStyle) }
+                if ("classicPlayerStyle" in present) {
+                    settingsRepository.updatePlayerLook { it.copy(classicPlayerStyle = s.classicPlayerStyle) }
+                }
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
                 settingsRepository.setHeadGestures(s.headGestures)

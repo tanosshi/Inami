@@ -10,7 +10,6 @@ enum class ThemePresetId {
     DYNAMIC,
     @JsonNames("YOUTUBE_MUSIC") CLASSIC,
     PLAYFUL_PINK,
-    @JsonNames("SPOTIFY_REPLICA") IMMERSING,
     SHARP_DARK,
     @JsonNames("SAMSUNG_MUSIC") DISCOD,
     ;
@@ -19,7 +18,7 @@ enum class ThemePresetId {
         /** Reads a stored name, including the names older versions saved. */
         fun fromStored(name: String?): ThemePresetId? = when (name) {
             "YOUTUBE_MUSIC" -> CLASSIC
-            "SPOTIFY_REPLICA" -> IMMERSING
+            "SPOTIFY_REPLICA", "IMMERSING" -> DYNAMIC
             "SAMSUNG_MUSIC" -> DISCOD
             else -> entries.firstOrNull { it.name == name }
         }

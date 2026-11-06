@@ -27,9 +27,11 @@ data class PlayerStyle(
     val qualityBadgePosition: QualityBadgePosition = QualityBadgePosition.UNDER_PROGRESS,
     val qualityBadgeLook: QualityBadgeLook = QualityBadgeLook.MATCH_BUTTONS,
     val remainingTime: Boolean = false,
-    val showOutputDevice: Boolean = false,
-    val outputDevicePosition: OutputDevicePosition = OutputDevicePosition.BOTTOM,
+    val showOutputDevice: Boolean = true,
+    val outputDevicePosition: OutputDevicePosition = OutputDevicePosition.BOTTOM_RIGHT,
     val outputDeviceLook: OutputDeviceLook = OutputDeviceLook.MATCH_BUTTONS,
+    /** Show the output device only while another Inami device is nearby or playing here. */
+    val outputDeviceOnlyWithDevices: Boolean = false,
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
     /** Bottom buttons stand apart with gaps and no shared background, instead of joined in one pill. */
     val separatedBottomActions: Boolean = false,
@@ -50,11 +52,28 @@ data class PlayerStyle(
                 PlayerControlStyle.PLAIN -> QualityBadgeLook.TEXT
             }
         }
+
+    /**
+     * The output device's look; [OutputDeviceLook.MATCH_BUTTONS] follows the layout: a chip on Material, a caption
+     * on Poster, and on Desktop a button like the others (still [OutputDeviceLook.MATCH_BUTTONS]).
+     */
+    val resolvedOutputDeviceLook: OutputDeviceLook
+        get() = if (outputDeviceLook != OutputDeviceLook.MATCH_BUTTONS) {
+            outputDeviceLook
+        } else {
+            when (controlStyle) {
+                PlayerControlStyle.MATERIAL -> OutputDeviceLook.CHIP
+                PlayerControlStyle.GLASS -> OutputDeviceLook.TEXT
+                PlayerControlStyle.PLAIN -> OutputDeviceLook.MATCH_BUTTONS
+            }
+        }
 }
 
 @Serializable
 enum class OutputDevicePosition {
     TOP_BAR,
+    /** In the middle of the top bar, under the header when one is shown. */
+    CENTER_TOP_BAR,
     TRACK_INFO,
     UNDER_PROGRESS,
     BOTTOM,

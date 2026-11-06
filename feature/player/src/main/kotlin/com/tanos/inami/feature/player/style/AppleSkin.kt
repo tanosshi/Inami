@@ -222,7 +222,8 @@ internal fun AppleScrubber(
                     color = playerInk.copy(alpha = 0.55f),
                 )
             }
-            Box(Modifier.align(Alignment.Center), contentAlignment = Alignment.Center) { centerLabel() }
+            // A tag is taller than the times; the inset pushes the row down so the tag clears the bar, times aligned.
+            Box(Modifier.align(Alignment.Center).padding(vertical = 6.dp), contentAlignment = Alignment.Center) { centerLabel() }
         }
     }
 }

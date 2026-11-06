@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -387,12 +388,39 @@ internal fun <T> SplitRow(
     end: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val half = (items.size + 1) / 2
-    Row(modifier.fillMaxWidth(), horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
-        start?.invoke(this)
-        items.take(half).forEach { item(it) }
-        center?.invoke(this)
-        items.drop(half).forEach { item(it) }
-        end?.invoke(this)
+    val middle: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
+            items.take(half).forEach { item(it) }
+            center?.invoke(this)
+            items.drop(half).forEach { item(it) }
+        }
+    }
+    if (start == null && end == null) {
+        Box(modifier.fillMaxWidth()) { middle() }
+        return
+    }
+    // The ends sit at the row's edges at their own width; the middle stays centred between equal side gutters.
+    Layout(
+        contents = listOf(
+            { Row(verticalAlignment = Alignment.CenterVertically) { start?.invoke(this) } },
+            middle,
+            { Row(verticalAlignment = Alignment.CenterVertically) { end?.invoke(this) } },
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) { (startMeasurables, middleMeasurables, endMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val side = constraints.copy(minWidth = 0, maxWidth = width / 2)
+        val startPlaceable = startMeasurables.firstOrNull()?.measure(side)
+        val endPlaceable = endMeasurables.firstOrNull()?.measure(side)
+        val gutter = maxOf(startPlaceable?.width ?: 0, endPlaceable?.width ?: 0)
+        val middleWidth = (width - gutter * 2).coerceAtLeast(0)
+        val middlePlaceable = middleMeasurables.firstOrNull()?.measure(constraints.copy(minWidth = middleWidth, maxWidth = middleWidth))
+        val height = maxOf(startPlaceable?.height ?: 0, endPlaceable?.height ?: 0, middlePlaceable?.height ?: 0)
+        layout(width, height) {
+            startPlaceable?.place(0, (height - startPlaceable.height) / 2)
+            middlePlaceable?.place(gutter, (height - middlePlaceable.height) / 2)
+            endPlaceable?.place(width - endPlaceable.width, (height - endPlaceable.height) / 2)
+        }
     }
 }
 

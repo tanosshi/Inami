@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +74,9 @@ fun PlaybackProgressBar(
     waveform: WaveformData? = null,
     ribbonColors: RibbonColors? = null,
     skippedRanges: List<ClosedFloatingPointRange<Float>> = LocalSkippedRanges.current,
+    wavyMetrics: WavyProgressMetrics = WavyProgressMetrics.Default,
+    thumbColor: Color = activeColor,
+    waveWhilePaused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
@@ -130,7 +134,7 @@ fun PlaybackProgressBar(
     )
     val waveStyleActive = effectiveStyle == ProgressBarStyle.WAVY
     val waveAmplitude by animateFloatAsState(
-        targetValue = if (waveStyleActive && isPlaying && !isPointerHeld && !isScrubbing) 1f else 0f,
+        targetValue = if (waveStyleActive && (isPlaying || waveWhilePaused) && !isPointerHeld && !isScrubbing) 1f else 0f,
         animationSpec = InamiMotion.current.slowSpatial(),
         label = "waveAmplitude",
     )
@@ -269,10 +273,10 @@ fun PlaybackProgressBar(
                 drawCircle(activeColor, roundedThumbRadius.toPx(), Offset(activeX, centerY))
             }
             ProgressBarStyle.WAVY -> {
-                val stroke = WaveStrokeWidth.toPx()
+                val stroke = wavyMetrics.strokeWidth.toPx()
                 val halfStroke = stroke / 2f
-                val gap = WaveTrackGap.toPx()
-                val thumbHalfWidth = WaveThumbWidth.toPx() / 2f
+                val gap = wavyMetrics.trackGap.toPx()
+                val thumbHalfWidth = wavyMetrics.thumbWidth.toPx() / 2f
                 val thumbX = activeX.coerceIn(thumbHalfWidth, size.width - thumbHalfWidth)
                 val activeEnd = thumbX - thumbHalfWidth - gap
                 val inactiveStart = thumbX + thumbHalfWidth + gap
@@ -284,11 +288,13 @@ fun PlaybackProgressBar(
                         stroke,
                         StrokeCap.Round,
                     )
-                    drawCircle(activeColor, WaveStopIndicatorRadius.toPx(), Offset(size.width - halfStroke, centerY))
+                    if (wavyMetrics.stopIndicator) {
+                        drawCircle(activeColor, WaveStopIndicatorRadius.toPx(), Offset(size.width - halfStroke, centerY))
+                    }
                 }
                 if (activeEnd > halfStroke) {
-                    val wavelength = WaveWavelength.toPx()
-                    val amplitude = WaveAmplitude.toPx() * waveAmplitude.coerceAtLeast(0f)
+                    val wavelength = wavyMetrics.wavelength.toPx()
+                    val amplitude = wavyMetrics.amplitude.toPx() * waveAmplitude.coerceAtLeast(0f)
                     val phase = wavePhase.floatValue
                     val step = WaveSampleStep.toPx()
                     wavePath.reset()
@@ -304,9 +310,9 @@ fun PlaybackProgressBar(
                     drawPath(wavePath, activeColor, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
                 drawRoundRect(
-                    color = activeColor,
-                    topLeft = Offset(thumbX - thumbHalfWidth, centerY - WaveThumbHeight.toPx() / 2f),
-                    size = Size(thumbHalfWidth * 2f, WaveThumbHeight.toPx()),
+                    color = thumbColor,
+                    topLeft = Offset(thumbX - thumbHalfWidth, centerY - wavyMetrics.thumbHeight.toPx() / 2f),
+                    size = Size(thumbHalfWidth * 2f, wavyMetrics.thumbHeight.toPx()),
                     cornerRadius = CornerRadius(thumbHalfWidth),
                 )
             }
@@ -443,7 +449,7 @@ fun PlaybackProgressBar(
             drawSkippedRanges(
                 ranges = skippedRanges,
                 activeX = activeX,
-                thumbClearance = animatedStyle.thumbClearance(roundedThumbRadius).toPx(),
+                thumbClearance = animatedStyle.thumbClearance(roundedThumbRadius, wavyMetrics).toPx(),
                 cutGaps = animatedStyle.hasContinuousTrack(),
             )
         }
@@ -489,9 +495,9 @@ private fun ProgressBarStyle.hasContinuousTrack(): Boolean = when (this) {
     else -> true
 }
 
-private fun ProgressBarStyle.thumbClearance(roundedThumbRadius: Dp): Dp = when (this) {
+private fun ProgressBarStyle.thumbClearance(roundedThumbRadius: Dp, wavy: WavyProgressMetrics): Dp = when (this) {
     ProgressBarStyle.ROUNDED -> roundedThumbRadius + 2.dp
-    ProgressBarStyle.WAVY -> WaveThumbWidth / 2 + WaveTrackGap
+    ProgressBarStyle.WAVY -> wavy.thumbWidth / 2 + wavy.trackGap
     ProgressBarStyle.SPLIT_MARKER -> 9.dp
     ProgressBarStyle.WAVEFORM -> 3.dp
     else -> 0.dp
@@ -502,15 +508,42 @@ private val SkippedFade = Color.Black.copy(alpha = 0.38f)
 private val MinimumProgressBarTouchHeight = 48.dp
 private val SlimTrackHeight = 6.dp
 private val SlimTrackHeightActive = 12.dp
-// From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
-// enlarged for a touch seek bar; that sizing is Inami's own decision, not an M3 value.
-private val WaveWavelength = 40.dp
-private val WaveAmplitude = 4.dp
-private val WaveStrokeWidth = 5.dp
-private val WaveTrackGap = 4.dp
+/** Wavy bar geometry; [Default] follows M3 wavy tokens enlarged for touch, [Hairline] is a thin 2dp line. */
+@Immutable
+data class WavyProgressMetrics(
+    val wavelength: Dp,
+    val amplitude: Dp,
+    val strokeWidth: Dp,
+    val trackGap: Dp,
+    val thumbWidth: Dp,
+    val thumbHeight: Dp,
+    val stopIndicator: Boolean,
+) {
+    companion object {
+        // From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
+        // enlarged for a touch seek bar; that sizing is Inami's own decision, not an M3 value.
+        val Default = WavyProgressMetrics(
+            wavelength = 40.dp,
+            amplitude = 4.dp,
+            strokeWidth = 5.dp,
+            trackGap = 4.dp,
+            thumbWidth = 4.dp,
+            thumbHeight = 24.dp,
+            stopIndicator = true,
+        )
+        val Hairline = WavyProgressMetrics(
+            wavelength = 20.dp,
+            amplitude = 2.dp,
+            strokeWidth = 2.dp,
+            trackGap = 3.dp,
+            thumbWidth = 4.dp,
+            thumbHeight = 16.dp,
+            stopIndicator = false,
+        )
+    }
+}
+
 private val WaveStopIndicatorRadius = 2.dp
-private val WaveThumbWidth = 4.dp
-private val WaveThumbHeight = 24.dp
 private val WaveSampleStep = 2.dp
 private const val WAVE_PERIOD_SECONDS = 1.6f
 private const val FLUID_ANIMATION_MS = 420
