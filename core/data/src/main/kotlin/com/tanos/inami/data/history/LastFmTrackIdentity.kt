@@ -1,5 +1,6 @@
 package com.tanos.inami.data.history
 
+import com.tanos.inami.model.ArtistCredit
 import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.text.Normalizer
@@ -9,7 +10,8 @@ object LastFmTrackIdentity {
     private val whitespace = Regex("\\s+")
     private val separatorSpacing = Regex("\\s*([/&+·])\\s*")
     private val numericEntity = Regex("&#(x?[0-9a-fA-F]+);")
-    private val artistSeparator = Regex("\\s*(?:,|;|/|&|\\+| x | feat\\.? | ft\\.? | featuring | with )\\s*")
+    private val artistSeparator =
+        Regex("\\s*(?:,|;|/|&|\\+| x | feat\\.? | ft\\.? | featuring | with )\\s*", RegexOption.IGNORE_CASE)
     private const val VERSION_TAGS =
         "remaster|remastered|radio edit|single version|album version|explicit|clean|mono|stereo|original mix"
     private val bracketedFeature = Regex("\\s*[(\\[](?:feat\\.?|ft\\.?|featuring|with)\\s[^)\\]]*[)\\]]")
@@ -56,10 +58,10 @@ object LastFmTrackIdentity {
      */
     /** The first credited artist without punctuation, so "Artist feat. Guest" and "ARTIST" group together. */
     fun primaryArtistKey(artist: String): String? =
-        normalize(artist).split(artistSeparator, limit = 2).first().replace(nonAlphanumeric, "").takeIf(String::isNotEmpty)
+        primaryArtist(artist).replace(nonAlphanumeric, "").takeIf(String::isNotEmpty)
 
     fun looseKey(artist: String, title: String): String? {
-        val primaryArtist = normalize(artist).split(artistSeparator, limit = 2).first()
+        val primaryArtist = primaryArtist(artist)
         val bareTitle = normalize(title)
             .replace(bracketedFeature, "")
             .replace(bracketedVersionTag, "")
@@ -71,14 +73,17 @@ object LastFmTrackIdentity {
         return "loose:$artistPart\u001f$titlePart"
     }
 
-    fun normalize(value: String): String {
-        val decoded = decodeHtml(value)
-        return Normalizer.normalize(decoded, Normalizer.Form.NFKC)
+    fun normalize(value: String): String = canonical(value).lowercase(Locale.ROOT)
+
+    /** Split before lowercasing so same-case "&" and "/" names ("COOL & CREATE", "AC/DC") stay one artist. */
+    private fun primaryArtist(artist: String): String =
+        ArtistCredit.leadOn(canonical(artist), artistSeparator).lowercase(Locale.ROOT)
+
+    private fun canonical(value: String): String =
+        Normalizer.normalize(decodeHtml(value), Normalizer.Form.NFKC)
             .trim()
             .replace(separatorSpacing, " $1 ")
             .replace(whitespace, " ")
-            .lowercase(Locale.ROOT)
-    }
 
     private fun decodeHtml(value: String): String {
         val named = value

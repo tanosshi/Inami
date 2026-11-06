@@ -8,6 +8,7 @@ import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.scan.LibraryIndexer
 import com.tanos.inami.data.scan.MediaStoreScanner
+import com.tanos.inami.data.scan.RawScanItem
 import com.tanos.inami.data.scan.SafScanner
 import com.tanos.inami.model.ScanSource
 import dagger.assisted.Assisted
@@ -42,10 +43,11 @@ internal class LibraryScanWorker @AssistedInject constructor(
             } else {
                 emptyList()
             }
-            indexer.refreshOnLaunch(mediaStoreScanner.scan(ignoredTrees) + safItems, repairIds)
+            val mediaStoreItems = mediaStoreScanner.scan(ignoredTrees)
+            indexer.refreshOnLaunch(mediaStoreItems + safItems, repairIds)
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
-            runMetadataBackfillIfNeeded()
+            runMetadataBackfillIfNeeded(mediaStoreItems)
             hideDuplicatesIfEnabled()
             return@runCatching Result.success()
         }
@@ -64,8 +66,8 @@ internal class LibraryScanWorker @AssistedInject constructor(
         indexer.index(items, removeMissing = removeMissing)
         if (source == null || source == ScanSource.MEDIA_STORE) {
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
+            runMetadataBackfillIfNeeded(items)
         }
-        runMetadataBackfillIfNeeded()
         hideDuplicatesIfEnabled()
         Result.success()
     }.getOrElse {
@@ -81,9 +83,11 @@ internal class LibraryScanWorker @AssistedInject constructor(
     }
 
     /** One-shot per [CURRENT_METADATA_BACKFILL_VERSION]; version saved only after completion so it is retried if interrupted. */
-    private suspend fun runMetadataBackfillIfNeeded() {
-        if (settingsStore.metadataBackfillVersion.first() >= CURRENT_METADATA_BACKFILL_VERSION) return
-        indexer.backfillMissingMetadata()
+    private suspend fun runMetadataBackfillIfNeeded(mediaStoreItems: List<RawScanItem>) {
+        val version = settingsStore.metadataBackfillVersion.first()
+        if (version >= CURRENT_METADATA_BACKFILL_VERSION) return
+        if (version < 1) indexer.backfillMissingMetadata()
+        indexer.repairFolderAlbums(mediaStoreItems)
         settingsStore.edit { it.setMetadataBackfillVersion(CURRENT_METADATA_BACKFILL_VERSION) }
     }
 
@@ -97,7 +101,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
         const val KEY_SOURCE = "scan_source"
         const val KEY_REMOVE_MISSING = "remove_missing"
         const val KEY_QUICK_LAUNCH = "quick_launch"
-        const val CURRENT_METADATA_BACKFILL_VERSION = 1
+        const val CURRENT_METADATA_BACKFILL_VERSION = 2
         const val UNIQUE_PERIODIC = "inami_library_periodic_scan"
         const val UNIQUE_ONE_SHOT = "inami_library_oneshot_scan"
     }

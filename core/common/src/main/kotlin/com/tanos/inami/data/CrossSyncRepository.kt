@@ -24,6 +24,8 @@ data class CrossSyncPlaylistLink(
     val primary: CrossSyncPrimary = CrossSyncPrimary.YOUTUBE_MUSIC,
     val missingTrackPolicy: CrossSyncMissingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
     val autoLinked: Boolean = false,
+    /** A copy an auto-download switch made of an online playlist; the online entry stands in for it in lists. */
+    val autoDownloadCopy: Boolean = false,
 )
 
 enum class CrossSyncPrimary { LOCAL, YOUTUBE_MUSIC }

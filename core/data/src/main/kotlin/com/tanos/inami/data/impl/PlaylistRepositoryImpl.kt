@@ -589,6 +589,7 @@ private fun CrossSyncPlaylistLinkEntity.toModel() = CrossSyncPlaylistLink(
     missingTrackPolicy = runCatching { CrossSyncMissingTrackPolicy.valueOf(missingTrackPolicy) }
         .getOrDefault(CrossSyncMissingTrackPolicy.SHOW_ONLINE),
     autoLinked = autoLinked,
+    autoDownloadCopy = autoDownloadOwner != null && (autoDownloadCreatedPlaylist || restoreAutoLinked),
 )
 
 internal data class LocalPlaylistMembers(

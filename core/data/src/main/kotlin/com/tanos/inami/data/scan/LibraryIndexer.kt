@@ -332,6 +332,32 @@ internal class LibraryIndexer @Inject constructor(
         updatedCount.get()
     }
 
+    /**
+     * Rows indexed before folder-named albums were checked still hold the folder name ("Inami") as album. Re-reads the
+     * real tag of only those rows; files with no album tag drop to no album.
+     */
+    suspend fun repairFolderAlbums(items: List<RawScanItem>): Int = withContext(ioDispatcher) {
+        val flagged = items.filter { it.albumFromFolder }
+        if (flagged.isEmpty()) return@withContext 0
+        val existingById = songsByIds(flagged.map { it.id }).associateBy { it.id }
+        val repaired = coroutineScope {
+            val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
+            flagged.mapNotNull { raw -> existingById[raw.id]?.takeIf { it.album == raw.album } }.map { prior ->
+                async {
+                    limiter.withPermit {
+                        val stored = prior.toRawScanItem(artworkUri = prior.artworkUri).copy(albumFromFolder = true)
+                        val album = embeddedTagReader.enrich(stored).album
+                        if (album == prior.album) return@withPermit null
+                        songDao.update(prior.copy(album = album))
+                        stored.copy(album = album, albumFromFolder = false)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (repaired.isNotEmpty()) indexCatalog(repaired)
+        repaired.size
+    }
+
     private fun SongEntity.changedBy(item: RawScanItem): Boolean =
         mediaUri != item.sourceUri ||
             dateModifiedSec != item.dateModifiedSec ||

@@ -22,6 +22,9 @@ import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.TranslationBatchController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
+import com.tanos.inami.data.AutoDownloadScope
+import com.tanos.inami.data.YouTubeMusicAutoDownloadState
+import com.tanos.inami.data.YouTubeMusicAutoDownloader
 import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
@@ -88,6 +91,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -108,8 +113,10 @@ class SettingsViewModel @Inject constructor(
     private val telemetryRepository: TelemetryRepository,
     private val recommendationRepository: RecommendationRepository,
     private val autoPlaylistRepository: AutoPlaylistRepository,
+    private val youtubeMusicAutoDownloader: YouTubeMusicAutoDownloader,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
+    private var backupJob: Job? = null
 
     val settings: StateFlow<AppSettings> =
         settingsRepository.observeSettings()
@@ -153,6 +160,7 @@ class SettingsViewModel @Inject constructor(
     private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
+    val youtubeMusicAutoDownloadState: StateFlow<YouTubeMusicAutoDownloadState> = youtubeMusicAutoDownloader.state
     private val _crossSyncState = MutableStateFlow<CrossSyncUiState>(CrossSyncUiState.Idle)
     val crossSyncState: StateFlow<CrossSyncUiState> = _crossSyncState.asStateFlow()
     // Auto playlists are rebuilt by Inami on every refresh, so a sync would be overwritten; smart ones have no fixed songs.
@@ -170,6 +178,7 @@ class SettingsViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+        viewModelScope.launch { youtubeMusicAutoDownloader.messages.collect { _userMessage.value = it } }
     }
 
     fun setThemeMode(mode: ThemeMode) = launchUpdate { settingsRepository.setThemeMode(mode) }
@@ -506,15 +515,11 @@ class SettingsViewModel @Inject constructor(
     fun setYouTubeMusicLightMetadata(enabled: Boolean) =
         launchUpdate { settingsRepository.setYouTubeMusicLightMetadata(enabled) }
 
-    fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) = launchUpdate {
-        settingsRepository.setYouTubeMusicAutoDownloadPlaylists(enabled)
-        if (enabled) startYouTubeMusicDownloads(playlists = true, liked = false)
-    }
+    fun setYouTubeMusicAutoDownloadPlaylists(enabled: Boolean) =
+        youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.PLAYLISTS, enabled)
 
-    fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) = launchUpdate {
-        settingsRepository.setYouTubeMusicAutoDownloadLiked(enabled)
-        if (enabled) startYouTubeMusicDownloads(playlists = false, liked = true)
-    }
+    fun setYouTubeMusicAutoDownloadLiked(enabled: Boolean) =
+        youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, enabled)
 
     fun connectYouTubeMusic(cookieText: String) {
         viewModelScope.launch {
@@ -534,9 +539,9 @@ class SettingsViewModel @Inject constructor(
 
     fun disconnectYouTubeMusic() {
         viewModelScope.launch {
+            youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.PLAYLISTS, false)
+            youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, false)
             youtubeMusicRepository.disconnect()
-            settingsRepository.setYouTubeMusicAutoDownloadPlaylists(false)
-            settingsRepository.setYouTubeMusicAutoDownloadLiked(false)
             _userMessage.value = "YouTube Music disconnected."
         }
     }
@@ -556,16 +561,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun startAllYouTubeMusicDownloads() {
-        viewModelScope.launch {
-            val current = settings.value
-            val selectedAny = current.youtubeMusicAutoDownloadPlaylists || current.youtubeMusicAutoDownloadLiked
-            startYouTubeMusicDownloads(
-                playlists = current.youtubeMusicAutoDownloadPlaylists || !selectedAny,
-                liked = current.youtubeMusicAutoDownloadLiked || !selectedAny,
-            )
-        }
-    }
+    fun startAllYouTubeMusicDownloads() = youtubeMusicAutoDownloader.downloadAllNow()
 
     fun setNewPipeResolveAmount(amount: Int) =
         launchUpdate { settingsRepository.setNewPipeResolveAmount(amount) }
@@ -927,6 +923,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun exportSyncedLyrics(destinationTreeUri: String) {
+        if (_lyricsExportState.value is LyricsExportUiState.Exporting) return
         _lyricsExportState.value = LyricsExportUiState.Exporting
         viewModelScope.launch {
             runCatching {
@@ -1004,14 +1001,14 @@ class SettingsViewModel @Inject constructor(
         destDocumentUri: String,
         selection: BackupExportSelection,
     ) {
-        viewModelScope.launch {
+        if (backupJob?.isActive == true) return
+        backupJob = viewModelScope.launch {
             _showBackupSheet.value = false
-            _userMessage.value = when (
-                val result = syncRepository.exportBackup(
-                    destDocumentUri = destDocumentUri,
-                    selection = selection,
-                )
-            ) {
+            // Leaving Settings mid-way must not cut a backup file short.
+            val result = withContext(NonCancellable) {
+                syncRepository.exportBackup(destDocumentUri = destDocumentUri, selection = selection)
+            }
+            _userMessage.value = when (result) {
                 is InamiResult.Success -> "Library backup exported"
                 is InamiResult.Error -> "Export failed: ${result.throwable.userMessage ?: "unknown error"}"
                 InamiResult.Loading -> null
@@ -1036,10 +1033,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun importBackup(srcDocumentUri: String, selection: BackupImportSelection) {
-        viewModelScope.launch {
+        if (backupJob?.isActive == true) return
+        backupJob = viewModelScope.launch {
             _showBackupSheet.value = false
             _backupUiState.value = BackupUiState.Idle
-            _userMessage.value = when (val result = syncRepository.importBackup(srcDocumentUri, selection)) {
+            // A restore cut off by leaving Settings would leave the library half restored.
+            val result = withContext(NonCancellable) { syncRepository.importBackup(srcDocumentUri, selection) }
+            _userMessage.value = when (result) {
                 is InamiResult.Success -> {
                     val r = result.data
                     buildString {
@@ -1058,57 +1058,6 @@ class SettingsViewModel @Inject constructor(
 
     private inline fun launchUpdate(crossinline block: suspend () -> Unit) {
         viewModelScope.launch { block() }
-    }
-
-    private suspend fun startYouTubeMusicDownloads(playlists: Boolean, liked: Boolean) {
-        val current = settingsRepository.observeSettings().first()
-        if (current.downloadTreeUri.isNullOrBlank()) {
-            _userMessage.value = "Choose a download folder before starting YouTube Music downloads."
-            return
-        }
-        val library = youtubeMusicRepository.refreshLibrary().getOrElse {
-            _userMessage.value = it.readableMessage()
-            return
-        }
-        val selected = library.playlists.filter {
-            (it.isLikedSongs && liked) || (!it.isLikedSongs && playlists)
-        }
-        _userMessage.value = "Preparing ${selected.size} playlists for download and local rewiring."
-        val linksByRemoteId = playlistRepository.crossSyncLinks().associateBy { it.remotePlaylistId }
-        var queued = 0
-        var matched = 0
-        var failed = 0
-        var paused = 0
-        var pausedReason: String? = null
-        selected.forEach { playlist ->
-            val existing = linksByRemoteId[playlist.id]
-            val localPlaylistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
-            playlistRepository.linkYouTubeMusicPlaylist(
-                localPlaylistId = localPlaylistId,
-                remotePlaylistId = playlist.id,
-                primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-                missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
-                autoLinked = false,
-            )
-            playlistRepository.setPlaylistCover(localPlaylistId, playlist.thumbnailUrl)
-            crossSyncRepository.syncYouTubeMusicPlaylist(
-                localPlaylistId = localPlaylistId,
-                strategy = current.crossSyncStrategy,
-                method = current.crossSyncMethod,
-            ).onSuccess { report ->
-                queued += report.downloadsQueued
-                matched += report.tracksMatched
-                paused += report.downloadsPaused
-                pausedReason = pausedReason ?: report.downloadsPausedReason
-            }.onFailure {
-                failed++
-            }
-        }
-        _userMessage.value = buildString {
-            append("Queued $queued downloads; $matched existing local tracks rewired.")
-            if (failed > 0) append(" $failed playlists failed.")
-            if (paused > 0) append(" $paused downloads paused: ${pausedReason.orEmpty()}")
-        }
     }
 
     private fun Throwable.readableMessage(): String = ProviderDiagnostics.redact(

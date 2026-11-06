@@ -15,6 +15,8 @@ import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import com.tanos.inami.data.NoTelemetry
@@ -50,7 +52,17 @@ internal class CrossSyncRepositoryImpl @Inject constructor(
         telemetry.record("crossSync", "$scope:${strategy.name}:${method.name}:$outcome")
     }
 
+    // Launch sync, "Sync now", per-playlist sync and auto-download can overlap; one run at a time keeps them from
+    // importing and queueing the same playlist twice.
+    private val runLock = Mutex()
+
     private suspend fun syncYouTubeMusicLinks(
+        localPlaylistId: Long?,
+        strategy: CrossSyncStrategy,
+        method: CrossSyncMethod,
+    ): Result<CrossSyncReport> = runLock.withLock { runSync(localPlaylistId, strategy, method) }
+
+    private suspend fun runSync(
         localPlaylistId: Long?,
         strategy: CrossSyncStrategy,
         method: CrossSyncMethod,

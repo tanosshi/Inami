@@ -15,6 +15,12 @@ data class DownloadRecord(
 interface DownloadRepository {
     suspend fun enqueue(request: DownloadRequest): String
 
+    /**
+     * For a user's tap: returns the id of the same song already queued, running or paused into the same folder and
+     * format instead of downloading it twice. Batch callers that track each id separately use [enqueue].
+     */
+    suspend fun enqueueOnce(request: DownloadRequest): String = enqueue(request)
+
     fun observeDownload(downloadId: String): Flow<DownloadState>
 
     fun observeAllDownloads(): Flow<List<DownloadRecord>>

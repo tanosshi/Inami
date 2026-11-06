@@ -18,7 +18,10 @@ import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.playback.analysis.WaveformData
 import com.tanos.inami.playback.analysis.WaveformRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -50,6 +53,7 @@ class PlayerViewModel @Inject constructor(
     val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
 
     private val _downloadMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
+    private val likeDownloadJobs = ConcurrentHashMap<Long, Job>()
 
     /** One-off notes about a download the user asked for, such as a missing download folder. */
     val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
@@ -203,11 +207,21 @@ class PlayerViewModel @Inject constructor(
         val favorite = song.id !in state.favoriteSongIds
         recordAction(if (favorite) "like" else "unlike")
         playerController.setFavorite(song.id, favorite = favorite)
-        if (!favorite) return
-        viewModelScope.launch {
-            val actions = settingsRepository.observeSettings().first().likeActions
-            if (com.tanos.inami.model.LikeAction.DOWNLOAD in actions) downloadCurrentSong()
+        likeDownloadJobs.remove(song.id)?.cancel()
+        if (!favorite) {
+            viewModelScope.launch { streamSongDownloader.cancelLikeDownload(song) }
+            return
         }
+        if (!streamSongDownloader.canDownload(song)) return
+        val job = viewModelScope.launch {
+            val actions = settingsRepository.observeSettings().first().likeActions
+            if (com.tanos.inami.model.LikeAction.DOWNLOAD !in actions) return@launch
+            // Liking and unliking straight away starts nothing.
+            delay(LIKE_DOWNLOAD_SETTLE_MS)
+            streamSongDownloader.downloadForLike(song).message(song.title)?.let(_downloadMessages::tryEmit)
+        }
+        likeDownloadJobs[song.id] = job
+        job.invokeOnCompletion { likeDownloadJobs.remove(song.id, job) }
     }
 
     fun downloadCurrentSong() {
@@ -250,5 +264,7 @@ class PlayerViewModel @Inject constructor(
         sleepTimerController.cancel()
     }
 
-
+    private companion object {
+        const val LIKE_DOWNLOAD_SETTLE_MS = 1_500L
+    }
 }

@@ -2,6 +2,7 @@ package com.tanos.inami.data.impl
 
 import com.tanos.inami.data.metadata.MetadataInput
 import com.tanos.inami.data.metadata.MetadataResult
+import com.tanos.inami.model.ArtistCredit
 import kotlinx.coroutines.CancellationException
 
 internal suspend fun fetchMetadataWithPrimaryArtistRetry(
@@ -62,11 +63,7 @@ internal suspend fun fetchMetadataWithPrimaryArtistRetry(
     return finalResult.copy(notes = (finalResult.notes + retryNotes).distinct())
 }
 
-internal fun String.primaryArtistForMetadataRetry(): String {
-    val trimmed = trim()
-    val separator = CONTRIBUTOR_SEPARATOR.find(trimmed) ?: return trimmed
-    return trimmed.substring(0, separator.range.first).trim().ifBlank { trimmed }
-}
+internal fun String.primaryArtistForMetadataRetry(): String = ArtistCredit.leadOn(this, CONTRIBUTOR_SEPARATOR)
 
 internal fun MetadataInput.titleArtistForMetadataRetry(): MetadataInput? {
     val trimmedTitle = title.trim()
@@ -100,7 +97,7 @@ private fun MetadataResult.hasUsefulEnrichment(input: MetadataInput): Boolean =
         normalTrackDurationMs != null
 
 private val CONTRIBUTOR_SEPARATOR =
-    Regex("""\s*(?:,|\||&|\bfeat(?:\.|\b)).*$""", RegexOption.IGNORE_CASE)
+    Regex("""\s*(?:,|\||&|\bfeat(?:\.|\b))\s*""", RegexOption.IGNORE_CASE)
 
 private val TITLE_ARTIST_SEPARATOR =
     Regex("""\s+(?:-|–|—|\||:)\s+""")

@@ -8,6 +8,7 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.StreamSource
 import java.util.Optional
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -40,9 +41,21 @@ class StreamSongDownloader @Inject constructor(
     /** True while Soulseek is searched for a source; that can take a while. */
     val findingSources: StateFlow<Boolean> = _findingSources.asStateFlow()
 
+    private val likeDownloads = ConcurrentHashMap<Long, String>()
+
     fun canDownload(song: Song): Boolean = song.source == SongSource.STREAM && !song.streamSourceUrl.isNullOrBlank()
 
-    suspend fun download(song: Song): StreamDownloadResult {
+    /** The download a like starts; [cancelLikeDownload] stops it again when the like is taken back. */
+    suspend fun downloadForLike(song: Song): StreamDownloadResult = download(song, forLike = true)
+
+    suspend fun cancelLikeDownload(song: Song) {
+        val downloadId = likeDownloads.remove(song.id) ?: return
+        runCatching { downloadRepository.cancel(downloadId) }
+    }
+
+    suspend fun download(song: Song): StreamDownloadResult = download(song, forLike = false)
+
+    private suspend fun download(song: Song, forLike: Boolean): StreamDownloadResult {
         if (!canDownload(song)) return StreamDownloadResult.UNAVAILABLE
         if (_findingSources.value) return StreamDownloadResult.BUSY
         val settings = settingsRepository.observeSettings().first()
@@ -52,7 +65,8 @@ class StreamSongDownloader @Inject constructor(
                 StreamLikeDownloadSource.SOULSEEK -> downloadFromSoulseek(song, settings)
                 StreamLikeDownloadSource.YOUTUBE_MUSIC -> {
                     val request = song.toStreamDownloadRequest(settings) ?: return StreamDownloadResult.NO_FOLDER
-                    downloadRepository.enqueue(request)
+                    val downloadId = downloadRepository.enqueueOnce(request)
+                    if (forLike) likeDownloads[song.id] = downloadId else likeDownloads.remove(song.id)
                     StreamDownloadResult.STARTED
                 }
             }

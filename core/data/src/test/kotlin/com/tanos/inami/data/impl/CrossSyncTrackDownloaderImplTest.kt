@@ -6,6 +6,7 @@ import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.PendingCrossSyncState
+import com.tanos.inami.data.PendingPlaylistTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
@@ -114,6 +115,32 @@ class CrossSyncTrackDownloaderImplTest {
         }
     }
 
+    @Test
+    fun `song already downloading for the playlist is not queued again`() = runTest {
+        val downloading = PendingPlaylistTrack(
+            playlistId = 7,
+            remoteTrack = request("a", 0).track,
+            downloadId = "download-old",
+            position = 0,
+            createdAtSec = 1,
+        )
+        val playlistRepository = playlistRepository(active = listOf(downloading))
+        val downloader = downloader(
+            downloadIds = listOf("download-b"),
+            states = mapOf("download-b" to MutableStateFlow<DownloadState>(DownloadState.Queued)),
+            playlistRepository = playlistRepository,
+        )
+        runCurrent()
+
+        assertEquals(1, downloader.enqueue(7, listOf(request("a", 0), request("b", 1))))
+        coVerify(exactly = 0) {
+            playlistRepository.recordPendingCrossSyncDownload(7, match { it.track.sourceId == "a" }, any())
+        }
+        coVerify(exactly = 1) {
+            playlistRepository.recordPendingCrossSyncDownload(7, match { it.track.sourceId == "b" }, "download-b")
+        }
+    }
+
     private fun kotlinx.coroutines.test.TestScope.downloader(
         downloadIds: List<String>,
         states: Map<String, MutableStateFlow<DownloadState>>,
@@ -148,8 +175,11 @@ class CrossSyncTrackDownloaderImplTest {
         )
     }
 
-    private fun playlistRepository() = mockk<PlaylistRepository>(relaxed = true) {
+    private fun playlistRepository(
+        active: List<PendingPlaylistTrack> = emptyList(),
+    ) = mockk<PlaylistRepository>(relaxed = true) {
         coEvery { pendingCrossSyncDownloads() } returns emptyList()
+        every { observePendingCrossSyncDownloads(any()) } returns flowOf(active)
     }
 
     private fun request(id: String, position: Int) = CrossSyncDownloadRequest(

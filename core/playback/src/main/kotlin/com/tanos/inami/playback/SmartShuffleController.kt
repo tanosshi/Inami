@@ -18,6 +18,7 @@ import com.tanos.inami.data.SmartShuffleScope
 import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.SmartShuffleTransitionEvent
 import com.tanos.inami.data.SmartShuffleTransitionType
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.playback.analysis.LoudnessProbe
 import com.tanos.inami.playback.queue.MediaItemMapper
@@ -396,8 +397,7 @@ internal class SmartShuffleController(
                 localSongId = localSongId(item),
                 sourceType = if (source == SongSource.LOCAL) SmartShuffleSourceType.LOCAL else SmartShuffleSourceType.REMOTE,
                 title = metadata.title?.toString().orEmpty(),
-                artists = metadata.artist?.toString()?.split(ARTIST_SEPARATORS)
-                    ?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+                artists = metadata.artist?.toString()?.let { ArtistCredit.splitOn(it, ARTIST_SEPARATORS) }.orEmpty(),
                 albumArtist = metadata.albumArtist?.toString(),
                 album = metadata.albumTitle?.toString(),
                 genres = metadata.genre?.toString()?.takeIf(String::isNotBlank)?.let(::setOf).orEmpty(),

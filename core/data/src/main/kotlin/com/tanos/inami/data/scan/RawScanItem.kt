@@ -21,6 +21,8 @@ internal data class RawScanItem(
     val bitrate: Int? = null,
     val sampleRate: Int? = null,
     val mimeType: String? = null,
+    /** MediaStore names an untagged file's album after its folder ("Music/Inami" gives "Inami"); the tag decides. */
+    val albumFromFolder: Boolean = false,
 ) {
     val diffKey: String get() = "$sourceUri|$dateModifiedSec|$sizeBytes"
 

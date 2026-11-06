@@ -29,7 +29,6 @@ class ArtistCreditTest {
     fun `comma, ampersand and as credits show the lead artist`() {
         assertEquals("abc", ArtistCredit.primary("abc, def"))
         assertEquals("abc", ArtistCredit.primary("abc as def"))
-        assertEquals("abc", ArtistCredit.primary("abc & def"))
         assertEquals("Abc", ArtistCredit.primary("Abc, Def Ghi"))
     }
 
@@ -41,5 +40,29 @@ class ArtistCreditTest {
         )
         assertEquals(listOf("Tyler, The Creator", "Kali Uchis"), ArtistCredit.split("Tyler, The Creator & Kali Uchis"))
         assertEquals(emptyList<String>(), ArtistCredit.split("  "))
+    }
+
+    @Test
+    fun `same-case names joined by ampersand or slash stay whole`() {
+        assertEquals("COOL & CREATE", ArtistCredit.primary("COOL & CREATE"))
+        assertEquals("abc & def", ArtistCredit.primary("abc & def"))
+        assertEquals(listOf("COOL & CREATE", "Guest"), ArtistCredit.split("COOL & CREATE feat. Guest"))
+        assertEquals(listOf("Skrillex", "COOL & CREATE"), ArtistCredit.split("Skrillex, COOL & CREATE"))
+        assertEquals(listOf("COOL", "create"), ArtistCredit.split("COOL & create"))
+    }
+
+    @Test
+    fun `splitOn keeps same-case joins for any separator pattern`() {
+        val separators = Regex("""\s*[,;&/]\s*""")
+        assertEquals(listOf("COOL&CREATE"), ArtistCredit.splitOn("COOL&CREATE", separators))
+        assertEquals(listOf("AC/DC"), ArtistCredit.splitOn("AC/DC", separators))
+        assertEquals(listOf("test / name"), ArtistCredit.splitOn("test / name", separators))
+        assertEquals(listOf("AAA & BBB & CCC"), ArtistCredit.splitOn("AAA & BBB & CCC", separators))
+        assertEquals(listOf("Simon", "Garfunkel"), ArtistCredit.splitOn("Simon & Garfunkel", separators))
+        assertEquals(listOf("COOL", "create"), ArtistCredit.splitOn("COOL & create", separators))
+        assertEquals(listOf("test", "Name"), ArtistCredit.splitOn("test / Name", separators))
+        assertEquals(listOf("初音ミク", "重音テト"), ArtistCredit.splitOn("初音ミク&重音テト", separators))
+        assertEquals(listOf("ABC", "DEF"), ArtistCredit.splitOn("ABC, DEF", separators))
+        assertEquals("COOL & CREATE", ArtistCredit.leadOn("COOL & CREATE; Other", separators))
     }
 }

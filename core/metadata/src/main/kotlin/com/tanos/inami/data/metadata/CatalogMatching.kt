@@ -1,5 +1,6 @@
 package com.tanos.inami.data.metadata
 
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.visibleTextOrNull
 import java.text.Normalizer
 
@@ -30,7 +31,7 @@ fun catalogWords(text: String): Set<String> {
 }
 
 private fun actsOf(credit: String): List<Set<String>> =
-    credit.split(CREDIT_SEPARATOR)
+    ArtistCredit.splitOn(credit, CREDIT_SEPARATOR)
         .map { catalogWords(it) - CREDIT_NOISE }
         .filter { it.isNotEmpty() }
 

@@ -111,6 +111,7 @@ internal class MediaStoreScanner @Inject constructor(
                 val contentUri = ContentUris.withAppendedId(collection, id)
                 val albumId = cursor.getLong(albumIdCol)
                 val artworkUri = ContentUris.withAppendedId(ALBUM_ART_BASE, albumId).toString()
+                val album = cursor.getString(albumCol).orEmpty().ifBlank { UNKNOWN_ALBUM }
                 val rawTrack = cursor.getInt(trackCol)
                 val trackNumber = if (rawTrack > 1000) rawTrack % 1000 else rawTrack
 
@@ -119,7 +120,7 @@ internal class MediaStoreScanner @Inject constructor(
                     displayName = cursor.getString(displayNameCol).orEmpty(),
                     title = cursor.getString(titleCol).orEmpty().ifBlank { "Unknown" },
                     artist = cursor.getString(artistCol).orEmpty().ifBlank { "Unknown Artist" },
-                    album = cursor.getString(albumCol).orEmpty().ifBlank { "Unknown Album" },
+                    album = album,
                     durationMs = cursor.getLong(durationCol),
                     trackNumber = trackNumber,
                     year = cursor.getInt(yearCol),
@@ -129,13 +130,20 @@ internal class MediaStoreScanner @Inject constructor(
                     sizeBytes = sizeBytes,
                     genre = genreCol.takeIf { it >= 0 }?.let(cursor::getString),
                     mimeType = cursor.getString(mimeTypeCol),
+                    albumFromFolder = album != UNKNOWN_ALBUM &&
+                        album.equals(folderName(relativePath, absolutePath), ignoreCase = true),
                 )
             }
         }
         items
     }
 
+    private fun folderName(relativePath: String?, absolutePath: String?): String? =
+        relativePath?.trimEnd('/')?.substringAfterLast('/')?.takeIf(String::isNotEmpty)
+            ?: absolutePath?.substringBeforeLast('/', "")?.substringAfterLast('/')?.takeIf(String::isNotEmpty)
+
     private companion object {
+        const val UNKNOWN_ALBUM = "Unknown Album"
         val ALBUM_ART_BASE = android.net.Uri.parse("content://media/external/audio/albumart")
     }
 }
