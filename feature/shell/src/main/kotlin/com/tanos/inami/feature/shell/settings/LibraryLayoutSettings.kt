@@ -66,12 +66,6 @@ internal fun PlaylistDisplaySettings(
             onCheckedChange = onShowCoversChange,
         )
     }
-    CollectionLayoutPicker(
-        title = "Playlists tab",
-        selected = current.playlistsLayout,
-        round = false,
-        onSelect = { layout -> viewModel.update { it.copy(playlistsLayout = layout) } },
-    )
 }
 
 /** Emits direct children of [SettingsGroupedColumn]: album and artist tab layouts. */

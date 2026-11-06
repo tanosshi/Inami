@@ -51,6 +51,8 @@ class TranslationBatchController @Inject constructor() {
         private set
 
     fun start(context: Context) {
+        // A second tap would wipe the running batch's progress and start it over.
+        if (_status.value is TranslationBatchStatus.Running) return
         val runId = UUID.randomUUID().toString()
         currentRunId.set(runId)
         stopRequested = false
