@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.backend.playhere
 
+import com.tanos.inami.model.ArtistCredit
 import java.text.Normalizer
 import kotlin.math.abs
 
@@ -96,7 +97,7 @@ object SongMatcher {
         return a.maxOf { x -> b.maxOf { y -> similarity(x, y) } }
     }
 
-    private fun splitArtists(value: String): List<String> = value.split(ARTIST_SEPARATORS)
+    private fun splitArtists(value: String): List<String> = ArtistCredit.splitOn(value, ARTIST_SEPARATORS)
 
     private fun durationScore(a: Long?, b: Long?): Double? {
         if (a == null || b == null || a <= 0 || b <= 0) return null

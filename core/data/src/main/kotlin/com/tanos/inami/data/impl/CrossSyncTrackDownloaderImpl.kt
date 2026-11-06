@@ -27,8 +27,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Singleton
 internal class CrossSyncTrackDownloaderImpl @Inject constructor(
@@ -66,7 +70,13 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         val downloadController = downloadControllerSlot.getOrNull() ?: return 0
         val settings = settingsRepository.observeSettings().first()
         val format = settings.defaultDownloadFormat
-        requests.forEach { request ->
+        // Overlapping syncs of one playlist must not download the same song twice.
+        val alreadyDownloading = playlistRepository.observePendingCrossSyncDownloads(playlistId).first()
+            .filter { it.state == PendingCrossSyncState.ACTIVE }
+            .mapTo(HashSet()) { it.remoteTrack.sourceId }
+        val fresh = requests.filterNot { it.track.sourceId in alreadyDownloading }
+        fresh.forEach { request ->
+            currentCoroutineContext().ensureActive()
             val download = request.replacement ?: request.track
             val downloadId = downloadController.startDownload(
                 track = download,
@@ -75,6 +85,20 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 fallbackToYtDlpIfNoMatch = !settings.downloadTreeUri.isNullOrBlank(),
                 quiet = true,
             )
+            // A started download is always recorded, even when cancelled now, so switching downloads off can find it.
+            if (downloadId != null) {
+                withContext(NonCancellable) {
+                    runCatching {
+                        playlistRepository.recordPendingCrossSyncDownload(
+                            playlistId = playlistId,
+                            request = request,
+                            downloadId = downloadId,
+                        )
+                    }.onFailure {
+                        downloadRepository.cancel(downloadId)
+                    }.getOrThrow()
+                }
+            }
             if (downloadId == null) {
                 addDownloadedTrackToPlaylist(
                     playlistId = playlistId,
@@ -83,15 +107,6 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                     pendingDownloadId = null,
                 )
             } else {
-                runCatching {
-                    playlistRepository.recordPendingCrossSyncDownload(
-                        playlistId = playlistId,
-                        request = request,
-                        downloadId = downloadId,
-                    )
-                }.onFailure {
-                    downloadRepository.cancel(downloadId)
-                }.getOrThrow()
                 observePendingDownload(
                     PendingPlaylistTrack(
                         playlistId = playlistId,
@@ -104,7 +119,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 )
             }
         }
-        return requests.size
+        return fresh.size
     }
 
     override suspend fun retry(pending: PendingPlaylistTrack, retry: CrossSyncRetry): Boolean {

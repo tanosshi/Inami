@@ -46,6 +46,7 @@ class AlbumFromTrackFetcherTest {
         assertEquals("Artist One", "Artist One & Artist Two".substringBeforeContributorSeparator())
         assertEquals("Artist One", "Artist One, Artist Two".substringBeforeContributorSeparator())
         assertEquals("Artist One", "Artist One".substringBeforeContributorSeparator())
+        assertEquals("COOL&CREATE", "COOL&CREATE".substringBeforeContributorSeparator())
     }
 
     @Test

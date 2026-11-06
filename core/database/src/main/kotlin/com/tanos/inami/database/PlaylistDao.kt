@@ -220,6 +220,19 @@ interface PlaylistDao {
     @Query("DELETE FROM cross_sync_playlist_links WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'")
     suspend fun deleteYouTubeMusicLink(localPlaylistId: Long)
 
+    @Query("SELECT * FROM cross_sync_playlist_links WHERE provider = 'YOUTUBE_MUSIC' AND autoDownloadOwner = :owner")
+    suspend fun autoDownloadClaims(owner: String): List<CrossSyncPlaylistLinkEntity>
+
+    @Query("SELECT * FROM cross_sync_pending_downloads WHERE playlistId = :playlistId")
+    suspend fun pendingCrossSyncDownloadsFor(playlistId: Long): List<CrossSyncPendingDownloadEntity>
+
+    @Transaction
+    suspend fun insertAutoDownloadCopy(playlist: PlaylistEntity, link: CrossSyncPlaylistLinkEntity): Long {
+        val playlistId = insertPlaylist(playlist)
+        upsertCrossSyncLink(link.copy(localPlaylistId = playlistId))
+        return playlistId
+    }
+
     @Query(
         "UPDATE cross_sync_playlist_links SET lastSyncedAtSec = :syncedAtSec " +
             "WHERE localPlaylistId = :localPlaylistId AND provider = 'YOUTUBE_MUSIC'",

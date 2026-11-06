@@ -44,6 +44,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.data.AutoDownloadActivity
+import com.tanos.inami.data.YouTubeMusicAutoDownloadState
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -68,10 +70,12 @@ class YouTubeMusicSettingsActions(
 internal fun YouTubeMusicSettingsContent(
     settings: AppSettings,
     connection: YouTubeMusicConnection,
+    autoDownload: YouTubeMusicAutoDownloadState,
     actions: YouTubeMusicSettingsActions,
 ) {
     val connected = connection is YouTubeMusicConnection.Connected
     val hasFolder = !settings.downloadTreeUri.isNullOrBlank()
+    val manualActivity = autoDownload.manual
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         AnimatedContent(
@@ -104,7 +108,7 @@ internal fun YouTubeMusicSettingsContent(
     SettingsSubheader("Offline downloads")
     SwitchRow(
         title = "Download all playlist songs",
-        subtitle = if (connected) "Keep playlists offline" else "Link your account first.",
+        subtitle = autoDownloadSubtitle(connected, autoDownload.playlists, "Keep playlists offline"),
         checked = settings.youtubeMusicAutoDownloadPlaylists,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -113,7 +117,7 @@ internal fun YouTubeMusicSettingsContent(
     )
     SwitchRow(
         title = "Download liked songs",
-        subtitle = if (connected) "Keep Liked songs offline" else "Link your account first.",
+        subtitle = autoDownloadSubtitle(connected, autoDownload.liked, "Keep Liked songs offline"),
         checked = settings.youtubeMusicAutoDownloadLiked,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -125,11 +129,16 @@ internal fun YouTubeMusicSettingsContent(
         subtitle = when {
             !connected -> "Available once your account is linked."
             !hasFolder -> "Choose a download folder in Downloads first."
+            manualActivity is AutoDownloadActivity.Preparing -> manualActivity.progressLabel()
             else -> "Queue missing playlist songs"
         },
-        actionLabel = if (hasFolder || !connected) "Start" else "Pick folder",
+        actionLabel = when {
+            manualActivity is AutoDownloadActivity.Preparing -> "Working"
+            hasFolder || !connected -> "Start"
+            else -> "Pick folder"
+        },
         onClick = { if (!hasFolder && connected) actions.onNeedDownloadFolder() else actions.onStartDownloads() },
-        enabled = connected,
+        enabled = connected && manualActivity is AutoDownloadActivity.Idle,
         icon = Icons.Rounded.CloudDownload,
     )
 
@@ -293,5 +302,15 @@ private fun connectedSummary(connection: YouTubeMusicConnection.Connected): Stri
     }
     return if (updated != null) "$playlists · updated $updated" else playlists
 }
+
+private fun autoDownloadSubtitle(connected: Boolean, activity: AutoDownloadActivity, idle: String): String = when {
+    !connected -> "Link your account first."
+    activity is AutoDownloadActivity.Preparing -> activity.progressLabel()
+    activity is AutoDownloadActivity.Undoing -> "Stopping downloads and removing copies…"
+    else -> idle
+}
+
+private fun AutoDownloadActivity.Preparing.progressLabel(): String =
+    "Preparing playlist ${done + 1} of $total…"
 
 private const val PREVIEW_PLAYLISTS = 8

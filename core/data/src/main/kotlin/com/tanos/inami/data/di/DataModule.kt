@@ -4,6 +4,7 @@ import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.CommentsRepository
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.CrossSyncTrackDownloader
+import com.tanos.inami.data.YouTubeMusicAutoDownloader
 import com.tanos.inami.data.MissingSongRecovery
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.EqualizerRepository
@@ -42,6 +43,7 @@ import com.tanos.inami.data.TaildriveRepository
 import com.tanos.inami.data.impl.CommentsRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncRepositoryImpl
 import com.tanos.inami.data.impl.CrossSyncTrackDownloaderImpl
+import com.tanos.inami.data.impl.YouTubeMusicAutoDownloaderImpl
 import com.tanos.inami.data.impl.MissingSongRecoveryImpl
 import com.tanos.inami.data.impl.DownloadRepositoryImpl
 import com.tanos.inami.data.impl.EqualizerRepositoryImpl
@@ -222,6 +224,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindCrossSyncTrackDownloader(impl: CrossSyncTrackDownloaderImpl): CrossSyncTrackDownloader
+
+    @Binds @Singleton
+    fun bindYouTubeMusicAutoDownloader(impl: YouTubeMusicAutoDownloaderImpl): YouTubeMusicAutoDownloader
 
     @Binds @Singleton
     fun bindMissingSongRecovery(impl: MissingSongRecoveryImpl): MissingSongRecovery

@@ -37,8 +37,17 @@ class LastFmTrackIdentityTest {
         assertEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk", "Get Lucky [2013 Remaster]"))
         assertEquals(
             LastFmTrackIdentity.looseKey("AC/DC", "Don’t Stop"),
+            LastFmTrackIdentity.looseKey("AC / DC", "Don't Stop!"),
+        )
+        assertNotEquals(
+            LastFmTrackIdentity.looseKey("AC/DC", "Don’t Stop"),
             LastFmTrackIdentity.looseKey("AC", "Don't Stop!"),
         )
+        assertEquals(
+            LastFmTrackIdentity.looseKey("COOL&CREATE", "Song"),
+            LastFmTrackIdentity.looseKey("COOL & CREATE feat. Guest", "Song"),
+        )
+        assertEquals(LastFmTrackIdentity.primaryArtistKey("Simon & Garfunkel"), "simon")
         assertNotEquals(plain, LastFmTrackIdentity.looseKey("Daft Punk", "Get Lucky (Live)"))
         assertNull(LastFmTrackIdentity.looseKey("!!!", "..."))
     }

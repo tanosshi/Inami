@@ -80,19 +80,19 @@ class StreamingViewModelsTest {
         }
         val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
         val soulseek = soulseekControllerMock()
-        coEvery { downloads.enqueue(any()) } returns "job"
+        coEvery { downloads.enqueueOnce(any()) } returns "job"
         val viewModel = DownloadsViewModel(downloads, settingsRepository, Optional.of(soulseek))
         viewModel.uiState.launchIn(backgroundScope)
 
         viewModel.download(track(), DownloadFormat.MP3)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.message.orEmpty().contains("no download folder"))
-        coVerify(exactly = 0) { downloads.enqueue(any()) }
+        coVerify(exactly = 0) { downloads.enqueueOnce(any()) }
 
         settings.value = AppSettings(downloadTreeUri = "content://downloads")
         viewModel.download(track(), DownloadFormat.FLAC, embedThumbnail = false)
         advanceUntilIdle()
-        coVerify { downloads.enqueue(match { it.destTreeUri == "content://downloads" && it.format == DownloadFormat.FLAC }) }
+        coVerify { downloads.enqueueOnce(match { it.destTreeUri == "content://downloads" && it.format == DownloadFormat.FLAC }) }
         assertTrue(viewModel.uiState.value.message.orEmpty().contains("Saved"))
         viewModel.cancel("job")
         advanceUntilIdle()

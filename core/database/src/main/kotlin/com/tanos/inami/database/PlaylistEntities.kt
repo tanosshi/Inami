@@ -104,6 +104,12 @@ data class CrossSyncPlaylistLinkEntity(
     val primarySource: String,
     val missingTrackPolicy: String,
     @ColumnInfo(defaultValue = "0") val autoLinked: Boolean = false,
+    /** Which auto-download switch owns this link; switching it off restores the fields below or deletes the copy. */
+    val autoDownloadOwner: String? = null,
+    @ColumnInfo(defaultValue = "0") val autoDownloadCreatedPlaylist: Boolean = false,
+    val restorePrimarySource: String? = null,
+    val restoreMissingTrackPolicy: String? = null,
+    @ColumnInfo(defaultValue = "0") val restoreAutoLinked: Boolean = false,
 )
 
 @Entity(

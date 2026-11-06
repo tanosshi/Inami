@@ -1,6 +1,7 @@
 package com.tanos.inami.data.internal
 
 import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.model.withoutSpeedTags
@@ -169,14 +170,12 @@ object SoulseekMatching {
 
     /** First artist of a multi-artist credit ("A & B", "A, B", "A feat. B"), or null when already single. */
     fun primaryArtist(artist: String): String? {
-        val primary = artist
-            .split('&', ',', ';', '+')
-            .first()
-            .split(Regex("\\s+(feat\\.?|ft\\.?|featuring)\\s+", RegexOption.IGNORE_CASE))
-            .first()
-            .trim()
+        val primary = ArtistCredit.leadOn(artist, PRIMARY_ARTIST_SEPARATOR)
         return primary.takeIf { it.isNotBlank() && !it.equals(artist.trim(), ignoreCase = true) }
     }
+
+    private val PRIMARY_ARTIST_SEPARATOR =
+        Regex("""\s*[&,;+]\s*|\s+(?:feat\.?|ft\.?|featuring)\s+""", RegexOption.IGNORE_CASE)
 
     fun buildQuery(artist: String, title: String): String {
         val (normalizedArtist, normalizedTitle) = normalizeArtistTitle(artist, title)

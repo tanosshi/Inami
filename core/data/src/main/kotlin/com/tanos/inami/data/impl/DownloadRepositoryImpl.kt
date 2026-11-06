@@ -125,12 +125,22 @@ internal class DownloadRepositoryImpl @Inject constructor(
     }
 
     override suspend fun enqueue(request: DownloadRequest): String = withContext(ioDispatcher) {
+        controlMutex.withLock { enqueueLocked(StoredDownload.of(request)) }
+    }
+
+    override suspend fun enqueueOnce(request: DownloadRequest): String = withContext(ioDispatcher) {
+        controlMutex.withLock {
+            val stored = StoredDownload.of(request)
+            activeDownloadOf(stored) ?: enqueueLocked(stored)
+        }
+    }
+
+    private suspend fun enqueueLocked(stored: StoredDownload): String {
         val downloadId = UUID.randomUUID().toString()
-        val stored = StoredDownload.of(request)
         pruneStoredRequests()
         store(downloadId, stored)
         submit(downloadId, stored)
-        downloadId
+        return downloadId
     }
 
     override fun observeDownload(downloadId: String): Flow<DownloadState> =
@@ -370,6 +380,19 @@ internal class DownloadRepositoryImpl @Inject constructor(
         requestPreferences.getString(downloadId, null)?.let { encoded ->
             runCatching { json.decodeFromString(StoredDownload.serializer(), encoded) }.getOrNull()
         }
+
+    private fun activeDownloadOf(stored: StoredDownload): String? {
+        val cancelled = cancellations.cancelled.value
+        val unfinished = allInfos().filterNot { it.state.isFinished }.map { it.inamiDownloadId() }
+        return (unfinished + cancellations.paused.value)
+            .distinct()
+            .filterNot { it in cancelled }
+            .firstOrNull { id ->
+                storedRequest(id)?.let {
+                    it.sourceUrl == stored.sourceUrl && it.destTreeUri == stored.destTreeUri && it.format == stored.format
+                } == true
+            }
+    }
 
     /** WorkManager forgets finished work after a day; their saved requests go with them. */
     private fun pruneStoredRequests() {

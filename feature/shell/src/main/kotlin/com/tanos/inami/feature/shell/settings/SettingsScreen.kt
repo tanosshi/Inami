@@ -147,6 +147,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.YouTubeMusicAutoDownloadState
 import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
@@ -333,6 +334,7 @@ fun SettingsScreen(
     lyricsIndexState: IndexState = IndexState.Idle,
     translationBatchState: TranslationBatchState = TranslationBatchState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
+    youtubeMusicAutoDownloadState: YouTubeMusicAutoDownloadState = YouTubeMusicAutoDownloadState(),
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
     onSearchActiveChange: (Boolean) -> Unit = {},
@@ -1152,6 +1154,7 @@ fun SettingsScreen(
         YouTubeMusicSettingsContent(
             settings = settings,
             connection = youtubeMusicConnection,
+            autoDownload = youtubeMusicAutoDownloadState,
             actions = YouTubeMusicSettingsActions(
                 onBrowserLogin = onYouTubeMusicBrowserLogin,
                 onCookieFile = onYouTubeMusicCookieFile,

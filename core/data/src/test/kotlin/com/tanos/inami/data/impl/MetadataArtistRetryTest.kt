@@ -18,6 +18,9 @@ class MetadataArtistRetryTest {
         assertEquals("Artist", "Artist FEAT Guest".primaryArtistForMetadataRetry())
         assertEquals("Artist", "Artist & Guest".primaryArtistForMetadataRetry())
         assertEquals("Artist", "Artist".primaryArtistForMetadataRetry())
+        assertEquals("COOL & CREATE", "COOL & CREATE".primaryArtistForMetadataRetry())
+        assertEquals("COOL&CREATE", "COOL&CREATE, Guest".primaryArtistForMetadataRetry())
+        assertEquals("COOL", "COOL & Create".primaryArtistForMetadataRetry())
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
@@ -98,7 +99,7 @@ class FreshMixSeedPicker @Inject constructor(
         private val ARTIST_SEPARATORS = Regex("""\s*(,|;|&|/|\bfeat\.?|\bft\.?|\bx\b)\s*""", RegexOption.IGNORE_CASE)
 
         internal fun artistKey(artist: String): String =
-            artist.split(ARTIST_SEPARATORS).firstOrNull().orEmpty().trim().lowercase()
+            ArtistCredit.leadOn(artist, ARTIST_SEPARATORS).lowercase()
 
         /** Keeps the order it is given (most loved first) and picks at random from the best few. */
         internal fun choose(

@@ -37,6 +37,7 @@ import com.tanos.inami.data.SmartShuffleQueueItem
 import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.data.SmartShuffleSourceType
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.BoredSignal
 import com.tanos.inami.model.FreshMixChoice
 import com.tanos.inami.model.FreshMixPrompt
@@ -2097,8 +2098,7 @@ class PlayerControllerImpl @Inject constructor(
                 SmartShuffleSourceType.REMOTE
             },
             title = mediaMetadata.title?.toString().orEmpty(),
-            artists = mediaMetadata.artist?.toString()?.split(ARTIST_SEPARATORS)
-                ?.map(String::trim)?.filter(String::isNotEmpty).orEmpty(),
+            artists = mediaMetadata.artist?.toString()?.let { ArtistCredit.splitOn(it, ARTIST_SEPARATORS) }.orEmpty(),
             albumArtist = mediaMetadata.albumArtist?.toString(),
             album = mediaMetadata.albumTitle?.toString(),
             genres = mediaMetadata.genre?.toString()?.takeIf(String::isNotBlank)?.let(::setOf).orEmpty(),
