@@ -169,6 +169,21 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun enableAfterLastFmImport(username: String) = withContext(ioDispatcher) {
+        if (prefs.getBoolean(KEY_LAST_FM_AUTO_ENABLED, false)) return@withContext
+        if (historyDao.aggregatedScrobbleCount(username) < MIN_LAST_FM_SCROBBLES) return@withContext
+        prefs.edit { putBoolean(KEY_LAST_FM_AUTO_ENABLED, true) }
+        // A user who already picked kinds keeps their choice.
+        if (settingsRepository.observeSettings().first().listeningHabits.autoPlaylists.isNotEmpty()) return@withContext
+        var updated = ListeningHabitsSettings()
+        settingsRepository.updateListeningHabits { habits ->
+            habits.copy(autoPlaylists = AutoPlaylistKind.entries.toSet()).also { updated = it }
+        }
+        syncSchedule()
+        appScope.launch { withContext(ioDispatcher) { refreshTargets(updated.autoPlaylists, updated, redraw = false) } }
+        Unit
+    }
+
     override suspend fun syncSchedule() {
         val enabled = settingsRepository.observeSettings().first().listeningHabits.autoPlaylists
         if (enabled.isEmpty()) {
@@ -495,6 +510,8 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private companion object {
         val YOUTUBE_VIDEO_PARAM = Regex("[?&]v=([A-Za-z0-9_-]{11})")
         const val PREFS_NAME = "auto_playlists"
+        const val KEY_LAST_FM_AUTO_ENABLED = "last_fm_auto_enabled"
+        const val MIN_LAST_FM_SCROBBLES = 300L
         const val PLAYLIST_SIZE = 40
         /** A playlist of [PLAYLIST_SIZE] songs keeps room for at least a dozen artists. */
         const val MAX_PER_ARTIST = 3

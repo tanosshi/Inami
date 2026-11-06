@@ -158,34 +158,6 @@ internal val HomeSection.icon: ImageVector
         HomeSection.NEW_RELEASES -> Icons.Rounded.NewReleases
     }
 
-/** Shown in place of an empty section so the layout stays recognisable and says what will appear. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun HomeSectionPlaceholder(section: HomeSection, hint: String, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.padding(horizontal = HomeEdgePadding),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Row(
-            modifier = Modifier.padding(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Box(
-                modifier = Modifier.size(52.dp).background(MaterialTheme.colorScheme.secondaryContainer, MaterialShapes.Cookie9Sided.toShape()),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(section.icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
-            }
-            Column(Modifier.weight(1f)) {
-                Text(section.label, style = MaterialTheme.typography.titleMediumEmphasized)
-                Text(hint, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-    }
-}
-
 /**
  * Speed dial: pages of nine shaped tiles, swiped sideways (ported from the YouTube Music preset). Each page uses
  * a different corner on its lead tile so the grid reads as one expressive surface rather than a spreadsheet.
