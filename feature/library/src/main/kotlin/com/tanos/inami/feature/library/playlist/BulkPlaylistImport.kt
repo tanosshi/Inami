@@ -52,10 +52,11 @@ internal fun playlistListEntries(
     links: List<CrossSyncPlaylistLink>,
     accountPlaylists: List<YouTubeMusicPlaylist>,
 ): PlaylistListEntries {
-    val autoLinks = links.filter(CrossSyncPlaylistLink::autoLinked)
-    val autoLinkedLocalIds = autoLinks.mapTo(mutableSetOf(), CrossSyncPlaylistLink::localPlaylistId)
+    // Opened online playlists and auto-download copies are listed once, as their online playlist.
+    val listedOnline = links.filter { it.autoLinked || it.autoDownloadCopy }
+    val hiddenLocalIds = listedOnline.mapTo(mutableSetOf(), CrossSyncPlaylistLink::localPlaylistId)
     val playlistById = playlists.associateBy(Playlist::id)
-    val importedOnline = autoLinks.mapNotNull { link ->
+    val importedOnline = listedOnline.mapNotNull { link ->
         val local = playlistById[link.localPlaylistId] ?: return@mapNotNull null
         YouTubeMusicPlaylist(
             id = link.remotePlaylistId,
@@ -67,7 +68,7 @@ internal fun playlistListEntries(
     val online = (accountPlaylists + importedOnline)
         .distinctBy { it.id.removePrefix("VL") }
     return PlaylistListEntries(
-        local = playlists.filterNot { it.id in autoLinkedLocalIds },
+        local = playlists.filterNot { it.id in hiddenLocalIds },
         online = online,
     )
 }

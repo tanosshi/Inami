@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.BottomSheetDefaults
@@ -63,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -390,22 +393,33 @@ private fun CommentRow(
         ) {
             CommentAvatar(comment, showProfilePicture)
             Column(Modifier.weight(1f).animateContentSize()) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = comment.user,
-                        style = MaterialTheme.typography.titleSmallEmphasized,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    if (comment.date.isNotBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
                         Text(
-                            text = CommentDates.display(comment.date),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = comment.user,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
                             maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
+                        if (comment.date.isNotBlank()) {
+                            Text(
+                                text = CommentDates.display(comment.date),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                            )
+                        }
                     }
+                    if (comment.provider.isNotBlank()) CommentProviderIcon(comment.provider)
                 }
                 RichCommentText(
                     text = comment.text,
@@ -415,21 +429,11 @@ private fun CommentRow(
                     modifier = Modifier.padding(top = 4.dp),
                     maxLines = if (isLong && !expanded) 5 else Int.MAX_VALUE,
                 )
-                Row(
+                if (comment.streamPositionMs != null || isLong) Row(
                     modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (comment.provider.isNotBlank()) {
-                        Text(
-                            text = comment.provider,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                        )
-                    }
                     comment.streamPositionMs?.let { position ->
                         Text(
                             text = "at ${formatPosition(position)}",
@@ -451,6 +455,39 @@ private fun CommentRow(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CommentProviderIcon(provider: String) {
+    val icon = remember(provider) { providerIconRes(provider) }
+    InamiTooltip(label = provider) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = provider,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.Public,
+                contentDescription = provider,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(12.dp),
+            )
+        }
+    }
+}
+
+@DrawableRes
+private fun providerIconRes(provider: String): Int? {
+    val key = provider.lowercase()
+    return when {
+        "youtube" in key -> R.drawable.brand_youtube
+        "soundcloud" in key -> R.drawable.brand_soundcloud
+        "last.fm" in key || "lastfm" in key -> R.drawable.brand_lastfm
+        else -> null
     }
 }
 

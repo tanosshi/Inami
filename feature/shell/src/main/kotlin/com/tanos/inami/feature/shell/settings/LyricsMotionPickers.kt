@@ -39,12 +39,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LyricWordMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.LyricsAnimation
 import com.tanos.inami.model.LyricsBackground
@@ -52,9 +54,6 @@ import com.tanos.inami.model.LyricsLook
 import com.tanos.inami.model.LyricsStyle
 import com.tanos.inami.model.LyricsWordStyle
 import kotlinx.coroutines.delay
-import kotlin.math.PI
-import kotlin.math.min
-import kotlin.math.sin
 
 internal const val LEFT_SHIFT_STEP_DP = 4
 
@@ -196,7 +195,11 @@ internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
             repeat(WORDS) { index ->
                 val fraction = if (motion.decorative) (beat - index).coerceIn(0f, 1f) else 1f
                 val isCurrent = motion.decorative && beat >= index && beat < index + 1
-                val bump = if (isCurrent) sin(PI.toFloat() * min(1f, fraction * 1.6f)) else 0f
+                val lift = if (motion.decorative) {
+                    LyricWordMotion.lift(((beat - index) * WORD_MS).toLong(), PREVIEW_WORD_DURATION_MS)
+                } else {
+                    0f
+                }
                 val width = WORD_WIDTHS[index]
                 Box(
                     Modifier
@@ -204,10 +207,11 @@ internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
                         .height(12.dp)
                         .graphicsLayer {
                             when (style) {
-                                LyricsWordStyle.BOUNCE -> translationY = -6.dp.toPx() * bump
+                                LyricsWordStyle.BOUNCE -> translationY = -5.dp.toPx() * lift
                                 LyricsWordStyle.POP -> {
-                                    scaleX = 1f + 0.18f * bump
-                                    scaleY = 1f + 0.18f * bump
+                                    transformOrigin = TransformOrigin(0.5f, 1f)
+                                    scaleX = 1f + 0.14f * lift
+                                    scaleY = 1f + 0.14f * lift
                                 }
                                 else -> Unit
                             }
@@ -215,7 +219,7 @@ internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
                         .drawBehind {
                             val radius = CornerRadius(size.height / 2f)
                             when {
-                                style == LyricsWordStyle.SWEEP && isCurrent -> {
+                                style != LyricsWordStyle.FADE && isCurrent -> {
                                     drawRoundRect(unsung, cornerRadius = radius)
                                     drawRoundRect(
                                         Brush.horizontalGradient(
@@ -224,10 +228,6 @@ internal fun WordStylePreview(style: LyricsWordStyle, modifier: Modifier) {
                                         ),
                                         cornerRadius = radius,
                                     )
-                                }
-                                style == LyricsWordStyle.GLOW && isCurrent -> {
-                                    drawRoundRect(sung.copy(alpha = 0.25f + 0.35f * bump), topLeft = Offset(-4f, -4f), size = Size(size.width + 8f, size.height + 8f), cornerRadius = CornerRadius(size.height))
-                                    drawRoundRect(sung, cornerRadius = radius)
                                 }
                                 style == LyricsWordStyle.FADE && isCurrent ->
                                     drawRoundRect(androidx.compose.ui.graphics.lerp(unsung, sung, fraction), cornerRadius = radius)
@@ -253,19 +253,19 @@ internal fun LyricsWordStyle.label(): String = when (this) {
     LyricsWordStyle.SWEEP -> "Sweep"
     LyricsWordStyle.BOUNCE -> "Bounce"
     LyricsWordStyle.POP -> "Pop"
-    LyricsWordStyle.GLOW -> "Glow"
     LyricsWordStyle.FADE -> "Fade"
 }
 
 internal fun LyricsWordStyle.description(): String = when (this) {
     LyricsWordStyle.SWEEP -> "A soft edge fills each word"
-    LyricsWordStyle.BOUNCE -> "Words hop as they're sung"
-    LyricsWordStyle.POP -> "Words swell and settle"
-    LyricsWordStyle.GLOW -> "Words light up with a halo"
+    LyricsWordStyle.BOUNCE -> "Words spring up and land softly"
+    LyricsWordStyle.POP -> "Words swell as they're sung"
     LyricsWordStyle.FADE -> "Words fade in whole"
 }
 
 private const val PREVIEW_HOLD_MS = 900L
 private const val WORDS = 3
 private const val WORD_LOOP_MS = 2_400
+private const val WORD_MS = WORD_LOOP_MS / WORDS
+private const val PREVIEW_WORD_DURATION_MS = WORD_MS * 3L / 4L
 private val WORD_WIDTHS = listOf(22.dp, 34.dp, 18.dp)

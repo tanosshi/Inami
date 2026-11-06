@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.update
@@ -134,6 +135,8 @@ class PlaylistViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeMusicPlaylistDetailState())
 
     private val linkedPlaylistRefreshes = mutableSetOf<Long>()
+    private val openOnlineLock = Mutex()
+    private var bulkImportJob: Job? = null
     private var detailPlaylistJob: Job? = null
     private var detailTracksJob: Job? = null
     private var detailOnlineJob: Job? = null
@@ -402,23 +405,31 @@ class PlaylistViewModel @Inject constructor(
         playlist: YouTubeMusicPlaylist,
         onOpenPlaylist: (Long) -> Unit,
     ) {
+        // A double tap opens one copy once; a second copy would sit unlinked in the list.
+        if (!openOnlineLock.tryLock()) return
         viewModelScope.launch {
-            runCatching {
-                val links = playlistRepository.crossSyncLinks()
-                val existing = links.firstOrNull { it.remotePlaylistId == playlist.id }
-                val playlistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
-                val firstLoad = existing?.lastSyncedAtSec == null
-                if (existing == null) {
-                    playlistRepository.linkYouTubeMusicPlaylist(
-                        localPlaylistId = playlistId,
-                        remotePlaylistId = playlist.id,
-                        primary = CrossSyncPrimary.LOCAL,
-                        missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
-                        autoLinked = true,
-                    )
+            val opened = try {
+                runCatching {
+                    val links = playlistRepository.crossSyncLinks()
+                    val remoteId = playlist.id.removePrefix("VL")
+                    val existing = links.firstOrNull { it.remotePlaylistId.removePrefix("VL") == remoteId }
+                    val playlistId = existing?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
+                    val firstLoad = existing?.lastSyncedAtSec == null
+                    if (existing == null) {
+                        playlistRepository.linkYouTubeMusicPlaylist(
+                            localPlaylistId = playlistId,
+                            remotePlaylistId = playlist.id,
+                            primary = CrossSyncPrimary.LOCAL,
+                            missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                            autoLinked = true,
+                        )
+                    }
+                    playlistId to firstLoad
                 }
-                playlistId to firstLoad
-            }.onSuccess { (playlistId, firstLoad) ->
+            } finally {
+                openOnlineLock.unlock()
+            }
+            opened.onSuccess { (playlistId, firstLoad) ->
                 onOpenPlaylist(playlistId)
                 refreshYouTubeMusicPlaylistItemsIfNeeded(
                     playlistId = playlistId,
@@ -740,7 +751,7 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun importPlaylist(name: String, sourceName: String, content: String) {
-        if (name.isBlank()) return
+        if (name.isBlank() || _importState.value is PlaylistImportState.Importing) return
         _importState.value = PlaylistImportState.Importing
         viewModelScope.launch {
             runCatching { playlistRepository.importPlaylist(name.trim(), sourceName, content) }
@@ -762,6 +773,8 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun startBulkPlaylistImport(rawUrls: String) {
+        // Two runs over the same links would each create their own copy of every playlist.
+        if (bulkImportJob?.isActive == true) return
         val requests = parseBulkPlaylistRequests(rawUrls)
         _bulkImportItems.value = requests.map { request ->
             if (request.validationError == null) {
@@ -786,7 +799,7 @@ class PlaylistViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch {
+        bulkImportJob = viewModelScope.launch {
             val permits = Semaphore(BULK_IMPORT_CONCURRENCY)
             requests.filter { it.playlistId != null }.map { request ->
                 async { permits.withPermit { importPublicPlaylist(request) } }
@@ -795,7 +808,9 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun retryBulkPlaylistImport(key: String) {
-        val request = _bulkImportItems.value.firstOrNull { it.request.key == key }?.request ?: return
+        val item = _bulkImportItems.value.firstOrNull { it.request.key == key } ?: return
+        if (item.status == BulkPlaylistImportStatus.IMPORTING) return
+        val request = item.request
         if (request.playlistId == null || !settings.value.streamingEnabled) return
         viewModelScope.launch { importPublicPlaylist(request) }
     }

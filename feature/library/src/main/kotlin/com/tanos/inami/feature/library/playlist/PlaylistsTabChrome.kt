@@ -1,5 +1,14 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -9,15 +18,11 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,27 +34,27 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.ViewAgenda
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
-import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.feature.library.browse.LibraryViewModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.feature.library.browse.isGrid
@@ -79,92 +84,75 @@ internal fun PlaylistListItem.kind(autoPlaylistIds: Set<Long>): PlaylistKind = w
     }
 }
 
-/**
- * Kind chips that scroll sideways plus a list/grid switch. Chips only appear for kinds that are
- * present, and the whole chip row hides when there is only one kind to pick from.
- */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/** Kind chips that scroll sideways; only kinds that are present appear. */
 @Composable
 internal fun PlaylistsTabHeader(
     kinds: List<PlaylistKind>,
     selectedKind: PlaylistKind?,
     onKindChange: (PlaylistKind?) -> Unit,
-    layout: CollectionLayout,
-    onLayoutChange: (CollectionLayout) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(start = 16.dp, end = 12.dp, top = 4.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .horizontalScroll(rememberScrollState())
+            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (kinds.size > 1) {
-                kinds.forEach { kind ->
-                    val selected = kind == selectedKind
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            haptic.quickClick()
-                            onKindChange(if (selected) null else kind)
-                        },
-                        label = { Text(kind.label, style = MaterialTheme.typography.labelLarge) },
-                    )
-                }
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
-            LayoutToggle(
-                icon = Icons.Rounded.ViewAgenda,
-                description = "List",
-                checked = !layout.isGrid,
-                shapes = ButtonGroupDefaults.connectedLeadingButtonShapes(),
-                onClick = { onLayoutChange(CollectionLayout.LIST) },
-            )
-            LayoutToggle(
-                icon = Icons.Rounded.GridView,
-                description = "Grid",
-                checked = layout.isGrid,
-                shapes = ButtonGroupDefaults.connectedTrailingButtonShapes(),
-                onClick = { onLayoutChange(CollectionLayout.GRID) },
+        kinds.forEach { kind ->
+            val selected = kind == selectedKind
+            FilterChip(
+                selected = selected,
+                onClick = {
+                    haptic.quickClick()
+                    onKindChange(if (selected) null else kind)
+                },
+                label = { Text(kind.label, style = MaterialTheme.typography.labelLarge) },
             )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+/**
+ * Top bar action for the playlists tab: shows the layout it switches to, and morphs between the
+ * list and grid icons when tapped. Writes the same setting the tab reads.
+ */
 @Composable
-private fun LayoutToggle(
-    icon: ImageVector,
-    description: String,
-    checked: Boolean,
-    shapes: ToggleButtonShapes,
-    onClick: () -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    ToggleButton(
-        checked = checked,
-        onCheckedChange = {
-            if (!checked) {
-                haptic.quickClick()
-                onClick()
-            }
-        },
-        shapes = shapes,
-        contentPadding = PaddingValues(horizontal = 12.dp),
-        modifier = Modifier
-            .heightIn(min = 40.dp)
-            .semantics { contentDescription = "$description layout" },
+fun PlaylistsLayoutAction(visible: Boolean, viewModel: LibraryViewModel = hiltViewModel()) {
+    val motion = InamiMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(motion.fastEffects()) + expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.End),
+        exit = fadeOut(motion.fastEffects()) + shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.End),
     ) {
-        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        val display by viewModel.libraryDisplay.collectAsStateWithLifecycle()
+        val grid = (display?.playlistsLayout ?: CollectionLayout.LIST).isGrid
+        val haptic = LocalHapticController.current
+        val label = if (grid) "Show as list" else "Show as grid"
+        InamiTooltip(label) {
+            IconButton(
+                onClick = {
+                    haptic.quickClick()
+                    viewModel.setPlaylistsLayout(if (grid) CollectionLayout.LIST else CollectionLayout.GRID)
+                },
+                shapes = IconButtonDefaults.shapes(),
+            ) {
+                AnimatedContent(
+                    targetState = grid,
+                    transitionSpec = {
+                        (fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial(), initialScale = 0.6f)) togetherWith
+                            (fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.6f))
+                    },
+                    label = "playlistsLayoutIcon",
+                ) { showingGrid ->
+                    Icon(
+                        imageVector = if (showingGrid) Icons.Rounded.ViewAgenda else Icons.Rounded.GridView,
+                        contentDescription = label,
+                    )
+                }
+            }
+        }
     }
 }
 
