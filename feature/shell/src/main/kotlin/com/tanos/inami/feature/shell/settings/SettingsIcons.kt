@@ -222,6 +222,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Use one translation engine" to { Icons.Filled.Language },
     "Preload upcoming online songs" to { Icons.Filled.Downloading },
     "Download resolved songs" to { Icons.Filled.Download },
+    "Download on Wi-Fi only" to { Icons.Filled.Wifi },
     "Telemetry" to { Icons.Filled.QueryStats },
     "Automatic sleep timer" to { Icons.Filled.Bedtime },
     "Automatically translate lyrics" to { Icons.Filled.Translate },

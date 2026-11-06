@@ -11,7 +11,6 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.tanos.inami.common.ProviderDiagnostics
-import com.tanos.inami.common.PlaybackHaptics
 import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.data.SettingsRepository
@@ -238,7 +237,6 @@ internal class DownloadWorker @AssistedInject constructor(
                 runCatching { libraryRepository.addSafTree(destTreeUri) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
                 telemetry.record("download", "done:${format.name}")
-                PlaybackHaptics.playCastSearch(appContext)
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
             }
         }
@@ -410,7 +408,6 @@ internal class DownloadWorker @AssistedInject constructor(
         val safeReason = ProviderDiagnostics.redact(shownReason).take(MAX_FAILURE_LENGTH)
         Log.e(TAG, "Download $id failed: $safeReason")
         telemetry.record("download", "failed:${kind.name}")
-        PlaybackHaptics.playCastSearch(appContext)
         // Reported as success with a failure payload: a FAILED request would also fail every download queued
         // behind it in the same lane, and those would show no reason at all.
         return Result.success(
@@ -423,6 +420,10 @@ internal class DownloadWorker @AssistedInject constructor(
     }
 
     private fun cancelled(): Result {
+        if (cancellations.isPaused(downloadId)) {
+            Log.i(TAG, "Download $downloadId paused")
+            return Result.success(workDataOf(KEY_PAUSED to true))
+        }
         cancellations.consume(downloadId)
         Log.i(TAG, "Download $downloadId cancelled")
         telemetry.record("download", "cancelled")
@@ -453,6 +454,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_LIBRARY_URI = "library_uri"
         const val KEY_FAILURE = "failure"
         const val KEY_CANCELLED = "cancelled"
+        const val KEY_PAUSED = "paused"
         const val KEY_FAILURE_KIND = "failure_kind"
         const val KEY_RECOVERY_ACTION = "recovery_action"
 

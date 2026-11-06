@@ -132,4 +132,6 @@ sealed interface DownloadState {
         val recoveryAction: String? = null,
     ) : DownloadState
     data object Cancelled : DownloadState
+
+    data object Paused : DownloadState
 }

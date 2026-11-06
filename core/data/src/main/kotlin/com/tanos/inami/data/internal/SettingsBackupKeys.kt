@@ -88,7 +88,7 @@ internal object SettingsBackupKeys {
         val downloads = BackupSettingsGroup.DOWNLOADS
         add(downloads, Kind.STRING, "download_format", "stream_like_download_source", "yt_dlp_custom_arguments")
         add(downloads, Kind.BOOLEAN, "legal_disclaimer_accepted", "resolve_import_downloads_enabled",
-            "youtube_music_auto_download_playlists", "youtube_music_auto_download_liked")
+            "youtube_music_auto_download_playlists", "youtube_music_auto_download_liked", "download_wifi_only")
         add(downloads, Kind.INT, "max_concurrent_downloads")
 
         val services = BackupSettingsGroup.SERVICES

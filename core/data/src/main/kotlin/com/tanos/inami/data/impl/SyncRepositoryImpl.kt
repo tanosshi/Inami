@@ -469,6 +469,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setDownloadTreeUri(s.downloadTreeUri)
                 settingsRepository.setDefaultDownloadFormat(s.defaultDownloadFormat)
                 settingsRepository.setMaxConcurrentDownloads(s.maxConcurrentDownloads)
+                settingsRepository.setDownloadOnWifiOnly(s.downloadOnWifiOnly)
                 settingsRepository.setStreamLikeDownloadSource(s.streamLikeDownloadSource)
                 settingsRepository.setLegalDisclaimerAccepted(s.legalDisclaimerAccepted)
             }

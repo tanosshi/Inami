@@ -64,6 +64,7 @@ open class RoomRemoteDownloads(
                 is DownloadState.Completed -> RemoteDownloadStatus.DONE
                 is DownloadState.Failed -> RemoteDownloadStatus.FAILED
                 DownloadState.Cancelled -> RemoteDownloadStatus.CANCELLED
+                DownloadState.Paused -> RemoteDownloadStatus.WAITING
                 else -> RemoteDownloadStatus.UNKNOWN
             },
             progress = (state as? DownloadState.Running)?.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f),

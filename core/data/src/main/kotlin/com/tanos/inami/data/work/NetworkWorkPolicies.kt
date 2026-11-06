@@ -17,8 +17,10 @@ internal object NetworkWorkPolicies {
         .setRequiresBatteryNotLow(true)
         .build()
 
-    fun downloadConstraints(): Constraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
+    fun downloadNetworkType(wifiOnly: Boolean): NetworkType = if (wifiOnly) NetworkType.UNMETERED else NetworkType.CONNECTED
+
+    fun downloadConstraints(wifiOnly: Boolean = false): Constraints = Constraints.Builder()
+        .setRequiredNetworkType(downloadNetworkType(wifiOnly))
         .setRequiresStorageNotLow(true)
         .build()
 }
