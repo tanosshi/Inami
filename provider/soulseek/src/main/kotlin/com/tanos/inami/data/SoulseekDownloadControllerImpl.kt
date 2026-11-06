@@ -240,7 +240,6 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
                         spec.copy(uri = finalUri, source = SongSource.LOCAL, sourceBackend = null),
                     )
                     _status.value = "Saved \"$title\" from Soulseek"
-                    PlaybackHaptics.playCastSearch(context)
                 }
                 SoulseekStreamStatus.FAILED -> reportStreamFailure(id, result.message ?: "error")
                 SoulseekStreamStatus.DOWNLOADING -> Unit
@@ -407,7 +406,6 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
             status("Soulseek download failed: $reason")
             updateTransfer(transferId, SoulseekTransferPhase.FAILED, reason)
         }
-        PlaybackHaptics.playCastSearch(context)
     }
 
     override suspend fun useYtDlp() {

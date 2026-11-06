@@ -216,6 +216,7 @@ data class AppSettings(
     val activityIndicatorMutedUntilMs: Long = 0L,
     val allowLossyToFlac: Boolean = false,
     val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
+    val downloadOnWifiOnly: Boolean = false,
     val legalDisclaimerAccepted: Boolean = false,
     val setupCompleted: Boolean = false,
 

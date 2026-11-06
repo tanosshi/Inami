@@ -71,6 +71,7 @@ class StreamingViewModelsTest {
         val settings = MutableStateFlow(AppSettings(downloadTreeUri = null))
         val downloads = mockk<DownloadRepository>(relaxed = true) {
             every { observeAllDownloads() } returns flowOf(emptyList())
+            every { observeMeteredNetwork() } returns flowOf(false)
             every { observeDownload("job") } returns flowOf(
                 DownloadState.Queued,
                 DownloadState.Running(.5f, 3, "working"),

@@ -964,6 +964,9 @@ class SettingsViewModel @Inject constructor(
     fun setMaxConcurrentDownloads(value: Int) =
         launchUpdate { settingsRepository.setMaxConcurrentDownloads(value) }
 
+    fun setDownloadOnWifiOnly(enabled: Boolean) =
+        launchUpdate { settingsRepository.setDownloadOnWifiOnly(enabled) }
+
     fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         launchUpdate { settingsRepository.setStreamLikeDownloadSource(source) }
 

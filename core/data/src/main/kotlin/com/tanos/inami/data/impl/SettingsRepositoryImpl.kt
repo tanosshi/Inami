@@ -384,6 +384,7 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setDownloadTreeUri(uri: String?) = store.edit { it.setDownloadTreeUri(uri) }
     override suspend fun setDefaultDownloadFormat(format: DownloadFormat) = store.edit { it.setDefaultDownloadFormat(format) }
     override suspend fun setMaxConcurrentDownloads(value: Int) = store.edit { it.setMaxConcurrentDownloads(value) }
+    override suspend fun setDownloadOnWifiOnly(enabled: Boolean) = store.edit { it.setDownloadOnWifiOnly(enabled) }
     override suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) =
         store.edit { it.setStreamLikeDownloadSource(source) }
     override suspend fun setLegalDisclaimerAccepted(accepted: Boolean) = store.edit { it.setLegalDisclaimerAccepted(accepted) }

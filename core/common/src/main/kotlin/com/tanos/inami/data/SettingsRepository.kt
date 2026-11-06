@@ -241,6 +241,7 @@ interface SettingsRepository {
     suspend fun setDownloadTreeUri(uri: String?)
     suspend fun setDefaultDownloadFormat(format: DownloadFormat)
     suspend fun setMaxConcurrentDownloads(value: Int)
+    suspend fun setDownloadOnWifiOnly(enabled: Boolean) = Unit
     suspend fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource)
     suspend fun setLegalDisclaimerAccepted(accepted: Boolean)
     suspend fun setSetupCompleted(completed: Boolean) = Unit

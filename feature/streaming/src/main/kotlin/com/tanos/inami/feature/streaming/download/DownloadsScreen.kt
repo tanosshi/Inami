@@ -1,25 +1,51 @@
 package com.tanos.inami.feature.streaming.download
 
-import com.tanos.inami.designsystem.InamiMotion
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudDownload
-import androidx.compose.material.icons.filled.DownloadDone
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ClearAll
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PauseCircle
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -38,20 +64,27 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.InamiTheme
-import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.WorkflowSection
-import com.tanos.inami.designsystem.component.WorkflowStatusCard
-import com.tanos.inami.model.AnimationSpeed
-import com.tanos.inami.model.DownloadState
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiEmptyState
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.DownloadFormat
 
 @Composable
 fun DownloadsScreen(
@@ -65,71 +98,92 @@ fun DownloadsScreen(
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         val downloadId = permissionRecoveryId
         permissionRecoveryId = null
-        if (uri != null && downloadId != null) {
+        if (uri != null) {
             val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
             runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            viewModel.retryToFolder(downloadId, uri.toString())
+            if (downloadId != null) viewModel.retryToFolder(downloadId, uri.toString()) else viewModel.setDownloadFolder(uri.toString())
         }
     }
     DownloadsScreen(
         state = state,
-        onCancel = viewModel::cancel,
-        onRetry = viewModel::retry,
-        onRecoverPermission = { id ->
-            permissionRecoveryId = id
-            folderPicker.launch(null)
-        },
-        onClearCompleted = viewModel::clearCompleted,
-        onConsumeMessage = viewModel::consumeMessage,
+        actions = DownloadsActions(
+            onCancel = viewModel::cancel,
+            onRetry = viewModel::retry,
+            onPause = viewModel::pause,
+            onResume = viewModel::resume,
+            onRecoverPermission = { id ->
+                permissionRecoveryId = id
+                folderPicker.launch(null)
+            },
+            onPauseAll = viewModel::pauseAll,
+            onResumeAll = viewModel::resumeAll,
+            onCancelAll = viewModel::cancelAll,
+            onRetryFailed = viewModel::retryFailed,
+            onClearCompleted = viewModel::clearCompleted,
+            onWifiOnlyChange = viewModel::setWifiOnly,
+            onMaxConcurrentChange = viewModel::setMaxConcurrentDownloads,
+            onFormatChange = viewModel::setDefaultFormat,
+            onChooseFolder = {
+                permissionRecoveryId = null
+                folderPicker.launch(null)
+            },
+            onConsumeMessage = viewModel::consumeMessage,
+        ),
         modifier = modifier,
         onNavigateUp = onNavigateUp,
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+data class DownloadsActions(
+    val onCancel: (String) -> Unit = {},
+    val onRetry: (String) -> Unit = {},
+    val onPause: (String) -> Unit = {},
+    val onResume: (String) -> Unit = {},
+    val onRecoverPermission: (String) -> Unit = onRetry,
+    val onPauseAll: () -> Unit = {},
+    val onResumeAll: () -> Unit = {},
+    val onCancelAll: () -> Unit = {},
+    val onRetryFailed: () -> Unit = {},
+    val onClearCompleted: () -> Unit = {},
+    val onWifiOnlyChange: (Boolean) -> Unit = {},
+    val onMaxConcurrentChange: (Int) -> Unit = {},
+    val onFormatChange: (DownloadFormat) -> Unit = {},
+    val onChooseFolder: () -> Unit = {},
+    val onConsumeMessage: () -> Unit = {},
+)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun DownloadsScreen(
     state: DownloadsUiState,
-    onCancel: (String) -> Unit,
-    onRetry: (String) -> Unit,
-    onClearCompleted: () -> Unit,
-    onConsumeMessage: () -> Unit,
-    onRecoverPermission: (String) -> Unit = onRetry,
+    actions: DownloadsActions,
     modifier: Modifier = Modifier,
     onNavigateUp: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     val snackbarHostState = remember { SnackbarHostState() }
     val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior(rememberTopAppBarState())
+    var filter by rememberSaveable { mutableStateOf(DownloadFilter.ALL) }
 
     LaunchedEffect(state.message) {
         state.message?.let {
+            snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(it)
-            onConsumeMessage()
+            actions.onConsumeMessage()
         }
     }
 
-    val activeItems = state.items.filter { item ->
-        item.state is DownloadState.Queued || item.state is DownloadState.Running
-    }
-    val completedCount = state.items.count { it.state is DownloadState.Completed }
-    val failedCount = state.items.count {
-        it.state is DownloadState.Failed ||
-            it.state is DownloadState.WaitingForPermission ||
-            it.state is DownloadState.Cancelled
-    }
-    val overallProgress = activeItems
-        .map { item -> (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f }
-        .average()
-        .takeUnless(Double::isNaN)
-        ?.toFloat()
-        ?: 0f
+    val counts = remember(state.items) { DownloadCounts.of(state.items) }
+    val visibleItems = remember(state.items, filter) { state.items.filter { filter.accepts(it.state) } }
     val workflow = downloadsWorkflow(
         totalCount = state.items.size,
-        activeCount = activeItems.size,
-        completedCount = completedCount,
-        failedCount = failedCount,
+        activeCount = counts.active,
+        completedCount = counts.saved,
+        failedCount = counts.issues,
         activityStatus = state.activityStatus,
+        pausedCount = counts.paused,
+        waitingForWifi = state.waitingForWifi && counts.running == 0 && counts.queued > 0,
     )
 
     Scaffold(
@@ -140,8 +194,12 @@ fun DownloadsScreen(
                 onNavigateUp = onNavigateUp,
                 scrollBehavior = scrollBehavior,
                 actions = {
-                    if (completedCount > 0) {
-                        TextButton(onClick = { haptic.quickClick(); onClearCompleted() }, shapes = ButtonDefaults.shapes()) { Text("Clear completed") }
+                    AnimatedVisibility(visible = counts.finished > 0, enter = fadeIn(motion.effects()), exit = fadeOut(motion.fastEffects())) {
+                        InamiTooltip("Clear finished") {
+                            IconButton(onClick = { haptic.quickClick(); actions.onClearCompleted() }, shapes = IconButtonDefaults.shapes()) {
+                                Icon(Icons.Rounded.ClearAll, contentDescription = "Clear finished")
+                            }
+                        }
                     }
                 },
             )
@@ -150,60 +208,90 @@ fun DownloadsScreen(
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
-            item(key = "download_status") {
-                WorkflowStatusCard(
-                    statusKey = workflow.key,
-                    icon = workflow.icon,
-                    title = workflow.title,
-                    supportingText = workflow.supportingText,
-                    animationSpeed = state.animationSpeed,
-                    progress = overallProgress.takeIf { activeItems.isNotEmpty() },
-                    indeterminateProgress = activeItems.any { item ->
-                        item.state is DownloadState.Queued ||
-                            (item.state as? DownloadState.Running)?.totalBytes == null
-                    },
+            item(key = "hero", contentType = "hero") {
+                DownloadsHero(
+                    workflow = workflow,
+                    counts = counts,
+                    onPauseAll = actions.onPauseAll,
+                    onResumeAll = actions.onResumeAll,
+                    onCancelAll = actions.onCancelAll,
                 )
             }
-            item(key = "download_metrics") {
-                WorkflowSection(
-                    title = "Overview",
-                    supportingText = "Each download stays independently cancellable or retryable.",
-                    animationSpeed = state.animationSpeed,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
-                        SummaryMetric("Active", activeItems.size)
-                        SummaryMetric("Complete", completedCount)
-                        SummaryMetric("Attention", failedCount)
+            item(key = "options_header", contentType = "header") { SegmentedListHeader("Download options") }
+            item(key = "options", contentType = "options") {
+                DownloadPreferences(
+                    state = state,
+                    onWifiOnlyChange = actions.onWifiOnlyChange,
+                    onMaxConcurrentChange = actions.onMaxConcurrentChange,
+                    onFormatChange = actions.onFormatChange,
+                    onChooseFolder = actions.onChooseFolder,
+                )
+            }
+            item(key = "queue_header", contentType = "header") {
+                SegmentedListHeader("Queue") {
+                    AnimatedVisibility(visible = counts.failed > 0, enter = fadeIn(motion.effects()), exit = fadeOut(motion.fastEffects())) {
+                        TextButton(onClick = { haptic.quickClick(); actions.onRetryFailed() }, shapes = ButtonDefaults.shapes()) {
+                            Icon(Icons.Rounded.Replay, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text("Retry failed")
+                        }
                     }
                 }
             }
-            if (state.items.isEmpty()) {
-                item(key = "empty") { EmptyDownloads() }
-            } else {
-                item(key = "downloads_heading") {
-                    Text(
-                        text = "Download queue",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(top = 4.dp),
+            when {
+                !state.loaded -> item(key = "loading", contentType = "state") {
+                    Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
+                        LoadingIndicator()
+                    }
+                }
+                state.items.isEmpty() -> item(key = "empty", contentType = "state") {
+                    InamiEmptyState(
+                        message = "No downloads yet",
+                        icon = Icons.Rounded.CloudDownload,
+                        hint = "Download a song from search, a playlist or the player. It shows up here while it saves.",
+                        compact = true,
+                        modifier = Modifier.padding(vertical = 24.dp),
                     )
                 }
-                items(items = state.items, key = { it.id }) { item ->
-                    Surface(
-                        modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
-                        shape = MaterialTheme.shapes.extraLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                    ) {
+                else -> {
+                    item(key = "filters", contentType = "filters") {
+                        InamiConnectedChoiceGroup(
+                            options = DownloadFilter.entries,
+                            selected = filter,
+                            onSelect = { filter = it },
+                            label = { option ->
+                                val count = counts.countFor(option, state.items.size)
+                                if (count > 0) "${option.label} $count" else option.label
+                            },
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        )
+                    }
+                    if (visibleItems.isEmpty()) {
+                        item(key = "filtered_empty_${filter.name}", contentType = "state") {
+                            InamiEmptyState(
+                                message = filter.emptyMessage(),
+                                icon = Icons.Rounded.Inbox,
+                                compact = true,
+                                modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
+                            )
+                        }
+                    }
+                    itemsIndexed(visibleItems, key = { _, item -> item.id }, contentType = { _, _ -> "download" }) { index, item ->
                         DownloadRow(
                             item = item,
-                            onCancel = { onCancel(item.id) },
-                            onRetry = { onRetry(item.id) },
-                            onRecoverPermission = { onRecoverPermission(item.id) },
+                            index = index,
+                            count = visibleItems.size,
+                            waitingForWifi = state.waitingForWifi,
+                            onCancel = { actions.onCancel(item.id) },
+                            onRetry = { actions.onRetry(item.id) },
+                            onPause = { actions.onPause(item.id) },
+                            onResume = { actions.onResume(item.id) },
+                            onRecoverPermission = { actions.onRecoverPermission(item.id) },
+                            modifier = Modifier
+                                .padding(bottom = 3.dp)
+                                .animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.fastEffects()),
                         )
                     }
                 }
@@ -212,9 +300,146 @@ fun DownloadsScreen(
     }
 }
 
+private fun DownloadFilter.emptyMessage(): String = when (this) {
+    DownloadFilter.ALL -> "No downloads yet"
+    DownloadFilter.ACTIVE -> "Nothing downloading"
+    DownloadFilter.SAVED -> "No saved songs yet"
+    DownloadFilter.ISSUES -> "No problems"
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DownloadsHero(
+    workflow: DownloadsWorkflow,
+    counts: DownloadCounts,
+    onPauseAll: () -> Unit,
+    onResumeAll: () -> Unit,
+    onCancelAll: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val busy = counts.active > 0
+    val container = if (busy) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    val content = if (busy) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+    Surface(
+        shape = MaterialTheme.shapes.extraLarge,
+        color = container,
+        contentColor = content,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.72f)) {
+                    Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                        AnimatedContent(
+                            targetState = workflow.icon,
+                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                            label = "downloadsHeroIcon",
+                        ) { icon -> Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp)) }
+                    }
+                }
+                AnimatedContent(
+                    targetState = workflow,
+                    transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                    contentKey = { it.key to it.title },
+                    label = "downloadsHeroText",
+                    modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
+                ) { shown ->
+                    Column {
+                        Text(shown.title, style = MaterialTheme.typography.titleLargeEmphasized)
+                        Text(
+                            shown.supportingText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = busy,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+            ) {
+                Column {
+                    Spacer(Modifier.height(16.dp))
+                    if (counts.anyIndeterminate && counts.overallProgress <= 0f) {
+                        LinearWavyProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearWavyProgressIndicator(progress = { counts.overallProgress }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            AnimatedVisibility(
+                visible = busy || counts.paused > 0,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val resumes = counts.paused > 0 && counts.active == 0
+                    Button(
+                        onClick = {
+                            haptic.quickClick()
+                            if (resumes) onResumeAll() else onPauseAll()
+                        },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1.4f).height(ButtonDefaults.MediumContainerHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                    ) {
+                        AnimatedContent(
+                            targetState = resumes,
+                            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                            label = "pauseResumeAll",
+                        ) { resume ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    if (resume) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
+                                )
+                                Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
+                                Text(
+                                    if (resume) "Resume all" else "Pause all",
+                                    style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight),
+                                )
+                            }
+                        }
+                    }
+                    FilledTonalButton(
+                        onClick = { haptic.quickClick(); onCancelAll() },
+                        shapes = ButtonDefaults.shapes(),
+                        modifier = Modifier.weight(1f).height(ButtonDefaults.MediumContainerHeight),
+                        contentPadding = ButtonDefaults.contentPaddingFor(ButtonDefaults.MediumContainerHeight),
+                    ) {
+                        Icon(
+                            Icons.Rounded.Stop,
+                            contentDescription = null,
+                            modifier = Modifier.size(ButtonDefaults.iconSizeFor(ButtonDefaults.MediumContainerHeight)),
+                        )
+                        Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(ButtonDefaults.MediumContainerHeight)))
+                        Text("Stop all", style = ButtonDefaults.textStyleFor(ButtonDefaults.MediumContainerHeight))
+                    }
+                }
+            }
+            if (counts.paused > 0 && counts.active > 0) {
+                TextButton(
+                    onClick = { haptic.quickClick(); onResumeAll() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(if (counts.paused == 1) "Resume 1 paused" else "Resume ${counts.paused} paused")
+                }
+            }
+        }
+    }
+}
+
 internal data class DownloadsWorkflow(
     val key: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val title: String,
     val supportingText: String,
 )
@@ -225,68 +450,52 @@ internal fun downloadsWorkflow(
     completedCount: Int,
     failedCount: Int,
     activityStatus: String?,
+    pausedCount: Int = 0,
+    waitingForWifi: Boolean = false,
 ): DownloadsWorkflow = when {
+    waitingForWifi -> DownloadsWorkflow(
+        key = "wifi",
+        icon = Icons.Rounded.WifiOff,
+        title = "Waiting for Wi-Fi",
+        supportingText = "$activeCount ${if (activeCount == 1) "song starts" else "songs start"} once you're on Wi-Fi.",
+    )
     activeCount > 0 -> DownloadsWorkflow(
         key = "running",
-        icon = Icons.Filled.CloudDownload,
+        icon = Icons.Rounded.CloudDownload,
         title = "Downloading " + activeCount + " " + if (activeCount == 1) "item" else "items",
         supportingText = activityStatus ?: "Downloads continue in the background.",
     )
+    pausedCount > 0 -> DownloadsWorkflow(
+        key = "paused",
+        icon = Icons.Rounded.PauseCircle,
+        title = "Downloads paused",
+        supportingText = "$pausedCount ${if (pausedCount == 1) "song waits" else "songs wait"} for you to resume.",
+    )
     failedCount > 0 -> DownloadsWorkflow(
         key = "attention",
-        icon = Icons.Filled.ErrorOutline,
+        icon = Icons.Rounded.ErrorOutline,
         title = failedCount.toString() + " " + if (failedCount == 1) "item needs attention" else "items need attention",
-        supportingText = "Retry failed items or remove cancelled work.",
+        supportingText = "Retry failed items or clear them from the list.",
     )
     completedCount > 0 -> DownloadsWorkflow(
         key = "complete",
-        icon = Icons.Filled.DownloadDone,
+        icon = Icons.Rounded.DownloadDone,
         title = "Downloads complete",
         supportingText = completedCount.toString() + " " +
             if (completedCount == 1) "item is ready in your library." else "items are ready in your library.",
     )
     totalCount == 0 -> DownloadsWorkflow(
         key = "empty",
-        icon = Icons.Filled.CheckCircle,
+        icon = Icons.Rounded.CheckCircle,
         title = "No active downloads",
         supportingText = "Downloaded songs and current jobs will appear here.",
     )
     else -> DownloadsWorkflow(
         key = "idle",
-        icon = Icons.Filled.CheckCircle,
+        icon = Icons.Rounded.CheckCircle,
         title = "Downloads are idle",
         supportingText = "There is no active work.",
     )
-}
-
-@Composable
-private fun SummaryMetric(label: String, value: Int) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value.toString(), style = MaterialTheme.typography.headlineSmall)
-        Text(label, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-private fun EmptyDownloads(modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Text("Queue is clear", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Start a download from search or an online playlist.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-        }
-    }
 }
 
 @Preview(showBackground = true)
@@ -294,11 +503,8 @@ private fun EmptyDownloads(modifier: Modifier = Modifier) {
 private fun DownloadsScreenEmptyPreview() {
     InamiTheme {
         DownloadsScreen(
-            state = DownloadsUiState(animationSpeed = AnimationSpeed.FAST),
-            onCancel = {},
-            onRetry = {},
-            onClearCompleted = {},
-            onConsumeMessage = {},
+            state = DownloadsUiState(loaded = true, animationSpeed = AnimationSpeed.FAST),
+            actions = DownloadsActions(),
         )
     }
 }

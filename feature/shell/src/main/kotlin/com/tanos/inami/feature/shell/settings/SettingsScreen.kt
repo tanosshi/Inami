@@ -469,6 +469,7 @@ fun SettingsScreen(
     onCancelLyricsExport: () -> Unit = {},
     onStreamLikeDownloadSourceChange: (StreamLikeDownloadSource) -> Unit = {},
     onMaxConcurrentDownloadsChange: (Int) -> Unit = {},
+    onDownloadOnWifiOnlyChange: (Boolean) -> Unit = {},
     onResolveImportDownloadsChange: (Boolean) -> Unit = {},
     onPickDownloadFolder: () -> Unit = {},
     onYouTubeMusicBrowserLogin: () -> Unit = {},
@@ -1281,6 +1282,12 @@ fun SettingsScreen(
             },
         )
         }
+        SwitchRow(
+            title = "Download on Wi-Fi only",
+            subtitle = "Queued downloads wait for Wi-Fi",
+            checked = settings.downloadOnWifiOnly,
+            onCheckedChange = onDownloadOnWifiOnlyChange,
+        )
         SettingsSubheader("Download source")
         StreamLikeDownloadSourceSelector(
             selected = settings.streamLikeDownloadSource,

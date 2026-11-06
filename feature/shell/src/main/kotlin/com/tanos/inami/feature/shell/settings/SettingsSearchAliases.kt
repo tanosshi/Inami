@@ -269,6 +269,12 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "find rare tracks from peer network",
         "use soulseek for lossless offline songs",
     ),
+    SettingsSearchId.DOWNLOAD_WIFI_ONLY to listOf(
+        "save mobile data when downloading",
+        "only download on unmetered network",
+        "wait for wifi before downloading songs",
+        "stop downloads using cellular data",
+    ),
     SettingsSearchId.DOWNLOAD_RESOLVED_SONGS to listOf(
         "save temporary online tracks import streaming songs local library",
         "keep resolved music offline",
@@ -954,6 +960,12 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "high quality shared audio files",
         "enable disable soulseek search chip",
         "peer network music source and provider",
+    ),
+    SettingsSearchId.DOWNLOAD_WIFI_ONLY to listOf(
+        "do not download on mobile data",
+        "metered connection download limit",
+        "pause downloads until wifi",
+        "download songs only at home on wifi",
     ),
     SettingsSearchId.DOWNLOAD_RESOLVED_SONGS to listOf(
         "automatically download resolved online library tracks",
