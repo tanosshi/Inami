@@ -3,6 +3,7 @@ package com.tanos.inami.remote.session
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.HomeStatsRepository
+import com.tanos.inami.data.ListeningHistorySource
 import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
@@ -58,6 +59,9 @@ interface InamiBackendServices {
     val lyrics: LyricsRepository
     val homeStats: HomeStatsRepository
 
+    /** Another device's listening history; null for this phone, whose own history the app already holds. */
+    val history: ListeningHistorySource? get() = null
+
     /** Resolves `inami-remote://` artwork URIs; null for the local backend, whose artwork URIs load directly. */
     val artwork: RemoteArtworkRepository?
 
@@ -105,6 +109,7 @@ class RemoteBackendServices private constructor(
 ) : InamiBackendServices {
     override val key: BackendKey.Remote = BackendKey.Remote(context.deviceId, mode)
     override val homeStats: HomeStatsRepository get() = stats
+    override val history: ListeningHistorySource = com.tanos.inami.remote.backend.RemoteListeningHistory(context)
 
     /** The other device's player, in Control only. */
     val remotePlayer: RemotePlayerController? get() = playback as? RemotePlayerController

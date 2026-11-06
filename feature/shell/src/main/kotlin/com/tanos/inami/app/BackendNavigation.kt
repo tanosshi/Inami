@@ -19,12 +19,15 @@ internal fun backendRoot(route: NavKey, policy: BackendUiPolicy): NavKey {
 fun backendSupports(route: NavKey, policy: BackendUiPolicy): Boolean {
     if (!policy.remote) return true
     return when (route) {
-        Home, Settings, Help -> true
-        Tracks, Albums, Artists, Genres, Folders, Favourites, Search,
+        // This phone's own settings and looks, whichever library is on screen.
+        Home, Settings, Help, PlayerLook, LyricsAppearance, NotificationStyle, ProgressBarStyles, EqualizerSettings,
+        MetadataEnricherSettings, YouTubeLogin, StorageSense, DeviceCapabilities, is HeadGestures,
+        is SettingsCategoryDetail -> true
+        Tracks, Albums, Artists, Genres, GenresDetail, Folders, Favourites, FavouritesDetail, Search, RecentlyAdded,
         is AlbumDetail, is ArtistDetail, is ArtistLocalSongs, is GenreDetail, is SongProperties ->
             policy.capabilities.libraryBrowsing
         Playlists, is PlaylistDetail -> policy.capabilities.playlistBrowsing
-        MostPlayed, RecentlyPlayed -> policy.capabilities.history
+        MostPlayed, RecentlyPlayed -> policy.capabilities.history && policy.capabilities.libraryBrowsing
         Lyrics -> policy.capabilities.lyrics
         else -> false
     }

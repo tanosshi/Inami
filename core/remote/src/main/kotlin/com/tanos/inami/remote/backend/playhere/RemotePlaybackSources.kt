@@ -11,11 +11,10 @@ import com.tanos.inami.remote.protocol.RemoteAudioMode
 import com.tanos.inami.remote.protocol.RemoteErrorCode
 import com.tanos.inami.remote.transport.RemoteResult
 import com.tanos.inami.remote.ui.RemoteErrorMessages
-import kotlinx.coroutines.flow.MutableSharedFlow
+import com.tanos.inami.remote.diagnostics.RemoteLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
@@ -26,9 +25,6 @@ enum class PlaybackSource { THIS_DEVICE_COPY, SAVED_COPY, STREAM_FROM_DEVICE, SA
 fun interface PlaybackSourceProvider {
     suspend fun open(spec: MediaItemSpec, hostSongId: String): MediaItemSpec?
 }
-
-/** A fallback the user should hear about: "Stream unavailable · Playing this PC's copy". */
-data class PlaybackSourceNotice(val songId: String, val used: PlaybackSource, val instead: PlaybackSource?, val reason: String?)
 
 /** Online matches too uncertain to play without asking; the UI offers them (D6). */
 class LowConfidenceMatchException(val candidates: List<Pair<RemoteTrack, Double>>) :
@@ -44,23 +40,21 @@ data class OnlineMatchChoice(val songId: String, val title: String, val artist: 
 
 /**
  * Resolves another device's songs through the sources in [priority] order (D3). With [fallback] off only the
- * first available source is tried and its error is shown; with it on, later sources are tried and the switch is
- * announced through [notices], never silently. A source picked for one song ("Play from…") is used alone
- * for it, and its own error is shown.
+ * first available source is tried; with it on, later sources are tried quietly. Only when none plays is the user
+ * told, with the change most likely to fix it. A source picked for one song ("Play from…") is used alone for
+ * it, and its own error is shown.
  */
 class RemotePlaybackSourceResolver(
     private val context: RemoteBackendContext,
     private val providers: Map<PlaybackSource, PlaybackSourceProvider>,
     private val priority: () -> List<PlaybackSource> = { DEFAULT_PRIORITY },
     private val fallback: () -> Boolean = { true },
+    private val deviceName: () -> String = { "the other device" },
 ) : PlaybackSourceResolver {
     private sealed interface Choice {
         data class Source(val source: PlaybackSource) : Choice
         data class Candidate(val track: RemoteTrack) : Choice
     }
-
-    private val noticeFlow = MutableSharedFlow<PlaybackSourceNotice>(extraBufferCapacity = 8)
-    val notices: SharedFlow<PlaybackSourceNotice> = noticeFlow.asSharedFlow()
 
     private val usedFlow = MutableStateFlow<Map<String, PlaybackSource>>(emptyMap())
     /** The source used for each song ID, for the player's source badge. */
@@ -104,24 +98,52 @@ class RemotePlaybackSourceResolver(
         }
         val order = priority().distinct().filter { it in providers }
         if (order.isEmpty()) throw RemotePlaybackUnavailableException("No way to play this song here is turned on")
-        var firstFailure: String? = null
+        val failures = LinkedHashMap<PlaybackSource, String?>()
         var uncertain: LowConfidenceMatchException? = null
         val tried = if (fallback()) order else order.take(1)
         for (source in tried) {
             val result = try {
                 providers.getValue(source).open(spec, hostSongId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (failure: RemotePlaybackUnavailableException) {
                 if (failure is LowConfidenceMatchException) uncertain = failure
-                firstFailure = firstFailure ?: failure.message
+                failures[source] = failure.message
+                null
+            } catch (failure: Exception) {
+                failures[source] = null
                 null
             }
-            if (result != null) {
-                if (source != tried.first()) noticeFlow.tryEmit(PlaybackSourceNotice(spec.id, source, tried.first(), firstFailure))
-                return played(spec, source, result)
-            }
+            // A source that works is used quietly; the user only hears about it when none of them do.
+            if (result != null) return played(spec, source, result)
+            failures.putIfAbsent(source, null)
+            RemoteLog.source(source.name, failures[source]?.let { "failed" } ?: "none")
         }
-        uncertain?.let { offer(spec, it) }
-        throw RemotePlaybackUnavailableException(firstFailure ?: "This song isn't available here right now")
+        // Uncertain online matches open the picker; its own reason explains it better than a hint.
+        uncertain?.let { offer(spec, it); throw it }
+        throw RemotePlaybackUnavailableException(nothingPlayed(order, tried, failures))
+    }
+
+    /** Why the song can't play here at all, ending with the one change most likely to fix it. */
+    private fun nothingPlayed(
+        order: List<PlaybackSource>,
+        tried: List<PlaybackSource>,
+        failures: Map<PlaybackSource, String?>,
+    ): String {
+        val name = deviceName()
+        val capabilities = context.capabilities.value
+        val hint = when {
+            PlaybackSource.STREAM_FROM_DEVICE in failures && !capabilities.streamAudio ->
+                "On $name, open Remote › Share this device, turn on Allow streaming and give this device Full control."
+            PlaybackSource.STREAM_FROM_DEVICE !in order && PlaybackSource.STREAM_FROM_DEVICE in providers ->
+                "Turn on Stream from the device in Remote › Playing other libraries here."
+            tried.size < order.size ->
+                "Turn on Try the next source in Remote › Playing other libraries here."
+            PlaybackSource.ONLINE !in order && PlaybackSource.ONLINE in providers ->
+                "Turn on Online matches in Remote › Playing other libraries here."
+            else -> failures.values.firstOrNull { it != null }
+        }
+        return listOfNotNull("Couldn't play this song from $name or this phone.", hint).joinToString(" ")
     }
 
     private suspend fun resolveFrom(spec: MediaItemSpec, hostSongId: String, source: PlaybackSource): MediaItemSpec {

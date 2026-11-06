@@ -96,7 +96,7 @@ class PlayHereControlsTest {
         assertEquals(PlaybackSource.ONLINE, resolver.used.value["9"])
     }
 
-    @Test fun thePlayerShowsWhereTheSongComesFromAndAnnouncesFallbacks() = runBlocking<Unit> {
+    @Test fun thePlayerShowsWhereTheSongComesFromAndFallsBackQuietly() = runBlocking<Unit> {
         val state = MutableStateFlow(PlaybackState())
         val calls = CopyOnWriteArrayList<String>()
         val resolver = RemotePlaybackSourceResolver(context, mapOf(
@@ -107,8 +107,9 @@ class PlayHereControlsTest {
         delay(50)
 
         resolver.resolve(spec())
-        withTimeout(2_000) { while (messages.isEmpty()) delay(10) }
-        assertEquals("This device's copy unavailable · Streaming from Galaxy", messages.single())
+        delay(50)
+        // A later source that plays is used without a message; only total failure is announced.
+        assertTrue(messages.isEmpty())
 
         state.value = PlaybackState(currentSong = Song(9, "Blue Monday", "New Order", "", 449_000, sourceUri = "http://phone/audio",
             mimeType = "audio/flac", source = SongSource.REMOTE))

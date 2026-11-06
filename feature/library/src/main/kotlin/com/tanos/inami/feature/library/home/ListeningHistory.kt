@@ -25,7 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
-import com.tanos.inami.data.PlayStatsRepository
+import com.tanos.inami.data.ListeningHistorySource
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.feature.library.browse.LibrarySortDirection
 import com.tanos.inami.feature.library.browse.LibrarySortField
@@ -164,7 +164,7 @@ private data class PlaybackMarker(val songId: Long?, val isPlaying: Boolean)
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ListeningHistoryViewModel @Inject constructor(
-    private val playStatsRepository: PlayStatsRepository,
+    private val history: ListeningHistorySource,
     private val musicRepository: MusicRepository,
     playerController: PlayerController,
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
@@ -189,11 +189,13 @@ class ListeningHistoryViewModel @Inject constructor(
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
 
     /** Which history screens may show Last.fm data right now. */
+    // Another device's history never mixes in this phone's Last.fm scrobbles, which play from this phone's library.
     private val lastFmModes: Flow<Set<ListeningHistoryMode>> = combine(
         flow { emitAll(lastFmRepository.await().observeProfile()) }.map { it.isLoggedIn },
         settingsRepository.observeSettings(),
-    ) { connected, settings ->
-        if (!connected || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) {
+        history.isOtherDevice,
+    ) { connected, settings, otherDevice ->
+        if (otherDevice || !connected || !settings.networking.lastFmTrackingEnabled || settings.networking.isOffline) {
             emptySet()
         } else {
             buildSet {
@@ -324,13 +326,13 @@ class ListeningHistoryViewModel @Inject constructor(
             flowOf(emptyList())
         } else {
             when (query.mode) {
-                ListeningHistoryMode.RECENTLY_PLAYED -> playStatsRepository.observeRecentPlays(
+                ListeningHistoryMode.RECENTLY_PLAYED -> history.observeRecentPlays(
                     startSec = range?.startInclusiveSec,
                     endSec = range?.endExclusiveSec,
                     limit = HISTORY_LIMIT,
                 ).map { plays -> plays.map(::recentPlayToUi) }
 
-                ListeningHistoryMode.MOST_PLAYED -> playStatsRepository.observeTopSongsInRange(
+                ListeningHistoryMode.MOST_PLAYED -> history.observeTopSongsInRange(
                     startSec = range?.startInclusiveSec,
                     endSec = range?.endExclusiveSec,
                     limit = HISTORY_LIMIT,

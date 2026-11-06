@@ -16,6 +16,20 @@ import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.roundToInt
 
+/**
+ * Covers the session can't fetch by address itself, such as another Inami device's artwork (`inami-remote:`).
+ * The app registers a loader for them; it runs on the session's artwork thread and may block.
+ */
+object SessionArtworkSchemes {
+    @Volatile private var loaders: Map<String, (Uri) -> Bitmap?> = emptyMap()
+
+    fun register(scheme: String, loader: (Uri) -> Bitmap?) {
+        loaders = loaders + (scheme to loader)
+    }
+
+    internal fun loaderFor(uri: Uri): ((Uri) -> Bitmap?)? = uri.scheme?.let { loaders[it] }
+}
+
 // Every session update parcels this bitmap to system_server on main: scaled to [MAX_DIMENSION_PX], ashmem-shared.
 // The next cover is prefetched so a track change publishes once, with artwork.
 @UnstableApi
@@ -58,7 +72,13 @@ internal class SessionArtworkBitmapLoader(context: Context) : BitmapLoader {
     override fun loadBitmap(uri: Uri): ListenableFuture<Bitmap> {
         val source = SessionArtworkUri.unwrap(uri)
         byUri[source]?.takeUnless { it.failed() }?.let { return it }
-        return fit(decoder.loadBitmap(source)).also { byUri[source] = it }
+        val external = SessionArtworkSchemes.loaderFor(source)
+        val loaded = if (external != null) {
+            executor.submit<Bitmap> { external(source) ?: throw java.io.IOException("No artwork for ${source.scheme}") }
+        } else {
+            decoder.loadBitmap(source)
+        }
+        return fit(loaded).also { byUri[source] = it }
     }
 
     /** Starts loading [metadata]'s cover by address; embedded covers only exist once the song is prepared. */

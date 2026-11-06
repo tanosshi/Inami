@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.backend.playhere
 
+import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
@@ -21,20 +22,20 @@ class ThisDeviceCopyProvider(
     private val local: MusicRepository,
 ) : PlaybackSourceProvider {
     override suspend fun open(spec: MediaItemSpec, hostSongId: String): MediaItemSpec? {
-        val wanted = wanted(context, hostSongId) ?: return null
-        val candidates = try {
-            local.search(SongMatcher.normalize(SongMatcher.stripVersionTags(wanted.title))).first().take(MAX_CANDIDATES)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            return null
-        }
+        // The synced row decides; a song the cache hasn't caught up on yet is matched by the queued item's own
+        // details. A row that shares nothing (lookup details off) is never matched by guesswork.
+        val synced = context.cache.row(context.deviceId, RemoteEntityType.SONG, hostSongId) != null
+        val wanted = (if (synced) wanted(context, hostSongId) else spec.asWanted()) ?: return null
+        val candidates = candidates(wanted)
         val best = candidates
-            .filter { it.source == SongSource.LOCAL && it.sourceUri.isNotBlank() }
             .map { it to SongMatcher.score(wanted, it.asTrack()) }
             .maxByOrNull { it.second }
             ?.takeIf { it.second >= SongMatcher.SAME_SONG }
-            ?.first ?: return null
+            ?.first
+        if (best == null) {
+            RemoteLog.source("THIS_DEVICE_COPY", if (candidates.isEmpty()) "no-candidates" else "no-match")
+            return null
+        }
         return spec.copy(
             uri = best.sourceUri,
             mimeType = best.mimeType,
@@ -46,6 +47,40 @@ class ThisDeviceCopyProvider(
             albumGainDb = best.albumGainDb,
         )
     }
+
+    /**
+     * This phone's songs that could be [wanted]: searched by the plain title, the title without version tags
+     * and its normalised form, then title with artist, since the library search matches words as stored.
+     */
+    private suspend fun candidates(wanted: SongMatcher.Track): List<Song> {
+        val plain = SongMatcher.stripVersionTags(wanted.title).trim()
+        val queries = listOfNotNull(
+            wanted.title.trim(),
+            plain,
+            SongMatcher.normalize(plain),
+            wanted.artists.firstOrNull()?.let { "$plain $it" },
+        ).filter(String::isNotBlank).distinct()
+        val found = LinkedHashMap<Long, Song>()
+        for (query in queries) {
+            val songs = try {
+                local.search(query).first()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
+            songs.asSequence()
+                .filter { it.source == SongSource.LOCAL && it.sourceUri.isNotBlank() }
+                .forEach { found.putIfAbsent(it.id, it) }
+            if (found.size >= MAX_CANDIDATES) break
+        }
+        return found.values.take(MAX_CANDIDATES)
+    }
+
+    private fun MediaItemSpec.asWanted(): SongMatcher.Track? =
+        title.takeIf(String::isNotBlank)?.let {
+            SongMatcher.Track(it, listOf(artist).filter(String::isNotBlank), album.takeIf(String::isNotBlank), durationMs.takeIf { d -> d > 0 })
+        }
 
     private fun Song.asTrack() = SongMatcher.Track(title, listOf(artist), album, durationMs.takeIf { it > 0 })
 

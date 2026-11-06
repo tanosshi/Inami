@@ -45,7 +45,9 @@ object RemoteErrorMessages {
             RemoteErrorCode.PROVIDER_RATE_LIMITED -> "An online service used by $device is busy. Try again in a moment"
             RemoteErrorCode.SERVER_BUSY -> "$device is busy. Try again in a moment"
             RemoteErrorCode.INTERNAL_ERROR -> "Something went wrong on $device"
-            RemoteErrorCode.AUDIO_STREAM_FORBIDDEN -> "$device doesn't share audio with this device"
+            RemoteErrorCode.AUDIO_STREAM_FORBIDDEN ->
+                "$device doesn't let this device play its songs yet. On $device, open Remote › Share this device, " +
+                    "turn on Allow streaming and give this device Full control"
             RemoteErrorCode.AUDIO_DOWNLOAD_FORBIDDEN -> "$device doesn't allow saving its music on this device"
             RemoteErrorCode.AUDIO_SOURCE_UNAVAILABLE -> "This song's audio isn't available on $device"
             RemoteErrorCode.AUDIO_NOT_SEEKABLE -> "You can't skip within this song"

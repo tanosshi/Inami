@@ -76,6 +76,8 @@ class ActiveBackend @Inject constructor(
     private val current = MutableStateFlow<InamiBackendServices>(local)
     val services: StateFlow<InamiBackendServices> = current.asStateFlow()
     val switching = SwitchingBackend(services, scope)
+    val history: com.tanos.inami.data.ListeningHistorySource =
+        com.tanos.inami.remote.session.SwitchingListeningHistory(services, com.tanos.inami.data.LocalListeningHistory(playStats))
 
     private val controller = MutableStateFlow<AndroidRemoteClientSettings?>(null)
     /** The device selector's and Remote settings' client side, once Remote has started. */
@@ -83,7 +85,6 @@ class ActiveBackend @Inject constructor(
     private val started = AtomicBoolean(false)
 
     fun start() {
-        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         if (!started.compareAndSet(false, true)) return
         scope.launch {
             val (manager, settings) = withContext(Dispatchers.IO) { createManager() }
@@ -193,8 +194,10 @@ class AndroidRemoteClientSettings(
 
     @Synchronized
     override fun setDiscoveryActive(active: Boolean) {
+        val wasActive = discoveryUsers > 0
         discoveryUsers = (discoveryUsers + if (active) 1 else -1).coerceAtLeast(0)
-        sessionManager.setDiscoveryActive(discoveryUsers > 0)
+        // Only the first user starts discovery and the last one stops it; a second screen never restarts it.
+        if (wasActive != discoveryUsers > 0) sessionManager.setDiscoveryActive(discoveryUsers > 0)
     }
 
     private companion object {

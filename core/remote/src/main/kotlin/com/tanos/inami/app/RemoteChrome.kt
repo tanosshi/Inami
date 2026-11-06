@@ -50,20 +50,6 @@ fun RemoteChrome(
     remoteHostSettings: RemoteHostSettingsController? = null,
     content: @Composable () -> Unit,
 ) {
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-        CompositionLocalProvider(
-            LocalBackendUiPolicy provides BackendUiPolicy(),
-            LocalDeviceControls provides null,
-            LocalPlayHere provides null,
-            LocalRemoteLibrary provides null,
-            LocalRemoteHostSettings provides null,
-        ) {
-            Box(modifier) {
-                content()
-            }
-        }
-        return
-    }
     val manager = remoteClientSettings?.sessionManager
     val session = manager?.activeSession?.collectAsStateWithLifecycle()?.value
     val selector = remember { DeviceSelectorState() }
@@ -75,9 +61,12 @@ fun RemoteChrome(
     val controls = remoteClientSettings?.let { client ->
         remember(client) {
             val handover = RemoteHandover(client.sessionManager)
-            DeviceControls(client, selector::open, handOver = { move ->
-                scope.launch { handover.move()?.let { snackbar.showSnackbar(it) } }
-            }) { device ->
+            DeviceControls(
+                client,
+                showSelector = { selector.open() },
+                handOver = { move -> scope.launch { handover.move()?.let { snackbar.showSnackbar(it) } } },
+                showOutputPanel = { openAudioOutput -> selector.open(openAudioOutput) },
+            ) { device ->
                 initialDevice = device
                 selector.dismiss()
                 connecting = true
@@ -135,6 +124,15 @@ fun RemoteChrome(
                 onConnectManually = { controls.connect(null) },
                 onDismiss = selector::dismiss,
                 error = selector.error,
+                header = {
+                    OutputPanelSection(
+                        session = session,
+                        playHere = playHere,
+                        onOpenAudioOutput = selector.audioOutput,
+                        onHandOver = controls.handOver,
+                        onDone = selector::dismiss,
+                    )
+                },
             )
         }
         if (manager != null) {

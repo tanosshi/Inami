@@ -5,4 +5,8 @@
     <domain-config cleartextTrafficPermitted="true">
         <domain includeSubdomains="false">100.100.100.100</domain>
     </domain-config>
+    <!-- Inami Remote: other devices on this network, addressed as <ip>.lan.inami.internal (RemoteLanHost). -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="true">lan.inami.internal</domain>
+    </domain-config>
 </network-security-config>

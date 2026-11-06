@@ -8,6 +8,10 @@ import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.network.http.ChosenHosts
@@ -111,16 +115,12 @@ class InamiApplication : Application(), Configuration.Provider {
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
-        if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-            RemoteLog.install { Log.i("InamiRemote", it) }
-        }
+        RemoteLog.install { Log.i("InamiRemote", it) }
         chosenHostsTracker.get().start()
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
-                    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                        components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
-                    }
+                    components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
                     hostGuard.getOrNull()?.let { guard ->
                         val client = OkHttpClient.Builder()
@@ -131,6 +131,18 @@ class InamiApplication : Application(), Configuration.Provider {
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }
                 .build()
+        }
+        // The media notification gets another device's covers through the same loader as the app's screens.
+        com.tanos.inami.playback.session.SessionArtworkSchemes.register(com.tanos.inami.remote.backend.RemoteUris.SCHEME) { uri ->
+            kotlinx.coroutines.runBlocking {
+                val request = ImageRequest.Builder(this@InamiApplication)
+                    .data(uri.toString())
+                    .size(SESSION_ARTWORK_PX)
+                    .allowHardware(false)
+                    .build()
+                (SingletonImageLoader.get(this@InamiApplication).execute(request) as? SuccessResult)
+                    ?.image?.toBitmap()
+            }
         }
 
         applicationScope.launch {
@@ -163,10 +175,8 @@ class InamiApplication : Application(), Configuration.Provider {
         applicationScope.launch {
             supervisorScope {
                 launch {
-                    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                        runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
-                        runStartupTask("Other devices") { activeBackend.get().start() }
-                    }
+                    runStartupTask("Remote access") { remoteHostController.get().startIfConfigured() }
+                    runStartupTask("Other devices") { activeBackend.get().start() }
                     runStartupTask("Recycling bin cleanup") {
                         recyclingBin.get().scheduleCleanup()
                     }
@@ -215,5 +225,6 @@ class InamiApplication : Application(), Configuration.Provider {
 
     private companion object {
         const val TAG = "InamiApplication"
+        const val SESSION_ARTWORK_PX = 1024
     }
 }

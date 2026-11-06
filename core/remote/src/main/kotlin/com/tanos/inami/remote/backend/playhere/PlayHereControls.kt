@@ -53,16 +53,6 @@ class PlayHereControls(
         PlayHereSourceState(source, label(source, song.mimeType))
     }
 
-    init {
-        resolver.notices
-            .onEach { notice ->
-                // "Stream from Galaxy unavailable · This device's copy"
-                val instead = notice.instead?.let { "${sourceName(it)} unavailable · " }.orEmpty()
-                messageFlow.tryEmit(instead + label(notice.used, mimeType = null))
-            }
-            .launchIn(scope)
-    }
-
     /** The sources "Play from…" offers, in the user's order. */
     val sources: List<PlaybackSource> get() = resolver.sources.filter { it != PlaybackSource.SAVE_FROM_DEVICE || canSave }
 
