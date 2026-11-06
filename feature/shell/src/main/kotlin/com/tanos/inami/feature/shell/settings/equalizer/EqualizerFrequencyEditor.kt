@@ -40,7 +40,23 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -146,6 +162,7 @@ internal fun EqualizerInteractiveGraph(
     val spectrumColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.34f)
     val spectrumPath = remember { Path() }
     val responsePath = remember { Path() }
+    val responseFill = remember { Path() }
     val drawnPath = remember { Path() }
     Card(
         modifier = modifier,
@@ -154,42 +171,39 @@ internal fun EqualizerInteractiveGraph(
     ) {
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                EqualizerGraphTool.entries.forEach { tool ->
-                    FilterChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
-                        selected = state.graphTool == tool,
-                        onClick = { haptic.quickClick(); viewModel.setGraphTool(tool) },
-                        label = { Text(tool.name.lowercase().replaceFirstChar(Char::uppercase)) },
-                        leadingIcon = if (tool == EqualizerGraphTool.DRAW) {
-                            { Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else if (tool == EqualizerGraphTool.ADD) {
-                            { Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(18.dp)) }
-                        } else {
-                            null
+                InamiConnectedChoiceGroup(
+                    options = EqualizerGraphTool.entries,
+                    selected = state.graphTool,
+                    onSelect = viewModel::setGraphTool,
+                    label = { it.label() },
+                    icon = { it.icon() },
+                    modifier = Modifier.weight(1f),
+                )
+                InamiTooltip("Gain range ±${state.gainRangeDb.toInt()} dB") {
+                    FilledTonalIconButton(
+                        onClick = {
+                            haptic.microDialPrecision()
+                            val values = listOf(6f, 12f, 18f, 24f)
+                            viewModel.setGainRange(values[(values.indexOf(state.gainRangeDb) + 1).mod(values.size)])
                         },
-                    )
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Text("${state.gainRangeDb.toInt()}", style = MaterialTheme.typography.labelLargeEmphasized)
+                    }
                 }
-                AssistChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
-                    onClick = {
-                        haptic.quickClick()
-                        val values = listOf(6f, 12f, 18f, 24f)
-                        viewModel.setGainRange(values[(values.indexOf(state.gainRangeDb) + 1).mod(values.size)])
-                    },
-                    label = { Text("±${state.gainRangeDb.toInt()} dB") },
-                    leadingIcon = { Icon(Icons.Default.Tune, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                )
-                AssistChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
-                    onClick = { haptic.quickClick(); viewModel.undoEdit() },
-                    enabled = state.canUndo,
-                    label = { Text("Undo") },
-                    leadingIcon = { Icon(Icons.Default.Undo, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                )
+                InamiTooltip("Undo") {
+                    FilledTonalIconButton(
+                        onClick = { haptic.quickClick(); viewModel.undoEdit() },
+                        enabled = state.canUndo,
+                        shapes = IconButtonDefaults.shapes(),
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo")
+                    }
+                }
             }
             if (state.graphTool == EqualizerGraphTool.DRAW) {
                 Row(
@@ -350,12 +364,19 @@ internal fun EqualizerInteractiveGraph(
                         drawPath(spectrumPath, spectrumColor, style = Stroke(2f))
                     }
                     responsePath.reset()
+                    responseFill.reset()
+                    val zeroY = gainToY(0.0, size.height, gainRange)
+                    responseFill.moveTo(0f, zeroY)
                     response.forEachIndexed { index, point ->
                         val x = frequencyToX(point.frequencyHz, size.width)
                         val y = gainToY(point.gainDb.coerceIn(-gainRange, gainRange), size.height, gainRange)
                         if (index == 0) responsePath.moveTo(x, y) else responsePath.lineTo(x, y)
+                        responseFill.lineTo(x, y)
                     }
-                    drawPath(responsePath, accent, style = Stroke(4f, cap = StrokeCap.Round))
+                    responseFill.lineTo(size.width, zeroY)
+                    responseFill.close()
+                    drawPath(responseFill, accent.copy(alpha = 0.16f))
+                    drawPath(responsePath, accent, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round))
                     preset.bands.forEach { band ->
                         val position = nodeOffset(band, size.width, size.height, gainRange)
                         val selected = band.id == state.selectedBandId
@@ -445,7 +466,7 @@ internal fun EqualizerFrequencyEditor(
                 )
                 AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); showLayoutSheet = true }, label = { Text("Spread") }, leadingIcon = { Icon(Icons.Default.Tune, null, Modifier.size(18.dp)) })
                 AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.resetAllGains() }, label = { Text("Reset gains") }, leadingIcon = { Icon(Icons.Default.RestartAlt, null, Modifier.size(18.dp)) })
-                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.undoEdit() }, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.Default.Undo, null, Modifier.size(18.dp)) })
+                AssistChip(shape = MaterialTheme.shapes.extraLargeIncreased, onClick = { haptic.quickClick(); viewModel.undoEdit() }, enabled = state.canUndo, label = { Text("Undo") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Undo, null, Modifier.size(18.dp)) })
             }
             if (state.settings.uiMode == EqualizerUiMode.SIMPLE && lockedCount > 0) {
                 Card(
@@ -637,28 +658,48 @@ private fun EqualizerBandFader(
         if (!dragging) dragGain = band.gainDb
     }
     val supportsGain = band.type.supportsGainControl()
-    val accent = MaterialTheme.colorScheme.primary
-    val secondary = MaterialTheme.colorScheme.secondary
-    val track = MaterialTheme.colorScheme.outlineVariant
-    val neutral = MaterialTheme.colorScheme.outline
+    val colors = MaterialTheme.colorScheme
+    val motion = InamiMotion.current
+    val fill by animateColorAsState(if (selected) colors.primary else colors.secondary, motion.fastEffects(), label = "faderFill")
+    val thumbColor by animateColorAsState(if (selected) colors.onPrimary else colors.onSecondary, motion.fastEffects(), label = "faderThumb")
+    val track = colors.surfaceContainerHighest
+    val neutral = colors.outline
+    val density = LocalDensity.current
+    val thumbShape = MaterialShapes.Cookie9Sided.toShape()
+    val thumbPath = remember(density, thumbShape) {
+        val sizePx = with(density) { FaderThumbSize.toPx() }
+        when (val outline = thumbShape.createOutline(Size(sizePx, sizePx), LayoutDirection.Ltr, density)) {
+            is Outline.Generic -> outline.path
+            is Outline.Rounded -> Path().apply { addRoundRect(outline.roundRect) }
+            is Outline.Rectangle -> Path().apply { addRect(outline.rect) }
+        }
+    }
     val valueRange = -gainRangeDb..gainRangeDb
     Column(
-        Modifier
-            .width(64.dp)
-            .background(
-                if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.38f) else Color.Transparent,
-                MaterialTheme.shapes.large,
-            )
-            .padding(vertical = 4.dp),
+        Modifier.width(64.dp).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        TextButton(onClick = { haptic.quickClick(); onSelect(); onFrequencyClick() }, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
-            AnimatedContent(formatFrequency(band.frequencyHz), label = "frequency") { Text(it, style = MaterialTheme.typography.labelSmall) }
+        Surface(
+            onClick = { haptic.quickClick(); onSelect(); if (supportsGain) onGainClick() },
+            enabled = supportsGain,
+            shape = CircleShape,
+            color = if (selected) colors.primaryContainer else colors.surfaceContainerHigh,
+            contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+            modifier = Modifier.heightIn(min = 36.dp).widthIn(min = 56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp)) {
+                Text(
+                    if (supportsGain) formatGain(if (dragging) dragGain else band.gainDb) else band.type.shortName(),
+                    style = MaterialTheme.typography.labelMediumEmphasized,
+                    maxLines = 1,
+                )
+            }
         }
         Box(
             Modifier
-                .width(52.dp)
-                .height(190.dp)
+                .width(44.dp)
+                .height(200.dp)
                 .semantics {
                     stateDescription = "${formatFrequency(band.frequencyHz)}, ${formatGain(band.gainDb)}"
                     if (supportsGain) {
@@ -713,21 +754,38 @@ private fun EqualizerBandFader(
                 },
         ) {
             Canvas(Modifier.fillMaxSize().onSizeChanged { trackHeightPx = it.height.toFloat().coerceAtLeast(1f) }) {
-                val x = size.width / 2f
-                drawLine(track, Offset(x, 12.dp.toPx()), Offset(x, size.height - 12.dp.toPx()), strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
-                if (supportsGain) {
-                    val shownGain = if (dragging) dragGain else band.gainDb
-                    val normalized = ((shownGain.toFloat() + gainRangeDb) / (gainRangeDb * 2f)).coerceIn(0f, 1f)
-                    val y = (size.height - 24.dp.toPx()) * (1f - normalized) + 12.dp.toPx()
-                    drawLine(accent.copy(alpha = 0.7f), Offset(x, size.height / 2f), Offset(x, y), strokeWidth = 6.dp.toPx(), cap = StrokeCap.Round)
-                    drawCircle(if (selected) accent else secondary, 12.dp.toPx(), Offset(x, y))
-                } else {
-                    drawCircle(neutral, 7.dp.toPx(), Offset(x, size.height / 2f))
+                val width = size.width
+                val radius = CornerRadius(width / 2f)
+                drawRoundRect(track, cornerRadius = radius)
+                val center = size.height / 2f
+                drawLine(neutral.copy(alpha = 0.4f), Offset(width * 0.3f, center), Offset(width * 0.7f, center), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                if (!supportsGain) {
+                    drawCircle(neutral, 7.dp.toPx(), Offset(width / 2f, center))
+                    return@Canvas
+                }
+                val thumb = FaderThumbSize.toPx()
+                val shownGain = if (dragging) dragGain else band.gainDb
+                val normalized = ((shownGain.toFloat() + gainRangeDb) / (gainRangeDb * 2f)).coerceIn(0f, 1f)
+                val travel = size.height - width
+                val thumbY = width / 2f + travel * (1f - normalized)
+                val top = minOf(center, thumbY) - width / 2f
+                val bottom = maxOf(center, thumbY) + width / 2f
+                drawRoundRect(fill, topLeft = Offset(0f, top), size = Size(width, bottom - top), cornerRadius = radius)
+                translate(left = width / 2f - thumb / 2f, top = thumbY - thumb / 2f) {
+                    rotate(degrees = (shownGain.toFloat() / gainRangeDb) * 180f, pivot = Offset(thumb / 2f, thumb / 2f)) {
+                        drawPath(thumbPath, thumbColor)
+                    }
                 }
             }
         }
-        TextButton(onClick = { haptic.quickClick(); onSelect(); if (supportsGain) onGainClick() }, enabled = supportsGain, modifier = Modifier.heightIn(min = 48.dp), shapes = ButtonDefaults.shapes()) {
-            Text(if (supportsGain) formatGain(band.gainDb) else band.type.shortName(), style = MaterialTheme.typography.labelSmall)
+        TextButton(
+            onClick = { haptic.quickClick(); onSelect(); onFrequencyClick() },
+            modifier = Modifier.heightIn(min = 40.dp),
+            shapes = ButtonDefaults.shapes(),
+        ) {
+            AnimatedContent(formatFrequency(band.frequencyHz), label = "frequency") {
+                Text(it, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
         }
     }
 }
@@ -1148,13 +1206,13 @@ private fun FilterTypeSheet(
     }
 }
 
-private data class GraphResponsePoint(val frequencyHz: Double, val gainDb: Double)
+internal data class GraphResponsePoint(val frequencyHz: Double, val gainDb: Double)
 
 private data class NumericTarget(val band: EqualizerBand, val kind: NumericKind)
 
 private enum class NumericKind { FREQUENCY, GAIN, Q, BANDWIDTH }
 
-private fun calculateResponse(preset: EqualizerPreset): List<GraphResponsePoint> {
+internal fun calculateResponse(preset: EqualizerPreset): List<GraphResponsePoint> {
     val sampleRate = 48_000
     val sections = preset.bands.flatMap { FilterCoefficientFactory.create(it, sampleRate) }
     return List(192) { index ->
@@ -1219,6 +1277,20 @@ private fun EqualizerBandLayoutMode.displayName(): String = when (this) {
     EqualizerBandLayoutMode.TWENTY_BAND -> "20"
     EqualizerBandLayoutMode.THIRTY_ONE_BAND -> "31"
     EqualizerBandLayoutMode.CUSTOM -> "Custom"
+}
+
+private val FaderThumbSize = 26.dp
+
+private fun EqualizerGraphTool.label(): String = when (this) {
+    EqualizerGraphTool.SELECT -> "Move"
+    EqualizerGraphTool.DRAW -> "Draw"
+    EqualizerGraphTool.ADD -> "Add"
+}
+
+private fun EqualizerGraphTool.icon(): ImageVector = when (this) {
+    EqualizerGraphTool.SELECT -> Icons.Default.TouchApp
+    EqualizerGraphTool.DRAW -> Icons.Default.Edit
+    EqualizerGraphTool.ADD -> Icons.Default.Add
 }
 
 private fun EqualizerFilterType.displayName(): String = name.lowercase().split('_').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }

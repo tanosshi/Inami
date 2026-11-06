@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.nav
 
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
 import androidx.compose.foundation.background
@@ -70,6 +72,8 @@ import com.tanos.inami.feature.shell.settings.TranslationProgressScreen
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
+import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
+import com.tanos.inami.feature.shell.storage.StorageRoute
 import com.tanos.inami.feature.shell.settings.CrossSyncingScreen
 import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.settings.SettingsRoute
@@ -459,6 +463,8 @@ fun InamiNavDisplay(
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
+                    onOpenStorage = { backStack.add(StorageSense) },
+                    onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
@@ -488,6 +494,8 @@ fun InamiNavDisplay(
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
+                    onOpenStorage = { backStack.add(StorageSense) },
+                    onOpenDeviceCapabilities = { backStack.add(DeviceCapabilities) },
                     onOpenHigherQualitySongs = { backStack.add(HigherQualitySongs) },
                     onOpenTaildrive = { backStack.add(TaildriveBrowser) },
                     onOpenEnrichmentProgress = { backStack.add(EnrichmentProgress) },
@@ -536,6 +544,15 @@ fun InamiNavDisplay(
             }
             entry<EqualizerSettings> {
                 EqualizerRoute(onNavigateUp = { onNavigateBack() })
+            }
+            entry<StorageSense> {
+                StorageRoute(onNavigateUp = { onNavigateBack() })
+            }
+            entry<DeviceCapabilities> {
+                DeviceCapabilitiesRoute(
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenExternalAudio = { backStack.add(SettingsCategoryDetail(SettingsCategory.EXTERNAL_AUDIO, null)) },
+                )
             }
             entry<EnrichmentProgress> {
                 EnrichmentProgressScreen(
@@ -601,22 +618,24 @@ fun InamiNavDisplay(
                 )
             }
 
-        }.onlyWhatThisLibrarySupports(com.tanos.inami.app.LocalBackendUiPolicy.current)
+        }.onlyWhatThisLibrarySupports(com.tanos.inami.app.LocalBackendUiPolicy.current) { onNavigateBack() }
             .clearOfBottomChrome(bottomClearance),
     )
 }
 
 /**
- * Another device's library shows only screens that read it (D12). Every other screen works on this phone's
- * own data, so under Remote it would show or change the wrong library: it isn't created at all.
+ * Another device's library shows only screens that read it, plus this phone's own settings (D12). Every other
+ * screen works on this phone's own data, so under Remote it would show or change the wrong library: it isn't
+ * created at all.
  */
-private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(policy: com.tanos.inami.app.BackendUiPolicy): (NavKey) -> NavEntry<NavKey> =
-    { key -> if (phoneSupports(key, policy)) this(key) else NavEntry(key) { NotAvailableForThisLibrary() } }
+private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(
+    policy: com.tanos.inami.app.BackendUiPolicy,
+    onBack: () -> Unit,
+): (NavKey) -> NavEntry<NavKey> =
+    { key -> if (phoneSupports(key, policy)) this(key) else NavEntry(key) { NotAvailableForThisLibrary(key, policy, onBack) } }
 
-/** Desktop's rule, minus the phone screens that read or write this phone's own statistics or tags. */
 internal fun phoneSupports(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy): Boolean =
-    !policy.remote || route !is SongProperties && route != MostPlayed && route != RecentlyPlayed &&
-        com.tanos.inami.app.backendSupports(route, policy)
+    com.tanos.inami.app.backendSupports(route, policy)
 
 /**
  * Screens that ignore the shell's content padding would sit under the mini player and bottom bar, hiding
@@ -652,15 +671,27 @@ private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     else -> false
 }
 
+/** A screen the other device doesn't share, or that only works on this phone's own library. */
 @Composable
-private fun NotAvailableForThisLibrary() {
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-        androidx.compose.material3.Text(
-            "Not available for another device's library",
-            style = androidx.compose.material3.MaterialTheme.typography.bodyLarge,
-            color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+private fun NotAvailableForThisLibrary(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy, onBack: () -> Unit) {
+    val unshared = when (route) {
+        MostPlayed, RecentlyPlayed -> !policy.capabilities.history || !policy.capabilities.libraryBrowsing
+        Playlists, is PlaylistDetail -> !policy.capabilities.playlistBrowsing
+        Lyrics -> !policy.capabilities.lyrics
+        else -> !policy.capabilities.libraryBrowsing
     }
+    com.tanos.inami.designsystem.component.InamiEmptyState(
+        message = if (unshared) "Not shared by this device" else "Only for this phone's library",
+        hint = if (unshared) {
+            "Ask for more access on the other device in Remote › Share this device."
+        } else {
+            "Switch back to this phone in the device picker to use it."
+        },
+        icon = if (unshared) androidx.compose.material.icons.Icons.Outlined.Lock else androidx.compose.material.icons.Icons.Outlined.PhoneAndroid,
+        actionLabel = "Go back",
+        onAction = onBack,
+        modifier = Modifier.fillMaxSize(),
+    )
 }
 
 @Composable

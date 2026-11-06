@@ -83,8 +83,16 @@ import com.tanos.inami.data.impl.TagEditRepositoryImpl
 import com.tanos.inami.data.impl.TaildriveRepositoryImpl
 import com.tanos.inami.data.internal.JAudioTaggerTagWriter
 import com.tanos.inami.data.internal.TagWriter
+import com.tanos.inami.data.StorageCleaner
+import com.tanos.inami.data.StorageSenseRepository
+import com.tanos.inami.data.storage.ArtworkCacheCleaner
+import com.tanos.inami.data.storage.CrashReportsCleaner
+import com.tanos.inami.data.storage.StorageSenseRepositoryImpl
+import com.tanos.inami.data.storage.TemporaryFilesCleaner
 import dagger.Binds
 import dagger.Module
+import dagger.multibindings.IntoSet
+import dagger.multibindings.Multibinds
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Singleton
@@ -119,6 +127,21 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindDeviceDeleteRequests(impl: DeviceDeleteRequestsImpl): DeviceDeleteRequests
+
+    @Binds @Singleton
+    fun bindStorageSenseRepository(impl: StorageSenseRepositoryImpl): StorageSenseRepository
+
+    @Multibinds
+    fun storageCleaners(): Set<StorageCleaner>
+
+    @Binds @IntoSet
+    fun bindArtworkCacheCleaner(cleaner: ArtworkCacheCleaner): StorageCleaner
+
+    @Binds @IntoSet
+    fun bindTemporaryFilesCleaner(cleaner: TemporaryFilesCleaner): StorageCleaner
+
+    @Binds @IntoSet
+    fun bindCrashReportsCleaner(cleaner: CrashReportsCleaner): StorageCleaner
 
     @Binds @Singleton
     @LocalBackend

@@ -50,6 +50,10 @@ enum class SettingsCategory(
         title = "Head gestures",
         description = "Nod or tilt with Galaxy Buds to control music",
     ),
+    DEVICE_CAPABILITIES(
+        title = "Device capabilities",
+        description = "Formats, outputs and hi-res readiness",
+    ),
     LIBRARY(
         title = "Library",
         description = "Folders, duplicates and layout",
@@ -101,6 +105,10 @@ enum class SettingsCategory(
     REMOTE(
         title = "Remote",
         description = "Control other Inami devices or let them control this one",
+    ),
+    STORAGE(
+        title = "Storage",
+        description = "Inami's footprint, caches and forgotten tracks",
     ),
     BACKUP_SYNC(
         title = "Backup & sync",

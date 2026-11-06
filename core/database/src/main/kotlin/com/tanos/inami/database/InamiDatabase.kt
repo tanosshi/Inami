@@ -78,6 +78,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun streamUrlCacheDao(): StreamUrlCacheDao
     abstract fun perfLabDao(): PerfLabDao
 
+    abstract fun storageSenseDao(): StorageSenseDao
     companion object {
         const val NAME = "inami.db"
     }

@@ -120,6 +120,12 @@ data object MetadataEnricherSettings : NavKey
 data object EqualizerSettings : NavKey
 
 @Serializable
+data object StorageSense : NavKey
+
+@Serializable
+data object DeviceCapabilities : NavKey
+
+@Serializable
 data object RecyclingBin : NavKey
 
 @Serializable
