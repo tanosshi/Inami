@@ -66,14 +66,11 @@ enum class LyricsWordStyle {
     /** A soft edge fills the words in reading order. */
     SWEEP,
 
-    /** Each word hops up and lands as it is sung. */
+    /** Each word springs up while it is sung and lands with a small bounce. */
     BOUNCE,
 
-    /** Each word swells a little and settles. */
+    /** Each word swells from its baseline while it is sung and settles back. */
     POP,
-
-    /** Each word lights up with a soft halo. */
-    GLOW,
 
     /** Each word fades in whole. */
     FADE,

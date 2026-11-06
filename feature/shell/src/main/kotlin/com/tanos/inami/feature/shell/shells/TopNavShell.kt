@@ -341,6 +341,9 @@ fun TopNavShell(
                                         com.tanos.inami.feature.library.home.HomeRangeAction(
                                             visible = visibleTabs.getOrNull(selectedIndex) == com.tanos.inami.feature.shell.nav.Home,
                                         )
+                                        com.tanos.inami.feature.library.playlist.PlaylistsLayoutAction(
+                                            visible = visibleTabs.getOrNull(selectedIndex) == Playlists,
+                                        )
                                         InamiTooltip("Search") {
                                             IconButton(onClick = onOpenSearch, shapes = IconButtonDefaults.shapes()) {
                                                 Icon(Icons.Filled.Search, contentDescription = "Search")

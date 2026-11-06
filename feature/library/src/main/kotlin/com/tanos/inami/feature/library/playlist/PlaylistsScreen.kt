@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
@@ -162,153 +161,154 @@ fun PlaylistsScreen(
         if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds) == activeKind }
     }
 
-    Scaffold(
-        modifier = modifier,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        floatingActionButton = {
-            PlaylistCreateFabMenu(
-                onNewPlaylist = { showCreate = true },
-                onImportFile = importFile,
-                onBulkImport = if (LocalProviders.current.supports(ProviderCapability.STREAM)) onOpenBulkImport else null,
-                modifier = Modifier.padding(bottom = contentPadding.calculateBottomPadding()),
-            )
-        },
-    ) { innerPadding ->
-        val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
-        val locale = LocalConfiguration.current.locales[0]
-        var refreshing by remember { mutableStateOf(false) }
-        val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
-            (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.isRefreshing == true
-        Column(
-            modifier = Modifier
-                .padding(innerPadding)
-                .padding(top = contentPadding.calculateTopPadding())
-                .fillMaxSize(),
-        ) {
-            if (playlistItems.isNotEmpty()) {
-                PlaylistsTabHeader(
-                    kinds = availableKinds,
-                    selectedKind = activeKind,
-                    onKindChange = { kindFilter = it },
-                    layout = playlistsLayout,
-                    onLayoutChange = libraryViewModel::setPlaylistsLayout,
-                )
-            }
-            PlaylistRefreshBox(
-                isRefreshing = refreshing || repositoryRefreshing,
-                onRefresh = {
-                    refreshing = true
-                    viewModel.refreshPlaylists { refreshing = false }
-                },
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+    Box(modifier) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { innerPadding ->
+            val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding())
+            val locale = LocalConfiguration.current.locales[0]
+            var refreshing by remember { mutableStateOf(false) }
+            val repositoryRefreshing = youtubeMusicConnection is YouTubeMusicConnection.Loading ||
+                (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.isRefreshing == true
+            Column(
+                modifier = Modifier
+                    .padding(innerPadding)
+                    .padding(top = contentPadding.calculateTopPadding())
+                    .fillMaxSize(),
             ) {
-                if (playlistItems.isNotEmpty()) {
-                    Crossfade(targetState = playlistsLayout, animationSpec = InamiMotion.current.effects(), label = "playlistsLayout") { layout ->
-                        LibraryCollection(
-                            layout = layout,
-                            items = visibleItems,
-                            itemKey = PlaylistListItem::key,
-                            labelForItem = { item, index, totalCount ->
-                                playlistListFastScrollLabel(
-                                    title = item.title,
-                                    createdAtSec = item.createdAtSec,
-                                    field = sortFilter.field,
-                                    index = index,
-                                    totalCount = totalCount,
-                                    locale = locale,
-                                )
-                            },
-                            sortKey = sortFilter to activeKind,
-                            contentPadding = listPadding,
-                            fadeInset = 0.dp,
-                            contentType = { item -> item::class },
-                        ) { item, index ->
-                            val haptic = LocalHapticController.current
-                            when (item) {
-                                is PlaylistListItem.Local -> {
-                                    val playlist = item.playlist
-                                    val open: () -> Unit = {
-                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                if (availableKinds.size > 1) {
+                    PlaylistsTabHeader(
+                        kinds = availableKinds,
+                        selectedKind = activeKind,
+                        onKindChange = { kindFilter = it },
+                    )
+                }
+                PlaylistRefreshBox(
+                    isRefreshing = refreshing || repositoryRefreshing,
+                    onRefresh = {
+                        refreshing = true
+                        viewModel.refreshPlaylists { refreshing = false }
+                    },
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                ) {
+                    if (playlistItems.isNotEmpty()) {
+                        Crossfade(targetState = playlistsLayout, animationSpec = InamiMotion.current.effects(), label = "playlistsLayout") { layout ->
+                            LibraryCollection(
+                                layout = layout,
+                                items = visibleItems,
+                                itemKey = PlaylistListItem::key,
+                                labelForItem = { item, index, totalCount ->
+                                    playlistListFastScrollLabel(
+                                        title = item.title,
+                                        createdAtSec = item.createdAtSec,
+                                        field = sortFilter.field,
+                                        index = index,
+                                        totalCount = totalCount,
+                                        locale = locale,
+                                    )
+                                },
+                                sortKey = sortFilter to activeKind,
+                                contentPadding = listPadding,
+                                fadeInset = 0.dp,
+                                contentType = { item -> item::class },
+                            ) { item, index ->
+                                val haptic = LocalHapticController.current
+                                when (item) {
+                                    is PlaylistListItem.Local -> {
+                                        val playlist = item.playlist
+                                        val open: () -> Unit = {
+                                            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else onOpenPlaylist(playlist.id)
+                                        }
+                                        val options: () -> Unit = {
+                                            if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else selectedPlaylist = playlist
+                                        }
+                                        if (layout == CollectionLayout.LIST) {
+                                            LocalPlaylistListRow(
+                                                playlist = playlist,
+                                                auto = playlist.id in autoPlaylistIds,
+                                                onClick = {
+                                                    haptic.microDialPrecision()
+                                                    open()
+                                                },
+                                                onOptions = {
+                                                    haptic.sectionOpen()
+                                                    options()
+                                                },
+                                            )
+                                        } else {
+                                            PlaylistCollectionTile(
+                                                playlist = playlist,
+                                                auto = playlist.id in autoPlaylistIds,
+                                                layout = layout,
+                                                index = index,
+                                                count = visibleItems.size,
+                                                onClick = open,
+                                                onOptions = options,
+                                            )
+                                        }
                                     }
-                                    val options: () -> Unit = {
-                                        if (playlist.isSmart) onOpenSmartPlaylist(playlist.id) else selectedPlaylist = playlist
-                                    }
-                                    if (layout == CollectionLayout.LIST) {
-                                        LocalPlaylistListRow(
-                                            playlist = playlist,
-                                            auto = playlist.id in autoPlaylistIds,
-                                            onClick = {
-                                                haptic.microDialPrecision()
-                                                open()
-                                            },
-                                            onOptions = {
-                                                haptic.sectionOpen()
-                                                options()
-                                            },
-                                        )
-                                    } else {
-                                        PlaylistCollectionTile(
-                                            playlist = playlist,
-                                            auto = playlist.id in autoPlaylistIds,
-                                            layout = layout,
-                                            index = index,
-                                            count = visibleItems.size,
-                                            onClick = open,
-                                            onOptions = options,
-                                        )
-                                    }
-                                }
-                                is PlaylistListItem.Online -> {
-                                    val playlist = item.playlist
-                                    if (layout == CollectionLayout.LIST) {
-                                        OnlinePlaylistListRow(
-                                            playlist = playlist,
-                                            onClick = {
-                                                haptic.microDialPrecision()
-                                                onOpenOnlinePlaylist(playlist)
-                                            },
-                                            onOptions = {
-                                                haptic.sectionOpen()
-                                                selectedOnlinePlaylist = playlist
-                                            },
-                                        )
-                                    } else {
-                                        OnlinePlaylistCollectionTile(
-                                            playlist = playlist,
-                                            layout = layout,
-                                            index = index,
-                                            count = visibleItems.size,
-                                            onClick = { onOpenOnlinePlaylist(playlist) },
-                                            onOptions = { selectedOnlinePlaylist = playlist },
-                                        )
+                                    is PlaylistListItem.Online -> {
+                                        val playlist = item.playlist
+                                        if (layout == CollectionLayout.LIST) {
+                                            OnlinePlaylistListRow(
+                                                playlist = playlist,
+                                                onClick = {
+                                                    haptic.microDialPrecision()
+                                                    onOpenOnlinePlaylist(playlist)
+                                                },
+                                                onOptions = {
+                                                    haptic.sectionOpen()
+                                                    selectedOnlinePlaylist = playlist
+                                                },
+                                            )
+                                        } else {
+                                            OnlinePlaylistCollectionTile(
+                                                playlist = playlist,
+                                                layout = layout,
+                                                index = index,
+                                                count = visibleItems.size,
+                                                onClick = { onOpenOnlinePlaylist(playlist) },
+                                                onOptions = { selectedOnlinePlaylist = playlist },
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("Loading playlists…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            LoadingIndicator(modifier = Modifier.padding(top = 16.dp))
+                    } else if (youtubeMusicConnection is YouTubeMusicConnection.Loading) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("Loading playlists…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                LoadingIndicator(modifier = Modifier.padding(top = 16.dp))
+                            }
                         }
+                    } else {
+                        LibraryStateHost(
+                            state = if (filteredEmpty) UiState.Empty else rawState,
+                            emptyMessage = if (filteredEmpty) "No matching playlists" else "No playlists yet",
+                            emptyHint = if (filteredEmpty) {
+                                "Try changing the active filters."
+                            } else {
+                                "Collect songs into playlists to find them faster."
+                            },
+                            emptyActionLabel = if (filteredEmpty) null else "Create new playlist",
+                            onEmptyAction = { showCreate = true },
+                            modifier = Modifier.fillMaxSize(),
+                        ) { _ -> }
                     }
-                } else {
-                    LibraryStateHost(
-                        state = if (filteredEmpty) UiState.Empty else rawState,
-                        emptyMessage = if (filteredEmpty) "No matching playlists" else "No playlists yet",
-                        emptyHint = if (filteredEmpty) {
-                            "Try changing the active filters."
-                        } else {
-                            "Collect songs into playlists to find them faster."
-                        },
-                        emptyActionLabel = if (filteredEmpty) null else "Create new playlist",
-                        onEmptyAction = { showCreate = true },
-                        modifier = Modifier.fillMaxSize(),
-                    ) { _ -> }
                 }
             }
         }
+        // Outside the Scaffold slot: the menu already pads itself 16 dp from the edge, the slot would add 16 dp more.
+        PlaylistCreateFabMenu(
+            onNewPlaylist = { showCreate = true },
+            onImportFile = importFile,
+            onBulkImport = if (LocalProviders.current.supports(ProviderCapability.STREAM)) onOpenBulkImport else null,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(bottom = contentPadding.calculateBottomPadding()),
+        )
     }
 
     if (showCreate) {
@@ -317,18 +317,6 @@ fun PlaylistsScreen(
             onCreate = { name ->
                 showCreate = false
                 viewModel.createPlaylist(name) { id -> onOpenPlaylist(id) }
-            },
-            onImport = { name, sourceName, content ->
-                showCreate = false
-                viewModel.importPlaylist(name, sourceName, content)
-            },
-            onBulkImport = {
-                showCreate = false
-                onOpenBulkImport()
-            },
-            onError = { message ->
-                showCreate = false
-                viewModel.reportImportError(message)
             },
         )
     }
@@ -545,59 +533,17 @@ private fun sharePlaylistText(context: android.content.Context, title: String, t
 fun CreatePlaylistDialog(
     onDismiss: () -> Unit,
     onCreate: (String) -> Unit,
-    onImport: (name: String, sourceName: String, content: String) -> Unit,
-    onError: (String) -> Unit,
-    onBulkImport: () -> Unit = {},
 ) {
     var name by remember { mutableStateOf("") }
-    var showImportChoice by remember { mutableStateOf(false) }
+    var submitted by remember { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
-    val importFile = rememberPlaylistFileImporter(onImport = onImport, onError = onError, name = { name })
-    val playlistLinks = LocalProviders.current.supports(ProviderCapability.STREAM)
-    if (showImportChoice) {
-        AlertDialog(
-            onDismissRequest = { showImportChoice = false },
-            title = { Text("Import playlist") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = if (playlistLinks) {
-                            "Choose a file from this device or add several public YouTube Music playlists."
-                        } else {
-                            "Choose an M3U, XSPF, PLS or WPL file. Songs that aren't in your library are skipped."
-                        },
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Button(
-                        onClick = {
-                            showImportChoice = false
-                            importFile()
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Text("Import M3U file")
-                    }
-                    if (playlistLinks) {
-                        Button(
-                            onClick = onBulkImport,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text("Bulk playlist URLs")
-                        }
-                    }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { showImportChoice = false }, shapes = ButtonDefaults.shapes()) { Text("Back") }
-            },
-        )
-        return
+    // The dialog closes a frame after Create; a second tap inside that frame would make a second playlist.
+    fun submit() {
+        if (submitted || name.isBlank()) return
+        submitted = true
+        onCreate(name)
     }
-
     LaunchedEffect(Unit) {
         focusRequester.requestFocus()
         keyboard?.show()
@@ -614,26 +560,15 @@ fun CreatePlaylistDialog(
                 modifier = Modifier.focusRequester(focusRequester),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(
-                    onDone = { if (name.isNotBlank()) onCreate(name) },
+                    onDone = { submit() },
                 ),
             )
         },
         confirmButton = {
-            TextButton(onClick = { onCreate(name) }, enabled = name.isNotBlank(), shapes = ButtonDefaults.shapes()) { Text("Create") }
+            TextButton(onClick = ::submit, enabled = name.isNotBlank() && !submitted, shapes = ButtonDefaults.shapes()) { Text("Create") }
         },
         dismissButton = {
-            Row {
-                TextButton(
-                    onClick = {
-                        keyboard?.hide()
-                        showImportChoice = true
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Text("Import")
-                }
-                TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            }
+            TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
         },
     )
 }

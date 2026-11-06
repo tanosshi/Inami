@@ -29,13 +29,14 @@ import com.tanos.inami.model.LyricsWordStyle
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import com.tanos.inami.designsystem.LyricWordMotion
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import kotlin.math.PI
 import kotlin.math.min
-import kotlin.math.sin
 
 /** Position samples and play state the lyric views need to light words up between controller ticks. */
 @Stable
@@ -127,7 +128,8 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
     private val wordLefts = FloatArray(words.size) { Float.NaN }
     private val wordRights = FloatArray(words.size) { Float.NaN }
     private val liftPx = WORD_LIFT.value * layout.layoutInput.density.density
-    private val glowPx = WORD_GLOW.value * layout.layoutInput.density.density
+    private val settlingWords = IntArray(MAX_SETTLING_WORDS + 1)
+    private val cutout = Path()
     private val sweepStarts = FloatArray(words.size)
     private val sweepEnds = FloatArray(words.size)
 
@@ -215,7 +217,8 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
 
     /**
      * Words already sung in [sungColor], those to come in [unsungColor], and the word being sung animated by
-     * [effect] over its own timing. The word is cut out of the plain text first, so a moving word leaves no ghost.
+     * [effect]. Moving effects keep animating the last few words while they settle, so each word is cut out of the
+     * plain text first and a moving word leaves no ghost.
      */
     fun drawWordEffect(scope: DrawScope, positionMs: Long, sungColor: Color, unsungColor: Color, effect: LyricsWordStyle) = with(scope) {
         val current = words.indexOfLast { it.startMs <= positionMs }
@@ -223,23 +226,32 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
             drawText(layout, color = unsungColor)
             return@with
         }
-        val word = words[current]
-        val row = wordRows[current]
-        val fraction = if (word.endMs > word.startMs) {
-            ((positionMs - word.startMs).toFloat() / (word.endMs - word.startMs)).coerceIn(0f, 1f)
-        } else {
-            1f
-        }
         val left = wordLefts[current]
         val right = wordRights[current]
         if (left.isNaN() || right.isNaN()) {
             draw(this, positionMs, sungColor, unsungColor)
             return@with
         }
+        var count = 0
+        settlingWords[count++] = current
+        if (effect != LyricsWordStyle.FADE) {
+            for (index in current - 1 downTo maxOf(0, current - MAX_SETTLING_WORDS)) {
+                val word = words[index]
+                if (wordLefts[index].isNaN()) continue
+                if (LyricWordMotion.isSettling(positionMs - word.startMs, word.endMs - word.startMs)) settlingWords[count++] = index
+            }
+        }
+        cutout.reset()
+        for (slot in 0 until count) {
+            val index = settlingWords[slot]
+            val wordRow = wordRows[index]
+            cutout.addRect(Rect(wordLefts[index], rowTops[wordRow], wordRights[index], rowBottoms[wordRow]))
+        }
+        val row = wordRows[current]
         val top = rowTops[row]
         val bottom = rowBottoms[row]
         val far = size.width * 2f
-        clipRect(left, top, right, bottom, clipOp = ClipOp.Difference) {
+        clipPath(cutout, clipOp = ClipOp.Difference) {
             drawText(layout, color = unsungColor)
             if (row > 0) clipRect(-far, -size.height, far, top) { drawText(layout, color = sungColor) }
             if (rowRtl[row]) {
@@ -248,18 +260,54 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
                 clipRect(-far, top, left, bottom) { drawText(layout, color = sungColor) }
             }
         }
-        // An eased bump: up and back within the word, so a held note settles instead of hovering.
-        val bump = sin(PI.toFloat() * min(1f, fraction * BUMP_SPEED))
-        val color = lerp(unsungColor, sungColor, min(1f, fraction * COLOR_SPEED))
+        for (slot in count - 1 downTo 0) drawAnimatedWord(this, settlingWords[slot], positionMs, sungColor, unsungColor, effect)
+    }
+
+    private fun drawAnimatedWord(
+        scope: DrawScope,
+        index: Int,
+        positionMs: Long,
+        sungColor: Color,
+        unsungColor: Color,
+        effect: LyricsWordStyle,
+    ) = with(scope) {
+        val word = words[index]
+        val duration = word.endMs - word.startMs
+        val elapsed = positionMs - word.startMs
+        val fraction = if (duration > 0) (elapsed.toFloat() / duration).coerceIn(0f, 1f) else 1f
+        val row = wordRows[index]
+        val left = wordLefts[index]
+        val right = wordRights[index]
+        val top = rowTops[row]
+        val bottom = rowBottoms[row]
         // The clip sits inside the transform, so it travels with the word and never takes in a neighbour's letters.
-        val drawWord: DrawScope.(Shadow?) -> Unit = { shadow ->
-            clipRect(left, top, right, bottom) { drawText(layout, color = color, shadow = shadow) }
+        val drawWord: DrawScope.() -> Unit = {
+            clipRect(left, top, right, bottom) {
+                when {
+                    effect == LyricsWordStyle.FADE ->
+                        drawText(layout, color = lerp(unsungColor, sungColor, min(1f, fraction * COLOR_SPEED)))
+                    fraction >= 1f -> drawText(layout, color = sungColor)
+                    else -> drawText(layout, brush = wordFill(left, right, fraction, rowRtl[row], sungColor, unsungColor))
+                }
+            }
         }
+        val lift = LyricWordMotion.lift(elapsed, duration)
         when (effect) {
-            LyricsWordStyle.BOUNCE -> translate(top = -liftPx * bump) { drawWord(null) }
-            LyricsWordStyle.POP -> scale(1f + POP_SCALE * bump, pivot = Offset((left + right) / 2f, (top + bottom) / 2f)) { drawWord(null) }
-            LyricsWordStyle.GLOW -> drawWord(Shadow(sungColor.copy(alpha = GLOW_BASE_ALPHA + GLOW_PEAK_ALPHA * bump), blurRadius = glowPx))
-            else -> drawWord(null)
+            LyricsWordStyle.BOUNCE -> translate(top = -liftPx * lift) { drawWord() }
+            // Grows from the baseline so a swelling word rises into its own space instead of spilling onto the row below.
+            LyricsWordStyle.POP -> scale(1f + POP_SCALE * lift, pivot = Offset((left + right) / 2f, bottom)) { drawWord() }
+            else -> drawWord()
+        }
+    }
+
+    private fun wordFill(left: Float, right: Float, fraction: Float, rtl: Boolean, sungColor: Color, unsungColor: Color): Brush {
+        val travel = (right - left + featherPx) * fraction
+        return if (rtl) {
+            val edge = right - travel
+            Brush.horizontalGradient(listOf(unsungColor, sungColor), startX = edge, endX = edge + featherPx)
+        } else {
+            val edge = left + travel
+            Brush.horizontalGradient(listOf(sungColor, unsungColor), startX = edge - featherPx, endX = edge)
         }
     }
 
@@ -274,12 +322,11 @@ private class WordGeometry(line: LyricLine, private val layout: TextLayoutResult
         /** Predicted timing is approximate, so its edge is wider and reads as a sweep rather than exact words. */
         val ESTIMATED_FEATHER = 28.dp
 
-        val WORD_LIFT = 5.dp
-        val WORD_GLOW = 10.dp
-        const val POP_SCALE = 0.12f
-        const val BUMP_SPEED = 1.6f
+        val WORD_LIFT = 4.dp
+        const val POP_SCALE = 0.07f
         const val COLOR_SPEED = 2.5f
-        const val GLOW_BASE_ALPHA = 0.25f
-        const val GLOW_PEAK_ALPHA = 0.55f
+
+        /** Earlier words that may still be settling behind the one being sung. */
+        const val MAX_SETTLING_WORDS = 3
     }
 }
