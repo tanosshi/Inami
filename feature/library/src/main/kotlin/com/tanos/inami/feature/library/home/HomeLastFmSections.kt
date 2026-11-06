@@ -60,74 +60,7 @@ class LastFmHomeActions(
     val onPlay: (title: String, artist: String, durationMs: Long) -> Unit,
     val onOpenArtist: (name: String) -> Unit,
     val onRefresh: () -> Unit,
-    val onRetrySending: () -> Unit,
-    val onConnect: () -> Unit,
-    val onEnableScrobbling: () -> Unit = {},
 )
-
-@Composable
-internal fun EnableScrobblingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    val haptic = com.tanos.inami.designsystem.LocalHapticController.current
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { androidx.compose.material3.Icon(androidx.compose.material.icons.Icons.Rounded.GraphicEq, contentDescription = null) },
-        title = { Text("Turn on scrobbling?") },
-        text = {
-            Text(
-                "Every song you finish here is sent to your Last.fm profile. " +
-                    "Plays made offline wait and are sent once you're back online.",
-            )
-        },
-        confirmButton = {
-            androidx.compose.material3.Button(
-                onClick = {
-                    haptic.successPulse()
-                    onConfirm()
-                },
-                shapes = androidx.compose.material3.ButtonDefaults.shapes(),
-            ) { Text("Turn on") }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss, shapes = androidx.compose.material3.ButtonDefaults.shapes()) {
-                Text("Not now")
-            }
-        },
-    )
-}
-
-@Composable
-internal fun LastFmConnectCard(onConnect: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.padding(horizontal = HomeEdgePadding),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.secondaryContainer,
-        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-    ) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            LastFmMark()
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                Text("Bring your Last.fm here", style = MaterialTheme.typography.titleMediumEmphasized)
-                Text(
-                    "Scrobble what you play and see your history, top charts and discoveries on Home.",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            Button(onClick = onConnect, shapes = ButtonDefaults.shapes()) { Text("Connect") }
-        }
-    }
-}
-
-@Composable
-private fun LastFmMark() {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text("as", style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.onPrimary)
-    }
-}
 
 @Composable
 private fun EqualiserBars(color: Color, modifier: Modifier = Modifier) {
@@ -161,44 +94,6 @@ private fun EqualiserBars(color: Color, modifier: Modifier = Modifier) {
 }
 
 private val CalmEqualiserLevels = listOf(0.55f, 0.9f, 0.7f)
-
-@Composable
-internal fun LastFmRecentRow(
-    tracks: List<LastFmRecentTrack>,
-    actions: LastFmHomeActions,
-    resolving: Set<String>,
-    covers: Map<String, String> = emptyMap(),
-    nowPlaying: LastFmRecentTrack? = null,
-) {
-    LazyRow(state = rememberHomeRowState(), contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (nowPlaying != null) {
-            item(key = "now-${nowPlaying.artist}-${nowPlaying.name}") {
-                TrackTile(
-                    title = nowPlaying.name,
-                    artist = nowPlaying.artist,
-                    artwork = nowPlaying.artworkUrl,
-                    fallback = covers[LastFmLibraryBridge.coverKey(nowPlaying.artist, nowPlaying.name)],
-                    caption = "Scrobbling now",
-                    loading = "${nowPlaying.artist}|${nowPlaying.name}" in resolving,
-                    scrobbling = true,
-                    onClick = { actions.onPlay(nowPlaying.name, nowPlaying.artist, 0L) },
-                )
-            }
-        }
-        itemsIndexed(tracks, key = { index, track -> "recent-$index-${track.artist}-${track.name}" }) { _, track ->
-            TrackTile(
-                title = track.name,
-                artist = track.artist,
-                artwork = track.artworkUrl,
-                fallback = covers[LastFmLibraryBridge.coverKey(track.artist, track.name)],
-                caption = track.playedAtEpochSec?.let { DateUtils.getRelativeTimeSpanString(it * 1000L, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() },
-                loading = "${track.artist}|${track.name}" in resolving,
-                onClick = { actions.onPlay(track.name, track.artist, 0L) },
-            )
-        }
-    }
-}
-
 @Composable
 internal fun LastFmTopTracksRow(
     tracks: List<LastFmTrackPlayCount>,
@@ -326,20 +221,3 @@ private fun TrackTile(
         }
     }
 }
-
-@Composable
-internal fun LastFmLoadingRow() {
-    LazyRow(contentPadding = PaddingValues(horizontal = HomeEdgePadding), horizontalArrangement = Arrangement.spacedBy(12.dp), userScrollEnabled = false) {
-        items(4) {
-            Column(Modifier.width(140.dp).semantics { contentDescription = "Loading" }) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(InamiArtworkShapes.tile).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-                Spacer(Modifier.height(8.dp))
-                Box(Modifier.width(100.dp).height(12.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest))
-                Spacer(Modifier.height(6.dp))
-                Box(Modifier.width(70.dp).height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh))
-            }
-        }
-    }
-}
-
-internal fun LastFmHomeFeed.hasContent(): Boolean = !isEmpty || nowPlaying != null

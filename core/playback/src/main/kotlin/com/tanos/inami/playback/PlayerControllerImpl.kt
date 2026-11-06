@@ -208,7 +208,7 @@ class PlayerControllerImpl @Inject constructor(
                 freshMixSuggestions = settings.freshMixSuggestions
                 if (!freshMixAvailable() || !freshMixSuggestions) hideFreshMixOffer()
                 onlineMixSettings = settings.listeningHabits.onlineMix
-                if (!onlineMixSettings.enabled || onlineMixSettings.onlineOnly || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
+                if (!onlineMixSettings.enabled || !smartShuffleEnabled || offlineMode) onlineMixer.reset()
                 _state.value = _state.value.copy(smartShuffleEnabled = smartShuffleEnabled)
                 publishOnlineRadioState()
                 controller?.let(::maybeStartOnlineRadio)
@@ -1562,17 +1562,17 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     private fun isOnlineMixActive(player: Player): Boolean =
-        distributionFeatures.onlineMusic && onlineMixSettings.enabled && !onlineMixSettings.onlineOnly &&
+        distributionFeatures.onlineMusic && onlineMixSettings.enabled && !onlineRadioSession &&
             !offlineMode && isSmartFallbackActive(player)
 
     private fun onlineRadioAvailable(): Boolean =
-        distributionFeatures.onlineMusic && onlineMixSettings.onlineOnly && smartShuffleEnabled && !offlineMode &&
+        distributionFeatures.onlineMusic && onlineMixSettings.holdToStart && smartShuffleEnabled && !offlineMode &&
             streamingRepository.isAvailable
 
-    private fun onlineRadioHoldAvailable(): Boolean = onlineRadioAvailable() && onlineMixSettings.holdToStart
+    private fun onlineRadioHoldAvailable(): Boolean = onlineRadioAvailable()
 
     private fun isOnlineRadioActive(player: Player): Boolean =
-        onlineRadioAvailable() && (!onlineMixSettings.holdToStart || onlineRadioArmed) && isSmartFallbackActive(player)
+        onlineRadioAvailable() && onlineRadioArmed && isSmartFallbackActive(player)
 
     private fun publishOnlineRadioState() {
         val active = controller?.let(::isOnlineRadioActive) ?: false

@@ -15,6 +15,7 @@ class LastFmHistoryWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val engine: LastFmHistoryImportEngine,
     private val notifications: LastFmHistoryNotifications,
+    private val autoPlaylists: dagger.Lazy<com.tanos.inami.data.AutoPlaylistRepository>,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -41,6 +42,9 @@ class LastFmHistoryWorker @AssistedInject constructor(
             engine.runFullImport(username, policy, progress)
         }
         notifications.showFinal(username, result)
+        if (result is LastFmImportRunResult.Completed) {
+            runCatching { autoPlaylists.get().enableAfterLastFmImport(result.checkpoint.username) }
+        }
         return when (result) {
             is LastFmImportRunResult.Completed,
             is LastFmImportRunResult.Partial,

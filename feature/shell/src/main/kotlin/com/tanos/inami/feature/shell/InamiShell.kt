@@ -468,10 +468,10 @@ private fun InamiShellContent(
                     viewModel = playerBarViewModel,
                     onClick = openFullPlayer,
                     includeNavigationBarInset = includeNavigationBarInset,
+                    reportBounds = !shellChromeCovered,
                     transparent = transparent,
                     showSkipButton = settings.miniPlayerSkipButton,
                     playButtonFilled = settings.miniPlayerPlayButtonFilled,
-                    reportBounds = !shellChromeCovered,
                 )
             },
         )
@@ -856,7 +856,6 @@ private fun InamiShellContent(
             } else {
                 null
             },
-            com.tanos.inami.feature.shell.nav.LocalLastFmConnectRequest provides { showLastFmConnect = true },
         ) {
             shellContent()
             CompositionLocalProvider(LocalPlayerSharedTransition provides null) {
@@ -1172,11 +1171,11 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
 private fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
+    includeNavigationBarInset: Boolean = true,
+    reportBounds: Boolean = true,
     transparent: Boolean = false,
     showSkipButton: Boolean = true,
     playButtonFilled: Boolean = true,
-    includeNavigationBarInset: Boolean = true,
-    reportBounds: Boolean = true,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val livePosition = viewModel.positionState.collectAsStateWithLifecycle()
@@ -1187,11 +1186,11 @@ private fun ShellMiniPlayer(
             onSkipNext = viewModel::skipNext,
             onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
+            livePosition = livePosition,
+            includeNavigationBarInset = includeNavigationBarInset,
             containerColor = if (transparent) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
             showSkipButton = showSkipButton,
             playButtonFilled = playButtonFilled,
-            livePosition = livePosition,
-            includeNavigationBarInset = includeNavigationBarInset,
         )
     }
 }
