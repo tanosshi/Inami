@@ -390,6 +390,10 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
                 settingsRepository.setBottomBarStyle(s.bottomBarStyle)
+                settingsRepository.setBottomBarLabels(s.bottomBarLabels)
+                settingsRepository.setBottomBarAlbumBackdrop(s.bottomBarAlbumBackdrop)
+                settingsRepository.setMiniPlayerSkipButton(s.miniPlayerSkipButton)
+                settingsRepository.setMiniPlayerPlayButtonFilled(s.miniPlayerPlayButtonFilled)
                 settingsRepository.setActivityIndicatorStyle(s.activityIndicatorStyle)
                 settingsRepository.setEnabledTabs(s.enabledTabs)
             }

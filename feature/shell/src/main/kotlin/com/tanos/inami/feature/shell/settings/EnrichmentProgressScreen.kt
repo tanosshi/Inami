@@ -175,7 +175,8 @@ fun EnrichmentProgressScreen(
             item(key = "hero") {
                 EnrichmentHero(
                     state = state,
-                    onPause = viewModel::stopEnrichment,
+                    onPause = viewModel::pauseEnrichment,
+                    onStop = viewModel::endEnrichment,
                     onResume = {
                         if (state.selectedOptions.isEmpty() && state.enabledCustomProviderCount == 0) onCustomizeEnricher()
                         else viewModel.forceRestart()

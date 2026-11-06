@@ -140,7 +140,9 @@ fun TopNavShell(
     miniPlayerActive: Boolean = false,
     navMode: NavMode = NavMode.TOP_AUXIO,
     bottomBarStyle: BottomBarStyle = BottomBarStyle.FLOATING,
-    miniPlayer: @Composable (includeNavigationBarInset: Boolean) -> Unit = {},
+    bottomBarLabels: Boolean = true,
+    bottomBarAlbumBackdrop: Boolean = false,
+    miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit = { _, _ -> },
 ) {
     val haptic = LocalHapticController.current
     val libraryViewModel: LibraryViewModel = hiltViewModel()
@@ -425,12 +427,14 @@ fun TopNavShell(
                         selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
                         enabled = !selectionActive,
                         miniPlayerActive = miniPlayerActive,
+                        labels = bottomBarLabels,
+                        albumBackdrop = bottomBarAlbumBackdrop,
                         onSelect = selectBottomTab,
                         miniPlayer = miniPlayer,
                     )
                 } else {
                     WideMiniPlayerHost {
-                        miniPlayer(true)
+                        miniPlayer(true, false)
                     }
                 }
             },

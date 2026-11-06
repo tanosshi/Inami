@@ -65,6 +65,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorProducer
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -175,8 +176,8 @@ private fun rememberTabProgress(index: Int, selected: Boolean, indicator: NavInd
 
 /**
  * Mini player plus bottom navigation. Docked bars sit under a full-width mini player so both read
- * as one sheet; the floating bar hovers above it. The bar's top is published to the mini player
- * anchor so floating activity indicators clear it.
+ * as one sheet, optionally over the blurred cover of the playing song; the floating bar hovers
+ * above it. The bar's top is published to the mini player anchor so floating activity indicators clear it.
  */
 @Composable
 internal fun BottomNavChrome(
@@ -186,8 +187,10 @@ internal fun BottomNavChrome(
     selectedIndex: Int,
     enabled: Boolean,
     miniPlayerActive: Boolean,
+    labels: Boolean,
+    albumBackdrop: Boolean,
     onSelect: (Int) -> Unit,
-    miniPlayer: @Composable (includeNavigationBarInset: Boolean) -> Unit,
+    miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit,
 ) {
     val anchor = LocalMiniPlayerAnchor.current
     DisposableEffect(anchor) {
@@ -210,18 +213,24 @@ internal fun BottomNavChrome(
                 modifier = reportTop,
                 navigationBarInset = !miniPlayerActive,
             )
-            WideMiniPlayerHost { miniPlayer(true) }
+            WideMiniPlayerHost { miniPlayer(true, false) }
         } else {
-            miniPlayer(false)
-            InamiBottomNavBar(
-                style = style,
-                tabs = tabs,
-                pagerState = pagerState,
-                selectedIndex = selectedIndex,
-                enabled = enabled,
-                onSelect = onSelect,
-                modifier = reportTop,
-            )
+            AlbumCoverChrome(enabled = albumBackdrop) { onCover ->
+                Column(Modifier.fillMaxWidth()) {
+                    miniPlayer(false, onCover)
+                    InamiBottomNavBar(
+                        style = style,
+                        tabs = tabs,
+                        pagerState = pagerState,
+                        selectedIndex = selectedIndex,
+                        enabled = enabled,
+                        onSelect = onSelect,
+                        modifier = reportTop,
+                        labels = labels,
+                        containerColor = if (onCover) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                    )
+                }
+            }
         }
     }
 }
@@ -240,6 +249,8 @@ internal fun InamiBottomNavBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     navigationBarInset: Boolean = true,
+    labels: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
 ) {
     if (tabs.isEmpty()) return
     val indicator = rememberNavIndicator(pagerState, selectedIndex, tabs.size)
@@ -254,9 +265,9 @@ internal fun InamiBottomNavBar(
     val dim = Modifier.graphicsLayer { alpha = contentAlpha.value }
     when (style) {
         BottomBarStyle.FLOATING -> FloatingNavBar(tabs, shownIndex, indicator, enabled, onSelect, navigationBarInset, dim, modifier)
-        BottomBarStyle.STANDARD -> StandardNavBar(tabs, shownIndex, indicator, enabled, onSelect, modifier)
-        BottomBarStyle.TEXT -> TextNavBar(tabs, shownIndex, indicator, enabled, onSelect, dim, modifier)
-        BottomBarStyle.SPOTLIGHT -> SpotlightNavBar(tabs, shownIndex, indicator, enabled, onSelect, dim, modifier)
+        BottomBarStyle.STANDARD -> StandardNavBar(tabs, shownIndex, indicator, enabled, onSelect, labels, containerColor, modifier)
+        BottomBarStyle.TEXT -> TextNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
+        BottomBarStyle.SPOTLIGHT -> SpotlightNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
     }
 }
 
@@ -384,7 +395,7 @@ private class LiquidRange(private val position: Animatable<Float, AnimationVecto
         if (position.velocity < 0f) (position.value + stretch()).coerceAtMost(last) else position.value
 }
 
-/** The Material 3 Expressive short navigation bar: icon over label, pill indicator behind the icon. */
+/** The Material 3 Expressive short navigation bar: icon over an optional label, pill indicator behind the icon. */
 @Composable
 private fun StandardNavBar(
     tabs: List<NavKey>,
@@ -392,11 +403,13 @@ private fun StandardNavBar(
     indicator: NavIndicatorState,
     enabled: Boolean,
     onSelect: (Int) -> Unit,
+    labels: Boolean,
+    containerColor: Color,
     modifier: Modifier,
 ) {
     ShortNavigationBar(
         modifier = modifier,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        containerColor = containerColor,
         windowInsets = dockedInsets(),
     ) {
         tabs.forEachIndexed { index, route ->
@@ -418,10 +431,16 @@ private fun StandardNavBar(
                             fill = { progress.value },
                         )
                     },
-                    label = { Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    label = if (labels) {
+                        { Text(meta.label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    } else {
+                        null
+                    },
                     enabled = enabled,
                     interactionSource = source,
-                    modifier = Modifier.testTag("tab_" + meta.label.lowercase()),
+                    modifier = Modifier
+                        .testTag("tab_" + meta.label.lowercase())
+                        .then(if (labels) Modifier else Modifier.semantics { contentDescription = meta.label }),
                 )
             }
         }
@@ -439,6 +458,7 @@ private fun TextNavBar(
     indicator: NavIndicatorState,
     enabled: Boolean,
     onSelect: (Int) -> Unit,
+    containerColor: Color,
     dim: Modifier,
     modifier: Modifier,
 ) {
@@ -447,7 +467,7 @@ private fun TextNavBar(
     val density = LocalDensity.current
     val scrollState = rememberScrollState()
     val pillColor = colors.secondaryContainer
-    Surface(color = colors.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(color = containerColor, contentColor = colors.onSurface, modifier = modifier.fillMaxWidth()) {
         BoxWithConstraints(
             modifier = Modifier
                 .windowInsetsPadding(dockedInsets())
@@ -582,13 +602,14 @@ private fun SpotlightNavBar(
     indicator: NavIndicatorState,
     enabled: Boolean,
     onSelect: (Int) -> Unit,
+    containerColor: Color,
     dim: Modifier,
     modifier: Modifier,
 ) {
     val progresses = tabs.mapIndexed { index, route ->
         key(route) { rememberTabProgress(index, index == selectedIndex, indicator) }
     }
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, modifier = modifier.fillMaxWidth()) {
+    Surface(color = containerColor, contentColor = MaterialTheme.colorScheme.onSurface, modifier = modifier.fillMaxWidth()) {
         Layout(
             content = {
                 tabs.forEachIndexed { index, route ->

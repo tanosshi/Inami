@@ -2,7 +2,11 @@ package com.tanos.inami.feature.shell.nav
 
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalReducedMotion
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +122,7 @@ fun InamiNavDisplay(
     val twoPane = supportsTwoPane()
     val tracker = rememberNavMotionTracker(backStack)
     val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
+    val bottomClearance = contentPadding.calculateBottomPadding()
     NavDisplay(
         backStack = backStack.entries,
         onBack = { onNavigateBack() },
@@ -195,6 +200,7 @@ fun InamiNavDisplay(
             }
             entry<YouTubeLogin> {
                 SettingsRoute(
+                    contentPadding = contentPadding,
                     openYouTubeMusicLoginInitially = true,
                 )
             }
@@ -595,7 +601,8 @@ fun InamiNavDisplay(
                 )
             }
 
-        }.onlyWhatThisLibrarySupports(com.tanos.inami.app.LocalBackendUiPolicy.current),
+        }.onlyWhatThisLibrarySupports(com.tanos.inami.app.LocalBackendUiPolicy.current)
+            .clearOfBottomChrome(bottomClearance),
     )
 }
 
@@ -610,6 +617,40 @@ private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(policy: c
 internal fun phoneSupports(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy): Boolean =
     !policy.remote || route !is SongProperties && route != MostPlayed && route != RecentlyPlayed &&
         com.tanos.inami.app.backendSupports(route, policy)
+
+/**
+ * Screens that ignore the shell's content padding would sit under the mini player and bottom bar, hiding
+ * their last rows and bottom buttons. Those are lifted above it here; new screens get this by default.
+ */
+private fun ((NavKey) -> NavEntry<NavKey>).clearOfBottomChrome(bottom: Dp): (NavKey) -> NavEntry<NavKey> =
+    { key ->
+        val entry = this(key)
+        if (bottom.value <= 0f || key.padsItsOwnBottom()) {
+            entry
+        } else {
+            NavEntry(key, entry.contentKey, entry.metadata) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(bottom = bottom)
+                        .consumeWindowInsets(PaddingValues(bottom = bottom)),
+                ) {
+                    entry.Content()
+                }
+            }
+        }
+    }
+
+private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
+    Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
+    YouTubeLogin, MostPlayed, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
+    is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
+    is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is GenreDetail, is SongProperties,
+    is OnlineSongProperties,
+    -> true
+    else -> false
+}
 
 @Composable
 private fun NotAvailableForThisLibrary() {

@@ -2,6 +2,12 @@ package com.tanos.inami.designsystem.component
 
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.gestures.Orientation
@@ -53,6 +59,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,8 +98,12 @@ fun MiniPlayerBar(
     playbackEnabled: Boolean = true,
     livePosition: State<PlaybackPositionState>? = null,
     includeNavigationBarInset: Boolean = true,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    showSkipButton: Boolean = true,
+    playButtonFilled: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     val song = state.currentSong ?: return
     val navigationBarHeight = if (includeNavigationBarInset) {
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -109,7 +120,6 @@ fun MiniPlayerBar(
     val openThreshold = openDistance * SwipeResistance
     val stretchedCornerPx = with(density) { StretchedTopCorner.toPx() }
     val restingCornerPx = with(density) { topCornerRadius.coerceAtLeast(0.dp).toPx() }
-    val containerColor = MaterialTheme.colorScheme.surfaceContainer
     val containerPath = remember { Path() }
     // Upward drag stretches the container from its anchored bottom edge; all reads happen in
     // draw/layer phases so following the finger never recomposes the bar.
@@ -185,6 +195,16 @@ fun MiniPlayerBar(
                         val visibleSong = displayedSong ?: song
                         MiniPlayerSongRow(visibleSong, state.miniPlayerSubtitle(visibleSong.artist), sharedArtwork = true)
                     }
+                    val playContainer by animateColorAsState(
+                        if (playButtonFilled) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        motion.fastEffects(),
+                        label = "miniPlayContainer",
+                    )
+                    val playContent by animateColorAsState(
+                        if (playButtonFilled) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        motion.fastEffects(),
+                        label = "miniPlayContent",
+                    )
                     FilledTonalIconButton(
                         enabled = playbackEnabled,
                         onClick = {
@@ -192,6 +212,10 @@ fun MiniPlayerBar(
                             onPlayPause()
                         },
                         shapes = IconButtonDefaults.shapes(),
+                        colors = IconButtonDefaults.filledTonalIconButtonColors(
+                            containerColor = playContainer,
+                            contentColor = playContent,
+                        ),
                         modifier = Modifier.size(48.dp),
                     ) {
                         if (state.isBufferingIndicatorVisible && song.source == SongSource.STREAM) {
@@ -206,21 +230,27 @@ fun MiniPlayerBar(
                             )
                         }
                     }
-                    InamiTooltip("Skip to next") {
-                        IconButton(
-                            onClick = {
-                                haptic.raindropSplashClean()
-                                onSkipNext()
-                            },
-                            enabled = playbackEnabled && nextSong != null,
-                            shapes = IconButtonDefaults.shapes(),
-                            modifier = Modifier.size(48.dp),
-                        ) {
-                            Icon(
-                                Icons.Filled.SkipNext,
-                                contentDescription = "Skip to next",
-                                modifier = Modifier.size(27.dp),
-                            )
+                    AnimatedVisibility(
+                        visible = showSkipButton,
+                        enter = fadeIn(motion.fastEffects()) + expandHorizontally(motion.fastSpatial(), expandFrom = Alignment.Start),
+                        exit = fadeOut(motion.fastEffects()) + shrinkHorizontally(motion.fastSpatial(), shrinkTowards = Alignment.Start),
+                    ) {
+                        InamiTooltip("Skip to next") {
+                            IconButton(
+                                onClick = {
+                                    haptic.raindropSplashClean()
+                                    onSkipNext()
+                                },
+                                enabled = playbackEnabled && nextSong != null,
+                                shapes = IconButtonDefaults.shapes(),
+                                modifier = Modifier.size(48.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.SkipNext,
+                                    contentDescription = "Skip to next",
+                                    modifier = Modifier.size(27.dp),
+                                )
+                            }
                         }
                     }
                 }

@@ -158,6 +158,14 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setTabIndicatorStyle(style) }
     override suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) =
         store.edit { it.setBottomBarStyle(style) }
+    override suspend fun setBottomBarLabels(enabled: Boolean) =
+        store.edit { it.setBottomBarLabels(enabled) }
+    override suspend fun setBottomBarAlbumBackdrop(enabled: Boolean) =
+        store.edit { it.setBottomBarAlbumBackdrop(enabled) }
+    override suspend fun setMiniPlayerSkipButton(enabled: Boolean) =
+        store.edit { it.setMiniPlayerSkipButton(enabled) }
+    override suspend fun setMiniPlayerPlayButtonFilled(enabled: Boolean) =
+        store.edit { it.setMiniPlayerPlayButtonFilled(enabled) }
 
     override suspend fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
         store.edit { it.setActivityIndicatorStyle(style) }

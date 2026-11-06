@@ -420,6 +420,18 @@ class SettingsViewModel @Inject constructor(
     fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) =
         launchUpdate { settingsRepository.setBottomBarStyle(style) }
 
+    fun setBottomBarLabels(enabled: Boolean) =
+        launchUpdate { settingsRepository.setBottomBarLabels(enabled) }
+
+    fun setBottomBarAlbumBackdrop(enabled: Boolean) =
+        launchUpdate { settingsRepository.setBottomBarAlbumBackdrop(enabled) }
+
+    fun setMiniPlayerSkipButton(enabled: Boolean) =
+        launchUpdate { settingsRepository.setMiniPlayerSkipButton(enabled) }
+
+    fun setMiniPlayerPlayButtonFilled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setMiniPlayerPlayButtonFilled(enabled) }
+
     fun setActivityIndicatorStyle(style: ActivityIndicatorStyle) =
         launchUpdate { settingsRepository.setActivityIndicatorStyle(style) }
 

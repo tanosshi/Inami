@@ -2,6 +2,7 @@ package com.tanos.inami.designsystem.component
 
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -16,12 +17,13 @@ class ArtworkSchemes(val light: ColorScheme, val dark: ColorScheme)
 
 /**
  * Re-colours only the player from the current artwork. Roles come from a generated Material scheme,
- * so contrast pairs stay valid; AMOLED keeps its true-black surfaces. Colours cross-fade on a slow
- * effects spring when the track changes.
+ * so contrast pairs stay valid; AMOLED keeps its true-black surfaces. Colours cross-fade on
+ * [animationSpec] (a slow effects spring by default) when the track changes.
  */
 @Composable
 fun PlayerArtworkTheme(
     schemes: ArtworkSchemes?,
+    animationSpec: FiniteAnimationSpec<Color> = InamiMotion.current.slowEffects(),
     content: @Composable () -> Unit,
 ) {
     val base = MaterialTheme.colorScheme
@@ -30,7 +32,7 @@ fun PlayerArtworkTheme(
     val target = schemes?.let { if (dark) it.dark else it.light }
         ?.let { if (amoled) ThemePresets.toAmoled(it) else it }
         ?: base
-    val spec = InamiMotion.current.slowEffects<Color>()
+    val spec = animationSpec
     @Composable
     fun animated(color: Color, label: String): Color = animateColorAsState(color, spec, label = label).value
 
