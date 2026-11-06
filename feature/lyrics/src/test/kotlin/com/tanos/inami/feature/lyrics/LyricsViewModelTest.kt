@@ -225,6 +225,10 @@ class LyricsViewModelTest {
         override suspend fun setReduceMotion(mode: com.tanos.inami.model.ReduceMotion) = Unit
         override suspend fun setCornerRadiusDp(dp: Int?) = Unit
         override suspend fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) = Unit
+        override suspend fun setBottomBarLabels(enabled: Boolean) = Unit
+        override suspend fun setBottomBarAlbumBackdrop(enabled: Boolean) = Unit
+        override suspend fun setMiniPlayerSkipButton(enabled: Boolean) = Unit
+        override suspend fun setMiniPlayerPlayButtonFilled(enabled: Boolean) = Unit
         override suspend fun setTabIndicatorStyle(
             style: com.tanos.inami.model.TabIndicatorStyle,
         ) = Unit

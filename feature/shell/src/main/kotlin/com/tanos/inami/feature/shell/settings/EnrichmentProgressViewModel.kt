@@ -162,8 +162,12 @@ open class EnrichmentProgressViewModel @Inject constructor(
         metadataService.skipCurrent()
     }
 
-    fun stopEnrichment() {
+    fun pauseEnrichment() {
         metadataService.cancel()
+    }
+
+    fun endEnrichment() {
+        metadataService.endEnrichment()
     }
 
     fun forceRestart() {

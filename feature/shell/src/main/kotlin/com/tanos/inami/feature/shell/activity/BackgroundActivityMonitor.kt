@@ -85,6 +85,8 @@ data class ActivityTask(
     val fraction: Float? = null,
     val canCancel: Boolean = false,
     val canRetry: Boolean = false,
+    val canPause: Boolean = false,
+    val canResume: Boolean = false,
     val key: String = "",
     val demo: Boolean = false,
 ) {
@@ -181,7 +183,7 @@ class BackgroundActivityMonitor @Inject constructor(
         }
         when (task.kind) {
             ActivityKind.QUALITY_UPGRADE -> upgrades?.cancel()
-            ActivityKind.ENRICHMENT -> metadataService.cancel()
+            ActivityKind.ENRICHMENT -> metadataService.endEnrichment()
             ActivityKind.TRANSLATION -> translation.stop(context)
             ActivityKind.LYRICS_INDEX -> appScope.launch { lyricsIndex.cancelIndexing(context) }
             ActivityKind.DOWNLOADS -> {
@@ -194,8 +196,35 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.LIBRARY_SCAN,
             -> Unit
             ActivityKind.LAST_FM -> appScope.launch {
-                historyUsername(lastFmHistory.importState.value)?.let { lastFmHistory.pauseImport(it) }
+                historyUsername(lastFmHistory.importState.value)?.let { runCatching { lastFmHistory.cancelImport(it) } }
             }
+        }
+    }
+
+    fun pause(task: ActivityTask) {
+        if (task.demo) return
+        when (task.kind) {
+            ActivityKind.ENRICHMENT -> metadataService.cancel()
+            ActivityKind.LYRICS_INDEX -> lyricsIndex.pauseIndexing()
+            ActivityKind.LAST_FM -> appScope.launch {
+                historyUsername(lastFmHistory.importState.value)?.let { runCatching { lastFmHistory.pauseImport(it) } }
+            }
+            else -> Unit
+        }
+    }
+
+    fun resume(task: ActivityTask) {
+        if (task.demo) return
+        when (task.kind) {
+            ActivityKind.ENRICHMENT -> metadataService.retry()
+            ActivityKind.LYRICS_INDEX -> {
+                lyricsIndex.resumeIndexing()
+                lyricsIndex.start(context)
+            }
+            ActivityKind.LAST_FM -> appScope.launch {
+                historyUsername(lastFmHistory.importState.value)?.let { runCatching { lastFmHistory.resumeImport(it) } }
+            }
+            else -> Unit
         }
     }
 
@@ -487,6 +516,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
         completed = status.completed,
         total = status.total,
         canCancel = true,
+        canPause = true,
     )
     is EnrichmentStatus.Waiting -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
@@ -494,6 +524,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
         title = "Enrichment waiting",
         detail = status.reason,
         canCancel = true,
+        canPause = true,
     )
     is EnrichmentStatus.Paused -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
@@ -501,6 +532,7 @@ private fun enrichmentTask(status: EnrichmentStatus): ActivityTask? = when (stat
         title = "Enrichment paused",
         detail = status.reason,
         canCancel = true,
+        canResume = true,
     )
     is EnrichmentStatus.Failed -> ActivityTask(
         kind = ActivityKind.ENRICHMENT,
@@ -596,6 +628,7 @@ private fun lyricsTask(state: IndexState): ActivityTask? = when (state) {
         total = state.totalCount,
         fraction = state.progress,
         canCancel = true,
+        canPause = true,
     )
     is IndexState.Paused -> ActivityTask(
         kind = ActivityKind.LYRICS_INDEX,
@@ -605,6 +638,7 @@ private fun lyricsTask(state: IndexState): ActivityTask? = when (state) {
         total = state.totalCount,
         fraction = state.progress,
         canCancel = true,
+        canResume = true,
     )
     is IndexState.Completed -> ActivityTask(
         kind = ActivityKind.LYRICS_INDEX,
@@ -625,6 +659,7 @@ private fun historyUsername(state: LastFmHistoryImportState): String? = when (st
     is LastFmHistoryImportState.Building -> state.username
     is LastFmHistoryImportState.Downloading -> state.username
     is LastFmHistoryImportState.Retrying -> state.username
+    is LastFmHistoryImportState.Paused -> state.username
     else -> null
 }
 
@@ -650,6 +685,7 @@ private fun lastFmHistoryTask(state: LastFmHistoryImportState): ActivityTask? = 
         completed = state.downloaded.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
         total = state.expectedTotal?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0,
         canCancel = true,
+        canPause = true,
     )
     is LastFmHistoryImportState.Building -> ActivityTask(
         kind = ActivityKind.LAST_FM,
@@ -662,6 +698,8 @@ private fun lastFmHistoryTask(state: LastFmHistoryImportState): ActivityTask? = 
         phase = ActivityPhase.PAUSED,
         title = "Last.fm history download paused",
         detail = "%,d scrobbles so far".format(state.downloaded),
+        canCancel = true,
+        canResume = true,
     )
     is LastFmHistoryImportState.Retrying -> ActivityTask(
         kind = ActivityKind.LAST_FM,

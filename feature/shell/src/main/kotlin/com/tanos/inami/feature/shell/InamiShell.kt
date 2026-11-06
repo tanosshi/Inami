@@ -462,11 +462,16 @@ private fun InamiShellContent(
             miniPlayerActive = miniPlayerActive,
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
-            miniPlayer = { includeNavigationBarInset ->
+            bottomBarLabels = settings.bottomBarLabels,
+            bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
+            miniPlayer = { includeNavigationBarInset, transparent ->
                 ShellMiniPlayer(
                     viewModel = playerBarViewModel,
                     onClick = openFullPlayer,
                     includeNavigationBarInset = includeNavigationBarInset,
+                    transparent = transparent,
+                    showSkipButton = settings.miniPlayerSkipButton,
+                    playButtonFilled = settings.miniPlayerPlayButtonFilled,
                     reportBounds = !shellChromeCovered,
                 )
             },
@@ -836,7 +841,12 @@ private fun InamiShellContent(
             visible = overlayMiniPlayerVisible,
             onHeightChange = { overlayMiniPlayerHeight = it },
         ) {
-            ShellMiniPlayer(playerBarViewModel, openFullPlayer)
+            ShellMiniPlayer(
+                playerBarViewModel,
+                openFullPlayer,
+                showSkipButton = settings.miniPlayerSkipButton,
+                playButtonFilled = settings.miniPlayerPlayButtonFilled,
+            )
         }
     }
 
@@ -869,7 +879,12 @@ private fun InamiShellContent(
                             },
                             bottomBar = {
                                 WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    ShellMiniPlayer(playerBarViewModel, openFullPlayer)
+                                    ShellMiniPlayer(
+                                        playerBarViewModel,
+                                        openFullPlayer,
+                                        showSkipButton = settings.miniPlayerSkipButton,
+                                        playButtonFilled = settings.miniPlayerPlayButtonFilled,
+                                    )
                                 }
                             },
                         ) { padding ->
@@ -935,7 +950,12 @@ private fun InamiShellContent(
                 }
             },
             miniContent = {
-                ShellMiniPlayer(viewModel = playerBarViewModel, onClick = {})
+                ShellMiniPlayer(
+                    viewModel = playerBarViewModel,
+                    onClick = {},
+                    showSkipButton = settings.miniPlayerSkipButton,
+                    playButtonFilled = settings.miniPlayerPlayButtonFilled,
+                )
             },
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
         )
@@ -1153,6 +1173,9 @@ private fun PlayerSheetPill(color: Color, modifier: Modifier = Modifier) {
 private fun ShellMiniPlayer(
     viewModel: PlayerBarViewModel,
     onClick: () -> Unit,
+    transparent: Boolean = false,
+    showSkipButton: Boolean = true,
+    playButtonFilled: Boolean = true,
     includeNavigationBarInset: Boolean = true,
     reportBounds: Boolean = true,
 ) {
@@ -1165,6 +1188,9 @@ private fun ShellMiniPlayer(
             onSkipNext = viewModel::skipNext,
             onSkipPrevious = viewModel::skipPrevious,
             onClick = onClick,
+            containerColor = if (transparent) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+            showSkipButton = showSkipButton,
+            playButtonFilled = playButtonFilled,
             livePosition = livePosition,
             includeNavigationBarInset = includeNavigationBarInset,
         )

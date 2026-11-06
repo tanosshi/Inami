@@ -39,10 +39,14 @@ class AlbumColorViewModel @Inject constructor(
             .catch { emit(null) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Light and dark schemes from the current artwork, used only inside the expanded player. */
-    val playerSchemes: StateFlow<ArtworkSchemes?> =
+    val artworkUri: StateFlow<String?> =
         playerController.state.map { it.currentSong?.artworkUri }
             .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Light and dark schemes from the current artwork, for the expanded player and the album-matched bottom bar. */
+    val playerSchemes: StateFlow<ArtworkSchemes?> =
+        artworkUri
             .mapLatest { uri ->
                 artworkColors.colorFor(uri)?.let { seed ->
                     ArtworkSchemes(

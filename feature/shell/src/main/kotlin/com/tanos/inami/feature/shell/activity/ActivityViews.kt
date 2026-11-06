@@ -27,6 +27,8 @@ import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Translate
@@ -240,6 +242,19 @@ internal fun ActivityTaskRow(
                 }
             }
         }
+        if (task.phase == ActivityPhase.PAUSED && task.canResume) {
+            InamiTooltip("Resume ${task.title}") {
+                IconButton(onClick = { haptic.quickClick(); actions.onResume(task) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = "Resume ${task.title}")
+                }
+            }
+        } else if (task.phase.active && task.canPause) {
+            InamiTooltip("Pause ${task.title}") {
+                IconButton(onClick = { haptic.quickClick(); actions.onPause(task) }, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Filled.Pause, contentDescription = "Pause ${task.title}")
+                }
+            }
+        }
         if (task.phase.active && task.canCancel) {
             InamiTooltip("Stop ${task.title}") {
                 IconButton(onClick = { haptic.quickClick(); actions.onCancel(task) }, shapes = IconButtonDefaults.shapes()) {
@@ -268,6 +283,8 @@ internal fun ActivityTaskRow(
 internal class ActivityActions(
     val onOpen: (ActivityTask) -> Unit,
     val onCancel: (ActivityTask) -> Unit,
+    val onPause: (ActivityTask) -> Unit,
+    val onResume: (ActivityTask) -> Unit,
     val onRetry: (ActivityTask) -> Unit,
     val onDismiss: (ActivityTask) -> Unit,
     val onDismissFinished: () -> Unit,

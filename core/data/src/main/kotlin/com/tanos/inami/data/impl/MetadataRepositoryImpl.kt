@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.isActive
 import javax.inject.Inject
@@ -178,7 +179,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 .filter { customProviderCategories == null || it.category in customProviderCategories }
             val reportProgress: (String) -> Unit = { step ->
                 if (tracked && skipRequested.getAndSet(false)) throw SkipEnrichmentException()
-                if (tracked && song != null) {
+                if (tracked && song != null && isActive) {
                     _enrichmentStatus.value = EnrichmentStatus.Processing(
                         song = song,
                         step = step,
@@ -418,9 +419,10 @@ internal class MetadataRepositoryImpl @Inject constructor(
             runId = runId,
             failedCount = failedSongs.coerceAtLeast(warningCount),
         )
-        EnrichmentRunState.CANCELLED -> EnrichmentStatus.Paused("Enrichment cancelled", runId)
-        EnrichmentRunState.SUPERSEDED -> EnrichmentStatus.Paused("Replaced by a newer enrichment run", runId)
-        EnrichmentRunState.DISMISSED -> EnrichmentStatus.Idle
+        EnrichmentRunState.CANCELLED -> EnrichmentStatus.Paused("Stopped before it finished", runId)
+        EnrichmentRunState.SUPERSEDED,
+        EnrichmentRunState.DISMISSED,
+        -> EnrichmentStatus.Idle
     }
 
     override suspend fun startCategoryEnrichment(categories: Set<CustomProviderCategory>) =
@@ -548,9 +550,11 @@ internal class MetadataRepositoryImpl @Inject constructor(
     ) {
         synchronized(diagnosticsPrefs) {
             val current = _enrichmentRun.value?.takeIf { it.runId == runId } ?: return
+            // The worker reports CANCELLED as it unwinds; a pause or stop the user already chose wins.
+            val userEnded = current.state == EnrichmentRunState.PAUSED || current.state == EnrichmentRunState.DISMISSED
             setEnrichmentRun(
                 current.copy(
-                    state = state,
+                    state = if (state == EnrichmentRunState.CANCELLED && userEnded) current.state else state,
                     completedSongs = completedSongs,
                     failedSongs = failedSongs,
                     updatedAtMillis = System.currentTimeMillis(),
@@ -572,6 +576,9 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 ),
             )
         }
+        _enrichmentStatus.update { status ->
+            if (status is EnrichmentStatus.Processing || status is EnrichmentStatus.Waiting) status else EnrichmentStatus.Idle
+        }
     }
 
     override fun skipCurrent() {
@@ -588,6 +595,27 @@ internal class MetadataRepositoryImpl @Inject constructor(
             setEnrichmentRun(current.copy(state = EnrichmentRunState.PAUSED, updatedAtMillis = System.currentTimeMillis()))
         }
         _enrichmentStatus.value = EnrichmentStatus.Paused(runId = current?.runId)
+    }
+
+    override fun endEnrichment() {
+        androidx.work.WorkManager.getInstance(context)
+            .cancelUniqueWork(com.tanos.inami.common.InamiConstants.WORK_ENRICHMENT)
+        currentEnrichJob?.cancel()
+        activeEnrichmentCategories = null
+        synchronized(diagnosticsPrefs) {
+            _enrichmentRun.value?.let { current ->
+                setEnrichmentRun(
+                    current.copy(
+                        state = EnrichmentRunState.DISMISSED,
+                        updatedAtMillis = System.currentTimeMillis(),
+                        currentSongId = null,
+                        currentSongTitle = null,
+                        currentCategory = null,
+                    ),
+                )
+            }
+        }
+        _enrichmentStatus.value = EnrichmentStatus.Idle
     }
 
     override fun restartEnrichment() {
