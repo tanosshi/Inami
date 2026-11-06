@@ -36,38 +36,61 @@ fun InamiTopBar(
     colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val haptic = LocalHapticController.current
-    val titleContent: @Composable () -> Unit = {
-        Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-    val navigation: @Composable () -> Unit = {
-        if (onNavigateUp != null) {
-            InamiTooltip(navigationLabel) {
-                IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
-                    Icon(imageVector = navigationIcon, contentDescription = navigationLabel)
-                }
-            }
-        }
-    }
     if (subtitle == null) {
-        TopAppBar(
-            title = titleContent,
+        InamiTopBar(
+            title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             modifier = modifier,
-            navigationIcon = navigation,
-            actions = actions,
-            colors = colors,
+            onNavigateUp = onNavigateUp,
+            navigationIcon = navigationIcon,
+            navigationLabel = navigationLabel,
             scrollBehavior = scrollBehavior,
-        )
-    } else {
-        TopAppBar(
-            title = titleContent,
-            subtitle = { Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-            modifier = modifier,
-            navigationIcon = navigation,
-            actions = actions,
-            titleHorizontalAlignment = Alignment.Start,
             colors = colors,
-            scrollBehavior = scrollBehavior,
+            actions = actions,
         )
+        return
+    }
+    TopAppBar(
+        title = { Text(text = title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        subtitle = { Text(text = subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = modifier,
+        navigationIcon = { NavigationButton(onNavigateUp, navigationIcon, navigationLabel) },
+        actions = actions,
+        titleHorizontalAlignment = Alignment.Start,
+        colors = colors,
+        scrollBehavior = scrollBehavior,
+    )
+}
+
+/** Same bar with any title content, e.g. a chip that replaces the screen name. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun InamiTopBar(
+    title: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    onNavigateUp: (() -> Unit)? = null,
+    navigationIcon: ImageVector = Icons.AutoMirrored.Filled.ArrowBack,
+    navigationLabel: String = "Navigate up",
+    scrollBehavior: TopAppBarScrollBehavior? = null,
+    colors: TopAppBarColors = TopAppBarDefaults.topAppBarColors(),
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    TopAppBar(
+        title = title,
+        modifier = modifier,
+        navigationIcon = { NavigationButton(onNavigateUp, navigationIcon, navigationLabel) },
+        actions = actions,
+        colors = colors,
+        scrollBehavior = scrollBehavior,
+    )
+}
+
+@Composable
+private fun NavigationButton(onNavigateUp: (() -> Unit)?, icon: ImageVector, label: String) {
+    if (onNavigateUp == null) return
+    val haptic = LocalHapticController.current
+    InamiTooltip(label) {
+        IconButton(onClick = { haptic.quickClick(); onNavigateUp() }, shapes = IconButtonDefaults.shapes()) {
+            Icon(imageVector = icon, contentDescription = label)
+        }
     }
 }

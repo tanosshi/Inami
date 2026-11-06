@@ -5,7 +5,6 @@ import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -22,12 +21,14 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -76,7 +77,13 @@ internal fun AlbumCoverChrome(
         animationSpec = InamiMotion.current.effects(),
     ) {
         Box(if (cover != null) modifier.clip(ChromeShape) else modifier) {
-            if (cover != null) CoverBackdrop(cover)
+            if (cover != null) {
+                BlurredCoverBackdrop(
+                    artworkUri = cover,
+                    base = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             content(cover != null)
         }
     }
@@ -95,15 +102,23 @@ private class CoverFade {
  * so a song change never flashes to the plain surface. Fades read in the draw phase only.
  */
 @Composable
-private fun BoxScope.CoverBackdrop(artworkUri: String) {
+internal fun BlurredCoverBackdrop(
+    artworkUri: String,
+    base: Color,
+    modifier: Modifier = Modifier,
+    coverAlpha: Float = CoverAlpha,
+    scrimTopAlpha: Float = ScrimTopAlpha,
+    scrimBottomAlpha: Float = ScrimBottomAlpha,
+    blurRadius: Dp = 28.dp,
+    coverSizePx: Int = CoverSizePx,
+) {
     val context = LocalContext.current
     val artworkAllowed = LocalBackendUiPolicy.current.artworkAllowed
     val motion = InamiMotion.current
-    val base = MaterialTheme.colorScheme.surfaceContainer
     val fade = remember { CoverFade() }
     LaunchedEffect(artworkUri, artworkAllowed) {
         val blocked = !artworkAllowed && artworkUri.startsWith("inami-remote:", ignoreCase = true)
-        val next = if (blocked) null else loadCover(context, artworkUri)
+        val next = if (blocked) null else loadCover(context, artworkUri, coverSizePx)
         // Skipping mid-fade keeps whichever cover was showing more, so rapid skips never jump.
         if (fade.previous == null || fade.progress.value >= 0.5f) fade.previous = fade.current
         fade.current = next
@@ -112,15 +127,15 @@ private fun BoxScope.CoverBackdrop(artworkUri: String) {
         fade.previous = null
     }
     val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Modifier.blur(28.dp, BlurredEdgeTreatment.Rectangle)
+        Modifier.blur(blurRadius, BlurredEdgeTreatment.Rectangle)
     } else {
         Modifier
     }
-    Box(Modifier.matchParentSize().drawBehind { drawRect(base) }) {
+    Box(modifier.drawBehind { drawRect(base) }) {
         Canvas(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = CoverAlpha }
+                .graphicsLayer { alpha = coverAlpha }
                 .then(blur),
         ) {
             val progress = fade.progress.value
@@ -134,8 +149,8 @@ private fun BoxScope.CoverBackdrop(artworkUri: String) {
                 .drawBehind {
                     drawRect(
                         Brush.verticalGradient(
-                            0f to base.copy(alpha = ScrimTopAlpha),
-                            1f to base.copy(alpha = ScrimBottomAlpha),
+                            0f to base.copy(alpha = scrimTopAlpha),
+                            1f to base.copy(alpha = scrimBottomAlpha),
                         ),
                     )
                 },
@@ -158,10 +173,10 @@ private fun DrawScope.drawCover(image: ImageBitmap, alpha: Float) {
     )
 }
 
-private suspend fun loadCover(context: Context, uri: String): ImageBitmap? =
+private suspend fun loadCover(context: Context, uri: String, sizePx: Int): ImageBitmap? =
     try {
         val data = if (uri.startsWith("//")) "https:$uri" else uri
-        val request = ImageRequest.Builder(context).data(data).size(CoverSizePx).build()
+        val request = ImageRequest.Builder(context).data(data).size(sizePx).build()
         (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
     } catch (cancelled: CancellationException) {
         throw cancelled

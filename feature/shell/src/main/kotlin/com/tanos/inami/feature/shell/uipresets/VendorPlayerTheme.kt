@@ -22,7 +22,6 @@ internal fun VendorPlayerTheme(settings: AppSettings, content: @Composable () ->
 
 private fun AppSettings.withVendorPlayerTheme(): AppSettings {
     val (preset, font) = when (uiPreset) {
-        UiPreset.IMMERSING -> ThemePresetId.IMMERSING to AppFont.FIGTREE
         UiPreset.CLASSIC -> ThemePresetId.CLASSIC to AppFont.ROBOTO
         UiPreset.DISCOD -> ThemePresetId.DISCOD to AppFont.INTER
         UiPreset.DEFAULT -> return this

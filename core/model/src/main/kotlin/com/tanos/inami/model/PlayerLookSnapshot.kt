@@ -44,6 +44,7 @@ data class PlayerLookSnapshot(
     val playerShowDragHandle: Boolean = Defaults.playerShowDragHandle,
     val playerActionOrder: List<PlayerCustomAction> = Defaults.playerActionOrder,
     val playerStyle: PlayerStyle = Defaults.playerStyle,
+    val classicPlayerStyle: ClassicPlayerStyle = Defaults.classicPlayerStyle,
 )
 
 /** A look the user saved under their own name; it sits in the preset row next to the built-in looks. */
@@ -127,6 +128,7 @@ fun AppSettings.toPlayerLook(): PlayerLookSnapshot = PlayerLookSnapshot(
     playerShowDragHandle = playerShowDragHandle,
     playerActionOrder = playerActionOrder,
     playerStyle = playerStyle,
+    classicPlayerStyle = classicPlayerStyle,
 )
 
 fun AppSettings.withPlayerLook(look: PlayerLookSnapshot): AppSettings = copy(
@@ -166,4 +168,5 @@ fun AppSettings.withPlayerLook(look: PlayerLookSnapshot): AppSettings = copy(
     playerShowDragHandle = look.playerShowDragHandle,
     playerActionOrder = look.playerActionOrder,
     playerStyle = look.playerStyle,
+    classicPlayerStyle = look.classicPlayerStyle,
 )

@@ -380,6 +380,11 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
 
 @Composable
 internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerStyle) -> PlayerStyle) -> Unit) {
+    LookSwitch(
+        "Only with other devices",
+        "Show it only when another Inami device is nearby or playing here",
+        style.outputDeviceOnlyWithDevices,
+    ) { enabled -> onStyleChange { it.copy(outputDeviceOnlyWithDevices = enabled) } }
     LookChips(
         title = "Output device position",
         options = OutputDevicePosition.entries,
@@ -387,6 +392,7 @@ internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerSty
         label = {
             when (it) {
                 OutputDevicePosition.TOP_BAR -> "Top bar"
+                OutputDevicePosition.CENTER_TOP_BAR -> "Centre top bar"
                 OutputDevicePosition.TRACK_INFO -> "By title"
                 OutputDevicePosition.UNDER_PROGRESS -> "Under progress"
                 OutputDevicePosition.BOTTOM -> "Bottom centre"
@@ -411,9 +417,9 @@ internal fun OutputDeviceControls(style: PlayerStyle, onStyleChange: ((PlayerSty
         },
         onSelect = { look -> onStyleChange { it.copy(outputDeviceLook = look) } },
         supporting = when (style.outputDeviceLook) {
-            OutputDeviceLook.MATCH_BUTTONS -> "Matches the other buttons"
+            OutputDeviceLook.MATCH_BUTTONS -> "Follows the layout: a chip on Material, the device name on Poster, a button on Desktop"
             OutputDeviceLook.ICON -> "Just the button, no device name"
-            OutputDeviceLook.CHIP -> "A tonal tag with the device name"
+            OutputDeviceLook.CHIP -> "A coloured tag with the device name; opens your other devices too"
             OutputDeviceLook.GLASS -> "A frosted glass pill with the device name"
             OutputDeviceLook.TEXT -> "The device name with a small glyph"
         },

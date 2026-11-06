@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -24,8 +25,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -62,6 +63,11 @@ import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ClassicPlayerColors
+import com.tanos.inami.model.ClassicPlayerControls
+import com.tanos.inami.model.ClassicPlayerStyle
+import com.tanos.inami.model.ClassicTrackButton
+import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.designsystem.LocalHapticController
@@ -73,20 +79,12 @@ internal enum class VendorPlayerToggle(val title: String, val icon: ImageVector)
     REPEAT("Repeat", Icons.Filled.Repeat),
     LYRICS("Lyrics", Icons.Filled.Lyrics),
     QUEUE("Up next", Icons.AutoMirrored.Filled.QueueMusic),
-    SLEEP_TIMER("Sleep timer", Icons.Filled.Bedtime),
     SHARE("Share", Icons.Filled.Share),
     DOWNLOAD("Download", Icons.Filled.Download),
     COMMENTS("Comments", Icons.AutoMirrored.Filled.Comment),
 }
 
 internal fun UiPreset.vendorToggles(): List<VendorPlayerToggle> = when (this) {
-    UiPreset.IMMERSING -> listOf(
-        VendorPlayerToggle.LIKE,
-        VendorPlayerToggle.SHUFFLE,
-        VendorPlayerToggle.LYRICS,
-        VendorPlayerToggle.SLEEP_TIMER,
-        VendorPlayerToggle.SHARE,
-    )
     UiPreset.CLASSIC -> listOf(
         VendorPlayerToggle.LIKE,
         VendorPlayerToggle.SHUFFLE,
@@ -113,20 +111,18 @@ internal fun AppSettings.isShown(toggle: VendorPlayerToggle): Boolean = when (to
     VendorPlayerToggle.REPEAT -> playerShowRepeat
     VendorPlayerToggle.LYRICS -> playerShowLyrics
     VendorPlayerToggle.QUEUE -> playerTopShowQueue
-    VendorPlayerToggle.SLEEP_TIMER -> playerTopShowSleepTimer
     VendorPlayerToggle.SHARE -> playerShowShare
     VendorPlayerToggle.DOWNLOAD -> playerShowDownload
     VendorPlayerToggle.COMMENTS -> playerCommentButtonEnabled
 }
 
 private fun UiPreset.displayName(): String = when (this) {
-    UiPreset.IMMERSING -> "Immersing"
     UiPreset.CLASSIC -> "Classic"
     UiPreset.DISCOD -> "Disco'd"
     UiPreset.DEFAULT -> "Inami"
 }
 
-private fun UiPreset.hasAnimationSpeed(): Boolean = this == UiPreset.IMMERSING || this == UiPreset.CLASSIC
+private fun UiPreset.hasAnimationSpeed(): Boolean = this == UiPreset.CLASSIC
 
 @Composable
 internal fun ColumnScope.VendorLookControls(
@@ -136,6 +132,7 @@ internal fun ColumnScope.VendorLookControls(
     onAnimationSpeedChange: (AnimationSpeed) -> Unit,
     onShrinkCoverChange: (Boolean) -> Unit,
     onDragHandleChange: (Boolean) -> Unit,
+    onClassicStyleChange: (ClassicPlayerStyle) -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val vendor = settings.uiPreset
@@ -145,6 +142,9 @@ internal fun ColumnScope.VendorLookControls(
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 4.dp),
     )
+    if (vendor == UiPreset.CLASSIC) {
+        ClassicStyleControls(settings, onClassicStyleChange)
+    }
     LookGroup {
         vendor.vendorToggles().forEach { toggle ->
             LookSwitch(toggle.title, null, settings.isShown(toggle)) { onToggle(toggle, it) }
@@ -197,6 +197,47 @@ internal fun ColumnScope.VendorLookControls(
 }
 
 @Composable
+private fun ClassicStyleControls(settings: AppSettings, onChange: (ClassicPlayerStyle) -> Unit) {
+    val classic = settings.classicPlayerStyle
+    LookGroup {
+        LookChoice(
+            title = "Colours",
+            options = ClassicPlayerColors.entries,
+            selected = classic.colors,
+            label = ClassicPlayerColors::label,
+            onSelect = { onChange(classic.copy(colors = it)) },
+            supporting = "Album blurs the cover behind the player and tints the play button; Neutral stays grey",
+        )
+        LookChoice(
+            title = "Controls",
+            options = ClassicPlayerControls.entries,
+            selected = classic.controls,
+            label = ClassicPlayerControls::label,
+            onSelect = { onChange(classic.copy(controls = it)) },
+            supporting = "Grouped pairs shuffle and repeat with skip; Separate shows only skip buttons",
+        )
+        LookChoice(
+            title = "Button by the title",
+            options = ClassicTrackButton.entries,
+            selected = classic.trackButton,
+            label = ClassicTrackButton::label,
+            onSelect = { onChange(classic.copy(trackButton = it)) },
+        )
+        LookSwitch(
+            title = "Wave while paused",
+            supporting = if (settings.progressBarStyle == ProgressBarStyle.WAVY) {
+                "The progress wave stays when paused instead of going flat"
+            } else {
+                "Needs the Wavy progress bar"
+            },
+            checked = classic.waveWhilePaused,
+            enabled = settings.progressBarStyle == ProgressBarStyle.WAVY,
+            onCheckedChange = { onChange(classic.copy(waveWhilePaused = it)) },
+        )
+    }
+}
+
+@Composable
 internal fun VendorPlayerPreview(
     settings: AppSettings,
     songTitle: String,
@@ -216,7 +257,7 @@ internal fun VendorPlayerPreview(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
                     Text(
-                        if (vendor == UiPreset.IMMERSING) "Playing from your library" else "Now playing",
+                        "Now playing",
                         style = MaterialTheme.typography.labelLarge,
                         modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
                         maxLines = 1,
@@ -225,7 +266,13 @@ internal fun VendorPlayerPreview(
                     Icon(Icons.Filled.MoreVert, contentDescription = null)
                 }
                 Spacer(Modifier.height(20.dp))
-                val coverShape = RoundedCornerShape(if (vendor == UiPreset.DISCOD) 24.dp else 8.dp)
+                val coverShape = RoundedCornerShape(
+                    when (vendor) {
+                        UiPreset.DISCOD -> 24.dp
+                        UiPreset.CLASSIC -> 20.dp
+                        else -> 8.dp
+                    },
+                )
                 ArtworkImage(
                     model = artworkUri,
                     contentDescription = null,
@@ -244,12 +291,18 @@ internal fun VendorPlayerPreview(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    PreviewAction(settings.playerShowLike, Icons.Filled.FavoriteBorder)
+                    if (vendor == UiPreset.CLASSIC) {
+                        ClassicPreviewTrackButton(settings.classicPlayerStyle.trackButton)
+                    } else {
+                        PreviewAction(settings.playerShowLike, Icons.Filled.FavoriteBorder)
+                    }
                 }
                 Spacer(Modifier.height(16.dp))
                 VendorProgress(vendor)
                 Spacer(Modifier.height(12.dp))
-                Row(
+                if (vendor == UiPreset.CLASSIC) {
+                    ClassicPreviewTransport(settings)
+                } else Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
@@ -271,11 +324,71 @@ internal fun VendorPlayerPreview(
     }
 }
 
+@Composable
+private fun ClassicPreviewTrackButton(button: ClassicTrackButton) {
+    val ink = LocalContentColor.current
+    Box(
+        Modifier.size(40.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(button, label = "classicPreviewButton") { current ->
+            Icon(
+                if (current == ClassicTrackButton.LIKE) Icons.Filled.FavoriteBorder else Icons.AutoMirrored.Filled.PlaylistAdd,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ClassicPreviewTransport(settings: AppSettings) {
+    val style = settings.classicPlayerStyle
+    val ink = LocalContentColor.current
+    val (container, content) = when (style.colors) {
+        ClassicPlayerColors.ALBUM -> MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
+        ClassicPlayerColors.NEUTRAL -> ink to MaterialTheme.colorScheme.background
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val side = Modifier.height(40.dp).clip(CircleShape).background(ink.copy(alpha = 0.1f))
+        Crossfade(style.controls, label = "classicPreviewControls") { controls ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (controls == ClassicPlayerControls.GROUPED) {
+                    Row(side.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PreviewAction(settings.playerShowShuffle, Icons.Filled.Shuffle, size = 18.dp)
+                        Icon(Icons.Filled.SkipPrevious, null, Modifier.padding(horizontal = 8.dp).size(18.dp))
+                    }
+                } else {
+                    Box(side.size(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.SkipPrevious, null, Modifier.size(20.dp))
+                    }
+                }
+                Box(Modifier.size(56.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Filled.Pause, null, tint = content, modifier = Modifier.size(28.dp))
+                }
+                if (controls == ClassicPlayerControls.GROUPED) {
+                    Row(side.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.SkipNext, null, Modifier.padding(horizontal = 8.dp).size(18.dp))
+                        PreviewAction(settings.playerShowRepeat, Icons.Filled.Repeat, size = 18.dp)
+                    }
+                } else {
+                    Box(side.size(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.SkipNext, null, Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
 private val BottomExtras = listOf(
     VendorPlayerToggle.LYRICS,
     VendorPlayerToggle.QUEUE,
     VendorPlayerToggle.COMMENTS,
-    VendorPlayerToggle.SLEEP_TIMER,
     VendorPlayerToggle.SHARE,
     VendorPlayerToggle.DOWNLOAD,
 )
@@ -309,8 +422,8 @@ private fun VendorPlayButton(vendor: UiPreset) {
         Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(48.dp))
         return
     }
-    val container = if (vendor == UiPreset.IMMERSING) MaterialTheme.colorScheme.primary else LocalContentColor.current
-    val content = if (vendor == UiPreset.IMMERSING) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.background
+    val container = LocalContentColor.current
+    val content = MaterialTheme.colorScheme.background
     Box(Modifier.size(60.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
         Icon(Icons.Filled.Pause, contentDescription = null, tint = content, modifier = Modifier.size(32.dp))
     }
@@ -343,10 +456,8 @@ internal fun VendorPresetThumbnail(vendor: UiPreset, artworkUri: String?, modifi
             when (vendor) {
                 UiPreset.DISCOD -> Icon(Icons.Filled.Pause, null, tint = ink, modifier = Modifier.size(26.dp))
                 else -> {
-                    val container = if (vendor == UiPreset.IMMERSING) scheme.primary else ink
-                    val content = if (vendor == UiPreset.IMMERSING) scheme.onPrimary else scheme.background
-                    Box(Modifier.size(26.dp).clip(CircleShape).background(container), contentAlignment = Alignment.Center) {
-                        Icon(Icons.Filled.Pause, null, tint = content, modifier = Modifier.size(16.dp))
+                    Box(Modifier.size(26.dp).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) {
+                        Icon(Icons.Filled.Pause, null, tint = scheme.background, modifier = Modifier.size(16.dp))
                     }
                 }
             }
@@ -356,7 +467,6 @@ internal fun VendorPresetThumbnail(vendor: UiPreset, artworkUri: String?, modifi
 
 private fun UiPreset.brandScheme(): ColorScheme {
     val id = when (this) {
-        UiPreset.IMMERSING -> ThemePresetId.IMMERSING
         UiPreset.CLASSIC -> ThemePresetId.CLASSIC
         UiPreset.DISCOD -> ThemePresetId.DISCOD
         UiPreset.DEFAULT -> null

@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,6 +94,7 @@ import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.withEdgeActions
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerTopBarStyle
 import kotlin.math.roundToInt
@@ -162,10 +164,11 @@ internal fun PlayerLookPreview(
                         )
                     }
                 }
-                Row(Modifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (settings.playerTopShowBack) PreviewIcon(Icons.Filled.ExpandMore, style.controlStyle)
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         PreviewHeader(style, songArtist)
+                        outputAt(OutputDevicePosition.CENTER_TOP_BAR)
                     }
                     // Only the Material layout collapses its top actions.
                     val collapsible = settings.playerTopBarStyle == PlayerTopBarStyle.COLLAPSIBLE && style.controlStyle == PlayerControlStyle.MATERIAL
@@ -322,7 +325,7 @@ internal fun PlayerLookPreview(
                 }
             }
             PreviewRegion(PlayerLookSection.BOTTOM, selected, onSelect) {
-                val bottomActions = settings.actionsAt(PlayerActionPosition.BOTTOM)
+                val bottomActions = settings.actionsAt(PlayerActionPosition.BOTTOM).withEdgeActions()
                 val overflowInBottom = overflow == PlayerOverflowPosition.BOTTOM ||
                     (!settings.playerTopShowSongProperties && bottomActions.isNotEmpty())
                 val outputInBottom = style.showOutputDevice && style.outputDevicePosition == OutputDevicePosition.BOTTOM
@@ -351,7 +354,7 @@ internal fun PlayerLookPreview(
                         outputAt(OutputDevicePosition.BOTTOM_RIGHT)
                     }
                 }
-                if (outputInBottom && style.outputDeviceLook == OutputDeviceLook.MATCH_BUTTONS) {
+                if (outputInBottom && style.resolvedOutputDeviceLook == OutputDeviceLook.MATCH_BUTTONS) {
                     Text(
                         "This phone",
                         style = MaterialTheme.typography.labelSmall,
@@ -512,7 +515,7 @@ private fun PreviewBadge(label: String, look: QualityBadgeLook) {
 
 @Composable
 private fun PreviewOutput(style: PlayerStyle) {
-    when (style.outputDeviceLook) {
+    when (style.resolvedOutputDeviceLook) {
         OutputDeviceLook.MATCH_BUTTONS, OutputDeviceLook.ICON -> PreviewIcon(Icons.Filled.PhoneAndroid, style.controlStyle)
         OutputDeviceLook.CHIP -> PreviewBadge("This phone", QualityBadgeLook.CHIP)
         OutputDeviceLook.GLASS -> PreviewBadge("This phone", QualityBadgeLook.GLASS)

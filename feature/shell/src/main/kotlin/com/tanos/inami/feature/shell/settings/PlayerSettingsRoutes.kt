@@ -86,6 +86,7 @@ fun PlayerLookRoute(
         onVendorToggle = { toggle, shown -> rememberUndo(); settingsViewModel.setVendorPlayerToggle(toggle, shown) },
         onVendorAnimationSpeedChange = settingsViewModel::setVendorAnimationSpeed,
         onShrinkCoverChange = settingsViewModel::setDiscodShrinkCoverOnPause,
+        onClassicStyleChange = { rememberUndo(); settingsViewModel.setClassicPlayerStyle(it) },
         modifier = modifier,
     )
 }

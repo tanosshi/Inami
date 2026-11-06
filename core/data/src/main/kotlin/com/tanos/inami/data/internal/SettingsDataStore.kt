@@ -51,6 +51,7 @@ import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerStyle
+import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NotificationPlayerAction
 import com.tanos.inami.model.normalizeNotificationPlayerActions
 import com.tanos.inami.model.normalizeMaxConcurrentDownloads
@@ -483,6 +484,10 @@ internal class SettingsDataStore(
         }
         fun setDownloadOnWifiOnly(enabled: Boolean) { prefs[Keys.DOWNLOAD_WIFI_ONLY] = enabled }
         fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
+            setClassicPlayerStyle(look.classicPlayerStyle)
+        }
+        fun setClassicPlayerStyle(style: ClassicPlayerStyle) {
+            prefs[Keys.CLASSIC_PLAYER_STYLE] = settingsJson.encodeToString(style)
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
@@ -709,6 +714,7 @@ internal class SettingsDataStore(
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
+        val CLASSIC_PLAYER_STYLE = stringPreferencesKey("classic_player_style")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
@@ -1044,6 +1050,9 @@ internal class SettingsDataStore(
                 ?: defaults.discodShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
+            classicPlayerStyle = this[Keys.CLASSIC_PLAYER_STYLE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ClassicPlayerStyle>(encoded) }.getOrNull() }
+                ?: defaults.classicPlayerStyle,
             maxConcurrentDownloads = normalizeMaxConcurrentDownloads(
                 this[Keys.MAX_CONCURRENT_DOWNLOADS] ?: defaults.maxConcurrentDownloads,
             ),

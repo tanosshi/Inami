@@ -73,6 +73,7 @@ import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayButtonStyle
@@ -136,6 +137,7 @@ internal fun PlayerLookScreen(
     onVendorToggle: (VendorPlayerToggle, Boolean) -> Unit,
     onVendorAnimationSpeedChange: (AnimationSpeed) -> Unit,
     onShrinkCoverChange: (Boolean) -> Unit,
+    onClassicStyleChange: (ClassicPlayerStyle) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     palette: ArtworkPalette? = null,
@@ -220,6 +222,7 @@ internal fun PlayerLookScreen(
             onToggle = onVendorToggle,
             onAnimationSpeedChange = onVendorAnimationSpeedChange,
             onShrinkCoverChange = onShrinkCoverChange,
+            onClassicStyleChange = onClassicStyleChange,
             onDragHandleChange = onDragHandleChange,
         )
     }

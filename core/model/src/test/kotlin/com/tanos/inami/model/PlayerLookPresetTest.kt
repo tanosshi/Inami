@@ -48,19 +48,19 @@ class PlayerLookPresetTest {
     @Test
     fun `vendor presets only swap the player sheet`() {
         val glass = PlayerLookPreset.GLASS.applyTo(AppSettings())
-        val spotify = PlayerLookPreset.IMMERSING.applyTo(glass)
-        assertEquals(UiPreset.IMMERSING, spotify.uiPreset)
-        assertEquals(glass.playerStyle, spotify.playerStyle)
-        assertEquals(PlayerLookPreset.IMMERSING, PlayerLookPreset.detect(spotify))
-        val back = PlayerLookPreset.ARTWORK_FIRST.applyTo(spotify)
+        val classic = PlayerLookPreset.CLASSIC.applyTo(glass)
+        assertEquals(UiPreset.CLASSIC, classic.uiPreset)
+        assertEquals(glass.playerStyle, classic.playerStyle)
+        assertEquals(PlayerLookPreset.CLASSIC, PlayerLookPreset.detect(classic))
+        val back = PlayerLookPreset.ARTWORK_FIRST.applyTo(classic)
         assertEquals(UiPreset.DEFAULT, back.uiPreset)
         assertEquals(PlayerLookPreset.ARTWORK_FIRST, PlayerLookPreset.detect(back))
     }
 
     @Test
     fun `a vendor look with its progress bar changed reads as customised, like any other look`() {
-        val spotify = PlayerLookPreset.IMMERSING.applyTo(AppSettings())
-        assertNull(PlayerLookPreset.detect(spotify.copy(progressBarStyle = ProgressBarStyle.SLIM)))
+        val discod = PlayerLookPreset.DISCOD.applyTo(AppSettings())
+        assertNull(PlayerLookPreset.detect(discod.copy(progressBarStyle = ProgressBarStyle.SLIM)))
     }
 
     @Test
@@ -142,6 +142,25 @@ class PlayerLookPresetTest {
         val restored = after.withPlayerLookOf(before)
         assertEquals(PlayerLookPreset.SPOTLIGHT, PlayerLookPreset.detect(restored))
         assertEquals(true, restored.crossfadeEnabled)
+    }
+
+    @Test
+    fun `stored immersing names fall back to the default player and theme`() {
+        assertEquals(UiPreset.DEFAULT, UiPreset.fromStored("IMMERSING"))
+        assertEquals(UiPreset.DEFAULT, UiPreset.fromStored("SPOTIFY"))
+        assertEquals(ThemePresetId.DYNAMIC, ThemePresetId.fromStored("IMMERSING"))
+    }
+
+    @Test
+    fun `auto output device look follows the layout`() {
+        assertEquals(OutputDeviceLook.MATCH_BUTTONS, PlayerStyle().outputDeviceLook)
+        assertEquals(OutputDeviceLook.CHIP, PlayerLookPreset.ARTWORK_FIRST.applyTo(AppSettings()).playerStyle.resolvedOutputDeviceLook)
+        assertEquals(OutputDeviceLook.CHIP, PlayerLookPreset.LYRICS_FIRST.applyTo(AppSettings()).playerStyle.resolvedOutputDeviceLook)
+        val glass = PlayerLookPreset.GLASS.applyTo(AppSettings()).playerStyle
+        assertEquals(OutputDeviceLook.TEXT, glass.resolvedOutputDeviceLook)
+        assertEquals(OutputDevicePosition.CENTER_TOP_BAR, glass.outputDevicePosition)
+        assertEquals(PlayerHeaderStyle.NONE, glass.header)
+        assertEquals(true, glass.outputDeviceOnlyWithDevices)
     }
 
     @Test
