@@ -105,6 +105,8 @@ import com.tanos.inami.feature.shell.settings.SettingsCategory
 import com.tanos.inami.feature.shell.settings.MetadataInspectorScreen
 import com.tanos.inami.feature.shell.settings.MetadataEnricherSettingsRoute
 import com.tanos.inami.feature.shell.settings.equalizer.EqualizerRoute
+import com.tanos.inami.feature.shell.device.DeviceCapabilitiesRoute
+import com.tanos.inami.feature.shell.storage.StorageRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.settings.PlayerLookRoute
 import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
@@ -149,7 +151,6 @@ import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
-import com.tanos.inami.feature.shell.uipresets.ImmersingPlayerSheet
 import com.tanos.inami.feature.shell.uipresets.VendorPlayerTheme
 import com.tanos.inami.feature.shell.uipresets.ClassicPlayerSheet
 import com.tanos.inami.feature.streaming.StreamingScreen
@@ -269,12 +270,14 @@ private fun InamiShellContent(
     var showMetadataInspector by rememberSaveable { mutableStateOf(false) }
     var showMetadataEnricherSettings by rememberSaveable { mutableStateOf(false) }
     var showEqualizer by rememberSaveable { mutableStateOf(false) }
+    var showStorage by rememberSaveable { mutableStateOf(false) }
+    var showDeviceCapabilities by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
         showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
         showEqualizer || showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance ||
         showLogs || showBpmPredictor || showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab ||
-        showHeadGestures
+        showHeadGestures || showStorage || showDeviceCapabilities
 
     LaunchedEffect(backStack.topLevelRoute) {
         showFullPlayer = false
@@ -438,7 +441,6 @@ private fun InamiShellContent(
             selectedSettingsTargetId = null
         }
     }
-    val profileLetter = profileState.username.firstOrNull()?.uppercase() ?: "I"
     val openFullPlayer = {
         haptic.playerOpen()
         showFullPlayer = true
@@ -594,7 +596,7 @@ private fun InamiShellContent(
                 showMetadataInspector || showMetadataEnricherSettings || showEqualizer ||
                 showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance || showLogs || showBpmPredictor ||
                 showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab || showDownloads || showLibrarySources ||
-                showHeadGestures
+                showHeadGestures || showStorage || showDeviceCapabilities
             )
         CompositionLocalProvider(
             LocalOverlayBottomClearance provides if (overlayMiniPlayerVisible) overlayMiniPlayerHeight else 0.dp,
@@ -654,6 +656,8 @@ private fun InamiShellContent(
                     onOpenMetadataInspector = { showMetadataInspector = true },
                     onOpenEnricherSettings = { showMetadataEnricherSettings = true },
                     onOpenEqualizer = { showEqualizer = true },
+                    onOpenStorage = { showStorage = true },
+                    onOpenDeviceCapabilities = { showDeviceCapabilities = true },
                     onOpenHigherQualitySongs = {
                         showSettings = false
                         haptic.screenTransition()
@@ -730,6 +734,28 @@ private fun InamiShellContent(
             BackHandler { showEqualizer = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 EqualizerRoute(onNavigateUp = { showEqualizer = false })
+            }
+        }
+
+        AnimatedScreen(visible = showStorage) {
+            BackHandler { showStorage = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                StorageRoute(onNavigateUp = { showStorage = false })
+            }
+        }
+
+        AnimatedScreen(visible = showDeviceCapabilities) {
+            BackHandler { showDeviceCapabilities = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                DeviceCapabilitiesRoute(
+                    onNavigateUp = { showDeviceCapabilities = false },
+                    onOpenExternalAudio = {
+                        showDeviceCapabilities = false
+                        selectedSettingsCategory = SettingsCategory.EXTERNAL_AUDIO
+                        selectedSettingsTargetId = null
+                        showSettings = true
+                    },
+                )
             }
         }
 
@@ -975,7 +1001,7 @@ private fun InamiShellContent(
             contentWindowInsets = { WindowInsets(0) },
             dragHandle = null,
             sheetMaxWidth = if (isLandscape) Dp.Unspecified else BottomSheetDefaults.SheetMaxWidth,
-            shape = if (isLandscape || settings.uiPreset == UiPreset.IMMERSING) {
+            shape = if (isLandscape) {
                 RectangleShape
             } else {
                 RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
@@ -992,25 +1018,11 @@ private fun InamiShellContent(
                         )
                     }
                 }
-                UiPreset.IMMERSING -> ImmersingPlayerSheet(
-                    onClose = closePlayer,
-                    modifier = Modifier.fillMaxSize(),
-                    animationSpeed = settings.vendorAnimationSpeed,
-                    progressBarStyle = settings.progressBarStyle,
-                    progressBarStateStyles = settings.progressBarStateStyles,
-                    fluidProgressEnabled = settings.fluidProgressEnabled,
-                    showLike = settings.playerShowLike,
-                    showShuffle = settings.playerShowShuffle,
-                    showSleepTimer = settings.playerTopShowSleepTimer,
-                    showShare = settings.playerShowShare,
-                    showLyrics = settings.playerShowLyrics,
-                )
                 UiPreset.CLASSIC -> ClassicPlayerSheet(
                     onClose = closePlayer,
-                    avatarUrl = profileState.avatarUrl,
-                    profileLetter = profileLetter,
                     modifier = Modifier.fillMaxSize(),
-                    animationSpeed = settings.vendorAnimationSpeed,
+                    style = settings.classicPlayerStyle,
+                    online = !settings.networking.isOffline,
                     progressBarStyle = settings.progressBarStyle,
                     progressBarStateStyles = settings.progressBarStateStyles,
                     fluidProgressEnabled = settings.fluidProgressEnabled,
@@ -1091,6 +1103,8 @@ private fun InamiShellContent(
         showBpmPredictor = false
         showRecommendationAnalysis = false
         showTelemetry = false
+        showStorage = false
+        showDeviceCapabilities = false
         cancelAndCloseLastFm()
         showMetadataInspector = false
         showMetadataEnricherSettings = false
@@ -1197,7 +1211,7 @@ private fun ShellMiniPlayer(
 
 const val MINI_PLAYER_TEST_TAG = "mini_player"
 
-private val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
+internal val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
 
 @Composable
 private fun OverlayMiniPlayerHost(

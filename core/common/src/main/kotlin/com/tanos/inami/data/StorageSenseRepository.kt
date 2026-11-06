@@ -1,0 +1,42 @@
+package com.tanos.inami.data
+
+import com.tanos.inami.model.ForgottenQuery
+import com.tanos.inami.model.ForgottenTracksResult
+import com.tanos.inami.model.LibraryFormatUsage
+import com.tanos.inami.model.StorageCleanTarget
+import com.tanos.inami.model.StorageSnapshot
+
+/** Measures Inami's footprint and the music library, cleans caches and finds tracks nobody listens to anymore. */
+interface StorageSenseRepository {
+    /** Walks app folders and queries the library; IO-bound, call off the main thread. */
+    suspend fun measure(): StorageSnapshot
+
+    /** Runs each target in order and returns the bytes freed (database-only targets count as 0). */
+    suspend fun clean(targets: Set<StorageCleanTarget>): Long
+
+    suspend fun forgottenTracks(query: ForgottenQuery): ForgottenTracksResult
+
+    /** Hides songs from forgotten tracks until [resetKept]. */
+    suspend fun keep(songIds: Collection<Long>)
+
+    suspend fun resetKept()
+
+    /** Library songs per format, without walking any folder; cheap enough for capability checks. */
+    suspend fun libraryFormats(): List<LibraryFormatUsage>
+
+    /** Song ids sitting in the recycling bin, which still hold their files until the bin is emptied. */
+    suspend fun recycledSongIds(): List<Long>
+}
+
+/**
+ * One cache another module owns. Modules contribute these into a set so Storage Sense can measure and clear
+ * caches it cannot see, such as Media3's stream cache, without depending on their module.
+ */
+interface StorageCleaner {
+    val target: StorageCleanTarget
+
+    suspend fun sizeBytes(): Long
+
+    /** Clears what is safe to clear right now and returns the bytes freed. */
+    suspend fun clean(): Long
+}

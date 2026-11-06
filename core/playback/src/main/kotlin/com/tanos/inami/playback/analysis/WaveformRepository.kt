@@ -156,8 +156,8 @@ class WaveformRepositoryImpl @Inject constructor(
         .digest(toByteArray())
         .joinToString("") { "%02x".format(it.toInt() and 0xff) }
 
-    private companion object {
-        const val TAG = "WaveformRepository"
+    internal companion object {
+        private const val TAG = "WaveformRepository"
         const val CACHE_DIR = "waveforms"
         const val MAGIC = 0x49574631 // "IWF1"
         const val CACHE_FORMAT_VERSION = 2

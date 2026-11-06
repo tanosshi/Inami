@@ -1,52 +1,62 @@
 package com.tanos.inami.feature.shell.settings.equalizer
 
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.InamiTooltip
-import androidx.compose.foundation.layout.Box
-import com.tanos.inami.designsystem.component.predictiveBack
-import com.tanos.inami.designsystem.component.rememberPredictiveBack
-import androidx.compose.foundation.lazy.rememberLazyListState
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoMode
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,21 +67,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiTooltip
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.MorphingShapeBadge
+import com.tanos.inami.designsystem.component.predictiveBack
+import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.model.EqualizerBand
+import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.EqualizerUiMode
-import com.tanos.inami.playback.audio.equalizer.FilterCoefficientFactory
+import com.tanos.inami.model.formatGain
 import kotlin.math.log10
-import kotlin.math.pow
-import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
 fun EqualizerRoute(
@@ -131,7 +154,6 @@ fun EqualizerRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EqualizerScreen(
     state: EqualizerUiState,
@@ -147,19 +169,19 @@ fun EqualizerScreen(
     assignments: @Composable () -> Unit,
     importExport: @Composable () -> Unit,
 ) {
-    val haptic = LocalHapticController.current
+    val enabled = state.settings.enabled
+    val editorAlpha by animateFloatAsState(
+        targetValue = if (enabled) 1f else 0.55f,
+        animationSpec = InamiMotion.current.effects(),
+        label = "equalizerEditorAlpha",
+    )
     Scaffold(
         topBar = {
             InamiTopBar(
                 title = "Equalizer",
                 onNavigateUp = onNavigateUp,
                 navigationLabel = "Navigate up",
-                actions = {
-                    InamiSwitch(
-                        checked = state.settings.enabled,
-                        onCheckedChange = { haptic.toggleSwitch(); onEnabledChange(it) },
-                    )
-                },
+                actions = { PowerToggle(enabled, onEnabledChange) },
             )
         },
     ) { padding ->
@@ -175,217 +197,303 @@ fun EqualizerScreen(
                 contentPadding = PaddingValues(
                     start = horizontalPadding,
                     end = horizontalPadding,
+                    top = 8.dp,
                     bottom = 32.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                item {
-                    EqualizerOverview(
+                item(key = "hero") {
+                    EqualizerHero(
                         state = state,
+                        onEnable = { onEnabledChange(true) },
                         onSave = onSave,
                         onRevert = onRevert,
-                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item {
-                    PresetCarousel(
+                item(key = "presets") {
+                    PresetToggleRow(
                         state = state,
                         onPresetSelected = onPresetSelected,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item { graphEditor() }
-                item { listeningLab() }
-                item {
-                    EqualizerModeSelector(
-                        state = state,
-                        onUiModeChange = onUiModeChange,
+                item(key = "graph") { Box(Modifier.alpha(editorAlpha)) { graphEditor() } }
+                item(key = "lab") { listeningLab() }
+                item(key = "mode") {
+                    InamiConnectedChoiceGroup(
+                        options = EqualizerUiMode.entries,
+                        selected = state.settings.uiMode,
+                        onSelect = onUiModeChange,
+                        label = { it.label() },
+                        icon = { it.icon() },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                item { frequencyEditor() }
-                item { assignments() }
-                item { importExport() }
+                item(key = "editor") { Box(Modifier.alpha(editorAlpha)) { frequencyEditor() } }
+                item(key = "assignments") { assignments() }
+                item(key = "io") { importExport() }
             }
         }
     }
 }
 
+/** Power morphs from a rounded square (off) to a full circle (on), the M3 Expressive toggle shape. */
 @Composable
-private fun EqualizerOverview(
+private fun PowerToggle(enabled: Boolean, onEnabledChange: (Boolean) -> Unit) {
+    val haptic = LocalHapticController.current
+    val label = if (enabled) "Turn equalizer off" else "Turn equalizer on"
+    InamiTooltip(label) {
+        FilledIconToggleButton(
+            checked = enabled,
+            onCheckedChange = {
+                if (it) haptic.successPulse() else haptic.toggleSwitch()
+                onEnabledChange(it)
+            },
+            shapes = IconButtonDefaults.toggleableShapes(),
+            modifier = Modifier.padding(end = 8.dp),
+        ) {
+            Icon(Icons.Filled.PowerSettingsNew, contentDescription = label)
+        }
+    }
+}
+
+@Composable
+private fun EqualizerHero(
     state: EqualizerUiState,
+    onEnable: () -> Unit,
     onSave: () -> Unit,
     onRevert: () -> Unit,
-    modifier: Modifier,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    val statusColor by animateColorAsState(
-        targetValue = if (state.isDirty) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "Equalizer save status color",
+    val colors = MaterialTheme.colorScheme
+    val enabled = state.settings.enabled
+    val container by animateColorAsState(
+        if (enabled) colors.primaryContainer else colors.surfaceContainerHigh,
+        motion.effects(),
+        label = "equalizerHeroContainer",
     )
-    val revertContentColor by animateColorAsState(
-        targetValue = if (state.isDirty) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "Equalizer revert color",
+    val content by animateColorAsState(
+        if (enabled) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        motion.effects(),
+        label = "equalizerHeroContent",
     )
-    val saveContainerColor by animateColorAsState(
-        targetValue = if (state.isDirty) {
-            MaterialTheme.colorScheme.primary
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "Equalizer save container color",
-    )
-    val saveContentColor by animateColorAsState(
-        targetValue = if (state.isDirty) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-        },
-        animationSpec = InamiMotion.current.fastEffects(),
-        label = "Equalizer save content color",
-    )
+    val accent = if (enabled) colors.primary else colors.outline
+    val preset = state.activePreset
+    Surface(
+        shape = RoundedCornerShape(32.dp),
+        color = container,
+        contentColor = content,
+        modifier = Modifier.fillMaxWidth().animateContentSize(motion.spatial()),
+    ) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                MorphingShapeBadge(
+                    from = MaterialShapes.Cookie9Sided,
+                    to = MaterialShapes.Sunny,
+                    morphed = enabled,
+                    color = accent,
+                    rotation = if (state.isDirty) 30f else 0f,
+                    modifier = Modifier.size(64.dp),
+                ) {
+                    Icon(
+                        Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        tint = if (enabled) colors.onPrimary else colors.surface,
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (enabled) "Now shaping your sound" else "Equalizer is off",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    AnimatedContent(
+                        targetState = preset.name,
+                        transitionSpec = {
+                            (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 3 }) togetherWith
+                                (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 3 })
+                        },
+                        label = "Preset name",
+                    ) { name ->
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.headlineMediumEmphasized,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    preset.description?.takeIf(String::isNotBlank)?.let { description ->
+                        Text(
+                            description,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = content.copy(alpha = 0.8f),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        AnimatedContent(
-            targetState = state.activePreset.name,
-            transitionSpec = {
-                (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 3 }) togetherWith
-                    (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 3 })
-            },
-            label = "Preset name",
-        ) { name ->
-            Text(name, style = MaterialTheme.typography.headlineSmall)
-        }
-        AnimatedContent(
-            targetState = state.activePreset.description ?: "Custom equalizer preset",
-            transitionSpec = {
-                (fadeIn(motion.effects()) + slideInVertically(motion.spatial()) { it / 4 }) togetherWith
-                    (fadeOut(motion.effects()) + slideOutVertically(motion.spatial()) { -it / 4 })
-            },
-            modifier = Modifier.animateContentSize(InamiMotion.current.spatial()),
-            label = "Preset description",
-        ) { description ->
-            Text(
-                description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ResponsePreview(
+                preset = preset,
+                line = accent,
+                modifier = Modifier.fillMaxWidth().height(72.dp),
             )
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AnimatedContent(
-                targetState = state.isDirty,
-                transitionSpec = {
-                    (fadeIn(motion.fastEffects()) + slideInVertically(motion.fastSpatial()) { it / 2 }) togetherWith
-                        (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 2 })
-                },
-                modifier = Modifier.weight(1f),
-                label = "Equalizer save status",
-            ) { isDirty ->
-                Text(
-                    if (isDirty) "Unsaved changes" else "Saved",
-                    color = statusColor,
-                )
-            }
-            TextButton(
-                onClick = { haptic.quickClick(); onRevert() },
-                enabled = state.isDirty,
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = revertContentColor,
-                    disabledContentColor = revertContentColor,
-                ),
-                shapes = ButtonDefaults.shapes(),
+
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Revert")
+                HeroChip(Icons.Filled.Tune, "${preset.bands.size} bands", content)
+                HeroChip(Icons.Filled.Headphones, state.outputRoute.label, content)
+                HeroChip(Icons.AutoMirrored.Filled.VolumeDown, "Preamp ${formatGain(preset.preamp.userPreampDb)}", content)
+                if (state.settings.assignmentAutomationEnabled) HeroChip(Icons.Filled.AutoMode, "Follows output", content)
             }
-            Button(
-                onClick = { haptic.successPulse(); onSave() },
-                enabled = state.isDirty,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = saveContainerColor,
-                    contentColor = saveContentColor,
-                    disabledContainerColor = saveContainerColor,
-                    disabledContentColor = saveContentColor,
-                ),
-                shapes = ButtonDefaults.shapes(),
+
+            AnimatedVisibility(
+                visible = !enabled,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
             ) {
-                Text("Save")
+                Button(
+                    onClick = { haptic.successPulse(); onEnable() },
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Icon(Icons.Filled.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text("Turn on to hear your edits")
+                }
             }
-        }
-        state.errorMessage?.let { message ->
-            Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+
+            AnimatedVisibility(
+                visible = state.isDirty,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+            ) {
+                Surface(shape = RoundedCornerShape(20.dp), color = colors.surfaceContainerLowest) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(Modifier.size(8.dp).background(colors.tertiary, CircleShape))
+                        Text(
+                            "Unsaved changes",
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = colors.onSurface,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { haptic.quickClick(); onRevert() }, shapes = ButtonDefaults.shapes()) {
+                            Text("Revert")
+                        }
+                        Button(onClick = { haptic.successPulse(); onSave() }, shapes = ButtonDefaults.shapes()) {
+                            Text(if (state.sourcePresetKind == PresetKind.BUILT_IN) "Save as new" else "Save")
+                        }
+                    }
+                }
+            }
+
+            state.errorMessage?.let { message ->
+                Text(message, color = colors.error, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
 
 @Composable
-private fun PresetCarousel(
+private fun HeroChip(icon: ImageVector, label: String, content: Color) {
+    Surface(shape = CircleShape, color = content.copy(alpha = 0.1f), contentColor = content) {
+        Row(
+            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge.tabularFigures(), maxLines = 1)
+        }
+    }
+}
+
+/** The preset's summed response as a soft filled curve; the full editor stays below. */
+@Composable
+private fun ResponsePreview(preset: EqualizerPreset, line: Color, modifier: Modifier = Modifier) {
+    val response = remember(preset) { calculateResponse(preset) }
+    val midline = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
+    val path = remember { Path() }
+    val fill = remember { Path() }
+    val description = remember(response) {
+        val peak = response.maxByOrNull { kotlin.math.abs(it.gainDb) }
+        if (peak == null || kotlin.math.abs(peak.gainDb) < 0.1) "Flat response" else "Largest change ${formatGain(peak.gainDb)}"
+    }
+    Canvas(modifier.semantics { contentDescription = description }) {
+        val range = maxOf(6.0, response.maxOfOrNull { kotlin.math.abs(it.gainDb) } ?: 0.0) * 1.15
+        fun x(frequency: Double) = (log10(frequency / 20.0) / 3.0).toFloat() * size.width
+        fun y(gain: Double) = ((range - gain.coerceIn(-range, range)) / (2 * range)).toFloat() * size.height
+        val zero = size.height / 2f
+        drawLine(midline, Offset(0f, zero), Offset(size.width, zero), strokeWidth = 1.dp.toPx())
+        path.reset()
+        fill.reset()
+        fill.moveTo(0f, zero)
+        response.forEachIndexed { index, point ->
+            val px = x(point.frequencyHz)
+            val py = y(point.gainDb)
+            if (index == 0) path.moveTo(px, py) else path.lineTo(px, py)
+            fill.lineTo(px, py)
+        }
+        fill.lineTo(size.width, zero)
+        fill.close()
+        drawPath(fill, Brush.verticalGradient(listOf(line.copy(alpha = 0.32f), line.copy(alpha = 0.04f))))
+        drawPath(path, line, style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round))
+    }
+}
+
+/** Presets as M3 Expressive toggle buttons: the chosen one fills and squares off its corners. */
+@Composable
+private fun PresetToggleRow(
     state: EqualizerUiState,
     onPresetSelected: (String) -> Unit,
     modifier: Modifier,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
+    val listState = rememberLazyListState()
+    val selectedIndex = state.presets.indexOfFirst { it.id == state.sourcePresetId }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) listState.animateScrollToItem(selectedIndex)
+    }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Presets", style = MaterialTheme.typography.titleMedium)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Presets", style = MaterialTheme.typography.titleMediumEmphasized)
+        LazyRow(state = listState, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(state.presets, key = EqualizerPreset::id) { preset ->
-                val edited = state.isDirty && preset.id == state.sourcePresetId
-                FilterChip(
-                    shape = MaterialTheme.shapes.extraLargeIncreased,
-                    selected = preset.id == state.sourcePresetId,
-                    onClick = { haptic.quickClick(); onPresetSelected(preset.id) },
-                    label = {
-                        AnimatedContent(
-                            targetState = if (edited) "${preset.name} · Edited" else preset.name,
-                            transitionSpec = {
-                                (fadeIn(motion.fastEffects()) + slideInVertically(motion.fastSpatial()) { it / 2 }) togetherWith
-                                    (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 2 })
-                            },
-                            label = "Preset edited state",
-                        ) { label ->
-                            Text(label)
+                val selected = preset.id == state.sourcePresetId
+                val edited = state.isDirty && selected
+                ToggleButton(
+                    checked = selected,
+                    onCheckedChange = {
+                        if (!selected) {
+                            haptic.pillTabSwitch()
+                            onPresetSelected(preset.id)
                         }
                     },
-                )
+                    shapes = ToggleButtonDefaults.shapes(),
+                ) {
+                    AnimatedContent(
+                        targetState = edited,
+                        transitionSpec = {
+                            (fadeIn(motion.fastEffects()) + slideInVertically(motion.fastSpatial()) { it / 2 }) togetherWith
+                                (fadeOut(motion.fastEffects()) + slideOutVertically(motion.fastSpatial()) { -it / 2 })
+                        },
+                        label = "Preset edited state",
+                    ) { isEdited ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (isEdited) Box(Modifier.size(6.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                            Text(preset.name, maxLines = 1)
+                        }
+                    }
+                }
             }
-        }
-    }
-}
-
-@Composable
-private fun EqualizerModeSelector(
-    state: EqualizerUiState,
-    onUiModeChange: (EqualizerUiMode) -> Unit,
-    modifier: Modifier,
-) {
-    val haptic = LocalHapticController.current
-    Row(
-        modifier.animateContentSize(InamiMotion.current.spatial()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        EqualizerUiMode.entries.forEach { mode ->
-            FilterChip(
-                shape = MaterialTheme.shapes.extraLargeIncreased,
-                selected = state.settings.uiMode == mode,
-                onClick = { haptic.quickClick(); onUiModeChange(mode) },
-                label = { Text(mode.name.lowercase().replaceFirstChar(Char::uppercase)) },
-            )
         }
     }
 }
@@ -435,7 +543,7 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                 Button(
                     enabled = name.isNotBlank(),
                     onClick = {
-                        haptic.quickClick()
+                        haptic.successPulse()
                         viewModel.saveWorkingPreset(
                             name,
                             description,
@@ -452,7 +560,11 @@ private fun SavePresetDialog(state: EqualizerUiState, viewModel: EqualizerViewMo
                 }
             }
         },
-        dismissButton = { TextButton(onClick = { haptic.quickClick(); viewModel.dismissSaveDialog() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") } },
+        dismissButton = {
+            TextButton(onClick = { haptic.quickClick(); viewModel.dismissSaveDialog() }, shapes = ButtonDefaults.shapes()) {
+                Text("Cancel")
+            }
+        },
     )
 }
 
@@ -478,103 +590,23 @@ private fun UnsavedChangesDialog(state: EqualizerUiState, viewModel: EqualizerVi
         },
         dismissButton = {
             Row {
-                TextButton(onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() }, shapes = ButtonDefaults.shapes()) { Text("Discard changes") }
-                TextButton(onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { haptic.quickClick(); viewModel.discardPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
+                    Text("Discard changes")
+                }
+                TextButton(onClick = { haptic.quickClick(); viewModel.cancelPendingNavigation() }, shapes = ButtonDefaults.shapes()) {
+                    Text("Cancel")
+                }
             }
         },
     )
 }
-@Composable
-private fun BandCard(
-    band: EqualizerBand,
-    advanced: Boolean,
-    onBandChange: (String, (EqualizerBand) -> EqualizerBand) -> Unit,
-) {
-    val frequencyTicks = rememberSliderDetentHaptics(0f..1f)
-    val gainTicks = rememberSliderDetentHaptics(-24f..24f, detents = 48)
-    val qTicks = rememberSliderDetentHaptics(0.05f..10f)
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shape = MaterialTheme.shapes.largeIncreased,
-    ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(band.label ?: band.type.name.replace('_', ' '), style = MaterialTheme.typography.titleSmall)
-            if (advanced) {
-                Text("${band.frequencyHz.toInt()} Hz", style = MaterialTheme.typography.labelMedium)
-                Slider(
-                    value = frequencyToSlider(band.frequencyHz),
-                    onValueChange = { value ->
-                        frequencyTicks(value)
-                        onBandChange(band.id) { it.copy(frequencyHz = sliderToFrequency(value)) }
-                    },
-                    valueRange = 0f..1f,
-                )
-            }
-            Text("Gain ${"%.1f".format(band.gainDb)} dB", style = MaterialTheme.typography.labelMedium)
-            Slider(
-                value = band.gainDb.toFloat(),
-                onValueChange = { value -> gainTicks(value); onBandChange(band.id) { it.copy(gainDb = value.toDouble()) } },
-                valueRange = -24f..24f,
-            )
-            if (advanced) {
-                Text("Q ${"%.2f".format(band.q)}", style = MaterialTheme.typography.labelMedium)
-                Slider(
-                    value = band.q.toFloat(),
-                    onValueChange = { value -> qTicks(value); onBandChange(band.id) { it.copy(q = value.toDouble()) } },
-                    valueRange = 0.05f..10f,
-                )
-            }
-        }
-    }
+
+private fun EqualizerUiMode.label(): String = when (this) {
+    EqualizerUiMode.SIMPLE -> "Simple"
+    EqualizerUiMode.ADVANCED -> "Advanced"
 }
 
-@Composable
-private fun EqualizerResponseGraph(
-    preset: EqualizerPreset,
-    spectrumLevelsDb: FloatArray,
-    modifier: Modifier = Modifier,
-) {
-    val response = remember(preset) {
-        val sampleRate = 48_000
-        val sections = preset.bands.filter(EqualizerBand::enabled)
-            .flatMap { FilterCoefficientFactory.create(it, sampleRate) }
-        List(128) { index ->
-            val frequency = 20.0 * (20_000.0 / 20.0).pow(index.toDouble() / 127.0)
-            val db = preset.preamp.userPreampDb + sections.sumOf { it.magnitudeDb(frequency, sampleRate) }
-            frequency to db.coerceIn(-36.0, 36.0)
-        }
-    }
-    val grid = MaterialTheme.colorScheme.outlineVariant
-    val line = MaterialTheme.colorScheme.primary
-    val spectrumColor = MaterialTheme.colorScheme.tertiary
-    Canvas(modifier.background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.extraLarge)) {
-        repeat(7) { index ->
-            val y = size.height * index / 6f
-            drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f)
-        }
-        if (spectrumLevelsDb.size > 1) {
-            val spectrumPath = Path().apply { moveTo(0f, size.height) }
-            spectrumLevelsDb.forEachIndexed { index, db ->
-                val x = size.width * index / (spectrumLevelsDb.size - 1)
-                val y = ((0f - db.coerceIn(-90f, 0f)) / 90f * size.height).coerceIn(0f, size.height)
-                spectrumPath.lineTo(x, y)
-            }
-            spectrumPath.lineTo(size.width, size.height)
-            spectrumPath.close()
-            drawPath(spectrumPath, spectrumColor.copy(alpha = 0.22f))
-        }
-        val path = Path()
-        response.forEachIndexed { index, (_, db) ->
-            val x = size.width * index / (response.size - 1)
-            val y = ((36.0 - db) / 72.0 * size.height).toFloat()
-            if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
-        }
-        drawPath(path, line, style = Stroke(width = 3.dp.toPx()))
-    }
+private fun EqualizerUiMode.icon(): ImageVector = when (this) {
+    EqualizerUiMode.SIMPLE -> Icons.Filled.GraphicEq
+    EqualizerUiMode.ADVANCED -> Icons.Filled.Tune
 }
-
-private fun frequencyToSlider(frequency: Double): Float =
-    (log10(frequency.coerceIn(20.0, 20_000.0) / 20.0) / log10(1_000.0)).toFloat()
-
-private fun sliderToFrequency(value: Float): Double =
-    20.0 * 1_000.0.pow(value.coerceIn(0f, 1f).toDouble())
