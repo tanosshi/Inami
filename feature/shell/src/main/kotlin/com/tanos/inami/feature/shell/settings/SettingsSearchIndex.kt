@@ -29,6 +29,7 @@ internal enum class SettingsSearchId {
     SOUNDCLOUD,
     SOULSEEK,
     DOWNLOAD_RESOLVED_SONGS,
+    DOWNLOAD_WIFI_ONLY,
     DOWNLOAD_FOLDER,
     EXTRA_SEARCH_INFORMATION,
     FLOATING_LYRICS,
@@ -334,6 +335,12 @@ internal val settingsSearchEntries = listOf(
         "Downloads",
         "Download resolved songs",
         "Save resolved online songs into the library and replace temporary entries.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DOWNLOAD_WIFI_ONLY,
+        "Downloads",
+        "Download on Wi-Fi only",
+        "Queued downloads wait for Wi-Fi and never use mobile data.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.DOWNLOAD_FOLDER,

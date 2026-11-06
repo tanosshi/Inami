@@ -158,7 +158,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
         playlistRepository.pendingCrossSyncDownloads().forEach { pending ->
             when (val state = records[pending.downloadId]?.state) {
                 null -> playlistRepository.removePendingCrossSyncDownload(pending.downloadId)
-                DownloadState.Queued, is DownloadState.Running -> observePendingDownload(pending)
+                DownloadState.Queued, is DownloadState.Running, DownloadState.Paused -> observePendingDownload(pending)
                 else -> handleTerminalState(pending, state)
             }
         }
@@ -212,6 +212,7 @@ internal class CrossSyncTrackDownloaderImpl @Inject constructor(
                 errorReason = "Download cancelled",
             )
             DownloadState.Queued,
+            DownloadState.Paused,
             is DownloadState.Running,
             is DownloadState.WaitingForPermission,
             -> Unit

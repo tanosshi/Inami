@@ -55,9 +55,14 @@ class DownloadsViewModel @Inject constructor(
             settingsRepository.observeSettings(),
             titles,
             feedback,
-        ) { downloads, settings, titleMap, currentFeedback ->
+            downloadRepository.observeMeteredNetwork(),
+        ) { downloads, settings, titleMap, currentFeedback, metered ->
             DownloadsUiState(
                 items = downloads.toSortedItems(titleMap),
+                loaded = true,
+                wifiOnly = settings.downloadOnWifiOnly,
+                onMeteredNetwork = metered,
+                maxConcurrentDownloads = settings.maxConcurrentDownloads,
                 downloadTreeUri = settings.downloadTreeUri,
                 defaultFormat = settings.defaultDownloadFormat,
                 allowLossyToFlac = settings.allowLossyToFlac,
@@ -147,21 +152,82 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch { downloadRepository.clearCompleted() }
     }
 
-    fun retry(id: String) {
-        val payload = retryPayloads.value[id] ?: run {
-            message.value = "Nothing to retry."
-            return
+    fun pause(id: String) {
+        viewModelScope.launch {
+            if (!downloadRepository.pause(id)) message.value = "This download can't be paused. Cancel it and start it again instead."
         }
-        download(payload.track, payload.format, payload.embedThumbnail)
+    }
+
+    fun resume(id: String) {
+        viewModelScope.launch { downloadRepository.resume(id) }
+    }
+
+    fun pauseAll() {
+        val count = uiState.value.items.count { it.state.isPausable }
+        viewModelScope.launch {
+            downloadRepository.pauseAll()
+            message.value = if (count == 1) "Paused 1 download" else "Paused $count downloads"
+        }
+    }
+
+    fun resumeAll() {
+        viewModelScope.launch { downloadRepository.resumeAll() }
+    }
+
+    fun cancelAll() {
+        val count = uiState.value.items.count { it.state.isPausable || it.state == DownloadState.Paused }
+        viewModelScope.launch {
+            downloadRepository.cancelAll()
+            message.value = if (count == 1) "Stopped 1 download" else "Stopped $count downloads"
+        }
+    }
+
+    fun retryFailed() {
+        viewModelScope.launch {
+            val started = downloadRepository.retryFailed()
+            message.value = when (started) {
+                0 -> "Nothing could be retried. Start those songs again from search."
+                1 -> "Retrying 1 download"
+                else -> "Retrying $started downloads"
+            }
+        }
+    }
+
+    fun setWifiOnly(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setDownloadOnWifiOnly(enabled) }
+    }
+
+    fun setMaxConcurrentDownloads(value: Int) {
+        viewModelScope.launch { settingsRepository.setMaxConcurrentDownloads(value) }
+    }
+
+    fun setDefaultFormat(format: DownloadFormat) {
+        viewModelScope.launch { settingsRepository.setDefaultDownloadFormat(format) }
+    }
+
+    fun setDownloadFolder(folderUri: String) {
+        viewModelScope.launch { settingsRepository.setDownloadTreeUri(folderUri) }
+    }
+
+    fun retry(id: String) {
+        viewModelScope.launch {
+            if (downloadRepository.retry(id)) return@launch
+            val payload = retryPayloads.value[id] ?: run {
+                message.value = "Nothing to retry. Start the song again from search."
+                return@launch
+            }
+            download(payload.track, payload.format, payload.embedThumbnail)
+        }
     }
 
     fun retryToFolder(id: String, folderUri: String) {
-        val payload = retryPayloads.value[id] ?: run {
-            message.value = "Nothing to retry."
-            return
-        }
         viewModelScope.launch {
             settingsRepository.setDownloadTreeUri(folderUri)
+            if (downloadRepository.retry(id, folderUri)) return@launch
+            val payload = retryPayloads.value[id] ?: run {
+                message.value = "Nothing to retry. Start the song again from search."
+                return@launch
+            }
             download(payload.track, payload.format, payload.embedThumbnail)
         }
     }
@@ -185,9 +251,9 @@ class DownloadsViewModel @Inject constructor(
                         is DownloadState.WaitingForPermission -> message.value =
                             "${state.reason} ${state.recoveryAction}."
                         DownloadState.Cancelled -> message.value = "Download cancelled: \"$title\""
-                        DownloadState.Queued, is DownloadState.Running -> Unit
+                        DownloadState.Queued, DownloadState.Paused, is DownloadState.Running -> Unit
                     }
-                    state is DownloadState.Queued || state is DownloadState.Running
+                    state is DownloadState.Queued || state is DownloadState.Running || state is DownloadState.Paused
                 }
                 .collect()
         }
@@ -210,6 +276,7 @@ class DownloadsViewModel @Inject constructor(
         is DownloadState.Completed -> "Saved \"$title\" as ${format.name} to $libraryUri"
         is DownloadState.Failed -> "Download failed for \"$title\": $reason"
         DownloadState.Cancelled -> "Download cancelled: \"$title\""
+        DownloadState.Paused -> "Paused \"$title\""
     }
 
     private fun DownloadFailureKind.failureHint(): String = when (this) {
@@ -235,10 +302,11 @@ class DownloadsViewModel @Inject constructor(
     private fun DownloadState.sortKey(): Int = when (this) {
         is DownloadState.Running -> 0
         DownloadState.Queued -> 1
-        is DownloadState.WaitingForPermission -> 2
-        is DownloadState.Failed -> 3
-        DownloadState.Cancelled -> 4
-        is DownloadState.Completed -> 5
+        DownloadState.Paused -> 2
+        is DownloadState.WaitingForPermission -> 3
+        is DownloadState.Failed -> 4
+        DownloadState.Cancelled -> 5
+        is DownloadState.Completed -> 6
     }
 
     private data class RetryPayload(

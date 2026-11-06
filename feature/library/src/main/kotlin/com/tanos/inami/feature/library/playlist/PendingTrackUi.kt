@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CloudSync
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
@@ -115,6 +116,7 @@ internal fun PendingTrackRow(
         append(" · ")
         when (val state = item.downloadState) {
             DownloadState.Queued -> withStyle(SpanStyle(color = progressColor)) { append("Waiting") }
+            DownloadState.Paused -> append("Paused")
             is DownloadState.Running -> withStyle(SpanStyle(color = progressColor)) {
                 append("Downloading ${(state.progress.coerceIn(0f, 1f) * 100).roundToInt()}%")
             }
@@ -187,6 +189,12 @@ internal fun PendingTrackRow(
                 modifier = Modifier.padding(12.dp).size(24.dp),
             )
             DownloadState.Queued, is DownloadState.Completed -> LoadingIndicator(
+                modifier = Modifier.padding(12.dp).size(24.dp),
+            )
+            DownloadState.Paused -> Icon(
+                Icons.Rounded.Pause,
+                contentDescription = "Download paused",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(12.dp).size(24.dp),
             )
             else -> IconButton(onClick = onRetry, shapes = IconButtonDefaults.shapes()) {

@@ -545,6 +545,7 @@ fun SettingsRoute(
             onExportSyncedLyrics = { haptic.quickClick(); lyricsExportTreePicker.launch(null) },
             onStreamLikeDownloadSourceChange = viewModel::setStreamLikeDownloadSource,
             onMaxConcurrentDownloadsChange = viewModel::setMaxConcurrentDownloads,
+            onDownloadOnWifiOnlyChange = viewModel::setDownloadOnWifiOnly,
             onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
             onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(null) },
             onYouTubeMusicBrowserLogin = { haptic.quickClick(); showYouTubeMusicBrowser = true },

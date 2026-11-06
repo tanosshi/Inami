@@ -481,6 +481,7 @@ internal class SettingsDataStore(
         fun setMaxConcurrentDownloads(value: Int) {
             prefs[Keys.MAX_CONCURRENT_DOWNLOADS] = normalizeMaxConcurrentDownloads(value)
         }
+        fun setDownloadOnWifiOnly(enabled: Boolean) { prefs[Keys.DOWNLOAD_WIFI_ONLY] = enabled }
         fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
@@ -696,6 +697,7 @@ internal class SettingsDataStore(
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
         val MAX_CONCURRENT_DOWNLOADS = intPreferencesKey("max_concurrent_downloads")
+        val DOWNLOAD_WIFI_ONLY = booleanPreferencesKey("download_wifi_only")
         val STREAM_LIKE_DOWNLOAD_SOURCE = stringPreferencesKey("stream_like_download_source")
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
@@ -1045,6 +1047,7 @@ internal class SettingsDataStore(
             maxConcurrentDownloads = normalizeMaxConcurrentDownloads(
                 this[Keys.MAX_CONCURRENT_DOWNLOADS] ?: defaults.maxConcurrentDownloads,
             ),
+            downloadOnWifiOnly = this[Keys.DOWNLOAD_WIFI_ONLY] ?: defaults.downloadOnWifiOnly,
             streamLikeDownloadSource = enumOrDefault(
                 this[Keys.STREAM_LIKE_DOWNLOAD_SOURCE],
                 defaults.streamLikeDownloadSource,
