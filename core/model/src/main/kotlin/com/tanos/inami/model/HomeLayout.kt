@@ -76,8 +76,6 @@ internal object HomeSectionListSerializer :
 data class HomeLayout(
     @Serializable(with = HomeSectionListSerializer::class)
     val sections: List<HomeSectionSetting> = DEFAULT_SECTIONS,
-    /** Show a hint card where a section has nothing to show yet instead of hiding it. */
-    val showPlaceholders: Boolean = true,
     val dataSources: Set<HomeDataSource> = HomeDataSource.entries.toSet(),
     val newReleases: NewReleaseSettings = NewReleaseSettings(),
     val ranges: Map<HomeSection, HomeRange> = emptyMap(),

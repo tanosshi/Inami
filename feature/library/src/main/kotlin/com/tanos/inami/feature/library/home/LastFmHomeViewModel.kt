@@ -139,24 +139,6 @@ class LastFmHomeViewModel @Inject constructor(
         viewModelScope.launch { lastFmRepository.await().refreshHomeFeed(force = true) }
     }
 
-    /** Turns scrobbling on and sends whatever was played while it was off and is still waiting. */
-    fun enableScrobbling() {
-        viewModelScope.launch {
-            settingsRepository.setScrobblingEnabled(true)
-            runCatching { lastFmRepository.await().flushPendingScrobbles() }
-            events.send(LastFmHomeEvent.Message("Scrobbling is on"))
-        }
-    }
-
-    fun retrySending() {
-        viewModelScope.launch {
-            when (lastFmRepository.await().flushPendingScrobbles()) {
-                is InamiResult.Success -> events.send(LastFmHomeEvent.Message("Scrobbles sent to Last.fm"))
-                else -> events.send(LastFmHomeEvent.Message("Last.fm is still unreachable; they'll send automatically"))
-            }
-        }
-    }
-
     fun play(title: String, artist: String, durationMs: Long = 0L) {
         val key = "$artist|$title"
         if (key in resolving.value) return
@@ -178,8 +160,6 @@ class LastFmHomeViewModel @Inject constructor(
 }
 
 private fun LastFmHomeFeed.firstScreenArtwork(): List<String> = listOf(
-    listOfNotNull(nowPlaying?.artworkUrl),
-    recentTracks.mapNotNull { it.artworkUrl },
     weeklyTracks.mapNotNull { it.artworkUrl },
     discover.mapNotNull { it.artworkUrl },
     lovedTracks.mapNotNull { it.artworkUrl },
@@ -189,8 +169,6 @@ private fun LastFmHomeFeed.firstScreenArtwork(): List<String> = listOf(
 private const val FIRST_SCREEN_ARTWORK = 5
 
 private fun LastFmHomeFeed.coverCandidates(): List<Pair<String, String>> = buildList {
-    nowPlaying?.let { add(it.artist to it.name) }
-    recentTracks.forEach { add(it.artist to it.name) }
     weeklyTracks.forEach { add(it.artist to it.name) }
     discover.forEach { add(it.artist to it.title) }
     lovedTracks.forEach { add(it.artist to it.name) }

@@ -19,6 +19,9 @@ interface AutoPlaylistRepository {
     fun refreshInBackground(kinds: Set<AutoPlaylistKind>? = null, redraw: Boolean = true)
 
     suspend fun syncSchedule()
+
+    /** Switches every kind on once, the first time a finished Last.fm import brings enough history to fill them. */
+    suspend fun enableAfterLastFmImport(username: String) = Unit
 }
 
 data class AutoPlaylistStatus(

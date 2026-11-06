@@ -6,7 +6,7 @@ import kotlinx.serialization.Serializable
 data class LibraryDisplaySettings(
     val pinAutoPlaylists: Boolean = false,
     val recycleBinEnabled: Boolean = true,
-    val playlistScreenStyle: PlaylistScreenStyle = PlaylistScreenStyle.CLASSIC,
+    val playlistScreenStyle: PlaylistScreenStyle = PlaylistScreenStyle.POSTER,
     val playlistsLayout: CollectionLayout = CollectionLayout.LIST,
     val albumsLayout: CollectionLayout = CollectionLayout.GRID,
     val artistsLayout: CollectionLayout = CollectionLayout.LIST,

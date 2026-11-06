@@ -30,7 +30,6 @@ fun HomeDashboardScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenArtistByName: (String) -> Unit = {},
-    onConnectLastFm: () -> Unit = {},
     onOpenPlaylist: (com.tanos.inami.model.Playlist) -> Unit = {},
     onPlaySongs: (List<Song>, Long?) -> Unit = { _, _ -> },
     onOpenOnThisDay: () -> Unit = {},
@@ -67,14 +66,11 @@ fun HomeDashboardScreen(
             }
         }
     }
-    val lastFmActions = androidx.compose.runtime.remember(lastFmViewModel, onOpenArtistByName, onConnectLastFm) {
+    val lastFmActions = androidx.compose.runtime.remember(lastFmViewModel, onOpenArtistByName) {
         LastFmHomeActions(
             onPlay = lastFmViewModel::play,
             onOpenArtist = onOpenArtistByName,
             onRefresh = lastFmViewModel::refresh,
-            onRetrySending = lastFmViewModel::retrySending,
-            onConnect = onConnectLastFm,
-            onEnableScrobbling = lastFmViewModel::enableScrobbling,
         )
     }
     LaunchedEffect(viewModel) {

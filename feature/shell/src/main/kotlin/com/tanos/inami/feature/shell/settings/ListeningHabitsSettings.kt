@@ -736,33 +736,20 @@ internal fun SmartShuffleOnlineMixSettings(viewModel: ListeningHabitsSettingsVie
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             SwitchRow(
                 title = "Mix in online songs",
-                subtitle = if (mix.onlineOnly) "Off while Online radio shuffle is on" else "Add fitting online songs",
-                checked = mix.enabled && !mix.onlineOnly,
-                enabled = state.loaded && !mix.onlineOnly,
+                subtitle = "Add fitting online songs",
+                checked = mix.enabled,
+                enabled = state.loaded,
                 onCheckedChange = viewModel::setOnlineMixEnabled,
             )
             SwitchRow(
-                title = "Online radio shuffle",
-                subtitle = "Turn the queue into a radio of songs you don't have",
-                checked = mix.onlineOnly,
+                title = "Hold shuffle for Radio",
+                subtitle = "Tap shuffle for Smart shuffle, hold it for a radio of songs you don't have",
+                checked = mix.holdToStart,
                 enabled = state.loaded,
-                onCheckedChange = viewModel::setOnlineMixOnlineOnly,
+                onCheckedChange = viewModel::setOnlineRadioHoldToStart,
             )
             AnimatedVisibility(
-                visible = mix.onlineOnly,
-                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
-            ) {
-                SwitchRow(
-                    title = "Hold shuffle for Radio",
-                    subtitle = "Tap shuffle for Smart shuffle, hold it for the radio",
-                    checked = mix.holdToStart,
-                    enabled = state.loaded,
-                    onCheckedChange = viewModel::setOnlineRadioHoldToStart,
-                )
-            }
-            AnimatedVisibility(
-                visible = mix.enabled && !mix.onlineOnly,
+                visible = mix.enabled,
                 enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
                 exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
             ) {

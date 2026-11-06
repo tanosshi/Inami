@@ -19,6 +19,7 @@ import kotlinx.coroutines.launch
 class LastFmHistoryJobService : JobService() {
     @Inject lateinit var engine: LastFmHistoryImportEngine
     @Inject lateinit var notifications: LastFmHistoryNotifications
+    @Inject lateinit var autoPlaylists: dagger.Lazy<com.tanos.inami.data.AutoPlaylistRepository>
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var runningJob: Job? = null
@@ -47,6 +48,9 @@ class LastFmHistoryJobService : JobService() {
                 )
             }
             notifications.showFinal(username, result)
+            if (result is LastFmImportRunResult.Completed) {
+                runCatching { autoPlaylists.get().enableAfterLastFmImport(result.checkpoint.username) }
+            }
             jobFinished(params, false)
         }
         return true

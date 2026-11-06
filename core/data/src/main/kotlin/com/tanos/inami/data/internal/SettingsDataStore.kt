@@ -759,12 +759,12 @@ internal class SettingsDataStore(
         val CORNER_RADIUS = androidx.datastore.preferences.core.intPreferencesKey("corner_radius_dp")
         val TAB_INDICATOR_STYLE = stringPreferencesKey("tab_indicator_style")
         val BOTTOM_BAR_STYLE = stringPreferencesKey("bottom_bar_style")
-        val ACTIVITY_INDICATOR_STYLE = stringPreferencesKey("activity_indicator_style")
-        val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val BOTTOM_BAR_LABELS = booleanPreferencesKey("bottom_bar_labels")
         val BOTTOM_BAR_ALBUM_BACKDROP = booleanPreferencesKey("bottom_bar_album_backdrop")
         val MINI_PLAYER_SKIP_BUTTON = booleanPreferencesKey("mini_player_skip_button")
         val MINI_PLAYER_PLAY_BUTTON_FILLED = booleanPreferencesKey("mini_player_play_button_filled")
+        val ACTIVITY_INDICATOR_STYLE = stringPreferencesKey("activity_indicator_style")
+        val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
     }
 
@@ -822,12 +822,12 @@ internal class SettingsDataStore(
                 defaults.tabIndicatorStyle,
             ),
             bottomBarStyle = enumOrDefault(this[Keys.BOTTOM_BAR_STYLE], defaults.bottomBarStyle),
-            activityIndicatorStyle = enumOrDefault(
-                this[Keys.ACTIVITY_INDICATOR_STYLE],
             bottomBarLabels = this[Keys.BOTTOM_BAR_LABELS] ?: defaults.bottomBarLabels,
             bottomBarAlbumBackdrop = this[Keys.BOTTOM_BAR_ALBUM_BACKDROP] ?: defaults.bottomBarAlbumBackdrop,
             miniPlayerSkipButton = this[Keys.MINI_PLAYER_SKIP_BUTTON] ?: defaults.miniPlayerSkipButton,
             miniPlayerPlayButtonFilled = this[Keys.MINI_PLAYER_PLAY_BUTTON_FILLED] ?: defaults.miniPlayerPlayButtonFilled,
+            activityIndicatorStyle = enumOrDefault(
+                this[Keys.ACTIVITY_INDICATOR_STYLE],
                 defaults.activityIndicatorStyle,
             ),
             expressiveVibrationsEnabled = this[Keys.EXPRESSIVE_VIBRATIONS]

@@ -115,7 +115,6 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
 
     fun setOnlineMixEnabled(enabled: Boolean) = updateOnlineMix { it.copy(enabled = enabled) }
 
-    fun setOnlineMixOnlineOnly(enabled: Boolean) = updateOnlineMix { it.copy(onlineOnly = enabled) }
 
     fun setOnlineRadioHoldToStart(enabled: Boolean) = updateOnlineMix { it.copy(holdToStart = enabled) }
 

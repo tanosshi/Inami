@@ -46,7 +46,7 @@ enum class ScrobbleRule(val label: String, val description: String) {
 /** Places where Last.fm listening data can appear next to this device's own plays. */
 @Serializable
 enum class LastFmSurface(val label: String, val description: String) {
-    HOME_FEED("Last.fm on Home", "Recently scrobbled, weekly charts, discover and loved rows"),
+    HOME_FEED("Last.fm on Home", "Weekly charts, discover and loved rows"),
     MADE_FOR_YOU("Made for you", "Mix your scrobbles into the picks on Home"),
     TOP_ARTISTS("Top artists", "Rank artists by your scrobbles too"),
     YOUR_TASTE("Your taste", "Add your Last.fm genres to the genre cloud"),

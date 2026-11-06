@@ -39,8 +39,6 @@ import androidx.compose.material3.InputChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.tanos.inami.model.HomeRange
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.layout
@@ -197,7 +195,7 @@ fun HomeDashboardContent(
                     }
                 }
                 else -> visibleSections.forEach { section ->
-                    homeSection(section, state, layout.showPlaceholders, actions, lastFm, lastFmActions, localMemories)
+                    homeSection(section, state, actions, lastFm, lastFmActions, localMemories)
                 }
             }
             if (state.isLoaded) {
@@ -245,7 +243,6 @@ private fun Modifier.trimSectionSpacing(top: Dp, bottom: Dp): Modifier = layout 
 private fun LazyListScope.homeSection(
     section: HomeSection,
     state: HomeUiState,
-    showPlaceholders: Boolean,
     actions: HomeDashboardActions,
     lastFm: LastFmHomeUiState?,
     lastFmActions: LastFmHomeActions?,
@@ -259,20 +256,8 @@ private fun LazyListScope.homeSection(
         if (lastFm != null && lastFmActions != null && lastFm.enabled) lastFmSections(lastFm, lastFmActions)
         return
     }
-    if (section == HomeSection.ON_THIS_DAY) {
-        // Still computing: showing a placeholder for a moment only to replace it reads as a flicker.
-        if (memories == null || memories.onThisDay is UiState.Loading) return
-    }
-    val availability = homeSectionAvailability(section, state, lastFm, memories)
-    if (!availability.ready) {
-        // A half-empty speed dial looks broken, so it only appears once it can fill a page.
-        if (showPlaceholders && section !in SectionsWithoutPlaceholders) {
-            item(key = "home-placeholder-${section.name}") {
-                HomeSectionPlaceholder(section, availability.hint, Modifier.homeSection(this))
-            }
-        }
-        return
-    }
+    if (section == HomeSection.ON_THIS_DAY && (memories == null || memories.onThisDay is UiState.Loading)) return
+    if (!homeSectionAvailability(section, state, lastFm, memories).ready) return
     item(key = "home-${section.name}") {
         val modifier = Modifier.homeSection(this).settlingFade(section in state.settlingSections)
         when (section) {
@@ -342,40 +327,7 @@ private fun LazyListScope.homeSection(
 private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
     val feed = state.feed
     val covers = state.localCovers
-    if (!state.connected) {
-        item(key = "lastfm-connect") { LastFmConnectCard(actions.onConnect, Modifier.homeSection(this)) }
-        return
-    }
-    if (!feed.hasContent() && feed.isLoading) {
-        item(key = "lastfm-loading") {
-            HomeSection(title = "Recently scrobbled", modifier = Modifier.homeSection(this)) { LastFmLoadingRow() }
-        }
-        return
-    }
-    if (feed.recentTracks.isNotEmpty() || feed.nowPlaying != null) {
-        item(key = "lastfm-recent") {
-            var confirmScrobbling by rememberSaveable { mutableStateOf(false) }
-            val status = lastFmStatus(state, actions) { confirmScrobbling = true }
-            if (confirmScrobbling) {
-                EnableScrobblingDialog(
-                    onConfirm = {
-                        confirmScrobbling = false
-                        actions.onEnableScrobbling()
-                    },
-                    onDismiss = { confirmScrobbling = false },
-                )
-            }
-            HomeSection(
-                title = "Recently scrobbled",
-                subtitle = status.message,
-                actionLabel = status.actionLabel,
-                onAction = status.onAction,
-                modifier = Modifier.homeSection(this),
-            ) {
-                LastFmRecentRow(feed.recentTracks, actions, state.resolvingKeys, covers, nowPlaying = feed.nowPlaying)
-            }
-        }
-    }
+    if (!state.connected) return
     if (feed.weeklyTracks.isNotEmpty()) {
         item(key = "lastfm-week-tracks") {
             HomeSection(
@@ -425,13 +377,6 @@ private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: Last
     }
 }
 
-// New releases only ever appears with something new in it: a "checking" card that then vanishes reads as a glitch.
-private val SectionsWithoutPlaceholders = setOf(
-    HomeSection.NEW_RELEASES,
-    HomeSection.SPEED_DIAL,
-    HomeSection.ON_THIS_DAY,
-)
-
 private const val LAST_FM_LINK_TEXT = "Last.fm"
 
 /** Opens the Last.fm page a section was built from; null leaves the title plain while the username is unknown. */
@@ -442,23 +387,6 @@ private fun rememberLastFmLink(url: String?): TitleLink? {
     if (url == null) return null
     return remember(url, uriHandler) {
         TitleLink(LAST_FM_LINK_TEXT) { haptic.quickClick(); runCatching { uriHandler.openUri(url) } }
-    }
-}
-
-private class LastFmStatus(val message: String, val actionLabel: String?, val onAction: (() -> Unit)?)
-
-private fun lastFmStatus(state: LastFmHomeUiState, actions: LastFmHomeActions, onTurnOnScrobbling: () -> Unit): LastFmStatus {
-    val feed = state.feed
-    return when {
-        feed.error != null -> LastFmStatus(feed.error.orEmpty(), "Retry", actions.onRefresh)
-        !state.scrobbling -> LastFmStatus("Scrobbling is off", "Turn on", onTurnOnScrobbling)
-        feed.pendingScrobbles > 0 -> LastFmStatus(
-            if (feed.pendingScrobbles == 1) "1 scrobble waiting to send" else "${feed.pendingScrobbles} scrobbles waiting to send",
-            "Send now",
-            actions.onRetrySending,
-        )
-        feed.isLoading -> LastFmStatus("Updating from Last.fm…", null, null)
-        else -> LastFmStatus("Straight from your Last.fm history", "Refresh", actions.onRefresh)
     }
 }
 

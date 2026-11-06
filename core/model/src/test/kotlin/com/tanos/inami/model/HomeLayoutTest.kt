@@ -50,6 +50,5 @@ class HomeLayoutTest {
         val layout = json.decodeFromString<HomeLayout>(saved)
 
         assertEquals(listOf(HomeSectionSetting(HomeSection.RECENTLY_ADDED, visible = false)), layout.sections)
-        assertFalse(layout.showPlaceholders)
     }
 }
