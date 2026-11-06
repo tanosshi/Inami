@@ -10,7 +10,6 @@ import com.tanos.inami.data.internal.SponsorSegmentCache
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.model.SponsorCategory
 import com.tanos.inami.model.SponsorTimeline
 import com.tanos.inami.network.youtubeVideoIdOf
 import javax.inject.Inject
@@ -18,12 +17,8 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.channels.BufferOverflow
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -43,8 +38,6 @@ class SponsorBlockRepositoryImpl @Inject internal constructor(
     override val timeline: StateFlow<SponsorTimeline> = _timeline.asStateFlow()
     private val _alignsLyrics = MutableStateFlow(true)
     override val alignsLyrics: StateFlow<Boolean> = _alignsLyrics.asStateFlow()
-    private val _skips = MutableSharedFlow<SponsorCategory>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    override val skips: Flow<SponsorCategory> = _skips.asSharedFlow()
 
     fun attach(scope: CoroutineScope) {
         scope.launch(ioDispatcher) {
@@ -89,7 +82,6 @@ class SponsorBlockRepositoryImpl @Inject internal constructor(
                         if (playerController.positionState.value.positionMs < opening.endMs - END_SLACK_MS) {
                             skipped += opening.startMs
                             playerController.seekToExact(opening.endMs)
-                            _skips.tryEmit(opening.category)
                         }
                     }
                     var lastPositionMs = -1L
@@ -103,7 +95,6 @@ class SponsorBlockRepositoryImpl @Inject internal constructor(
                             ?: return@collect
                         if (!skipped.add(segment.startMs)) return@collect
                         playerController.seekToExact(segment.endMs)
-                        _skips.tryEmit(segment.category)
                     }
                 }
         }

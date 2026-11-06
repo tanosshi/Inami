@@ -2,7 +2,9 @@ package com.tanos.inami.feature.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.tanos.inami.data.NoSponsorBlock
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
@@ -42,6 +44,7 @@ class PlayerViewModel @Inject constructor(
     private val streamSongDownloader: StreamSongDownloader,
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
+    sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
 ) : ViewModel() {
 
     val findingDownloadSources: StateFlow<Boolean> = streamSongDownloader.findingSources
@@ -72,6 +75,14 @@ class PlayerViewModel @Inject constructor(
             }
             // Dropped once stopped so a reopened player never draws the previous song's waveform.
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+
+    val skippedRanges: StateFlow<List<ClosedFloatingPointRange<Float>>> =
+        combine(
+            sponsorBlock.timeline,
+            playerController.state.map { it.durationMs }.distinctUntilChanged(),
+        ) { timeline, durationMs -> timeline.skippedFractions(durationMs) }
+            .distinctUntilChanged()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
 
     val uiState: StateFlow<PlayerUiState> =
         combine(

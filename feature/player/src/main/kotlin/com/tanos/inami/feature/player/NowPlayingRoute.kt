@@ -50,6 +50,7 @@ fun NowPlayingRoute(
     val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
     val findingDownloadSources by viewModel.findingDownloadSources.collectAsStateWithLifecycle()
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
+    val skippedRanges by viewModel.skippedRanges.collectAsStateWithLifecycle()
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
     val lyricsAvailable = rememberLyricsAvailable(expectedSongId = uiState.currentSong?.id)
     val currentLyricLine = rememberCurrentLyricLine()
@@ -70,7 +71,7 @@ fun NowPlayingRoute(
         }
     }
 
-    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs) {
+    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs, LocalSkippedRanges provides skippedRanges) {
         Box(modifier) {
             NowPlayingScreen(
                 state = uiState,

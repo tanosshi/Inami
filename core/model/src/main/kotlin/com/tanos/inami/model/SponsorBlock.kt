@@ -41,6 +41,16 @@ data class SponsorTimeline(val videoId: String? = null, val segments: List<Spons
         return (videoPositionMs - removed).coerceAtLeast(0L)
     }
 
+    fun skippedFractions(durationMs: Long): List<ClosedFloatingPointRange<Float>> {
+        if (durationMs <= 0L || segments.isEmpty()) return emptyList()
+        val duration = durationMs.toFloat()
+        return segments.mapNotNull { segment ->
+            val start = (segment.startMs / duration).coerceIn(0f, 1f)
+            val end = (segment.endMs / duration).coerceIn(0f, 1f)
+            if (end > start) start..end else null
+        }
+    }
+
     companion object {
         val Empty = SponsorTimeline()
     }
