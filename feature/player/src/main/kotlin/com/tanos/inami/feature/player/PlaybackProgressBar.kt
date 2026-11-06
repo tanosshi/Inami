@@ -29,7 +29,11 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -68,6 +72,7 @@ fun PlaybackProgressBar(
     roundedThumbRadius: Dp = 7.dp,
     waveform: WaveformData? = null,
     ribbonColors: RibbonColors? = null,
+    skippedRanges: List<ClosedFloatingPointRange<Float>> = LocalSkippedRanges.current,
     modifier: Modifier = Modifier,
 ) {
     val enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
@@ -237,7 +242,11 @@ fun PlaybackProgressBar(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(vertical = (interactionHeight - canvasHeight) / 2),
+                    .padding(vertical = (interactionHeight - canvasHeight) / 2)
+                    // Cutting gaps and dimming need the bar drawn on its own layer first.
+                    .graphicsLayer {
+                        compositingStrategy = if (skippedRanges.isEmpty()) CompositingStrategy.Auto else CompositingStrategy.Offscreen
+                    },
             ) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
@@ -430,11 +439,66 @@ fun PlaybackProgressBar(
                 )
             }
         }
+        if (skippedRanges.isNotEmpty()) {
+            drawSkippedRanges(
+                ranges = skippedRanges,
+                activeX = activeX,
+                thumbClearance = animatedStyle.thumbClearance(roundedThumbRadius).toPx(),
+                cutGaps = animatedStyle.hasContinuousTrack(),
+            )
+        }
     }
     }
     }
 }
 
+/** Gap on each side of a skipped part plus a fade; the thumb's clearance is never cut or faded. */
+private fun DrawScope.drawSkippedRanges(
+    ranges: List<ClosedFloatingPointRange<Float>>,
+    activeX: Float,
+    thumbClearance: Float,
+    cutGaps: Boolean,
+) {
+    val halfGap = if (cutGaps) SkippedTrackGap.toPx() / 2f else 0f
+    val width = size.width
+    fun cut(edge: Float) {
+        if (edge <= halfGap || edge >= width - halfGap) return
+        if (abs(edge - activeX) < thumbClearance + halfGap) return
+        drawRect(Color.Black, Offset(edge - halfGap, 0f), Size(halfGap * 2f, size.height), blendMode = BlendMode.Clear)
+    }
+    fun fade(from: Float, to: Float) {
+        if (to <= from) return
+        drawRect(SkippedFade, Offset(from, 0f), Size(to - from, size.height), blendMode = BlendMode.DstIn)
+    }
+    ranges.forEach { range ->
+        val start = range.start * width
+        val end = range.endInclusive * width
+        if (cutGaps) {
+            cut(start)
+            cut(end)
+        }
+        val fadeStart = if (start <= halfGap) start else start + halfGap
+        val fadeEnd = if (end >= width - halfGap) end else end - halfGap
+        fade(fadeStart, minOf(fadeEnd, activeX - thumbClearance))
+        fade(maxOf(fadeStart, activeX + thumbClearance), fadeEnd)
+    }
+}
+
+private fun ProgressBarStyle.hasContinuousTrack(): Boolean = when (this) {
+    ProgressBarStyle.SEGMENTED, ProgressBarStyle.DOTS, ProgressBarStyle.WAVEFORM -> false
+    else -> true
+}
+
+private fun ProgressBarStyle.thumbClearance(roundedThumbRadius: Dp): Dp = when (this) {
+    ProgressBarStyle.ROUNDED -> roundedThumbRadius + 2.dp
+    ProgressBarStyle.WAVY -> WaveThumbWidth / 2 + WaveTrackGap
+    ProgressBarStyle.SPLIT_MARKER -> 9.dp
+    ProgressBarStyle.WAVEFORM -> 3.dp
+    else -> 0.dp
+}
+
+private val SkippedTrackGap = 4.dp
+private val SkippedFade = Color.Black.copy(alpha = 0.38f)
 private val MinimumProgressBarTouchHeight = 48.dp
 private val SlimTrackHeight = 6.dp
 private val SlimTrackHeightActive = 12.dp
