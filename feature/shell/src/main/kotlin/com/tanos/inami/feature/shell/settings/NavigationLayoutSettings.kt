@@ -70,7 +70,7 @@ internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit
 }
 
 @Composable
-internal fun BottomBarStyleCard(selected: BottomBarStyle, onSelect: (BottomBarStyle) -> Unit) {
+internal fun BottomBarStyleCard(selected: BottomBarStyle, standardLabels: Boolean, onSelect: (BottomBarStyle) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(title = "Bottom bar style")
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -82,13 +82,13 @@ internal fun BottomBarStyleCard(selected: BottomBarStyle, onSelect: (BottomBarSt
                             selected = style == selected,
                             onClick = { onSelect(style) },
                             modifier = Modifier.weight(1f),
-                        ) { content -> BottomBarPreview(style = style, color = content) }
+                        ) { content -> BottomBarPreview(style = style, color = content, labels = standardLabels) }
                     }
                 }
             }
         }
         Text(
-            text = selected.description,
+            text = if (selected == BottomBarStyle.STANDARD && !standardLabels) "Classic docked bar, icons only" else selected.description,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -210,7 +210,7 @@ private fun LayoutPreview(bottom: Boolean, color: Color) {
 }
 
 @Composable
-private fun BottomBarPreview(style: BottomBarStyle, color: Color) {
+private fun BottomBarPreview(style: BottomBarStyle, color: Color, labels: Boolean) {
     when (style) {
         BottomBarStyle.FLOATING -> Row(
             modifier = Modifier
@@ -239,12 +239,12 @@ private fun BottomBarPreview(style: BottomBarStyle, color: Color) {
                     Modifier.size(width = 26.dp, height = 16.dp).clip(CircleShape).background(color.copy(alpha = 0.2f)),
                     contentAlignment = Alignment.Center,
                 ) { PreviewIcon(Icons.Filled.Home, color) }
-                PreviewLabel(color, width = 18.dp, alpha = 1f)
+                if (labels) PreviewLabel(color, width = 18.dp, alpha = 1f)
             }
             PreviewIdleIcons.forEach { icon ->
                 PreviewSlot(selected = false) {
                     Box(Modifier.height(16.dp), contentAlignment = Alignment.Center) { PreviewIcon(icon, color.copy(alpha = 0.6f)) }
-                    PreviewLabel(color, width = 16.dp, alpha = 0.45f)
+                    if (labels) PreviewLabel(color, width = 16.dp, alpha = 0.45f)
                 }
             }
         }

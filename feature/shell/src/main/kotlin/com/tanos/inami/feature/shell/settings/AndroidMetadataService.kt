@@ -68,6 +68,10 @@ class AndroidMetadataService @Inject constructor(
         repository.stopEnrichment()
     }
 
+    override fun endEnrichment() {
+        repository.endEnrichment()
+    }
+
     override fun applyToFiles() {
         fileApplyController.start()
     }

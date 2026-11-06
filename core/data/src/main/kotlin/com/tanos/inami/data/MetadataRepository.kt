@@ -90,6 +90,9 @@ interface MetadataRepository {
 
     fun stopEnrichment()
 
+    /** Cancels the run outright, unlike [stopEnrichment] which keeps it as paused and resumable. */
+    fun endEnrichment()
+
     fun restartEnrichment()
 
     suspend fun resetEnrichmentQueue()

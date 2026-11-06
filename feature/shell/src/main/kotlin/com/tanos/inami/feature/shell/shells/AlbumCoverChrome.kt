@@ -1,0 +1,170 @@
+package com.tanos.inami.feature.shell.shells
+
+import android.content.Context
+import android.os.Build
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.toBitmap
+import com.tanos.inami.app.LocalBackendUiPolicy
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.component.PlayerArtworkTheme
+import com.tanos.inami.feature.shell.AlbumColorViewModel
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
+
+private val ChromeTopCorner = 16.dp
+private val ChromeShape = RoundedCornerShape(topStart = ChromeTopCorner, topEnd = ChromeTopCorner)
+private const val CoverSizePx = 96
+private const val CoverAlpha = 0.5f
+private const val ScrimTopAlpha = 0.4f
+private const val ScrimBottomAlpha = 0.85f
+
+/**
+ * Docked mini player plus bar recoloured from the playing song: a heavily blurred cover under a
+ * scrim, and the artwork colour scheme for everything on top. [content] receives whether the cover
+ * is showing so its surfaces can turn transparent. With nothing playing it falls back to the app theme.
+ */
+@Composable
+internal fun AlbumCoverChrome(
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable (onCover: Boolean) -> Unit,
+) {
+    if (!enabled) {
+        Box(modifier) { content(false) }
+        return
+    }
+    val albumColors: AlbumColorViewModel = hiltViewModel()
+    val artwork by albumColors.artworkUri.collectAsStateWithLifecycle()
+    val schemes by albumColors.playerSchemes.collectAsStateWithLifecycle()
+    val cover = artwork
+    PlayerArtworkTheme(
+        schemes = if (cover != null) schemes else null,
+        animationSpec = InamiMotion.current.effects(),
+    ) {
+        Box(if (cover != null) modifier.clip(ChromeShape) else modifier) {
+            if (cover != null) CoverBackdrop(cover)
+            content(cover != null)
+        }
+    }
+}
+
+/** The cover on screen and the one it is fading out of; [progress] is how far the new one has faded in. */
+@Stable
+private class CoverFade {
+    var current by mutableStateOf<ImageBitmap?>(null)
+    var previous by mutableStateOf<ImageBitmap?>(null)
+    val progress = Animatable(1f)
+}
+
+/**
+ * The old cover stays fully drawn until the new one is decoded, then the new one fades in over it,
+ * so a song change never flashes to the plain surface. Fades read in the draw phase only.
+ */
+@Composable
+private fun BoxScope.CoverBackdrop(artworkUri: String) {
+    val context = LocalContext.current
+    val artworkAllowed = LocalBackendUiPolicy.current.artworkAllowed
+    val motion = InamiMotion.current
+    val base = MaterialTheme.colorScheme.surfaceContainer
+    val fade = remember { CoverFade() }
+    LaunchedEffect(artworkUri, artworkAllowed) {
+        val blocked = !artworkAllowed && artworkUri.startsWith("inami-remote:", ignoreCase = true)
+        val next = if (blocked) null else loadCover(context, artworkUri)
+        // Skipping mid-fade keeps whichever cover was showing more, so rapid skips never jump.
+        if (fade.previous == null || fade.progress.value >= 0.5f) fade.previous = fade.current
+        fade.current = next
+        fade.progress.snapTo(0f)
+        fade.progress.animateTo(1f, motion.effects())
+        fade.previous = null
+    }
+    val blur = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        Modifier.blur(28.dp, BlurredEdgeTreatment.Rectangle)
+    } else {
+        Modifier
+    }
+    Box(Modifier.matchParentSize().drawBehind { drawRect(base) }) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = CoverAlpha }
+                .then(blur),
+        ) {
+            val progress = fade.progress.value
+            val current = fade.current
+            fade.previous?.let { drawCover(it, if (current == null) 1f - progress else 1f) }
+            current?.let { drawCover(it, progress) }
+        }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        Brush.verticalGradient(
+                            0f to base.copy(alpha = ScrimTopAlpha),
+                            1f to base.copy(alpha = ScrimBottomAlpha),
+                        ),
+                    )
+                },
+        )
+    }
+}
+
+private fun DrawScope.drawCover(image: ImageBitmap, alpha: Float) {
+    if (alpha <= 0f || size.width <= 0f || size.height <= 0f) return
+    val scale = max(size.width / image.width, size.height / image.height)
+    val srcWidth = (size.width / scale).roundToInt().coerceIn(1, image.width)
+    val srcHeight = (size.height / scale).roundToInt().coerceIn(1, image.height)
+    drawImage(
+        image = image,
+        srcOffset = IntOffset((image.width - srcWidth) / 2, (image.height - srcHeight) / 2),
+        srcSize = IntSize(srcWidth, srcHeight),
+        dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+        alpha = alpha.coerceIn(0f, 1f),
+        filterQuality = FilterQuality.Low,
+    )
+}
+
+private suspend fun loadCover(context: Context, uri: String): ImageBitmap? =
+    try {
+        val data = if (uri.startsWith("//")) "https:$uri" else uri
+        val request = ImageRequest.Builder(context).data(data).size(CoverSizePx).build()
+        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()?.asImageBitmap()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }

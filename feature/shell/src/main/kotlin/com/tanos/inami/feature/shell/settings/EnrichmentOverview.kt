@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
@@ -70,6 +71,7 @@ internal fun EnrichmentHero(
     state: EnrichmentProgressUiState,
     onPause: () -> Unit,
     onResume: () -> Unit,
+    onStop: () -> Unit,
     onRun: () -> Unit,
     onRetryFailed: () -> Unit,
     onDismiss: () -> Unit,
@@ -178,24 +180,30 @@ internal fun EnrichmentHero(
                 label = "enrichmentHeroControls",
             ) { controls ->
                 when {
-                    controls.scope == EnrichmentScope.BATCH -> OutlinedButton(
-                        onClick = { haptic.quickClick(); onPause() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Pause")
+                    controls.scope == EnrichmentScope.BATCH -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(
+                            onClick = { haptic.quickClick(); onPause() },
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.Pause, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text("Pause")
+                        }
+                        StopRunButton(onStop)
                     }
                     controls.scope == EnrichmentScope.SINGLE -> Unit
-                    controls.paused -> Button(
-                        onClick = { haptic.quickClick(); onResume() },
-                        modifier = Modifier.fillMaxWidth(),
-                        shapes = ButtonDefaults.shapes(),
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                        Text("Resume")
+                    controls.paused -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { haptic.quickClick(); onResume() },
+                            modifier = Modifier.weight(1f),
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text("Resume")
+                        }
+                        StopRunButton(onStop)
                     }
                     controls.attention -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { haptic.quickClick(); onRetryFailed() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
@@ -229,6 +237,17 @@ internal fun EnrichmentHero(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StopRunButton(onStop: () -> Unit) {
+    val haptic = LocalHapticController.current
+    TextButton(onClick = { haptic.quickClick(); onStop() }, shapes = ButtonDefaults.shapes()) {
+        Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text("Stop")
     }
 }
 

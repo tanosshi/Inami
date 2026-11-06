@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Label
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AccountCircle
@@ -298,6 +299,10 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Navigation layout" to { Icons.Filled.Dashboard },
     "Bottom bar style" to { Icons.Filled.Tab },
     "Activity indicator" to { Icons.Filled.Pending },
+    "Show tab labels" to { Icons.AutoMirrored.Filled.Label },
+    "Match album cover" to { Icons.Filled.Image },
+    "Skip button" to { Icons.Filled.SkipNext },
+    "Play button background" to { Icons.Filled.PlayCircle },
     "Translation engines" to { Icons.Filled.Translate },
     "Language to translate to" to { Icons.Filled.Language },
     "Save all song translations now" to { Icons.Filled.Save },

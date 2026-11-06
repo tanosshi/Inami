@@ -31,6 +31,7 @@ interface MetadataService : AutoCloseable {
     fun enrich(settings: AppSettings, categories: Set<MetadataEnricherOption> = settings.metadataEnricherOptions)
     fun retry()
     fun cancel()
+    fun endEnrichment() {}
     fun applyToFiles()
     fun scanHigherQuality()
     fun refreshInspector()

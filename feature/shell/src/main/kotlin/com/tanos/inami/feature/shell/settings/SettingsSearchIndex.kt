@@ -681,7 +681,7 @@ internal val settingsSearchEntries = listOf(
         SettingsSearchId.BOTTOM_BAR_STYLE,
         "Personalization",
         "Bottom bar style",
-        "Floating, standard, text only or Spotlight bottom navigation.",
+        "Floating, standard, text only or Spotlight bottom navigation, tab labels and album cover colours.",
     ),
 )
 

@@ -65,6 +65,9 @@ import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -83,6 +86,10 @@ internal fun PersonalizationSettingsContent(
     cornerRadiusDp: Int?,
     navMode: NavMode,
     bottomBarStyle: BottomBarStyle,
+    bottomBarLabels: Boolean,
+    bottomBarAlbumBackdrop: Boolean,
+    miniPlayerSkipButton: Boolean,
+    miniPlayerPlayButtonFilled: Boolean,
     tabIndicatorStyle: TabIndicatorStyle,
     activityIndicatorStyle: ActivityIndicatorStyle,
     expressiveVibrations: Boolean,
@@ -91,6 +98,10 @@ internal fun PersonalizationSettingsContent(
     onCornerRadiusChange: (Int?) -> Unit,
     onNavModeChange: (NavMode) -> Unit,
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
+    onBottomBarLabelsChange: (Boolean) -> Unit,
+    onBottomBarAlbumBackdropChange: (Boolean) -> Unit,
+    onMiniPlayerSkipButtonChange: (Boolean) -> Unit,
+    onMiniPlayerPlayButtonFilledChange: (Boolean) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
     onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit,
     onManageTabs: () -> Unit,
@@ -116,16 +127,56 @@ internal fun PersonalizationSettingsContent(
         label = "navStyleCard",
     ) { bottom ->
         if (bottom) {
-            BottomBarStyleCard(selected = bottomBarStyle, onSelect = onBottomBarStyleChange)
+            BottomBarStyleCard(selected = bottomBarStyle, standardLabels = bottomBarLabels, onSelect = onBottomBarStyleChange)
         } else {
             TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
         }
+    }
+    val bottomNav = navMode == NavMode.BOTTOM
+    AnimatedVisibility(
+        visible = bottomNav && bottomBarStyle == BottomBarStyle.STANDARD,
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+    ) {
+        SwitchRow(
+            title = "Show tab labels",
+            subtitle = "Names under the icons; off keeps icons only",
+            checked = bottomBarLabels,
+            onCheckedChange = onBottomBarLabelsChange,
+        )
+    }
+    AnimatedVisibility(
+        visible = bottomNav && bottomBarStyle != BottomBarStyle.FLOATING,
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+    ) {
+        SwitchRow(
+            title = "Match album cover",
+            subtitle = "Mini player and bar take the colours of the playing song's cover",
+            checked = bottomBarAlbumBackdrop,
+            onCheckedChange = onBottomBarAlbumBackdropChange,
+        )
     }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
         title = "Manage tabs",
         subtitle = "Show, hide and reorder library tabs",
         onClick = onManageTabs,
+    )
+
+    SettingsSubheader("Mini player")
+    MiniPlayerLookPreview(skipButton = miniPlayerSkipButton, playButtonFilled = miniPlayerPlayButtonFilled)
+    SwitchRow(
+        title = "Skip button",
+        subtitle = "Next button beside play; swiping the song still skips",
+        checked = miniPlayerSkipButton,
+        onCheckedChange = onMiniPlayerSkipButtonChange,
+    )
+    SwitchRow(
+        title = "Play button background",
+        subtitle = "Round tonal circle behind play and pause",
+        checked = miniPlayerPlayButtonFilled,
+        onCheckedChange = onMiniPlayerPlayButtonFilledChange,
     )
 
     SettingsSubheader("Activity")

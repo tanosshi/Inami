@@ -122,6 +122,10 @@ class BackgroundActivityViewModel @Inject constructor(
 
     fun retry(task: ActivityTask) = monitor.retry(task)
 
+    fun pause(task: ActivityTask) = monitor.pause(task)
+
+    fun resume(task: ActivityTask) = monitor.resume(task)
+
     fun dismiss(task: ActivityTask) = monitor.dismiss(task)
 
     fun dismissFinished() = monitor.dismissFinished()
@@ -192,6 +196,8 @@ fun BackgroundActivityHost(
                 currentOnOpen(task.kind)
             },
             onCancel = viewModel::cancel,
+            onPause = viewModel::pause,
+            onResume = viewModel::resume,
             onRetry = viewModel::retry,
             onDismiss = viewModel::dismiss,
             onDismissFinished = viewModel::dismissFinished,
