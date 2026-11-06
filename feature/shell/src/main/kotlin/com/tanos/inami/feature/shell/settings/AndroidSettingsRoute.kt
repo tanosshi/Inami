@@ -193,6 +193,8 @@ fun SettingsRoute(
     onOpenMetadataInspector: () -> Unit = {},
     onOpenEnricherSettings: () -> Unit = {},
     onOpenEqualizer: () -> Unit = {},
+    onOpenStorage: () -> Unit = {},
+    onOpenDeviceCapabilities: () -> Unit = {},
     onOpenHigherQualitySongs: () -> Unit = {},
     onOpenTaildrive: () -> Unit = {},
     onOpenEnrichmentProgress: () -> Unit = {},
@@ -389,6 +391,8 @@ fun SettingsRoute(
                 when (category) {
                     SettingsCategory.HEAD_GESTURES -> onOpenHeadGestures(targetSettingId)
                     SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
+                    SettingsCategory.STORAGE -> onOpenStorage()
+                    SettingsCategory.DEVICE_CAPABILITIES -> onOpenDeviceCapabilities()
                     else -> onOpenCategory(category, targetSettingId)
                 }
             },
@@ -400,9 +404,7 @@ fun SettingsRoute(
                 CrossSyncingSettingsContent(modifier = Modifier.fillMaxWidth())
             },
             remoteContent = {
-                if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-                    AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
-                }
+                AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
             },
             lastFmHistoryContent = {
                 LastFmHistorySettings(

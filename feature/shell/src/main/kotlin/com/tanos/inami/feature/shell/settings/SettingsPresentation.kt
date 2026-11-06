@@ -28,6 +28,8 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Lyrics
@@ -75,6 +77,7 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
             SettingsCategory.EXTERNAL_AUDIO,
             SettingsCategory.AMBIENCE,
             SettingsCategory.HEAD_GESTURES,
+            SettingsCategory.DEVICE_CAPABILITIES,
         ),
     ),
     LIBRARY(
@@ -99,15 +102,16 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     CONNECTIVITY(
         "Connectivity",
-        listOfNotNull(
+        listOf(
             SettingsCategory.NETWORKING,
             SettingsCategory.DOWNLOADS,
-            SettingsCategory.REMOTE.takeIf { com.tanos.inami.remote.RemoteFeatures.ENABLED },
+            SettingsCategory.REMOTE,
         ),
     ),
     SYSTEM(
         "System",
         listOf(
+            SettingsCategory.STORAGE,
             SettingsCategory.BACKUP_SYNC,
             SettingsCategory.RECYCLING_BIN,
             SettingsCategory.DIAGNOSTICS,
@@ -280,6 +284,8 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.AMBIENCE -> Icons.Filled.Waves
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Settings
     SettingsCategory.HEAD_GESTURES -> Icons.Filled.SpatialTracking
+    SettingsCategory.DEVICE_CAPABILITIES -> Icons.Filled.Memory
+    SettingsCategory.STORAGE -> Icons.Filled.Storage
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow
     SettingsCategory.LYRICS -> Icons.Filled.Lyrics
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic

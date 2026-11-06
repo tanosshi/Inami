@@ -74,6 +74,12 @@ import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.MorphingPlayPauseIcon
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.MaterialShapes
+import androidx.compose.material3.toShape
+import androidx.compose.ui.text.style.TextOverflow
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
 @Composable
@@ -98,25 +104,30 @@ internal fun ListeningLabSection(state: EqualizerUiState, viewModel: EqualizerVi
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier.size(if (size == ListeningLabSize.COLLAPSED) 44.dp else 64.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("♪", style = MaterialTheme.typography.headlineMedium)
-                }
+                ArtworkImage(
+                    model = song?.artworkUri,
+                    contentDescription = null,
+                    shape = if (state.playback.isPlaying) MaterialShapes.Cookie9Sided.toShape() else MaterialTheme.shapes.large,
+                    requestSizePx = 192,
+                    modifier = Modifier.size(if (size == ListeningLabSize.COLLAPSED) 48.dp else 64.dp),
+                )
                 Column(Modifier.weight(1f)) {
-                    Text("Listening Lab", style = MaterialTheme.typography.titleLarge)
+                    Text("Listening Lab", style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
                         song?.title ?: "No song selected",
                         style = MaterialTheme.typography.bodyMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                TextButton(
+                FilledIconToggleButton(
+                    checked = state.playback.isPlaying,
                     enabled = song != null,
-                    onClick = { haptic.raindropSplashClean(); viewModel.playPause() },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text(if (state.playback.isPlaying) "Pause" else "Play") }
+                    onCheckedChange = { haptic.raindropSplashClean(); viewModel.playPause() },
+                    shapes = IconButtonDefaults.toggleableShapes(),
+                ) {
+                    MorphingPlayPauseIcon(isPlaying = state.playback.isPlaying, modifier = Modifier.size(24.dp))
+                }
                 ListeningLabSizeControls(size, viewModel::setListeningLabSize)
             }
             AnimatedVisibility(

@@ -4,6 +4,9 @@ import com.tanos.inami.common.LocalBackend
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.data.PlayerController
+import com.tanos.inami.data.StorageCleaner
+import com.tanos.inami.playback.storage.StreamCacheCleaner
+import com.tanos.inami.playback.storage.WaveformCacheCleaner
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.playback.PlaybackSessionListener
 import com.tanos.inami.playback.PlayerControllerImpl
@@ -57,6 +60,14 @@ abstract class PlaybackModule {
     @Binds
     @IntoSet
     abstract fun bindHeadGestureEngine(engine: HeadGestureEngine): PlaybackSessionListener
+
+    @Binds
+    @IntoSet
+    abstract fun bindStreamCacheCleaner(cleaner: StreamCacheCleaner): StorageCleaner
+
+    @Binds
+    @IntoSet
+    abstract fun bindWaveformCacheCleaner(cleaner: WaveformCacheCleaner): StorageCleaner
 }
 
 @Module

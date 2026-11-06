@@ -939,6 +939,8 @@ fun SettingsScreen(
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Head gestures") {}
 
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Device capabilities") {}
+
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Library") {
         SettingsSubheader("Folders")
         SettingsActionRow(
@@ -1312,20 +1314,11 @@ fun SettingsScreen(
         )
     }
 
-    if (com.tanos.inami.remote.RemoteFeatures.ENABLED) {
-        settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
-            Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
-        }
-    } else if (visibleCategory == SettingsCategory.REMOTE) {
-        item(key = "content-REMOTE-disabled") {
-            Text(
-                text = "Remote features are temporarily disabled.",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp),
-            )
-        }
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
+        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
     }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Storage") {}
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Backup & sync") {
         SettingsNote("Back up settings, playlists and stats to a file")

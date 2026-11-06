@@ -23,6 +23,7 @@ import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartShuffleDao
 import com.tanos.inami.database.SongDao
+import com.tanos.inami.database.StorageSenseDao
 import com.tanos.inami.database.StreamUrlCacheDao
 import com.tanos.inami.database.TelemetryDao
 import dagger.Module
@@ -76,4 +77,6 @@ object DatabaseModule {
     @Provides fun provideStreamUrlCacheDao(db: InamiDatabase): StreamUrlCacheDao = db.streamUrlCacheDao()
 
     @Provides fun providePerfLabDao(db: InamiDatabase): PerfLabDao = db.perfLabDao()
+
+    @Provides fun provideStorageSenseDao(db: InamiDatabase): StorageSenseDao = db.storageSenseDao()
 }
