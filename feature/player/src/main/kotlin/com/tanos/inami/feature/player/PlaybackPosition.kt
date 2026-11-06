@@ -3,10 +3,13 @@ package com.tanos.inami.feature.player
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
 
 /** Kept out of [PlayerUiState] so position ticks only recompose the seek bars. */
 internal val LocalPlaybackPositionMs = staticCompositionLocalOf<State<Long>?> { null }
+
+val LocalSkippedRanges = compositionLocalOf<List<ClosedFloatingPointRange<Float>>> { emptyList() }
 
 @Composable
 @ReadOnlyComposable

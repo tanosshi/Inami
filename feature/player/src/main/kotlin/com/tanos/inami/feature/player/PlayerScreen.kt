@@ -102,6 +102,7 @@ fun PlayerScreen(
     val audioQuality by appearanceViewModel.audioQuality.collectAsStateWithLifecycle()
     val outputRoute by appearanceViewModel.outputRoute.collectAsStateWithLifecycle()
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
+    val skippedRanges by viewModel.skippedRanges.collectAsStateWithLifecycle()
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
@@ -114,7 +115,7 @@ fun PlayerScreen(
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
     LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.screenTransition() }
 
-    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs) {
+    CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs, LocalSkippedRanges provides skippedRanges) {
         PlayerScreenContent(
             uiState = uiState,
             lyricsSourceReport = lyricsSourceReport,

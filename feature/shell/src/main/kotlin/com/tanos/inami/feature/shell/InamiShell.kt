@@ -177,7 +177,6 @@ fun InamiShell(
 ) {
     val nowPlaying by playerBarViewModel.nowPlaying.collectAsStateWithLifecycle()
     val miniPlayerAnchor = remember { MiniPlayerAnchor() }
-    SponsorSkipNotice()
     CompositionLocalProvider(LocalNowPlaying provides nowPlaying, LocalMiniPlayerAnchor provides miniPlayerAnchor) {
         InamiShellContent(
             settings = settings,
