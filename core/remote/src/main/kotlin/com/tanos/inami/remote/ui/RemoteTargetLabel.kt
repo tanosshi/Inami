@@ -12,7 +12,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Devices
+import androidx.compose.material.icons.filled.PhoneAndroid
+import androidx.compose.material.icons.filled.Speaker
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.runtime.getValue
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.remote.session.RemoteSessionMode
 import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +36,7 @@ import com.tanos.inami.remote.sync.RemoteSyncProgress
 
 /**
  * Small target chip for an app bar, player or navigation header (FOCUS §31, §176-177):
- * `Galaxy S24+ · Remote ▾`. Tapping opens the device selector. While local it shows [thisDeviceName]
+ * `Galaxy S24+ ▾`. Tapping opens the device selector. While local it shows [thisDeviceName]
  * when given, so the selector stays reachable, and nothing otherwise. Never a banner or a recolor.
  */
 @Composable
@@ -42,27 +47,43 @@ fun RemoteTargetLabel(
     thisDeviceName: String? = null,
 ) {
     val remote = session as? InamiSession.Remote
-    val text = RemoteUiText.targetLabel(session) ?: thisDeviceName ?: return
+    val text = remote?.device?.displayName ?: thisDeviceName ?: return
     val haptic = LocalHapticController.current
     val status = remote?.device?.status?.let { RemoteUiText.status(it) }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        if (remote != null) colors.secondaryContainer else colors.surfaceContainerHigh,
+        InamiMotion.current.effects(),
+        label = "targetChipContainer",
+    )
     Surface(
         onClick = {
             haptic.quickClick()
             onClick()
         },
         shape = RoundedCornerShape(50),
-        color = if (remote != null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = modifier.semantics { contentDescription = listOfNotNull(text, status).joinToString(", ") },
+        color = container,
+        modifier = modifier.semantics {
+            contentDescription = listOfNotNull("Playing on $text", status, "Change device").joinToString(", ")
+        },
     ) {
         Row(
-            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Icon(Icons.Filled.Devices, contentDescription = null, modifier = Modifier.size(16.dp))
+            Icon(
+                when {
+                    remote?.mode == RemoteSessionMode.PLAY_HERE -> Icons.Filled.Speaker
+                    remote != null -> platformIcon(remote.device.platform)
+                    else -> Icons.Filled.PhoneAndroid
+                },
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleSmallEmphasized,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 220.dp),

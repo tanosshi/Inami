@@ -89,19 +89,16 @@ class PlayHereTest {
             mapOf(PlaybackSource.THIS_DEVICE_COPY to noCopy, PlaybackSource.SAVED_COPY to cacheFails, PlaybackSource.STREAM_FROM_DEVICE to stream()),
             priority = { listOf(PlaybackSource.SAVED_COPY, PlaybackSource.THIS_DEVICE_COPY, PlaybackSource.STREAM_FROM_DEVICE) },
             fallback = { fallback })
-        val notices = mutableListOf<PlaybackSourceNotice>()
-        val watcher = scope.launchCollect(resolver, notices)
+        // A later source that works is used quietly.
         resolver.resolve(remoteSpec(1))
         assertEquals(listOf(PlaybackSource.SAVED_COPY, PlaybackSource.THIS_DEVICE_COPY), tried)
-        withTimeout(2_000) { while (notices.isEmpty()) delay(5) }
-        assertEquals(PlaybackSourceNotice("1", PlaybackSource.STREAM_FROM_DEVICE, PlaybackSource.SAVED_COPY, "Saved copy is damaged"), notices.single())
-        watcher.cancel()
 
-        // With fallback off the chosen source's own error shows and nothing switches.
+        // With fallback off nothing switches, and the one message says how to let it.
         fallback = false
         tried.clear()
         val failure = runCatching { resolver.resolve(remoteSpec(2)) }.exceptionOrNull()
-        assertEquals("Saved copy is damaged", failure?.message)
+        assertTrue(failure?.message.orEmpty().startsWith("Couldn't play this song"))
+        assertTrue(failure?.message.orEmpty().contains("Try the next source"))
         assertEquals(listOf(PlaybackSource.SAVED_COPY), tried)
         assertEquals(1, host.audioSessions.size)
     }
@@ -111,7 +108,7 @@ class PlayHereTest {
         capabilities.value = capabilities.value.copy(streamAudio = false)
         val resolver = RemotePlaybackSourceResolver(context, mapOf(PlaybackSource.STREAM_FROM_DEVICE to stream()))
         val failure = runCatching { resolver.resolve(remoteSpec(1)) }.exceptionOrNull()
-        assertEquals("Galaxy doesn't share audio with this device", failure?.message)
+        assertTrue(failure?.message.orEmpty().contains("turn on Allow streaming"))
         assertTrue(host.audioSessions.isEmpty())
         // Songs of another device, or plain files, are never resolved by this device's session.
         assertTrue(runCatching { resolver.resolve(remoteSpec(1).copy(uri = RemoteUris.song("other", songId(1)))) }.isFailure)
@@ -219,9 +216,6 @@ class PlayHereTest {
         assertEquals("setRemoteSourceResolver", calls.last())
         assertFalse("release" in calls) // This device's player belongs to the app.
     }
-
-    private fun CoroutineScope.launchCollect(resolver: RemotePlaybackSourceResolver, into: MutableList<PlaybackSourceNotice>) =
-        launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { resolver.notices.collect { into += it } }
 
     private fun fakePlayer(
         state: MutableStateFlow<PlaybackState>,

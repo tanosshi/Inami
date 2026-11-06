@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.filled.Speaker
 import com.tanos.inami.feature.shell.settings.remote.RemoteClientSettingsController
 import com.tanos.inami.remote.session.*
 import com.tanos.inami.remote.ui.*
@@ -24,6 +25,8 @@ class DeviceControls(
      * it failed.
      */
     val handOver: (suspend RemoteHandover.() -> String?) -> Unit = {},
+    /** Opens the selector from the player's output chip, with a row for this phone's own audio output. */
+    val showOutputPanel: (onOpenAudioOutput: () -> Unit) -> Unit = { showSelector() },
     val connect: (InamiDevice?) -> Unit,
 )
 
@@ -34,14 +37,20 @@ class DeviceSelectorState {
     var error by mutableStateOf<String?>(null)
         private set
 
-    fun open() {
+    /** Set while opened from the player's output chip: opens the system's audio output switcher. */
+    var audioOutput by mutableStateOf<(() -> Unit)?>(null)
+        private set
+
+    fun open(audioOutput: (() -> Unit)? = null) {
         error = null
+        this.audioOutput = audioOutput
         isOpen = true
     }
 
     fun dismiss() {
         isOpen = false
         error = null
+        audioOutput = null
     }
 
     /** Closes on success; keeps the selector open with [failure] shown otherwise. */
@@ -52,52 +61,64 @@ class DeviceSelectorState {
 }
 
 @Composable
-fun DeviceTargetChip(modifier: Modifier = Modifier) {
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
+fun DeviceTargetChip(modifier: Modifier = Modifier, available: Boolean = rememberOtherDevicesAvailable()) {
     val controls = LocalDeviceControls.current ?: return
+    if (!available) return
     val session by controls.client.sessionManager.activeSession.collectAsStateWithLifecycle()
     RemoteTargetLabel(session, controls.showSelector, modifier, controls.client.thisDeviceName)
 }
 
-/** The player overflow uses the same root-owned selector as the app bar. */
+/**
+ * Whether there is anything to pick besides this device: a device in use, or another one answering on
+ * this network. Nearby discovery runs while the caller is at least started, and stops with it.
+ */
 @Composable
-fun DeviceControlOverflow() {
-    val haptic = LocalHapticController.current
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
-    val controls = LocalDeviceControls.current ?: return
-    val playHere = LocalPlayHere.current
-    val session by controls.client.sessionManager.activeSession.collectAsStateWithLifecycle()
-    val remote = session as? InamiSession.Remote
-    var expanded by remember { mutableStateOf(false) }
-    var choosingSource by remember { mutableStateOf(false) }
-    fun handOver(move: suspend RemoteHandover.() -> String?) {
-        expanded = false
-        controls.handOver(move)
+fun rememberOtherDevicesAvailable(): Boolean {
+    val controls = LocalDeviceControls.current ?: return false
+    val client = controls.client
+    androidx.lifecycle.compose.LifecycleStartEffect(client) {
+        client.setDiscoveryActive(true)
+        onStopOrDispose { client.setDiscoveryActive(false) }
     }
-    Box {
-        TextButton(onClick = { haptic.quickClick(); expanded = true }) { Text("More") }
-        InamiDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false; choosingSource = false }) {
-            if (playHere != null && choosingSource) {
-                PlayFromItems(playHere, onDone = { expanded = false; choosingSource = false })
-            } else {
-                InamiDropdownMenuItem(text = "Control device", onClick = {
-                    haptic.quickClick()
-                    expanded = false
-                    controls.showSelector()
-                })
-                if (playHere != null) {
-                    InamiDropdownMenuItem(text = "Play from…", onClick = { haptic.quickClick(); choosingSource = true })
-                }
-                // The only actions that move the current song between devices (D1).
-                if (remote != null && remote.allowsCommands) {
-                    when (remote.mode) {
-                        RemoteSessionMode.CONTROL -> InamiDropdownMenuItem(text = "Continue here",
-                            onClick = { haptic.quickClick(); handOver { continueHere() } })
-                        RemoteSessionMode.PLAY_HERE -> InamiDropdownMenuItem(text = "Continue on ${remote.device.displayName}",
-                            onClick = { haptic.quickClick(); handOver { continueOn() } })
-                    }
-                }
-            }
-        }
+    val session by client.sessionManager.activeSession.collectAsStateWithLifecycle()
+    val devices by client.sessionManager.knownDevices.collectAsStateWithLifecycle()
+    return remember(session, devices) {
+        session is InamiSession.Remote || devices.any { it.status !in UNREACHABLE }
     }
 }
+
+/** What the player's output chip shows and does while Remote is part of the app. */
+@Immutable
+class RemoteOutputChip(
+    /** Another device is in use or reachable, so the chip opens the device panel instead of the system switcher. */
+    val available: Boolean,
+    /** The device whose music is playing, while one is; the chip then shows only its name. */
+    val deviceName: String?,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector?,
+    val open: (onOpenAudioOutput: () -> Unit) -> Unit,
+)
+
+@Composable
+fun rememberRemoteOutputChip(): RemoteOutputChip? {
+    val controls = LocalDeviceControls.current ?: return null
+    val available = rememberOtherDevicesAvailable()
+    val session by controls.client.sessionManager.activeSession.collectAsStateWithLifecycle()
+    val remote = session as? InamiSession.Remote
+    val name = remote?.device?.displayName
+    val platform = remote?.device?.platform
+    val mode = remote?.mode
+    return remember(controls, available, name, platform, mode) {
+        RemoteOutputChip(
+            available = available,
+            deviceName = name,
+            icon = when {
+                mode == RemoteSessionMode.PLAY_HERE -> androidx.compose.material.icons.Icons.Filled.Speaker
+                platform != null -> com.tanos.inami.remote.ui.platformIcon(platform)
+                else -> null
+            },
+            open = controls.showOutputPanel,
+        )
+    }
+}
+
+private val UNREACHABLE = setOf(InamiDeviceStatus.THIS_DEVICE, InamiDeviceStatus.OFFLINE, InamiDeviceStatus.REVOKED)

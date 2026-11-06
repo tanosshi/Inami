@@ -6,6 +6,8 @@ import androidx.paging.PagingConfig
 import androidx.paging.PagingData
 import androidx.paging.map
 import com.tanos.inami.data.MusicRepository
+import com.tanos.inami.data.internal.AlbumMerging
+import com.tanos.inami.data.internal.ArtistMerging
 import com.tanos.inami.data.SongLibraryFilter
 import com.tanos.inami.data.SongPagingRequest
 import com.tanos.inami.data.SongWithMatchedLyrics
@@ -154,8 +156,7 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
 
     override fun observeArtists(artistIds: List<Long>): Flow<List<Artist>> =
         artists(RemoteCatalogOrder.NAME_ASC).map { artists ->
-            val byId = artists.associateBy { it.id }
-            artistIds.mapNotNull(byId::get)
+            artistIds.distinct().mapNotNull { id -> ArtistMerging.canonical(id, artists) }.distinctBy(Artist::id)
         }
 
     override fun observeMostPopulatedArtists(limit: Int): Flow<List<Artist>> =
@@ -168,11 +169,32 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
 
     override fun observeSong(songId: Long): Flow<Song?> = observeSongs(listOf(songId)).map { it.firstOrNull() }
 
+    // Albums and artists are merged the way the other device shows them, so a merged entry opens all its songs.
     override fun observeAlbumTracks(albumId: Long): Flow<List<Song>> =
-        tracks(RemoteEntityType.ALBUM, albumId) { RemoteSongQuery(sort = SortOrder.TRACK_NUMBER_ASC, albumId = it) }
+        memberTracks(
+            members = albums(RemoteCatalogOrder.NAME_ASC).map { AlbumMerging.memberIds(albumId, it) },
+            order = compareBy<Song>({ it.discNumber }, { it.trackNumber }, { it.title.lowercase() }),
+        ) { id -> tracks(RemoteEntityType.ALBUM, id) { RemoteSongQuery(sort = SortOrder.TRACK_NUMBER_ASC, albumId = it) } }
 
     override fun observeArtistTracks(artistId: Long): Flow<List<Song>> =
-        tracks(RemoteEntityType.ARTIST, artistId) { RemoteSongQuery(sort = SortOrder.ALBUM_ASC, artistId = it) }
+        memberTracks(
+            members = artists(RemoteCatalogOrder.NAME_ASC).map { ArtistMerging.memberIds(artistId, it) },
+            order = compareBy<Song>({ it.album.lowercase() }, { it.discNumber }, { it.trackNumber }),
+        ) { id -> tracks(RemoteEntityType.ARTIST, id) { RemoteSongQuery(sort = SortOrder.ALBUM_ASC, artistId = it) } }
+
+    private fun memberTracks(
+        members: Flow<List<Long>>,
+        order: Comparator<Song>,
+        tracksOf: (Long) -> Flow<List<Song>>,
+    ): Flow<List<Song>> =
+        members.distinctUntilChanged().flatMapLatest { ids ->
+            when (ids.size) {
+                0 -> flowOf(emptyList())
+                1 -> tracksOf(ids.first())
+                else -> combine(ids.map(tracksOf)) { lists -> lists.asList().flatten().distinctBy(Song::id).sortedWith(order) }
+                    .flowOn(Dispatchers.Default)
+            }
+        }
 
     override fun observeGenreTracks(genreId: Long): Flow<List<Song>> =
         tracks(RemoteEntityType.GENRE, genreId) { RemoteSongQuery(sort = SortOrder.TITLE_ASC, genreId = it) }
@@ -246,12 +268,18 @@ class RemoteMusicRepository(private val context: RemoteBackendContext) : MusicRe
             cache.observeOrdered(deviceId, RemoteEntityType.ARTIST, RemoteCatalogOrder.NAME_ASC),
         ) { albums, artists ->
             val artistIds = artists.associate { it.remoteId to it.cacheId }
-            albums.mapNotNull { row -> mapper.albumDto(row)?.let { mapper.album(row.cacheId, it, artistIds) } }
+            val decoded = albums.mapNotNull { row -> mapper.albumDto(row)?.let { mapper.album(row.cacheId, it, artistIds) } }
+            val artistModels = artists.mapNotNull(mapper::artist)
+            AlbumMerging.merge(
+                albums = decoded,
+                artistSongCounts = artistModels.associate { it.name.trim().lowercase() to it.trackCount },
+                artistIdsByName = artistModels.associate { it.name.trim().lowercase() to it.id },
+            )
         }.flowOn(Dispatchers.Default)
 
     private fun artists(order: RemoteCatalogOrder, limit: Int = MAX_ORDERED): Flow<List<Artist>> =
         cache.observeOrdered(deviceId, RemoteEntityType.ARTIST, order, limit)
-            .map { rows -> rows.mapNotNull(mapper::artist) }
+            .map { rows -> ArtistMerging.merge(rows.mapNotNull(mapper::artist)) }
             .flowOn(Dispatchers.Default)
 
     private fun albumOrder(sortOrder: SortOrder): RemoteCatalogOrder = when (sortOrder) {

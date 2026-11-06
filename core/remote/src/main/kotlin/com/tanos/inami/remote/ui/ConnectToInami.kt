@@ -1,6 +1,14 @@
 package com.tanos.inami.remote.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.runtime.key
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -70,56 +78,74 @@ fun ConnectToInamiContent(
             is RemoteTargetValidation.Invalid -> inputError = RemoteErrorMessages.forTarget(result.error)
         }
     }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Connect to Inami", style = MaterialTheme.typography.titleLarge)
+    val colors = MaterialTheme.colorScheme
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text("Connect to Inami", style = MaterialTheme.typography.headlineSmallEmphasized)
+        Text(
+            "Pick a device on your Wi-Fi, or type the address it shows under Remote › Share this device.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
         if (failure != null) {
-            Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.errorContainer) {
-                Text(
-                    text = failure,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+            Surface(shape = MaterialTheme.shapes.large, color = colors.errorContainer, modifier = Modifier.padding(top = 12.dp)) {
+                Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                )
-            }
-        }
-        Text("Nearby devices", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        if (nearby.isEmpty()) {
-            Text(
-                text = "No Inami devices found nearby. Turn on Remote access on the other device, or enter its address below.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            nearby.forEach { device ->
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Icon(platformIcon(device.platform), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f)) {
-                        Text(device.displayName, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(
-                            RemoteUiText.platform(device.platform),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    FilledTonalButton(onClick = {
-                        haptic.quickClick()
-                        onConnectDevice(device)
-                    },
-                        shapes = ButtonDefaults.shapes(),) { Text("Connect") }
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(Icons.Filled.ErrorOutline, contentDescription = null, tint = colors.onErrorContainer)
+                    Text(failure, style = MaterialTheme.typography.bodyMedium, color = colors.onErrorContainer)
                 }
             }
         }
-        Text("Manual", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        SegmentedListHeader("Nearby")
+        if (nearby.isEmpty()) {
+            SegmentedListItem(index = 0, count = 1) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { LoadingIndicator(Modifier.size(40.dp)) }
+                Column(Modifier.weight(1f)) {
+                    Text("Looking for devices…", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Turn on sharing on the other device, or enter its address below.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                }
+            }
+        } else {
+            nearby.forEachIndexed { index, device ->
+                key(device.id) {
+                    SegmentedListItem(
+                        index = index,
+                        count = nearby.size,
+                        onClick = { haptic.quickClick(); onConnectDevice(device) },
+                        contentPadding = PaddingValues(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                    ) {
+                        DeviceTile(platformIcon(device.platform), active = false)
+                        Column(Modifier.weight(1f)) {
+                            Text(device.displayName, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(RemoteUiText.platform(device.platform), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                        }
+                        FilledTonalButton(onClick = { haptic.quickClick(); onConnectDevice(device) }, shapes = ButtonDefaults.shapes()) {
+                            Text("Connect")
+                        }
+                    }
+                }
+            }
+        }
+        SegmentedListHeader("By address")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
             OutlinedTextField(
                 value = host,
                 onValueChange = {
-                    host = it
+                    host = it.trim()
                     inputError = null
                 },
-                label = { Text("Host / IP") },
+                label = { Text("IP address") },
+                placeholder = { Text("192.168.1.20") },
                 singleLine = true,
                 isError = inputError != null,
+                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
                 modifier = Modifier.weight(1f),
             )
@@ -132,12 +158,19 @@ fun ConnectToInamiContent(
                 label = { Text("Port") },
                 singleLine = true,
                 isError = inputError != null,
+                shape = MaterialTheme.shapes.large,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                modifier = Modifier.width(112.dp),
+                keyboardActions = KeyboardActions(onDone = { if (host.isNotBlank()) submit() }),
+                modifier = Modifier.width(104.dp),
             )
         }
-        inputError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
-        Button(onClick = { submit() }, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Connect") }
+        inputError?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.error, modifier = Modifier.padding(start = 8.dp, top = 4.dp)) }
+        Button(
+            onClick = { submit() },
+            enabled = host.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Connect") }
     }
 }
 

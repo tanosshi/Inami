@@ -46,6 +46,7 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) = current.setQueue(items, startIndex)
     override fun setRadioSeed(seed: MediaItemSpec) = current.setRadioSeed(seed)
     override fun appendRadioItems(items: List<RecommendationCandidate>) = current.appendRadioItems(items)
+    override fun insertRadioItem(item: RecommendationCandidate, next: Boolean) = current.insertRadioItem(item, next)
     override fun retrySongRadio() = current.retrySongRadio()
     override fun dismissSongRadio() = current.dismissSongRadio()
     override fun startFreshMix(choice: com.tanos.inami.model.FreshMixChoice) = current.startFreshMix(choice)
@@ -181,6 +182,19 @@ class SwitchingFavoritesRepository(private val active: StateFlow<InamiBackendSer
     override suspend fun setAlbumFavorite(albumId: Long, favorite: Boolean) = current.setAlbumFavorite(albumId, favorite)
     override fun observeFavoritePlaylists() = active.follow { it.favorites.observeFavoritePlaylists() }
     override suspend fun setPlaylistFavorite(playlistId: Long, favorite: Boolean) = current.setPlaylistFavorite(playlistId, favorite)
+}
+
+/** The history of the library on screen: [local] for this phone, the active device's own otherwise. */
+class SwitchingListeningHistory(
+    private val active: StateFlow<InamiBackendServices>,
+    private val local: ListeningHistorySource,
+) : ListeningHistorySource {
+    private fun InamiBackendServices.source() = history ?: local
+    override fun observeRecentPlays(startSec: Long?, endSec: Long?, limit: Int) =
+        active.follow { it.source().observeRecentPlays(startSec, endSec, limit) }
+    override fun observeTopSongsInRange(startSec: Long?, endSec: Long?, limit: Int) =
+        active.follow { it.source().observeTopSongsInRange(startSec, endSec, limit) }
+    override val isOtherDevice: Flow<Boolean> = active.follow { it.source().isOtherDevice }
 }
 
 class SwitchingHomeStatsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {

@@ -1,5 +1,6 @@
 package com.tanos.inami.remote.session
 
+import com.tanos.inami.model.RemoteAccessLevel
 import com.tanos.inami.remote.backend.RemoteArtworkFileStore
 import com.tanos.inami.remote.backend.RemoteArtworkRepository
 import com.tanos.inami.remote.backend.RemoteBackendContext
@@ -275,9 +276,12 @@ class DefaultInamiSessionManager(
     override suspend fun useLocalDevice() {
         userSelected = true
         exclusive {
+            val leavingPlayHere = (session.value as? InamiSession.Remote)?.mode == RemoteSessionMode.PLAY_HERE
             val release = teardown()
             publishLocal()
             release()
+            // The other device's songs can't play without it; only those already on this phone stay queued.
+            if (leavingPlayHere) local.playback.removeRemoteSongs()
             if (registry.value.lastDeviceId != null) updateRegistry { it.copy(lastDeviceId = null) }
         }
     }
@@ -488,7 +492,8 @@ class DefaultInamiSessionManager(
                     )
                 }.orEmpty()
             val sources = RemotePlaybackSourceResolver(context, providers,
-                priority = { playHereSettings().activeSources }, fallback = { playHereSettings().fallback })
+                priority = { playHereSettings().activeSources }, fallback = { playHereSettings().fallback },
+                deviceName = { device.displayName })
             RemoteBackendServices.createPlayHere(context, artworkFiles, local.playback, sources,
                 reportPlays = { playHereSettings().reportPlays }, wallClockMs = wallClockMs, scope = work,
                 targetLanguage = targetLanguage, savedCopies = savedCopies?.takeIf { playHereSettings().savedAudio },
@@ -865,7 +870,7 @@ class DefaultInamiSessionManager(
 
     private suspend fun pair(work: CoroutineScope, transport: RemoteTransport, target: RemoteTarget, device: InamiDevice) {
         val secret = newClientSecret()
-        val challenge = when (val started = transport.startPairing(target, RemotePairingRequest(client, clientSecret = secret))) {
+        val challenge = when (val started = transport.startPairing(target, RemotePairingRequest(client, requestedAccess = RemoteAccessLevel.FULL_CONTROL, clientSecret = secret))) {
             is RemoteResult.Success -> started.value
             is RemoteResult.Failure -> return pairingFailed(work, device, startFailure(started))
         }

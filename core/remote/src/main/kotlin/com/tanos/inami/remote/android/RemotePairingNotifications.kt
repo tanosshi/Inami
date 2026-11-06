@@ -82,7 +82,6 @@ class RemotePairingActionReceiver : BroadcastReceiver() {
     @Inject lateinit var controller: RemoteHostController
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
         if (intent.action != RemotePairingNotifications.ACTION_ALLOW && intent.action != RemotePairingNotifications.ACTION_DENY) return
         val id = intent.getStringExtra(RemotePairingNotifications.EXTRA_REQUEST) ?: return
         val code = intent.getStringExtra(RemotePairingNotifications.EXTRA_CODE) ?: return

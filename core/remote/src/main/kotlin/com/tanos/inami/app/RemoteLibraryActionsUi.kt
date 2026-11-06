@@ -122,7 +122,6 @@ internal fun downloadStartText(result: RemoteDownloadStartResult, requested: Int
 @Composable
 fun RemoteSongInfoEditor(song: Song, actions: RemoteLibraryActions, onDismiss: () -> Unit, onSaved: () -> Unit) {
     val haptic = LocalHapticController.current
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     val original = remember(song.id) { SongInfoDraft.of(song) }
     var draft by remember(song.id) { mutableStateOf(original) }
     var saving by remember { mutableStateOf(false) }
@@ -201,7 +200,6 @@ private fun SongInfoField(
 @Composable
 fun RemoteDownloadNotice(songIds: List<Long>, actions: RemoteLibraryActions, onDismiss: () -> Unit) {
     val haptic = LocalHapticController.current
-    if (!com.tanos.inami.remote.RemoteFeatures.ENABLED) return
     var text by remember(songIds) { mutableStateOf<String?>(null) }
     var failed by remember(songIds) { mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(songIds) {
