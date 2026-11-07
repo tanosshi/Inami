@@ -41,6 +41,7 @@ internal class WidgetScope(
     val size: DpSize,
     val panel: WidgetPanel,
     val interactive: Boolean,
+    val lean: Boolean = false,
 ) {
     val density: Float = context.resources.displayMetrics.density
 
@@ -77,7 +78,7 @@ internal class WidgetScope(
 
     fun shows(element: WidgetElement): Boolean = style.shows(element)
 
-    private val fontScale: Float = context.resources.configuration.fontScale
+    val fontScale: Float = context.resources.configuration.fontScale
 
     fun lineHeight(sizeSp: Int): Dp = (sizeSp * fontScale * LINE_SPACING).dp
 
@@ -91,7 +92,8 @@ internal class WidgetScope(
     fun fitLines(available: Dp, sizeSp: Int, max: Int): Int =
         (available.value / lineHeight(sizeSp).value).toInt().coerceIn(1, max.coerceAtLeast(1))
 
-    fun px(dp: Dp, cap: Int = 480): Int = WidgetArtwork.cappedPx(dp.value, density, cap)
+    /** Lean renders halve every bitmap so a launcher with many size buckets stays under the RemoteViews bitmap budget. */
+    fun px(dp: Dp, cap: Int = 480): Int = WidgetArtwork.cappedPx(dp.value, density, if (lean) cap / 2 else cap)
 
     fun command(command: WidgetCommand, queueIndex: Int = -1): Action? = interactiveOnly {
         actionRunCallback<PlayerCommandAction>(
@@ -129,7 +131,7 @@ internal class WidgetScope(
 
 private const val LINE_SPACING = 1.22f
 
-private const val GLYPH_WIDTH = 0.6f
+internal const val GLYPH_WIDTH = 0.6f
 private const val MIN_TITLE_SP = 12
 
 /** CJK and later blocks wrap between characters, so no word there can be split badly. */

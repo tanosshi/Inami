@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.widget.sync
 
+import android.appwidget.AppWidgetManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -9,7 +10,9 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.compose
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.LyricsRepository
@@ -20,6 +23,7 @@ import com.tanos.inami.feature.widget.data.WidgetStudioSettings
 import com.tanos.inami.feature.widget.data.defaultLayout
 import com.tanos.inami.feature.widget.glance.InamiMusicWidget
 import com.tanos.inami.feature.widget.glance.WidgetReceivers
+import com.tanos.inami.feature.widget.glance.WidgetStateKeys
 import com.tanos.inami.feature.widget.glance.encodeSnapshot
 import com.tanos.inami.feature.widget.glance.encodeStyle
 import com.tanos.inami.feature.widget.glance.writeRender
@@ -90,6 +94,7 @@ class WidgetSyncEngine @Inject constructor(
     private val live = MutableStateFlow(NowPlayingSnapshot())
     private val lastPushed = ConcurrentHashMap<Int, Int>()
     private val lyricLoadsAttempted = ConcurrentHashMap.newKeySet<Long>()
+    private val leanRetries = ConcurrentHashMap.newKeySet<Int>()
     private val pushMutex = Mutex()
 
     val snapshot: StateFlow<NowPlayingSnapshot> = live.asStateFlow()
@@ -125,6 +130,31 @@ class WidgetSyncEngine @Inject constructor(
     fun requestPush() {
         lastPushed.clear()
         pushRequests.tryEmit(Unit)
+    }
+
+    /** Redraws one widget now, for state only that widget holds (its open panel). */
+    suspend fun redraw(appWidgetId: Int) = pushMutex.withLock {
+        lastPushed.remove(appWidgetId)
+        val glanceId = runCatching { GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId) }.getOrNull() ?: return@withLock
+        val family = installed.value[appWidgetId] ?: WidgetReceivers.familyOf(context, appWidgetId)
+        runSafely("redraw") { publish(appWidgetId, glanceId, family, repository.styleFor(appWidgetId, family)) }
+    }
+
+    /**
+     * A Glance session hit an error. The first time, the widget keeps its last frame and is redrawn
+     * lean in case bitmaps were the cause; returns false once that retry was already spent.
+     */
+    fun onRenderFailed(appWidgetId: Int): Boolean {
+        if (!leanRetries.add(appWidgetId)) return false
+        lastPushed.remove(appWidgetId)
+        scope.launch {
+            runSafely("recover") {
+                val glanceId = GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId)
+                updateAppWidgetState(context, glanceId) { prefs -> prefs[WidgetStateKeys.Lean] = true }
+                redraw(appWidgetId)
+            }
+        }
+        return true
     }
 
     private suspend fun refreshInstalled() {
@@ -239,14 +269,44 @@ class WidgetSyncEngine @Inject constructor(
             if (lastPushed[appWidgetId] == key) continue
             val glanceId = runCatching { manager.getGlanceIdBy(appWidgetId) }.getOrNull() ?: continue
             try {
-                updateAppWidgetState(context, glanceId) { prefs -> prefs.writeRender(snapshotJson, styleJson) }
-                InamiMusicWidget(families[appWidgetId] ?: WidgetFamily.LARGE).update(context, glanceId)
+                updateAppWidgetState(context, glanceId) { prefs ->
+                    if (prefs.writeRender(snapshotJson, styleJson)) leanRetries.remove(appWidgetId)
+                }
+                publish(appWidgetId, glanceId, families[appWidgetId] ?: WidgetFamily.LARGE, style)
                 lastPushed[appWidgetId] = key
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 Log.w(TAG, "Widget $appWidgetId update failed", error)
             }
+        }
+    }
+
+    /**
+     * Composes in this process and hands the views straight to the launcher. A Glance session runs as
+     * a WorkManager job, which Android defers in the background, so a pause or a song change could sit
+     * unseen for minutes. Pre-12 list widgets still need a session to serve their rows.
+     */
+    private suspend fun publish(appWidgetId: Int, glanceId: GlanceId, family: WidgetFamily, style: WidgetStyle?) {
+        val widget = InamiMusicWidget(family)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && style?.layout == WidgetLayout.QUEUE) {
+            widget.update(context, glanceId)
+            return
+        }
+        val manager = AppWidgetManager.getInstance(context) ?: return widget.update(context, glanceId)
+        val options = manager.getAppWidgetOptions(appWidgetId)
+        try {
+            manager.updateAppWidget(appWidgetId, widget.compose(context, glanceId, options))
+        } catch (tooLarge: IllegalArgumentException) {
+            // The launcher's bitmap budget scales with its screen and size buckets; halve the bitmaps once and retry.
+            var leanApplied = false
+            updateAppWidgetState(context, glanceId) { prefs ->
+                leanApplied = prefs[WidgetStateKeys.Lean] != true
+                prefs[WidgetStateKeys.Lean] = true
+            }
+            if (!leanApplied) throw tooLarge
+            Log.w(TAG, "Widget $appWidgetId too large, rendering lean", tooLarge)
+            manager.updateAppWidget(appWidgetId, widget.compose(context, glanceId, options))
         }
     }
 
