@@ -118,6 +118,7 @@ internal class LibraryIndexer @Inject constructor(
         removeMissing: Boolean = true,
     ): ScanState.Done = withContext(ioDispatcher) {
         val startNs = System.nanoTime()
+        embeddedTagReader.clearArtworkProbes()
         val existing = songDao.getAllActive()
         val existingById = existing.associateBy { it.id }
 
@@ -125,7 +126,7 @@ internal class LibraryIndexer @Inject constructor(
             val prior = existingById[raw.id]
             val isNew = prior == null
             val isChanged = prior != null &&
-                (prior.changedBy(raw) || prior.needsArtworkRepair())
+                (prior.changedBy(raw) || prior.needsArtworkRepair() || prior.hasUnresolvableArtwork())
             if (isNew || isChanged) raw to isNew else null
         }
         val added = candidates.count { it.second }
@@ -144,7 +145,7 @@ internal class LibraryIndexer @Inject constructor(
                         item
                     }
                 }
-            }.awaitAll()
+            }.awaitAll().withSiblingArtwork(existing)
         }
 
         if (toUpsert.isNotEmpty()) {
@@ -242,27 +243,32 @@ internal class LibraryIndexer @Inject constructor(
         val artistIdByName = HashMap<String, Long>(artistNames.size)
         for (name in artistNames) artistDao.getByName(name)?.let { artistIdByName[name] = it.id }
 
-        val albumKeys = items
-            .map { it.album.normalizedOrUnknown(UNKNOWN_ALBUM) to it.artist.normalizedOrUnknown(UNKNOWN_ARTIST) }
-            .distinct()
-        val albumEntities = albumKeys.map { (albumName, artistName) ->
+        val tracksByAlbum = items.groupBy {
+            it.album.normalizedOrUnknown(UNKNOWN_ALBUM) to it.artist.normalizedOrUnknown(UNKNOWN_ARTIST)
+        }
+        val albumKeys = tracksByAlbum.keys.toList()
+        val albumEntities = albumKeys.map { key ->
+            val (albumName, artistName) = key
             val artistId = artistIdByName[artistName]
-            val track = items.firstOrNull {
-                it.album.normalizedOrUnknown(UNKNOWN_ALBUM) == albumName &&
-                    it.artist.normalizedOrUnknown(UNKNOWN_ARTIST) == artistName
-            }
+            val tracks = tracksByAlbum.getValue(key)
+            val track = tracks.firstOrNull { it.artworkUri != null } ?: tracks.first()
             AlbumEntity(
                 name = albumName,
                 artistId = artistId,
-                year = track?.year?.takeIf { it > 0 },
-                artworkUri = track?.artworkUri,
+                year = track.year.takeIf { it > 0 },
+                artworkUri = track.artworkUri,
             )
         }
         albumDao.upsertAlbums(albumEntities)
         val albumIdByKey = HashMap<Pair<String, Long?>, Long>(albumKeys.size)
-        for ((albumName, artistName) in albumKeys) {
+        albumKeys.forEachIndexed { index, (albumName, artistName) ->
             val artistId = artistIdByName[artistName]
-            albumDao.getByNameAndArtist(albumName, artistId)?.let { albumIdByKey[albumName to artistId] = it.id }
+            val album = albumDao.getByNameAndArtist(albumName, artistId) ?: return@forEachIndexed
+            albumIdByKey[albumName to artistId] = album.id
+            val artwork = albumEntities[index].artworkUri
+            if (artwork != null && artwork != album.artworkUri && !embeddedTagReader.isUsableArtwork(album.artworkUri)) {
+                albumDao.updateArtwork(album.id, artwork)
+            }
         }
 
         for (item in items) {
@@ -363,6 +369,36 @@ internal class LibraryIndexer @Inject constructor(
             dateModifiedSec != item.dateModifiedSec ||
             sizeBytes != item.sizeBytes ||
             (artist == UNKNOWN_ARTIST && durationMs <= 0L)
+
+    private fun SongEntity.hasUnresolvableArtwork(): Boolean =
+        artworkUri != null && !embeddedTagReader.isUsableArtwork(artworkUri)
+
+    /** A track with no cover of its own shows the cover another track of the same album carries. */
+    private fun List<RawScanItem>.withSiblingArtwork(existing: List<SongEntity>): List<RawScanItem> {
+        val wanted = mapNotNullTo(HashSet()) { item -> if (item.artworkUri == null) albumKey(item.album, item.artist) else null }
+        if (wanted.isEmpty()) return this
+        val artworkByAlbum = HashMap<Pair<String, String>, String>(wanted.size)
+        for (item in this) {
+            val key = albumKey(item.album, item.artist) ?: continue
+            if (key in wanted) item.artworkUri?.let { artworkByAlbum.putIfAbsent(key, it) }
+        }
+        for (song in existing) {
+            val key = albumKey(song.album, song.artist) ?: continue
+            if (key !in wanted || key in artworkByAlbum) continue
+            song.artworkUri?.takeIf { embeddedTagReader.isUsableArtwork(it) }?.let { artworkByAlbum[key] = it }
+        }
+        if (artworkByAlbum.isEmpty()) return this
+        return map { item ->
+            if (item.artworkUri != null) item
+            else albumKey(item.album, item.artist)?.let(artworkByAlbum::get)?.let { item.copy(artworkUri = it) } ?: item
+        }
+    }
+
+    private fun albumKey(album: String, artist: String): Pair<String, String>? {
+        val albumName = album.normalizedOrUnknown(UNKNOWN_ALBUM)
+        if (albumName == UNKNOWN_ALBUM) return null
+        return albumName.lowercase() to artist.normalizedOrUnknown(UNKNOWN_ARTIST).lowercase()
+    }
 
     private fun SongEntity.needsArtworkRepair(): Boolean {
         val uri = artworkUri?.let(Uri::parse) ?: return false

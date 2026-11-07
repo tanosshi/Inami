@@ -3,7 +3,7 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.data.scan.duplicateArtistKey
 import com.tanos.inami.model.Artist
 
-internal object ArtistMerging {
+object ArtistMerging {
 
     fun merge(artists: List<Artist>): List<Artist> {
         if (artists.size < 2) return artists

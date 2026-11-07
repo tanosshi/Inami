@@ -13,6 +13,9 @@ import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LastFmHistoryRepository
 import com.tanos.inami.data.LastFmHistoryImportState
+import com.tanos.inami.data.LastFmImportStage
+import com.tanos.inami.data.LastFmImportStatus
+import com.tanos.inami.data.LastFmLibraryImporter
 import com.tanos.inami.data.LastFmWarmupState
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.LibraryUpgradePhase
@@ -122,6 +125,7 @@ class BackgroundActivityMonitor @Inject constructor(
     private val lyricsIndex: LyricsIndexController,
     private val lastFmWarmup: LastFmWarmup,
     private val lastFmHistory: LastFmHistoryRepository,
+    private val lastFmFavourites: LastFmLibraryImporter,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) {
     private val soulseek = soulseekSlot.getOrNull()
@@ -156,9 +160,11 @@ class BackgroundActivityMonitor @Inject constructor(
                 libraryRepository.observeScanState().map(::scanTask).tracked(ActivityKind.LIBRARY_SCAN),
                 translation.status.map(::translationTask).tracked(ActivityKind.TRANSLATION),
                 lyricsIndex.observeState().map(::lyricsTask).tracked(ActivityKind.LYRICS_INDEX),
-                // The full-history download outranks the short warm-up: it runs for minutes and has real progress.
-                combine(lastFmHistory.importState, lastFmWarmup.state) { history, warmup ->
-                    lastFmHistoryTask(history) ?: lastFmTask(warmup)
+                // One Last.fm task: a running job outranks a finished one; the full-history download, with real
+                // progress, outranks adding favourites, which outranks the short warm-up.
+                combine(lastFmHistory.importState, lastFmFavourites.status, lastFmWarmup.state) { history, favourites, warmup ->
+                    val candidates = listOfNotNull(lastFmHistoryTask(history), lastFmFavouritesTask(favourites), lastFmTask(warmup))
+                    candidates.firstOrNull { it.phase.active } ?: candidates.firstOrNull()
                 }.tracked(ActivityKind.LAST_FM),
             ),
         ) { tasks -> tasks.filterNotNull() }
@@ -724,6 +730,41 @@ private fun lastFmHistoryTask(state: LastFmHistoryImportState): ActivityTask? = 
         title = "Last.fm history download failed",
         detail = state.failure.name.lowercase().replace('_', ' ').replaceFirstChar(Char::uppercase),
     )
+}
+
+/** Adding Last.fm favourites to the library; the same words as its notification. */
+private fun lastFmFavouritesTask(status: LastFmImportStatus): ActivityTask? = when {
+    status.running -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.RUNNING,
+        title = "Adding your Last.fm favourites",
+        detail = when {
+            status.total <= 0 -> "Reading your Last.fm chart"
+            status.stage == LastFmImportStage.DETAILS -> "Getting covers and lyrics"
+            else -> "Finding songs"
+        },
+        completed = status.checked,
+        total = status.total,
+    )
+    status.waiting -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.WAITING,
+        title = "Adding your Last.fm favourites",
+        detail = "Waiting for a connection",
+    )
+    status.failure != null -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.ATTENTION,
+        title = "Couldn't add your Last.fm favourites",
+        detail = status.failure,
+    )
+    status.lastRunAtMs != null -> ActivityTask(
+        kind = ActivityKind.LAST_FM,
+        phase = ActivityPhase.DONE,
+        title = "Last.fm favourites added",
+        detail = if (status.songCount == 1) "1 song in your library" else "${status.songCount} songs in your library",
+    )
+    else -> null
 }
 
 private fun lastFmTask(state: LastFmWarmupState): ActivityTask? = when (state) {
