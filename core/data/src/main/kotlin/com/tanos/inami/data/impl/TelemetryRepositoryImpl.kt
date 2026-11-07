@@ -11,13 +11,13 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.data.internal.TelemetryEventLog
 import com.tanos.inami.data.internal.changedJsonFields
 import com.tanos.inami.data.internal.changedSettingKeys
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.TelemetryCounterEntity
 import com.tanos.inami.database.TelemetryDao
-import com.tanos.inami.database.TelemetryEventEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -33,9 +33,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -54,11 +52,10 @@ class TelemetryRepositoryImpl @Inject constructor(
     private class PendingCounter(var delta: Long, val firstAtMs: Long, var lastAtMs: Long)
 
     private val buffer = ConcurrentHashMap<Pair<String, String>, PendingCounter>()
-    private val events = ConcurrentLinkedQueue<TelemetryEventEntity>()
-    private val pendingEvents = AtomicInteger(0)
+    private val eventLog = TelemetryEventLog()
     private val flushScheduled = AtomicBoolean(false)
     private val flushMutex = Mutex()
-    private var trimmedThisProcess = false
+    private var lastCompactionAtMs = 0L
 
     @Volatile
     private var enabled = true
@@ -93,11 +90,7 @@ class TelemetryRepositoryImpl @Inject constructor(
                 lastAtMs = now
             } ?: PendingCounter(delta, now, now)
         }
-        events.add(TelemetryEventEntity(atMs = now, category = category, key = key, value = delta))
-        // A stalled flush must not grow the log without bound; the counters above stay exact regardless.
-        if (pendingEvents.incrementAndGet() > MAX_PENDING_EVENTS && events.poll() != null) {
-            pendingEvents.decrementAndGet()
-        }
+        eventLog.add(category, key, delta, now)
         scheduleFlush()
     }
 
@@ -123,17 +116,23 @@ class TelemetryRepositoryImpl @Inject constructor(
         val counters = buffer.keys.toList().mapNotNull { key ->
             buffer.remove(key)?.let { TelemetryCounterEntity(key.first, key.second, it.delta, it.firstAtMs, it.lastAtMs) }
         }
-        val drained = ArrayList<TelemetryEventEntity>(pendingEvents.get().coerceAtLeast(0))
-        while (true) {
-            val event = events.poll() ?: break
-            pendingEvents.decrementAndGet()
-            drained += event
-        }
-        if (counters.isEmpty() && drained.isEmpty()) return@withLock
-        runCatching { dao.flush(counters, drained) }
-        if (!trimmedThisProcess) {
-            trimmedThisProcess = true
-            runCatching { dao.trimEvents(System.currentTimeMillis() - EVENT_RETENTION_MS, MAX_STORED_EVENTS) }
+        val now = System.currentTimeMillis()
+        val batch = eventLog.drain(now)
+        if (counters.isEmpty() && batch.isEmpty) return@withLock
+        runCatching { dao.flush(counters, batch.inserted, batch.updated) }
+            .onSuccess { ids -> eventLog.written(batch, ids) }
+            .onFailure {
+                eventLog.failed(batch)
+                counters.forEach { counter ->
+                    buffer.merge(counter.category to counter.key, PendingCounter(counter.value, counter.firstAtMs, counter.lastAtMs)) { newer, restored ->
+                        PendingCounter(newer.delta + restored.delta, restored.firstAtMs, newer.lastAtMs)
+                    }
+                }
+            }
+        // A playback service can keep the process alive for days, so upkeep runs on a timer, not once.
+        if (now - lastCompactionAtMs >= COMPACTION_INTERVAL_MS) {
+            lastCompactionAtMs = now
+            runCatching { dao.compactEvents(now - ROLL_UP_AFTER_MS, now - EVENT_RETENTION_MS, MAX_STORED_EVENTS) }
         }
     }
 
@@ -184,6 +183,7 @@ class TelemetryRepositoryImpl @Inject constructor(
         val recent = dao.recentEvents(REPORT_RECENT_EVENTS)
         val perDay = dao.eventsPerDay(REPORT_DAYS)
         val eventCount = dao.eventCount()
+        val occurrences = dao.eventOccurrences()
         val since = listOfNotNull(
             counters.mapNotNull { c -> c.firstAtMs.takeIf { it > 0L } }.minOrNull(),
             dao.oldestEventAtMs(),
@@ -193,7 +193,8 @@ class TelemetryRepositoryImpl @Inject constructor(
             appendLine("All data below lives only on this device.")
             appendLine("Generated: ${formatTime(System.currentTimeMillis())}")
             appendLine("Collecting since: ${since?.let(::formatTime) ?: "(unknown)"}")
-            appendLine("Events logged: $eventCount (kept ${EVENT_RETENTION_MS / DAY_MS} days, max $MAX_STORED_EVENTS)")
+            appendLine("Events logged: $occurrences in $eventCount rows (max $MAX_STORED_EVENTS rows, kept ${EVENT_RETENTION_MS / DAY_MS} days)")
+            appendLine("Quick repeats and background lookups share a row; days older than $ROLL_UP_AFTER_DAYS are kept as daily totals.")
             appendLine()
             appendLine("-- Derived stats --")
             val topSongs = runCatching { playStatsDao.topSongs(3).first() }.getOrDefault(emptyList())
@@ -250,7 +251,13 @@ class TelemetryRepositoryImpl @Inject constructor(
             counters.firstOrNull { it.category == "wait" && it.key == "bufferMs" }
                 ?.let { buffer ->
                     val stalls = counters.firstOrNull { it.category == "wait" && it.key == "bufferCount" }?.value
-                    appendLine("Total stream buffering wait: ${buffer.value / 1000}s" + (stalls?.let { " over $it stalls" } ?: ""))
+                    appendLine("Total mid-song buffering wait: ${buffer.value / 1000}s" + (stalls?.let { " over $it stalls" } ?: ""))
+                }
+            counters.firstOrNull { it.category == "wait" && it.key == "loadMs" }
+                ?.let { load ->
+                    val loads = counters.firstOrNull { it.category == "wait" && it.key == "loadCount" }?.value ?: 0L
+                    val average = if (loads > 0) " (~${load.value / loads} ms each)" else ""
+                    appendLine("Noticeable song load wait: ${load.value / 1000}s over $loads loads$average")
                 }
             appendLine()
             appendLine("-- Provider hit rates (manual and automatic lookups) --")
@@ -262,13 +269,16 @@ class TelemetryRepositoryImpl @Inject constructor(
                 appendLine("$category: " + top.joinToString { "${it.key} (${it.value})" })
             }
             appendLine()
-            appendLine("-- Activity per day (last $REPORT_DAYS days with data) --")
+            appendLine("-- Events per day (last $REPORT_DAYS days with data) --")
             if (perDay.isEmpty()) appendLine("(none yet)")
             perDay.forEach { appendLine("${it.day}  ${it.events} events") }
             appendLine()
             appendLine("-- Recent events (${recent.size} newest) --")
             if (recent.isEmpty()) appendLine("(empty)")
-            recent.forEach { appendLine("${formatTime(it.atMs)}  ${it.category}/${it.key} +${it.value}") }
+            recent.forEach { event ->
+                val span = if (event.count > 1) "  ×${event.count} until ${formatTime(event.lastAtMs)}" else ""
+                appendLine("${formatTime(event.atMs)}  ${event.category}/${event.key} +${event.value}$span")
+            }
             appendLine()
             appendLine("-- Raw counters (${counters.size}) --")
             if (counters.isEmpty()) appendLine("(empty)")
@@ -320,8 +330,7 @@ class TelemetryRepositoryImpl @Inject constructor(
     override suspend fun reset() = withContext(ioDispatcher) {
         flushMutex.withLock {
             buffer.clear()
-            events.clear()
-            pendingEvents.set(0)
+            eventLog.clear()
             dao.clear()
         }
     }
@@ -329,10 +338,12 @@ class TelemetryRepositoryImpl @Inject constructor(
     private companion object {
         /** Nothing reads telemetry live, so writes batch for a while; leaving the screen flushes at once. */
         const val FLUSH_DELAY_MS = 30_000L
-        const val MAX_PENDING_EVENTS = 2_000
         const val MAX_STORED_EVENTS = 20_000
         const val DAY_MS = 24 * 60 * 60 * 1000L
-        const val EVENT_RETENTION_MS = 180 * DAY_MS
+        const val ROLL_UP_AFTER_DAYS = 14
+        const val ROLL_UP_AFTER_MS = ROLL_UP_AFTER_DAYS * DAY_MS
+        const val EVENT_RETENTION_MS = 365 * DAY_MS
+        const val COMPACTION_INTERVAL_MS = 6 * 60 * 60 * 1000L
         const val REPORT_RECENT_EVENTS = 300
         const val REPORT_DAYS = 14
         val TIME_FORMAT: DateTimeFormatter =
