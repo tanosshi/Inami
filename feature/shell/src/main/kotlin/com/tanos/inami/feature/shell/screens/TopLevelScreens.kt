@@ -573,9 +573,7 @@ fun AlbumDetailScreen(
     val album = albumId?.let { id -> (albumsState as? UiState.Content)?.data?.firstOrNull { it.matchesId(id) } }
     val canonicalAlbumId = album?.id ?: albumId
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
-    val songs = remember(tracks, album?.name) {
-        tracks.filter { album != null && it.album.trim().equals(album.name.trim(), ignoreCase = true) }
-    }
+    val songs = remember(tracks, album?.name) { com.tanos.inami.feature.shell.albumPageSongs(tracks, album?.name) }
     val missingState by missingViewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(album?.artistName, album?.name, songs) {
         val current = album ?: return@LaunchedEffect
@@ -691,12 +689,17 @@ fun ArtistDetailScreen(
     // Online entries carry the provider's id (or a numeric Deezer id that means nothing locally), so the
     // local artist is found by name; a local entry's own id is only trusted when it names that artist.
     val artistId = remember(key, localArtists) {
-        val byId = key.artistId.toLongOrNull()?.let { id -> localArtists.firstOrNull { it.id == id } }
+        val byId = key.artistId.toLongOrNull()?.let { id -> localArtists.firstOrNull { it.id == id || id in it.mergedIds } }
         val wanted = key.artistName?.let(::artistMatchKey)
+        // A multi-artist credit ("Name, name") opens its lead artist when no artist carries the whole credit.
+        val wantedLead = key.artistName?.let { artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(it)) }
+        fun lead(name: String) = artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(name))
         when {
-            byId != null && (wanted == null || artistMatchKey(byId.name) == wanted) -> byId.id
+            byId != null && (wanted == null || artistMatchKey(byId.name) == wanted || lead(byId.name) == wantedLead) -> byId.id
             wanted != null -> localArtists.firstOrNull { artistMatchKey(it.name) == wanted }?.id
-                ?: localArtists.firstOrNull { artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(it.name)) == wanted }?.id
+                ?: localArtists.firstOrNull { lead(it.name) == wanted }?.id
+                ?: localArtists.firstOrNull { lead(it.name) == wantedLead }?.id
+                ?: byId?.id
             else -> key.artistId.toLongOrNull()
         }
     }
@@ -712,17 +715,7 @@ fun ArtistDetailScreen(
     val artistName = artist?.name ?: key.artistName
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
     val grouped = (artist?.mergedIds?.size ?: 0) > 1
-    val songs = remember(tracks, artistName, grouped) {
-        val wanted = artistName?.let(::artistMatchKey)
-        if (grouped) {
-            tracks.withoutCrossSpellingDuplicates()
-        } else {
-            tracks.filter { song ->
-                wanted != null && com.tanos.inami.model.ArtistCredit.split(song.artist.replace(BracketedFeature, " "))
-                    .any { artistMatchKey(it) == wanted }
-            }
-        }
-    }
+    val songs = remember(tracks, artistName, grouped) { com.tanos.inami.feature.shell.artistPageSongs(tracks, artistName, grouped) }
 
     LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
     val backdropUri = remember(artist?.imageUri, key.imageUrl, onlineState.imageUrl, songs, artistId) {
@@ -1616,7 +1609,6 @@ private fun DetailPlaceholderPreview() {
     }
 }
 
-private val BracketedFeature = Regex("""\s*[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s+[^)\]]*[)\]]""", RegexOption.IGNORE_CASE)
 
 private fun artistMatchKey(name: String): String = com.tanos.inami.common.TrackMatching.normalize(name)
     .replace(Regex("\\s*-\\s*topic$"), "")

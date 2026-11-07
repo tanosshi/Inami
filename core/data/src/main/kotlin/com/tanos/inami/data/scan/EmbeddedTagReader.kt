@@ -9,6 +9,7 @@ import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.absoluteValue
@@ -18,15 +19,18 @@ internal class EmbeddedTagReader @Inject constructor(
     @ApplicationContext private val context: Context,
     private val fileResolver: AudioSourceFileResolver,
 ) {
+    private val albumArtProbes = ConcurrentHashMap<String, Boolean>()
+
     fun enrich(item: RawScanItem): RawScanItem {
         if (DsdTagReader.isDsdName(item.displayName) || item.mimeType.isDsdMime()) {
             return enrichDsd(item)?.withFilenameFallback() ?: item.withFilenameFallback()
         }
+        val artworkUsable = isUsableArtwork(item.artworkUri)
         val needsTags = item.artist == UNKNOWN_ARTIST ||
             item.album == UNKNOWN_ALBUM ||
             item.albumFromFolder ||
             item.durationMs <= 0L ||
-            item.artworkUri == null ||
+            !artworkUsable ||
             item.bitrate == null ||
             item.mimeType == null
         if (!needsTags) return item
@@ -62,13 +66,13 @@ internal class EmbeddedTagReader @Inject constructor(
                 trackNumber = if (item.trackNumber > 0) item.trackNumber else track,
                 year = if (item.year > 0) item.year else year,
                 genre = genre ?: item.genre,
-                artworkUri = item.artworkUri ?: extractEmbeddedArt(retriever, item.sourceUri),
+                artworkUri = if (artworkUsable) item.artworkUri else extractEmbeddedArt(retriever, item.sourceUri),
                 bitrate = bitrate ?: item.bitrate,
                 sampleRate = sampleRate ?: item.sampleRate,
                 mimeType = mimeType ?: item.mimeType,
             )
         } catch (_: Exception) {
-            item
+            if (artworkUsable) item else item.copy(artworkUri = null)
         } finally {
             runCatching { retriever.release() }
         }
@@ -107,7 +111,8 @@ internal class EmbeddedTagReader @Inject constructor(
                     trackNumber = if (item.trackNumber > 0) item.trackNumber else tags.trackNumber ?: 0,
                     year = if (item.year > 0) item.year else tags.year ?: 0,
                     genre = tags.genre ?: item.genre,
-                    artworkUri = tags.artwork?.let { saveArtwork(it, item.sourceUri) } ?: item.artworkUri,
+                    artworkUri = tags.artwork?.let { saveArtwork(it, item.sourceUri) }
+                        ?: item.artworkUri?.takeIf { isUsableArtwork(it) },
                     bitrate = tags.bitrate,
                     sampleRate = tags.dsdRateHz,
                     mimeType = tags.mimeType,
@@ -132,6 +137,24 @@ internal class EmbeddedTagReader @Inject constructor(
         return copy(artist = artistPart, title = titlePart)
     }
 
+    /**
+     * MediaStore hands out an albumart URI for every album id, but it resolves to nothing when the file MediaStore
+     * picked for that album has no cover (or a cover it cannot parse, like Opus picture blocks). Probed once per
+     * album per scan.
+     */
+    fun isUsableArtwork(artworkUri: String?): Boolean {
+        if (artworkUri == null) return false
+        if (!artworkUri.startsWith(MEDIASTORE_ALBUM_ART)) return true
+        albumArtProbes[artworkUri]?.let { return it }
+        val usable = runCatching {
+            context.contentResolver.openFileDescriptor(Uri.parse(artworkUri), "r")?.use { it.statSize != 0L } == true
+        }.getOrDefault(false)
+        albumArtProbes[artworkUri] = usable
+        return usable
+    }
+
+    fun clearArtworkProbes() = albumArtProbes.clear()
+
     private fun extractEmbeddedArt(retriever: MediaMetadataRetriever, sourceUri: String): String? =
         retriever.embeddedPicture?.let { saveArtwork(it, sourceUri) }
 
@@ -150,5 +173,6 @@ internal class EmbeddedTagReader @Inject constructor(
     private companion object {
         const val UNKNOWN_ARTIST = "Unknown Artist"
         const val UNKNOWN_ALBUM = "Unknown Album"
+        const val MEDIASTORE_ALBUM_ART = "content://media/external/audio/albumart/"
     }
 }

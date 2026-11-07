@@ -60,6 +60,24 @@ class BackgroundActivityMonitorTest {
     }
 
     @Test
+    fun `adding Last fm favourites shows in the app, not only in the notification`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+
+        fixture.lastFmFavourites.value = com.tanos.inami.data.LastFmImportStatus(running = true, checked = 5, total = 20)
+        runCurrent()
+        val task = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityKind.LAST_FM, task.kind)
+        assertEquals("Adding your Last.fm favourites", task.title)
+        assertEquals(0.25f, task.progress)
+
+        fixture.lastFmFavourites.value = com.tanos.inami.data.LastFmImportStatus(lastRunAtMs = 1, songCount = 20)
+        runCurrent()
+        assertEquals(ActivityPhase.DONE, fixture.monitor.tasks.value.single().phase)
+        collector.cancel()
+    }
+
+    @Test
     fun `a finished download shows as done and clears itself`() = runTest {
         val fixture = Fixture(this)
         val collector = launch { fixture.monitor.tasks.collect {} }
@@ -171,6 +189,7 @@ class BackgroundActivityMonitorTest {
         val lastFmHistory = MutableStateFlow<com.tanos.inami.data.LastFmHistoryImportState>(
             com.tanos.inami.data.LastFmHistoryImportState.NotDownloaded,
         )
+        val lastFmFavourites = MutableStateFlow(com.tanos.inami.data.LastFmImportStatus())
 
         val metadata = mockk<MetadataService>(relaxed = true) {
             every { state } returns enrichment
@@ -202,6 +221,9 @@ class BackgroundActivityMonitorTest {
             },
             lastFmHistory = mockk<com.tanos.inami.data.LastFmHistoryRepository> {
                 every { importState } returns lastFmHistory
+            },
+            lastFmFavourites = mockk<com.tanos.inami.data.LastFmLibraryImporter> {
+                every { status } returns lastFmFavourites
             },
             appScope = scope.backgroundScope,
         )
