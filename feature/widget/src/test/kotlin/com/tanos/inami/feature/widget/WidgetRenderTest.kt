@@ -1,15 +1,22 @@
 package com.tanos.inami.feature.widget
 
 import android.content.Context
+import android.graphics.Rect
 import android.graphics.Bitmap
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import coil3.ImageLoader
 import com.tanos.inami.feature.widget.glance.ui.SampleSnapshot
+import com.tanos.inami.feature.widget.model.ArtSide
 import com.tanos.inami.feature.widget.model.NowPlayingSnapshot
+import com.tanos.inami.feature.widget.model.WidgetFamily
+import com.tanos.inami.feature.widget.model.WidgetLayout
+import com.tanos.inami.feature.widget.model.WidgetStyle
 import com.tanos.inami.feature.widget.model.WidgetPresets
 import com.tanos.inami.feature.widget.render.WidgetArtwork
 import com.tanos.inami.feature.widget.studio.StylePreviewWidget
@@ -37,6 +44,22 @@ class WidgetRenderTest {
     fun everyPresetInflatesWithSampleSong() = assertAllRender { SampleSnapshot }
 
     @Test
+    fun everyLayoutAndArrangementFitsThinPhones() {
+        val cases = WidgetLayout.entries.flatMap { layout ->
+            val positions = layout.controlPositions.ifEmpty { listOf(null) }
+            val sides = if (layout.flipsArt) ArtSide.entries else listOf(null)
+            positions.flatMap { position ->
+                sides.flatMap { side ->
+                    thinSizes.getValue(layout.family).map { size ->
+                        WidgetPresets.defaultFor(layout).copy(controlsPosition = position, artSide = side) to size
+                    }
+                }
+            }
+        }
+        assertAllRender(cases) { SampleSnapshot }
+    }
+
+    @Test
     fun everyPresetInflatesWithRealCoverInDarkMode() {
         RuntimeEnvironment.setQualifiers("+night")
         assertAllRender { context ->
@@ -47,19 +70,23 @@ class WidgetRenderTest {
         }
     }
 
-    private fun assertAllRender(snapshotFor: (Context) -> NowPlayingSnapshot) = runBlocking {
+    private fun assertAllRender(snapshotFor: (Context) -> NowPlayingSnapshot) =
+        assertAllRender(WidgetPresets.all.map { it to it.layout.family.typicalSize() }, snapshotFor)
+
+    private fun assertAllRender(cases: List<Pair<WidgetStyle, DpSize>>, snapshotFor: (Context) -> NowPlayingSnapshot) = runBlocking {
         val context: Context = RuntimeEnvironment.getApplication()
         val artwork = WidgetArtwork(context, ImageLoader(context), Dispatchers.IO)
         val density = context.resources.displayMetrics.density
         val failures = mutableListOf<String>()
         val snapshot = snapshotFor(context)
-        val rendered = WidgetPresets.all.map { style ->
+        val rendered = cases.map { (style, size) ->
             async(Dispatchers.Default) {
-                runCatching { StylePreviewWidget(style, snapshot, artwork).render(context, style.layout.family.typicalSize()) }
+                runCatching { StylePreviewWidget(style, snapshot, artwork).render(context, size) }
             }
         }.awaitAll()
-        WidgetPresets.all.zip(rendered).forEach { (style, result) ->
-            val size = style.layout.family.typicalSize()
+        cases.zip(rendered).forEach { (case, result) ->
+            val (style, size) = case
+            val label = "${style.id.take(8)} ${style.layout} ${style.controls()} ${style.art()} ${size.width.value.roundToInt()}x${size.height.value.roundToInt()}"
             try {
                 val views = result.getOrThrow()
                 val parent = FrameLayout(context)
@@ -70,19 +97,39 @@ class WidgetRenderTest {
                 parent.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
                 parent.layout(0, 0, width, height)
                 parent.texts().filter { it.text.isNotEmpty() && it.visibility == View.VISIBLE && it.width < 8 * density }.forEach {
-                    failures += "${style.id}: text '${it.text}' collapsed to ${it.width}px"
+                    failures += "$label: text '${it.text}' collapsed to ${it.width}px"
+                }
+                parent.views().filter { it.contentDescription?.toString() in CONTROL_LABELS && it.visibility == View.VISIBLE }.forEach { control ->
+                    val bounds = Rect().also { control.getGlobalVisibleRect(it) }
+                    if (control.width < 12 * density || control.height < 12 * density || bounds.width() < control.width / 2) {
+                        failures += "$label: control '${control.contentDescription}' squeezed to ${control.width}x${control.height}px"
+                    }
                 }
             } catch (error: Throwable) {
-                failures += "${style.id}: ${error::class.simpleName}: ${error.message}\n    " +
+                failures += "$label: ${error::class.simpleName}: ${error.message}\n    " +
                     error.stackTrace.take(6).joinToString("\n    ")
             }
         }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
+    private fun View.views(): List<View> = if (this is ViewGroup) listOf(this) + (0 until childCount).flatMap { getChildAt(it).views() } else listOf(this)
+
     private fun View.texts(): List<TextView> = when (this) {
         is TextView -> listOf(this)
         is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).texts() }
         else -> emptyList()
+    }
+
+    private companion object {
+        val CONTROL_LABELS = setOf("Previous", "Next", "Play", "Pause")
+
+        /** Narrow launcher grids (about 320-360 dp wide screens) and the smallest resize steps. */
+        val thinSizes = mapOf(
+            WidgetFamily.SQUARE to listOf(DpSize(110.dp, 110.dp), DpSize(140.dp, 150.dp)),
+            WidgetFamily.WIDE to listOf(DpSize(250.dp, 64.dp), DpSize(300.dp, 140.dp)),
+            WidgetFamily.LARGE to listOf(DpSize(250.dp, 120.dp), DpSize(310.dp, 225.dp)),
+            WidgetFamily.TALL to listOf(DpSize(250.dp, 200.dp)),
+        )
     }
 }

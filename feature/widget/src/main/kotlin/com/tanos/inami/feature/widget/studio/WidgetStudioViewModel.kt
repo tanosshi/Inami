@@ -239,7 +239,10 @@ class WidgetStudioViewModel @Inject constructor(
             val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
             if (width > 0 && height > 0) return DpSize(width.dp, height.dp)
         }
-        return family.typicalSize()
+        // Templates preview at the width this phone's launcher would give them, so thin screens see the real fit.
+        val typical = family.typicalSize()
+        val available = (context.resources.configuration.screenWidthDp - LAUNCHER_MARGIN_DP).dp
+        return if (available < typical.width) DpSize(available, typical.height) else typical
     }
 
     private fun beginEditing(target: EditTarget, style: WidgetStyle) {
@@ -309,6 +312,7 @@ class WidgetStudioViewModel @Inject constructor(
     }
 
     private companion object {
+        const val LAUNCHER_MARGIN_DP = 40
         const val KEY_EDIT_TARGET = "edit_target"
         const val UNDO_LIMIT = 60
         const val SAVE_DEBOUNCE_MS = 250L

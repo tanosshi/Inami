@@ -124,6 +124,34 @@ enum class WidgetLayout(
             else -> emptySet()
         }
 
+    val controlPositions: List<ControlsPosition>
+        get() = when (this) {
+            COMPACT, PILL, QUEUE, MINI -> ControlsPosition.entries
+            PIXEL, EXPRESSIVE, GLASS, SQUARE, POSTER -> listOf(ControlsPosition.BOTTOM, ControlsPosition.TOP)
+            else -> emptyList()
+        }
+
+    val defaultControls: ControlsPosition
+        get() = if (ControlsPosition.BESIDE in controlPositions || controlPositions.isEmpty()) ControlsPosition.BESIDE else ControlsPosition.BOTTOM
+
+    val defaultAlignment: ControlsAlignment
+        get() = when (this) {
+            SQUARE, POSTER -> ControlsAlignment.SPREAD
+            GLASS -> ControlsAlignment.CENTER
+            else -> ControlsAlignment.START
+        }
+
+    /** Layouts whose control row follows the alignment choice; the rest keep a designed arrangement. */
+    fun alignsControls(position: ControlsPosition): Boolean = when (this) {
+        GLASS, SQUARE, POSTER -> true
+        COMPACT, PILL, QUEUE, MINI -> position != ControlsPosition.BESIDE
+        else -> false
+    }
+
+    val flipsArt: Boolean get() = this == COMPACT || this == PILL || this == GLASS || this == QUEUE || this == EXPRESSIVE
+
+    val defaultArtSide: ArtSide get() = if (this == EXPRESSIVE) ArtSide.END else ArtSide.START
+
     val needsLyrics: Boolean get() = this == LYRICS
 
     val needsQueue: Boolean get() = this == HISTORY || this == QUEUE

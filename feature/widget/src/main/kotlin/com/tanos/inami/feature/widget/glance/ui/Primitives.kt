@@ -50,7 +50,9 @@ import androidx.glance.text.TextStyle
 import com.tanos.inami.feature.widget.R
 import com.tanos.inami.feature.widget.model.ButtonEmphasis
 import com.tanos.inami.feature.widget.model.ButtonShape
+import com.tanos.inami.feature.widget.model.ControlsAlignment
 import com.tanos.inami.feature.widget.model.ProgressStyle
+import com.tanos.inami.feature.widget.sync.WidgetCommand
 import com.tanos.inami.feature.widget.model.SpinSpeed
 import com.tanos.inami.feature.widget.model.WidgetBackground
 import com.tanos.inami.feature.widget.model.WidgetElement
@@ -317,7 +319,7 @@ internal fun WidgetScope.Art(
 @Composable
 internal fun WidgetScope.SpinningImage(bitmap: Bitmap, width: Dp, height: Dp, modifier: GlanceModifier, action: Action?, spin: Boolean) {
     val sized = modifier.size(width, height).onTap(action)
-    if (spin && snapshot.isPlaying) {
+    if (spin && !lean && snapshot.isPlaying) {
         val views = RemoteViews(context.packageName, style.spinSpeed.layout()).apply {
             setImageViewBitmap(R.id.spin_frame_a, bitmap)
             setImageViewBitmap(R.id.spin_frame_b, bitmap)
@@ -338,8 +340,9 @@ private fun SpinSpeed.layout(): Int = when (this) {
 @Composable
 internal fun WidgetScope.ProgressLine(width: Dp, modifier: GlanceModifier = GlanceModifier, fillTone: Tone = AccentTone, trackTone: Tone = { it.track }) {
     val progress = snapshot.progress()
+    if (width < MIN_PROGRESS_WIDTH) return
     if (style.progressStyle == ProgressStyle.WAVY) {
-        val height = 16.dp
+        val height = progressHeight()
         val (played, remaining) = artwork.wave(px(width, 1080), px(height, 64), progress)
         Box(modifier = modifier.size(width, height)) {
             Image(ImageProvider(remaining), null, GlanceModifier.fillMaxSize(), colorFilter = ColorFilter.tint(colors.provider(role = trackTone)))
@@ -347,14 +350,62 @@ internal fun WidgetScope.ProgressLine(width: Dp, modifier: GlanceModifier = Glan
         }
         return
     }
-    val height = when (style.progressStyle) {
-        ProgressStyle.THIN -> 3.dp
-        ProgressStyle.THICK -> 10.dp
-        else -> 5.dp
-    }
+    val height = progressHeight()
     Box(modifier = modifier.size(width, height).fill(this, Fill.Corner(height / 2), trackTone)) {
         if (progress > 0f) {
             Box(modifier = GlanceModifier.width(max(height, width * progress)).height(height).fill(this@ProgressLine, Fill.Corner(height / 2), fillTone)) {}
+        }
+    }
+}
+
+internal fun WidgetScope.progressHeight(): Dp = when (style.progressStyle) {
+    ProgressStyle.WAVY -> 16.dp
+    ProgressStyle.THIN -> 3.dp
+    ProgressStyle.THICK -> 10.dp
+    ProgressStyle.ROUNDED -> 5.dp
+}
+
+private val MIN_PROGRESS_WIDTH = 24.dp
+
+/** Width a [TransportControls] row needs with the same arguments. */
+internal fun WidgetScope.transportWidth(play: Dp, sideWidth: Dp, gap: Dp, previous: Boolean = shows(WidgetElement.PREVIOUS), next: Boolean = shows(WidgetElement.NEXT)): Dp =
+    play + (sideWidth + gap) * ((if (previous) 1 else 0) + (if (next) 1 else 0))
+
+/** Previous, play and next laid out with the widget's control alignment. */
+@Composable
+internal fun WidgetScope.TransportControls(
+    play: Dp,
+    modifier: GlanceModifier = GlanceModifier.fillMaxWidth(),
+    side: Dp = play,
+    sideWidth: Dp = side,
+    gap: Dp = 8.dp,
+    sidePlain: Boolean = false,
+    playPlain: Boolean = false,
+    playPrimary: Boolean = true,
+    nextPrimary: Boolean = false,
+    previousIcon: Int = R.drawable.ic_widget_previous,
+    nextIcon: Int = R.drawable.ic_widget_next,
+    sideIconScale: Float = 0.46f,
+    playIconScale: Float = 0.46f,
+    previous: Boolean = shows(WidgetElement.PREVIOUS),
+    next: Boolean = shows(WidgetElement.NEXT),
+    alignment: ControlsAlignment = style.alignment(),
+) {
+    val spread = alignment == ControlsAlignment.SPREAD
+    val horizontal = when (alignment) {
+        ControlsAlignment.START -> Alignment.Start
+        ControlsAlignment.END -> Alignment.End
+        ControlsAlignment.CENTER, ControlsAlignment.SPREAD -> Alignment.CenterHorizontally
+    }
+    Row(modifier, horizontalAlignment = horizontal, verticalAlignment = Alignment.CenterVertically) {
+        if (previous) {
+            Control(previousIcon, command(WidgetCommand.PREVIOUS), side, "Previous", width = sideWidth, plain = sidePlain, iconScale = sideIconScale)
+        }
+        if (spread && (previous || !next)) Spacer(GlanceModifier.defaultWeight()) else if (previous) Gap(gap)
+        PlayControl(play, plain = playPlain, primary = playPrimary, iconScale = playIconScale)
+        if (spread && (next || !previous)) Spacer(GlanceModifier.defaultWeight()) else if (next) Gap(gap)
+        if (next) {
+            Control(nextIcon, command(WidgetCommand.NEXT), side, "Next", width = sideWidth, plain = sidePlain, primary = nextPrimary, iconScale = sideIconScale)
         }
     }
 }
@@ -365,15 +416,25 @@ internal fun WidgetScope.AppBadge(size: Dp, modifier: GlanceModifier = GlanceMod
 }
 
 @Composable
-internal fun WidgetScope.OutputChip(modifier: GlanceModifier = GlanceModifier, allowToggle: Boolean = false, tone: Tone = OnContainer, backgroundTone: Tone = { it.tonal }) {
+internal fun WidgetScope.OutputChip(
+    modifier: GlanceModifier = GlanceModifier,
+    allowToggle: Boolean = false,
+    tone: Tone = OnContainer,
+    backgroundTone: Tone = { it.tonal },
+    maxWidth: Dp = Dp.Infinity,
+) {
     val height = 30.dp
+    val captionSp = textSize(TextRole.CAPTION)
+    // Glance has no max width, so a long device name is cut to what fits beside the icon.
+    val maxChars = ((maxWidth - 42.dp).value / (captionSp * fontScale * GLYPH_WIDTH)).toInt().coerceAtLeast(3)
+    val name = snapshot.output.name.let { if (it.length > maxChars) it.take(maxChars - 1).trimEnd() + "…" else it }
     Row(
         modifier = modifier.height(height).fill(this, Fill.Corner(height / 2), backgroundTone).padding(horizontal = 10.dp).onTap(outputAction(allowToggle)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Glyph(outputIcon, 16.dp, tone)
         Spacer(GlanceModifier.width(6.dp))
-        WText(snapshot.output.name, TextRole.CAPTION, tone = tone, bold = true, center = false)
+        WText(name, TextRole.CAPTION, tone = tone, bold = true, center = false)
     }
 }
 

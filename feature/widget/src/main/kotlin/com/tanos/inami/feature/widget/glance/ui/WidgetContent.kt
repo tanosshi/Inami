@@ -25,6 +25,7 @@ internal fun WidgetContent(
     panel: WidgetPanel,
     artwork: WidgetArtwork,
     interactive: Boolean,
+    lean: Boolean = false,
 ) {
     val context = LocalContext.current
     val uri = snapshot.artworkUri
@@ -45,6 +46,7 @@ internal fun WidgetContent(
         size = LocalSize.current,
         panel = panel,
         interactive = interactive,
+        lean = lean,
     )
     scope.Layout()
 }

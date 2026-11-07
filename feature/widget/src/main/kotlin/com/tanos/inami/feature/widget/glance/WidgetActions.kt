@@ -39,7 +39,7 @@ class PanelAction : ActionCallback {
             val current = prefs[WidgetStateKeys.Panel] ?: WidgetPanel.NONE.ordinal
             prefs[WidgetStateKeys.Panel] = if (current == target) WidgetPanel.NONE.ordinal else target
         }
-        InamiMusicWidget.forGlanceId(context, glanceId).update(context, glanceId)
+        context.widgetEntryPoint().engine().redraw(GlanceAppWidgetManager(context).getAppWidgetId(glanceId))
     }
 }
 
