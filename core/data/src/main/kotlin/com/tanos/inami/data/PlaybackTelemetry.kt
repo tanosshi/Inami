@@ -51,6 +51,7 @@ class PlaybackTelemetry @Inject constructor(
         var pausedSinceMs: Long = 0L,
         var recorded: Boolean = false,
         var scrobbled: Boolean = false,
+        var playStarted: Boolean = false,
     )
 
     private var tracking: Tracking? = null
@@ -109,18 +110,13 @@ class PlaybackTelemetry @Inject constructor(
     )
 
     private var bufferingSinceMs = 0L
+    private var bufferingAtSongStart = false
     private var lastError: String? = null
     private var lastModes: Pair<Boolean, RepeatMode>? = null
 
     private suspend fun onSnapshot(scope: CoroutineScope, snapshot: Snapshot) {
         recordStateChanges(snapshot)
-        if (snapshot.isBuffering && bufferingSinceMs == 0L) {
-            bufferingSinceMs = System.currentTimeMillis()
-            telemetryRepository.get().record("wait", "bufferCount")
-        } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
-            telemetryRepository.get().recordDuration("wait", "bufferMs", System.currentTimeMillis() - bufferingSinceMs)
-            bufferingSinceMs = 0L
-        }
+        recordWait(snapshot)
 
         val song = snapshot.song
         val current = tracking
@@ -139,12 +135,17 @@ class PlaybackTelemetry @Inject constructor(
         if (active == null) {
             active = Tracking(song = song, startedAtSec = nowSec(), lastPositionMs = snapshot.positionMs)
             tracking = active
-            telemetryRepository.get().record("songStart", "source:${song.source.name}")
         } else if (active.song != song) {
             // A streamed song is identified while it plays; the scrobble and "now playing" carry the clean names.
             val renamed = active.song.title != song.title || active.song.artist != song.artist
             active.song = song
             if (renamed && !active.scrobbled) active.nowPlayingSent = false
+        }
+
+        // Counted once audio actually plays: a restored queue, or items skipped past while loading, never started.
+        if (!active.playStarted && snapshot.isPlaying && !snapshot.isBuffering) {
+            active.playStarted = true
+            telemetryRepository.get().record("songStart", "source:${song.source.name}")
         }
 
         val delta = snapshot.positionMs - active.lastPositionMs
@@ -177,6 +178,26 @@ class PlaybackTelemetry @Inject constructor(
             flush(active, snapshot)
         } else if (active.recorded) {
             scrobbleIfDue(active, snapshot)
+        }
+    }
+
+    /**
+     * Loading a new song and stalling mid-song are different waits; both are counted only once they end
+     * and only when long enough to notice, so instant local loads add nothing.
+     */
+    private fun recordWait(snapshot: Snapshot) {
+        if (snapshot.isBuffering && bufferingSinceMs == 0L) {
+            bufferingSinceMs = System.currentTimeMillis()
+            val current = tracking
+            bufferingAtSongStart = snapshot.positionMs < SONG_START_WINDOW_MS &&
+                (current == null || current.song.id != snapshot.song?.id || current.listenedMs < SONG_START_WINDOW_MS)
+        } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
+            val waitedMs = System.currentTimeMillis() - bufferingSinceMs
+            bufferingSinceMs = 0L
+            if (waitedMs < MIN_NOTICEABLE_WAIT_MS) return
+            val kind = if (bufferingAtSongStart) "load" else "buffer"
+            telemetryRepository.get().record("wait", "${kind}Count")
+            telemetryRepository.get().recordDuration("wait", "${kind}Ms", waitedMs)
         }
     }
 
@@ -306,6 +327,8 @@ class PlaybackTelemetry @Inject constructor(
         const val SKIP_DISLIKE_MS = 15_000L
         const val MaxTickMs = 3_000L
         const val RestartWindowMs = 5_000L
+        const val SONG_START_WINDOW_MS = 2_000L
+        const val MIN_NOTICEABLE_WAIT_MS = 300L
         const val NowPlayingRefreshMs = 5 * 60 * 1000L
         const val MAX_ERROR_KEY_LENGTH = 80
     }

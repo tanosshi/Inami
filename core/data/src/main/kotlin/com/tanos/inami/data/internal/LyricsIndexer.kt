@@ -48,6 +48,9 @@ class LyricsIndexer @Inject constructor(
 
     private var resumeFromIndex = 0
 
+    private var lastSavedState: IndexState? = null
+    private var lastSavedAtNs = 0L
+
     fun observeState(): Flow<IndexState> = _state.asStateFlow()
 
     fun snapshotState(): IndexState = _state.value
@@ -58,6 +61,13 @@ class LyricsIndexer @Inject constructor(
 
     private suspend fun publishState(state: IndexState) {
         _state.value = state
+        // Each save rewrites the settings file and re-emits AppSettings app-wide; progress ticks are capped.
+        val now = System.nanoTime()
+        val progressTick = state is IndexState.Indexing || state is IndexState.Paused
+        if (progressTick && state == lastSavedState) return
+        if (progressTick && lastSavedState?.let { it::class } == state::class && now - lastSavedAtNs < SNAPSHOT_SAVE_INTERVAL_NS) return
+        lastSavedState = state
+        lastSavedAtNs = now
         when (state) {
             is IndexState.Idle -> settingsRepository.setLyricsIndexSnapshot(LyricsIndexSnapshot())
             is IndexState.Indexing -> settingsRepository.setLyricsIndexSnapshot(
@@ -277,5 +287,6 @@ class LyricsIndexer @Inject constructor(
 
     private companion object {
         const val RECENT_SAMPLE_SIZE = 8
+        const val SNAPSHOT_SAVE_INTERVAL_NS = 1_000_000_000L
     }
 }

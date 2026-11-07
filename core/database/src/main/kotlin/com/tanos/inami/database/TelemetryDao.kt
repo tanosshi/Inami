@@ -8,6 +8,7 @@ import androidx.room.Insert
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import androidx.room.Upsert
 
 /**
@@ -23,7 +24,11 @@ data class TelemetryCounterEntity(
     @ColumnInfo(defaultValue = "0") val lastAtMs: Long = 0L,
 )
 
-/** One timestamped telemetry entry; a rolling log capped by [TelemetryDao.trimEvents]. */
+/**
+ * One row of the rolling telemetry log. A row stands for [count] occurrences of (category, key) between
+ * [atMs] and [lastAtMs] with their deltas summed in [value]: repeats, background lookups and old days are
+ * merged instead of stored one by one. [lastAtMs] is 0 for single, unmerged rows.
+ */
 @Entity(tableName = "telemetry_events", indices = [Index("atMs")])
 data class TelemetryEventEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
@@ -31,7 +36,12 @@ data class TelemetryEventEntity(
     val category: String,
     val key: String,
     val value: Long,
+    @ColumnInfo(defaultValue = "1") val count: Int = 1,
+    @ColumnInfo(defaultValue = "0") val lastAtMs: Long = 0L,
 )
+
+private const val EVENT_DAY = "strftime('%Y-%m-%d', atMs / 1000, 'unixepoch', 'localtime')"
+private const val EVENT_GROUP = "category || char(31) || `key` || char(31) || $EVENT_DAY"
 
 @Dao
 interface TelemetryDao {
@@ -57,13 +67,24 @@ interface TelemetryDao {
     }
 
     @Insert
-    suspend fun insertEvents(events: List<TelemetryEventEntity>)
+    suspend fun insertEvents(events: List<TelemetryEventEntity>): List<Long>
 
-    /** Batched flush of buffered increments and events in one transaction. */
+    @Update
+    suspend fun updateEvents(events: List<TelemetryEventEntity>)
+
+    /**
+     * Batched flush in one transaction: counter increments, new log rows and grown merged rows.
+     * Returns the row ids of [inserted], in order, so still-open merged rows can be updated later.
+     */
     @Transaction
-    suspend fun flush(deltas: List<TelemetryCounterEntity>, events: List<TelemetryEventEntity>) {
+    suspend fun flush(
+        deltas: List<TelemetryCounterEntity>,
+        inserted: List<TelemetryEventEntity>,
+        updated: List<TelemetryEventEntity>,
+    ): List<Long> {
         deltas.forEach { increment(it) }
-        if (events.isNotEmpty()) insertEvents(events)
+        if (updated.isNotEmpty()) updateEvents(updated)
+        return if (inserted.isEmpty()) emptyList() else insertEvents(inserted)
     }
 
     @Query("SELECT * FROM telemetry_counters ORDER BY category, `key`")
@@ -78,29 +99,61 @@ interface TelemetryDao {
     @Query("SELECT COUNT(*) FROM telemetry_events")
     suspend fun eventCount(): Int
 
+    /** Occurrences the log stands for, counting every merged repeat. */
+    @Query("SELECT COALESCE(SUM(count), 0) FROM telemetry_events")
+    suspend fun eventOccurrences(): Long
+
     @Query("SELECT MIN(atMs) FROM telemetry_events")
     suspend fun oldestEventAtMs(): Long?
 
-    /** Events per local day (`yyyy-MM-dd`), newest first. */
+    /** Occurrences per local day (`yyyy-MM-dd`), newest first. */
     @Query(
-        "SELECT strftime('%Y-%m-%d', atMs / 1000, 'unixepoch', 'localtime') AS day, COUNT(*) AS events " +
+        "SELECT $EVENT_DAY AS day, SUM(count) AS events " +
             "FROM telemetry_events GROUP BY day ORDER BY day DESC LIMIT :days",
     )
     suspend fun eventsPerDay(days: Int): List<TelemetryDayCount>
 
-    /** Drops events older than [beforeMs] and everything beyond the newest [keep] rows. */
+    /**
+     * Log upkeep: rows older than [rollUpBeforeMs] collapse to one row per (category, key, day), rows older
+     * than [dropBeforeMs] are deleted, then everything beyond the newest [keep] rows.
+     */
     @Transaction
-    suspend fun trimEvents(beforeMs: Long, keep: Int) {
-        deleteEventsBefore(beforeMs)
+    suspend fun compactEvents(rollUpBeforeMs: Long, dropBeforeMs: Long, keep: Int) {
+        deleteEventsBefore(dropBeforeMs)
+        val lastId = lastEventId()
+        if (lastId != null) {
+            insertDailyRollUps(rollUpBeforeMs)
+            deleteRolledUpEvents(rollUpBeforeMs, lastId)
+        }
         deleteEventsBeyond(keep)
     }
+
+    @Query("SELECT MAX(id) FROM telemetry_events")
+    suspend fun lastEventId(): Long?
+
+    @Query(
+        "INSERT INTO telemetry_events (atMs, category, `key`, value, count, lastAtMs) " +
+            "SELECT MIN(atMs), category, `key`, SUM(value), SUM(count), " +
+            "MAX(CASE WHEN lastAtMs > atMs THEN lastAtMs ELSE atMs END) " +
+            "FROM telemetry_events WHERE atMs < :beforeMs " +
+            "GROUP BY category, `key`, $EVENT_DAY HAVING COUNT(*) > 1",
+    )
+    suspend fun insertDailyRollUps(beforeMs: Long)
+
+    /** Removes the rows [insertDailyRollUps] just summed; roll-ups are the rows above [lastId]. */
+    @Query(
+        "DELETE FROM telemetry_events WHERE id <= :lastId AND atMs < :beforeMs AND $EVENT_GROUP IN " +
+            "(SELECT $EVENT_GROUP FROM telemetry_events WHERE id > :lastId)",
+    )
+    suspend fun deleteRolledUpEvents(beforeMs: Long, lastId: Long)
 
     @Query("DELETE FROM telemetry_events WHERE atMs < :beforeMs")
     suspend fun deleteEventsBefore(beforeMs: Long)
 
+    /** Ordered by time, not id: roll-ups get fresh ids for old days. */
     @Query(
-        "DELETE FROM telemetry_events WHERE id <= " +
-            "(SELECT id FROM telemetry_events ORDER BY id DESC LIMIT 1 OFFSET :keep)",
+        "DELETE FROM telemetry_events WHERE id IN " +
+            "(SELECT id FROM telemetry_events ORDER BY atMs DESC, id DESC LIMIT -1 OFFSET :keep)",
     )
     suspend fun deleteEventsBeyond(keep: Int)
 

@@ -35,5 +35,12 @@ class TelemetryViewModel @Inject constructor(
 
     fun playlistOpened(id: String) = repository.record("playlistOpen", id)
 
-    fun tabTime(name: String, ms: Long) = repository.recordDuration("tabMs", name, ms)
+    /** Tabs only passed through while swiping across the bar are not time spent on them. */
+    fun tabTime(name: String, ms: Long) {
+        if (ms >= MIN_TAB_VISIT_MS) repository.recordDuration("tabMs", name, ms)
+    }
+
+    private companion object {
+        const val MIN_TAB_VISIT_MS = 1_000L
+    }
 }
