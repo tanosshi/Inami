@@ -3,6 +3,7 @@ package com.tanos.inami.data
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.takeWhile
@@ -26,7 +27,7 @@ suspend fun StreamingRepository.findRecording(
         withTimeoutOrNull(RECORDING_SEARCH_WAIT_MS) {
             search(query, limit).takeWhile { result ->
                 (result as? InamiResult.Success)?.data?.forEach { hit ->
-                    if (TrackMatching.isOtherVersion(title, hit.title)) return@forEach
+                    if (!hit.isStreamable() || TrackMatching.isOtherVersion(title, hit.title)) return@forEach
                     val score = TrackMatching.score(title, artist, durationMs, hit.title, hit.artist, hit.durationMs)
                     if (score != null && score >= TrackMatching.DefaultMinimum && score > (best?.second ?: 0f)) {
                         best = hit to score
@@ -37,7 +38,16 @@ suspend fun StreamingRepository.findRecording(
         }
         best?.let { return it.first }
     }
-    return null
+    val songQuery = queries.firstOrNull() ?: return null
+    return searchSongs(songQuery)
+        .filter { hit -> hit.isStreamable() && !TrackMatching.isOtherVersion(title, hit.title) }
+        .mapNotNull { hit ->
+            TrackMatching.score(title, artist, durationMs, hit.title, hit.artist, hit.durationMs)
+                ?.takeIf { it >= TrackMatching.DefaultMinimum }
+                ?.let { hit to it }
+        }
+        .maxByOrNull { it.second }
+        ?.first
 }
 
 /**
@@ -67,7 +77,7 @@ suspend fun StreamingRepository.quickRecording(
             if (wait <= 0L) break
             val batch = withTimeoutOrNull(wait) { batches.receiveCatching() }?.getOrNull() ?: break
             batch.forEach { hit ->
-                if (TrackMatching.isOtherVersion(title, hit.title)) return@forEach
+                if (!hit.isStreamable() || TrackMatching.isOtherVersion(title, hit.title)) return@forEach
                 val score = TrackMatching.score(title, artist, 0L, hit.title, hit.artist, hit.durationMs)
                 if (score != null && score >= minimum && score > (best?.second ?: 0f)) best = hit to score
             }
@@ -92,6 +102,9 @@ suspend fun StreamingRepository.settledSearch(
 }
 
 private const val RECORDING_SEARCH_WAIT_MS = 5_000L
+
+/** Soulseek hits are download-only; a lone well-named file used to win and then fail to play. */
+private fun RemoteTrack.isStreamable(): Boolean = backend != StreamSource.SOULSEEK
 private fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
 private const val STRONG_MATCH = 0.95f

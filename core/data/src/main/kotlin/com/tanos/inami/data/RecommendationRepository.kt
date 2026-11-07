@@ -4,6 +4,7 @@ import com.tanos.inami.model.BoredSignal
 import com.tanos.inami.model.EnergyScore
 import com.tanos.inami.model.RecCandidate
 import com.tanos.inami.model.RadioPage
+import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.RecommendationAnalysis
 import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.SongRadioState
@@ -22,6 +23,9 @@ interface RecommendationRepository {
     suspend fun retrySongRadio(limit: Int = 25, requireAutoplay: Boolean = true): RadioPage?
 
     suspend fun analyzeSongRadio(input: String, limit: Int = 25): RecommendationAnalysis
+
+    /** Songs like [seed] without starting or touching Song Radio; for browsing, not for the queue. */
+    suspend fun relatedTracks(seed: RecommendationSeed, limit: Int = 25): RecommendationProviderResult
 
     fun recordSongRadioSkip(remoteId: String)
 

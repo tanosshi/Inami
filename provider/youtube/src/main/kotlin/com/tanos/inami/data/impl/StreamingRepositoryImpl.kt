@@ -176,6 +176,23 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun searchSongs(query: String, limit: Int): List<RemoteTrack> {
+        if (query.isBlank()) return emptyList()
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.streamingEnabled || settings.networking.isOffline) return emptyList()
+        val extractor = extractorByBackend[StreamSource.NEWPIPE] ?: return emptyList()
+        return try {
+            withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
+                .orEmpty()
+                .map { it.withNormalizedDisplay() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Song search failed for \"$query\"", error)
+            emptyList()
+        }
+    }
+
     private val searchOrder: List<StreamExtractor> by lazy {
         extractors.filter { it.backend == StreamSource.NEWPIPE || it.backend == StreamSource.SOUNDCLOUD }
     }

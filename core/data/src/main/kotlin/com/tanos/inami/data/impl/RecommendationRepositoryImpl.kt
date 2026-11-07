@@ -259,6 +259,28 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         _songRadioState.value = SongRadioState.Idle
     }
 
+    override suspend fun relatedTracks(seed: RecommendationSeed, limit: Int): RecommendationProviderResult {
+        val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: musicSearchVideoId(seed)
+        val resolved = seed.copy(videoId = seedVideoId)
+        val primary = seedVideoId?.let {
+            youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
+        } ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE, requestCount = 0)
+        if (primary is RecommendationProviderResult.Success) {
+            val candidates = prepareRadioCandidates(
+                seed = resolved,
+                candidates = primary.page.candidates,
+                alreadyEmitted = setOfNotNull(seedVideoId),
+                skipped = emptySet(),
+                recentArtists = emptyList(),
+            )
+            if (candidates.isNotEmpty()) return primary.copy(page = primary.page.copy(candidates = candidates))
+        }
+        val fallback = loadNewPipeFallback(resolved, limit)
+        if (fallback != null && fallback.candidates.isNotEmpty()) return RecommendationProviderResult.Success(fallback)
+        return primary as? RecommendationProviderResult.Failure
+            ?: RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
+    }
+
     override suspend fun analyzeSongRadio(input: String, limit: Int): RecommendationAnalysis {
         val normalizedInput = input.trim()
         require(normalizedInput.isNotBlank()) { "Enter a song name or YouTube URL." }
