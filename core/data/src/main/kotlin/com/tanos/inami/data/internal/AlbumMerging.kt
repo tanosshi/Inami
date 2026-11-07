@@ -13,7 +13,7 @@ import java.util.Locale
  * - the lead artist of a multi-artist credit when any entry has one ("abc1, def2" -> "abc1");
  * - otherwise the entry artist with the most songs in the whole library.
  */
-internal object AlbumMerging {
+object AlbumMerging {
 
     fun merge(albums: List<Album>, artistSongCounts: Map<String, Int>, artistIdsByName: Map<String, Long>): List<Album> {
         if (albums.size < 2) return albums

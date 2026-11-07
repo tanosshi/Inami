@@ -151,6 +151,22 @@ androidComponents {
             )
         }
     }
+    onVariants(selector().withBuildType("qa").withFlavor("distribution" to "full")) { variant ->
+        val variantName = variant.name.replaceFirstChar(Char::uppercase)
+        val adb = sdkComponents.adb
+        val appId = variant.applicationId
+        tasks.register<Exec>("launch$variantName") {
+            group = "install"
+            description = "Installs the ${variant.name} build and opens it on the connected device."
+            dependsOn("install$variantName")
+            doFirst { executable = adb.get().asFile.absolutePath }
+            argumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf("shell", "monkey", "-p", appId.get(), "-c", "android.intent.category.LAUNCHER", "1")
+                },
+            )
+        }
+    }
 }
 
 val verifyPlayBuild = tasks.register<VerifyPlayBuildTask>("verifyPlayBuild") {

@@ -38,7 +38,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
@@ -143,6 +145,7 @@ data class SongPropertiesState(
     val storageAccess: StorageAccessRequest? = null,
 )
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SongPropertiesViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -172,10 +175,11 @@ class SongPropertiesViewModel @Inject constructor(
         loadedKey = songId
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
-            combine(
-                musicRepository.observeSong(songId),
-                metadataRepository.observe(songId).catch { emit(null) },
-            ) { song, metadata -> song to metadata }
+            // Another device's song IDs can equal this phone's: its metadata cache must never answer for them.
+            musicRepository.observeSong(songId).flatMapLatest { song ->
+                if (song == null || song.source == SongSource.REMOTE) flowOf(song to null)
+                else metadataRepository.observe(songId).catch { emit(null) }.map { song to it }
+            }
                 .collect { (song, metadata) ->
                     currentSong = song
                     if (song == null) {
@@ -612,11 +616,16 @@ private fun Song.sections(): List<PropertySection> = buildList {
     val file = buildList {
         if (sizeBytes > 0) add(PropertyEntry("File size", formatBytes(sizeBytes)))
         streamSourceBackend?.let { add(PropertyEntry("Stream backend", it.name)) }
-        add(PropertyEntry(if (streamSourceUrl != null) "Link" else "Path", streamSourceUrl ?: sourceUri, copyable = true))
+        val link = streamSourceUrl
+        when {
+            link != null -> add(PropertyEntry("Link", link, copyable = true))
+            source == SongSource.REMOTE -> add(PropertyEntry("Library", "Another device"))
+            else -> add(PropertyEntry("Path", sourceUri, copyable = true))
+        }
     }
     if (track.isNotEmpty()) add(PropertySection("Track", track))
     if (audio.isNotEmpty()) add(PropertySection("Audio", audio))
-    add(PropertySection(if (streamSourceUrl != null) "Source" else "File", file))
+    add(PropertySection(if (streamSourceUrl != null || source == SongSource.REMOTE) "Source" else "File", file))
 }
 
 private fun enrichedEntries(song: Song, result: MetadataResult): List<EnrichedEntry> = buildList {
