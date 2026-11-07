@@ -842,8 +842,9 @@ class MetadataFetcher(
         customProviders: List<CustomMetadataProvider>,
     ): CoverMatch? = rememberingMiss(
         key = coverMissKey("track", input.artist, input.title, input.album, input.durationMs, options, customProviders),
+        kind = "track",
+        found = { it.artworkUrl != null },
     ) { findCover(input, allowed(options), customProviders) }
-        .also { telemetry("coverLookup", if (it?.artworkUrl != null) "track:found" else "track:miss") }
 
     suspend fun fetchAlbumCover(
         artist: String,
@@ -852,13 +853,31 @@ class MetadataFetcher(
         customProviders: List<CustomMetadataProvider>,
     ): String? = rememberingMiss(
         key = coverMissKey("album", artist, "", album, null, options, customProviders),
+        kind = "album",
     ) { findAlbumCover(artist, album, allowed(options), customProviders) }
-        .also { telemetry("coverLookup", if (it != null) "album:found" else "album:miss") }
 
-    private suspend fun <T : Any> rememberingMiss(key: String?, lookup: suspend () -> T?): T? = withContext(Dispatchers.IO) {
-        if (key != null && coverMisses.isFresh(key)) return@withContext null
+    /**
+     * Telemetry keeps real misses apart from skipped repeats of a remembered miss (no request made) and
+     * network failures, so the cover hit rate reflects lookups that actually ran.
+     */
+    private suspend fun <T : Any> rememberingMiss(
+        key: String?,
+        kind: String,
+        found: (T) -> Boolean = { true },
+        lookup: suspend () -> T?,
+    ): T? = withContext(Dispatchers.IO) {
+        if (key != null && coverMisses.isFresh(key)) {
+            telemetry("coverLookup", "$kind:skippedKnownMiss")
+            return@withContext null
+        }
         val outcome = http.withOutcome { lookup() }
         if (key != null && outcome.value == null && outcome.conclusive) coverMisses.remember(key)
+        val result = when {
+            outcome.value?.let(found) == true -> "found"
+            outcome.conclusive -> "miss"
+            else -> "error"
+        }
+        telemetry("coverLookup", "$kind:$result")
         outcome.value
     }
 

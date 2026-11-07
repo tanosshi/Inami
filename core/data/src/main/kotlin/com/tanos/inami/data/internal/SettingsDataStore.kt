@@ -66,6 +66,7 @@ import com.tanos.inami.model.UiPreset
 import java.io.IOException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
@@ -108,8 +109,25 @@ internal class SettingsDataStore(
         ),
     )
 
-    /** Raw preference snapshots — the telemetry diff collector counts per-key changes here. */
-    val rawPreferences: Flow<Preferences> = data
+    /**
+     * Raw preference snapshots for the telemetry diff collector, by key name. Keys the app writes on its own
+     * (index progress, album colour, one-shot markers) are left out so they never count as user changes.
+     */
+    val userPreferences: Flow<Map<String, Any?>> = data
+        .map { prefs ->
+            prefs.asMap().entries
+                .filter { it.key.name !in appWrittenKeys }
+                .associate { it.key.name to it.value }
+        }
+        .distinctUntilChanged()
+
+    private val appWrittenKeys = setOf(
+        Keys.LYRICS_INDEX_SNAPSHOT.name,
+        Keys.ALBUM_SEED.name,
+        Keys.METADATA_BACKFILL_VERSION.name,
+        Keys.DEBUG_CORRUPTED_SONG_IDS.name,
+        Keys.INSTALLED_SOURCES.name,
+    )
 
     /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
     val safTrees: Flow<Set<String>> = data.map { it[Keys.SAF_TREES] ?: emptySet() }
@@ -466,6 +484,10 @@ internal class SettingsDataStore(
             setPlayerShowDragHandle(look.playerShowDragHandle)
             setPlayerActionOrder(look.playerActionOrder)
             setPlayerStyle(look.playerStyle)
+            setClassicPlayerStyle(look.classicPlayerStyle)
+        }
+        fun setClassicPlayerStyle(style: ClassicPlayerStyle) {
+            prefs[Keys.CLASSIC_PLAYER_STYLE] = settingsJson.encodeToString(style)
         }
         fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) {
             prefs[Keys.NOTIFICATION_PLAYER_ACTIONS] =
@@ -484,10 +506,6 @@ internal class SettingsDataStore(
         }
         fun setDownloadOnWifiOnly(enabled: Boolean) { prefs[Keys.DOWNLOAD_WIFI_ONLY] = enabled }
         fun setStreamLikeDownloadSource(source: StreamLikeDownloadSource) {
-            setClassicPlayerStyle(look.classicPlayerStyle)
-        }
-        fun setClassicPlayerStyle(style: ClassicPlayerStyle) {
-            prefs[Keys.CLASSIC_PLAYER_STYLE] = settingsJson.encodeToString(style)
             prefs[Keys.STREAM_LIKE_DOWNLOAD_SOURCE] = source.name
         }
         fun setLegalDisclaimerAccepted(accepted: Boolean) { prefs[Keys.LEGAL_ACCEPTED] = accepted }
@@ -696,6 +714,7 @@ internal class SettingsDataStore(
         val PLAYER_SHOW_DRAG_HANDLE = booleanPreferencesKey("player_show_drag_handle")
         val PLAYER_ACTION_ORDER = stringPreferencesKey("player_action_order")
         val PLAYER_STYLE = stringPreferencesKey("player_style")
+        val CLASSIC_PLAYER_STYLE = stringPreferencesKey("classic_player_style")
         val SAVED_PLAYER_LOOKS = stringPreferencesKey("saved_player_looks")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
         val DISCOD_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
@@ -714,7 +733,6 @@ internal class SettingsDataStore(
         val STREAMING_ENABLED = booleanPreferencesKey("streaming_enabled")
         val AUTOPLAY_SIMILAR_SONGS = booleanPreferencesKey("autoplay_similar_songs")
         val FRESH_MIX_SUGGESTIONS = booleanPreferencesKey("fresh_mix_suggestions")
-        val CLASSIC_PLAYER_STYLE = stringPreferencesKey("classic_player_style")
         val LASTFM_RECOMMENDATION_IMPROVEMENT = booleanPreferencesKey("lastfm_recommendation_improvement")
         val STRICT_YOUTUBE_SEARCH = booleanPreferencesKey("strict_youtube_search_enabled")
         val ENSURE_YOUTUBE_MUSIC_RESULTS = booleanPreferencesKey("ensure_youtube_music_results")
@@ -1032,6 +1050,9 @@ internal class SettingsDataStore(
             playerStyle = this[Keys.PLAYER_STYLE]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<PlayerStyle>(encoded) }.getOrNull() }
                 ?: defaults.playerStyle,
+            classicPlayerStyle = this[Keys.CLASSIC_PLAYER_STYLE]
+                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ClassicPlayerStyle>(encoded) }.getOrNull() }
+                ?: defaults.classicPlayerStyle,
             savedPlayerLooks = this[Keys.SAVED_PLAYER_LOOKS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<List<SavedPlayerLook>>(encoded) }.getOrNull() }
                 ?: defaults.savedPlayerLooks,
@@ -1050,9 +1071,6 @@ internal class SettingsDataStore(
                 ?: defaults.discodShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
             defaultDownloadFormat = enumOrDefault(this[Keys.DOWNLOAD_FORMAT], defaults.defaultDownloadFormat),
-            classicPlayerStyle = this[Keys.CLASSIC_PLAYER_STYLE]
-                ?.let { encoded -> runCatching { settingsJson.decodeFromString<ClassicPlayerStyle>(encoded) }.getOrNull() }
-                ?: defaults.classicPlayerStyle,
             maxConcurrentDownloads = normalizeMaxConcurrentDownloads(
                 this[Keys.MAX_CONCURRENT_DOWNLOADS] ?: defaults.maxConcurrentDownloads,
             ),

@@ -92,6 +92,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
 
     override fun observeSettings(): Flow<AppSettings> = settings
 
+    override fun observeRawPreferences(): Flow<Map<String, Any?>> = store.userPreferences
+
     private suspend fun secureCustomProviderHeaders(settings: AppSettings): AppSettings {
         val providers = settings.customMetadataProviders
         if (providers.isEmpty()) return settings
