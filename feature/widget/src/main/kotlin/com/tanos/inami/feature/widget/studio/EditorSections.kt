@@ -6,7 +6,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
+import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
+import androidx.compose.material.icons.rounded.AlignHorizontalLeft
+import androidx.compose.material.icons.rounded.AlignHorizontalRight
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.FormatAlignCenter
+import androidx.compose.material.icons.rounded.FormatAlignJustify
+import androidx.compose.material.icons.rounded.VerticalAlignBottom
+import androidx.compose.material.icons.rounded.VerticalAlignTop
+import androidx.compose.material.icons.rounded.ViewColumn
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -18,6 +28,9 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.feature.widget.model.ArtShape
+import com.tanos.inami.feature.widget.model.ArtSide
+import com.tanos.inami.feature.widget.model.ControlsAlignment
+import com.tanos.inami.feature.widget.model.ControlsPosition
 import com.tanos.inami.feature.widget.model.ButtonEmphasis
 import com.tanos.inami.feature.widget.model.ButtonShape
 import com.tanos.inami.feature.widget.model.ColorSource
@@ -62,8 +75,75 @@ internal fun EditorTabContent(tab: EditorTab, style: WidgetStyle, onEdit: StyleE
 }
 
 @Composable
+private fun ArrangementSection(style: WidgetStyle, onEdit: StyleEdit) {
+    val layout = style.layout
+    val positions = layout.controlPositions
+    val aligns = ControlsPosition.entries.any(layout::alignsControls)
+    if (positions.isEmpty() && !aligns && !layout.flipsArt) return
+    StudioHeader("Arrangement")
+    if (positions.isNotEmpty()) {
+        ChoiceLabel("Controls, next to the title")
+        InamiConnectedChoiceGroup(
+            options = positions,
+            selected = style.controls(),
+            onSelect = { position -> onEdit { it.copy(controlsPosition = position) } },
+            label = { it.label },
+            icon = { it.icon() },
+            modifier = Modifier.padding(horizontal = 16.dp),
+        )
+        if (layout.family == WidgetFamily.WIDE && style.controls() != ControlsPosition.BESIDE) {
+            Text(
+                "A one-row widget keeps the controls beside the song until you make it taller.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+            )
+        }
+    }
+    if (aligns) {
+        ChoiceLabel("Control alignment")
+        InamiConnectedChoiceGroup(
+            options = ControlsAlignment.entries,
+            selected = style.alignment(),
+            onSelect = { alignment -> onEdit { it.copy(controlsAlignment = alignment) } },
+            label = { it.label },
+            icon = { it.icon() },
+            modifier = Modifier.padding(horizontal = 16.dp),
+            disabledReason = { if (layout.alignsControls(style.controls())) null else "Move the controls below or above the title first" },
+        )
+    }
+    if (layout.flipsArt) {
+        ChoiceLabel("Album art side")
+        InamiConnectedChoiceGroup(
+            options = ArtSide.entries,
+            selected = style.art(),
+            onSelect = { side -> onEdit { it.copy(artSide = side) } },
+            label = { it.label },
+            icon = { if (it == ArtSide.START) Icons.Rounded.AlignHorizontalLeft else Icons.Rounded.AlignHorizontalRight },
+            modifier = Modifier.padding(horizontal = 16.dp),
+            disabledReason = { if (style.shows(WidgetElement.ARTWORK)) null else "Album art is hidden in Parts" },
+        )
+    }
+    Spacer(Modifier.height(8.dp))
+}
+
+private fun ControlsPosition.icon(): ImageVector = when (this) {
+    ControlsPosition.BESIDE -> Icons.Rounded.ViewColumn
+    ControlsPosition.BOTTOM -> Icons.Rounded.VerticalAlignBottom
+    ControlsPosition.TOP -> Icons.Rounded.VerticalAlignTop
+}
+
+private fun ControlsAlignment.icon(): ImageVector = when (this) {
+    ControlsAlignment.START -> Icons.AutoMirrored.Rounded.FormatAlignLeft
+    ControlsAlignment.CENTER -> Icons.Rounded.FormatAlignCenter
+    ControlsAlignment.END -> Icons.AutoMirrored.Rounded.FormatAlignRight
+    ControlsAlignment.SPREAD -> Icons.Rounded.FormatAlignJustify
+}
+
+@Composable
 private fun LayoutSection(style: WidgetStyle, onEdit: StyleEdit) {
     val haptic = LocalHapticController.current
+    ArrangementSection(style, onEdit)
     WidgetFamily.entries.forEach { family ->
         val layouts = WidgetLayout.entries.filter { it.family == family }
         StudioHeader("${family.label} · ${family.cellsWide}×${family.cellsHigh}")

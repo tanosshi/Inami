@@ -33,9 +33,18 @@ data class WidgetStyle(
     val tapAction: TapAction = TapAction.OPEN_PLAYER,
     val artTapAction: TapAction = TapAction.OPEN_PLAYER,
     val quickToggles: Boolean = true,
+    val controlsPosition: ControlsPosition? = null,
+    val controlsAlignment: ControlsAlignment? = null,
+    val artSide: ArtSide? = null,
     val updatedAt: Long = 0L,
 ) {
     fun shows(element: WidgetElement): Boolean = element in layout.elements && element !in hidden
+
+    fun controls(): ControlsPosition = controlsPosition?.takeIf { it in layout.controlPositions } ?: layout.defaultControls
+
+    fun alignment(): ControlsAlignment = controlsAlignment ?: layout.defaultAlignment
+
+    fun art(): ArtSide = artSide?.takeIf { layout.flipsArt } ?: layout.defaultArtSide
 
     fun displayName(): String = name.ifBlank { layout.title }
 }
@@ -194,6 +203,27 @@ enum class SpinSpeed(val label: String, val periodMs: Int) {
     NORMAL("Normal", 8_000),
     FAST("Fast", 4_000),
     TURBO("Turbo", 1_500),
+}
+
+@Serializable
+enum class ControlsPosition(val label: String) {
+    BESIDE("Beside"),
+    BOTTOM("Below"),
+    TOP("Above"),
+}
+
+@Serializable
+enum class ControlsAlignment(val label: String) {
+    START("Start"),
+    CENTER("Center"),
+    END("End"),
+    SPREAD("Spread"),
+}
+
+@Serializable
+enum class ArtSide(val label: String) {
+    START("Start"),
+    END("End"),
 }
 
 @Serializable

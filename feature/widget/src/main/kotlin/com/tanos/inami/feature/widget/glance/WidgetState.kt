@@ -2,6 +2,7 @@ package com.tanos.inami.feature.widget.glance
 
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.tanos.inami.feature.widget.data.WidgetJson
@@ -14,11 +15,16 @@ internal object WidgetStateKeys {
     val Snapshot = stringPreferencesKey("snapshot")
     val Style = stringPreferencesKey("style")
     val Panel = intPreferencesKey("panel")
+    val Lean = booleanPreferencesKey("lean")
 }
 
-internal fun MutablePreferences.writeRender(snapshotJson: String, styleJson: String) {
+/** Returns true when the style changed, which also drops lean mode so the new look gets full-size bitmaps again. */
+internal fun MutablePreferences.writeRender(snapshotJson: String, styleJson: String): Boolean {
     this[WidgetStateKeys.Snapshot] = snapshotJson
+    val styleChanged = this[WidgetStateKeys.Style] != styleJson
     this[WidgetStateKeys.Style] = styleJson
+    if (styleChanged) remove(WidgetStateKeys.Lean)
+    return styleChanged
 }
 
 internal fun Preferences.panel(): WidgetPanel =

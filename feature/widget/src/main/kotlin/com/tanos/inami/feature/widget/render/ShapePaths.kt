@@ -96,5 +96,9 @@ private fun polygonPath(key: String, width: Float, height: Float): Path {
             path
         }
     }
-    return Path(unit).apply { transform(Matrix().apply { setScale(width, height) }) }
+    // Expressive shapes keep their proportions; a stretched flower reads as a broken button.
+    val side = min(width, height)
+    return Path(unit).apply {
+        transform(Matrix().apply { setScale(side, side); postTranslate((width - side) / 2f, (height - side) / 2f) })
+    }
 }
