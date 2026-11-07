@@ -284,7 +284,7 @@ class PlayerControllerImpl @Inject constructor(
             }
             // A remote song's session can end (idle, host restart): ask its resolver once for a new one.
             if (mediaId != streamRecoveryMediaId && MediaItemMapper.sourceOf(mediaItem) == SongSource.REMOTE &&
-                !MediaItemMapper.isPendingRemote(mediaItem)) {
+                pendingStreamMediaId != mediaId) {
                 streamRecoveryMediaId = mediaId
                 reloadCurrentRemote()
                 return
@@ -645,6 +645,26 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun insertRadioItem(item: RecommendationCandidate, next: Boolean) {
+        if (!streamingRepository.isAvailable) return
+        ensureConnected { controller ->
+            val existing = (0 until controller.mediaItemCount)
+                .firstOrNull { controller.getMediaItemAt(it).mediaId == item.remoteId }
+            if (existing != null && existing == controller.currentMediaItemIndex) return@ensureConnected
+            val target = if (next) controller.currentMediaItemIndex + 1 else controller.mediaItemCount
+            if (existing != null) {
+                val to = (if (existing < target) target - 1 else target).coerceIn(0, controller.mediaItemCount - 1)
+                controller.moveMediaItem(existing, to)
+                return@ensureConnected
+            }
+            controller.addMediaItem(
+                target.coerceIn(0, controller.mediaItemCount),
+                MediaItemMapper.fromSpec(item.toPendingSpec()),
+            )
+            polishUpcomingMetadata(controller)
+        }
+    }
+
     private suspend fun buildLibraryMix(song: Song): FreshMixBuild {
         val seed = try {
             freshMixSeedPicker.radioSeed(song)
@@ -844,8 +864,10 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun resolveRestoredCurrent(c: MediaController): Boolean {
         val item = c.currentMediaItem ?: return false
-        if (!MediaItemMapper.isRestored(item) || c.playbackState != Player.STATE_IDLE) return false
+        if (c.playbackState != Player.STATE_IDLE) return false
         val isStream = MediaItemMapper.isPendingStream(item)
+        // A pending remote song is resolved on play whether restored or left pending by a failed resolve.
+        if (!MediaItemMapper.isRestored(item) && !MediaItemMapper.isPendingRemote(item)) return false
         if (!isStream && !MediaItemMapper.isPendingRemote(item)) return false
         if (pendingStreamMediaId == item.mediaId) return true
         pendingStreamMediaId = item.mediaId
@@ -863,6 +885,14 @@ class PlayerControllerImpl @Inject constructor(
     override fun retryCurrent() = ensureConnected {
         _state.value = _state.value.copy(playbackError = null)
         val current = it.currentMediaItem
+        // Another device's song always goes back through its resolver; its pending URI is never playable itself.
+        if (current != null && MediaItemMapper.sourceOf(current) == SongSource.REMOTE) {
+            streamRecoveryMediaId = null
+            pendingStreamMediaId = current.mediaId
+            it.playWhenReady = true
+            resolveRemoteItem(it.currentMediaItemIndex, current, it.currentPosition.coerceAtLeast(0L), playAfter = true)
+            return@ensureConnected
+        }
         // A failed stream's URL is what failed: retrying asks for a new one instead of replaying the refused one.
         if (it.playerError != null && current != null && MediaItemMapper.sourceOf(current) == SongSource.STREAM) {
             streamRecoveryMediaId = null
@@ -903,6 +933,32 @@ class PlayerControllerImpl @Inject constructor(
     override fun removeQueueItem(index: Int) = ensureConnected {
         if (index in 0 until it.mediaItemCount) it.removeMediaItem(index)
     }
+
+    override fun removeRemoteSongs() = ensureConnected { player ->
+        val leaving = (0 until player.mediaItemCount).filterTo(HashSet()) { index ->
+            val item = player.getMediaItemAt(index)
+            MediaItemMapper.sourceOf(item) == SongSource.REMOTE && !item.playsFromThisPhone()
+        }
+        if (leaving.isEmpty()) return@ensureConnected
+        pendingStreamMediaId = null
+        streamRecoveryMediaId = null
+        _state.value = _state.value.copy(playbackError = null)
+        if (leaving.size == player.mediaItemCount) {
+            player.stop()
+            player.clearMediaItems()
+            return@ensureConnected
+        }
+        val current = player.currentMediaItemIndex
+        if (current in leaving) {
+            val next = ((current + 1) until player.mediaItemCount).firstOrNull { it !in leaving }
+                ?: (0 until current).first { it !in leaving }
+            player.seekTo(next, 0L)
+        }
+        leaving.sortedDescending().forEach(player::removeMediaItem)
+    }
+
+    private fun MediaItem.playsFromThisPhone(): Boolean =
+        localConfiguration?.uri?.scheme.let { it == "content" || it == "file" }
 
     override fun removeRecycledSongs(songIds: Set<Long>) {
         if (songIds.isEmpty() || _state.value.queue.none { it.id in songIds }) return

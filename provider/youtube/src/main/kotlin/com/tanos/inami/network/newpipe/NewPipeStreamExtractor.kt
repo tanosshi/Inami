@@ -66,6 +66,8 @@ class NewPipeStreamExtractor @Inject constructor(
         }
     }
 
+    override suspend fun searchSongs(query: String, limit: Int): List<RemoteTrack> = searchWith(query, limit, musicOnly = true)
+
     override suspend fun suggestions(query: String): List<String> = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
         youtube.suggestionExtractor.suggestionList(query).orEmpty()
