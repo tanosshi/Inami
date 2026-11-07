@@ -19,6 +19,12 @@ interface StreamingRepository {
     /** Completions for a half-typed search; empty when online search is off or nothing comes back. */
     suspend fun searchSuggestions(query: String): List<String> = emptyList()
 
+    /**
+     * YouTube Music song results for [query]. Plain YouTube search names the uploading channel as the artist, so
+     * releases on shared distributor channels ("Release - Topic") never match their real artist there.
+     */
+    suspend fun searchSongs(query: String, limit: Int = 10): List<RemoteTrack> = emptyList()
+
     fun searchArtists(query: String, limit: Int = 3): Flow<InamiResult<List<RemoteArtist>>>
 
     suspend fun canonicalizeArtistName(name: String): String?

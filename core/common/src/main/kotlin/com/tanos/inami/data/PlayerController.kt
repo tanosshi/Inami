@@ -25,6 +25,9 @@ interface PlayerController {
     fun setQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun setRadioSeed(seed: MediaItemSpec) = setQueue(listOf(seed), startIndex = 0)
     fun appendRadioItems(items: List<RecommendationCandidate>) = Unit
+
+    /** Queues one recommendation the user picked: right after the current song when [next], else at the end. */
+    fun insertRadioItem(item: RecommendationCandidate, next: Boolean) = Unit
     fun retrySongRadio() = Unit
     fun dismissSongRadio() = Unit
 
@@ -52,6 +55,12 @@ interface PlayerController {
     fun moveQueueItem(from: Int, to: Int)
     fun removeQueueItem(index: Int)
     fun removeRecycledSongs(songIds: Set<Long>) = Unit
+
+    /**
+     * Drops another device's songs after leaving it. Songs already playing from a file on this phone (its own
+     * copy or a saved copy) stay; when the current song goes, playback moves on to the next one that stays.
+     */
+    fun removeRemoteSongs() = Unit
     fun skipToNext()
     fun skipToPrevious()
 
