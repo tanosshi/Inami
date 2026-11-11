@@ -147,6 +147,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
+import com.tanos.inami.model.FreshMixPrompt
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
@@ -1146,6 +1147,17 @@ private fun InamiShellContent(
                 onDismiss = playerBarViewModel::dismissFreshMix,
                 modifier = placement,
             )
+            if (postFrameWorkReady) {
+                HabitQuickAction(
+                    hidden = showFullPlayer || menuOpen || showFreshMixPicker || shellChromeCovered ||
+                        freshMixPrompt != FreshMixPrompt.Hidden || backStack.currentTop != backStack.topLevelRoute,
+                    onOpenPlaylist = { id ->
+                        haptic.screenTransition()
+                        backStack.add(PlaylistDetail(id))
+                    },
+                    modifier = placement,
+                )
+            }
         },
     )
 

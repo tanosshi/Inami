@@ -59,6 +59,7 @@ internal enum class SettingsSearchId {
     AUTO_TRANSLATE_LYRICS,
     ONLINE_SONG_PRELOADING,
     TELEMETRY,
+    ADAPTIVE,
     CHECK_FOR_UPDATES,
     SOURCE_CODE,
     REMOTE_CONTROL_DEVICES,
@@ -554,6 +555,12 @@ internal val settingsSearchEntries = listOf(
         "Diagnostics",
         "Telemetry",
         "Local usage stats. Never leaves your device.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.ADAPTIVE,
+        "Diagnostics",
+        AdaptiveSearchTitle,
+        "Changes Inami made from your habits, suggestions and lyrics source health",
     ),
     SettingsSearchEntry(
         SettingsSearchId.CHECK_FOR_UPDATES,

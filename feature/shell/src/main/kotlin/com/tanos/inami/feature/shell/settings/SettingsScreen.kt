@@ -636,6 +636,18 @@ fun SettingsScreen(
             progress = downloadProgress.takeIf { activeDownloads.isNotEmpty() },
         )
                             }
+                            item(key = "adaptive-directory") {
+                                val onSectionOpened = LocalSettingsSectionTelemetry.current
+                                AdaptiveDirectoryItems(
+                                    onOpenAdaptive = {
+                                        onOpenCategory(SettingsCategory.DIAGNOSTICS, SettingsSearchId.ADAPTIVE.name)
+                                    },
+                                    onOpenCategory = { category ->
+                                        onSectionOpened(category.title)
+                                        onOpenCategory(category, null)
+                                    },
+                                )
+                            }
                         }
                         if (visibleCategory != null) {
                             item(key = "category-header-${visibleCategory.name}") {
@@ -1382,6 +1394,7 @@ fun SettingsScreen(
             subtitle = "Local usage data",
             onClick = onOpenTelemetry,
         )
+        AdaptiveSettingsSection()
         SettingsSubheader("Inspect")
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.ManageSearch,

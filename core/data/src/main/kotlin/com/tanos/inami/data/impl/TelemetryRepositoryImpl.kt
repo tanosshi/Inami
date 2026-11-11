@@ -11,6 +11,13 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.TelemetryRepository
+import com.tanos.inami.data.TelemetryTotal
+import com.tanos.inami.data.TelemetryRow
+import com.tanos.inami.data.TelemetryHabit
+import com.tanos.inami.data.StreamFullPlay
+import com.tanos.inami.database.TelemetryHabitEntity
+import java.time.LocalDate
+import java.time.LocalDateTime
 import com.tanos.inami.data.internal.TelemetryEventLog
 import com.tanos.inami.data.internal.changedJsonFields
 import com.tanos.inami.data.internal.changedSettingKeys
@@ -50,6 +57,10 @@ class TelemetryRepositoryImpl @Inject constructor(
 ) : TelemetryRepository {
 
     private class PendingCounter(var delta: Long, val firstAtMs: Long, var lastAtMs: Long)
+
+    private data class HabitSlot(val category: String, val key: String, val day: Long, val hour: Int)
+
+    private val habits = ConcurrentHashMap<HabitSlot, Int>()
 
     private val buffer = ConcurrentHashMap<Pair<String, String>, PendingCounter>()
     private val eventLog = TelemetryEventLog()
@@ -91,8 +102,15 @@ class TelemetryRepositoryImpl @Inject constructor(
             } ?: PendingCounter(delta, now, now)
         }
         eventLog.add(category, key, delta, now)
+        if (isHabit(category, key)) {
+            val local = LocalDateTime.now()
+            habits.merge(HabitSlot(category, key, local.toLocalDate().toEpochDay(), local.hour), 1, Int::plus)
+        }
         scheduleFlush()
     }
+
+    private fun isHabit(category: String, key: String) =
+        category == "playlistOpen" || (category == "app" && key == "foreground")
 
     override fun recordDuration(category: String, key: String, ms: Long) {
         if (ms <= 0) return
@@ -118,11 +136,17 @@ class TelemetryRepositoryImpl @Inject constructor(
         }
         val now = System.currentTimeMillis()
         val batch = eventLog.drain(now)
-        if (counters.isEmpty() && batch.isEmpty) return@withLock
-        runCatching { dao.flush(counters, batch.inserted, batch.updated) }
+        val habitRows = habits.keys.toList().mapNotNull { slot ->
+            habits.remove(slot)?.let { TelemetryHabitEntity(slot.category, slot.key, slot.day, slot.hour, it) }
+        }
+        if (counters.isEmpty() && batch.isEmpty && habitRows.isEmpty()) return@withLock
+        runCatching { dao.flush(counters, batch.inserted, batch.updated, habitRows) }
             .onSuccess { ids -> eventLog.written(batch, ids) }
             .onFailure {
                 eventLog.failed(batch)
+                habitRows.forEach { row ->
+                    habits.merge(HabitSlot(row.category, row.key, row.day, row.hour), row.count, Int::plus)
+                }
                 counters.forEach { counter ->
                     buffer.merge(counter.category to counter.key, PendingCounter(counter.value, counter.firstAtMs, counter.lastAtMs)) { newer, restored ->
                         PendingCounter(newer.delta + restored.delta, restored.firstAtMs, newer.lastAtMs)
@@ -133,6 +157,11 @@ class TelemetryRepositoryImpl @Inject constructor(
         if (now - lastCompactionAtMs >= COMPACTION_INTERVAL_MS) {
             lastCompactionAtMs = now
             runCatching { dao.compactEvents(now - ROLL_UP_AFTER_MS, now - EVENT_RETENTION_MS, MAX_STORED_EVENTS) }
+            runCatching {
+                // Fills slots from log rows written before habits existed; slots already counted live are kept.
+                dao.seedHabitsFromEvents()
+                dao.deleteHabitsBefore(LocalDate.now().toEpochDay() - HABIT_RETENTION_DAYS)
+            }
         }
     }
 
@@ -253,12 +282,12 @@ class TelemetryRepositoryImpl @Inject constructor(
                     val stalls = counters.firstOrNull { it.category == "wait" && it.key == "bufferCount" }?.value
                     appendLine("Total mid-song buffering wait: ${buffer.value / 1000}s" + (stalls?.let { " over $it stalls" } ?: ""))
                 }
-            counters.firstOrNull { it.category == "wait" && it.key == "loadMs" }
-                ?.let { load ->
-                    val loads = counters.firstOrNull { it.category == "wait" && it.key == "loadCount" }?.value ?: 0L
-                    val average = if (loads > 0) " (~${load.value / loads} ms each)" else ""
-                    appendLine("Noticeable song load wait: ${load.value / 1000}s over $loads loads$average")
-                }
+            counters.filter { it.category == "wait" && it.key.startsWith("loadMs:") }.forEach { load ->
+                val source = load.key.removePrefix("loadMs:")
+                val loads = counters.firstOrNull { it.category == "wait" && it.key == "loadCount:$source" }?.value ?: 0L
+                val average = if (loads > 0) " (~${load.value / loads} ms each)" else ""
+                appendLine("Noticeable $source song load wait: ${load.value / 1000}s over $loads loads$average")
+            }
             appendLine()
             appendLine("-- Provider hit rates (manual and automatic lookups) --")
             appendProviderRates(counters)
@@ -327,9 +356,42 @@ class TelemetryRepositoryImpl @Inject constructor(
     private fun formatTime(epochMs: Long): String =
         if (epochMs <= 0L) "?" else TIME_FORMAT.format(Instant.ofEpochMilli(epochMs))
 
+    override suspend fun totalsSince(sinceMs: Long, categories: Set<String>): List<TelemetryTotal> =
+        withContext(ioDispatcher) {
+            flush()
+            dao.totalsSince(sinceMs, categories.toList()).map { TelemetryTotal(it.category, it.key, it.count, it.value) }
+        }
+
+    override suspend fun timesSince(sinceMs: Long, category: String, keyPrefix: String): List<Long> =
+        withContext(ioDispatcher) {
+            flush()
+            dao.timesSince(sinceMs, category, keyPrefix)
+        }
+
+    override suspend fun rowsSince(sinceMs: Long, category: String, keyPrefix: String): List<TelemetryRow> =
+        withContext(ioDispatcher) {
+            flush()
+            dao.rowsSince(sinceMs, category, keyPrefix).map { TelemetryRow(it.atMs, it.key, it.count, it.value) }
+        }
+
+    override suspend fun habitsSince(sinceEpochDay: Long, categories: Set<String>): List<TelemetryHabit> =
+        withContext(ioDispatcher) {
+            flush()
+            dao.habitsSince(sinceEpochDay, categories.toList()).map {
+                TelemetryHabit(it.category, it.key, it.day, it.hour, it.count)
+            }
+        }
+
+    override suspend fun streamFullPlaysSince(sinceMs: Long): List<StreamFullPlay> = withContext(ioDispatcher) {
+        dao.streamFullPlaysSince(sinceMs / 1000L).map {
+            StreamFullPlay(it.songId, it.title, it.artist, it.album, it.durationMs, it.mediaUri, it.playedAtSec * 1000L)
+        }
+    }
+
     override suspend fun reset() = withContext(ioDispatcher) {
         flushMutex.withLock {
             buffer.clear()
+            habits.clear()
             eventLog.clear()
             dao.clear()
         }
@@ -344,6 +406,7 @@ class TelemetryRepositoryImpl @Inject constructor(
         const val ROLL_UP_AFTER_MS = ROLL_UP_AFTER_DAYS * DAY_MS
         const val EVENT_RETENTION_MS = 365 * DAY_MS
         const val COMPACTION_INTERVAL_MS = 6 * 60 * 60 * 1000L
+        const val HABIT_RETENTION_DAYS = 180L
         const val REPORT_RECENT_EVENTS = 300
         const val REPORT_DAYS = 14
         val TIME_FORMAT: DateTimeFormatter =
