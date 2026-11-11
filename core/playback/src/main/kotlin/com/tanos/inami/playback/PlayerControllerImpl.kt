@@ -73,7 +73,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
@@ -105,6 +107,7 @@ class PlayerControllerImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val freshMixSeedPicker: FreshMixSeedPicker,
     private val distributionFeatures: com.tanos.inami.common.DistributionFeatures,
+    private val adaptiveRepository: com.tanos.inami.data.AdaptiveRepository,
 ) : PlayerController {
 
     private val _state = MutableStateFlow(PlaybackState())
@@ -149,6 +152,7 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var autoEnrichMetadataEnabled: Boolean = false
     @Volatile private var smartShuffleEnabled: Boolean = false
     @Volatile private var onlineSongPreloadingEnabled: Boolean = true
+    @Volatile private var earlyStreamPreload: Boolean = false
     @Volatile private var offlineMode: Boolean = false
     @Volatile private var skipUnplayableStreams: Boolean = true
     private var skippedToMediaId: String? = null
@@ -182,6 +186,11 @@ class PlayerControllerImpl @Inject constructor(
     init {
         favoritesRepository.observeFavorites()
             .onEach { ids -> _state.value = _state.value.copy(favoriteSongIds = ids) }
+            .launchIn(scope)
+        adaptiveRepository.state
+            .map { it.enabled && it.tuning.earlyStreamPreload }
+            .distinctUntilChanged()
+            .onEach { earlyStreamPreload = it }
             .launchIn(scope)
         recommendationRepository.get().songRadioState
             .onEach { radio ->
@@ -1578,9 +1587,11 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
         val currentItem = player.currentMediaItem ?: return
+        // Adapted for users whose online songs start slowly: resolve sooner, and behind local songs too.
+        val early = earlyStreamPreload
         if (
-            player.currentPosition < STREAM_PRELOAD_DELAY_MS ||
-            !MediaItemMapper.isStream(currentItem) ||
+            player.currentPosition < (if (early) EARLY_STREAM_PRELOAD_DELAY_MS else STREAM_PRELOAD_DELAY_MS) ||
+            (!early && !MediaItemMapper.isStream(currentItem)) ||
             streamPreloadAnchorMediaId == currentItem.mediaId
         ) {
             return
@@ -2394,6 +2405,7 @@ class PlayerControllerImpl @Inject constructor(
         const val POSITION_POLL_MS = 500L
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
+        const val EARLY_STREAM_PRELOAD_DELAY_MS = 2_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 30
         const val PREFETCHED_POLISHED_COVERS = 3

@@ -47,10 +47,12 @@ class MetadataFetcher(
     private val installedSources: () -> InstalledSources? = { null },
     /** Local telemetry sink (category, key); records which providers answer, manual or automatic. */
     private val telemetry: (String, String) -> Unit = { _, _ -> },
+    /** Slows or sits out lyrics sources that keep failing this user. */
+    sourceHealth: com.tanos.inami.data.SourceHealthGate = com.tanos.inami.data.SourceHealthGate.None,
 ) {
     private val http = MetadataHttp(client)
     private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
-    private val lyricsFetcher = LyricsFetcher(http, extensions.lyrics)
+    private val lyricsFetcher = LyricsFetcher(http, extensions.lyrics, sourceHealth)
     private val lyricsTranslator = LyricsTranslator(http, extensions.translations)
     private val artworkFetcher = ArtworkFetcher(http, extensions.albumCovers)
     private val coverArtArchiveFetcher = CoverArtArchiveFetcher(http, musicBrainzRateLimit)

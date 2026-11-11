@@ -1,0 +1,408 @@
+package com.tanos.inami.data.internal
+
+import com.tanos.inami.model.AdaptiveChange
+import com.tanos.inami.model.AdaptiveChangeKind
+import com.tanos.inami.model.AdaptiveState
+import com.tanos.inami.model.AdaptiveSuggestion
+import com.tanos.inami.model.AdaptiveSuggestionKind
+import com.tanos.inami.model.SourceHealth
+import com.tanos.inami.model.SourceHealthStatus
+import com.tanos.inami.model.SourceOutcome
+import com.tanos.inami.data.TelemetryHabit
+import com.tanos.inami.model.DayPart
+import com.tanos.inami.model.WeeklyHabit
+import java.text.DateFormat
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.util.Date
+
+/** Pure rules behind [com.tanos.inami.data.impl.AdaptiveRepositoryImpl]; no IO, no clocks of its own. */
+internal object AdaptivePolicy {
+
+    const val WINDOW = 20
+    const val SLOW_AFTER = 12
+    const val OFF_AFTER_SLOWED_ATTEMPTS = 10
+    const val RECOVER_USEFUL_IN_LAST = 10
+    const val RECOVER_USEFUL = 2
+    const val RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
+    const val DECLINE_FOR_MS = 30 * 24 * 60 * 60 * 1000L
+    const val MAX_CHANGES = 40
+    const val CHANGE_KEEP_MS = 60 * 24 * 60 * 60 * 1000L
+    const val SLOW_STREAM_LOADS = 8
+    const val SLOW_STREAM_AVERAGE_MS = 2_500L
+    const val TRANSLATE_TAPS = 6
+    const val SHORTCUT_MIN_OPENS = 3
+    const val SHORTCUTS = 3
+    const val FAST_STREAM_STARTS = "fastStreamStarts"
+
+    fun key(area: String, source: String) = "$area:$source"
+
+    /** Applies one lookup's outcomes; returns the new state with any status change logged. */
+    fun applyRace(
+        state: AdaptiveState,
+        area: String,
+        outcomes: Map<String, SourceOutcome>,
+        nowMs: Long,
+    ): AdaptiveState {
+        val anyUseful = outcomes.values.any { it == SourceOutcome.USEFUL }
+        val counted = outcomes.filterValues { it != SourceOutcome.EMPTY || anyUseful }
+        if (counted.isEmpty()) return state
+        val sources = state.sources.toMutableMap()
+        val changes = ArrayList<AdaptiveChange>()
+        counted.forEach { (source, outcome) ->
+            val key = key(area, source)
+            val before = sources[key] ?: SourceHealth(statusSinceMs = nowMs)
+            val after = step(before, outcome, nowMs, canDegrade = { status -> canDegrade(sources, area, key, status) })
+            sources[key] = after
+            if (after.status != before.status) changes += changeFor(area, source, before, after, nowMs)
+        }
+        return state.copy(sources = sources).withChanges(changes, nowMs)
+    }
+
+    fun step(
+        health: SourceHealth,
+        outcome: SourceOutcome,
+        nowMs: Long,
+        canDegrade: (SourceHealthStatus) -> Boolean,
+    ): SourceHealth {
+        val recent = (health.recent + outcome.code).takeLast(WINDOW)
+        val counted = health.copy(
+            recent = recent,
+            attemptsSinceStatus = health.attemptsSinceStatus + 1,
+            usefulSinceStatus = health.usefulSinceStatus + if (outcome == SourceOutcome.USEFUL) 1 else 0,
+        )
+        if (health.pinned) return counted.copy(status = SourceHealthStatus.HEALTHY)
+        return when (health.status) {
+            SourceHealthStatus.HEALTHY ->
+                if (shouldSlow(recent) && canDegrade(SourceHealthStatus.SLOWED)) counted.moveTo(SourceHealthStatus.SLOWED, nowMs) else counted
+            SourceHealthStatus.SLOWED -> when {
+                recent.takeLast(RECOVER_USEFUL_IN_LAST).count { it == SourceOutcome.USEFUL.code } >= RECOVER_USEFUL ->
+                    counted.moveTo(SourceHealthStatus.HEALTHY, nowMs)
+                counted.attemptsSinceStatus >= OFF_AFTER_SLOWED_ATTEMPTS && counted.usefulSinceStatus == 0 &&
+                    canDegrade(SourceHealthStatus.OFF) -> counted.moveTo(SourceHealthStatus.OFF, nowMs)
+                else -> counted
+            }
+            SourceHealthStatus.OFF -> counted
+        }
+    }
+
+    /** Nothing useful in the last [SLOW_AFTER] counted lookups, or mostly failures. */
+    fun shouldSlow(recent: String): Boolean {
+        if (recent.length < SLOW_AFTER) return false
+        val window = recent.takeLast(SLOW_AFTER)
+        return window.none { it == SourceOutcome.USEFUL.code } ||
+            window.count { it == SourceOutcome.FAILED.code } * 10 >= window.length * 6
+    }
+
+    /** A source is only slowed or turned off while at least two others in its area still run at full speed. */
+    private fun canDegrade(
+        sources: Map<String, SourceHealth>,
+        area: String,
+        key: String,
+        to: SourceHealthStatus,
+    ): Boolean {
+        val others = sources.filterKeys { it.startsWith("$area:") && it != key }.values
+        val healthy = others.count { it.status == SourceHealthStatus.HEALTHY }
+        val running = others.count { it.status != SourceHealthStatus.OFF }
+        return if (to == SourceHealthStatus.OFF) running >= 2 && healthy >= 1 else healthy >= 2
+    }
+
+    private fun SourceHealth.moveTo(status: SourceHealthStatus, nowMs: Long) =
+        copy(status = status, statusSinceMs = nowMs, attemptsSinceStatus = 0, usefulSinceStatus = 0)
+
+    private fun changeFor(area: String, source: String, before: SourceHealth, after: SourceHealth, nowMs: Long): AdaptiveChange {
+        val what = areaNoun(area)
+        val (kind, title, detail) = when (after.status) {
+            SourceHealthStatus.SLOWED -> Triple(
+                AdaptiveChangeKind.SOURCE_SLOWED,
+                "$source waits its turn",
+                if (after.failedCount * 10 >= after.recent.length * 6) {
+                    "Most of its recent $what lookups failed. It now starts 1.5 s after the other sources and is skipped when they already found $what."
+                } else {
+                    "It found nothing in its last ${SLOW_AFTER} $what lookups while other sources did. It now starts 1.5 s later and is skipped when they already found $what."
+                },
+            )
+            SourceHealthStatus.OFF -> Triple(
+                AdaptiveChangeKind.SOURCE_OFF,
+                "$source is off for now",
+                "It still found nothing after waiting its turn, so $what lookups leave it out. " +
+                    "Inami tries it again on ${formatDate(nowMs + RETRY_AFTER_MS)}.",
+            )
+            SourceHealthStatus.HEALTHY -> Triple(
+                AdaptiveChangeKind.SOURCE_RECOVERED,
+                "$source is back in the race",
+                if (before.status == SourceHealthStatus.OFF) "It was turned back on." else "It found $what again, so it starts with the others.",
+            )
+        }
+        return AdaptiveChange("${kind.name}:${key(area, source)}:$nowMs", nowMs, kind, key(area, source), title, detail)
+    }
+
+    /** Off sources whose week is up go back in the race, at the back of it. */
+    fun retryDue(state: AdaptiveState, nowMs: Long): AdaptiveState {
+        val due = state.sources.filter { (_, health) ->
+            health.status == SourceHealthStatus.OFF && nowMs - health.statusSinceMs >= RETRY_AFTER_MS
+        }
+        if (due.isEmpty()) return state
+        val sources = state.sources.toMutableMap()
+        val changes = due.map { (key, health) ->
+            sources[key] = health.copy(recent = "", status = SourceHealthStatus.SLOWED, statusSinceMs = nowMs, attemptsSinceStatus = 0, usefulSinceStatus = 0)
+            val name = key.substringAfter(':')
+            AdaptiveChange(
+                "${AdaptiveChangeKind.SOURCE_RETRY.name}:$key:$nowMs",
+                nowMs,
+                AdaptiveChangeKind.SOURCE_RETRY,
+                key,
+                "Trying $name again",
+                "A week has passed, so it gets another chance behind the other ${areaNoun(key.substringBefore(':'))} sources.",
+            )
+        }
+        return state.copy(sources = sources).withChanges(changes, nowMs)
+    }
+
+    fun restore(state: AdaptiveState, key: String, keepOn: Boolean, nowMs: Long): AdaptiveState {
+        val health = state.sources[key] ?: return state
+        val restored = health.copy(
+            recent = "",
+            status = SourceHealthStatus.HEALTHY,
+            statusSinceMs = nowMs,
+            attemptsSinceStatus = 0,
+            usefulSinceStatus = 0,
+            pinned = keepOn,
+        )
+        val changes = state.changes.map {
+            if (it.subject == key && !it.reverted && (it.kind == AdaptiveChangeKind.SOURCE_SLOWED || it.kind == AdaptiveChangeKind.SOURCE_OFF || it.kind == AdaptiveChangeKind.SOURCE_RETRY)) {
+                it.copy(reverted = true)
+            } else {
+                it
+            }
+        }
+        return state.copy(sources = state.sources + (key to restored), changes = changes)
+    }
+
+    fun AdaptiveState.withChanges(added: List<AdaptiveChange>, nowMs: Long): AdaptiveState {
+        if (added.isEmpty()) return this
+        return copy(changes = (added.sortedByDescending { it.atMs } + changes).filter { nowMs - it.atMs < CHANGE_KEEP_MS }.take(MAX_CHANGES))
+    }
+
+    fun declined(state: AdaptiveState, name: String, nowMs: Long): Boolean = (state.declinedUntil[name] ?: 0L) > nowMs
+
+    /** Average online song start, when there are enough noticeable loads to judge. */
+    fun slowStreamStartMs(loads: Long, totalMs: Long): Long? =
+        if (loads >= SLOW_STREAM_LOADS && totalMs / loads >= SLOW_STREAM_AVERAGE_MS) totalMs / loads else null
+
+    fun fastStreamChange(averageMs: Long, nowMs: Long) = AdaptiveChange(
+        "${AdaptiveChangeKind.FAST_STREAM_STARTS.name}:$nowMs",
+        nowMs,
+        AdaptiveChangeKind.FAST_STREAM_STARTS,
+        FAST_STREAM_STARTS,
+        "Online songs load sooner",
+        "Online songs took about ${"%.1f".format(averageMs / 1000f)} s to start. Inami now prepares the next online songs " +
+            "two seconds into a song instead of ten, also after local songs.",
+    )
+
+    /**
+     * Minutes of the day around which the user usually starts a sleep timer in the evening or night, or null.
+     * Needs three or more starts inside one 90-minute window between 20:00 and 04:00.
+     */
+    fun bedtimeMinutes(startMinutesOfDay: List<Int>): Int? {
+        val evening = startMinutesOfDay.map { if (it < 12 * 60) it + 24 * 60 else it }
+            .filter { it in 20 * 60..28 * 60 }
+            .sorted()
+        if (evening.size < 3) return null
+        var best: List<Int> = emptyList()
+        evening.forEachIndexed { index, start ->
+            val window = evening.drop(index).takeWhile { it - start <= 90 }
+            if (window.size > best.size) best = window
+        }
+        if (best.size < 3 || best.size * 10 < evening.size * 6) return null
+        val median = best[best.size / 2]
+        return ((median + 7) / 15 * 15) % (24 * 60)
+    }
+
+    fun bedtimeSuggestion(minutes: Int) = AdaptiveSuggestion(
+        kind = AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER,
+        title = "Sleep timer at bedtime",
+        detail = "You often start a sleep timer around ${clock(minutes)}. Inami can start one for you when music is still playing then.",
+        actionLabel = "Turn on",
+        value = minutes,
+    )
+
+    fun translateSuggestion(taps: Long) = AdaptiveSuggestion(
+        kind = AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS,
+        title = "Translate lyrics for you",
+        detail = "You translated lyrics $taps times in the last two weeks. Inami can show translations as soon as lyrics open.",
+        actionLabel = "Translate automatically",
+    )
+
+    fun appliedChange(suggestion: AdaptiveSuggestion, nowMs: Long) = AdaptiveChange(
+        "${AdaptiveChangeKind.SUGGESTION_APPLIED.name}:${suggestion.kind.name}:$nowMs",
+        nowMs,
+        AdaptiveChangeKind.SUGGESTION_APPLIED,
+        suggestion.kind.name,
+        when (suggestion.kind) {
+            AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> "Bedtime sleep timer on"
+            AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> "Lyrics translate automatically"
+        },
+        when (suggestion.kind) {
+            AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> "A sleep timer starts around ${clock(suggestion.value)} when music is still playing."
+            AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> "Translations show as soon as lyrics open."
+        },
+    )
+
+    /** Settings section titles by opens, at least [SHORTCUT_MIN_OPENS] each; the screen drops titles it no longer has. */
+    fun shortcuts(opens: Map<String, Long>): List<String> =
+        opens.filterValues { it >= SHORTCUT_MIN_OPENS }
+            .entries.sortedByDescending { it.value }
+            .take(SHORTCUTS + 2)
+            .map { it.key }
+
+    const val HABIT_WEEKS = 12
+    const val HABIT_MIN_HITS = 4
+    const val HABIT_MIN_RATE_PERCENT = 70
+    const val HABIT_MAX_OTHER_PERCENT = 15
+    const val HABIT_MIN_OTHER_CHANCES = 8
+    const val HABIT_MAX_DAILY_PERCENT = 35
+    const val HABIT_STOP_MS = 90 * 24 * 60 * 60 * 1000L
+
+    data class HabitSlot(val day: Long, val part: DayPart)
+
+    /** Night hours after midnight belong to the evening before, so a Tuesday night stays a Tuesday. */
+    fun slotOf(epochDay: Long, hour: Int): HabitSlot =
+        if (hour < 5) HabitSlot(epochDay - 1, DayPart.NIGHT) else HabitSlot(epochDay, DayPart.ofHour(hour))
+
+    fun weekdayOf(epochDay: Long): Int = LocalDate.ofEpochDay(epochDay).dayOfWeek.value
+
+    data class HabitCandidate(
+        val playlistId: Long,
+        val weekday: Int,
+        val part: DayPart,
+        val hits: Int,
+        val chances: Int,
+        val otherPercent: Int,
+    )
+
+    /**
+     * Playlists that belong to one weekday's part of the day, judged over the last [HABIT_WEEKS] full weeks before
+     * [today]. A slot the user had Inami open in is a chance; a playlist qualifies only when it opened on at least
+     * [HABIT_MIN_HITS] of those weekdays, on [HABIT_MIN_RATE_PERCENT] % of them, including one of the last two,
+     * while opening at that time on other days at most [HABIT_MAX_OTHER_PERCENT] % of the time (with enough other
+     * days to tell) and on at most [HABIT_MAX_DAILY_PERCENT] % of all days. An everyday playlist never qualifies.
+     */
+    fun weeklyHabits(rows: List<TelemetryHabit>, today: Long): List<HabitCandidate> {
+        val since = today - HABIT_WEEKS * 7
+        val slotted = rows.filter { it.count > 0 }
+            .map { slotOf(it.epochDay, it.hour) to it }
+            .filter { (slot, _) -> slot.day in since until today }
+        val observed = slotted.mapTo(HashSet()) { it.first }
+        val observedDays = observed.mapTo(HashSet()) { it.day }.size
+        if (observedDays == 0) return emptyList()
+        val weekdayByDay = observed.mapTo(HashSet()) { it.day }.associateWith(::weekdayOf)
+        val observedByPart = observed.groupBy { it.part }
+        val opensByPlaylist = slotted.filter { it.second.category == "playlistOpen" }
+            .groupBy({ it.second.key }, { it.first })
+            .mapValues { it.value.toSet() }
+
+        val candidates = opensByPlaylist.flatMap { (key, hitSlots) ->
+            val playlistId = key.toLongOrNull() ?: return@flatMap emptyList()
+            val openDays = hitSlots.mapTo(HashSet()) { it.day }.size
+            if (openDays * 100 > observedDays * HABIT_MAX_DAILY_PERCENT) return@flatMap emptyList()
+            DayPart.entries.flatMap { part ->
+                val inPart = observedByPart[part].orEmpty()
+                (1..7).mapNotNull { weekday ->
+                    val (chances, other) = inPart.partition { weekdayByDay.getValue(it.day) == weekday }
+                        .let { (same, rest) -> same.sortedByDescending { it.day } to rest }
+                    val hits = chances.count { it in hitSlots }
+                    val otherHits = other.count { it in hitSlots }
+                    val qualifies = hits >= HABIT_MIN_HITS &&
+                        hits * 100 >= chances.size * HABIT_MIN_RATE_PERCENT &&
+                        chances.take(2).any { it in hitSlots } &&
+                        other.size >= HABIT_MIN_OTHER_CHANCES &&
+                        otherHits * 100 <= other.size * HABIT_MAX_OTHER_PERCENT
+                    if (!qualifies) null else HabitCandidate(
+                        playlistId, weekday, part, hits, chances.size, otherHits * 100 / other.size,
+                    )
+                }
+            }
+        }
+        return candidates
+            .groupBy { it.weekday to it.part }
+            .mapNotNull { (_, sameSlot) -> sameSlot.maxWithOrNull(compareBy({ it.hits * 100 / it.chances }, { it.hits })) }
+            .sortedWith(compareBy({ it.weekday }, { it.part.ordinal }))
+    }
+
+    fun habitFor(habits: List<WeeklyHabit>, now: LocalDateTime): WeeklyHabit? {
+        val slot = slotOf(now.toLocalDate().toEpochDay(), now.hour)
+        val weekday = weekdayOf(slot.day)
+        return habits.firstOrNull { it.weekday == weekday && it.part == slot.part }
+    }
+
+    fun weekdayName(weekday: Int): String =
+        java.time.DayOfWeek.of(weekday).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
+
+    const val ROUGH_MIN_LOADS = 4
+    const val ROUGH_MIN_DAYS = 2
+    const val ROUGH_MIN_STALLS = 4
+    const val WARM_SONGS = 30
+    const val WARM_BUDGET_BYTES = 200L * 1024L * 1024L
+    const val STREAM_CACHE_WARMING = "streamCacheWarming"
+
+    data class HourSample(val day: Long, val hour: Int, val count: Int, val valueMs: Long)
+
+    /**
+     * Hours online songs are often slow: on at least [ROUGH_MIN_DAYS] days, either [ROUGH_MIN_LOADS]+ noticeable
+     * starts averaging 2.5 s and 1.5× the usual, or [ROUGH_MIN_STALLS]+ mid-song stalls.
+     */
+    fun roughHours(loads: List<HourSample>, stalls: List<HourSample>): List<Int> {
+        val totalLoads = loads.sumOf { it.count }
+        val usual = if (totalLoads == 0) 0L else loads.sumOf { it.valueMs } / totalLoads
+        val slowStarts = loads.groupBy { it.hour }.filter { (_, samples) ->
+            val count = samples.sumOf { it.count }
+            val average = if (count == 0) 0L else samples.sumOf { it.valueMs } / count
+            count >= ROUGH_MIN_LOADS && samples.map { it.day }.distinct().size >= ROUGH_MIN_DAYS &&
+                average >= SLOW_STREAM_AVERAGE_MS && average * 2 >= usual * 3
+        }.keys
+        val stallHours = stalls.groupBy { it.hour }.filter { (_, samples) ->
+            samples.sumOf { it.count } >= ROUGH_MIN_STALLS && samples.map { it.day }.distinct().size >= ROUGH_MIN_DAYS
+        }.keys
+        return (slowStarts + stallHours).sorted()
+    }
+
+    /** Online library songs finished most within an hour of the slow hours, best first. */
+    fun warmPicks(plays: List<Pair<Long, Int>>, roughHours: List<Int>, limit: Int = WARM_SONGS): List<Long> {
+        if (roughHours.isEmpty()) return emptyList()
+        fun near(hour: Int) = roughHours.any { rough -> ((hour - rough + 24) % 24).let { it <= 1 || it == 23 } }
+        return plays.filter { (_, hour) -> near(hour) }
+            .groupingBy { it.first }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .take(limit)
+            .map { it.key }
+    }
+
+    /** Milliseconds until an hour before the next slow hour, at least 15 minutes away. */
+    fun nextWarmDelayMs(now: LocalDateTime, roughHours: List<Int>): Long {
+        val minimum = java.time.Duration.ofMinutes(15)
+        val target = roughHours.flatMap { hour ->
+            listOf(0L, 1L).map { days -> now.toLocalDate().plusDays(days).atTime(hour, 0).minusHours(1) }
+        }.filter { java.time.Duration.between(now, it) >= minimum }.minOrNull() ?: now.plusHours(12)
+        return java.time.Duration.between(now, target).toMillis()
+    }
+
+    fun warmingChange(roughHours: List<Int>, nowMs: Long) = AdaptiveChange(
+        "${AdaptiveChangeKind.STREAM_CACHE_WARMING.name}:$nowMs",
+        nowMs,
+        AdaptiveChangeKind.STREAM_CACHE_WARMING,
+        STREAM_CACHE_WARMING,
+        "Ready for slow hours",
+        "Online songs are often slow around ${roughHours.joinToString { clock(it * 60) }}. On Wi-Fi, Inami now saves " +
+            "the online songs you finish most at those times, so they start right away then.",
+    )
+
+    fun clock(minutes: Int): String = "%02d:%02d".format(minutes / 60 % 24, minutes % 60)
+
+    private fun areaNoun(area: String) = when (area) {
+        "lyrics" -> "lyrics"
+        else -> area
+    }
+
+    private fun formatDate(epochMs: Long): String = DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(epochMs))
+}

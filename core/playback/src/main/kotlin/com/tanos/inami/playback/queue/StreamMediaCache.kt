@@ -11,6 +11,7 @@ import androidx.media3.datasource.cache.CacheWriter
 import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.tanos.inami.model.MediaItemSpec
+import com.tanos.inami.network.streamContentLengthOf
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
@@ -52,6 +53,21 @@ class StreamMediaCache @Inject constructor(
         if (!canPreload(spec)) return
         val writer = CacheWriter(dataSourceFor(spec), dataSpecFor(spec, length = null), null, null)
         runInterruptible(dispatcher) { writer.cache() }
+    }
+
+    /**
+     * Caches the whole stream under the key playback reads it with. Returns the bytes it now holds for the song,
+     * or null when the stream can't be cached for later (no stable key, HLS, local relay).
+     */
+    suspend fun warmFully(spec: MediaItemSpec, dispatcher: CoroutineDispatcher): Long? {
+        if (!canPreload(spec)) return null
+        val key = stableStreamCacheKey(spec.uri, spec.sourceUrl) ?: return null
+        val length = streamContentLengthOf(spec.uri) ?: return null
+        if (!cache.isCached(key, 0L, length)) {
+            val writer = CacheWriter(dataSourceFor(spec), dataSpecFor(spec, length = null), null, null)
+            runInterruptible(dispatcher) { writer.cache() }
+        }
+        return length
     }
 
     suspend fun preloadHead(spec: MediaItemSpec, dispatcher: CoroutineDispatcher) {

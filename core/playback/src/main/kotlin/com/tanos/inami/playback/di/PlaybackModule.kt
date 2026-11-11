@@ -66,6 +66,11 @@ abstract class PlaybackModule {
     abstract fun bindStreamCacheCleaner(cleaner: StreamCacheCleaner): StorageCleaner
 
     @Binds
+    internal abstract fun bindStreamCacheWarmer(
+        warmer: com.tanos.inami.playback.queue.StreamCacheWarmerImpl,
+    ): com.tanos.inami.data.StreamCacheWarmer
+
+    @Binds
     @IntoSet
     abstract fun bindWaveformCacheCleaner(cleaner: WaveformCacheCleaner): StorageCleaner
 }

@@ -13,6 +13,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import com.tanos.inami.data.SourceHealthGate
+import com.tanos.inami.model.SourceHealthStatus
+import com.tanos.inami.model.SourceOutcome
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
@@ -38,6 +43,7 @@ data class OnlineLyricsResult(
 class LyricsFetcher(
     private val http: MetadataHttp,
     sources: List<LyricsSource> = emptyList(),
+    private val health: SourceHealthGate = SourceHealthGate.None,
 ) {
     private val recordingIdentifier = RecordingIdentifier(http)
 
@@ -87,7 +93,10 @@ class LyricsFetcher(
         val ua = InamiConstants.USER_AGENT
         val shortenedArtist = artist.substringBefore(',').trim()
             .takeIf { it.isNotBlank() && it != artist.trim() }
-        val providers = allProviders.filter { enabledOptions == null || it.option in enabledOptions }
+        val enabled = allProviders.filter { enabledOptions == null || it.option in enabledOptions }
+        val providers = enabled.filter { health.status(HEALTH_AREA, it.label) != SourceHealthStatus.OFF }.ifEmpty { enabled }
+        val outcomes = LinkedHashMap<String, SourceOutcome>()
+        val answered = AtomicBoolean(false)
         val searches = mutableListOf<ProviderSearch>()
         val completedCandidates = mutableListOf<LyricsCandidate>()
         var bestDeliveredScore = Double.NEGATIVE_INFINITY
@@ -129,33 +138,44 @@ class LyricsFetcher(
         fun consensusLyricEndMs(): Long? = completedCandidates.mapNotNull { lastLyricsTimestampMs(it.lyrics) }
             .sorted().takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
 
-        fun launch(provider: Provider, searchArtist: String, shortened: Boolean) {
+        fun launch(provider: Provider, searchArtist: String, shortened: Boolean, headStartMs: Long = 0L) {
+            val requested = AtomicBoolean(headStartMs == 0L)
             // Split work/waiter: search() is blocking OkHttp I/O, so the waiter enforces a hard
             // per-provider deadline the select loop can observe even if the call hangs (the
             // per-call OkHttp timeout then reaps the abandoned request).
             val work = async(Dispatchers.IO) {
+                if (headStartMs > 0L) {
+                    delay(headStartMs)
+                    if (answered.get()) return@async SearchAttempt(null, skipped = true)
+                    requested.set(true)
+                }
                 http.abortOnCancel {
                     runCatching {
                         search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
-                    }.getOrNull()
+                    }.fold(onSuccess = { SearchAttempt(it) }, onFailure = { SearchAttempt(null, failed = true) })
                 }
             }
             searches += ProviderSearch(
                 provider = provider,
                 shortened = shortened,
+                requested = requested,
                 work = work,
                 result = async {
-                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS) { work.await() }
+                    withTimeoutOrNull(PROVIDER_TIMEOUT_MS + headStartMs) { work.await() }
                         ?: run {
                             if (!work.isCompleted) http.markInconclusive()
                             work.cancel()
-                            null
+                            SearchAttempt(null, failed = true)
                         }
                 },
             )
         }
 
-        providers.forEach { launch(it, artist, shortened = false) }
+        // Sources that keep coming back empty for this user start late and are skipped once others answered.
+        providers.forEach { provider ->
+            val slowed = health.status(HEALTH_AREA, provider.label) == SourceHealthStatus.SLOWED
+            launch(provider, artist, shortened = false, headStartMs = if (slowed) SLOWED_HEAD_START_MS else 0L)
+        }
 
         // With [settleAfterMs], the first fitting synced lyrics give the others that long to beat them instead of
         // waiting out every provider's timeout; a batch enrich doesn't need the last provider's answer.
@@ -165,14 +185,26 @@ class LyricsFetcher(
                 val remaining = settleDeadline?.let { it - System.nanoTime() / 1_000_000L }
                 if (remaining != null && remaining <= 0L) break
                 val next = withTimeoutOrNull(remaining ?: Long.MAX_VALUE) {
-                    select<Pair<ProviderSearch, LyricsCandidate?>> {
+                    select<Pair<ProviderSearch, SearchAttempt>> {
                         searches.forEach { search ->
                             search.result.onAwait { search to it }
                         }
                     }
                 } ?: break
-                val (completed, candidate) = next
+                val (completed, attempt) = next
+                val candidate = attempt.candidate
                 searches.remove(completed)
+                if (!attempt.skipped) {
+                    val outcome = when {
+                        candidate != null && accept(candidate) -> SourceOutcome.USEFUL
+                        attempt.failed -> SourceOutcome.FAILED
+                        else -> SourceOutcome.EMPTY
+                    }
+                    val label = completed.provider.label
+                    if (!completed.shortened || outcome == SourceOutcome.USEFUL) {
+                        if (outcomes[label] != SourceOutcome.USEFUL) outcomes[label] = outcome
+                    }
+                }
                 if (candidate != null) {
                     completedCandidates += candidate
                     // Progressive delivery: whenever a fitting synced candidate beats everything
@@ -189,6 +221,7 @@ class LyricsFetcher(
                         )
                         if (score > bestDeliveredScore) {
                             bestDeliveredScore = score
+                            answered.set(true)
                             onLyricsUpdate(candidate.adjusted(playbackDurationMs, normalTrackDurationMs, track, false))
                         }
                         if (settleAfterMs != null && settleDeadline == null) {
@@ -200,12 +233,23 @@ class LyricsFetcher(
                 // Eager shortened-artist retry: each provider retries with the truncated artist
                 // as soon as ITS OWN full-name attempt settles (LRCLIB always retries — its
                 // shortened result can outscore the full one; others only when they found nothing).
-                if (shortenedArtist != null && !completed.shortened &&
+                if (shortenedArtist != null && !completed.shortened && !attempt.skipped &&
                     (completed.provider === lrclib || candidate == null)
                 ) {
                     launch(completed.provider, shortenedArtist, shortened = true)
                 }
+                if (answered.get()) {
+                    searches.removeAll { waiting ->
+                        (!waiting.requested.get()).also { idle ->
+                            if (idle) {
+                                waiting.result.cancel()
+                                waiting.work.cancel()
+                            }
+                        }
+                    }
+                }
             }
+            health.reportRace(HEALTH_AREA, outcomes)
             val consensusDuration = consensusDurationMs()
             val consensusLyricEnd = consensusLyricEndMs()
             // Gate BEFORE the synced-preference fallback, otherwise ifEmpty would re-admit
@@ -417,11 +461,18 @@ class LyricsFetcher(
         ) -> LyricsCandidate?,
     )
 
-    private data class ProviderSearch(
+    private class ProviderSearch(
         val provider: Provider,
         val shortened: Boolean,
-        val work: Deferred<LyricsCandidate?>,
-        val result: Deferred<LyricsCandidate?>,
+        val requested: AtomicBoolean,
+        val work: Deferred<SearchAttempt>,
+        val result: Deferred<SearchAttempt>,
+    )
+
+    private class SearchAttempt(
+        val candidate: LyricsCandidate?,
+        val failed: Boolean = false,
+        val skipped: Boolean = false,
     )
 
     private data class LyricsCandidate(
@@ -500,5 +551,9 @@ private const val LYRIC_CALL_TIMEOUT_MS = 10_000L
 
 /** Hard cap per provider attempt so one slow host can't stall the whole race. */
 private const val PROVIDER_TIMEOUT_MS = 15_000L
+
+private const val HEALTH_AREA = "lyrics"
+
+private const val SLOWED_HEAD_START_MS = 1_500L
 
 private const val RECORDING_WAIT_MS = 4_000L
