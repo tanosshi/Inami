@@ -40,6 +40,20 @@ data class TelemetryEventEntity(
     @ColumnInfo(defaultValue = "0") val lastAtMs: Long = 0L,
 )
 
+/**
+ * Opens per local day and hour for the few things weekly habits are read from (playlist opens, app opens).
+ * Kept apart from the event log because log roll-ups drop the hour, and habits need weeks of it.
+ */
+@Entity(tableName = "telemetry_habits", primaryKeys = ["category", "key", "day", "hour"])
+data class TelemetryHabitEntity(
+    val category: String,
+    val key: String,
+    /** Local epoch day. */
+    val day: Long,
+    val hour: Int,
+    val count: Int,
+)
+
 private const val EVENT_DAY = "strftime('%Y-%m-%d', atMs / 1000, 'unixepoch', 'localtime')"
 private const val EVENT_GROUP = "category || char(31) || `key` || char(31) || $EVENT_DAY"
 
@@ -81,11 +95,55 @@ interface TelemetryDao {
         deltas: List<TelemetryCounterEntity>,
         inserted: List<TelemetryEventEntity>,
         updated: List<TelemetryEventEntity>,
+        habits: List<TelemetryHabitEntity> = emptyList(),
     ): List<Long> {
         deltas.forEach { increment(it) }
+        habits.forEach { addHabit(it) }
         if (updated.isNotEmpty()) updateEvents(updated)
         return if (inserted.isEmpty()) emptyList() else insertEvents(inserted)
     }
+
+    /** Insert-then-add, since SQLite upserts need API 30. */
+    @Transaction
+    suspend fun addHabit(habit: TelemetryHabitEntity) {
+        insertHabitSlot(habit.category, habit.key, habit.day, habit.hour)
+        addHabitCount(habit.category, habit.key, habit.day, habit.hour, habit.count)
+    }
+
+    @Query("INSERT OR IGNORE INTO telemetry_habits (category, `key`, day, hour, count) VALUES (:category, :key, :day, :hour, 0)")
+    suspend fun insertHabitSlot(category: String, key: String, day: Long, hour: Int)
+
+    @Query("UPDATE telemetry_habits SET count = count + :count WHERE category = :category AND `key` = :key AND day = :day AND hour = :hour")
+    suspend fun addHabitCount(category: String, key: String, day: Long, hour: Int, count: Int)
+
+    @Query("SELECT * FROM telemetry_habits WHERE day >= :sinceDay AND category IN (:categories)")
+    suspend fun habitsSince(sinceDay: Long, categories: List<String>): List<TelemetryHabitEntity>
+
+    @Query("DELETE FROM telemetry_habits WHERE day < :beforeDay")
+    suspend fun deleteHabitsBefore(beforeDay: Long)
+
+    /** One-time start for habits from log rows that still carry their hour (single or short merged rows). */
+    @Query(
+        "INSERT OR IGNORE INTO telemetry_habits (category, `key`, day, hour, count) " +
+            "SELECT category, `key`, " +
+            "CAST(julianday(date(atMs / 1000, 'unixepoch', 'localtime')) - 2440587.5 AS INTEGER), " +
+            "CAST(strftime('%H', atMs / 1000, 'unixepoch', 'localtime') AS INTEGER), SUM(count) " +
+            "FROM telemetry_events WHERE (category = 'playlistOpen' OR (category = 'app' AND `key` = 'foreground')) " +
+            "AND (lastAtMs = 0 OR lastAtMs - atMs < 3600000) GROUP BY 1, 2, 3, 4",
+    )
+    suspend fun seedHabitsFromEvents()
+
+    @Query("DELETE FROM telemetry_habits")
+    suspend fun clearHabits()
+
+    /** Full plays of online library songs (`inami-stream:` rows) since [sinceSec], one row per play. */
+    @Query(
+        "SELECT s.id AS songId, s.title AS title, s.artist AS artist, s.album AS album, s.durationMs AS durationMs, " +
+            "s.mediaUri AS mediaUri, p.playedAtSec AS playedAtSec FROM play_events p JOIN songs s ON s.id = p.songId " +
+            "WHERE p.completed = 1 AND p.playedAtSec >= :sinceSec AND s.isDeleted = 0 " +
+            "AND s.mediaUri >= 'inami-stream:' AND s.mediaUri < 'inami-stream;'",
+    )
+    suspend fun streamFullPlaysSince(sinceSec: Long): List<StreamPlayRow>
 
     @Query("SELECT * FROM telemetry_counters ORDER BY category, `key`")
     suspend fun all(): List<TelemetryCounterEntity>
@@ -105,6 +163,24 @@ interface TelemetryDao {
 
     @Query("SELECT MIN(atMs) FROM telemetry_events")
     suspend fun oldestEventAtMs(): Long?
+
+    @Query(
+        "SELECT category, `key`, SUM(count) AS count, SUM(value) AS value FROM telemetry_events " +
+            "WHERE atMs >= :sinceMs AND category IN (:categories) GROUP BY category, `key`",
+    )
+    suspend fun totalsSince(sinceMs: Long, categories: List<String>): List<TelemetryTotalRow>
+
+    @Query(
+        "SELECT atMs, `key`, count, value FROM telemetry_events WHERE atMs >= :sinceMs AND category = :category " +
+            "AND substr(`key`, 1, length(:keyPrefix)) = :keyPrefix ORDER BY atMs",
+    )
+    suspend fun rowsSince(sinceMs: Long, category: String, keyPrefix: String): List<TelemetryTimedRow>
+
+    @Query(
+        "SELECT atMs FROM telemetry_events WHERE atMs >= :sinceMs AND category = :category " +
+            "AND substr(`key`, 1, length(:keyPrefix)) = :keyPrefix ORDER BY atMs",
+    )
+    suspend fun timesSince(sinceMs: Long, category: String, keyPrefix: String): List<Long>
 
     /** Occurrences per local day (`yyyy-MM-dd`), newest first. */
     @Query(
@@ -167,7 +243,22 @@ interface TelemetryDao {
     suspend fun clear() {
         clearCounters()
         clearEvents()
+        clearHabits()
     }
 }
 
 data class TelemetryDayCount(val day: String, val events: Int)
+
+data class TelemetryTotalRow(val category: String, val key: String, val count: Long, val value: Long)
+
+data class TelemetryTimedRow(val atMs: Long, val key: String, val count: Int, val value: Long)
+
+data class StreamPlayRow(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val mediaUri: String,
+    val playedAtSec: Long,
+)

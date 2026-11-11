@@ -111,6 +111,7 @@ class PlaybackTelemetry @Inject constructor(
 
     private var bufferingSinceMs = 0L
     private var bufferingAtSongStart = false
+    private var bufferingSource: String? = null
     private var lastError: String? = null
     private var lastModes: Pair<Boolean, RepeatMode>? = null
 
@@ -191,13 +192,16 @@ class PlaybackTelemetry @Inject constructor(
             val current = tracking
             bufferingAtSongStart = snapshot.positionMs < SONG_START_WINDOW_MS &&
                 (current == null || current.song.id != snapshot.song?.id || current.listenedMs < SONG_START_WINDOW_MS)
+            bufferingSource = snapshot.song?.source?.name
         } else if (!snapshot.isBuffering && bufferingSinceMs != 0L) {
             val waitedMs = System.currentTimeMillis() - bufferingSinceMs
             bufferingSinceMs = 0L
             if (waitedMs < MIN_NOTICEABLE_WAIT_MS) return
+            // Song loads are split by source: slow online starts are what adaptive preloading reacts to.
+            val suffix = if (bufferingAtSongStart) ":${bufferingSource ?: "UNKNOWN"}" else ""
             val kind = if (bufferingAtSongStart) "load" else "buffer"
-            telemetryRepository.get().record("wait", "${kind}Count")
-            telemetryRepository.get().recordDuration("wait", "${kind}Ms", waitedMs)
+            telemetryRepository.get().record("wait", "${kind}Count$suffix")
+            telemetryRepository.get().recordDuration("wait", "${kind}Ms$suffix", waitedMs)
         }
     }
 

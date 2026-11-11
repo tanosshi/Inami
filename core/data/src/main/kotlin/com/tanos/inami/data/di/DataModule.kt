@@ -85,6 +85,9 @@ import com.tanos.inami.data.internal.JAudioTaggerTagWriter
 import com.tanos.inami.data.internal.TagWriter
 import com.tanos.inami.data.StorageCleaner
 import com.tanos.inami.data.StorageSenseRepository
+import com.tanos.inami.data.AdaptiveRepository
+import com.tanos.inami.data.SourceHealthGate
+import com.tanos.inami.data.impl.AdaptiveRepositoryImpl
 import com.tanos.inami.data.storage.ArtworkCacheCleaner
 import com.tanos.inami.data.storage.CrashReportsCleaner
 import com.tanos.inami.data.storage.StorageSenseRepositoryImpl
@@ -130,6 +133,12 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindStorageSenseRepository(impl: StorageSenseRepositoryImpl): StorageSenseRepository
+
+    @Binds @Singleton
+    fun bindAdaptiveRepository(impl: AdaptiveRepositoryImpl): AdaptiveRepository
+
+    @Binds
+    fun bindSourceHealthGate(impl: AdaptiveRepositoryImpl): SourceHealthGate
 
     @Multibinds
     fun storageCleaners(): Set<StorageCleaner>

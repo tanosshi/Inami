@@ -157,6 +157,7 @@ object MetadataModule {
         lastFmConfig: LastFmConfigProvider,
         extensions: MetadataExtensions,
         telemetry: javax.inject.Provider<com.tanos.inami.data.TelemetryRepository>,
+        sourceHealth: com.tanos.inami.data.SourceHealthGate,
     ): MetadataFetcher = MetadataFetcher(
         client = client,
         musicBrainzRateLimit = { rateLimiter.awaitSlot() },
@@ -167,6 +168,7 @@ object MetadataModule {
         extensions = extensions,
         installedSources = { behaviorHolder.installedSources },
         telemetry = { category, key -> telemetry.get().record(category, key) },
+        sourceHealth = sourceHealth,
     )
 
     @Provides

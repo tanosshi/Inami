@@ -16,7 +16,38 @@ interface TelemetryRepository {
 
     /** Wipes every collected counter. */
     suspend fun reset()
+
+    /** Logged occurrences and summed values per (category, key) since [sinceMs]. */
+    suspend fun totalsSince(sinceMs: Long, categories: Set<String>): List<TelemetryTotal> = emptyList()
+
+    /** Start times of logged rows since [sinceMs] whose key starts with [keyPrefix], oldest first. */
+    suspend fun timesSince(sinceMs: Long, category: String, keyPrefix: String = ""): List<Long> = emptyList()
+
+    /** Logged rows since [sinceMs] whose key starts with [keyPrefix], oldest first. */
+    suspend fun rowsSince(sinceMs: Long, category: String, keyPrefix: String = ""): List<TelemetryRow> = emptyList()
+
+    /** Opens per local day and hour (playlist opens, app opens) since [sinceEpochDay]; kept for 180 days. */
+    suspend fun habitsSince(sinceEpochDay: Long, categories: Set<String>): List<TelemetryHabit> = emptyList()
+
+    /** Full plays of online library songs since [sinceMs], one per play. */
+    suspend fun streamFullPlaysSince(sinceMs: Long): List<StreamFullPlay> = emptyList()
 }
+
+data class TelemetryTotal(val category: String, val key: String, val count: Long, val value: Long)
+
+data class TelemetryRow(val atMs: Long, val key: String, val count: Int, val value: Long)
+
+data class TelemetryHabit(val category: String, val key: String, val epochDay: Long, val hour: Int, val count: Int)
+
+data class StreamFullPlay(
+    val songId: Long,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val durationMs: Long,
+    val mediaUri: String,
+    val playedAtMs: Long,
+)
 
 /** Records nothing; the default where telemetry is optional (previews, tests). */
 object NoTelemetry : TelemetryRepository {
