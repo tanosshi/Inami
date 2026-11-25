@@ -98,6 +98,7 @@ class SettingsSearchIndexTest {
             "better similar songs with last fm" to SettingsSearchId.LASTFM_RECOMMENDATIONS,
             "send played songs to last fm" to SettingsSearchId.LASTFM_SCROBBLING,
             "show account avatar instead of gear" to SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE,
+            "onboarding" to SettingsSearchId.SETUP_GUIDE,
         )
 
         queries.forEach { (query, expected) ->

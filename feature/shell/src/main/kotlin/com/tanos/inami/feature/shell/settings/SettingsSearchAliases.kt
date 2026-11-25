@@ -1249,6 +1249,16 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "local stats source and analytics history",
         "privacy controls for behavioral records",
     ),
+    SettingsSearchId.ADAPTIVE to listOf(
+        "why did inami change my settings",
+        "automatic changes inami made",
+        "adaptive settings history",
+        "habit based adjustments",
+        "suggestions and lyrics source health",
+        "what inami tuned on its own",
+        "automatic tuning log",
+        "smart adjustments list",
+    ),
     SettingsSearchId.TAILDRIVE to listOf(
         "stream songs over vpn from home server",
         "save whole album folder from shared drive",
@@ -1306,6 +1316,21 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "change how the bottom bar looks",
         "material navigation bar",
         "liquid tab indicator",
+    ),
+    SettingsSearchId.SETUP_GUIDE to listOf(
+        "onboarding",
+        "onboard",
+        "setup wizard",
+        "first run",
+        "first launch",
+        "welcome screen",
+        "run setup again",
+        "start setup over",
+        "initial configuration",
+        "app tutorial",
+        "intro tour",
+        "reset welcome flow",
+        "where is the setup",
     ),
 )
 

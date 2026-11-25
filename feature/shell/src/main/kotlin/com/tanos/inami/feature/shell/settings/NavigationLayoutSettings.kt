@@ -49,6 +49,14 @@ private val PreviewIdleIcons: List<ImageVector> = listOf(
 )
 private val PreviewIconSize = 14.dp
 
+/** Grid order: the docked bar leads, the floating pill follows it. */
+private val BottomBarStyleGrid: List<BottomBarStyle> = listOf(
+    BottomBarStyle.STANDARD,
+    BottomBarStyle.FLOATING,
+    BottomBarStyle.TEXT,
+    BottomBarStyle.SPOTLIGHT,
+)
+
 @Composable
 internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,7 +82,7 @@ internal fun BottomBarStyleCard(selected: BottomBarStyle, standardLabels: Boolea
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SettingsTitleRow(title = "Bottom bar style")
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BottomBarStyle.entries.chunked(2).forEach { row ->
+            BottomBarStyleGrid.chunked(2).forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { style ->
                         NavChoiceTile(
