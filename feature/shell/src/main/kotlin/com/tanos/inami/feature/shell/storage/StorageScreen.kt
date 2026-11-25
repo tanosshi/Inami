@@ -381,15 +381,11 @@ private fun StorageHero(
                     track = colors.onPrimaryContainer.copy(alpha = 0.12f),
                     height = 24.dp,
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LegendDot(colors.tertiary, "Inami", formatBytes(context, inamiBytes))
-                        LegendDot(colors.primary, "Music", formatBytes(context, musicBytes))
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        LegendDot(colors.secondary.copy(alpha = 0.55f), "Other apps", formatBytes(context, others))
-                        LegendDot(colors.onPrimaryContainer.copy(alpha = 0.2f), "Free", formatBytes(context, device.freeBytes))
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    LegendDot(colors.tertiary, "Inami", formatBytes(context, inamiBytes))
+                    LegendDot(colors.primary, "Music", formatBytes(context, musicBytes))
+                    LegendDot(colors.secondary.copy(alpha = 0.55f), "Other apps", formatBytes(context, others))
+                    LegendDot(colors.onPrimaryContainer.copy(alpha = 0.2f), "Free", formatBytes(context, device.freeBytes))
                 }
                 if (device.freeBytes < LOW_SPACE_BYTES) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

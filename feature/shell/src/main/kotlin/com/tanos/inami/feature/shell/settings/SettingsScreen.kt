@@ -1350,6 +1350,7 @@ fun SettingsScreen(
             title = "Setup guide",
             subtitle = "Run the welcome setup again",
             actionLabel = "Start",
+            modifier = searchTargetModifier("Setup guide"),
             onClick = onRunSetupAgain,
         )
     }

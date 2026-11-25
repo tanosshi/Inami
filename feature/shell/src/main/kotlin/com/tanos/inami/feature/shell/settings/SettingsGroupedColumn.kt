@@ -330,6 +330,7 @@ internal fun SettingsActionRow(
     subtitle: String,
     actionLabel: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     enabled: Boolean = true,
     busy: Boolean = false,
     subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -337,7 +338,7 @@ internal fun SettingsActionRow(
 ) {
     val haptic = LocalHapticController.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
