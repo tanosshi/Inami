@@ -73,7 +73,7 @@ internal fun SetupLayoutPage(
                 corners = OuterCorners.grid(0, 0, 1, 2),
                 selected = settings.navMode == NavMode.BOTTOM,
                 title = "Bottom bar",
-                description = "Thumb-friendly",
+                description = "Standard, album colours",
                 onClick = { viewModel.setNavMode(NavMode.BOTTOM) },
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             ) { NavPreview(bottom = true) }

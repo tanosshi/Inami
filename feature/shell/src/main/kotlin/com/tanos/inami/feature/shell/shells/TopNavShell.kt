@@ -139,9 +139,9 @@ fun TopNavShell(
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
     navMode: NavMode = NavMode.TOP_AUXIO,
-    bottomBarStyle: BottomBarStyle = BottomBarStyle.FLOATING,
-    bottomBarLabels: Boolean = true,
-    bottomBarAlbumBackdrop: Boolean = false,
+    bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
+    bottomBarLabels: Boolean = false,
+    bottomBarAlbumBackdrop: Boolean = true,
     miniPlayer: @Composable (includeNavigationBarInset: Boolean, transparent: Boolean) -> Unit = { _, _ -> },
 ) {
     val haptic = LocalHapticController.current

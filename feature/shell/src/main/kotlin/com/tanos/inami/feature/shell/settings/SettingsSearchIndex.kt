@@ -102,6 +102,7 @@ internal enum class SettingsSearchId {
     LIBRARY_TAB_LAYOUT,
     NAVIGATION_LAYOUT,
     BOTTOM_BAR_STYLE,
+    SETUP_GUIDE,
 }
 
 internal data class SettingsSearchEntry(
@@ -717,6 +718,12 @@ internal val settingsSearchEntries = listOf(
         "Personalization",
         "Bottom bar style",
         "Floating, standard, text only or Spotlight bottom navigation, tab labels and album cover colours.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SETUP_GUIDE,
+        "Backup & sync",
+        "Setup guide",
+        "Run the welcome setup again: library, import, providers, theme, layout and enrichment.",
     ),
 )
 

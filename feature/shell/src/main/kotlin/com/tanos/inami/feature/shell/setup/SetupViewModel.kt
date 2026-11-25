@@ -27,6 +27,7 @@ import com.tanos.inami.feature.shell.markPermissionPromptsHandled
 import com.tanos.inami.feature.shell.settings.EnricherGroup
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.MetadataEnricherOption
@@ -204,7 +205,17 @@ internal class SetupViewModel @Inject constructor(
     fun setExpressiveVibrations(enabled: Boolean) = update { setExpressiveVibrationsEnabled(enabled) }
     fun setSmartShuffle(enabled: Boolean) = update { setSmartShuffleEnabled(enabled) }
     fun setVolumeNormalization(enabled: Boolean) = update { setVolumeNormalizationEnabled(enabled) }
-    fun setNavMode(mode: NavMode) = update { setNavMode(mode) }
+
+    /** Setup picks the shipped bottom-bar look; the bar's own personalization stays in Settings. */
+    fun setNavMode(mode: NavMode) = update {
+        if (mode == NavMode.BOTTOM) {
+            // Stored before the switch so the bar appears already in its final look instead of restyling in view.
+            setBottomBarStyle(BottomBarStyle.STANDARD)
+            setBottomBarLabels(false)
+            setBottomBarAlbumBackdrop(true)
+        }
+        setNavMode(mode)
+    }
     fun applyPlayerLook(preset: PlayerLookPreset) = update { updatePlayerLook(preset::applyTo) }
     fun setAnimationSpeed(speed: AnimationSpeed) = update { setAnimationSpeed(speed) }
     fun setLyricsSource(source: LyricsSource) = update { setLyricsSource(source) }
