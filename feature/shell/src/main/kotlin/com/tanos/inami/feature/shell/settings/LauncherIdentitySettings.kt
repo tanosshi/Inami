@@ -3,45 +3,79 @@ package com.tanos.inami.feature.shell.settings
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.selection.selectable
 import androidx.core.graphics.drawable.toBitmap
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.LauncherAliases
 import com.tanos.inami.model.LauncherIcon
@@ -70,41 +104,78 @@ class LauncherIdentityViewModel @Inject constructor(
     }
 }
 
+private val LauncherTileShape = RoundedCornerShape(20.dp)
+private const val LauncherIconColumns = 4
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hiltViewModel()) {
     val (icon, name) = viewModel.selection.collectAsStateWithLifecycle().value
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    var expanded by rememberSaveable { mutableStateOf(false) }
 
     SettingsSubheader("App icon & name")
     SettingsNote("Some launchers remove the home screen shortcut")
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-    ) {
-        LauncherIcon.entries.forEach { option ->
-            LauncherIconTile(
-                icon = option,
-                name = name,
-                selected = option == icon,
-                onClick = { haptic.toggleSwitch(); viewModel.select(icon = option) },
-                modifier = Modifier.weight(1f),
-            )
+    // One Column so the grouped-column lays out grid, expand chip and name chips as a single card.
+    Column {
+        AnimatedContent(
+            targetState = expanded,
+            transitionSpec = {
+                (fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial(), initialScale = 0.96f))
+                    .togetherWith(fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.96f))
+            },
+            label = "launcher-icon-grid",
+        ) { isExpanded ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                visibleIcons(isExpanded, icon).chunked(LauncherIconColumns).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        row.forEach { option ->
+                            LauncherIconTile(
+                                icon = option,
+                                selected = option == icon,
+                                onClick = { haptic.quickClick(); viewModel.select(icon = option) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(LauncherIconColumns - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
         }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LauncherName.entries.forEach { option ->
-            val selected = option == name
-            FilterChip(
-                selected = selected,
-                onClick = { haptic.toggleSwitch(); viewModel.select(name = option) },
-                label = { Text(option.label) },
-                leadingIcon = if (selected) {
-                    { Icon(Icons.Rounded.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
-                } else {
-                    null
-                },
-            )
+        FilterChip(
+            selected = expanded,
+            onClick = { haptic.quickClick(); expanded = !expanded },
+            label = { Text(if (expanded) "Show less" else "More icons") },
+            leadingIcon = {
+                Icon(
+                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    Modifier.size(FilterChipDefaults.IconSize),
+                )
+            },
+            modifier = Modifier.padding(top = 12.dp),
+        )
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(top = 12.dp),
+        ) {
+            LauncherName.entries.forEach { option ->
+                val selected = option == name
+                FilterChip(
+                    selected = selected,
+                    onClick = { haptic.quickClick(); viewModel.select(name = option) },
+                    label = { Text(option.label) },
+                    leadingIcon = if (selected) {
+                        { Icon(Icons.Rounded.Check, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize)) }
+                    } else {
+                        null
+                    },
+                )
+            }
         }
     }
 }
@@ -112,44 +183,111 @@ internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hil
 @Composable
 private fun LauncherIconTile(
     icon: LauncherIcon,
-    name: LauncherName,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val motion = InamiMotion.current
     val context = LocalContext.current
-    val bitmap by produceState<ImageBitmap?>(null, icon) { value = context.loadLauncherIcon(icon, name) }
-    val corner by animateDpAsState(if (selected) 28.dp else 18.dp, label = "launcher-icon-corner")
-    val scale by animateFloatAsState(if (selected) 1f else 0.9f, label = "launcher-icon-scale")
-    Surface(
-        selected = selected,
-        onClick = onClick,
-        shape = RoundedCornerShape(corner),
-        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
-        modifier = modifier,
+    val bitmap by produceState<ImageBitmap?>(null, icon) { value = context.loadLauncherIcon(icon) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = when {
+            pressed -> 0.94f
+            selected -> 1.04f
+            else -> 1f
+        },
+        animationSpec = motion.fastSpatial(),
+        label = "launcherIconTileScale",
+    )
+    val elevation = animateDpAsState(
+        targetValue = if (selected) 8.dp else 2.dp,
+        animationSpec = motion.spatial(),
+        label = "launcherIconTileElevation",
+    )
+    val ringColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        animationSpec = motion.effects(),
+        label = "launcherIconTileRing",
+    )
+    Column(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.padding(vertical = 14.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    shadowElevation = elevation.value.toPx()
+                    shape = LauncherTileShape
+                    clip = true
+                }
+                .selectable(
+                    selected = selected,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.RadioButton,
+                    onClick = onClick,
+                )
+                .semantics { contentDescription = icon.label }
+                .border(BorderStroke(2.5.dp, ringColor), LauncherTileShape),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.size(56.dp).scale(scale), contentAlignment = Alignment.Center) {
-                bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.size(56.dp)) }
+            bitmap?.let { Image(it, contentDescription = null, modifier = Modifier.fillMaxSize(0.78f)) }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selected,
+                enter = fadeIn(motion.fastEffects()) + scaleIn(motion.fastSpatial()),
+                exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial()),
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(13.dp),
+                    )
+                }
             }
-            Text(
-                icon.label,
-                style = MaterialTheme.typography.labelLarge,
-                color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(top = 8.dp),
-            )
         }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = icon.label,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
     }
 }
 
-private suspend fun Context.loadLauncherIcon(icon: LauncherIcon, name: LauncherName): ImageBitmap? =
+/** Collapsed: the first row, with the selected icon swapped in when it would otherwise be hidden. */
+private fun visibleIcons(expanded: Boolean, selected: LauncherIcon): List<LauncherIcon> {
+    if (expanded) return LauncherIcon.entries.toList()
+    val firstRow = LauncherIcon.entries.take(LauncherIconColumns)
+    return if (selected in firstRow) firstRow else firstRow.dropLast(1) + selected
+}
+
+private suspend fun Context.loadLauncherIcon(icon: LauncherIcon): ImageBitmap? =
     withContext(Dispatchers.IO) {
         runCatching {
-            val component = ComponentName(packageName, LauncherAliases.className(icon, name))
+            val component = ComponentName(packageName, LauncherAliases.className(icon, LauncherName.INAMI))
             packageManager.getActivityInfo(component, PackageManager.MATCH_DISABLED_COMPONENTS)
                 .loadIcon(packageManager)
                 .toBitmap(width = 168, height = 168)
