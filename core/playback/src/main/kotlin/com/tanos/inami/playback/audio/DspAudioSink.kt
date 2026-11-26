@@ -40,6 +40,8 @@ internal class DspAudioSink(
     private val processors: List<AudioProcessor>,
     private val ratePolicy: OutputRatePolicy? = null,
     private val reporter: PipelineReporter? = null,
+    /** Identifies the output path this stream should use; a change rebuilds the sink on the next buffer. */
+    private val routeSignature: (() -> Long)? = null,
 ) : ForwardingAudioSink(delegate) {
     private val levelMeter = PlayheadLevelMeter()
     private var processingEnabled = false
@@ -59,8 +61,12 @@ internal class DspAudioSink(
 
     private var skipSilenceEnabled = false
     private var speedChanged = false
+    private var configured: Configured? = null
+    private var appliedRouteSignature = 0L
 
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+        configured = Configured(inputFormat, specifiedBufferSize, outputChannels?.copyOf())
+        appliedRouteSignature = routeSignature?.invoke() ?: 0L
         // DoP is DSD wrapped in PCM frames: any gain, EQ or resampling would destroy it.
         processingEnabled = MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType &&
             inputFormat.pcmEncoding in DSP_PCM_ENCODINGS &&
@@ -100,6 +106,7 @@ internal class DspAudioSink(
         presentationTimeUs: Long,
         encodedAccessUnitCount: Int,
     ): Boolean {
+        if (rerouteIfNeeded()) return false
         if (!processingEnabled) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         if (pendingOutput == null || pendingInput !== buffer) {
             pendingInput = buffer
@@ -286,6 +293,30 @@ internal class DspAudioSink(
         pendingOutput = null
         pendingInput = null
     }
+
+    /**
+     * Rebuilds the delegate under the current route so Media3 asks the output provider for the path to use. The
+     * buffer is left untouched and retried once the new output exists.
+     */
+    private fun rerouteIfNeeded(): Boolean {
+        val signature = routeSignature ?: return false
+        val current = configured ?: return false
+        val target = signature()
+        if (target == appliedRouteSignature) return false
+        appliedRouteSignature = target
+        return try {
+            configure(current.format, current.bufferSize, current.channels)
+            true
+        } catch (error: AudioSink.ConfigurationException) {
+            false
+        }
+    }
+
+    private class Configured(
+        val format: Format,
+        val bufferSize: Int,
+        val channels: IntArray?,
+    )
 
     companion object {
         const val DOP_ENCODING_MARKER = -0x0D0D

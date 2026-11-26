@@ -25,7 +25,10 @@ interface StorageSenseDao {
     )
     suspend fun unavailableSongCount(): Int
 
-    @Query("SELECT id, mediaUri, sizeBytes FROM songs WHERE isDeleted = 1 AND mediaUri NOT LIKE 'inami-stream:%'")
+    @Query(
+        "SELECT id, mediaUri, sizeBytes FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL " +
+            "AND mediaUri NOT LIKE 'inami-stream:%'",
+    )
     suspend fun recycledFiles(): List<SongFileRow>
 
     @Query(

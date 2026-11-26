@@ -100,12 +100,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     override fun observeScanState(): Flow<ScanState> = indexer.scanState
 
     override suspend fun addSafTree(treeUri: String) = withContext(ioDispatcher) {
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                Uri.parse(treeUri),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }
+        persistTreeAccess(Uri.parse(treeUri))
         val trees = settingsStore.safTrees.first().toMutableSet().apply { add(treeUri) }
         settingsStore.edit { it.setSafTrees(trees) }
         indexer.scanState.value = ScanState.Scanning(scanned = 0, total = 0)
@@ -115,6 +110,23 @@ internal class LibraryRepositoryImpl @Inject constructor(
             removeMissing = false,
         )
         Unit
+    }
+
+    /**
+     * Persists read always, write when the picker granted it. Requesting both at once throws when the
+     * provider offers read-only access, which would otherwise drop the tree's grant entirely.
+     */
+    private fun persistTreeAccess(uri: Uri) {
+        val resolver = context.contentResolver
+        val writePersisted = runCatching {
+            resolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+            )
+        }.isSuccess
+        if (!writePersisted) {
+            runCatching { resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        }
     }
 
     override suspend fun removeSafTree(treeUri: String) = withContext(ioDispatcher) {

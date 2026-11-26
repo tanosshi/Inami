@@ -116,7 +116,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var gaplessPlaybackConfig = GaplessPlaybackConfig()
     private var resumeAfterGapJob: Job? = null
     private var externalAudioSettings = ExternalAudioSettings()
-    private var pausedForUsbDetach = false
     private var smartShuffleController: SmartShuffleController? = null
     private var queueRestoreJob: Job? = null
 
@@ -513,11 +512,11 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .onEach { snapshot ->
                 externalAudioSettings = snapshot.settings
                 val preferredDeviceId = snapshot.settings.preferredDeviceId
+                // The saved DAC is taken back as soon as it reappears, even if its identity changed while unplugged.
                 if (snapshot.state.selectedDeviceId == null &&
                     preferredDeviceId != null &&
-                    snapshot.state.devices.any { it.id == preferredDeviceId }
+                    externalAudioManager.restorePreferredDevice(preferredDeviceId)
                 ) {
-                    externalAudioManager.selectDevice(preferredDeviceId)
                     return@onEach
                 }
 
@@ -525,17 +524,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                     it.id == snapshot.state.selectedDeviceId
                 }
 
-                if (snapshot.state.diagnostics.lastError == com.tanos.inami.externalaudio.ExternalAudioError.DeviceDetached &&
-                    snapshot.settings.pauseOnDisconnect &&
-                    player.playWhenReady
-                ) {
-                    pausedForUsbDetach = true
-                    player.pause()
-                }
-
-                val shouldPrepareDirectOutput = player.playWhenReady ||
-                    (pausedForUsbDetach && snapshot.settings.resumeAfterReconnect)
-                if (snapshot.settings.mode != ExternalAudioMode.ANDROID_AUDIO && shouldPrepareDirectOutput) {
+                if (snapshot.settings.mode != ExternalAudioMode.ANDROID_AUDIO && player.playWhenReady) {
                     when {
                         selected != null &&
                             !selected.hasPermission &&
@@ -547,15 +536,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                             selected.supportLevel == UsbAudioSupportLevel.DESCRIPTORS_PARSED ->
                             externalAudioManager.probe(selected.id)
                     }
-                }
-
-                if (pausedForUsbDetach &&
-                    snapshot.settings.resumeAfterReconnect &&
-                    selected?.supportLevel.isDirectUsbReady() &&
-                    snapshot.state.connectionState == com.tanos.inami.externalaudio.ExternalAudioConnectionState.READY
-                ) {
-                    pausedForUsbDetach = false
-                    player.play()
                 }
             }
             .launchIn(serviceScope)
@@ -577,13 +557,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 externalAudioManager.probe(selected.id)
         }
     }
-
-    private fun UsbAudioSupportLevel?.isDirectUsbReady(): Boolean = this in setOf(
-        UsbAudioSupportLevel.PROBE_WORKS,
-        UsbAudioSupportLevel.DIRECT_PCM_EXPERIMENTAL,
-        UsbAudioSupportLevel.DIRECT_PCM_VALIDATED,
-        UsbAudioSupportLevel.HARDWARE_VOLUME_VALIDATED,
-    )
 
     private data class ExternalAudioLifecycleSnapshot(
         val settings: ExternalAudioSettings,

@@ -21,7 +21,7 @@ object DistributionModule {
     /** A fixed repository of the sources that are safe to ship on Google Play; nothing can be added. */
     @Provides
     fun providePluginPolicy(): PluginPolicy = PluginPolicy(
-        defaultRepository = PluginRepositorySource(url = "https://inami.app/repo/play", name = "Inami"),
+        defaultRepository = PluginRepositorySource(url = "https://tanosshi.github.io/inami.app/repo/play", name = "Inami"),
         customRepositories = false,
     )
 }

@@ -88,7 +88,14 @@ object ExternalAudioRouting {
             if (request.dop) return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
             return ExternalAudioRouteDecision.Android()
         }
-        if (selected == null) return fail("No USB DAC selected")
+        if (selected == null) {
+            if (request.dop) return ExternalAudioRouteDecision.Stop("DoP can only play through a USB DAC")
+            if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) {
+                return ExternalAudioRouteDecision.Android()
+            }
+            // An unplugged DAC hands playback to the phone; the route returns once it is plugged back in.
+            return ExternalAudioRouteDecision.Android("No USB DAC connected")
+        }
         if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) {
             if (request.dop) return ExternalAudioRouteDecision.Stop("Native DSD needs Inami's USB engine")
             return ExternalAudioRouteDecision.Android(reason = null, usbDriver = true)

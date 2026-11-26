@@ -204,6 +204,7 @@ class InamiPlayerFactory @Inject constructor(
                 // Order: ReplayGain/preamp, normalization, user equalizer and its limiter, then the float peak guard.
                 processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard),
                 ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
+                routeSignature = externalAudioOutputCoordinator::routeSignature,
                 reporter = if (handleAudioFocus) {
                     pipelineReporter(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard)
                 } else {
