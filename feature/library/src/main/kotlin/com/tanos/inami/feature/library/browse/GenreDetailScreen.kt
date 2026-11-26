@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -50,6 +52,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -252,11 +255,17 @@ fun GenreDetailScreen(
         topBar = { InamiTopBar(title = if (heroScrolledAway) genreName else "", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         val listModifier = Modifier.padding(top = innerPadding.calculateTopPadding()).fillMaxSize()
+        val layoutDirection = LocalLayoutDirection.current
+        val listContentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection),
+            end = contentPadding.calculateEndPadding(layoutDirection),
+            bottom = contentPadding.calculateBottomPadding(),
+        )
         if (external) {
             val canStream = LocalProviders.current.supports(ProviderCapability.STREAM)
             val sections by viewModel.online.collectAsStateWithLifecycle()
             val resolving by viewModel.resolvingKey.collectAsStateWithLifecycle()
-            LazyColumn(state = listState, modifier = listModifier, contentPadding = contentPadding) {
+            LazyColumn(state = listState, modifier = listModifier, contentPadding = listContentPadding) {
                 item(key = "hero") {
                     GenreHero(
                         name = genreName,
@@ -275,7 +284,7 @@ fun GenreDetailScreen(
                 modifier = listModifier,
             ) { songs ->
                 val subtitle = remember(songs) { librarySubtitle(songs) }
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
+                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = listContentPadding) {
                     item(key = "hero") {
                         GenreHero(name = genreName, subtitle = subtitle, onLastFm = false) {
                             GenrePlayButtons(onPlayAll = onPlayAll, onShuffle = onShuffle)

@@ -2,6 +2,8 @@ package com.tanos.inami.designsystem.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,8 +45,9 @@ fun InamiEmptyState(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     compact: Boolean = false,
+    verticalBias: Float = 0.5f,
 ) {
-    StateLayout(modifier = modifier, compact = compact, liveRegion = LiveRegionMode.Polite) {
+    StateLayout(modifier = modifier, compact = compact, liveRegion = LiveRegionMode.Polite, verticalBias = verticalBias) {
         StateIllustration(
             icon = icon,
             containerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -122,19 +125,25 @@ private fun StateLayout(
     modifier: Modifier,
     compact: Boolean,
     liveRegion: LiveRegionMode,
+    verticalBias: Float = 0.5f,
     content: @Composable () -> Unit,
 ) {
-    Box(
-        modifier = if (compact) modifier.fillMaxWidth() else modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
+    val layout: @Composable (Modifier) -> Unit = { extra ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .padding(if (compact) 16.dp else 24.dp)
+                .then(extra)
                 .semantics(mergeDescendants = true) { this.liveRegion = liveRegion },
         ) { content() }
+    }
+    if (compact) {
+        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { layout(Modifier) }
+    } else {
+        BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            layout(Modifier.offset(y = maxHeight * (verticalBias - 0.5f)))
+        }
     }
 }
 

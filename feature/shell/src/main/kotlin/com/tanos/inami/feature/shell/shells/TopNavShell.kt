@@ -450,8 +450,14 @@ fun TopNavShell(
                         miniPlayer = miniPlayer,
                     )
                 } else {
-                    WideMiniPlayerHost {
-                        miniPlayer(true, false)
+                    // Top tabs (and the rail) leave the mini player standing alone, so it takes the
+                    // cover by itself: artwork colours plus its own cover-backed sheet.
+                    AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
+                        WideMiniPlayerHost {
+                            AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                                miniPlayer(true, cover != null)
+                            }
+                        }
                     }
                 }
             },

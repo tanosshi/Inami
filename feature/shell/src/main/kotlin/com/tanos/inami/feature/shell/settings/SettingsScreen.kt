@@ -4,6 +4,8 @@ package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.PullSearchState
+import com.tanos.inami.designsystem.component.rememberPullSearchState
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -71,6 +73,7 @@ import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Insights
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Delete
@@ -132,6 +135,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -582,10 +587,15 @@ fun SettingsScreen(
                     ) {
                     val paneListState = rememberLazyListState()
                     val providers = LocalProviders.current
+                    val pullSearch = rememberPullSearchState(
+                        gate = { visibleCategory == null && !paneListState.canScrollBackward },
+                    ) { onSearchActiveChange(true) }
+                    Box(modifier = paneModifier) {
                     LazyColumn(
                         state = paneListState,
-                        modifier = paneModifier
+                        modifier = Modifier
                             .fillMaxWidth()
+                            .nestedScroll(pullSearch)
                             .padding(contentPadding)
                             .padding(horizontal = 16.dp)
                             .scrollTopFade(paneListState),
@@ -594,51 +604,33 @@ fun SettingsScreen(
                     ) {
                         if (visibleCategory == null) {
                             item(key = "settings-intro") {
-        val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
-        val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
-        val warning = when {
-            (settings.streamingEnabled || settings.soulseekSearchEnabled) && !enricherCustomized ->
-                "Online playing missing data" to
-                    "The metadata enricher must be customized for a full online experience"
-            settings.autoEnrichEnabled && !enricherCustomized ->
-                "Metadata Enricher could not be started" to
-                    "The metadata enricher must be customized for songs to be enriched"
-            settings.playerCommentButtonEnabled && !hasCommentsSource ->
-                "Comments will not load" to
-                    "The metadata enricher must be customized for comments to be loaded"
-            else -> null
-        }
-        val activeDownloads = downloadItems.filter {
-            it.state is DownloadState.Queued || it.state is DownloadState.Running
-        }
+        val warning = rootSettingsWarning(settings)
+        val activeDownloads = downloadItems.activeDownloads()
         val downloadProgress = activeDownloads.map { item ->
             (item.state as? DownloadState.Running)?.progress?.coerceIn(0f, 1f) ?: 0f
         }.average().let { if (it.isNaN()) 0f else it.toFloat() }
-        InamiSettingsIntroCard(
-            modifier = Modifier.padding(top = 8.dp),
-            title = if (activeDownloads.isNotEmpty()) {
-                "Downloads are in progress"
-            } else {
-                warning?.first ?: "Make Inami yours"
-            },
-            subtitle = if (activeDownloads.isNotEmpty()) {
-                "${activeDownloads.size} active · ${(downloadProgress * 100).toInt()}% overall"
-            } else {
-                warning?.second ?: "Adjust the player, library and online experience"
-            },
-            onClick = if (activeDownloads.isNotEmpty()) {
-                onOpenDownloads
-            } else if (warning != null) {
-                onOpenEnricherSettings
-            } else {
-                null
-            },
-            progress = downloadProgress.takeIf { activeDownloads.isNotEmpty() },
-        )
+        if (activeDownloads.isNotEmpty()) {
+            InamiSettingsIntroCard(
+                modifier = Modifier.padding(top = 8.dp),
+                title = "Downloads are in progress",
+                subtitle = "${activeDownloads.size} active · ${(downloadProgress * 100).toInt()}% overall",
+                onClick = onOpenDownloads,
+                progress = downloadProgress,
+            )
+        } else if (warning != null) {
+            InamiSettingsIntroCard(
+                modifier = Modifier.padding(top = 8.dp),
+                title = warning.first,
+                subtitle = warning.second,
+                onClick = onOpenEnricherSettings,
+            )
+        }
                             }
                             item(key = "adaptive-directory") {
                                 val onSectionOpened = LocalSettingsSectionTelemetry.current
                                 AdaptiveDirectoryItems(
+                                    showPendingCard = downloadItems.activeDownloads().isEmpty() &&
+                                        rootSettingsWarning(settings) == null,
                                     onOpenAdaptive = {
                                         onOpenCategory(SettingsCategory.DIAGNOSTICS, SettingsSearchId.ADAPTIVE.name)
                                     },
@@ -703,6 +695,7 @@ fun SettingsScreen(
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
+            syncThemeToAlbum = settings.syncThemeToAlbum,
             miniPlayerSkipButton = settings.miniPlayerSkipButton,
             miniPlayerPlayButtonFilled = settings.miniPlayerPlayButtonFilled,
             tabIndicatorStyle = settings.tabIndicatorStyle,
@@ -715,6 +708,7 @@ fun SettingsScreen(
             onBottomBarStyleChange = onBottomBarStyleChange,
             onBottomBarLabelsChange = onBottomBarLabelsChange,
             onBottomBarAlbumBackdropChange = onBottomBarAlbumBackdropChange,
+            onOpenThemeSettings = { onOpenCategory(SettingsCategory.THEME, null) },
             onMiniPlayerSkipButtonChange = onMiniPlayerSkipButtonChange,
             onMiniPlayerPlayButtonFilledChange = onMiniPlayerPlayButtonFilledChange,
             onTabIndicatorStyleChange = onTabIndicatorStyleChange,
@@ -1450,8 +1444,15 @@ fun SettingsScreen(
         AboutSettings()
     }
                 }
+                    PullSearchHint(
+                        state = pullSearch,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 10.dp),
+                    )
                     }
                 }
+            }
             }
 
             val twoPane = allowTwoPane
@@ -1517,6 +1518,54 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun PullSearchHint(state: PullSearchState, modifier: Modifier = Modifier) {
+    val progress = state.progress
+    val alpha = ((progress - 0.25f) / 0.65f).coerceIn(0f, 1f)
+    if (alpha <= 0f) return
+    val motion = InamiMotion.current
+    val container by animateColorAsState(
+        targetValue = if (state.armed) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = motion.effects(),
+        label = "PullSearch container",
+    )
+    val content by animateColorAsState(
+        targetValue = if (state.armed) {
+            MaterialTheme.colorScheme.onPrimary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = motion.effects(),
+        label = "PullSearch content",
+    )
+    Row(
+        modifier = modifier
+            .graphicsLayer {
+                this.alpha = alpha
+                val scale = 0.85f + 0.15f * progress
+                this.scaleX = scale
+                this.scaleY = scale
+            }
+            .clip(CircleShape)
+            .background(container)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            imageVector = Icons.Filled.Search,
+            contentDescription = null,
+            tint = content,
+            modifier = Modifier.size(18.dp),
+        )
+        Text("Search settings", color = content, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -1626,6 +1675,28 @@ private fun LazyListScope.settingsSection(
             SettingsGroupedColumn { content() }
         }
     }
+}
+
+/** The root card only exists for a real warning; nothing inert sits above the directory. */
+private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
+    val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
+    val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
+    return when {
+        (settings.streamingEnabled || settings.soulseekSearchEnabled) && !enricherCustomized ->
+            "Online playing missing data" to
+                "The metadata enricher must be customized for a full online experience"
+        settings.autoEnrichEnabled && !enricherCustomized ->
+            "Metadata Enricher could not be started" to
+                "The metadata enricher must be customized for songs to be enriched"
+        settings.playerCommentButtonEnabled && !hasCommentsSource ->
+            "Comments will not load" to
+                "The metadata enricher must be customized for comments to be loaded"
+        else -> null
+    }
+}
+
+private fun List<DownloadItem>.activeDownloads(): List<DownloadItem> = filter {
+    it.state is DownloadState.Queued || it.state is DownloadState.Running
 }
 
 /**
@@ -1748,7 +1819,7 @@ private fun SettingsCategoryPlaceholder(modifier: Modifier = Modifier) {
 @Composable
 fun SwitchRow(
     title: String,
-    subtitle: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     enabled: Boolean = true,
@@ -1816,11 +1887,13 @@ fun SwitchRow(
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (enabled) textColor else textColor.copy(alpha = DisabledSwitchRowTextAlpha),
             )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (enabled) subtitleColor else subtitleColor.copy(alpha = DisabledSwitchRowTextAlpha),
-            )
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (enabled) subtitleColor else subtitleColor.copy(alpha = DisabledSwitchRowTextAlpha),
+                )
+            }
         }
         InamiSwitch(
             checked = shown,

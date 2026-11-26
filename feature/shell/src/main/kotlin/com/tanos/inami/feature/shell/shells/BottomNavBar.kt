@@ -177,7 +177,8 @@ private fun rememberTabProgress(index: Int, selected: Boolean, indicator: NavInd
 /**
  * Mini player plus bottom navigation. Docked bars sit under a full-width mini player so both read
  * as one sheet, optionally over the blurred cover of the playing song; the floating bar hovers
- * above it. The bar's top is published to the mini player anchor so floating activity indicators clear it.
+ * above it and takes the cover on its own pill, with the mini player matching separately.
+ * The bar's top is published to the mini player anchor so floating activity indicators clear it.
  */
 @Composable
 internal fun BottomNavChrome(
@@ -203,17 +204,24 @@ internal fun BottomNavChrome(
     }
     Column(Modifier.fillMaxWidth()) {
         if (style == BottomBarStyle.FLOATING) {
-            InamiBottomNavBar(
-                style = style,
-                tabs = tabs,
-                pagerState = pagerState,
-                selectedIndex = selectedIndex,
-                enabled = enabled,
-                onSelect = onSelect,
-                modifier = reportTop,
-                navigationBarInset = !miniPlayerActive,
-            )
-            WideMiniPlayerHost { miniPlayer(true, false) }
+            AlbumCoverTheme(enabled = albumBackdrop) { cover ->
+                InamiBottomNavBar(
+                    style = style,
+                    tabs = tabs,
+                    pagerState = pagerState,
+                    selectedIndex = selectedIndex,
+                    enabled = enabled,
+                    onSelect = onSelect,
+                    modifier = reportTop,
+                    navigationBarInset = !miniPlayerActive,
+                    cover = cover,
+                )
+                WideMiniPlayerHost {
+                    AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                        miniPlayer(true, cover != null)
+                    }
+                }
+            }
         } else {
             AlbumCoverChrome(enabled = albumBackdrop) { onCover ->
                 Column(Modifier.fillMaxWidth()) {
@@ -251,6 +259,7 @@ internal fun InamiBottomNavBar(
     navigationBarInset: Boolean = true,
     labels: Boolean = true,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
+    cover: String? = null,
 ) {
     if (tabs.isEmpty()) return
     val indicator = rememberNavIndicator(pagerState, selectedIndex, tabs.size)
@@ -264,7 +273,7 @@ internal fun InamiBottomNavBar(
     )
     val dim = Modifier.graphicsLayer { alpha = contentAlpha.value }
     when (style) {
-        BottomBarStyle.FLOATING -> FloatingNavBar(tabs, shownIndex, indicator, enabled, onSelect, navigationBarInset, dim, modifier)
+        BottomBarStyle.FLOATING -> FloatingNavBar(tabs, shownIndex, indicator, enabled, onSelect, navigationBarInset, dim, modifier, cover)
         BottomBarStyle.STANDARD -> StandardNavBar(tabs, shownIndex, indicator, enabled, onSelect, labels, containerColor, modifier)
         BottomBarStyle.TEXT -> TextNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
         BottomBarStyle.SPOTLIGHT -> SpotlightNavBar(tabs, shownIndex, indicator, enabled, onSelect, containerColor, dim, modifier)
@@ -299,7 +308,8 @@ private fun dockedInsets(): WindowInsets = WindowInsets.navigationBars.only(Wind
 /**
  * A pill that floats over the content. The selected tab sits in a liquid indicator: while it
  * travels its trailing edge lags by an amount set by its speed, so it stretches and thins in
- * flight, and each icon fills and recolours as the indicator passes over it.
+ * flight, and each icon fills and recolours as the indicator passes over it. With [cover] the pill
+ * is filled with the blurred artwork instead of its flat container.
  */
 @Composable
 private fun FloatingNavBar(
@@ -311,6 +321,7 @@ private fun FloatingNavBar(
     navigationBarInset: Boolean,
     dim: Modifier,
     modifier: Modifier,
+    cover: String?,
 ) {
     val colors = MaterialTheme.colorScheme
     val count = tabs.size
@@ -326,57 +337,73 @@ private fun FloatingNavBar(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Box(
             modifier = Modifier
                 .widthIn(max = FloatingItemWidth * count + FloatingPadding * 2)
                 .fillMaxWidth()
                 .shadow(6.dp, CircleShape)
-                .background(colors.surfaceContainerHigh, CircleShape)
-                .drawBehind {
-                    val pad = FloatingPadding.toPx()
-                    val inset = FloatingIndicatorInset.toPx()
-                    val cell = (size.width - pad * 2) / count
-                    val start = range.low()
-                    val end = range.high()
-                    val height = (size.height - pad * 2) * (1f - LiquidSquash * (end - start).coerceAtMost(1f))
-                    val left = pad + start * cell + inset
-                    val right = pad + (end + 1f) * cell - inset
-                    drawRoundRect(
-                        color = indicatorColor,
-                        topLeft = Offset(left, (size.height - height) / 2f),
-                        size = Size(right - left, height),
-                        cornerRadius = CornerRadius(height / 2f),
-                    )
-                }
-                .padding(FloatingPadding)
-                .selectableGroup(),
+                .clip(CircleShape),
         ) {
-            tabs.forEachIndexed { index, route ->
-                key(route) {
-                    val meta = routeMeta(route)
-                    val source = remember { MutableInteractionSource() }
-                    val covered = remember(range, index) { { coverage(range.low(), range.high(), index) } }
-                    val tint = remember(covered, activeColor, idleColor) {
-                        ColorProducer { lerp(idleColor, activeColor, covered()) }
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(FloatingItemHeight)
-                            .clip(CircleShape)
-                            .indication(source, ripple())
-                            .navTab(meta, index == selectedIndex, enabled, source) { onSelect(index) }
-                            .semantics { contentDescription = meta.label }
-                            .then(dim),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        NavTabIcon(
-                            meta = meta,
-                            selected = index == selectedIndex,
-                            interactionSource = source,
-                            tint = tint,
-                            fill = covered,
+            AlbumCoverSurface(
+                cover = cover,
+                modifier = Modifier.matchParentSize(),
+                shape = CircleShape,
+                base = colors.surfaceContainerHigh,
+                blurRadius = 20.dp,
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        if (cover == null) colors.surfaceContainerHigh else Color.Transparent,
+                        CircleShape,
+                    )
+                    .drawBehind {
+                        val pad = FloatingPadding.toPx()
+                        val inset = FloatingIndicatorInset.toPx()
+                        val cell = (size.width - pad * 2) / count
+                        val start = range.low()
+                        val end = range.high()
+                        val height = (size.height - pad * 2) * (1f - LiquidSquash * (end - start).coerceAtMost(1f))
+                        val left = pad + start * cell + inset
+                        val right = pad + (end + 1f) * cell - inset
+                        drawRoundRect(
+                            color = indicatorColor,
+                            topLeft = Offset(left, (size.height - height) / 2f),
+                            size = Size(right - left, height),
+                            cornerRadius = CornerRadius(height / 2f),
                         )
+                    }
+                    .padding(FloatingPadding)
+                    .selectableGroup(),
+            ) {
+                tabs.forEachIndexed { index, route ->
+                    key(route) {
+                        val meta = routeMeta(route)
+                        val source = remember { MutableInteractionSource() }
+                        val covered = remember(range, index) { { coverage(range.low(), range.high(), index) } }
+                        val tint = remember(covered, activeColor, idleColor) {
+                            ColorProducer { lerp(idleColor, activeColor, covered()) }
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(FloatingItemHeight)
+                                .clip(CircleShape)
+                                .indication(source, ripple())
+                                .navTab(meta, index == selectedIndex, enabled, source) { onSelect(index) }
+                                .semantics { contentDescription = meta.label }
+                                .then(dim),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            NavTabIcon(
+                                meta = meta,
+                                selected = index == selectedIndex,
+                                interactionSource = source,
+                                tint = tint,
+                                fill = covered,
+                            )
+                        }
                     }
                 }
             }

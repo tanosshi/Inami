@@ -217,7 +217,7 @@ internal fun HeadGesturesSection(
             SwitchRow(
                 icon = Icons.Filled.Vibration,
                 title = "Vibrate when a gesture fires",
-                subtitle = "A short double buzz on your phone.",
+                subtitle = null,
                 checked = settings.vibrateOnGesture,
                 enabled = true,
                 onToggle = onToggleVibrate,
@@ -399,7 +399,7 @@ private fun GesturePresetRow(
 internal fun SwitchRow(
     icon: ImageVector,
     title: String,
-    subtitle: String,
+    subtitle: String?,
     checked: Boolean,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,
@@ -429,7 +429,9 @@ internal fun SwitchRow(
         SettingsIconTile(icon, colors.secondaryContainer, colors.onSecondaryContainer)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            }
         }
         InamiSwitch(checked = checked, onCheckedChange = null, enabled = enabled)
     }

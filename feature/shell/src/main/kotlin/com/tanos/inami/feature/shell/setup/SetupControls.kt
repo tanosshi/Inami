@@ -56,8 +56,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -221,7 +223,7 @@ internal fun SetupSwitchItem(
     count: Int,
     icon: ImageVector,
     title: String,
-    description: String,
+    description: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -243,7 +245,9 @@ internal fun SetupSwitchItem(
         SetupIconBadge(icon)
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (description != null) {
+                Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
         InamiSwitch(
             checked = checked,
@@ -541,17 +545,57 @@ fun SetupFeatureLine(icon: ImageVector, label: String, note: String? = null) {
     }
 }
 
+private val NoteCorner = 16.dp
+private val NotePadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+private val NoteIconSize = 18.dp
+private val NoteIconGap = 10.dp
+
 @Composable
 fun SetupNote(icon: ImageVector, text: String, modifier: Modifier = Modifier, tone: Color = MaterialTheme.colorScheme.tertiaryContainer) {
-    Surface(color = tone, shape = MaterialTheme.shapes.largeIncreased, modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
-            Text(text, style = MaterialTheme.typography.bodySmall)
-        }
+    Surface(
+        color = tone,
+        shape = RoundedCornerShape(NoteCorner),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        SetupNoteRow(icon = icon, text = text)
+    }
+}
+
+/** One line of a note panel; use it inside [SetupNoteGroup] so several notes share a single surface. */
+@Composable
+fun SetupNoteRow(icon: ImageVector, text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier.padding(NotePadding),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(NoteIconGap),
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(NoteIconSize))
+        Text(text, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/** Separates rows of a [SetupNoteGroup], inset so it starts where the text starts. */
+@Composable
+fun SetupNoteDivider(modifier: Modifier = Modifier) {
+    HorizontalDivider(
+        modifier = modifier.padding(start = 14.dp + NoteIconSize + NoteIconGap, end = 14.dp),
+        color = LocalContentColor.current.copy(alpha = 0.12f),
+    )
+}
+
+/** Several note rows merged into one panel: one surface, one outer radius, dividers between rows. */
+@Composable
+fun SetupNoteGroup(
+    modifier: Modifier = Modifier,
+    tone: Color = MaterialTheme.colorScheme.tertiaryContainer,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        color = tone,
+        shape = RoundedCornerShape(NoteCorner),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.fillMaxWidth(), content = content)
     }
 }
 
