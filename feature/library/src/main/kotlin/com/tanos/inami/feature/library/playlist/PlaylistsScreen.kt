@@ -294,6 +294,7 @@ fun PlaylistsScreen(
                             },
                             emptyActionLabel = if (filteredEmpty) null else "Create new playlist",
                             onEmptyAction = { showCreate = true },
+                            emptyVerticalBias = if (filteredEmpty) 0.5f else 0.42f,
                             modifier = Modifier.fillMaxSize(),
                         ) { _ -> }
                     }

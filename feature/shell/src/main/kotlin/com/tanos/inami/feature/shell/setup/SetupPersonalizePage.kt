@@ -112,7 +112,6 @@ internal fun SetupPersonalizePage(
                 count = appearanceRows,
                 icon = Icons.Rounded.Vibration,
                 title = "Expressive vibrations",
-                description = "Richer haptics as you tap and swipe.",
                 checked = settings.expressiveVibrationsEnabled,
                 onCheckedChange = { enabled ->
                     viewModel.setExpressiveVibrations(enabled)

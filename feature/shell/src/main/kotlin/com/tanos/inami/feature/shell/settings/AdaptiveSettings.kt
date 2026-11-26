@@ -419,6 +419,7 @@ private fun AdaptiveSourceRow(
  */
 @Composable
 internal fun AdaptiveDirectoryItems(
+    showPendingCard: Boolean = true,
     onOpenAdaptive: () -> Unit,
     onOpenCategory: (SettingsCategory) -> Unit,
     viewModel: AdaptiveViewModel = hiltViewModel(),
@@ -431,7 +432,7 @@ internal fun AdaptiveDirectoryItems(
     val pending = current != null && current.enabled && (current.unseenChanges > 0 || current.suggestions.isNotEmpty())
     Column(Modifier.fillMaxWidth()) {
         AnimatedVisibility(
-            visible = pending,
+            visible = showPendingCard && pending,
             enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
             exit = shrinkVertically(motion.spatial()) + fadeOut(motion.effects()),
         ) {

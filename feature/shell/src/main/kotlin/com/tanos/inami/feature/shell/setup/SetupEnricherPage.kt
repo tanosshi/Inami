@@ -79,38 +79,50 @@ internal fun SetupEnricherPage(
         modifier = modifier,
     ) {
         SetupGroupTitle("Sources")
-        SetupNote(
-            Icons.Rounded.Info,
-            "Nothing is selected for you. A source you pick receives the details of the songs it looks up and your " +
-                "IP address; the servers each one contacts are listed under it.",
-        )
-        when {
-            sourcePlugins.isNotEmpty() -> SetupSegmentedColumn {
-                sourcePlugins.forEachIndexed { index, plugin ->
-                    val busy = plugin.entry.id in busySources
-                    SetupChoiceCard(
-                        corners = OuterCorners.stacked(index, sourcePlugins.size),
-                        selected = plugin.installed != null,
-                        enabled = !busy && plugin.compatible,
-                        icon = Icons.Rounded.Extension,
-                        title = plugin.entry.name,
-                        description = when {
-                            busy -> if (plugin.installed == null) "Installing…" else "Removing…"
-                            plugin.entry.hosts.isEmpty() -> plugin.entry.description
-                            else -> "${plugin.entry.description}\nContacts ${plugin.entry.hosts.joinToString()}"
-                        },
-                        onClick = {
-                            haptic.toggleSwitch()
-                            viewModel.toggleSource(plugin)
-                        },
+        SetupNoteGroup {
+            SetupNoteRow(
+                Icons.Rounded.Info,
+                "Nothing is selected for you. A source you pick receives the details of the songs it looks up and your " +
+                    "IP address; the servers each one contacts are listed under it.",
+            )
+            when {
+                sourcePlugins.isNotEmpty() -> Unit
+                sourcesLoading -> {
+                    SetupNoteDivider()
+                    SetupNoteRow(Icons.Rounded.CloudDownload, "Loading the sources you can choose from…")
+                }
+                else -> {
+                    SetupNoteDivider()
+                    SetupNoteRow(
+                        Icons.Rounded.Info,
+                        "Sources couldn't load. Connect to the internet, or add them later in Settings › Plugins.",
                     )
                 }
             }
-            sourcesLoading -> SetupNote(Icons.Rounded.CloudDownload, "Loading the sources you can choose from…")
-            else -> SetupNote(
-                Icons.Rounded.Info,
-                "Sources couldn't load. Connect to the internet, or add them later in Settings › Plugins.",
-            )
+            SetupNoteDivider()
+            SetupNoteRow(Icons.Rounded.Info, "Every source is free to use and credited in Settings › About.")
+        }
+
+        if (sourcePlugins.isNotEmpty()) SetupSegmentedColumn {
+            sourcePlugins.forEachIndexed { index, plugin ->
+                val busy = plugin.entry.id in busySources
+                SetupChoiceCard(
+                    corners = OuterCorners.stacked(index, sourcePlugins.size),
+                    selected = plugin.installed != null,
+                    enabled = !busy && plugin.compatible,
+                    icon = Icons.Rounded.Extension,
+                    title = plugin.entry.name,
+                    description = when {
+                        busy -> if (plugin.installed == null) "Installing…" else "Removing…"
+                        plugin.entry.hosts.isEmpty() -> plugin.entry.description
+                        else -> "${plugin.entry.description}\nContacts ${plugin.entry.hosts.joinToString()}"
+                    },
+                    onClick = {
+                        haptic.toggleSwitch()
+                        viewModel.toggleSource(plugin)
+                    },
+                )
+            }
         }
 
         if (groups.isNotEmpty()) SetupGroupTitle("Enrich")
@@ -144,8 +156,6 @@ internal fun SetupEnricherPage(
         }
 
         }
-
-        SetupNote(Icons.Rounded.Info, "Every source is free to use and credited in Settings › About.")
 
         SetupGroupTitle("Automatic enrichment")
         SetupSegmentedColumn {
