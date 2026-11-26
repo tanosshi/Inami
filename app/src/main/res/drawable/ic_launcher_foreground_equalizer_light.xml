@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1024"
+    android:viewportHeight="1024">
+    <group
+        android:scaleX="17.5"
+        android:scaleY="17.5"
+        android:translateX="302"
+        android:translateY="302">
+        <path
+            android:fillColor="@color/ic_launcher_glyph_white"
+            android:pathData="M10,20h4V4h-4v16zM4,20h4v-8H4v8zM16,9v11h4V9h-4z" />
+    </group>
+</vector>
