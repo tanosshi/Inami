@@ -9,6 +9,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import com.tanos.inami.externalaudio.ExternalAudioError
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioStreamException
 import com.tanos.inami.externalaudio.Dsd
@@ -116,7 +117,14 @@ internal class InamiAudioOutputProvider(
         val (config, decision) = route
         val snapshot = coordinator.snapshot.value
         val settings = snapshot.appSettings.externalAudio
-        if (failure != null) {
+        // An unplugged DAC is a route change, not a fault: playback moves to the phone and the route returns to
+        // the DAC on its own once it is plugged back in.
+        val attached = snapshot.externalState.devices.any {
+            it.id == snapshot.externalState.selectedDeviceId
+        }
+        val detached = !attached ||
+            (failure as? ExternalAudioStreamException)?.error == ExternalAudioError.DeviceDetached
+        if (failure != null && !detached) {
             val deviceId = snapshot.externalState.selectedDeviceId
             val reason = "Inami's USB engine couldn't start the DAC (${(failure as? ExternalAudioStreamException)?.error ?: failure.message})"
             if (deviceId != null) coordinator.reportDirectStartFailure(deviceId, reason)
@@ -124,7 +132,7 @@ internal class InamiAudioOutputProvider(
         }
         forget(config)
         val fallback = !decision.streamRequest.pcm.dop &&
-            settings.failurePolicy == ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID
+            (detached || settings.failurePolicy == ExternalAudioFailurePolicy.FALLBACK_TO_ANDROID)
         if (fallback) {
             if (settings.usbOutputMethod == UsbOutputMethod.AUTOMATIC) handOverToAndroidDriver()
             try {

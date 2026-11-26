@@ -107,10 +107,31 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                 connectionState = device.connectionState(),
                 diagnostics = current.diagnostics.copy(
                     selectedLogicalDeviceIdStrength = device?.identityStrength,
+                    lastError = if (device != null && current.diagnostics.lastError == ExternalAudioError.DeviceDetached) {
+                        null
+                    } else {
+                        current.diagnostics.lastError
+                    },
                     lastEvent = if (device == null) "USB DAC selection cleared" else "Selected ${device.displayName}",
                 ),
             )
         }
+    }
+
+    override fun restorePreferredDevice(deviceId: String): Boolean {
+        val devices = state.value.devices
+        val match = devices.firstOrNull { it.id == deviceId }
+            ?: devices.filter { it.matchesIdentity(deviceId) }.singleOrNull()
+            ?: return false
+        selectDevice(match.id)
+        return true
+    }
+
+    // A DAC seen without permission carries a session identity, so a saved id is matched on vendor and product.
+    private fun UsbAudioDeviceInfo.matchesIdentity(deviceId: String): Boolean {
+        val vendorId = deviceId.substringBefore(':').toIntOrNull() ?: return false
+        val productId = deviceId.substringAfter(':').substringBefore(':').toIntOrNull() ?: return false
+        return this.vendorId == vendorId && this.productId == productId
     }
 
     override fun requestPermission(deviceId: String) {

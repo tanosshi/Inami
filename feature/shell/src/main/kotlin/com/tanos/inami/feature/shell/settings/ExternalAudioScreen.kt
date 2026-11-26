@@ -137,10 +137,6 @@ class ExternalAudioSettingsViewModel @Inject constructor(
 
     override fun acceptFixedOutput() = updateSettings { it.copy(fixedOutputWarningAccepted = true) }
 
-    override fun setPauseOnDisconnect(value: Boolean) = updateSettings { it.copy(pauseOnDisconnect = value) }
-
-    override fun setResumeAfterReconnect(value: Boolean) = updateSettings { it.copy(resumeAfterReconnect = value) }
-
     override fun setKeepConnectionWhilePaused(value: Boolean) =
         updateSettings { it.copy(keepConnectionWhilePaused = value) }
 

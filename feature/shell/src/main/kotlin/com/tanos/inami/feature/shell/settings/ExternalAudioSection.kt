@@ -91,8 +91,6 @@ interface ExternalAudioActions {
     fun setBufferProfile(value: UsbBufferProfile)
     fun setVolumeMode(value: UsbVolumeMode)
     fun acceptFixedOutput()
-    fun setPauseOnDisconnect(value: Boolean)
-    fun setResumeAfterReconnect(value: Boolean)
     fun setKeepConnectionWhilePaused(value: Boolean)
     fun setSoftwareDecoder(value: Boolean)
     fun setResampleUnsupportedRates(value: Boolean)
@@ -464,19 +462,6 @@ private fun UsbDacSettings(
         selected = settings.bufferProfile,
         label = UsbBufferProfile::label,
         onSelect = actions::setBufferProfile,
-    )
-    SwitchRow(
-        title = "Pause when disconnected",
-        subtitle = "Don't switch to the speaker when unplugged",
-        checked = settings.pauseOnDisconnect,
-        onCheckedChange = actions::setPauseOnDisconnect,
-    )
-    SwitchRow(
-        title = "Resume after reconnect",
-        subtitle = if (settings.pauseOnDisconnect) "When the same DAC returns" else "Needs Pause when disconnected",
-        checked = settings.resumeAfterReconnect && settings.pauseOnDisconnect,
-        onCheckedChange = actions::setResumeAfterReconnect,
-        enabled = settings.pauseOnDisconnect,
     )
     SwitchRow(
         title = "Stay connected while paused",

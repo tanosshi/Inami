@@ -11,6 +11,8 @@ import com.tanos.inami.externalaudio.UsbOutputPlan
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ExternalAudioMode
+import com.tanos.inami.model.UsbOutputMethod
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -129,6 +131,24 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         return current.externalState.selectedDeviceId?.let(current.session.failedDevices::containsKey) == true
     }
 
+    /**
+     * Identifies the output path a running stream should use: Inami's DAC engine, Android's USB driver or the
+     * phone's mixer. The audio sink rebuilds whenever it changes, so unplugging a DAC hands playback to the phone
+     * and plugging it back in returns playback to the DAC without the user acting.
+     */
+    fun routeSignature(): Long {
+        val current = snapshot.value
+        val settings = current.appSettings.externalAudio
+        val state = current.externalState
+        return when {
+            ExternalAudioRouting.directExpected(settings, state, current.session) ->
+                DIRECT_SIGNATURE or (state.selectedDeviceId?.hashCode() ?: 0).toLong()
+            settings.mode != ExternalAudioMode.ANDROID_AUDIO &&
+                settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER -> DRIVER_SIGNATURE
+            else -> PHONE_SIGNATURE
+        }
+    }
+
     fun supportsDop(dsdRateHz: Int, channelCount: Int): Boolean {
         val current = snapshot.value
         return ExternalAudioRouting.supportsDop(
@@ -171,5 +191,11 @@ class ExternalAudioOutputCoordinator @Inject constructor(
             androidUsbDriverReason = android?.reason?.takeIf { android.usbDriver },
         )
         return decision
+    }
+
+    private companion object {
+        const val PHONE_SIGNATURE = 0L
+        const val DRIVER_SIGNATURE = 1L shl 40
+        const val DIRECT_SIGNATURE = 2L shl 40
     }
 }

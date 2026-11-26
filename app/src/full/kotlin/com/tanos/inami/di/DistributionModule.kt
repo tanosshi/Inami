@@ -21,7 +21,7 @@ object DistributionModule {
     /** The full repository, pre-added once and removable, next to any repository or plugin link the user adds. */
     @Provides
     fun providePluginPolicy(): PluginPolicy = PluginPolicy(
-        defaultRepository = PluginRepositorySource(url = "https://inami.app/repo/full", name = "Inami (full)"),
+        defaultRepository = PluginRepositorySource(url = "https://tanosshi.github.io/inami.app/repo/full", name = "Inami (full)"),
         customRepositories = true,
     )
 }

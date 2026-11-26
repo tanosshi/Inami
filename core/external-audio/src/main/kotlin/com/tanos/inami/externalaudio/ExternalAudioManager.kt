@@ -7,6 +7,8 @@ interface ExternalAudioManager {
 
     fun refresh()
     fun selectDevice(deviceId: String?)
+    /** Selects the saved DAC again, matching it by vendor and product when its identity changed. */
+    fun restorePreferredDevice(deviceId: String): Boolean
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
     /** Plans delivery to the selected DAC, or null when it cannot take the stream directly. */
