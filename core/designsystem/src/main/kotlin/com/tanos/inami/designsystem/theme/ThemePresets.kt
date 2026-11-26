@@ -99,7 +99,7 @@ object ThemePresets {
     private val classic by lazy {
         ResolvedThemePreset(
             id = ThemePresetId.CLASSIC,
-            name = "Accented Pink",
+            name = "Warm Pink",
             isBuiltIn = true,
             seedColor = InamiPalette.ClassicRed.toArgbLong(),
             lightScheme = seedScheme(InamiPalette.ClassicRed, dark = false, style = PaletteStyle.Vibrant),
@@ -113,7 +113,7 @@ object ThemePresets {
     private val playfulPink by lazy {
         ResolvedThemePreset(
             id = ThemePresetId.PLAYFUL_PINK,
-            name = "Playful Pink",
+            name = "Hot Pink",
             isBuiltIn = true,
             seedColor = InamiPalette.PlayfulPink.toArgbLong(),
             lightScheme = seedScheme(InamiPalette.PlayfulPink, dark = false, style = PaletteStyle.Expressive),
@@ -141,7 +141,7 @@ object ThemePresets {
     private val discod by lazy {
         ResolvedThemePreset(
             id = ThemePresetId.DISCOD,
-            name = "Disco Blue",
+            name = "Blueish",
             isBuiltIn = true,
             seedColor = InamiPalette.DiscodAccent.toArgbLong(),
             lightScheme = seedScheme(InamiPalette.DiscodAccent, dark = false, style = PaletteStyle.Vibrant),

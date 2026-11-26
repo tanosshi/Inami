@@ -24,19 +24,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Lyrics
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOn
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.ShuffleOn
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,8 +64,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
@@ -71,11 +83,17 @@ import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.feature.player.style.PlayerVolumeBar
+import com.tanos.inami.feature.library.browse.SongActionsViewModel
+import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
+import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
+import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import androidx.compose.ui.tooling.preview.Preview
@@ -118,6 +136,7 @@ fun DiscodPlayerSheet(
     showQueue: Boolean = true,
     showSleepTimer: Boolean = true,
     shrinkCoverOnPause: Boolean = true,
+    onOpenEqualizer: () -> Unit = {},
     viewModel: PlayerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -142,6 +161,7 @@ fun DiscodPlayerSheet(
         onCycleRepeatMode = viewModel::cycleRepeatMode,
         onCancelSleepTimer = viewModel::cancelSleepTimer,
         onStartSleepTimerEndOfTrack = viewModel::startSleepTimerEndOfTrack,
+        onOpenEqualizer = onOpenEqualizer,
         modifier = modifier,
         progressBarStyle = progressBarStyle,
         progressBarStateStyles = progressBarStateStyles,
@@ -174,6 +194,7 @@ fun DiscodPlayerSheetContent(
     onCycleRepeatMode: () -> Unit,
     onCancelSleepTimer: () -> Unit,
     onStartSleepTimerEndOfTrack: () -> Unit,
+    onOpenEqualizer: () -> Unit = {},
     modifier: Modifier = Modifier,
     progressBarStyle: ProgressBarStyle = ProgressBarStyle.CAPSULE,
     progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
@@ -190,6 +211,7 @@ fun DiscodPlayerSheetContent(
     val haptic = LocalHapticController.current
     val song = state.currentSong
     var lyricsExpanded by rememberSaveable { mutableStateOf(false) }
+    var playlistOpen by rememberSaveable { mutableStateOf(false) }
     val coverIsShrunk = shrinkCoverOnPause && !state.isPlaying
     val motion = InamiMotion.current
     val coverFraction by animateFloatAsState(
@@ -260,7 +282,7 @@ fun DiscodPlayerSheetContent(
                 modifier = Modifier.padding(start = 10.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.symbol_keyboard_arrow_down),
+                    imageVector = Icons.Rounded.KeyboardArrowDown,
                     contentDescription = "Close",
                     tint = Color.White
                 )
@@ -290,7 +312,7 @@ fun DiscodPlayerSheetContent(
                 }
                 IconButton(onClick = { haptic.quickClick(); lyricsExpanded = false }) {
                     Icon(
-                        painter = painterResource(R.drawable.symbol_lyrics),
+                        imageVector = Icons.Rounded.Lyrics,
                         contentDescription = "Hide lyrics",
                         tint = Color.White,
                         modifier = Modifier.size(22.dp),
@@ -298,26 +320,29 @@ fun DiscodPlayerSheetContent(
                 }
             } else {
                 Spacer(Modifier.weight(1f))
-                Icon(
-                    painter = painterResource(R.drawable.symbol_picture_in_picture_alt),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
+                var volumeOpen by remember { mutableStateOf(false) }
+                Box {
+                    IconButton(onClick = { haptic.quickClick(); volumeOpen = true }) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                            contentDescription = "Volume",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    if (volumeOpen) {
+                        DiscodVolumePopup(onDismiss = { volumeOpen = false })
+                    }
+                }
                 Spacer(Modifier.width(12.dp))
-                Icon(
-                    painter = painterResource(R.drawable.symbol_volume_up),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
-                Spacer(Modifier.width(12.dp))
-                Icon(
-                    painter = painterResource(R.drawable.symbol_equalizer),
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp),
-                )
+                IconButton(onClick = { haptic.sectionOpen(); onOpenEqualizer() }, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Equalizer,
+                        contentDescription = "Equalizer",
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
                 Spacer(Modifier.width(6.dp))
                 var menuOpen by remember { mutableStateOf(false) }
                 var ambienceOpen by remember { mutableStateOf(false) }
@@ -328,16 +353,24 @@ fun DiscodPlayerSheetContent(
                         modifier = Modifier.padding(end = 10.dp),
                     ) {
                         Icon(
-                            painter = painterResource(R.drawable.symbol_more_vert),
+                            imageVector = Icons.Rounded.MoreVert,
                             contentDescription = "More",
                             tint = Color.White
                         )
                     }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(
-                            text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
-                            onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
-                        )
+                        if (isLyricsAvailable) {
+                            DropdownMenuItem(
+                                text = { Text(if (lyricsExpanded) "Hide lyrics" else "Show lyrics") },
+                                onClick = { haptic.quickClick(); menuOpen = false; lyricsExpanded = !lyricsExpanded },
+                            )
+                        }
+                        if (showQueue) {
+                            DropdownMenuItem(
+                                text = { Text("Up next") },
+                                onClick = { haptic.quickClick(); menuOpen = false; onOpenQueue() },
+                            )
+                        }
                         DropdownMenuItem(
                             text = { Text("Ambience") },
                             onClick = { haptic.quickClick(); menuOpen = false; ambienceOpen = true },
@@ -438,7 +471,7 @@ fun DiscodPlayerSheetContent(
                 if (showQueue) {
                     IconButton(onClick = { haptic.sectionOpen(); onOpenQueue() }) {
                         Icon(
-                            painter = painterResource(R.drawable.symbol_queue_music),
+                            imageVector = Icons.AutoMirrored.Rounded.QueueMusic,
                             contentDescription = "Queue",
                             tint = Color.White
                         )
@@ -446,7 +479,7 @@ fun DiscodPlayerSheetContent(
                 } else if (showLyrics && isLyricsAvailable) {
                     IconButton(onClick = { haptic.quickClick(); lyricsExpanded = !lyricsExpanded }) {
                         Icon(
-                            painter = painterResource(R.drawable.symbol_lyrics),
+                            imageVector = Icons.Rounded.Lyrics,
                             contentDescription = "Lyrics",
                             tint = Color.White
                         )
@@ -465,22 +498,23 @@ fun DiscodPlayerSheetContent(
                             )
                         } else {
                             Icon(
-                                painter = painterResource(
-                                    if (state.isLiked) R.drawable.symbol_favorite_fill
-                                    else R.drawable.symbol_favorite
-                                ),
+                                imageVector = if (state.isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                 contentDescription = "Favourite",
                                 tint = Color.White,
                             )
                         }
                     }
-                    IconButton(onClick = { haptic.raindropSplashClean(); onToggleLike() }, enabled = !state.isLiked && !findingDownloadSources) {
-                        Icon(
-                            painter = painterResource(R.drawable.symbol_add),
-                            contentDescription = "Add to favourites",
-                            tint = Color.White,
-                        )
-                    }
+                }
+                val policy = LocalBackendUiPolicy.current
+                IconButton(
+                    onClick = { haptic.quickClick(); playlistOpen = true },
+                    enabled = song != null && song.source != SongSource.STREAM && policy.playlistEditing,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "Add to playlist",
+                        tint = Color.White,
+                    )
                 }
             }
         }
@@ -515,10 +549,7 @@ fun DiscodPlayerSheetContent(
             if (showShuffle) {
                 IconButton(onClick = { haptic.raindropSplashClean(); onToggleShuffle() }) {
                     Icon(
-                        painter = painterResource(
-                            if (state.shuffleEnabled) R.drawable.symbol_shuffle_on
-                            else R.drawable.symbol_shuffle
-                        ),
+                        imageVector = if (state.shuffleEnabled) Icons.Rounded.ShuffleOn else Icons.Rounded.Shuffle,
                         contentDescription = "Shuffle",
                         tint = Color.White
                     )
@@ -547,13 +578,13 @@ fun DiscodPlayerSheetContent(
             }
             if (showRepeat) {
                 val repeatIcon = when (state.repeatMode) {
-                    RepeatMode.OFF -> R.drawable.symbol_repeat
-                    RepeatMode.ALL -> R.drawable.symbol_repeat_on
-                    RepeatMode.ONE -> R.drawable.symbol_repeat_one_on
+                    RepeatMode.OFF -> Icons.Rounded.Repeat
+                    RepeatMode.ALL -> Icons.Rounded.RepeatOn
+                    RepeatMode.ONE -> Icons.Rounded.RepeatOne
                 }
                 IconButton(onClick = { haptic.raindropSplashClean(); onCycleRepeatMode() }) {
                     Icon(
-                        painter = painterResource(repeatIcon),
+                        imageVector = repeatIcon,
                         contentDescription = "Repeat",
                         tint = Color.White
                     )
@@ -564,6 +595,10 @@ fun DiscodPlayerSheetContent(
         }
     }
 }
+
+    if (playlistOpen && song != null) {
+        DiscodPlaylistPicker(song = song, onDismiss = { playlistOpen = false })
+    }
 }
 
 /** Incoming cover shown while swiping a preset player's artwork. */
@@ -602,6 +637,56 @@ private fun DiscodPlayIcon(
             modifier = Modifier.size(size),
         )
     }
+}
+
+
+/** Media-volume slider in a small popup anchored under the top bar. */
+@Composable
+private fun DiscodVolumePopup(onDismiss: () -> Unit) {
+    Popup(
+        alignment = Alignment.TopEnd,
+        offset = IntOffset(0, 68),
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 6.dp,
+            shadowElevation = 8.dp,
+        ) {
+            PlayerVolumeBar(
+                modifier = Modifier
+                    .width(248.dp)
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+            )
+        }
+    }
+}
+
+/** The same add-to-playlist picker the other player screens open. */
+@Composable
+private fun DiscodPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: SongActionsViewModel = hiltViewModel()) {
+    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
+    PlaylistPickerSheet(
+        items = remember(playlists) {
+            playlists.map { playlist ->
+                PlaylistPickerItem(
+                    id = playlist.id.toString(),
+                    title = playlist.name,
+                    supportingText = "${playlist.trackCount} songs",
+                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                )
+            }
+        },
+        onSelect = { item ->
+            haptic.quickClick()
+            viewModel.addToPlaylist(song.id, item.id.toLong())
+            onDismiss()
+        },
+        onDismiss = onDismiss,
+    )
 }
 
 

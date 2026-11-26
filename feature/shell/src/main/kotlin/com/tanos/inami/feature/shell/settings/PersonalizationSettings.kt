@@ -4,6 +4,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Tab
@@ -30,7 +32,6 @@ import androidx.compose.material3.ToggleButton
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.style.TextOverflow
-import com.tanos.inami.designsystem.LocalReducedMotion
 import com.tanos.inami.model.ReduceMotion
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.ButtonDefaults
@@ -88,6 +89,7 @@ internal fun PersonalizationSettingsContent(
     bottomBarStyle: BottomBarStyle,
     bottomBarLabels: Boolean,
     bottomBarAlbumBackdrop: Boolean,
+    syncThemeToAlbum: Boolean,
     miniPlayerSkipButton: Boolean,
     miniPlayerPlayButtonFilled: Boolean,
     tabIndicatorStyle: TabIndicatorStyle,
@@ -100,6 +102,7 @@ internal fun PersonalizationSettingsContent(
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onBottomBarLabelsChange: (Boolean) -> Unit,
     onBottomBarAlbumBackdropChange: (Boolean) -> Unit,
+    onOpenThemeSettings: () -> Unit,
     onMiniPlayerSkipButtonChange: (Boolean) -> Unit,
     onMiniPlayerPlayButtonFilledChange: (Boolean) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
@@ -145,17 +148,25 @@ internal fun PersonalizationSettingsContent(
             onCheckedChange = onBottomBarLabelsChange,
         )
     }
-    AnimatedVisibility(
-        visible = bottomNav && bottomBarStyle != BottomBarStyle.FLOATING,
-        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
-    ) {
+    // Every layout draws a mini player, so this stays visible whatever the tabs are.
+    Column {
         SwitchRow(
             title = "Match album cover",
-            subtitle = "Mini player and bar take the colours of the playing song's cover",
+            subtitle = when {
+                navMode != NavMode.BOTTOM -> "Mini player takes the colours of the playing song's cover"
+                bottomBarStyle == BottomBarStyle.FLOATING -> "Mini player and floating bar take the colours of the playing song's cover"
+                else -> "Mini player and bar take the colours of the playing song's cover"
+            },
             checked = bottomBarAlbumBackdrop,
             onCheckedChange = onBottomBarAlbumBackdropChange,
         )
+        AnimatedVisibility(
+            visible = bottomBarAlbumBackdrop && !syncThemeToAlbum,
+            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+            exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+        ) {
+            AlbumCoverHintRow(onClick = onOpenThemeSettings)
+        }
     }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
@@ -194,25 +205,47 @@ internal fun PersonalizationSettingsContent(
     ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
     SwitchRow(
         title = "Expressive vibrations",
-        subtitle = "Rich haptics on most taps",
         checked = expressiveVibrations,
         onCheckedChange = onExpressiveVibrationsChange,
     )
+}
+
+@Composable
+private fun AlbumCoverHintRow(onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable {
+                haptic.quickClick()
+                onClick()
+            }
+            .padding(horizontal = 16.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            "Works best with \u201CSync theme to album cover\u201D",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            Icons.Filled.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(16.dp),
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ReduceMotionCard(selected: ReduceMotion, onSelect: (ReduceMotion) -> Unit) {
     val haptic = LocalHapticController.current
-    val calmNow = LocalReducedMotion.current
-    val subtitle = when (selected) {
-        ReduceMotion.SYSTEM -> if (calmNow) "Follows Android: calm" else "Follows Android: expressive"
-        ReduceMotion.ON -> "No bounce or looping motion"
-        ReduceMotion.OFF -> "Full motion, ignores Android"
-    }
     val options = ReduceMotion.entries
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsTitleRow(title = "Reduce motion", subtitle = subtitle)
+        SettingsTitleRow(title = "Reduce motion")
         Row(
             modifier = Modifier.fillMaxWidth().selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
@@ -486,18 +519,6 @@ private fun ActivityIndicatorStyleCard(selected: ActivityIndicatorStyle, onSelec
                 )
             }
         }
-        Text(
-            text = when (selected) {
-                ActivityIndicatorStyle.FLOATING_BUTTON ->
-                    "Floating button that opens a task list"
-                ActivityIndicatorStyle.PILL_AND_SHEET ->
-                    "Labelled pill that opens a task sheet"
-                ActivityIndicatorStyle.MINI_PLAYER_STRIP ->
-                    "Slim strip above the mini player"
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

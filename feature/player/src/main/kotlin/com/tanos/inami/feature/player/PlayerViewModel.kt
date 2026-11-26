@@ -88,13 +88,18 @@ class PlayerViewModel @Inject constructor(
             .distinctUntilChanged()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), emptyList())
 
+    private val minimalQuickFilterEnabled = settingsRepository.observeSettings()
+        .map { settings -> settings.minimalQuickFilterEnabled }
+        .distinctUntilChanged()
+
     val uiState: StateFlow<PlayerUiState> =
         combine(
             playerController.state,
             playerController.positionState,
             sleepTimerController.state,
-        ) { structural, position, sleepTimer ->
-            playerUiState(structural.copy(positionMs = position.positionMs), sleepTimer)
+            minimalQuickFilterEnabled,
+        ) { structural, position, sleepTimer, minimalQuickFilter ->
+            playerUiState(structural.copy(positionMs = position.positionMs), sleepTimer, minimalQuickFilter)
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -103,7 +108,13 @@ class PlayerViewModel @Inject constructor(
 
     // Eager: the player composes from `.value` on open, so a stopped upstream would flash the previous song.
     val screenState: StateFlow<PlayerUiState> =
-        combine(playerController.state, sleepTimerController.state) { playback, sleepTimer -> playerUiState(playback, sleepTimer) }
+        combine(
+            playerController.state,
+            sleepTimerController.state,
+            minimalQuickFilterEnabled,
+        ) { playback, sleepTimer, minimalQuickFilter ->
+            playerUiState(playback, sleepTimer, minimalQuickFilter)
+        }
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.Eagerly,
@@ -115,10 +126,15 @@ class PlayerViewModel @Inject constructor(
             .map { it.positionMs }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0L)
 
-    private fun playerUiState(playback: PlaybackState, sleepTimer: SleepTimerState): PlayerUiState = PlayerUiState(
+    private fun playerUiState(
+        playback: PlaybackState,
+        sleepTimer: SleepTimerState,
+        minimalQuickFilterEnabled: Boolean,
+    ): PlayerUiState = PlayerUiState(
         playback = playback,
         sleepTimer = sleepTimer,
         isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
+        minimalQuickFilterEnabled = minimalQuickFilterEnabled,
     )
 
     /** True whenever there is a current song; lets the host place the [MiniPlayer] unconditionally. */
