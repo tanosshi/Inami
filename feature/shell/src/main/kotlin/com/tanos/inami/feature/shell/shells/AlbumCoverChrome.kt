@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -47,45 +48,76 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 
 private val ChromeTopCorner = 16.dp
-private val ChromeShape = RoundedCornerShape(topStart = ChromeTopCorner, topEnd = ChromeTopCorner)
+internal val ChromeShape = RoundedCornerShape(topStart = ChromeTopCorner, topEnd = ChromeTopCorner)
 private const val CoverSizePx = 96
 private const val CoverAlpha = 0.5f
 private const val ScrimTopAlpha = 0.4f
 private const val ScrimBottomAlpha = 0.85f
 
 /**
- * Docked mini player plus bar recoloured from the playing song: a heavily blurred cover under a
- * scrim, and the artwork colour scheme for everything on top. [content] receives whether the cover
- * is showing so its surfaces can turn transparent. With nothing playing it falls back to the app theme.
+ * A docked group recoloured from the playing song: the artwork colour scheme plus a heavily blurred
+ * cover under a scrim. [content] receives whether the cover is showing so its surfaces can turn
+ * transparent. With nothing playing it falls back to the app theme.
  */
 @Composable
 internal fun AlbumCoverChrome(
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    shape: Shape = ChromeShape,
     content: @Composable (onCover: Boolean) -> Unit,
 ) {
+    AlbumCoverTheme(enabled) { cover ->
+        AlbumCoverSurface(cover, modifier, shape) { content(cover != null) }
+    }
+}
+
+/**
+ * The playing song's cover and artwork colours for [content], which receives null when matching is
+ * off or nothing is playing. Wrap separate surfaces in one call so they share a single colour scheme.
+ */
+@Composable
+internal fun AlbumCoverTheme(
+    enabled: Boolean,
+    content: @Composable (cover: String?) -> Unit,
+) {
     if (!enabled) {
-        Box(modifier) { content(false) }
+        content(null)
         return
     }
     val albumColors: AlbumColorViewModel = hiltViewModel()
     val artwork by albumColors.artworkUri.collectAsStateWithLifecycle()
     val schemes by albumColors.playerSchemes.collectAsStateWithLifecycle()
-    val cover = artwork
     PlayerArtworkTheme(
-        schemes = if (cover != null) schemes else null,
+        schemes = if (artwork != null) schemes else null,
         animationSpec = InamiMotion.current.effects(),
     ) {
-        Box(if (cover != null) modifier.clip(ChromeShape) else modifier) {
-            if (cover != null) {
-                BlurredCoverBackdrop(
-                    artworkUri = cover,
-                    base = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier = Modifier.matchParentSize(),
-                )
-            }
-            content(cover != null)
+        content(artwork)
+    }
+}
+
+/**
+ * The blurred cover of [cover] behind [content], rounded to [shape] and tinted towards [base];
+ * surfaces drawn transparent show it through. A null cover leaves the plain theme in place.
+ */
+@Composable
+internal fun AlbumCoverSurface(
+    cover: String?,
+    modifier: Modifier = Modifier,
+    shape: Shape = ChromeShape,
+    base: Color = MaterialTheme.colorScheme.surfaceContainer,
+    blurRadius: Dp = 28.dp,
+    content: @Composable () -> Unit = {},
+) {
+    Box(if (cover != null) modifier.clip(shape) else modifier) {
+        if (cover != null) {
+            BlurredCoverBackdrop(
+                artworkUri = cover,
+                base = base,
+                modifier = Modifier.matchParentSize(),
+                blurRadius = blurRadius,
+            )
         }
+        content()
     }
 }
 

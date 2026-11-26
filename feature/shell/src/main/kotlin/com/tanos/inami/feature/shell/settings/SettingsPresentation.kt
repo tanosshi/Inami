@@ -63,17 +63,28 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 
-enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCategory>) {
+enum class SettingsGroupTint { PRIMARY, TERTIARY, SECONDARY }
+
+/** Directory blocks. A group holds at most five rows, and each group owns one icon tint so rows read as blocks. */
+enum class SettingsCategoryGroup(
+    val title: String,
+    val tint: SettingsGroupTint,
+    val members: List<SettingsCategory>,
+) {
     APPEARANCE(
         "Appearance",
+        SettingsGroupTint.PRIMARY,
         listOf(SettingsCategory.THEME, SettingsCategory.PERSONALIZATION, SettingsCategory.HOME, SettingsCategory.WIDGETS),
     ),
     PLAYBACK(
-        "Playback & audio",
+        "Playback",
+        SettingsGroupTint.TERTIARY,
+        listOf(SettingsCategory.PLAYBACK, SettingsCategory.PLAYER, SettingsCategory.LYRICS),
+    ),
+    AUDIO(
+        "Audio & devices",
+        SettingsGroupTint.SECONDARY,
         listOf(
-            SettingsCategory.PLAYBACK,
-            SettingsCategory.PLAYER,
-            SettingsCategory.LYRICS,
             SettingsCategory.EXTERNAL_AUDIO,
             SettingsCategory.AMBIENCE,
             SettingsCategory.HEAD_GESTURES,
@@ -82,6 +93,7 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     LIBRARY(
         "Library",
+        SettingsGroupTint.PRIMARY,
         listOf(
             SettingsCategory.LIBRARY,
             SettingsCategory.PLAYLISTS,
@@ -90,8 +102,9 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
             SettingsCategory.PLUGINS,
         ),
     ),
-    SERVICES(
-        "Services & accounts",
+    ONLINE(
+        "Online",
+        SettingsGroupTint.TERTIARY,
         listOf(
             SettingsCategory.PROVIDERS,
             SettingsCategory.YOUTUBE_MUSIC,
@@ -100,8 +113,9 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
             SettingsCategory.TRANSLATION,
         ),
     ),
-    CONNECTIVITY(
-        "Connectivity",
+    NETWORK(
+        "Network",
+        SettingsGroupTint.SECONDARY,
         listOf(
             SettingsCategory.NETWORKING,
             SettingsCategory.DOWNLOADS,
@@ -110,6 +124,7 @@ enum class SettingsCategoryGroup(val title: String, val members: List<SettingsCa
     ),
     SYSTEM(
         "System",
+        SettingsGroupTint.PRIMARY,
         listOf(
             SettingsCategory.STORAGE,
             SettingsCategory.BACKUP_SYNC,
@@ -161,9 +176,9 @@ fun InamiSettingsCategoryRow(
     val colors = MaterialTheme.colorScheme
     val (iconContainer, iconTint) = when {
         selected -> colors.primary to colors.onPrimary
-        index % 3 == 0 -> colors.primaryContainer to colors.onPrimaryContainer
-        index % 3 == 1 -> colors.tertiaryContainer to colors.onTertiaryContainer
-        else -> colors.secondaryContainer to colors.onSecondaryContainer
+        group?.tint == SettingsGroupTint.TERTIARY -> colors.tertiaryContainer to colors.onTertiaryContainer
+        group?.tint == SettingsGroupTint.SECONDARY -> colors.secondaryContainer to colors.onSecondaryContainer
+        else -> colors.primaryContainer to colors.onPrimaryContainer
     }
 
     Column(Modifier.fillMaxWidth().padding(top = if (isFirst) 0.dp else GroupItemGap)) {

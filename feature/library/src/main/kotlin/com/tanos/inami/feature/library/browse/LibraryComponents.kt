@@ -82,6 +82,7 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     icon: ImageVector = Icons.Outlined.MusicOff,
+    verticalBias: Float = 0.5f,
 ) {
     InamiEmptyState(
         message = message,
@@ -90,6 +91,7 @@ fun EmptyState(
         hint = hint,
         actionLabel = actionLabel,
         onAction = onAction,
+        verticalBias = verticalBias,
     )
 }
 
@@ -106,6 +108,7 @@ fun <T> LibraryStateHost(
     emptyHint: String? = null,
     emptyActionLabel: String? = null,
     onEmptyAction: () -> Unit = {},
+    emptyVerticalBias: Float = 0.5f,
     content: @Composable (T) -> Unit,
 ) {
     val motion = InamiMotion.current
@@ -121,7 +124,7 @@ fun <T> LibraryStateHost(
     ) { targetState ->
         when (targetState) {
             UiState.Loading -> LoadingState()
-            UiState.Empty -> EmptyState(emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction)
+            UiState.Empty -> EmptyState(emptyMessage, hint = emptyHint, actionLabel = emptyActionLabel, onAction = onEmptyAction, verticalBias = emptyVerticalBias)
             is UiState.Error -> ErrorState(targetState.message)
             is UiState.Content -> content(targetState.data)
         }

@@ -126,7 +126,7 @@ private fun Compatibility.presentation(): CompatibilityCopy = when (this) {
         if (permanentlyDenied) {
             "Android won't ask again. Allow Nearby devices for Inami in app settings."
         } else {
-            "It's only used to talk to buds you've already paired. No scanning, no location."
+            "It's only used to talk to buds you've already paired."
         },
         tone = Tone.ERROR,
     )

@@ -212,8 +212,9 @@ internal class SetupViewModel @Inject constructor(
             // Stored before the switch so the bar appears already in its final look instead of restyling in view.
             setBottomBarStyle(BottomBarStyle.STANDARD)
             setBottomBarLabels(false)
-            setBottomBarAlbumBackdrop(true)
         }
+        // Every layout themes the mini player from the cover, top tabs included.
+        setBottomBarAlbumBackdrop(true)
         setNavMode(mode)
     }
     fun applyPlayerLook(preset: PlayerLookPreset) = update { updatePlayerLook(preset::applyTo) }
