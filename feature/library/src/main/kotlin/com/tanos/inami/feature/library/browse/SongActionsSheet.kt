@@ -122,6 +122,8 @@ class SongActionsViewModel @Inject constructor(
 
     fun playNext(song: Song) = playerController.playNext(song.toSpec())
 
+    fun queueSimilarOnlineSongs(song: Song) = playerController.queueSimilarSongs(song)
+
     fun recycle(song: Song, onResult: (Boolean) -> Unit) = recycle(setOf(song.id), onResult)
 
     /** Through the library being shown: another device's songs go to its recycle bin, never this phone's. */
@@ -197,6 +199,8 @@ fun SongActionsSheet(
     /** Starts the song the way the calling screen does, like Home resolving an online pick. */
     onPlay: (() -> Unit)? = null,
     onOpenArtistByName: ((String) -> Unit)? = null,
+    /** Opened from the player's three-dot menu: "Play next" becomes "Queue similar online songs". */
+    fromPlayer: Boolean = false,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
     val online = song.source == SongSource.STREAM
@@ -217,6 +221,12 @@ fun SongActionsSheet(
         onPlayNext = {
             haptic.screenTransition()
             viewModel.playNext(song)
+        },
+        onQueueSimilar = fromPlayer.takeIf { it }?.let {
+            {
+                haptic.screenTransition()
+                viewModel.queueSimilarOnlineSongs(song)
+            }
         },
         onAddToPlaylist = { playlistId ->
             haptic.screenTransition()

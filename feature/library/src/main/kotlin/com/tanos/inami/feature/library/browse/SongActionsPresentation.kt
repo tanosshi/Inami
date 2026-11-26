@@ -97,6 +97,8 @@ fun SongActionsPresentation(
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
     onPlayNext: () -> Unit,
+    /** When set the sheet came from the player: "Play next" is replaced by this action. */
+    onQueueSimilar: (() -> Unit)? = null,
     onAddToPlaylist: (Long) -> Unit,
     onOpenArtist: () -> Unit,
     onOpenAlbum: () -> Unit,
@@ -167,7 +169,11 @@ fun SongActionsPresentation(
         SongModalPage.Actions -> {
             val mainActions = listOf(
                 SongActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
-                SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) },
+                if (onQueueSimilar != null) {
+                    SongActionItem("Queue similar online songs", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onQueueSimilar) }
+                } else {
+                    SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) }
+                },
                 if (online && onDownload != null && selectionCount == 1) {
                     SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) }
                 } else null,
@@ -190,7 +196,7 @@ fun SongActionsPresentation(
                 if (online && !action.availableOnline(song)) return@filter false
                 when (action.label) {
                     "Play" -> policy.playback && policy.queueEditing
-                    "Play next" -> policy.queueEditing
+                    "Play next", "Queue similar online songs" -> policy.queueEditing
                     "Add to playlist" -> policy.playlistEditing
                     "Share" -> policy.localFiles
                     "Go to artist", "Go to album" -> policy.capabilities.libraryBrowsing

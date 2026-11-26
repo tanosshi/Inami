@@ -7,6 +7,7 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.DistributionChannel
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.FilledTonalIconButton
@@ -166,6 +168,7 @@ internal fun PlayerLookPresetPicker(
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var collapsed by rememberSaveable { mutableStateOf(false) }
     var menuFor by remember { mutableStateOf<String?>(null) }
     var dialog by rememberSaveable(stateSaver = SavedLookDialog.Saver) { mutableStateOf<SavedLookDialog?>(null) }
     val active = remember(settings) { settings.activeLook() }
@@ -221,7 +224,10 @@ internal fun PlayerLookPresetPicker(
             )
         }
     }
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier.fillMaxWidth().animateContentSize(InamiMotion.current.spatial()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -232,7 +238,7 @@ internal fun PlayerLookPresetPicker(
                     text = when {
                         active.preset != null -> active.preset.description
                         active.saved != null -> "Your saved preset"
-                        else -> "Your own look. Trying a preset keeps it under Custom."
+                        else -> "What you've made"
                     },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -252,12 +258,33 @@ internal fun PlayerLookPresetPicker(
                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
                 }
             }
+            val collapseAngle by animateFloatAsState(
+                targetValue = if (collapsed) 0f else 180f,
+                animationSpec = InamiMotion.current.fastSpatial(),
+                label = "collapseAngle",
+            )
+            InamiTooltip(if (collapsed) "Show presets" else "Hide presets") {
+                FilledTonalIconButton(
+                    onClick = {
+                        haptic.quickClick()
+                        collapsed = !collapsed
+                    },
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        Icons.Rounded.ExpandMore,
+                        contentDescription = if (collapsed) "Show presets" else "Hide presets",
+                        modifier = Modifier.graphicsLayer { rotationZ = collapseAngle },
+                    )
+                }
+            }
         }
-        LazyRow(
-            state = listState,
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        if (!collapsed) {
+            LazyRow(
+                state = listState,
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
             if (custom != null) {
                 item(key = "custom") {
                     PresetCard(
@@ -342,6 +369,7 @@ internal fun PlayerLookPresetPicker(
                     },
                     modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                 )
+            }
             }
         }
     }
