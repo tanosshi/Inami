@@ -551,7 +551,7 @@ fun NowPlayingScreen(
                 CenterAlignedTopAppBar(
                     title = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            PlayerHeaderTitle(style, state.currentSong)
+                            PlayerHeaderTitle(style, state.currentSong, minimalQuickFilter = state.minimalQuickFilterEnabled)
                             outputDevice(OutputDevicePosition.CENTER_TOP_BAR, false)
                         }
                     },

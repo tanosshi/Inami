@@ -1116,17 +1116,6 @@ private fun ArtistDetailColumn(
                         ),
                     ),
                 )
-                Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.horizontalGradient(
-                            colorStops = arrayOf(
-                                0f to background,
-                                0.08f to background.copy(alpha = 0.5f),
-                                0.18f to Color.Transparent,
-                            ),
-                        ),
-                    ),
-                )
                 if (onNavigateUp != null) {
                     InamiTooltip("Back", modifier = Modifier.align(Alignment.TopStart).statusBarsPadding().padding(8.dp)) {
                         IconButton(onClick = onNavigateUp, shapes = IconButtonDefaults.shapes()) {

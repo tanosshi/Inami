@@ -97,6 +97,7 @@ import com.tanos.inami.designsystem.component.expandedPlayerArtwork
 import com.tanos.inami.feature.player.style.playerInk
 import com.tanos.inami.feature.player.style.headerSized
 import com.tanos.inami.feature.player.style.headerWeightOr
+import com.tanos.inami.feature.player.style.rememberHeaderSong
 import com.tanos.inami.feature.player.style.AppleScrubber
 import com.tanos.inami.feature.player.style.AppleTransportRow
 import com.tanos.inami.feature.player.style.AppleVolumeRow
@@ -241,6 +242,7 @@ private fun GlassPortrait(
             if (style.header != PlayerHeaderStyle.NONE || centerDevice) {
                 Column(Modifier.align(Alignment.Center).padding(horizontal = 96.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     if (style.header != PlayerHeaderStyle.NONE) {
+                        val headerSong = rememberHeaderSong(song, model.state.minimalQuickFilterEnabled)
                         if (style.header != PlayerHeaderStyle.NAME_ONLY || model.lyricsInRegion) {
                             Text(
                                 when {
@@ -255,7 +257,9 @@ private fun GlassPortrait(
                             )
                         }
                         Text(
-                            if (model.lyricsInRegion) "${song.title} • ${song.artist}" else song.album.ifBlank { song.artist },
+                            headerSong?.let {
+                                if (model.lyricsInRegion) "${it.title} • ${it.artist}" else it.album.ifBlank { it.artist }
+                            }.orEmpty(),
                             style = style.headerSized(
                                 if (style.header == PlayerHeaderStyle.NAME_ONLY) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodySmall,
                             ),
@@ -511,11 +515,13 @@ private fun PlainPortrait(
             }
             Column(Modifier.align(Alignment.Center).padding(horizontal = 56.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (style.header != PlayerHeaderStyle.NONE) {
+                    val headerSong = rememberHeaderSong(song, model.state.minimalQuickFilterEnabled)
+                    val headerLabel = headerSong?.album?.takeIf(String::isNotBlank) ?: headerSong?.artist.orEmpty()
                     Text(
                         text = when (style.header) {
-                            PlayerHeaderStyle.PLAYING_FROM -> "Playing from ${song.album.ifBlank { song.artist }}"
-                            PlayerHeaderStyle.NAME_ONLY -> song.album.ifBlank { song.artist }
-                            else -> "Now playing • ${song.album.ifBlank { song.artist }}"
+                            PlayerHeaderStyle.PLAYING_FROM -> "Playing from $headerLabel"
+                            PlayerHeaderStyle.NAME_ONLY -> headerLabel
+                            else -> "Now playing • $headerLabel"
                         },
                         style = style.headerSized(MaterialTheme.typography.labelMedium),
                         fontWeight = style.headerWeightOr(FontWeight.Normal),

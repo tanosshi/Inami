@@ -442,6 +442,29 @@ private fun InamiShellContent(
             selectedSettingsTargetId = null
         }
     }
+    // An offer shown over the full player is seen; swiping the player away must not pop the same
+    // offer a second time above the mini player. Starting builds keep their progress chip.
+    LaunchedEffect(Unit) {
+        var seenOverPlayer = false
+        snapshotFlow {
+            Triple(
+                showFullPlayer,
+                showFreshMixPicker,
+                playerBarViewModel.freshMixPrompt.value,
+            )
+        }.collect { (open, pickerOpen, prompt) ->
+            val overPlayer = open && !pickerOpen && !playerCardHidden &&
+                (prompt is FreshMixPrompt.Offer || prompt is FreshMixPrompt.Failed)
+            when {
+                overPlayer -> seenOverPlayer = true
+                prompt is FreshMixPrompt.Hidden -> seenOverPlayer = false
+                !open && seenOverPlayer -> {
+                    seenOverPlayer = false
+                    playerBarViewModel.dismissFreshMix()
+                }
+            }
+        }
+    }
     val openFullPlayer = {
         haptic.playerOpen()
         showFullPlayer = true
@@ -578,6 +601,7 @@ private fun InamiShellContent(
                     onOpenArtist = { id -> onBack(); haptic.screenTransition(); backStack.add(ArtistDetail(id.toString())) },
                     onOpenAlbum = { id -> onBack(); haptic.screenTransition(); backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> onBack(); haptic.screenTransition(); backStack.add(SongProperties(id)) },
+                    fromPlayer = true,
                 )
             }
         }
@@ -1053,6 +1077,10 @@ private fun InamiShellContent(
                     showLyrics = settings.playerShowLyrics,
                     showQueue = settings.playerTopShowQueue,
                     shrinkCoverOnPause = settings.discodShrinkCoverOnPause,
+                    onOpenEqualizer = {
+                        closePlayer()
+                        showEqualizer = true
+                    },
                 )
             }
             PlayerFreshMixChip(playerBarViewModel, showFreshMixPicker, openFreshMixPicker)

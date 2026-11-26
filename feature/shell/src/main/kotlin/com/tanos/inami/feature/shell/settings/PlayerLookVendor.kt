@@ -118,7 +118,7 @@ internal fun AppSettings.isShown(toggle: VendorPlayerToggle): Boolean = when (to
 
 private fun UiPreset.displayName(): String = when (this) {
     UiPreset.CLASSIC -> "Classic"
-    UiPreset.DISCOD -> "Disco'd"
+    UiPreset.DISCOD -> "Minimalist"
     UiPreset.DEFAULT -> "Inami"
 }
 

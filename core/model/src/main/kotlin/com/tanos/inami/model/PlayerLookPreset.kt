@@ -11,7 +11,7 @@ enum class PlayerLookPreset(
     FROSTED("Frosted", "Edge-to-edge cover over its own frosted blur"),
     SPOTLIGHT("Spotlight", "Cover continuing into its colours, with a lossless tag"),
     CLASSIC("Classic", "Big cover with comments and up next a swipe away", UiPreset.CLASSIC),
-    DISCOD("Disco'd", "Rounded player whose cover rests small while paused", UiPreset.DISCOD),
+    DISCOD("Minimalist", "Rounded player whose cover rests small while paused", UiPreset.DISCOD),
     ;
 
     val isVendor: Boolean get() = vendor != UiPreset.DEFAULT
@@ -66,7 +66,7 @@ enum class PlayerLookPreset(
                     playerStyle = base.playerStyle.losslessChip().copy(
                         backdrop = PlayerBackdrop.BLUR,
                         coverStyle = PlayerCoverStyle.FULL_BLEED,
-                        header = PlayerHeaderStyle.PLAYING_FROM,
+                        header = PlayerHeaderStyle.NAME_ONLY,
                         separatedBottomActions = true,
                     ),
                 )
@@ -76,6 +76,7 @@ enum class PlayerLookPreset(
                     playerShowOneLineLyric = false,
                     playerStyle = base.playerStyle.losslessChip().copy(
                         backdrop = PlayerBackdrop.MESH,
+                        header = PlayerHeaderStyle.NAME_ONLY,
                         coverStyle = PlayerCoverStyle.FULL_BLEED,
                     ),
                 )

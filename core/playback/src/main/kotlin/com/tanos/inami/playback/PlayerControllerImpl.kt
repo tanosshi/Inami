@@ -710,6 +710,53 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    override fun queueSimilarSongs(song: Song) {
+        if (!freshMixAvailable()) {
+            _state.value = _state.value.copy(
+                freshMixPrompt = FreshMixPrompt.Hidden,
+                playbackNotice = "Queueing similar songs needs online recommendations turned on",
+            )
+            return
+        }
+        freshMixJob?.cancel()
+        freshMixJob = scope.launch {
+            _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri))
+            val radio = try {
+                freshMixRadio(song.similarSongsSeed())
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                Log.w(TAG, "Similar songs radio failed", error)
+                null
+            }
+            radio?.let(::appendRadioItems)
+            _state.value = _state.value.copy(
+                freshMixPrompt = FreshMixPrompt.Hidden,
+                playbackNotice = if (radio == null) "Couldn't find songs similar to “${song.title}”" else _state.value.playbackNotice,
+            )
+        }
+    }
+
+    /** Streams seed straight from their page; library songs go through the same YouTube match fresh mixes use. */
+    private suspend fun Song.similarSongsSeed(): RecommendationSeed = if (source == SongSource.STREAM) {
+        RecommendationSeed(
+            videoId = null,
+            title = title,
+            artist = artist,
+            album = album.takeIf(String::isNotBlank),
+            sourceUrl = streamSourceUrl,
+        )
+    } else {
+        try {
+            freshMixSeedPicker.radioSeed(this)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            Log.w(TAG, "Similar songs seed match failed", error)
+            RecommendationSeed(videoId = null, title = title, artist = artist, localSongId = id)
+        }
+    }
+
     private fun FreshMixChoice.startingPrompt(): FreshMixPrompt.Starting = when (this) {
         FreshMixChoice.Surprise -> FreshMixPrompt.Starting()
         is FreshMixChoice.Library -> FreshMixPrompt.Starting(song.title, song.artworkUri)

@@ -16,6 +16,7 @@ data class PlayerUiState(
     val sleepTimer: SleepTimerState = SleepTimerState.Inactive,
     val ambienceOn: Boolean = false,
     val isLiked: Boolean = false,
+    val minimalQuickFilterEnabled: Boolean = false,
 ) {
     val currentSong: Song? get() = playback.currentSong
     val isPlaying: Boolean get() = playback.isPlaying || playback.isBuffering

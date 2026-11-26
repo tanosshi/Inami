@@ -87,12 +87,13 @@ import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.PlayerHeaderStyle
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.audio.AndroidOutputKind
 import com.tanos.inami.playback.audio.AndroidOutputRoute
 import kotlin.math.roundToInt
 
 @Stable
-internal class SystemVolume(private val audioManager: AudioManager) {
+class SystemVolume(private val audioManager: AudioManager) {
     val max: Int = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
     private val min: Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         audioManager.getStreamMinVolume(AudioManager.STREAM_MUSIC)
@@ -118,7 +119,7 @@ internal class SystemVolume(private val audioManager: AudioManager) {
 }
 
 @Composable
-internal fun rememberSystemVolume(): SystemVolume {
+fun rememberSystemVolume(): SystemVolume {
     val context = LocalContext.current
     val volume = remember(context) { SystemVolume(context.getSystemService(AudioManager::class.java)) }
     DisposableEffect(volume) {
@@ -138,7 +139,7 @@ internal fun rememberSystemVolume(): SystemVolume {
 }
 
 @Composable
-internal fun PlayerVolumeBar(modifier: Modifier = Modifier) {
+fun PlayerVolumeBar(modifier: Modifier = Modifier) {
     val volume = rememberSystemVolume()
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -391,10 +392,28 @@ fun PlayerStyle.headerSized(base: TextStyle): TextStyle {
 fun PlayerStyle.headerWeightOr(default: FontWeight): FontWeight =
     if (headerWeight in 1..9) FontWeight(headerWeight * 100) else default
 
+/**
+ * The header's copy of [song]: the Minimal Quick Filter's light clean-up of its names, so release suffixes and
+ * upload labels stay out of the player's top bar.
+ */
+internal fun headerLabelSong(song: Song?, minimalQuickFilter: Boolean): Song? =
+    if (song == null || !minimalQuickFilter) song else song.applyMinimalQuickFilter(true) ?: song
+
+/** [headerLabelSong], computed once per song instead of on every header recomposition. */
 @Composable
-internal fun PlayerHeaderTitle(style: PlayerStyle, song: Song?, lyricsMode: Boolean = false) {
+internal fun rememberHeaderSong(song: Song?, minimalQuickFilter: Boolean): Song? =
+    remember(song, minimalQuickFilter) { headerLabelSong(song, minimalQuickFilter) }
+
+@Composable
+internal fun PlayerHeaderTitle(
+    style: PlayerStyle,
+    song: Song?,
+    lyricsMode: Boolean = false,
+    minimalQuickFilter: Boolean = false,
+) {
     val header = style.header
-    val source = song?.album?.takeIf(String::isNotBlank) ?: song?.artist.orEmpty()
+    val labelSong = rememberHeaderSong(song, minimalQuickFilter)
+    val source = labelSong?.album?.takeIf(String::isNotBlank) ?: labelSong?.artist.orEmpty()
     val ink = LocalContentColor.current
     when (header) {
         PlayerHeaderStyle.NONE -> Unit
@@ -411,7 +430,7 @@ internal fun PlayerHeaderTitle(style: PlayerStyle, song: Song?, lyricsMode: Bool
                     letterSpacing = 1.8.sp,
                     color = ink,
                 )
-                val subtitle = if (lyrics && song != null) "${song.title} \u2022 ${song.artist}" else source
+                val subtitle = if (lyrics && labelSong != null) "${labelSong.title} \u2022 ${labelSong.artist}" else source
                 if (subtitle.isNotEmpty()) {
                     Text(
                         text = subtitle,
@@ -432,7 +451,7 @@ internal fun PlayerHeaderTitle(style: PlayerStyle, song: Song?, lyricsMode: Bool
             overflow = TextOverflow.Ellipsis,
         )
         PlayerHeaderStyle.NAME_ONLY -> Text(
-            text = if (lyricsMode && song != null) song.title else source.ifEmpty { "Your library" },
+            text = if (lyricsMode && labelSong != null) labelSong.title else source.ifEmpty { "Your library" },
             style = style.headerSized(MaterialTheme.typography.titleSmall),
             fontWeight = style.headerWeightOr(FontWeight.SemiBold),
             color = ink.copy(alpha = 0.9f),

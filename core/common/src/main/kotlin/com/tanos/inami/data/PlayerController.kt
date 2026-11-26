@@ -7,6 +7,7 @@ import com.tanos.inami.model.PlaybackPositionState
 import com.tanos.inami.model.StructuralPlaybackState
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -33,6 +34,9 @@ interface PlayerController {
 
     /** Builds a Song Radio around [choice] and plays it once the radio is ready. */
     fun startFreshMix(choice: FreshMixChoice) = Unit
+
+    /** Appends a Song Radio built around [song] to the queue while the current song keeps playing. */
+    fun queueSimilarSongs(song: Song) = Unit
 
     /** Stops a fresh mix that is still being built. */
     fun cancelFreshMix() = Unit
