@@ -3,10 +3,13 @@ package com.tanos.inami.data.impl
 import com.tanos.inami.common.LocalBackend
 import android.app.RecoverableSecurityException
 import android.content.Context
+import android.content.IntentSender
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.util.Log
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -69,50 +73,87 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
             val rows = songIds.mapNotNull { songDao.getById(it) }
             val deleted = mutableListOf<Long>()
             val failed = mutableListOf<Long>()
-            val mediaStoreRows = mutableListOf<SongEntity>()
+            val consents = mutableListOf<MediaDeleteTarget>()
 
             for (row in rows) {
                 when {
-                    row.mediaUri.startsWith(MEDIA_STORE_URI_PREFIX) -> mediaStoreRows += row
+                    row.mediaUri.startsWith(MEDIA_STORE_URI_PREFIX) -> {
+                        val uri = Uri.parse(row.mediaUri)
+                        if (isMediaStoreItem(uri)) {
+                            consents += MediaDeleteTarget(row.id, uri)
+                        } else {
+                            // The file is already gone, and a stale id makes the batch delete request
+                            // fail for every song in it.
+                            Log.w(TAG, "Purging stale MediaStore row: $uri")
+                            songDao.purgeRecycled(listOf(row.id))
+                            deleted += row.id
+                        }
+                    }
                     deleteNonMediaStoreFile(row) -> {
                         songDao.purgeRecycled(listOf(row.id))
                         deleted += row.id
                     }
-                    else -> failed += row.id
+                    else -> {
+                        // The SAF tree grant is gone, so DocumentsContract cannot delete the document.
+                        // The same file still has a MediaStore row, which the system can delete after consent.
+                        val fallback = runCatching { Uri.parse(row.mediaUri) }
+                            .getOrNull()
+                            ?.takeIf { it.scheme == "content" }
+                            ?.let(::resolveMediaStoreUri)
+                        if (fallback != null) consents += MediaDeleteTarget(row.id, fallback) else failed += row.id
+                    }
                 }
             }
 
             if (deleted.isNotEmpty()) playerController.get().removeRecycledSongs(deleted.toSet())
-            if (mediaStoreRows.isEmpty()) {
-                return@withContext SystemDeleteOutcome.Completed(deleted, failed)
-            }
+            if (consents.isEmpty()) return@withContext SystemDeleteOutcome.Completed(deleted, failed)
+            consents.forEach { pendingDeleteUris[it.id] = it.uri }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                val uris = mediaStoreRows.map { Uri.parse(it.mediaUri) }
-                val sender = MediaStore.createDeleteRequest(context.contentResolver, uris).intentSender
-                return@withContext SystemDeleteOutcome.RequiresConsent(
-                    intentSender = sender,
-                    pendingIds = mediaStoreRows.map { it.id },
-                    remainingIds = emptyList(),
-                )
+                val batch = deleteRequestSender(consents)
+                if (batch != null) {
+                    return@withContext SystemDeleteOutcome.RequiresConsent(
+                        intentSender = batch,
+                        pendingIds = consents.map { it.id },
+                        remainingIds = emptyList(),
+                    )
+                }
+                // The system rejects the whole request for a single unowned or stale uri, so retry one
+                // song at a time and drop only the ids it refuses.
+                val retry = ArrayDeque(consents)
+                while (retry.isNotEmpty()) {
+                    val target = retry.removeFirst()
+                    val sender = deleteRequestSender(listOf(target))
+                    if (sender != null) {
+                        return@withContext SystemDeleteOutcome.RequiresConsent(
+                            intentSender = sender,
+                            pendingIds = listOf(target.id),
+                            remainingIds = retry.map { it.id },
+                        )
+                    }
+                    Log.w(TAG, "System refused delete request for ${target.uri}")
+                    pendingDeleteUris.remove(target.id)
+                    failed += target.id
+                }
+                return@withContext SystemDeleteOutcome.Completed(deleted, failed)
             }
 
             // API 26-29: delete directly; API 29 raises RecoverableSecurityException per item.
-            val queue = ArrayDeque(mediaStoreRows)
+            val queue = ArrayDeque(consents)
             while (queue.isNotEmpty()) {
-                val row = queue.removeFirst()
+                val target = queue.removeFirst()
                 try {
-                    context.contentResolver.delete(Uri.parse(row.mediaUri), null, null)
-                    songDao.purgeRecycled(listOf(row.id))
-                    deleted += row.id
+                    context.contentResolver.delete(target.uri, null, null)
+                    songDao.purgeRecycled(listOf(target.id))
+                    deleted += target.id
                 } catch (security: SecurityException) {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && security is RecoverableSecurityException) {
                         return@withContext SystemDeleteOutcome.RequiresConsent(
                             intentSender = security.userAction.actionIntent.intentSender,
-                            pendingIds = listOf(row.id),
+                            pendingIds = listOf(target.id),
                             remainingIds = queue.map { it.id },
                         )
                     }
-                    failed += row.id
+                    failed += target.id
                 }
             }
             SystemDeleteOutcome.Completed(deleted, failed).also {
@@ -125,13 +166,17 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
 
     override suspend fun onDeleteConsent(songIds: List<Long>, granted: Boolean): Unit =
         withContext(ioDispatcher) {
-            if (!granted || songIds.isEmpty()) return@withContext
+            if (!granted || songIds.isEmpty()) {
+                songIds.forEach(pendingDeleteUris::remove)
+                return@withContext
+            }
             var purgedAny = false
             for (id in songIds) {
                 val row = songDao.getById(id) ?: continue
+                val deleteUri = pendingDeleteUris.remove(id)
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
                     // On API 29 consent grants access; the delete itself must be retried by the app.
-                    runCatching { context.contentResolver.delete(Uri.parse(row.mediaUri), null, null) }
+                    runCatching { context.contentResolver.delete(deleteUri ?: Uri.parse(row.mediaUri), null, null) }
                 }
                 songDao.purgeRecycled(listOf(id))
                 purgedAny = true
@@ -167,7 +212,11 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
         return when (uri.scheme) {
             "content" -> {
                 val result = runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
-                result.getOrDefault(false) || result.exceptionOrNull() is FileNotFoundException
+                val error = result.exceptionOrNull()
+                if (error is SecurityException) {
+                    Log.w(TAG, "SAF delete denied, folder grant missing: $uri")
+                }
+                result.getOrDefault(false) || error is FileNotFoundException
             }
             "file" -> {
                 val file = uri.path?.let(::File) ?: return true
@@ -177,6 +226,50 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
             // Unknown scheme (e.g. online source): nothing on disk to delete.
             else -> true
         }
+    }
+
+    private fun deleteRequestSender(targets: List<MediaDeleteTarget>): IntentSender? = runCatching {
+        MediaStore.createDeleteRequest(context.contentResolver, targets.map { it.uri }).intentSender
+    }.getOrNull()
+
+    /** False only when the provider answered and the row is gone; an unknown answer keeps the row. */
+    private fun isMediaStoreItem(uri: Uri): Boolean = runCatching {
+        val cursor = context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID), null, null, null)
+            ?: return@runCatching true
+        cursor.use { it.moveToFirst() }
+    }.getOrDefault(true)
+
+    /**
+     * Maps a SAF document under primary storage back to the MediaStore row the system can delete after
+     * consent, so a revoked folder grant no longer makes the file undeletable.
+     */
+    private fun resolveMediaStoreUri(uri: Uri): Uri? {
+        val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull() ?: return null
+        if (documentId.substringBefore(':') != "primary") return null
+        val path = documentId.substringAfter(':')
+        val name = path.substringAfterLast('/')
+        val parent = path.substringBeforeLast('/', missingDelimiterValue = "")
+        val selection: String
+        val selectionArgs: Array<String>
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            selection = "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.RELATIVE_PATH} = ?"
+            selectionArgs = arrayOf(name, if (parent.isEmpty()) "" else "$parent/")
+        } else {
+            selection = "${MediaStore.Audio.Media.DISPLAY_NAME} = ? AND ${MediaStore.Audio.Media.DATA} = ?"
+            selectionArgs = arrayOf(name, Environment.getExternalStorageDirectory().absolutePath + "/" + path)
+        }
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                arrayOf(MediaStore.Audio.Media._ID),
+                selection,
+                selectionArgs,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI.buildUpon().appendPath(cursor.getLong(0).toString()).build()
+            }
+        }.getOrNull()
     }
 
     override fun scheduleCleanup() {
@@ -192,8 +285,14 @@ internal class RecyclingBinRepositoryImpl @Inject constructor(
 
     private fun nowSec(): Long = System.currentTimeMillis() / 1000L
 
+    /** Song row plus the exact URI a pending system consent will delete. */
+    private data class MediaDeleteTarget(val id: Long, val uri: Uri)
+
+    private val pendingDeleteUris = ConcurrentHashMap<Long, Uri>()
+
     private companion object {
         const val MEDIA_STORE_URI_PREFIX = "content://media/"
+        const val TAG = "RecyclingBin"
     }
 }
 

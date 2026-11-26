@@ -124,6 +124,19 @@ class ExternalAudioRoutingTest {
     }
 
     @Test
+    fun unpluggedDac_handsPlaybackToThePhone() {
+        val unplugged = ExternalAudioState(devices = emptyList(), selectedDeviceId = null)
+        val stopPolicy = direct.copy(failurePolicy = ExternalAudioFailurePolicy.STOP_PLAYBACK)
+        for (settings in listOf(direct, stopPolicy, direct.copy(usbOutputMethod = UsbOutputMethod.INAMI_ENGINE))) {
+            val request = UsbPcmRequest(44_100, 2, UsbPcmEncoding.PCM_24)
+            assertEquals(
+                ExternalAudioRouteDecision.Android("No USB DAC connected"),
+                ExternalAudioRouting.decide(settings, unplugged, session, request, dspTransparent = true),
+            )
+        }
+    }
+
+    @Test
     fun phoneAudio_routesThroughAndroid() {
         assertEquals(ExternalAudioRouteDecision.Android(), decide(direct.copy(mode = ExternalAudioMode.ANDROID_AUDIO)))
         assertTrue(decide(direct) is ExternalAudioRouteDecision.Direct)

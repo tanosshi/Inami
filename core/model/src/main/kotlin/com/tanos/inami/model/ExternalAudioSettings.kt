@@ -73,8 +73,6 @@ data class ExternalAudioSettings(
     val bufferProfile: UsbBufferProfile = UsbBufferProfile.SAFE,
     val volumeMode: UsbVolumeMode = UsbVolumeMode.AUTO,
     val fixedOutputWarningAccepted: Boolean = false,
-    val pauseOnDisconnect: Boolean = true,
-    val resumeAfterReconnect: Boolean = false,
     val keepConnectionWhilePaused: Boolean = true,
     val preferredDeviceId: String? = null,
     /** USB DAC: decode with FFmpeg ahead of device codecs so lossless sources keep their full bit depth. */
