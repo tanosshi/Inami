@@ -43,6 +43,9 @@ interface PlayerController {
 
     /** Hides a shown fresh mix offer or failure. */
     fun dismissFreshMix() = Unit
+
+    /** Whether the player surface can show a fresh mix offer right now; offers are dropped while it cannot. */
+    fun setFreshMixSurfaceVisible(visible: Boolean) = Unit
     fun playNext(spec: MediaItemSpec)
     fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
     fun connect() = Unit

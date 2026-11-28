@@ -488,3 +488,18 @@ internal data class SmartShuffleHabits(
         val NONE = SmartShuffleHabits(emptyMap(), emptyMap(), skipAware = false)
     }
 }
+
+/**
+ * Scales habit affinity against the strongest song plus [HABIT_MASS_FLOOR]: one play at this hour lands around 0.32
+ * instead of 1.0, so a fluke cannot tie with an artist match; a song needs a few plays at this hour before it reads
+ * as half a habit. Scores below zero or an empty map mean no habit at all.
+ */
+internal fun normaliseHabitAffinity(scores: Map<Long, Double>): Map<Long, Double> {
+    if (scores.isEmpty()) return emptyMap()
+    val strongest = scores.values.max()
+    if (strongest <= 0.0) return emptyMap()
+    val scale = strongest + HABIT_MASS_FLOOR
+    return scores.mapValues { (_, score) -> (score / scale).coerceIn(0.0, 1.0) }
+}
+
+private const val HABIT_MASS_FLOOR = 2.0

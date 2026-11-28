@@ -10,18 +10,13 @@ import org.junit.Test
 class RecommendationAlgorithmsTest {
 
     @Test
-    fun `bored detector covers priority and every threshold`() {
-        val cases = listOf(
-            intArrayOf(0, 0, 0, 0) to BoredSignal.NONE,
-            intArrayOf(3, 0, 0, 0) to BoredSignal.CONSECUTIVE_SKIPS,
-            intArrayOf(0, 300_001, 0, 0) to BoredSignal.LONG_IDLE,
-            intArrayOf(0, 0, 4, 0) to BoredSignal.REPEAT_LOOP,
-            intArrayOf(0, 0, 0, 180_001) to BoredSignal.LONG_PAUSE,
-            intArrayOf(3, 300_001, 4, 180_001) to BoredSignal.CONSECUTIVE_SKIPS,
-        )
-        cases.forEach { (values, expected) ->
-            assertEquals(expected, BoredDetector.evaluate(values[0], values[1].toLong(), values[2], values[3].toLong()))
-        }
+    fun `bored detector counts early skips inside the window and honors rage`() {
+        assertEquals(BoredSignal.NONE, BoredDetector.evaluate(0, 0L, rage = false))
+        assertEquals(BoredSignal.NONE, BoredDetector.evaluate(2, 1_000L, rage = false))
+        assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(3, 90_000L, rage = false))
+        assertEquals(BoredSignal.NONE, BoredDetector.evaluate(3, 90_001L, rage = false))
+        assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(2, 6_000L, rage = true))
+        assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(0, 0L, rage = true))
     }
 
     @Test

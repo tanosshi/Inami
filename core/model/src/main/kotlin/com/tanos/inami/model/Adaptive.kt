@@ -66,6 +66,9 @@ data class AdaptiveChange(
 enum class AdaptiveSuggestionKind {
     BEDTIME_SLEEP_TIMER,
     AUTO_TRANSLATE_LYRICS,
+    SKIP_AWARE_RANKING,
+    SMART_SHUFFLE,
+    WIFI_ONLY_DOWNLOADS,
 }
 
 /** A change Inami would make for the user but asks first, because it changes how the app behaves for them. */

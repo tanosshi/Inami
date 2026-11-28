@@ -10,12 +10,13 @@ import java.time.LocalDate
 
 
 internal object BoredDetector {
-    fun evaluate(skipsInRow: Int, idleMs: Long, sameTrackRepeats: Int, pausedMs: Long): BoredSignal =
+    const val MIN_SKIPS = 3
+    const val SKIP_WINDOW_MS = 90_000L
+
+    fun evaluate(skipsInWindow: Int, spanMs: Long, rage: Boolean): BoredSignal =
         when {
-            skipsInRow >= 3 -> BoredSignal.CONSECUTIVE_SKIPS
-            idleMs > 5 * 60_000 -> BoredSignal.LONG_IDLE
-            sameTrackRepeats >= 4 -> BoredSignal.REPEAT_LOOP
-            pausedMs > 3 * 60_000 -> BoredSignal.LONG_PAUSE
+            rage -> BoredSignal.CONSECUTIVE_SKIPS
+            skipsInWindow >= MIN_SKIPS && spanMs <= SKIP_WINDOW_MS -> BoredSignal.CONSECUTIVE_SKIPS
             else -> BoredSignal.NONE
         }
 }

@@ -199,8 +199,6 @@ private fun FreshMixPrompt.title(): String = when (this) {
 private fun FreshMixPrompt.reason(): String = when (this) {
     is FreshMixPrompt.Offer -> when (signal) {
         BoredSignal.CONSECUTIVE_SKIPS -> "You've skipped a few in a row"
-        BoredSignal.REPEAT_LOOP -> "This one's been on repeat for a while"
-        BoredSignal.LONG_PAUSE, BoredSignal.LONG_IDLE -> "Welcome back. Start fresh from a song you like"
         BoredSignal.NONE -> "Start a mix from a song you like"
     }
     is FreshMixPrompt.Starting -> seedTitle?.let { "Finding songs that go with “$it”" } ?: "Picking a song you love to start from"

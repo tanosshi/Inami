@@ -9,6 +9,8 @@ import com.tanos.inami.data.HomeStatsRepository
 import com.tanos.inami.data.StreamedPlay
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.ListeningHabitsRepository
+import com.tanos.inami.data.ListeningMoment
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
@@ -95,6 +97,7 @@ class HomeViewModel @Inject constructor(
     // Follows the library the phone shows, like [musicRepository], so its song and artist IDs always match.
     private val homeStats: HomeStatsRepository,
     private val libraryRepository: LibraryRepository,
+    private val habitsRepository: ListeningHabitsRepository,
     playlistRepository: PlaylistRepository,
     lastFmRepositoryProvider: Lazy<LastFmRepository>,
     settingsRepository: SettingsRepository,
@@ -112,6 +115,8 @@ class HomeViewModel @Inject constructor(
     private val releaseSheet = MutableStateFlow<NewReleaseSheetState?>(null)
     val newReleaseSheet: StateFlow<NewReleaseSheetState?> = releaseSheet
     private val refreshing = MutableStateFlow(false)
+    /** Seeds the ranked sections; a new value on every refresh, and once per launch, draws their new order. */
+    private val sectionShuffle = MutableStateFlow(System.nanoTime())
     private val tasteVersion = MutableStateFlow(0)
     private val youTubeVersion = MutableStateFlow(0)
     private val resolvingOnline = MutableStateFlow<Set<Long>>(emptySet())
@@ -123,6 +128,9 @@ class HomeViewModel @Inject constructor(
         viewModelScope.async(defaultDispatcher, start = CoroutineStart.LAZY) { lastFmRepositoryProvider.get() }
 
     private val settings = settingsRepository.observeSettings()
+
+    private val skipAwareRanking: Flow<Boolean> = settings.map { it.listeningHabits.skipAwareRanking }
+        .distinctUntilChanged()
 
     val layout: StateFlow<HomeLayout> = settings.map { it.homeLayout }
         .distinctUntilChanged()
@@ -320,22 +328,44 @@ class HomeViewModel @Inject constructor(
      */
     private fun rankedSongs(section: HomeSection): Flow<RankedSongs> = rangeFor(section).flatMapLatest { range ->
         combine(
-            statsFor(range).map { it.topSongIds.take(CANDIDATE_SONG_LIMIT) }.distinctUntilChanged(),
-            combine(settledLastFmMatch(range.lastFmPeriod), surfaces) { match, allowed ->
-                if (allowed.madeForYou) match.songWeights else emptyMap()
-            }.distinctUntilChanged(),
-            onlineBlendFor(range).settled(OnlineBlend()),
-            favouriteIds,
-        ) { local, lastFm, blend, favourites ->
-            val weights = HashMap(lastFm)
-            blend.localWeights.forEach { (id, weight) -> weights.merge(id, weight, ::maxOf) }
-            favouriteWeights(favourites, local, range.recency, epochDay(), FAVOURITE_CANDIDATE_LIMIT)
-                .forEach { (id, weight) -> weights.merge(id, weight, ::maxOf) }
-            RankedIds(blendRankedSongs(local, weights).take(CANDIDATE_SONG_LIMIT), blend.online, lastFm.isNotEmpty())
+            combine(
+                statsFor(range).map { it.topSongIds.take(CANDIDATE_SONG_LIMIT) }.distinctUntilChanged(),
+                combine(settledLastFmMatch(range.lastFmPeriod), surfaces) { match, allowed ->
+                    if (allowed.madeForYou) match.songWeights else emptyMap()
+                }.distinctUntilChanged(),
+                onlineBlendFor(range).settled(OnlineBlend()),
+                favouriteIds,
+            ) { local, lastFm, blend, favourites ->
+                val weights = HashMap(lastFm)
+                blend.localWeights.forEach { (id, weight) -> weights.merge(id, weight, ::maxOf) }
+                favouriteWeights(favourites, local, range.recency, epochDay(), FAVOURITE_CANDIDATE_LIMIT)
+                    .forEach { (id, weight) -> weights.merge(id, weight, ::maxOf) }
+                RankedIds(
+                    ids = blendRankedSongs(local, weights).take(CANDIDATE_SONG_LIMIT),
+                    weights = weights,
+                    online = blend.online,
+                    blendsLastFm = lastFm.isNotEmpty(),
+                )
+            },
+            sectionShuffle,
+            skipAwareRanking,
+        ) { ranked, shuffle, skipAware ->
+            ranked.copy(seed = shuffle * 31L + section.ordinal, skipAware = skipAware)
         }
             .distinctUntilChanged()
             .flatMapLatest { ranked ->
-                songsInOrder(ranked.ids).map { songs -> RankedSongs(range, songs, ranked.online, ranked.blendsLastFm) }
+                flow {
+                    val ordered = weightedRandomOrder(
+                        ids = ranked.ids,
+                        tasteWeights = ranked.weights,
+                        affinity = habitAffinity(ranked.ids, ranked.skipAware),
+                        seed = ranked.seed,
+                        limit = CANDIDATE_SONG_LIMIT,
+                    )
+                    emitAll(
+                        songsInOrder(ordered).map { songs -> RankedSongs(range, songs, ranked.online, ranked.blendsLastFm) },
+                    )
+                }
             }
     }
         .flowOn(Dispatchers.Default)
@@ -544,6 +574,7 @@ class HomeViewModel @Inject constructor(
                 }
                 youTubeVersion.value++
                 localMatches.clear()
+                sectionShuffle.value = System.nanoTime()
                 newReleaseRefresh.value++
             } finally {
                 refreshing.value = false
@@ -672,6 +703,21 @@ class HomeViewModel @Inject constructor(
                 songIds.mapNotNull(songsById::get)
             }
         }
+
+    /** How strongly each song is usually played at this time of day, empty when this hour has too little history. */
+    private suspend fun habitAffinity(songIds: List<Long>, skipAware: Boolean): Map<Long, Float> {
+        if (songIds.isEmpty()) return emptyMap()
+        return try {
+            habitAffinityWeights(
+                scores = habitsRepository.songAffinity(songIds, ListeningMoment.now(), skipAware),
+                poolSize = songIds.size,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
 
     private suspend fun loadTaste(period: LastFmPeriod, force: Boolean): LastFmTasteProfile? = try {
         lastFmRepository.await().tasteProfile(period, force)
@@ -802,7 +848,14 @@ private data class NewReleaseQuery(
 
 private data class YouTubeTaste(val history: List<RemoteTrack> = emptyList(), val liked: List<RemoteTrack> = emptyList())
 
-private data class RankedIds(val ids: List<Long>, val online: List<OnlineHomeTrack>, val blendsLastFm: Boolean)
+private data class RankedIds(
+    val ids: List<Long>,
+    val weights: Map<Long, Float>,
+    val online: List<OnlineHomeTrack>,
+    val blendsLastFm: Boolean,
+    val seed: Long = 0L,
+    val skipAware: Boolean = false,
+)
 
 /** A ranked song section with the range it was ranked for and the online picks that fill its gaps. */
 private data class RankedSongs(

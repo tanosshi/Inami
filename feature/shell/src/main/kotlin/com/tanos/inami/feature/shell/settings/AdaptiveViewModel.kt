@@ -50,14 +50,30 @@ class AdaptiveViewModel @Inject constructor(
     settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
-    private data class SettingsFacts(val telemetry: Boolean, val bedtimeTimer: Boolean, val autoTranslate: Boolean)
+    private data class SettingsFacts(
+        val telemetry: Boolean,
+        val bedtimeTimer: Boolean,
+        val autoTranslate: Boolean,
+        val skipAware: Boolean,
+        val smartShuffle: Boolean,
+        val wifiOnlyDownloads: Boolean,
+    )
 
     private val busy = MutableStateFlow<Set<String>>(emptySet())
 
     val ui: StateFlow<AdaptiveUi?> = combine(
         adaptive.state,
         settingsRepository.observeSettings()
-            .map { SettingsFacts(it.telemetryEnabled, it.automaticSleepTimerEnabled, it.autoTranslateLyrics) }
+            .map {
+                SettingsFacts(
+                    telemetry = it.telemetryEnabled,
+                    bedtimeTimer = it.automaticSleepTimerEnabled,
+                    autoTranslate = it.autoTranslateLyrics,
+                    skipAware = it.listeningHabits.skipAwareRanking,
+                    smartShuffle = it.smartShuffleEnabled,
+                    wifiOnlyDownloads = it.downloadOnWifiOnly,
+                )
+            }
             .distinctUntilChanged(),
         busy,
     ) { state, facts, running ->
@@ -69,6 +85,9 @@ class AdaptiveViewModel @Inject constructor(
                 when (it.kind) {
                     AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> facts.bedtimeTimer
                     AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> facts.autoTranslate
+                    AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> facts.skipAware
+                    AdaptiveSuggestionKind.SMART_SHUFFLE -> facts.smartShuffle
+                    AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> facts.wifiOnlyDownloads
                 }
             },
             changes = state.changes,

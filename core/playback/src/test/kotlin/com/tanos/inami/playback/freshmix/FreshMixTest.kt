@@ -1,90 +1,128 @@
 package com.tanos.inami.playback.freshmix
 
-import com.tanos.inami.playback.freshmix.ListeningStreakTracker.Transition
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.playback.freshmix.ListeningStreakTracker.Transition
 import kotlin.random.Random
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FreshMixTest {
 
-    private fun playingTracker(): ListeningStreakTracker =
-        ListeningStreakTracker().apply { onIsPlayingChanged(true, 0L) }
+    private fun tracker(graceSkips: Int = 2): ListeningStreakTracker =
+        ListeningStreakTracker(graceSkips = graceSkips).apply { onIsPlayingChanged(true, 0L) }
+
+    private fun ListeningStreakTracker.skip(nowMs: Long) = onTransition(Transition.FORWARD_SKIP, nowMs)
 
     @Test
-    fun `early forward skips count in a row`() {
-        val tracker = playingTracker()
-        assertEquals(1, tracker.onTransition(Transition.FORWARD_SKIP, 5_000)?.skipsInRow)
-        assertEquals(2, tracker.onTransition(Transition.FORWARD_SKIP, 9_000)?.skipsInRow)
-        assertEquals(3, tracker.onTransition(Transition.FORWARD_SKIP, 12_000)?.skipsInRow)
+    fun `the first two skips after a queue change are forgiven`() {
+        val subject = tracker()
+        assertEquals(0, subject.skip(5_000).skipsInWindow)
+        assertEquals(0, subject.skip(9_000).skipsInWindow)
+        assertEquals(1, subject.skip(12_000).skipsInWindow)
+        assertEquals(2, subject.skip(20_000).skipsInWindow)
     }
 
     @Test
-    fun `a skip after listening a while breaks the streak`() {
-        val tracker = playingTracker()
-        tracker.onTransition(Transition.FORWARD_SKIP, 5_000)
-        tracker.onTransition(Transition.FORWARD_SKIP, 10_000)
-        assertEquals(0, tracker.onTransition(Transition.FORWARD_SKIP, 70_000)?.skipsInRow)
+    fun `a rage run is reported even while the grace is active`() {
+        val subject = tracker()
+        val streak = (1..4).map { subject.skip(it * 2_000L) }.last()
+        assertTrue(streak.rage)
+        assertEquals(2, streak.skipsInWindow)
+    }
+
+    @Test
+    fun `skips far apart fall out of the sliding window`() {
+        val subject = tracker(graceSkips = 0)
+        subject.skip(1_000)
+        subject.skip(2_000)
+        subject.onIsPlayingChanged(false, 3_000)
+        subject.onIsPlayingChanged(true, 100_000)
+        assertEquals(1, subject.skip(103_000).skipsInWindow)
+    }
+
+    @Test
+    fun `listening past the early budget breaks the run`() {
+        val subject = tracker(graceSkips = 0)
+        subject.skip(5_000)
+        subject.skip(10_000)
+        assertEquals(0, subject.skip(70_000).skipsInWindow)
+    }
+
+    @Test
+    fun `short tracks get a shorter early budget`() {
+        val subject = tracker(graceSkips = 0)
+        subject.onDurationChanged(20_000)
+        assertEquals(0, subject.skip(5_000).skipsInWindow)
+    }
+
+    @Test
+    fun `long tracks are capped at 45 seconds`() {
+        val subject = tracker(graceSkips = 0)
+        subject.onDurationChanged(600_000)
+        assertEquals(1, subject.skip(40_000).skipsInWindow)
+        subject.onDurationChanged(600_000)
+        assertEquals(0, subject.skip(85_000).skipsInWindow)
+    }
+
+    @Test
+    fun `an unresolved duration falls back to 30 seconds`() {
+        val subject = tracker(graceSkips = 0)
+        subject.onDurationChanged(-9_223_372_036_854_775_807L)
+        assertEquals(1, subject.skip(29_000).skipsInWindow)
+        subject.onDurationChanged(0)
+        assertEquals(0, subject.skip(59_000).skipsInWindow)
     }
 
     @Test
     fun `paused time does not count as listening`() {
-        val tracker = playingTracker()
-        tracker.onIsPlayingChanged(false, 10_000)
-        tracker.onIsPlayingChanged(true, 200_000)
-        assertEquals(1, tracker.onTransition(Transition.FORWARD_SKIP, 205_000)?.skipsInRow)
+        val subject = tracker(graceSkips = 0)
+        subject.onIsPlayingChanged(false, 10_000)
+        subject.onIsPlayingChanged(true, 200_000)
+        assertEquals(1, subject.skip(205_000).skipsInWindow)
     }
 
     @Test
-    fun `completed tracks and jumps reset the streak`() {
-        val tracker = playingTracker()
-        tracker.onTransition(Transition.FORWARD_SKIP, 1_000)
-        tracker.onTransition(Transition.FORWARD_SKIP, 2_000)
-        assertEquals(0, tracker.onTransition(Transition.COMPLETED, 200_000)?.skipsInRow)
-        tracker.onTransition(Transition.FORWARD_SKIP, 201_000)
-        assertEquals(0, tracker.onTransition(Transition.JUMP, 202_000)?.skipsInRow)
+    fun `completed tracks and jumps reset the run`() {
+        val subject = tracker(graceSkips = 0)
+        subject.skip(1_000)
+        subject.skip(2_000)
+        assertEquals(0, subject.onTransition(Transition.COMPLETED, 200_000).skipsInWindow)
+        subject.skip(201_000)
+        assertEquals(0, subject.onTransition(Transition.JUMP, 202_000).skipsInWindow)
     }
 
     @Test
     fun `repeats of the same track add up`() {
-        val tracker = playingTracker()
-        repeat(3) { tracker.onTransition(Transition.REPEAT, (it + 1) * 180_000L) }
-        assertEquals(4, tracker.onTransition(Transition.REPEAT, 720_000)?.sameTrackRepeats)
-        assertEquals(0, tracker.onTransition(Transition.COMPLETED, 900_000)?.sameTrackRepeats)
+        val subject = tracker()
+        repeat(3) { subject.onTransition(Transition.REPEAT, (it + 1) * 180_000L) }
+        assertEquals(4, subject.onTransition(Transition.REPEAT, 720_000).sameTrackRepeats)
+        assertEquals(0, subject.onTransition(Transition.COMPLETED, 900_000).sameTrackRepeats)
     }
 
     @Test
-    fun `only a deliberate pause reports its length on resume`() {
-        val tracker = playingTracker()
-        assertNull(tracker.onPlayWhenReadyChanged(false, deliberate = true, nowMs = 10_000))
-        assertEquals(240_000L, tracker.onPlayWhenReadyChanged(true, deliberate = true, nowMs = 250_000)?.pausedMs)
-        tracker.onPlayWhenReadyChanged(false, deliberate = false, nowMs = 300_000)
-        assertEquals(0L, tracker.onPlayWhenReadyChanged(true, deliberate = false, nowMs = 900_000)?.pausedMs)
-    }
-
-    @Test
-    fun `a new queue clears the streak and the pending pause`() {
-        val tracker = playingTracker()
-        tracker.onTransition(Transition.FORWARD_SKIP, 1_000)
-        tracker.onPlayWhenReadyChanged(false, deliberate = true, nowMs = 2_000)
-        tracker.reset(3_000)
-        val resumed = tracker.onPlayWhenReadyChanged(true, deliberate = true, nowMs = 600_000)
-        assertEquals(0, resumed?.skipsInRow)
-        assertEquals(0L, resumed?.pausedMs)
+    fun `an internal queue move is neither counted nor charged to the grace`() {
+        val subject = tracker()
+        subject.suppressNextTransition()
+        subject.onTransition(Transition.COMPLETED, 1_000)
+        assertEquals(0, subject.skip(2_000).skipsInWindow)
+        assertEquals(0, subject.skip(3_000).skipsInWindow)
+        assertEquals(1, subject.skip(4_000).skipsInWindow)
     }
 
     @Test
     fun `after an offer the tracker stays quiet, then starts from zero`() {
-        val tracker = playingTracker()
-        repeat(3) { tracker.onTransition(Transition.FORWARD_SKIP, (it + 1) * 1_000L) }
-        tracker.markOffered(4_000)
-        assertNull(tracker.onTransition(Transition.FORWARD_SKIP, 5_000))
+        val subject = tracker(graceSkips = 0)
+        repeat(3) { subject.skip((it + 1) * 1_000L) }
+        assertTrue(subject.skip(4_000).canOffer)
+        subject.markOffered(4_000)
+        assertFalse(subject.skip(5_000).canOffer)
         val later = 4_000 + ListeningStreakTracker.COOLDOWN_MS
-        tracker.onTransition(Transition.COMPLETED, later)
-        assertEquals(1, tracker.onTransition(Transition.FORWARD_SKIP, later + 1_000)?.skipsInRow)
+        subject.onTransition(Transition.COMPLETED, later)
+        assertTrue(subject.skip(later + 1_000).canOffer)
     }
 
     @Test
@@ -109,6 +147,25 @@ class FreshMixTest {
     }
 
     @Test
+    fun `choose prefers the artist the user has been looping`() {
+        val songs = listOf(
+            song(1, "Looped Artist"),
+            song(2, "Other Artist"),
+            song(3, "Looped Artist"),
+        )
+        val picked = (0 until 20).mapNotNull {
+            FreshMixSeedPicker.choose(
+                candidates = songs,
+                avoidArtists = setOf("looped artist", "other artist"),
+                avoidSongIds = setOf(1L),
+                random = Random(it),
+                preferredArtist = "Looped Artist",
+            )
+        }.map(Song::id).toSet()
+        assertEquals(setOf(3L), picked)
+    }
+
+    @Test
     fun `choose returns null when nothing is fresh`() {
         assertNull(FreshMixSeedPicker.choose(listOf(song(1, "Same")), setOf("same"), emptySet()))
         assertNull(FreshMixSeedPicker.choose(emptyList(), emptySet(), emptySet()))
@@ -121,7 +178,11 @@ class FreshMixTest {
         assertTrue(picked.all { it.id <= 12 })
     }
 
-    private fun song(id: Long, artist: String, source: SongSource = SongSource.LOCAL) = Song(
+    private fun song(
+        id: Long,
+        artist: String,
+        source: SongSource = SongSource.LOCAL,
+    ) = Song(
         id = id,
         title = "Song $id",
         artist = artist,

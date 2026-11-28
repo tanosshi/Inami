@@ -670,11 +670,10 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         }
 
     override fun evaluateBored(
-        skipsInRow: Int,
-        idleMs: Long,
-        sameTrackRepeats: Int,
-        pausedMs: Long,
-    ): BoredSignal = BoredDetector.evaluate(skipsInRow, idleMs, sameTrackRepeats, pausedMs)
+        skipsInWindow: Int,
+        spanMs: Long,
+        rage: Boolean,
+    ): BoredSignal = BoredDetector.evaluate(skipsInWindow, spanMs, rage)
 
     private companion object {
         const val TAG = "InamiSongRadio"

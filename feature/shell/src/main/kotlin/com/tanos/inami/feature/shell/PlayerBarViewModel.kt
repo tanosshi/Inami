@@ -111,6 +111,8 @@ class PlayerBarViewModel @Inject constructor(
 
     fun dismissFreshMix() = playerController.dismissFreshMix()
 
+    fun setFreshMixSurfaceVisible(visible: Boolean) = playerController.setFreshMixSurfaceVisible(visible)
+
     fun skipNext() = playerController.skipToNext()
 
     fun retryCurrent() = playerController.retryCurrent()
