@@ -205,6 +205,7 @@ data class AppSettings(
     val playerStyle: PlayerStyle = PlayerStyle(),
     val savedPlayerLooks: List<SavedPlayerLook> = emptyList(),
     val notificationPlayerActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS,
+    val notificationSmallIcon: NotificationSmallIcon = NotificationSmallIcon.APP,
     val discodShrinkCoverOnPause: Boolean = true,
     val classicPlayerStyle: ClassicPlayerStyle = ClassicPlayerStyle(),
 
@@ -548,6 +549,15 @@ fun List<PlayerCustomAction>.withEdgeActions(): List<PlayerCustomAction> = sorte
         PlayerCustomAction.QUEUE -> 2
         else -> 1
     }
+}
+
+@Serializable
+enum class NotificationSmallIcon(val label: String) {
+    APP("Inami mark"),
+    HEADPHONES("Headphones"),
+    EQUALIZER("Equalizer"),
+    ALBUM("Record"),
+    PLAY("Play"),
 }
 
 @Serializable

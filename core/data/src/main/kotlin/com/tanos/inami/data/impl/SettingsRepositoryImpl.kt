@@ -48,6 +48,7 @@ import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
@@ -380,6 +381,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setPlayerActionOrder(order) }
     override suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) =
         store.edit { it.setNotificationPlayerActions(actions) }
+    override suspend fun setNotificationSmallIcon(icon: NotificationSmallIcon) =
+        store.edit { it.setNotificationSmallIcon(icon) }
     override suspend fun setDiscodShrinkCoverOnPause(enabled: Boolean) =
         store.edit { it.setDiscodShrinkCoverOnPause(enabled) }
 

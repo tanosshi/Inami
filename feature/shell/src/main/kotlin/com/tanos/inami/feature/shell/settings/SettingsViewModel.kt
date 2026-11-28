@@ -310,6 +310,8 @@ class SettingsViewModel @Inject constructor(
         launchUpdate { settingsRepository.setPlayerShowDragHandle(enabled) }
     fun setNotificationPlayerActions(actions: List<com.tanos.inami.model.NotificationPlayerAction>) =
         launchUpdate { settingsRepository.setNotificationPlayerActions(actions) }
+    fun setNotificationSmallIcon(icon: com.tanos.inami.model.NotificationSmallIcon) =
+        launchUpdate { settingsRepository.setNotificationSmallIcon(icon) }
     fun movePlayerAction(action: com.tanos.inami.model.PlayerCustomAction, direction: Int) = launchUpdate {
         val current = settings.value
         val order = current.playerActionOrder.toMutableList()

@@ -58,6 +58,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -496,6 +497,8 @@ fun SettingsScreen(
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
+    // Lives above the category AnimatedContent, so opening a category and going back keeps the directory's place.
+    val directoryListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val haptic = LocalHapticController.current
 
     LaunchedEffect(searchActive) {
@@ -585,7 +588,7 @@ fun SettingsScreen(
                             visibleCategory == selectedCategory
                         },
                     ) {
-                    val paneListState = rememberLazyListState()
+                    val paneListState = if (visibleCategory == null) directoryListState else rememberLazyListState()
                     val providers = LocalProviders.current
                     val pullSearch = rememberPullSearchState(
                         gate = { visibleCategory == null && !paneListState.canScrollBackward },
@@ -871,12 +874,6 @@ fun SettingsScreen(
             actionLabel = "Change",
             onClick = onOpenProgressStyles,
         )
-        SettingsActionRow(
-            title = "Notification style",
-            subtitle = "Notification buttons",
-            actionLabel = "Change",
-            onClick = onOpenNotificationStyle,
-        )
         SettingsSubheader("Gestures")
         Column(Modifier.fillMaxWidth()) {
             SettingsTitleRow(title = "Swipe to change song")
@@ -928,6 +925,15 @@ fun SettingsScreen(
             onExportSyncedLyrics = onExportSyncedLyrics,
             onCancelLyricsExport = onCancelLyricsExport,
         )
+    }
+
+    settingsSection(
+        providers = providers,
+        visibleCategory = visibleCategory,
+        onOpenCategory = onOpenCategory,
+        title = "Notifications",
+    ) {
+        NotificationsCategoryContent()
     }
 
     settingsSection(

@@ -53,6 +53,7 @@ import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.ClassicPlayerStyle
 import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.normalizeNotificationPlayerActions
 import com.tanos.inami.model.normalizeMaxConcurrentDownloads
 import com.tanos.inami.model.StreamLikeDownloadSource
@@ -489,6 +490,10 @@ internal class SettingsDataStore(
         fun setClassicPlayerStyle(style: ClassicPlayerStyle) {
             prefs[Keys.CLASSIC_PLAYER_STYLE] = settingsJson.encodeToString(style)
         }
+        fun setNotificationSmallIcon(icon: NotificationSmallIcon) {
+            prefs[Keys.NOTIFICATION_SMALL_ICON] = icon.name
+        }
+
         fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>) {
             prefs[Keys.NOTIFICATION_PLAYER_ACTIONS] =
                 normalizeNotificationPlayerActions(actions).joinToString(",") { it.name }
@@ -717,6 +722,7 @@ internal class SettingsDataStore(
         val CLASSIC_PLAYER_STYLE = stringPreferencesKey("classic_player_style")
         val SAVED_PLAYER_LOOKS = stringPreferencesKey("saved_player_looks")
         val NOTIFICATION_PLAYER_ACTIONS = stringPreferencesKey("notification_player_actions")
+        val NOTIFICATION_SMALL_ICON = stringPreferencesKey("notification_small_icon")
         val DISCOD_SHRINK_COVER_ON_PAUSE = booleanPreferencesKey("samsung_shrink_cover_on_pause")
         val DOWNLOAD_TREE = stringPreferencesKey("download_tree_uri")
         val DOWNLOAD_FORMAT = stringPreferencesKey("download_format")
@@ -1067,6 +1073,10 @@ internal class SettingsDataStore(
                 }
                 ?.let(::normalizeNotificationPlayerActions)
                 ?: defaults.notificationPlayerActions,
+            notificationSmallIcon = enumOrDefault(
+                this[Keys.NOTIFICATION_SMALL_ICON],
+                defaults.notificationSmallIcon,
+            ),
             discodShrinkCoverOnPause = this[Keys.DISCOD_SHRINK_COVER_ON_PAUSE]
                 ?: defaults.discodShrinkCoverOnPause,
             downloadTreeUri = this[Keys.DOWNLOAD_TREE],
