@@ -233,3 +233,38 @@ dependencies {
     androidTestImplementation(libs.hilt.android.testing)
     kspAndroidTest(libs.hilt.compiler)
 }
+
+tasks.register("installFullDebugPhone") {
+    group = "install"
+    description = "Install and launch the full debug APK on the physical S24+ only"
+    dependsOn("assembleFullDebug")
+    val localPropsFile = layout.projectDirectory.file("../local.properties")
+    val apkDir = layout.buildDirectory.dir("outputs/apk/full/debug")
+    doLast {
+        val localProps = Properties().apply {
+            localPropsFile.asFile.inputStream().use { load(it) }
+        }
+        val adb = File(localProps.getProperty("sdk.dir"), "platform-tools/adb.exe")
+
+        fun adb(vararg args: String): String {
+            val proc = ProcessBuilder(adb.absolutePath, *args).redirectErrorStream(true).start()
+            val out = proc.inputStream.bufferedReader().readText()
+            proc.waitFor()
+            if (proc.exitValue() != 0) throw GradleException("adb ${args.joinToString(" ")} failed:\n$out")
+            return out
+        }
+
+        val devicesOut = adb("devices", "-l")
+        val serial = devicesOut.lineSequence()
+            .map { it.split(Regex("\\s+")) }
+            .firstOrNull { cols -> cols.size >= 3 && cols[1] == "device" && cols.any { it == "model:SM_S926B" } }
+            ?.first()
+            ?: throw GradleException("No physical S24+ (SM-S926B) connected. adb output:\n$devicesOut")
+
+        val apk = apkDir.get().asFile.listFiles { f -> f.name.startsWith("app-full-arm64") && f.extension == "apk" }?.single()
+            ?: throw GradleException("app-full-arm64-v8a-debug.apk not found in $apkDir")
+
+        adb("-s", serial, "install", "-r", apk.absolutePath)
+        adb("-s", serial, "shell", "monkey", "-p", "com.tanos.inami.full", "1")
+    }
+}
