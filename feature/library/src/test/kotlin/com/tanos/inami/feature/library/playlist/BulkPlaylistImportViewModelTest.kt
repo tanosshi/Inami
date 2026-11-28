@@ -146,6 +146,7 @@ class BulkPlaylistImportViewModelTest {
             autoPlaylistRepository = mockk<com.tanos.inami.data.AutoPlaylistRepository>(relaxed = true) {
                 every { observeStatus() } returns flowOf(emptyMap())
             },
+            recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
         )
         return Fixture(viewModel, playlists, youtube, downloads, crossSyncDownloads)
     }

@@ -26,6 +26,15 @@ data class PlaybackState(
     val playbackNotice: String? = null,
     val songRadioState: SongRadioState = SongRadioState.Idle,
     val freshMixPrompt: FreshMixPrompt = FreshMixPrompt.Hidden,
+    /** Set while the queue came from a playlist's More like this rail; the player's like slot edits that playlist. */
+    val suggestionPlaylist: SuggestionPlaylist? = null,
+)
+
+/** The playlist a suggestion rail queued from, and which of its songs are in that queue. */
+data class SuggestionPlaylist(
+    val playlistId: Long,
+    val playlistName: String,
+    val trackIds: Set<String>,
 )
 
 /** Low-frequency playback snapshot. Position-only polling never emits this stream. */

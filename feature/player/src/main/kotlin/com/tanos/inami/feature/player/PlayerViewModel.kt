@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.NoSponsorBlock
+import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.data.SettingsRepository
@@ -11,8 +12,12 @@ import com.tanos.inami.data.message
 import com.tanos.inami.data.TelemetryRepository
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.ProgressBarStyle
+import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
+import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.SuggestionPlaylist
 import com.tanos.inami.playback.SleepTimerController
 import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.playback.analysis.WaveformData
@@ -47,6 +52,7 @@ class PlayerViewModel @Inject constructor(
     private val streamSongDownloader: StreamSongDownloader,
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
+    private val playlistRepository: PlaylistRepository,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
 ) : ViewModel() {
 
@@ -92,14 +98,34 @@ class PlayerViewModel @Inject constructor(
         .map { settings -> settings.minimalQuickFilterEnabled }
         .distinctUntilChanged()
 
+    /** Songs of the rail playlist that are already in it, so the like slot can show a check. */
+    private val suggestionPlaylistTrackIds: StateFlow<Set<String>> = playerController.state
+        .map { it.suggestionPlaylist?.playlistId }
+        .distinctUntilChanged()
+        .flatMapLatest { playlistId ->
+            if (playlistId == null) {
+                flowOf(emptySet<String>())
+            } else {
+                playlistRepository.observeResolvedOnlineTracks(playlistId)
+                    .map { tracks -> tracks.mapTo(HashSet()) { it.sourceId } }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
     val uiState: StateFlow<PlayerUiState> =
         combine(
             playerController.state,
             playerController.positionState,
             sleepTimerController.state,
             minimalQuickFilterEnabled,
-        ) { structural, position, sleepTimer, minimalQuickFilter ->
-            playerUiState(structural.copy(positionMs = position.positionMs), sleepTimer, minimalQuickFilter)
+            suggestionPlaylistTrackIds,
+        ) { structural, position, sleepTimer, minimalQuickFilter, suggestionIds ->
+            playerUiState(
+                structural.copy(positionMs = position.positionMs),
+                sleepTimer,
+                minimalQuickFilter,
+                suggestionIds,
+            )
         }.stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -112,8 +138,9 @@ class PlayerViewModel @Inject constructor(
             playerController.state,
             sleepTimerController.state,
             minimalQuickFilterEnabled,
-        ) { playback, sleepTimer, minimalQuickFilter ->
-            playerUiState(playback, sleepTimer, minimalQuickFilter)
+            suggestionPlaylistTrackIds,
+        ) { playback, sleepTimer, minimalQuickFilter, suggestionIds ->
+            playerUiState(playback, sleepTimer, minimalQuickFilter, suggestionIds)
         }
             .stateIn(
                 scope = viewModelScope,
@@ -130,12 +157,26 @@ class PlayerViewModel @Inject constructor(
         playback: PlaybackState,
         sleepTimer: SleepTimerState,
         minimalQuickFilterEnabled: Boolean,
-    ): PlayerUiState = PlayerUiState(
-        playback = playback,
-        sleepTimer = sleepTimer,
-        isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
-        minimalQuickFilterEnabled = minimalQuickFilterEnabled,
-    )
+        suggestionIds: Set<String>,
+    ): PlayerUiState {
+        val suggestion = playback.suggestionPlaylist
+        val suggestionTrackId = playback.currentSong?.let(::youtubeVideoIdOf)
+            ?.takeIf { id -> suggestion?.trackIds?.contains(id) == true }
+        return PlayerUiState(
+            playback = playback,
+            sleepTimer = sleepTimer,
+            isLiked = playback.currentSong?.id?.let { it in playback.favoriteSongIds } ?: false,
+            minimalQuickFilterEnabled = minimalQuickFilterEnabled,
+            suggestionAdd = if (suggestion != null && suggestionTrackId != null) {
+                SuggestionAdd(
+                    playlistName = suggestion.playlistName,
+                    added = suggestionTrackId in suggestionIds,
+                )
+            } else {
+                null
+            },
+        )
+    }
 
     /** True whenever there is a current song; lets the host place the [MiniPlayer] unconditionally. */
     val hasNowPlaying: StateFlow<Boolean> =
@@ -200,6 +241,18 @@ class PlayerViewModel @Inject constructor(
 
     private fun recordAction(action: String) = telemetryRepository.record("playerAction", action)
 
+    /** The YouTube id behind a queued stream song; it is how the rail knows its own queue. */
+    internal fun youtubeVideoIdOf(song: Song): String? {
+        val url = song.streamSourceUrl ?: song.sourceUri
+        Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""").find(url)
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.let { return it }
+        return url.takeIf { value ->
+            value.length == 11 && value.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+        }
+    }
+
 
     fun cycleRepeatMode() {
         val next = when (playerController.state.value.repeatMode) {
@@ -220,6 +273,12 @@ class PlayerViewModel @Inject constructor(
     fun toggleLike() {
         val state = playerController.state.value
         val song = state.currentSong ?: return
+        val suggestion = state.suggestionPlaylist
+        val suggestionTrackId = youtubeVideoIdOf(song)
+        if (suggestion != null && suggestionTrackId != null && suggestionTrackId in suggestion.trackIds) {
+            toggleSuggestion(suggestion, song, suggestionTrackId)
+            return
+        }
         val favorite = song.id !in state.favoriteSongIds
         recordAction(if (favorite) "like" else "unlike")
         playerController.setFavorite(song.id, favorite = favorite)
@@ -238,6 +297,36 @@ class PlayerViewModel @Inject constructor(
         }
         likeDownloadJobs[song.id] = job
         job.invokeOnCompletion { likeDownloadJobs.remove(song.id, job) }
+    }
+
+    /** The rail playlist either takes the current song in or gives it back, never the favourites list. */
+    private fun toggleSuggestion(playlist: SuggestionPlaylist, song: Song, trackId: String) {
+        recordAction("suggestionToggle")
+        viewModelScope.launch {
+            val stored = playlistRepository.observeResolvedOnlineTracks(playlist.playlistId).first()
+            if (stored.any { it.sourceId == trackId }) {
+                playlistRepository.clearResolvedOnlineTracks(playlist.playlistId)
+                playlistRepository.addResolvedOnlineTracks(
+                    playlist.playlistId,
+                    stored.filterNot { it.sourceId == trackId },
+                )
+                return@launch
+            }
+            playlistRepository.addResolvedOnlineTracks(
+                playlist.playlistId,
+                listOf(
+                    RemoteTrack(
+                        sourceId = trackId,
+                        sourceUrl = song.streamSourceUrl ?: "https://www.youtube.com/watch?v=$trackId",
+                        title = song.title,
+                        artist = song.artist.takeIf { it.isNotBlank() },
+                        durationMs = song.durationMs,
+                        thumbnailUrl = song.artworkUri,
+                        backend = song.streamSourceBackend ?: StreamSource.NEWPIPE,
+                    ),
+                ),
+            )
+        }
     }
 
     fun downloadCurrentSong() {

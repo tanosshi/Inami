@@ -17,7 +17,11 @@ data class PlayerUiState(
     val ambienceOn: Boolean = false,
     val isLiked: Boolean = false,
     val minimalQuickFilterEnabled: Boolean = false,
+    /** Set while a playlist's More like this rail built the queue: the like slot adds to that playlist instead. */
+    val suggestionAdd: SuggestionAdd? = null,
 ) {
+    /** True when the like slot is an add-to-playlist control rather than a like. */
+    val isSuggestionAdd: Boolean get() = suggestionAdd != null
     val currentSong: Song? get() = playback.currentSong
     val isPlaying: Boolean get() = playback.isPlaying || playback.isBuffering
     val isBuffering: Boolean get() = playback.isBuffering
@@ -72,6 +76,11 @@ data class PlayerUiState(
 
     val sleepTimerActive: Boolean get() = sleepTimer !is SleepTimerState.Inactive
 }
+
+data class SuggestionAdd(
+    val playlistName: String,
+    val added: Boolean,
+)
 
 fun formatTime(ms: Long): String {
     if (ms <= 0L) return "0:00"

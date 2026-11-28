@@ -24,8 +24,17 @@ interface RecommendationRepository {
 
     suspend fun analyzeSongRadio(input: String, limit: Int = 25): RecommendationAnalysis
 
-    /** Songs like [seed] without starting or touching Song Radio; for browsing, not for the queue. */
-    suspend fun relatedTracks(seed: RecommendationSeed, limit: Int = 25): RecommendationProviderResult
+    /**
+     * Songs like [seed] without starting or touching Song Radio; for browsing, not for the queue.
+     * [excludeIds] are provider ids to leave out, [fresh] asks for songs past what a cached page already holds,
+     * and songs the user played recently or skipped repeatedly are dropped either way.
+     */
+    suspend fun relatedTracks(
+        seed: RecommendationSeed,
+        limit: Int = 25,
+        excludeIds: Set<String> = emptySet(),
+        fresh: Boolean = false,
+    ): RecommendationProviderResult
 
     fun recordSongRadioSkip(remoteId: String)
 

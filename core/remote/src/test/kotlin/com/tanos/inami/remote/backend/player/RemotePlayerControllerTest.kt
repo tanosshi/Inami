@@ -427,7 +427,11 @@ class RemotePlayerControllerTest {
         override val state: StateFlow<PlaybackState> = MutableStateFlow(PlaybackState())
         override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) { calls++ }
         override fun playNext(spec: MediaItemSpec) { calls++ }
-        override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) { calls++ }
+        override fun setPendingStreamQueue(
+            items: List<MediaItemSpec>,
+            startIndex: Int,
+            suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist?,
+        ) { calls++ }
         override fun play() { calls++ }
         override fun pause() { calls++ }
         override fun seekTo(positionMs: Long) { calls++ }

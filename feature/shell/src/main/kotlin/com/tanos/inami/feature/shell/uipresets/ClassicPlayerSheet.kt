@@ -383,6 +383,7 @@ fun ClassicPlayerSheetContent(
                 addToPlaylistEnabled = song != null && song.source != SongSource.STREAM && policy.playlistEditing,
                 onToggleLike = onToggleLike,
                 onAddToPlaylist = onAddToPlaylist,
+                suggestionAdd = state.suggestionAdd,
             )
         },
         chips = {
