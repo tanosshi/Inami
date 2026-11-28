@@ -101,6 +101,8 @@ import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Lyrics
@@ -1237,7 +1239,8 @@ private fun SeekBar(
 }
 
 private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (this) {
-    PlayerCustomAction.LIKE -> if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { if (it.added) Icons.Filled.Check else Icons.Filled.Add }
+        ?: if (state.isLiked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
     PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
     PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
     PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
@@ -1248,7 +1251,7 @@ private fun PlayerCustomAction.icon(state: PlayerUiState): ImageVector = when (t
 }
 
 internal fun PlayerCustomAction.isActive(state: PlayerUiState, lyricsShown: Boolean): Boolean = when (this) {
-    PlayerCustomAction.LIKE -> state.isLiked
+    PlayerCustomAction.LIKE -> state.suggestionAdd?.added ?: state.isLiked
     PlayerCustomAction.SLEEP_TIMER -> state.sleepTimerActive
     PlayerCustomAction.AMBIENCE -> state.ambienceOn
     PlayerCustomAction.LYRICS -> lyricsShown
@@ -1258,7 +1261,9 @@ internal fun PlayerCustomAction.isActive(state: PlayerUiState, lyricsShown: Bool
 }
 
 internal fun PlayerCustomAction.displayLabel(state: PlayerUiState, lyricsShown: Boolean): String = when (this) {
-    PlayerCustomAction.LIKE -> if (state.isLiked) "Unlike" else "Like"
+    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { add ->
+        if (add.added) "In ${add.playlistName}" else "Add to ${add.playlistName}"
+    } ?: if (state.isLiked) "Unlike" else "Like"
     PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
     PlayerCustomAction.LYRICS -> if (lyricsShown) "Hide lyrics" else "Show lyrics"
     PlayerCustomAction.QUEUE -> "Queue"

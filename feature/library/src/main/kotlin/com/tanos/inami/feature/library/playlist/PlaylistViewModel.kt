@@ -15,6 +15,7 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.data.PlaylistResolveController
+import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.StreamingRepository
@@ -25,7 +26,10 @@ import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
+import com.tanos.inami.model.RecommendationCandidate
+import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
@@ -44,7 +48,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.sync.Mutex
@@ -78,6 +84,7 @@ class PlaylistViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     private val missingSongRecovery: MissingSongRecovery,
     private val autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
+    private val recommendationRepository: RecommendationRepository,
 ) : ViewModel() {
 
     private val autoPlaylistStatus: StateFlow<Map<com.tanos.inami.model.AutoPlaylistKind, com.tanos.inami.data.AutoPlaylistStatus>> =
@@ -122,6 +129,9 @@ class PlaylistViewModel @Inject constructor(
     private val _detail = MutableStateFlow(PlaylistDetailState())
     val detail: StateFlow<PlaylistDetailState> = _detail.asStateFlow()
 
+    private val _recommendations = MutableStateFlow(PlaylistRecommendationsUi())
+    val recommendations: StateFlow<PlaylistRecommendationsUi> = _recommendations.asStateFlow()
+
     private val _importState = MutableStateFlow<PlaylistImportState>(PlaylistImportState.Idle)
     val importState: StateFlow<PlaylistImportState> = _importState.asStateFlow()
 
@@ -141,6 +151,10 @@ class PlaylistViewModel @Inject constructor(
     private var detailTracksJob: Job? = null
     private var detailOnlineJob: Job? = null
     private var detailAvailabilityJob: Job? = null
+    private var recommendationJob: Job? = null
+    private var recommendationPlaylistId: Long? = null
+    private var recommendationRound = 0
+    private val shownRecommendationIds = mutableSetOf<String>()
     private val streamPrefetches = mutableSetOf<String>()
     private val newPipeOnlyResolves = mutableSetOf<String>()
     private val prefetchJobs = mutableListOf<Job>()
@@ -194,6 +208,7 @@ class PlaylistViewModel @Inject constructor(
                 }
             } finally {
                 updateDetailIfCurrent(playlistId) { it.copy(refreshing = false) }
+                refreshPlaylistRecommendations()
             }
         }
     }
@@ -980,6 +995,222 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track)) }
     }
 
+    /**
+     * Fills the rail under the songs with online tracks related to the playlist's own artists.
+     * Runs once per open: a failure keeps the retry row, and a hidden rail means nothing to show.
+     */
+    fun loadRecommendations() {
+        val playlistId = _detail.value.playlistId ?: return
+        val detail = _detail.value
+        if (detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) return
+        if (detail.tracks.size + detail.onlineTracks.size + detail.pendingTracks.size <= MIN_PLAYLIST_TRACKS_FOR_RECOMMENDATIONS) {
+            resetRecommendations()
+            return
+        }
+        if (!settings.value.streamingEnabled) {
+            resetRecommendations()
+            return
+        }
+        if (recommendationPlaylistId != playlistId) {
+            shownRecommendationIds.clear()
+            recommendationRound = 0
+            recommendationPlaylistId = playlistId
+        } else if (recommendationJob?.isActive == true || _recommendations.value.status == PlaylistRecommendationStatus.Ready) {
+            return
+        }
+        startRecommendationLoad()
+    }
+
+    /** One rail load: seeds for the current round, everything shown so far excluded, refreshing when asked. */
+    private fun startRecommendationLoad() {
+        recommendationJob?.cancel()
+        _recommendations.value = PlaylistRecommendationsUi(status = PlaylistRecommendationStatus.Loading)
+        val detail = _detail.value
+        val fresh = recommendationRound > 0
+        recommendationJob = viewModelScope.launch {
+            val loadStartedAt = android.os.SystemClock.elapsedRealtime()
+            val seeds = playlistRecommendationSeeds(
+                tracks = detail.tracks,
+                onlineTracks = detail.onlineTracks,
+                limit = PLAYLIST_RECOMMENDATION_SEEDS,
+                offset = recommendationRound * PLAYLIST_RECOMMENDATION_SEEDS,
+            )
+            if (seeds.isEmpty()) {
+                _recommendations.value = PlaylistRecommendationsUi()
+                return@launch
+            }
+            val excludedKeys = buildSet {
+                detail.tracks.forEach { add(recommendationIdentityKey(it.artist, it.title)) }
+                detail.onlineTracks.forEach { add(recommendationIdentityKey(it.artist, it.title)) }
+                seeds.forEach { add(recommendationIdentityKey(it.artist, it.title)) }
+            }
+            val excludedIds = buildSet {
+                detail.onlineTracks.forEach { add(it.sourceId) }
+                addAll(shownRecommendationIds)
+            }
+            // Each seed publishes as soon as it answers: the first cards no longer wait for the slowest seed.
+            coroutineScope {
+                val answers = Channel<Pair<Boolean, List<RecommendationCandidate>>>(Channel.UNLIMITED)
+                seeds.forEach { seed ->
+                    launch {
+                        val result = recommendationRepository.relatedTracks(
+                            seed = seed,
+                            limit = RECOMMENDATION_SEED_LIMIT,
+                            excludeIds = excludedIds,
+                            fresh = fresh,
+                        )
+                        val success = result is RecommendationProviderResult.Success
+                        val candidates = (result as? RecommendationProviderResult.Success)?.page?.candidates
+                        answers.send(success to candidates.orEmpty())
+                    }
+                }
+                val batches = ArrayList<List<RecommendationCandidate>>(seeds.size)
+                var answered = 0
+                repeat(seeds.size) {
+                    val (success, candidates) = answers.receive()
+                    answered++
+                    val firstAnswer = _recommendations.value.items.isEmpty()
+                    if (success && candidates.isNotEmpty()) batches += candidates
+                    publishRecommendations(
+                        batches = batches,
+                        excludedKeys = excludedKeys,
+                        excludedIds = excludedIds,
+                        finished = answered == seeds.size,
+                    )
+                    if (firstAnswer && _recommendations.value.items.isNotEmpty()) {
+                        android.util.Log.d(
+                            "InamiRail",
+                            "first cards in ${android.os.SystemClock.elapsedRealtime() - loadStartedAt}ms",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Merges whatever has answered so far; a song added mid-load never becomes a card. */
+    private fun publishRecommendations(
+        batches: List<List<RecommendationCandidate>>,
+        excludedKeys: Set<String>,
+        excludedIds: Set<String>,
+        finished: Boolean,
+    ) {
+        val presentIds = _detail.value.onlineTracks.mapTo(hashSetOf()) { it.sourceId }
+        val items = mergeRecommendationCandidates(batches, excludedKeys, excludedIds + presentIds)
+            .map { it.toRemoteTrack() }
+        shownRecommendationIds += items.mapTo(hashSetOf()) { it.sourceId }
+        val status = when {
+            items.isNotEmpty() -> PlaylistRecommendationStatus.Ready
+            !finished -> PlaylistRecommendationStatus.Loading
+            batches.isEmpty() -> PlaylistRecommendationStatus.Failed
+            else -> PlaylistRecommendationStatus.Hidden
+        }
+        _recommendations.value = PlaylistRecommendationsUi(status = status, items = items)
+    }
+
+    /** Adds the online song straight to the playlist; the card shows a check until the row lands. */
+    fun addRecommendation(track: RemoteTrack) {
+        val playlistId = _detail.value.playlistId ?: return
+        if (_recommendations.value.status != PlaylistRecommendationStatus.Ready) return
+        if (track.sourceId in _recommendations.value.addedIds) return
+        _recommendations.update { it.copy(addedIds = it.addedIds + track.sourceId, message = null) }
+        viewModelScope.launch {
+            val added = runCatching { playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track)) }
+            if (added.isFailure) {
+                _recommendations.update {
+                    it.copy(
+                        addedIds = it.addedIds - track.sourceId,
+                        message = added.exceptionOrNull()?.userMessage ?: "Couldn’t add that song.",
+                    )
+                }
+                return@launch
+            }
+            delay(RECOMMENDATION_ADD_FEEDBACK_MS)
+            if (_detail.value.playlistId != playlistId) return@launch
+            _recommendations.update { state ->
+                val remaining = state.items.filterNot { item -> item.sourceId == track.sourceId }
+                state.copy(
+                    status = if (remaining.isEmpty()) {
+                        PlaylistRecommendationStatus.Hidden
+                    } else {
+                        PlaylistRecommendationStatus.Ready
+                    },
+                    items = remaining,
+                    addedIds = state.addedIds - track.sourceId,
+                )
+            }
+        }
+    }
+
+    /** Rebuilds the rail from the playlist as it is now, for the header's refresh button and pull-to-refresh. */
+    fun refreshPlaylistRecommendations() {
+        recommendationPlaylistId = _detail.value.playlistId ?: return
+        // Every refresh moves to the next round of seeds and keeps everything already shown out of the row.
+        recommendationRound++
+        startRecommendationLoad()
+    }
+
+    /** Plays the rail in the order shown, so a tapped card keeps its neighbours in the queue. */
+    fun playRecommendation(track: RemoteTrack) {
+        val shown = _recommendations.value.items
+        val index = shown.indexOfFirst { it.sourceId == track.sourceId }
+        val queue = if (index < 0) listOf(track) else shown
+        val start = if (index < 0) 0 else index
+        playerController.setPendingStreamQueue(
+            items = queue.map { it.toPendingStreamSpec() },
+            startIndex = start,
+            // The player's like slot edits the playlist this rail belongs to while these songs play.
+            suggestionPlaylist = _detail.value.playlist?.let { playlist ->
+                com.tanos.inami.model.SuggestionPlaylist(
+                    playlistId = playlist.id,
+                    playlistName = playlist.name,
+                    trackIds = queue.mapTo(HashSet()) { it.sourceId },
+                )
+            },
+        )
+    }
+
+    /** A rail song added from anywhere, including the player's plus, leaves the rail instead of lingering on it. */
+    private fun pruneAddedRecommendations(onlineTracks: List<RemoteTrack>) {
+        val state = _recommendations.value
+        if (state.items.isEmpty()) return
+        val presentIds = onlineTracks.mapTo(hashSetOf()) { it.sourceId }
+        val remaining = state.items.filterNot { it.sourceId in presentIds }
+        if (remaining.size == state.items.size) return
+        _recommendations.update {
+            it.copy(
+                status = if (remaining.isEmpty()) PlaylistRecommendationStatus.Hidden else it.status,
+                items = remaining,
+                addedIds = it.addedIds - presentIds,
+            )
+        }
+    }
+
+    fun dismissRecommendationMessage() {
+        _recommendations.update { it.copy(message = null) }
+    }
+
+    private fun resetRecommendations() {
+        recommendationJob?.cancel()
+        recommendationJob = null
+        recommendationPlaylistId = null
+        recommendationRound = 0
+        shownRecommendationIds.clear()
+        _recommendations.value = PlaylistRecommendationsUi()
+    }
+
+    private fun RecommendationCandidate.toRemoteTrack(): RemoteTrack = RemoteTrack(
+        sourceId = remoteId,
+        sourceUrl = sourceUrl ?: "https://www.youtube.com/watch?v=$remoteId",
+        title = title,
+        artist = artists.filter { it.isNotBlank() }.joinToString(", ").ifBlank { null },
+        album = album,
+        durationMs = durationMs ?: 0L,
+        thumbnailUrl = artworkUrl,
+        backend = StreamSource.NEWPIPE,
+        youtubeInfo = com.tanos.inami.model.YouTubeMusicResultInfo(videoId = remoteId),
+    )
+
     fun removeFromPlaylist(playlistId: Long, songId: Long) {
         viewModelScope.launch { playlistRepository.removeFromPlaylist(playlistId, songId) }
     }
@@ -997,6 +1228,7 @@ class PlaylistViewModel @Inject constructor(
     fun observeDetail(playlistId: Long) {
         clearDetailObservers()
         _detail.value = PlaylistDetailState(playlistId = playlistId)
+        resetRecommendations()
         observeDetailAvailability(playlistId)
         resolveController.fillMissingCovers(playlistId)
 
@@ -1097,6 +1329,7 @@ class PlaylistViewModel @Inject constructor(
                             )
                         }
                     }
+                    pruneAddedRecommendations(update.onlineTracks)
                     prefetchStreamingTracks(update.onlineTracks)
                     if (update.link != null) {
                         refreshLinkedOnlineTracksIfNeeded(playlistId)
@@ -1306,6 +1539,9 @@ class PlaylistViewModel @Inject constructor(
     private companion object {
         const val MAX_STREAM_PREFETCH_COUNT = 24
         const val BULK_IMPORT_CONCURRENCY = 3
+        const val RECOMMENDATION_SEED_LIMIT = 20
+        const val PLAYLIST_RECOMMENDATION_SEEDS = 2
+        const val RECOMMENDATION_ADD_FEEDBACK_MS = 650L
     }
 }
 

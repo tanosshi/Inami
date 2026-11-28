@@ -188,6 +188,7 @@ fun PlaylistBuilderScreen(
     }
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
+    val recommendations by viewModel.recommendations.collectAsStateWithLifecycle()
     val resolveLogs by viewModel.resolveLogs.collectAsStateWithLifecycle()
     val resolveEnginesAvailable = appSettings.streamingEnabled || appSettings.soulseekSearchEnabled
     val playCounts by remember(playlistId) { viewModel.autoPlaylistPlayCounts(playlistId) }
@@ -255,6 +256,12 @@ fun PlaylistBuilderScreen(
             onOnlineProperties = onOpenOnlineSongProperties,
         ),
         playingSongId = playbackState.currentSong?.id,
+        recommendations = recommendations,
+        onLoadRecommendations = viewModel::loadRecommendations,
+        onRefreshRecommendations = viewModel::refreshPlaylistRecommendations,
+        onPlayRecommendation = viewModel::playRecommendation,
+        onAddRecommendation = viewModel::addRecommendation,
+        onDismissRecommendationMessage = viewModel::dismissRecommendationMessage,
         resolveLogs = resolveLogs,
         onResolveNotFound = detail.playlist?.importLog
             ?.takeIf { it.notFound.isNotEmpty() && resolveEnginesAvailable }
@@ -442,6 +449,12 @@ private fun PlaylistBuilderContent(
     onRecoverMissingSong: ((Song) -> Unit)? = null,
     onAddMissingAsOnline: ((Song) -> Unit)? = null,
     onDismissRecovery: (Long) -> Unit = {},
+    recommendations: PlaylistRecommendationsUi = PlaylistRecommendationsUi(),
+    onLoadRecommendations: () -> Unit = {},
+    onRefreshRecommendations: () -> Unit = {},
+    onPlayRecommendation: (RemoteTrack) -> Unit = {},
+    onAddRecommendation: (RemoteTrack) -> Unit = {},
+    onDismissRecommendationMessage: () -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -480,6 +493,10 @@ private fun PlaylistBuilderContent(
     val allSelected = allSelectableCount > 0 && selectionCount == allSelectableCount
 
     val motion = InamiMotion.current
+
+    LaunchedEffect(detail.playlistId, detail.tracks.size, detail.onlineTracks.size, detail.pendingTracks.size) {
+        onLoadRecommendations()
+    }
 
     fun clearSelection() {
         selectedSongIds = emptySet()
@@ -649,6 +666,11 @@ private fun PlaylistBuilderContent(
                 showCovers = showCovers,
                 onlineTracks = shownOnlineTracks,
                 pendingTracks = detail.pendingTracks,
+                recommendations = recommendations,
+                onRecommendationPlay = onPlayRecommendation,
+                onRecommendationAdd = onAddRecommendation,
+                onRecommendationsRefresh = onRefreshRecommendations,
+                onDismissRecommendationMessage = onDismissRecommendationMessage,
                 onlineLoading = detail.onlineLoading,
                 contentPadding = contentPadding,
                 onRetryPendingTrack = { item -> retryItems = listOf(item) },
@@ -885,6 +907,12 @@ private fun PlaylistBuilderContent(
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
                 }
                 add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
+                // Rows synced from YouTube Music belong to the remote playlist; only this playlist's own online rows can go.
+                if (isOnlineOnly || detail.crossSyncLink == null) {
+                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
+                        onRemoveSelection(emptySet(), setOf(track.sourceId))
+                    })
+                }
                 add(SheetOption("Select", Icons.Filled.CheckCircle) {
                     selectedOnlineTrackIds = selectedOnlineTrackIds + track.sourceId
                 })
@@ -1259,6 +1287,11 @@ private fun PlaylistTrackList(
     showCovers: Boolean,
     onlineTracks: List<RemoteTrack>,
     pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
+    recommendations: PlaylistRecommendationsUi = PlaylistRecommendationsUi(),
+    onRecommendationPlay: (RemoteTrack) -> Unit = {},
+    onRecommendationAdd: (RemoteTrack) -> Unit = {},
+    onRecommendationsRefresh: () -> Unit = {},
+    onDismissRecommendationMessage: () -> Unit = {},
     onlineLoading: Boolean,
     contentPadding: PaddingValues = PaddingValues(),
     onPlay: () -> Unit,
@@ -1502,6 +1535,17 @@ private fun PlaylistTrackList(
                         if (selectionActive) onToggleOnlineTrackSelection(track.sourceId) else onOnlineTrackClick(track)
                     },
                     onOptions = { onOnlineOptions(track) },
+                )
+            }
+        }
+        if (!selectionActive && recommendations.status != PlaylistRecommendationStatus.Hidden) {
+            item(key = "playlist_recommendations") {
+                PlaylistRecommendationSection(
+                    state = recommendations,
+                    onPlay = onRecommendationPlay,
+                    onAdd = onRecommendationAdd,
+                    onRefresh = onRecommendationsRefresh,
+                    onDismissMessage = onDismissRecommendationMessage,
                 )
             }
         }

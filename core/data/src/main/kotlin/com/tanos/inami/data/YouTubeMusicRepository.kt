@@ -23,7 +23,12 @@ interface YouTubeMusicRepository {
     suspend fun searchTrack(query: String): Result<RemoteTrack?>
 
     suspend fun trackArtist(videoId: String): String? = null
-    suspend fun startRadio(seedVideoId: String, limit: Int = 25): RecommendationProviderResult =
+    /** [fresh] skips the in-memory page cache, for a refresh that wants songs not shown yet. */
+    suspend fun startRadio(
+        seedVideoId: String,
+        limit: Int = 25,
+        fresh: Boolean = false,
+    ): RecommendationProviderResult =
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
     suspend fun continueRadio(
         continuation: String,

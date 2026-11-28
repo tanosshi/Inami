@@ -455,6 +455,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
     override suspend fun startRadio(
         seedVideoId: String,
         limit: Int,
+        fresh: Boolean,
     ): RecommendationProviderResult = withContext(ioDispatcher) {
         require(seedVideoId.matches(YOUTUBE_VIDEO_ID)) { "Invalid YouTube video ID." }
         val cookies = savedCookies().orEmpty()
@@ -463,8 +464,10 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         } else {
             YouTubeRecommendationMode.AUTHENTICATED
         }
-        cachedRadioPage(seedVideoId, requestedMode)?.let {
-            return@withContext RecommendationProviderResult.Success(it, requestCount = 0)
+        if (!fresh) {
+            cachedRadioPage(seedVideoId, requestedMode)?.let {
+                return@withContext RecommendationProviderResult.Success(it, requestCount = 0)
+            }
         }
         val primary = requestRadio(
             payload = buildRadioBody(seedVideoId),

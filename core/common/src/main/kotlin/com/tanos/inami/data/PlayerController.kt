@@ -47,7 +47,11 @@ interface PlayerController {
     /** Whether the player surface can show a fresh mix offer right now; offers are dropped while it cannot. */
     fun setFreshMixSurfaceVisible(visible: Boolean) = Unit
     fun playNext(spec: MediaItemSpec)
-    fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int)
+    fun setPendingStreamQueue(
+        items: List<MediaItemSpec>,
+        startIndex: Int,
+        suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist? = null,
+    )
     fun connect() = Unit
     fun play()
     fun pause()

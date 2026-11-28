@@ -541,6 +541,9 @@ class PlayerControllerImpl @Inject constructor(
         resetStreamPreload()
         resetSmartFallbackPreparation(resetSession = true)
         pendingStreamMediaId = null
+        if (_state.value.suggestionPlaylist != null) {
+            _state.value = _state.value.copy(suggestionPlaylist = null)
+        }
         ensureConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
             val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
@@ -904,7 +907,11 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) {
+    override fun setPendingStreamQueue(
+        items: List<MediaItemSpec>,
+        startIndex: Int,
+        suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist?,
+    ) {
         if (!streamingRepository.isAvailable) return setQueue(items, startIndex)
         restartListeningStreak()
         recommendationRepository.get().clearSongRadio()
@@ -917,6 +924,7 @@ class PlayerControllerImpl @Inject constructor(
         val safeIndex = startIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))
         pendingStreamMediaId = items.getOrNull(safeIndex)?.id
         _state.value = _state.value.copy(
+            suggestionPlaylist = suggestionPlaylist,
             currentSong = queue.getOrNull(safeIndex),
             queue = queue,
             currentIndex = safeIndex,

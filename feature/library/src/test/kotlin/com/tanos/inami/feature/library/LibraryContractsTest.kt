@@ -119,6 +119,7 @@ class LibraryContractsTest {
             autoPlaylistRepository = mockk<com.tanos.inami.data.AutoPlaylistRepository>(relaxed = true) {
                 every { observeStatus() } returns flowOf(emptyMap())
             },
+            recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
         )
         var created: Long? = null
         viewModel.createPlaylist("   ") { created = it }
