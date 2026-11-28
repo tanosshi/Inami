@@ -137,6 +137,53 @@ class HomeTasteBlendTest {
         assertTrue(today.keys != tomorrow.keys)
     }
 
+    @Test
+    fun `random order keeps every song and reshuffles with a new seed`() {
+        val ids = (1L..12L).toList()
+
+        val first = weightedRandomOrder(ids, emptyMap(), emptyMap(), seed = 11L, limit = 12)
+
+        assertEquals(ids.toSet(), first.toSet())
+        assertEquals(first, weightedRandomOrder(ids, emptyMap(), emptyMap(), seed = 11L, limit = 12))
+        assertTrue(first != weightedRandomOrder(ids, emptyMap(), emptyMap(), seed = 12L, limit = 12))
+        assertEquals(5, weightedRandomOrder(ids, emptyMap(), emptyMap(), seed = 3L, limit = 5).size)
+    }
+
+    @Test
+    fun `usually played now rises to the front more often than its rank alone allows`() {
+        val ids = (1L..10L).toList()
+        val habits = mapOf(10L to 1f)
+        val seeds = 1L..200L
+
+        val withHabit = seeds.count { seed -> weightedRandomOrder(ids, emptyMap(), habits, seed, limit = 10).first() == 10L }
+        val withoutHabit = seeds.count { seed -> weightedRandomOrder(ids, emptyMap(), emptyMap(), seed, limit = 10).first() == 10L }
+        val leading = seeds.count { seed -> 10L in weightedRandomOrder(ids, emptyMap(), habits, seed, limit = 10).take(3) }
+
+        assertTrue("usually played now was first $withHabit times against $withoutHabit", withHabit > withoutHabit * 2)
+        assertTrue("usually played now reached the first three $leading times", leading > 100)
+    }
+
+    @Test
+    fun `a few plays at this hour do not shift the draw`() {
+        assertTrue(habitAffinityWeights(mapOf(1L to 4.0), poolSize = 30).isEmpty())
+        assertTrue(habitAffinityWeights(emptyMap(), poolSize = 30).isEmpty())
+        assertTrue(habitAffinityWeights(mapOf(1L to 0.0), poolSize = 30).isEmpty())
+        assertTrue(habitAffinityWeights(mapOf(1L to 4.0), poolSize = 0).isEmpty())
+    }
+
+    @Test
+    fun `habit weights follow coverage and never exceed the strongest song`() {
+        val scores = mapOf(1L to 8.0, 2L to 4.0)
+
+        val full = habitAffinityWeights(scores, poolSize = 2)
+        val thin = habitAffinityWeights(scores, poolSize = 10)
+
+        assertEquals(1f, full.getValue(1L), 0.0001f)
+        assertEquals(0.5f, full.getValue(2L), 0.0001f)
+        assertTrue(thin.getValue(1L) < full.getValue(1L))
+        assertTrue(thin.getValue(1L) > thin.getValue(2L))
+    }
+
     private fun song(id: Long, title: String, artist: String) =
         Song(id = id, title = title, artist = artist, album = "", durationMs = 0L, sourceUri = "content://$id")
 }

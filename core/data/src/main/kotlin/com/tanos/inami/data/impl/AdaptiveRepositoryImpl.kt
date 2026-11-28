@@ -257,6 +257,10 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                 settings.setAutomaticSleepTimerEnabled(true)
             }
             AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> settings.setAutoTranslateLyrics(true)
+            AdaptiveSuggestionKind.SKIP_AWARE_RANKING ->
+                settings.updateListeningHabits { it.copy(skipAwareRanking = true) }
+            AdaptiveSuggestionKind.SMART_SHUFFLE -> settings.setSmartShuffleEnabled(true)
+            AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> settings.setDownloadOnWifiOnly(true)
         }
     }
 
@@ -265,6 +269,10 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
         when (kind) {
             AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> settings.setAutomaticSleepTimerEnabled(false)
             AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> settings.setAutoTranslateLyrics(false)
+            AdaptiveSuggestionKind.SKIP_AWARE_RANKING ->
+                settings.updateListeningHabits { it.copy(skipAwareRanking = false) }
+            AdaptiveSuggestionKind.SMART_SHUFFLE -> settings.setSmartShuffleEnabled(false)
+            AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> settings.setDownloadOnWifiOnly(false)
         }
     }
 
@@ -323,8 +331,14 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
 
     private suspend fun readHabits(nowMs: Long, settings: AppSettings): Habits {
         val source = telemetry.get()
-        val recent = source.totalsSince(nowMs - HABIT_WINDOW_MS, setOf("wait", "lyricsScreen"))
+        val recent = source.totalsSince(
+            nowMs - HABIT_WINDOW_MS,
+            setOf("wait", "lyricsScreen", "skip15", "fullPlay", "playerMode", "download"),
+        )
         fun total(category: String, key: String): TelemetryTotal? = recent.firstOrNull { it.category == category && it.key == key }
+        fun counted(category: String, keyPrefix: String = ""): Long = recent
+            .filter { it.category == category && it.key.startsWith(keyPrefix) }
+            .sumOf { it.count }
 
         val streamLoads = total("wait", "loadCount:STREAM")?.count ?: 0L
         val streamLoadMs = total("wait", "loadMs:STREAM")?.value ?: 0L
@@ -341,6 +355,24 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
             }
             if (!settings.autoTranslateLyrics && translateTaps >= AdaptivePolicy.TRANSLATE_TAPS) {
                 add(AdaptivePolicy.translateSuggestion(translateTaps))
+            }
+            if (!settings.listeningHabits.skipAwareRanking) {
+                AdaptivePolicy.skipAwareSuggestion(
+                    skips = counted("skip15", "song:"),
+                    fullPlays = counted("fullPlay", "song:"),
+                )?.let(::add)
+            }
+            if (!settings.smartShuffleEnabled) {
+                AdaptivePolicy.smartShuffleSuggestion(
+                    shuffleOns = total("playerMode", "shuffleOn")?.count ?: 0L,
+                    modeChanges = counted("playerMode", "shuffle"),
+                )?.let(::add)
+            }
+            if (!settings.downloadOnWifiOnly) {
+                AdaptivePolicy.wifiOnlySuggestion(
+                    failures = counted("download", "failed:"),
+                    starts = counted("download", "start:"),
+                )?.let(::add)
             }
         }
         val opens = source.totalsSince(nowMs - SHORTCUT_WINDOW_MS, setOf("settingsSection")).associate { it.key to it.count }

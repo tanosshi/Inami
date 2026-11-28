@@ -31,6 +31,11 @@ internal object AdaptivePolicy {
     const val SLOW_STREAM_LOADS = 8
     const val SLOW_STREAM_AVERAGE_MS = 2_500L
     const val TRANSLATE_TAPS = 6
+    const val SKIP_SAMPLE_MIN = 10
+    const val SKIP_SHARE_PERCENT = 20
+    const val SHUFFLE_MIN = 8
+    const val SHUFFLE_SHARE_PERCENT = 60
+    const val DOWNLOAD_FAILURES = 2
     const val SHORTCUT_MIN_OPENS = 3
     const val SHORTCUTS = 3
     const val FAST_STREAM_STARTS = "fastStreamStarts"
@@ -234,6 +239,46 @@ internal object AdaptivePolicy {
         actionLabel = "Translate automatically",
     )
 
+    /** At least [SKIP_SAMPLE_MIN] ended listens, of which [SKIP_SHARE_PERCENT] % or more were skipped inside 15 s. */
+    fun skipAwareSuggestion(skips: Long, fullPlays: Long): AdaptiveSuggestion? {
+        val listens = skips + fullPlays
+        if (skips < SKIP_SAMPLE_MIN || listens <= 0L) return null
+        val percent = skips * 100 / listens
+        if (percent < SKIP_SHARE_PERCENT) return null
+        return AdaptiveSuggestion(
+            kind = AdaptiveSuggestionKind.SKIP_AWARE_RANKING,
+            title = "Rank skipped songs lower",
+            detail = "You skipped $percent% of songs in their first 15 seconds over the last two weeks. " +
+                "Songs you skip early can rank lower in Most played, Usually played now, Smart Shuffle and auto playlists.",
+            actionLabel = "Turn on",
+        )
+    }
+
+    /** Shuffle was turned on in [SHUFFLE_SHARE_PERCENT] % of at least [SHUFFLE_MIN] mode changes. */
+    fun smartShuffleSuggestion(shuffleOns: Long, modeChanges: Long): AdaptiveSuggestion? {
+        if (shuffleOns < SHUFFLE_MIN || modeChanges <= 0L) return null
+        if (shuffleOns * 100 < modeChanges * SHUFFLE_SHARE_PERCENT) return null
+        return AdaptiveSuggestion(
+            kind = AdaptiveSuggestionKind.SMART_SHUFFLE,
+            title = "Shuffle songs that fit",
+            detail = "You turn shuffle on ${shuffleOns * 100 / modeChanges}% of the times you change the player mode. " +
+                "Smart Shuffle orders the queue by genre, energy and how often you play a song instead of fully at random.",
+            actionLabel = "Use Smart Shuffle",
+        )
+    }
+
+    /** Downloads failed [DOWNLOAD_FAILURES] times or more in the window, after at least one attempt. */
+    fun wifiOnlySuggestion(failures: Long, starts: Long): AdaptiveSuggestion? {
+        if (failures < DOWNLOAD_FAILURES || starts <= 0L) return null
+        return AdaptiveSuggestion(
+            kind = AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS,
+            title = "Download on Wi-Fi only",
+            detail = "$failures downloads failed in the last two weeks. Limiting downloads to Wi-Fi keeps them " +
+                "from breaking on mobile data.",
+            actionLabel = "Limit to Wi-Fi",
+        )
+    }
+
     fun appliedChange(suggestion: AdaptiveSuggestion, nowMs: Long) = AdaptiveChange(
         "${AdaptiveChangeKind.SUGGESTION_APPLIED.name}:${suggestion.kind.name}:$nowMs",
         nowMs,
@@ -242,10 +287,16 @@ internal object AdaptivePolicy {
         when (suggestion.kind) {
             AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> "Bedtime sleep timer on"
             AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> "Lyrics translate automatically"
+            AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> "Skip-aware ranking on"
+            AdaptiveSuggestionKind.SMART_SHUFFLE -> "Smart shuffle on"
+            AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> "Downloads wait for Wi-Fi"
         },
         when (suggestion.kind) {
             AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> "A sleep timer starts around ${clock(suggestion.value)} when music is still playing."
             AdaptiveSuggestionKind.AUTO_TRANSLATE_LYRICS -> "Translations show as soon as lyrics open."
+            AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> "Songs you skip early rank lower in Most played, Usually played now, Smart Shuffle and auto playlists."
+            AdaptiveSuggestionKind.SMART_SHUFFLE -> "Shuffling now orders songs that fit together."
+            AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> "Downloads only start on unmetered networks."
         },
     )
 

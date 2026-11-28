@@ -16,6 +16,21 @@ import org.junit.Test
 
 class SmartShufflePlannerTest {
     @Test
+    fun onePlayAtThisHourCannotStandInForAHabit() {
+        val fluke = normaliseHabitAffinity(mapOf(7L to 0.95))
+        assertTrue(fluke.getValue(7L) < 0.4)
+
+        val habit = normaliseHabitAffinity(mapOf(7L to 12.0, 8L to 3.0))
+        assertTrue(habit.getValue(7L) > 0.8)
+        assertEquals(3.0 / 14.0, habit.getValue(8L), 0.01)
+        assertTrue(normaliseHabitAffinity(mapOf(1L to 200.0)).getValue(1L) > 0.95)
+
+        assertTrue(normaliseHabitAffinity(emptyMap()).isEmpty())
+        assertTrue(normaliseHabitAffinity(mapOf(7L to 0.0)).isEmpty())
+        assertTrue(normaliseHabitAffinity(mapOf(7L to -2.0)).isEmpty())
+    }
+
+    @Test
     fun orderContainsEveryIndexOnceAndPreservesTraversal() {
         val request = request(
             queue = (0 until 100).map(::item),

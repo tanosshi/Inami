@@ -34,14 +34,23 @@ class FreshMixSeedPicker @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
-    suspend fun pick(recentArtists: Collection<String>, recentSongIds: Set<Long>): Song? = withContext(ioDispatcher) {
+    suspend fun pick(
+        recentArtists: Collection<String>,
+        recentSongIds: Set<Long>,
+        preferredArtist: String? = null,
+    ): Song? = withContext(ioDispatcher) {
         val avoidArtists = recentArtists.mapTo(hashSetOf(), ::artistKey)
         val loved = buildList {
             addAll(playStats.observeTopSongs(TOP_SONGS).first().map { it.songId })
             addAll(favorites.observeFavorites().first().shuffled().take(FAVOURITES))
         }.distinct()
-        choose(music.getPlayableSongs(loved), avoidArtists, recentSongIds)
-            ?: choose(music.observeRecentlyAddedSongs(RECENTLY_ADDED).first(), avoidArtists, recentSongIds)
+        choose(music.getPlayableSongs(loved), avoidArtists, recentSongIds, preferredArtist = preferredArtist)
+            ?: choose(
+                music.observeRecentlyAddedSongs(RECENTLY_ADDED).first(),
+                avoidArtists,
+                recentSongIds,
+                preferredArtist = preferredArtist,
+            )
     }
 
     /** Most played and favourite library songs, most loved first, for the user to start a mix from. */
@@ -101,19 +110,28 @@ class FreshMixSeedPicker @Inject constructor(
         internal fun artistKey(artist: String): String =
             ArtistCredit.leadOn(artist, ARTIST_SEPARATORS).lowercase()
 
-        /** Keeps the order it is given (most loved first) and picks at random from the best few. */
+        /**
+         * Keeps the order it is given (most loved first) and picks at random from the best few. An artist the user
+         * has been looping is allowed back in and preferred: repeats are an affinity signal, not boredom.
+         */
         internal fun choose(
             candidates: List<Song>,
             avoidArtists: Set<String>,
             avoidSongIds: Set<Long>,
             random: Random = Random.Default,
+            preferredArtist: String? = null,
         ): Song? {
+            val preferred = preferredArtist?.let(::artistKey)?.takeIf(String::isNotEmpty)
             val fresh = candidates.filter { song ->
                 song.source == SongSource.LOCAL &&
                     song.id !in avoidSongIds &&
-                    artistKey(song.artist).let { it.isNotEmpty() && it !in avoidArtists }
+                    artistKey(song.artist).let { it.isNotEmpty() && (it !in avoidArtists || it == preferred) }
             }
-            return fresh.take(SHORTLIST).randomOrNull(random)
+            val shortlist = fresh.take(SHORTLIST)
+            if (preferred != null) {
+                shortlist.filter { artistKey(it.artist) == preferred }.randomOrNull(random)?.let { return it }
+            }
+            return shortlist.randomOrNull(random)
         }
     }
 }

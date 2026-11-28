@@ -2,6 +2,7 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.model.AdaptiveChangeKind
 import com.tanos.inami.model.AdaptiveState
+import com.tanos.inami.model.AdaptiveSuggestionKind
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
 import org.junit.Assert.assertEquals
@@ -28,6 +29,37 @@ class AdaptivePolicyTest {
         )
 
     private fun AdaptiveState.status(source: String) = sources["lyrics:$source"]?.status
+
+    @Test
+    fun `skip aware ranking needs a real skip habit`() {
+        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 9, fullPlays = 40))
+        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 10, fullPlays = 90))
+
+        val offered = AdaptivePolicy.skipAwareSuggestion(skips = 30, fullPlays = 70)
+
+        assertEquals(AdaptiveSuggestionKind.SKIP_AWARE_RANKING, offered?.kind)
+        assertTrue(offered!!.detail.contains("30%"))
+    }
+
+    @Test
+    fun `smart shuffle is only offered when shuffling is the norm`() {
+        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 7, modeChanges = 7))
+        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 8, modeChanges = 20))
+        assertEquals(
+            AdaptiveSuggestionKind.SMART_SHUFFLE,
+            AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 14, modeChanges = 20)?.kind,
+        )
+    }
+
+    @Test
+    fun `wifi only downloads need repeated failures after an attempt`() {
+        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 1, starts = 10))
+        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 3, starts = 0))
+        assertEquals(
+            AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS,
+            AdaptivePolicy.wifiOnlySuggestion(failures = 3, starts = 10)?.kind,
+        )
+    }
 
     @Test
     fun `a source that is never useful while others are gets slowed`() {
