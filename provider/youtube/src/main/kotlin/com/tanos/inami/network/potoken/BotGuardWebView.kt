@@ -83,6 +83,8 @@ internal class BotGuardWebView private constructor(
             val bridge = Bridge()
             val webView = WebView(context.applicationContext)
             webView.settings.javaScriptEnabled = true
+            // The token is minted under the same identity every consumer sends, so headers never disagree.
+            webView.settings.userAgentString = BotGuardProtocol.USER_AGENT
             webView.addJavascriptInterface(bridge, BRIDGE_NAME)
             webView.webViewClient = object : WebViewClient() {
                 override fun onPageFinished(view: WebView, url: String?) {

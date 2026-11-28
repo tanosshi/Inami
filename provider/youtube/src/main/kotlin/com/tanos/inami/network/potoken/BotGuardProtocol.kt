@@ -47,21 +47,19 @@ internal object BotGuardProtocol {
      * Reads a Create response. The challenge comes either as a plain array in the first slot, or scrambled in the
      * second: base64 whose every byte was shifted down by 97.
      */
-    fun parseChallenge(body: String): BotGuardChallenge {
-        val root = json.parseToJsonElement(body) as? JsonArray ?: error("BotGuard challenge is not an array")
+    fun parseChallenge(body: String): BotGuardChallenge? {
+        val root = runCatching { json.parseToJsonElement(body) as? JsonArray }.getOrNull() ?: return null
         val scrambled = (root.getOrNull(1) as? JsonPrimitive)?.takeIf { it.isString }?.content
         val fields = when {
-            scrambled != null -> json.parseToJsonElement(descramble(scrambled)) as? JsonArray
+            scrambled != null -> runCatching { json.parseToJsonElement(descramble(scrambled)) as? JsonArray }.getOrNull()
             else -> root.getOrNull(0) as? JsonArray
-        } ?: error("BotGuard challenge has no data")
-        return BotGuardChallenge(
-            program = fields.stringAt(PROGRAM) ?: error("BotGuard challenge has no program"),
-            globalName = fields.stringAt(GLOBAL_NAME) ?: error("BotGuard challenge has no global name"),
-            interpreterJavascript = fields.firstStringIn(WRAPPED_SCRIPT),
-            interpreterUrl = fields.firstStringIn(WRAPPED_URL),
-        ).also {
-            check(it.interpreterJavascript != null || it.interpreterUrl != null) { "BotGuard challenge has no interpreter" }
-        }
+        } ?: return null
+        val program = fields.stringAt(PROGRAM) ?: return null
+        val globalName = fields.stringAt(GLOBAL_NAME) ?: return null
+        val interpreterJavascript = fields.firstStringIn(WRAPPED_SCRIPT)
+        val interpreterUrl = fields.firstStringIn(WRAPPED_URL)
+        if (interpreterJavascript == null && interpreterUrl == null) return null
+        return BotGuardChallenge(program, globalName, interpreterJavascript, interpreterUrl)
     }
 
     fun parseIntegrityToken(body: String): IntegrityToken {

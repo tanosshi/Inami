@@ -21,6 +21,8 @@ data class PlaybackState(
     val onlineRadioOnHold: Boolean = false,
     val favoriteSongIds: Set<Long> = emptySet(),
     val playbackError: String? = null,
+    /** Every source that refused the current song, listed in the error dialog. */
+    val streamErrors: List<StreamFailure> = emptyList(),
     val playbackNotice: String? = null,
     val songRadioState: SongRadioState = SongRadioState.Idle,
     val freshMixPrompt: FreshMixPrompt = FreshMixPrompt.Hidden,

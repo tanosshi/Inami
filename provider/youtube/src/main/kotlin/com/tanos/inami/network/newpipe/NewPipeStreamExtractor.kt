@@ -27,6 +27,7 @@ import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.StreamingService
 import org.schabi.newpipe.extractor.search.SearchExtractor
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
+import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
@@ -36,7 +37,12 @@ class NewPipeStreamExtractor @Inject constructor(
     private val client: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val fallbackSettings: StreamingFallbackSettingsProvider,
+    poTokens: NewPipePoTokenProvider,
 ) : StreamExtractor {
+
+    init {
+        YoutubeStreamExtractor.setPoTokenProvider(poTokens)
+    }
 
     override val backend: StreamSource = StreamSource.NEWPIPE
 

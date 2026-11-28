@@ -61,6 +61,38 @@ class StreamStandInsTest {
     }
 
     @Test
+    fun `reads the artist from an uploader style title when the artist field is empty`() {
+        val uploaderTitle = track(
+            "yt",
+            title = "PinkPantheress - Passion (Official Audio) [feat. Ice Spice]",
+            artist = "Unknown",
+            durationMs = 150_000,
+        )
+
+        assertEquals("PinkPantheress Passion", standInQuery(uploaderTitle))
+        assertEquals(
+            listOf("sc"),
+            rankStandIns(uploaderTitle, listOf(track("sc", title = "Passion", artist = "PinkPantheress", durationMs = 151_000)))
+                .map { it.sourceId },
+        )
+    }
+
+    @Test
+    fun `reports why a candidate was rejected`() {
+        val ranking = rankStandInsDetailed(
+            wanted,
+            listOf(
+                track("remix", title = "Passion (Remix)", artist = "PinkPantheress", durationMs = 150_000),
+                track("other-artist", title = "Passion", artist = "Someone Else", durationMs = 150_000),
+            ),
+        )
+
+        assertTrue(ranking.candidates.isEmpty())
+        assertTrue(ranking.rejections.any { it.reason.contains("version") })
+        assertTrue(ranking.rejections.any { it.reason.contains("artist") })
+    }
+
+    @Test
     fun `query uses the lead artist and the title`() {
         assertEquals(
             "PinkPantheress Passion",

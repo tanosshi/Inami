@@ -7,9 +7,8 @@ import java.net.NetworkInterface
 
 /**
  * YouTube scores many residential IPv6 ranges as bots ("Sign in to confirm you're not a bot") while the same device
- * passes over IPv4, and its stream URLs are signed for the address that extracted them. YouTube hosts therefore
- * resolve to IPv4 whenever the device has an IPv4 path, so extraction and playback leave from the same address.
- * Every other host keeps the system order.
+ * passes over IPv4, and its stream URLs are signed for the address that extracted them. IPv4 addresses are therefore
+ * tried first for every host while IPv6 stays in the list, so an IPv6-only network still connects.
  */
 object YouTubeDns : ProviderDns {
     private val YOUTUBE_DOMAINS = listOf(
@@ -22,8 +21,8 @@ object YouTubeDns : ProviderDns {
 
     override fun lookup(hostname: String): List<InetAddress> {
         val addresses = Dns.SYSTEM.lookup(hostname)
-        if (!isYouTubeHost(hostname) || !hasIpv4Path()) return addresses
-        return addresses.filter { it is Inet4Address }.ifEmpty { addresses }
+        if (addresses.size < 2) return addresses
+        return addresses.sortedBy { if (it is Inet4Address) 0 else 1 }
     }
 
     override fun isCaptchaWallHost(host: String): Boolean = isYouTubeHost(host)
