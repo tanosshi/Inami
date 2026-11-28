@@ -10,46 +10,98 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Uploads from another service that are close enough to play in place of [wanted], best first. A stand-in must carry
- * every word of the wanted title, credit the wanted artist in its uploader or title, agree on duration when both are
- * known, and add no word that marks a different version (live, remix, cover, sped up...).
- */
-internal fun rankStandIns(wanted: RemoteTrack, candidates: List<RemoteTrack>): List<RemoteTrack> {
-    val titleWords = words(wanted.title) - NOISE_WORDS
-    if (titleWords.isEmpty()) return emptyList()
-    val artistWords = wanted.artist
-        ?.takeUnless { it.isBlank() || it.equals("Unknown", ignoreCase = true) }
-        ?.let { words(ArtistCredit.primary(it)) - NOISE_WORDS }
-        .orEmpty()
-    // Without an artist to confirm, only a matching length tells two same-titled songs apart.
-    if (artistWords.isEmpty() && wanted.durationMs <= 0L) return emptyList()
-    return candidates
-        .filter { candidate ->
-            val candidateTitle = words(candidate.title)
-            val candidateWords = candidateTitle + words(candidate.artist.orEmpty())
-            candidateWords.containsAll(titleWords) &&
-                candidateWords.containsAll(artistWords) &&
-                (candidateTitle - titleWords - artistWords).none { it in VERSION_WORDS } &&
-                durationsAgree(wanted.durationMs, candidate.durationMs, required = artistWords.isEmpty())
-        }
-        .sortedWith(
-            compareBy<RemoteTrack>(
-                { durationGapMs(wanted.durationMs, it.durationMs) },
-                { (words(it.title) - titleWords - artistWords - NOISE_WORDS).size },
-            ),
-        )
-}
+/** What a stand-in must match: the artist and song title, after splitting and cleaning uploader clutter. */
+internal data class StandInIdentity(val artist: String?, val title: String)
 
-/** "Artist Title" for searching another service, or null when the track has no usable title. */
-internal fun standInQuery(track: RemoteTrack): String? {
+internal data class StandInRejection(val candidate: RemoteTrack, val reason: String)
+
+internal data class StandInRanking(
+    val candidates: List<RemoteTrack>,
+    val rejections: List<StandInRejection>,
+)
+
+/**
+ * Reads "Artist - Title (Official Audio)" when the track carries no artist field, so a stand-in search still has an
+ * artist to verify against. Bracketed upload tags (lyrics, visualizer, feat...) are dropped from the title.
+ */
+internal fun standInIdentity(track: RemoteTrack): StandInIdentity {
+    val title = cleanStandInTitle(track.title)
     val artist = track.artist
         ?.takeUnless { it.isBlank() || it.equals("Unknown", ignoreCase = true) }
         ?.let(ArtistCredit::primary)
-    return listOfNotNull(artist, track.title.takeIf(String::isNotBlank))
-        .joinToString(" ")
-        .takeIf { track.title.isNotBlank() }
+    if (artist != null) return StandInIdentity(cleanStandInTitle(artist), title)
+    val separator = ARTIST_TITLE_SEPARATOR.find(track.title) ?: return StandInIdentity(null, title)
+    val parsedArtist = cleanStandInTitle(track.title.substring(0, separator.range.first))
+    val parsedTitle = cleanStandInTitle(track.title.substring(separator.range.last + 1))
+    return if (parsedArtist.isBlank() || parsedTitle.length < 2) {
+        StandInIdentity(null, title)
+    } else {
+        StandInIdentity(parsedArtist, parsedTitle)
+    }
 }
+
+/**
+ * Uploads from another service that are close enough to play in place of [wanted], best first, with the reason every
+ * rejected candidate failed. A stand-in must carry every word of the wanted title, credit the wanted artist in its
+ * uploader or title, agree on duration when both are known, and add no word that marks a different recording.
+ */
+internal fun rankStandInsDetailed(wanted: RemoteTrack, candidates: List<RemoteTrack>): StandInRanking {
+    val identity = standInIdentity(wanted)
+    val titleWords = words(identity.title) - NOISE_WORDS
+    if (titleWords.isEmpty()) return StandInRanking(emptyList(), emptyList())
+    val artistWords = identity.artist?.let { words(it) - NOISE_WORDS }.orEmpty()
+    // Without an artist to confirm, only a matching length tells two same-titled songs apart.
+    if (artistWords.isEmpty() && wanted.durationMs <= 0L) return StandInRanking(emptyList(), emptyList())
+    val accepted = mutableListOf<Pair<RemoteTrack, Long>>()
+    val rejections = mutableListOf<StandInRejection>()
+    for (candidate in candidates) {
+        val candidateTitle = words(candidate.title)
+        val candidateWords = candidateTitle + words(candidate.artist.orEmpty())
+        val versionWord = (candidateTitle - titleWords - artistWords - NOISE_WORDS).firstOrNull { it in VERSION_WORDS }
+        when {
+            !candidateWords.containsAll(titleWords) ->
+                rejections += StandInRejection(candidate, "title words ${titleWords - candidateWords} missing")
+            !candidateWords.containsAll(artistWords) ->
+                rejections += StandInRejection(candidate, "artist ${artistWords - candidateWords} not credited")
+            versionWord != null ->
+                rejections += StandInRejection(candidate, "different version: \"$versionWord\"")
+            !durationsAgree(wanted.durationMs, candidate.durationMs, required = artistWords.isEmpty()) ->
+                rejections += StandInRejection(candidate, "duration ${candidate.durationMs / 1_000}s vs ${wanted.durationMs / 1_000}s")
+            else -> accepted += candidate to durationGapMs(wanted.durationMs, candidate.durationMs)
+        }
+    }
+    return StandInRanking(
+        candidates = accepted.sortedWith(
+            compareBy<Pair<RemoteTrack, Long>>(
+                { it.second },
+                { (words(it.first.title) - titleWords - artistWords - NOISE_WORDS).size },
+            ),
+        ).map { it.first },
+        rejections = rejections,
+    )
+}
+
+internal fun rankStandIns(wanted: RemoteTrack, candidates: List<RemoteTrack>): List<RemoteTrack> =
+    rankStandInsDetailed(wanted, candidates).candidates
+
+/** "Artist Title" for searching another service, or null when the track has no usable title. */
+internal fun standInQuery(track: RemoteTrack): String? {
+    val identity = standInIdentity(track)
+    val title = identity.title.takeIf(String::isNotBlank) ?: return null
+    return listOfNotNull(identity.artist?.takeIf(String::isNotBlank), title).joinToString(" ")
+}
+
+private fun cleanStandInTitle(text: String): String = text
+    .replace(UPLOAD_TAGS, " ")
+    .replace(WHITESPACE, " ")
+    .trim()
+
+private val ARTIST_TITLE_SEPARATOR = Regex("""\s+[-–—|]\s+|\s+by\s+""", RegexOption.IGNORE_CASE)
+private val UPLOAD_TAGS = Regex(
+    """[\(\[\{]\s*(?:official\s*(?:audio|video|music\s*video|visuali[sz]er)?|lyrics?|visuali[sz]er|audio|m/v|mv|hd|hq|4k|8k|feat\.?\s*[^\)\]\}]*)\s*[\)\]\}]""",
+    RegexOption.IGNORE_CASE,
+)
+private val WHITESPACE = Regex("\\s+")
 
 /**
  * Starts every stage at once and returns the first non-null result in list order, so an earlier stage wins whenever it

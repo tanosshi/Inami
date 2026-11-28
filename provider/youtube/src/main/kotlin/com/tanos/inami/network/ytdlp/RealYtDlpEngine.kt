@@ -52,7 +52,6 @@ class RealYtDlpEngine @Inject constructor(
     private val youtubeDlInitLock = Any()
     private val ffmpegInitLock = Any()
     private val youtubeCookieLock = Any()
-    @Volatile private var botCheckedAtMs = 0L
 
     override val isInitialized: Boolean
         get() = youtubeDlInitialized.get() && ffmpegInitialized.get()
@@ -293,7 +292,10 @@ class RealYtDlpEngine @Inject constructor(
                 ?.takeIf { useCookies && it.isNotBlank() }
                 ?.let { addOption("--cookies", prepareYouTubeCookieFile(it).absolutePath) }
             // Signed out only: a token is bound to its visitor, which cookies would replace.
-            if (poToken != null && !useCookies) addOption("--extractor-args", ytDlpPoTokenExtractorArgs(poToken))
+            if (poToken != null && !useCookies) {
+                addOption("--extractor-args", ytDlpPoTokenExtractorArgs(poToken))
+                addOption("--user-agent", poToken.userAgent)
+            }
         }
         addCustomArguments(options.customArguments)
     }
@@ -314,11 +316,10 @@ class RealYtDlpEngine @Inject constructor(
         }
 
         val signedOutFirst = !(preferCookies && canSignIn)
-        val earlyToken = if (signedOutFirst && wasBotCheckedLately()) poTokenMinter.sessionToken() else null
+        val earlyToken = if (signedOutFirst) poTokenMinter.cachedToken() else null
         var result = attempt(preferCookies, earlyToken)
         if (!result.isBotCheck()) return result
-        if (earlyToken != null) poTokenMinter.invalidate()
-        botCheckedAtMs = System.currentTimeMillis()
+        if (earlyToken != null) poTokenMinter.invalidate(earlyToken.token)
 
         val token = if (YouTubeAttempt(signedIn = false, withToken = true) in tried) null else poTokenMinter.sessionToken()
         if (token != null) {
@@ -326,7 +327,7 @@ class RealYtDlpEngine @Inject constructor(
             Log.i(TAG, "YouTube bot-checked yt-dlp; retrying signed out with a PO token")
             result = attempt(useCookies = false, poToken = token)
             if (!result.isBotCheck()) return result
-            poTokenMinter.invalidate()
+            poTokenMinter.invalidate(token.token)
         }
         val next = when {
             canSignIn && YouTubeAttempt(signedIn = true, withToken = false) !in tried -> true
@@ -339,8 +340,6 @@ class RealYtDlpEngine @Inject constructor(
     }
 
     private data class YouTubeAttempt(val signedIn: Boolean, val withToken: Boolean)
-
-    private fun wasBotCheckedLately(): Boolean = System.currentTimeMillis() - botCheckedAtMs < TOKEN_FIRST_FOR_MS
 
     private fun YtDlpResult<*>.isBotCheck(): Boolean =
         this is YtDlpResult.Err && BOT_CHECK_MARKERS.any { message.contains(it, ignoreCase = true) }
@@ -378,7 +377,6 @@ class RealYtDlpEngine @Inject constructor(
         const val LIBRARY_PREFS = "youtubedl-android"
         const val LIBRARY_VERSION_KEY = "dlpVersion"
         const val LIBRARY_VERSION_NAME_KEY = "dlpVersionName"
-        const val TOKEN_FIRST_FOR_MS = 30 * 60_000L
         val BOT_CHECK_MARKERS = listOf("not a bot", "po token")
     }
 }

@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowRight
@@ -47,6 +49,7 @@ import android.widget.Toast
 import kotlinx.coroutines.delay
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.PlaybackErrorSummary
+import com.tanos.inami.model.StreamFailure
 
 /**
  * Explains a failed stream in a dialog instead of squeezing the raw error into the mini player. Each failure is
@@ -79,6 +82,7 @@ internal fun PlaybackErrorDialogHost(
     PlaybackErrorDialog(
         songTitle = state.currentSong?.title,
         summary = summary,
+        streamErrors = state.streamErrors,
         rawError = error,
         uploader = uploader,
         onIgnoreUploader = { name ->
@@ -110,6 +114,7 @@ private const val ERROR_HOLD_MS = 1_000L
 private fun PlaybackErrorDialog(
     songTitle: String?,
     summary: PlaybackErrorSummary,
+    streamErrors: List<StreamFailure>,
     rawError: String,
     uploader: String?,
     onIgnoreUploader: (String) -> Unit,
@@ -125,7 +130,10 @@ private fun PlaybackErrorDialog(
         icon = { Icon(Icons.Rounded.ErrorOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
         title = { Text(summary.title, style = MaterialTheme.typography.headlineSmallEmphasized) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 songTitle?.let {
                     Text("“$it”", style = MaterialTheme.typography.titleSmallEmphasized, color = MaterialTheme.colorScheme.primary)
                 }
@@ -136,6 +144,38 @@ private fun PlaybackErrorDialog(
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+                if (streamErrors.isNotEmpty()) {
+                    Text(
+                        "Sources tried",
+                        style = MaterialTheme.typography.titleSmallEmphasized,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            streamErrors.forEach { failure ->
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        failure.source,
+                                        style = MaterialTheme.typography.labelLargeEmphasized,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        failure.reason,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.secondaryContainer) {
                     Text(

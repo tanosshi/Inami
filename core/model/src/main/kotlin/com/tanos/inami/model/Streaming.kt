@@ -66,6 +66,23 @@ data class StreamResult(
     val sourceUrl: String? = null,
 )
 
+/** One source or stage that could not open a song, kept so the failure dialog can list every attempt. */
+data class StreamFailure(val source: String, val reason: String)
+
+class StreamFailuresException(
+    val failures: List<StreamFailure>,
+    cause: Throwable? = null,
+    message: String = failures.joinToString(" | ") { "${it.source}: ${it.reason}" },
+) : Exception(message, cause)
+
+/** Every attempt behind a failed resolve, in the order they were tried. */
+fun Throwable.streamFailures(): List<StreamFailure> =
+    generateSequence(this) { it.cause }
+        .filterIsInstance<StreamFailuresException>()
+        .firstOrNull()
+        ?.failures
+        .orEmpty()
+
 sealed interface ResolveError {
     data class ExtractorFailed(val backend: StreamSource, val cause: Throwable) : ResolveError
     data object NoAudioStream : ResolveError
