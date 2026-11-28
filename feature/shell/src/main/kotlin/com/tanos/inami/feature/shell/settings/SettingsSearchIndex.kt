@@ -20,6 +20,8 @@ internal enum class SettingsSearchId {
     CROSSFADE,
     VOLUME_NORMALIZING,
     PLAYER_LOOK,
+    NOTIFICATION_ICON,
+    NOTIFICATION_BUTTONS,
     HOME_SCREEN_WIDGETS,
     MINIMAL_QUICK_FILTER,
     AUTO_ENRICH_METADATA,
@@ -298,6 +300,18 @@ internal val settingsSearchEntries = listOf(
         "Player",
         "Player look",
         "Choose the player's style, save it as a preset, reset it or import a shared one.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.NOTIFICATION_ICON,
+        "Notifications",
+        "Notification icon",
+        "Pick the status bar icon shown while music plays, including the Inami mark.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.NOTIFICATION_BUTTONS,
+        "Notifications",
+        "Notification buttons",
+        "Choose up to four controls for the player card and put them in order.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.LIKE_DOWNLOADS,

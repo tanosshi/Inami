@@ -50,6 +50,7 @@ import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.queue.PlaybackQueuePersistence
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
 import com.tanos.inami.playback.session.NotificationMediaButtons
+import com.tanos.inami.playback.session.smallIconRes
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -106,6 +107,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var volumeNormalizer: VolumeNormalizationProcessor? = null
     private var session: MediaLibrarySession? = null
     private var artworkLoader: SessionArtworkBitmapLoader? = null
+    private lateinit var notificationProvider: CachingNotificationProvider
     private var notificationActions: List<NotificationPlayerAction> = DEFAULT_NOTIFICATION_PLAYER_ACTIONS
     private var smartShuffleEnabled = false
     private var appliedNotificationButtons: List<Any> =
@@ -124,7 +126,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     override fun onCreate() {
         super.onCreate()
-        setMediaNotificationProvider(CachingNotificationProvider(this))
+        notificationProvider = CachingNotificationProvider(this)
+        setMediaNotificationProvider(notificationProvider)
 
         val built = playerFactory.create()
         val exo = built.exoPlayer.also { player = it }
@@ -423,6 +426,15 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .onEach { actions ->
                 notificationActions = actions
                 updateNotificationButtons(player)
+            }
+            .launchIn(serviceScope)
+
+        settingsRepository.observeSettings()
+            .map { it.notificationSmallIcon }
+            .distinctUntilChanged()
+            .onEach { icon ->
+                notificationProvider.setSmallIcon(icon.smallIconRes())
+                triggerNotificationUpdate()
             }
             .launchIn(serviceScope)
 
