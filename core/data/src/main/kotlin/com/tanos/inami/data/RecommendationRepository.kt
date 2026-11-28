@@ -38,9 +38,8 @@ interface RecommendationRepository {
     fun observeEnergyScore(): Flow<EnergyScore>
 
     fun evaluateBored(
-        skipsInRow: Int,
-        idleMs: Long,
-        sameTrackRepeats: Int,
-        pausedMs: Long,
+        skipsInWindow: Int,
+        spanMs: Long,
+        rage: Boolean,
     ): BoredSignal
 }

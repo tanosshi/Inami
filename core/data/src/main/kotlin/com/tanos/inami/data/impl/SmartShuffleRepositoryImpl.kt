@@ -16,6 +16,7 @@ import com.tanos.inami.data.internal.SmartShuffleHabits
 import com.tanos.inami.data.internal.SmartShufflePlanner
 import com.tanos.inami.data.internal.SmartShuffleSignalCandidate
 import com.tanos.inami.data.internal.SmartShuffleSignalStore
+import com.tanos.inami.data.internal.normaliseHabitAffinity
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -101,7 +102,6 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
         return try {
             val skipAware = settingsRepository.observeSettings().first().listeningHabits.skipAwareRanking
             val affinity = habitsRepository.songAffinity(songIds, ListeningMoment.now(), skipAware)
-            val strongest = affinity.values.maxOrNull()?.takeIf { it > 0.0 } ?: 1.0
             val skipRates = if (skipAware) {
                 habitsRepository.skipStats(songIds)
                     .filterValues { it.plays + it.earlySkips >= MIN_PLAYS_FOR_SKIP_RATE }
@@ -110,7 +110,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
                 emptyMap()
             }
             SmartShuffleHabits(
-                timeAffinity = affinity.mapValues { (it.value / strongest).coerceIn(0.0, 1.0) },
+                timeAffinity = normaliseHabitAffinity(affinity),
                 skipRates = skipRates,
                 skipAware = skipAware,
             )

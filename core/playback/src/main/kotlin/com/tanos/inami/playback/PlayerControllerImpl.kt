@@ -54,6 +54,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.playback.queue.InamiMediaSourceFactory
@@ -159,6 +160,8 @@ class PlayerControllerImpl @Inject constructor(
     private var consecutiveUnplayableSkips = 0
     @Volatile private var autoplaySimilarSongs: Boolean = true
     @Volatile private var freshMixSuggestions: Boolean = true
+    @Volatile private var freshMixSurfaceVisible: Boolean = false
+    private var repeatAffinityArtist: String? = null
     private val listeningStreak = ListeningStreakTracker()
     private var streakItemIndex = C.INDEX_UNSET
     private var freshMixJob: Job? = null
@@ -247,16 +250,11 @@ class PlayerControllerImpl @Inject constructor(
             pushState(player)
             improveStreamArtwork(player)
             manageTicker(player)
+            if (player.currentMediaItemIndex == streakItemIndex) listeningStreak.onDurationChanged(player.duration)
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             listeningStreak.onIsPlayingChanged(isPlaying, SystemClock.elapsedRealtime())
-        }
-
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            val deliberate = reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST ||
-                reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_BECOMING_NOISY
-            offerFreshMix(listeningStreak.onPlayWhenReadyChanged(playWhenReady, deliberate, SystemClock.elapsedRealtime()))
         }
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
@@ -313,6 +311,7 @@ class PlayerControllerImpl @Inject constructor(
                 failedItem = mediaItem,
                 failureKind = SmartShuffleFallbackPolicy.classifyPlaybackError(error.errorCode),
             )
+            settleUnplayable(liveController)
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -627,7 +626,11 @@ class PlayerControllerImpl @Inject constructor(
     private suspend fun buildFreshMix(choice: FreshMixChoice, recent: List<Song>): FreshMixBuild = coroutineScope {
         when (choice) {
             FreshMixChoice.Surprise -> {
-                val song = freshMixSeedPicker.pick(recent.map(Song::artist), recent.mapTo(hashSetOf(), Song::id))
+                val song = freshMixSeedPicker.pick(
+                    recentArtists = recent.map(Song::artist),
+                    recentSongIds = recent.mapTo(hashSetOf(), Song::id),
+                    preferredArtist = repeatAffinityArtist,
+                )
                     ?: return@coroutineScope FreshMixBuild.Failed("Play or favourite a few songs from your library first")
                 _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri))
                 buildLibraryMix(song)
@@ -720,7 +723,10 @@ class PlayerControllerImpl @Inject constructor(
         }
         freshMixJob?.cancel()
         freshMixJob = scope.launch {
-            _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri))
+            _state.value = _state.value.copy(
+                freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri),
+                playbackNotice = "Finding songs similar to “${song.title}”",
+            )
             val radio = try {
                 freshMixRadio(song.similarSongsSeed())
             } catch (error: CancellationException) {
@@ -732,7 +738,11 @@ class PlayerControllerImpl @Inject constructor(
             radio?.let(::appendRadioItems)
             _state.value = _state.value.copy(
                 freshMixPrompt = FreshMixPrompt.Hidden,
-                playbackNotice = if (radio == null) "Couldn't find songs similar to “${song.title}”" else _state.value.playbackNotice,
+                playbackNotice = when {
+                    radio == null -> "Couldn't find songs similar to “${song.title}”"
+                    radio.size == 1 -> "Found 1 similar song and added it to the queue"
+                    else -> "Found ${radio.size} similar songs and added them to the queue"
+                },
             )
         }
     }
@@ -788,6 +798,7 @@ class PlayerControllerImpl @Inject constructor(
     private fun restartListeningStreak() {
         listeningStreak.reset(SystemClock.elapsedRealtime())
         streakItemIndex = C.INDEX_UNSET
+        repeatAffinityArtist = null
         hideFreshMixOffer()
     }
 
@@ -798,31 +809,58 @@ class PlayerControllerImpl @Inject constructor(
         streakItemIndex = index
         // Swapping a resolved URL into an item reports a playlist change; it is not a listening decision.
         if (mediaItem == null || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
+        val maskedAutoSkip = mediaItem.mediaId == skippedToMediaId
         val kind = when (reason) {
             Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> ListeningStreakTracker.Transition.REPEAT
             Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> ListeningStreakTracker.Transition.COMPLETED
             else -> when {
                 previousIndex == C.INDEX_UNSET || previousIndex == index -> return
-                mediaItem.mediaId == skippedToMediaId -> ListeningStreakTracker.Transition.COMPLETED
-                player.previousMediaItemIndex == previousIndex -> ListeningStreakTracker.Transition.FORWARD_SKIP
+                maskedAutoSkip -> ListeningStreakTracker.Transition.COMPLETED
+                forwardInPlayOrder(player, previousIndex, index) -> ListeningStreakTracker.Transition.FORWARD_SKIP
                 else -> ListeningStreakTracker.Transition.JUMP
             }
         }
-        offerFreshMix(listeningStreak.onTransition(kind, SystemClock.elapsedRealtime()))
+        val streak = listeningStreak.onTransition(
+            kind = kind,
+            nowMs = SystemClock.elapsedRealtime(),
+            consumesGrace = !maskedAutoSkip,
+        )
+        if (streak.sameTrackRepeats >= REPEAT_AFFINITY_REPEATS) {
+            repeatAffinityArtist = mediaItem.mediaMetadata.artist?.toString()?.takeIf(String::isNotBlank)
+        }
+        if (kind == ListeningStreakTracker.Transition.FORWARD_SKIP) offerFreshMix(streak)
     }
 
-    private fun offerFreshMix(streak: ListeningStreakTracker.Streak?) {
-        if (streak == null || _state.value.freshMixPrompt != FreshMixPrompt.Hidden || !freshMixAvailable() || !freshMixSuggestions) return
+    /**
+     * [to] is the next item in play order, or the one after it: a skip during an audible crossfade lands
+     * past the already primed fade target.
+     */
+    private fun forwardInPlayOrder(player: Player, from: Int, to: Int): Boolean {
+        if (player.previousMediaItemIndex == from) return true
+        val timeline = player.currentTimeline.takeUnless { it.isEmpty } ?: return false
+        val next = timeline.getNextWindowIndex(from, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled)
+        if (next == C.INDEX_UNSET) return false
+        return timeline.getNextWindowIndex(next, Player.REPEAT_MODE_OFF, player.shuffleModeEnabled) == to
+    }
+
+    private fun offerFreshMix(streak: ListeningStreakTracker.Streak) {
+        if (!streak.canOffer || !freshMixSurfaceVisible || !freshMixSuggestions || !freshMixAvailable()) return
+        if (_state.value.freshMixPrompt != FreshMixPrompt.Hidden) return
         if (_state.value.songRadioState is SongRadioState.Building) return
         val signal = recommendationRepository.get().evaluateBored(
-            skipsInRow = streak.skipsInRow,
-            idleMs = 0L,
-            sameTrackRepeats = streak.sameTrackRepeats,
-            pausedMs = streak.pausedMs,
+            skipsInWindow = streak.skipsInWindow,
+            spanMs = streak.spanMs,
+            rage = streak.rage,
         )
         if (signal == BoredSignal.NONE) return
         listeningStreak.markOffered(SystemClock.elapsedRealtime())
         _state.value = _state.value.copy(freshMixPrompt = FreshMixPrompt.Offer(signal, ++freshMixOfferId))
+    }
+
+    override fun setFreshMixSurfaceVisible(visible: Boolean) {
+        if (freshMixSurfaceVisible == visible) return
+        freshMixSurfaceVisible = visible
+        if (!visible) hideFreshMixOffer()
     }
 
     /** The songs around the current one: whatever the user was tired of. */
@@ -1068,7 +1106,10 @@ class PlayerControllerImpl @Inject constructor(
                 return@ensureConnected
             }
 
-            transition.nextIndex?.let(player::seekToDefaultPosition)
+            if (transition.nextIndex != null) {
+                listeningStreak.suppressNextTransition()
+                player.seekToDefaultPosition(transition.nextIndex)
+            }
             transition.removalIndicesDescending.forEach(player::removeMediaItem)
             pushState(player)
             observeActiveSong(player.currentMediaItem)
@@ -1141,7 +1182,6 @@ class PlayerControllerImpl @Inject constructor(
         positionMs: Long,
         playAfter: Boolean,
         forceRefresh: Boolean = false,
-        attempt: Int = 0,
     ) {
         // A resolve for another item is stale (the user moved on): dropping the new request instead left the
         // tapped song stopped, and the stale one's failure handling could skip within the new queue.
@@ -1213,6 +1253,9 @@ class PlayerControllerImpl @Inject constructor(
                             ) {
                                 if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
                                 smartFallbackUnavailableRemoteIds.remove(item.mediaId)
+                                if (_state.value.streamErrors.isNotEmpty()) {
+                                    _state.value = _state.value.copy(streamErrors = emptyList())
+                                }
                                 ctrl.replaceMediaItem(index, newItem)
                                 ctrl.seekTo(index, positionMs)
                                 ctrl.prepare()
@@ -1223,9 +1266,9 @@ class PlayerControllerImpl @Inject constructor(
                             scope.launch { applyLateMetadata(item.mediaId, enriched.await()) }
                         }
                     } else if (resolved is InamiResult.Error) {
-                        if (retryResolve(index, item, positionMs, playAfter, attempt)) return@launch
                         _state.value = _state.value.copy(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
+                            streamErrors = resolved.throwable.streamFailures(),
                         )
                         controller?.let { liveController ->
                             if (skipUnplayableStream(liveController, item)) return@let
@@ -1238,14 +1281,15 @@ class PlayerControllerImpl @Inject constructor(
                                     timedOut = false,
                                 ),
                             )
+                            settleUnplayable(liveController)
                         }
                     }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: Exception) {
-                    if (retryResolve(index, item, positionMs, playAfter, attempt)) return@launch
                     _state.value = _state.value.copy(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
+                        streamErrors = error.streamFailures(),
                     )
                     controller?.let { liveController ->
                         if (skipUnplayableStream(liveController, item)) return@let
@@ -1258,18 +1302,11 @@ class PlayerControllerImpl @Inject constructor(
                                 timedOut = false,
                             ),
                         )
+                        settleUnplayable(liveController)
                     }
                 }
             }
         }
-    }
-
-    private suspend fun retryResolve(index: Int, item: MediaItem, positionMs: Long, playAfter: Boolean, attempt: Int): Boolean {
-        if (attempt > 0 || controller?.currentMediaItem?.mediaId != item.mediaId) return false
-        delay(SECOND_TRY_DELAY_MS)
-        if (controller?.currentMediaItem?.mediaId != item.mediaId) return true
-        resolveStreamItem(index, item, positionMs, playAfter, forceRefresh = true, attempt = 1)
-        return true
     }
 
     private fun applyLateMetadata(mediaId: String, metadata: RemoteTrack) {
@@ -2022,6 +2059,18 @@ class PlayerControllerImpl @Inject constructor(
      * Smart Shuffle's local stand-in takes precedence, and a run of dead songs stops after a few skips so a queue of
      * broken links cannot loop forever.
      */
+    /**
+     * No source left and no skip possible (queue end or the skip limit): park the player in an error state instead of
+     * leaving the bar spinning on a stream that will never start.
+     */
+    private fun settleUnplayable(player: Player) {
+        if (isSmartFallbackActive(player)) return
+        pendingStreamMediaId = null
+        if (player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_IDLE) {
+            player.stop()
+        }
+    }
+
     private fun skipUnplayableStream(player: Player, failedItem: MediaItem): Boolean {
         if (
             !skipUnplayableStreams ||
@@ -2456,7 +2505,7 @@ class PlayerControllerImpl @Inject constructor(
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 30
         const val PREFETCHED_POLISHED_COVERS = 3
-        const val MAX_STREAM_RECOVERIES = 2
+        const val MAX_STREAM_RECOVERIES = 1
         const val SECOND_TRY_DELAY_MS = 1_500L
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
@@ -2465,6 +2514,7 @@ class PlayerControllerImpl @Inject constructor(
         const val ONLINE_RADIO_RETRY_MS = 10_000L
         const val ONLINE_RADIO_EXTRA_PAGES = 2
         const val RECENT_QUEUE_WINDOW = 8
+        const val REPEAT_AFFINITY_REPEATS = 4
         const val TAG = "PlayerController"
         const val MAX_LOCAL_FALLBACK_ATTEMPTS = 4
         const val MAX_SMART_SHUFFLE_HISTORY = 100
