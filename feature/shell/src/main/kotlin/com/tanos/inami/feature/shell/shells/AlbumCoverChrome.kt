@@ -108,14 +108,18 @@ internal fun AlbumCoverSurface(
     blurRadius: Dp = 28.dp,
     content: @Composable () -> Unit = {},
 ) {
-    Box(if (cover != null) modifier.clip(shape) else modifier) {
+    Box(modifier) {
         if (cover != null) {
-            BlurredCoverBackdrop(
-                artworkUri = cover,
-                base = base,
-                modifier = Modifier.matchParentSize(),
-                blurRadius = blurRadius,
-            )
+            // Only the backdrop takes the rounded outline; content may draw past the chrome's top
+            // edge, which the mini player does while its swipe-up stretch is held.
+            Box(Modifier.matchParentSize().clip(shape)) {
+                BlurredCoverBackdrop(
+                    artworkUri = cover,
+                    base = base,
+                    modifier = Modifier.matchParentSize(),
+                    blurRadius = blurRadius,
+                )
+            }
         }
         content()
     }

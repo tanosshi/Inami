@@ -280,6 +280,12 @@ private fun InamiShellContent(
         showLogs || showBpmPredictor || showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab ||
         showHeadGestures || showStorage || showDeviceCapabilities
 
+    val freshMixSurfaceVisible = !showFreshMixPicker && !showPlayerSongOptions && !shellChromeCovered &&
+        (!showFullPlayer || !playerCardHidden)
+    LaunchedEffect(freshMixSurfaceVisible) {
+        playerBarViewModel.setFreshMixSurfaceVisible(freshMixSurfaceVisible)
+    }
+
     LaunchedEffect(backStack.topLevelRoute) {
         showFullPlayer = false
     }
@@ -795,7 +801,7 @@ private fun InamiShellContent(
         }
 
         AnimatedScreen(visible = showNotificationStyle) {
-            FullScreenOverlay(title = "Notification style", onBack = { showNotificationStyle = false }) { padding ->
+            FullScreenOverlay(title = "Notifications", onBack = { showNotificationStyle = false }) { padding ->
                 NotificationStyleRoute(contentPadding = padding)
             }
         }

@@ -142,7 +142,7 @@ class DebugViewModel @Inject constructor(
 ) : ViewModel() {
     private val _state = MutableStateFlow(DebugUiState())
     val state: StateFlow<DebugUiState> = _state.asStateFlow()
-
+
     fun corruptHalf() = runAction { count ->
         val corrupted = libraryRepository.debugCorruptHalfLibrary()
         count("Corrupted $corrupted indexed song${if (corrupted == 1) "" else "s"}.")
