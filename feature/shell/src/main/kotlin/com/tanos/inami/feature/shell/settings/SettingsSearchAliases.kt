@@ -14,6 +14,22 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "like without downloading",
         "what the like button does",
     ),
+    SettingsSearchId.NOTIFICATION_ICON to listOf(
+        "change status bar icon",
+        "notification logo",
+        "small icon in the shade",
+        "make the notification show the app icon",
+        "white icon next to battery",
+        "notification symbol",
+    ),
+    SettingsSearchId.NOTIFICATION_BUTTONS to listOf(
+        "notification actions",
+        "buttons on the player card",
+        "add stop button to notification",
+        "ambience button in notification",
+        "shuffle button in shade",
+        "remove notification buttons",
+    ),
     SettingsSearchId.LIKE_LASTFM_LOVE to listOf(
         "like button loves on lastfm",
         "stop loving tracks on last.fm",

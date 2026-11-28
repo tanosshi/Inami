@@ -38,6 +38,10 @@ enum class SettingsCategory(
         title = "Lyrics",
         description = "Look, timing, sources and floating lyrics",
     ),
+    NOTIFICATIONS(
+        title = "Notifications",
+        description = "Status bar icon and player buttons",
+    ),
     EXTERNAL_AUDIO(
         title = "External Audio",
         description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",

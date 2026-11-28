@@ -38,6 +38,7 @@ import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerTopBarStyle
 import com.tanos.inami.model.PlayerCustomAction
 import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.NotificationSmallIcon
 import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ActivityIndicatorStyle
@@ -236,6 +237,7 @@ interface SettingsRepository {
     suspend fun setPlayerShowDragHandle(enabled: Boolean) = Unit
     suspend fun setPlayerActionOrder(order: List<PlayerCustomAction>)
     suspend fun setNotificationPlayerActions(actions: List<NotificationPlayerAction>)
+    suspend fun setNotificationSmallIcon(icon: NotificationSmallIcon)
     suspend fun setDiscodShrinkCoverOnPause(enabled: Boolean)
 
     suspend fun setDownloadTreeUri(uri: String?)

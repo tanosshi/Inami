@@ -3,6 +3,7 @@ package com.tanos.inami.playback.session
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Bundle
+import androidx.annotation.DrawableRes
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.media3.common.util.UnstableApi
@@ -13,11 +14,28 @@ import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionCommand
 import com.google.common.collect.ImmutableList
 
-/** Default Media3 notification, with button PendingIntents created once per session instead of per update. */
+/** Default Media3 notification, with a choosable small icon and button PendingIntents created once per session. */
 @UnstableApi
-internal class CachingNotificationProvider(private val context: Context) : MediaNotification.Provider {
-    private val delegate = DefaultMediaNotificationProvider(context)
+internal class CachingNotificationProvider(
+    private val context: Context,
+    initialSmallIcon: Int = com.tanos.inami.model.NotificationSmallIcon.APP.smallIconRes(),
+) : MediaNotification.Provider {
+    @Volatile private var smallIconRes: Int = initialSmallIcon
+    @Volatile private var delegate: DefaultMediaNotificationProvider? = null
     private var factory: CachingActionFactory? = null
+
+    /** Takes effect on the next notification build; the service asks Media3 to refresh right after. */
+    fun setSmallIcon(@DrawableRes iconRes: Int) {
+        if (iconRes == smallIconRes) return
+        smallIconRes = iconRes
+        delegate = null
+    }
+
+    private fun delegate(): DefaultMediaNotificationProvider =
+        delegate ?: DefaultMediaNotificationProvider.Builder(context)
+            .build()
+            .apply { setSmallIcon(smallIconRes) }
+            .also { delegate = it }
 
     override fun createNotification(
         mediaSession: MediaSession,
@@ -27,11 +45,11 @@ internal class CachingNotificationProvider(private val context: Context) : Media
     ): MediaNotification {
         val caching = factory?.takeIf { it.base === actionFactory }
             ?: CachingActionFactory(actionFactory, context).also { factory = it }
-        return delegate.createNotification(mediaSession, mediaButtonPreferences, caching, onNotificationChangedCallback)
+        return delegate().createNotification(mediaSession, mediaButtonPreferences, caching, onNotificationChangedCallback)
     }
 
     override fun handleCustomCommand(session: MediaSession, action: String, extras: Bundle): Boolean =
-        delegate.handleCustomCommand(session, action, extras)
+        delegate().handleCustomCommand(session, action, extras)
 }
 
 @UnstableApi

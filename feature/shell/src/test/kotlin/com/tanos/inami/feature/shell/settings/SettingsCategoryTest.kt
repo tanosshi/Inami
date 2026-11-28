@@ -25,6 +25,7 @@ class SettingsCategoryTest {
                 "Playback",
                 "Player",
                 "Lyrics",
+                "Notifications",
                 "External Audio",
                 "Ambience",
                 "Head gestures",
@@ -89,6 +90,8 @@ class SettingsCategoryTest {
             "control my phone from my pc" to SettingsCategory.REMOTE,
             "let my computer control this phone" to SettingsCategory.REMOTE,
             "revoke a device" to SettingsCategory.REMOTE,
+            "change the notification icon" to SettingsCategory.NOTIFICATIONS,
+            "choose notification buttons" to SettingsCategory.NOTIFICATIONS,
         )
 
         cases.forEach { (query, category) ->

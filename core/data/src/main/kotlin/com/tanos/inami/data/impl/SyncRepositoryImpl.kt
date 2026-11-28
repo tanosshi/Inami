@@ -443,6 +443,9 @@ internal class SyncRepositoryImpl @Inject constructor(
                 }
                 settingsRepository.setPlayerActionOrder(s.playerActionOrder)
                 settingsRepository.setNotificationPlayerActions(s.notificationPlayerActions)
+                if ("notificationSmallIcon" in present) {
+                    settingsRepository.setNotificationSmallIcon(s.notificationSmallIcon)
+                }
                 settingsRepository.setHeadGestures(s.headGestures)
                 settingsRepository.setDiscodShrinkCoverOnPause(s.discodShrinkCoverOnPause)
             }

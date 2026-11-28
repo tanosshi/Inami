@@ -1,0 +1,396 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.scrollTopFade
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.NotificationPlayerAction
+import com.tanos.inami.model.NotificationSmallIcon
+import com.tanos.inami.model.normalizeNotificationPlayerActions
+import com.tanos.inami.playback.session.smallIconRes
+
+private const val MAX_ACTIONS = 4
+
+@Composable
+fun NotificationsSettingsRoute(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    LazyColumn(
+        modifier = modifier.scrollTopFade(listState, contentPadding.calculateTopPadding()),
+        state = listState,
+        contentPadding = contentPadding,
+    ) {
+        item(key = "header") {
+            Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 12.dp, bottom = 20.dp)) {
+                Text("Notifications", style = MaterialTheme.typography.headlineMediumEmphasized)
+                Text(
+                    "The status bar icon and the buttons on the player card",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+        item(key = "content") {
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                SettingsGroupedColumn {
+                    NotificationsSettingsContent(
+                        settings = settings,
+                        onIconChange = settingsViewModel::setNotificationSmallIcon,
+                        onActionsChange = settingsViewModel::setNotificationPlayerActions,
+                    )
+                }
+            }
+        }
+        item(key = "footer") { Spacer(Modifier.height(32.dp)) }
+    }
+}
+
+/** Emits direct children of [SettingsGroupedColumn] inside the settings category page. */
+@Composable
+internal fun NotificationsCategoryContent(
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    NotificationsSettingsContent(
+        settings = settings,
+        onIconChange = settingsViewModel::setNotificationSmallIcon,
+        onActionsChange = settingsViewModel::setNotificationPlayerActions,
+    )
+}
+
+@Composable
+private fun NotificationsSettingsContent(
+    settings: AppSettings,
+    onIconChange: (NotificationSmallIcon) -> Unit,
+    onActionsChange: (List<NotificationPlayerAction>) -> Unit,
+) {
+    SettingsSubheader("Status bar icon")
+    NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
+    SettingsSubheader("Buttons")
+    SettingsNote("${settings.notificationPlayerActions.size} of $MAX_ACTIONS · shown around play and pause")
+    NotificationButtonsEditor(
+        actions = settings.notificationPlayerActions,
+        onActionsChange = onActionsChange,
+    )
+}
+
+@Composable
+private fun NotificationIconPicker(
+    selected: NotificationSmallIcon,
+    onSelect: (NotificationSmallIcon) -> Unit,
+) {
+    Column(
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        NotificationSmallIcon.entries.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                row.forEach { icon ->
+                    NotificationIconOption(
+                        icon = icon,
+                        selected = icon == selected,
+                        onSelect = { onSelect(icon) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun NotificationIconOption(
+    icon: NotificationSmallIcon,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = MaterialTheme.colorScheme
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val container by animateColorAsState(
+        if (selected) colors.primaryContainer else colors.surfaceContainer,
+        motion.effects(),
+        label = "notificationIconContainer",
+    )
+    val corner by animateDpAsState(
+        if (selected) 28.dp else 20.dp,
+        motion.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        label = "notificationIconCorner",
+    )
+    Surface(
+        onClick = {
+            if (selected) return@Surface
+            haptic.successPulse()
+            onSelect()
+        },
+        modifier = modifier.semantics {
+            contentDescription = "${icon.label} notification icon"
+            this.selected = selected
+        },
+        shape = RoundedCornerShape(corner),
+        color = container,
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(contentAlignment = Alignment.TopEnd) {
+                Icon(
+                    painter = painterResource(icon.smallIconRes()),
+                    contentDescription = null,
+                    tint = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.size(28.dp),
+                )
+                if (selected) {
+                    Box(
+                        Modifier.size(16.dp).background(colors.primary, CircleShape),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(11.dp),
+                        )
+                    }
+                }
+            }
+            Text(
+                text = icon.label,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NotificationButtonsEditor(
+    actions: List<NotificationPlayerAction>,
+    onActionsChange: (List<NotificationPlayerAction>) -> Unit,
+) {
+    val enabled = normalizeNotificationPlayerActions(actions)
+    val available = NotificationPlayerAction.entries.filterNot(enabled::contains)
+    val update: (List<NotificationPlayerAction>) -> Unit = { onActionsChange(normalizeNotificationPlayerActions(it)) }
+    enabled.forEachIndexed { index, action ->
+        SelectedActionRow(
+            action = action,
+            canMoveUp = index > 0,
+            canMoveDown = index < enabled.lastIndex,
+            canRemove = enabled.size > 1,
+            onMoveUp = { update(enabled.moved(index, index - 1)) },
+            onMoveDown = { update(enabled.moved(index, index + 1)) },
+            onRemove = { update(enabled - action) },
+        )
+    }
+    if (available.isNotEmpty()) {
+        SettingsSubheader(if (enabled.size >= MAX_ACTIONS) "Remove one to add another" else "More buttons")
+        available.forEach { action ->
+            AvailableActionRow(
+                action = action,
+                enabled = enabled.size < MAX_ACTIONS,
+                onAdd = { update(enabled + action) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun SelectedActionRow(
+    action: NotificationPlayerAction,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    canRemove: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val surface = rememberSettingsCardSurface()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsCardSurface(surface, colors.surfaceContainer, RoundedCornerShape(28.dp))
+            .settingsCardPadding(surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).background(colors.primaryContainer, MaterialTheme.shapes.large),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(action.icon(), contentDescription = null, tint = colors.onPrimaryContainer, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(action.label(), style = MaterialTheme.typography.titleMedium)
+            Text(action.description(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        RowIconButton(Icons.Rounded.KeyboardArrowUp, "Move ${action.label()} up", canMoveUp) {
+            haptic.quickClick()
+            onMoveUp()
+        }
+        RowIconButton(Icons.Rounded.KeyboardArrowDown, "Move ${action.label()} down", canMoveDown) {
+            haptic.quickClick()
+            onMoveDown()
+        }
+        RowIconButton(Icons.Rounded.RemoveCircleOutline, "Remove ${action.label()}", canRemove) {
+            haptic.quickClick()
+            onRemove()
+        }
+    }
+}
+
+@Composable
+private fun AvailableActionRow(
+    action: NotificationPlayerAction,
+    enabled: Boolean,
+    onAdd: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val surface = rememberSettingsCardSurface()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .settingsCardSurface(surface, colors.surfaceContainerLow, RoundedCornerShape(28.dp))
+            .settingsCardPadding(surface)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier.size(40.dp).background(colors.secondaryContainer, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(action.icon(), contentDescription = null, tint = colors.onSecondaryContainer, modifier = Modifier.size(20.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(action.label(), style = MaterialTheme.typography.titleMedium)
+            Text(action.description(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+        }
+        FilledTonalIconButton(
+            onClick = {
+                haptic.successPulse()
+                onAdd()
+            },
+            enabled = enabled,
+            shapes = IconButtonDefaults.shapes(),
+        ) {
+            Icon(Icons.Rounded.Check, contentDescription = "Add ${action.label()}")
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RowIconButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = Modifier.size(36.dp),
+    ) {
+        Icon(icon, contentDescription = description, modifier = Modifier.size(20.dp))
+    }
+}
+
+private fun List<NotificationPlayerAction>.moved(from: Int, to: Int): List<NotificationPlayerAction> =
+    toMutableList().apply { add(to, removeAt(from)) }
+
+private fun NotificationPlayerAction.label(): String = when (this) {
+    NotificationPlayerAction.SHUFFLE -> "Shuffle"
+    NotificationPlayerAction.PREVIOUS -> "Back"
+    NotificationPlayerAction.STOP -> "Stop"
+    NotificationPlayerAction.NEXT -> "Forward"
+    NotificationPlayerAction.AUTOPLAY -> "Autoplay"
+    NotificationPlayerAction.AMBIENCE -> "Ambience"
+}
+
+private fun NotificationPlayerAction.description(): String = when (this) {
+    NotificationPlayerAction.SHUFFLE -> "Toggle shuffled playback"
+    NotificationPlayerAction.PREVIOUS -> "Go to the previous song"
+    NotificationPlayerAction.STOP -> "Stop playback"
+    NotificationPlayerAction.NEXT -> "Go to the next song"
+    NotificationPlayerAction.AUTOPLAY -> "Cycle autoplay off, on, and loop one"
+    NotificationPlayerAction.AMBIENCE -> "Turn background sounds on or off"
+}
+
+private fun NotificationPlayerAction.icon(): ImageVector = when (this) {
+    NotificationPlayerAction.SHUFFLE -> Icons.Rounded.Shuffle
+    NotificationPlayerAction.PREVIOUS -> Icons.Rounded.SkipPrevious
+    NotificationPlayerAction.STOP -> Icons.Rounded.Close
+    NotificationPlayerAction.NEXT -> Icons.Rounded.SkipNext
+    NotificationPlayerAction.AUTOPLAY -> Icons.Rounded.Repeat
+    NotificationPlayerAction.AMBIENCE -> Icons.Rounded.Waves
+}

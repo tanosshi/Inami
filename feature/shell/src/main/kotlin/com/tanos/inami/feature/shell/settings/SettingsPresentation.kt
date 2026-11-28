@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
@@ -79,7 +80,12 @@ enum class SettingsCategoryGroup(
     PLAYBACK(
         "Playback",
         SettingsGroupTint.TERTIARY,
-        listOf(SettingsCategory.PLAYBACK, SettingsCategory.PLAYER, SettingsCategory.LYRICS),
+        listOf(
+            SettingsCategory.PLAYBACK,
+            SettingsCategory.PLAYER,
+            SettingsCategory.LYRICS,
+            SettingsCategory.NOTIFICATIONS,
+        ),
     ),
     AUDIO(
         "Audio & devices",
@@ -303,6 +309,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.STORAGE -> Icons.Filled.Storage
     SettingsCategory.PLAYER -> Icons.Filled.PlayArrow
     SettingsCategory.LYRICS -> Icons.Filled.Lyrics
+    SettingsCategory.NOTIFICATIONS -> Icons.Filled.Notifications
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh
     SettingsCategory.PLUGINS -> Icons.Filled.Extension

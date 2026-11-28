@@ -42,7 +42,7 @@ enum class BackupSettingsGroup {
 
     val description: String get() = when (this) {
         APPEARANCE -> "Theme, colours, font, motion, tabs and app icon"
-        PLAYER -> "Player look and preset, buttons and where they sit, progress bar, notification buttons, head gestures"
+        PLAYER -> "Player look and preset, buttons and where they sit, progress bar, notification icon and buttons, head gestures"
         PLAYBACK -> "Equalizer and your presets, crossfade, gapless, normalisation, sleep timer, USB DAC, SponsorBlock, Ambience"
         WIDGETS -> "Saved widget styles and Widget Studio options. Widgets are added to the home screen again"
         LIBRARY -> "Tab and playlist layouts, Home sections, duplicates, listening habits, cross-syncing, recycling bin"
