@@ -8,6 +8,7 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.network.StreamExtractor
+import com.tanos.inami.network.soundcloud.SoundCloudDirectClient
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.streamPlaybackHeaders
 import kotlinx.coroutines.CoroutineDispatcher
@@ -19,11 +20,13 @@ import org.schabi.newpipe.extractor.stream.AudioStream
 import org.schabi.newpipe.extractor.stream.DeliveryMethod
 import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
+import android.util.Log
 import java.net.URI
 import javax.inject.Inject
 
 class SoundCloudStreamExtractor @Inject constructor(
     private val client: OkHttpClient,
+    private val directClient: SoundCloudDirectClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamExtractor {
 
@@ -54,14 +57,26 @@ class SoundCloudStreamExtractor @Inject constructor(
                 .toList()
         }
 
-    override suspend fun resolve(track: RemoteTrack): StreamResult = runInterruptible(ioDispatcher) {
+    override suspend fun resolve(track: RemoteTrack): StreamResult {
+        // The v2 API reads the same public track, but keeps every transcoding the extractor may drop.
+        try {
+            return directClient.resolve(track)
+        } catch (cancel: kotlinx.coroutines.CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Log.i(TAG, "Direct SoundCloud resolve failed for ${track.sourceId}: ${error.message}")
+        }
+        return runInterruptible(ioDispatcher) { resolveWithNewPipe(track) }
+    }
+
+    private fun resolveWithNewPipe(track: RemoteTrack): StreamResult {
         NewPipeInitializer.ensureInitialized(client)
         val cleanUrl = normalizeSoundCloudUrl(track.sourceUrl)
         val info = StreamInfo.getInfo(ServiceList.SoundCloud, cleanUrl)
         val best = selectSoundCloudAudioCandidate(info.audioStreams.mapNotNull(AudioStream::toCandidate))
             ?: error("SoundCloud: no playable progressive or HLS audio stream for $cleanUrl")
 
-        StreamResult(
+        return StreamResult(
             url = best.url,
             mimeType = best.mimeType,
             deliveryMethod = best.deliveryMethod,
@@ -129,6 +144,8 @@ private fun String.soundCloudId(): String =
         .substringAfter("soundcloud.com/", missingDelimiterValue = "")
         .ifBlank { substringBefore('?').trimEnd('/').substringAfterLast('/') }
         .ifBlank { this }
+
+private const val TAG = "SoundCloud"
 
 internal fun normalizeSoundCloudUrl(url: String): String {
     val trimmed = url.trim()

@@ -84,16 +84,28 @@ class InvidiousClient @Inject constructor(
         )
     }
 
-    /** Many instances answer the API but cannot relay media; one byte proves this one can. */
+    /**
+     * Many instances answer the API but cannot relay media, and a dead instance answers with its own HTML page under
+     * HTTP 200. One byte proves the relay itself serves audio; anything else is rejected before ExoPlayer sees it.
+     */
     private fun requirePlayable(url: String, host: String) {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", InamiConstants.BROWSER_USER_AGENT)
             .header("Range", "bytes=0-0")
             .build()
-        client.newCall(request).execute().use { response ->
+        val call = client.newCall(request)
+        call.timeout().timeout(PROBE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        call.execute().use { response ->
             if (response.code != 200 && response.code != 206) {
                 throw IOException("Invidious $host: media relay answered HTTP ${response.code}")
+            }
+            val contentType = response.header("Content-Type").orEmpty().substringBefore(';').trim().lowercase()
+            val media = contentType.startsWith("audio/") ||
+                contentType.startsWith("video/") ||
+                contentType.startsWith("application/octet-stream")
+            if (contentType.startsWith("text/html") || !media) {
+                throw IOException("Invidious $host: media relay served ${contentType.ifBlank { "no content type" }}")
             }
         }
     }
@@ -133,8 +145,9 @@ class InvidiousClient @Inject constructor(
     private companion object {
         const val DIRECTORY_URL = "https://api.invidious.io/instances.json?sort_by=health"
         const val DIRECTORY_TTL_MS = 6 * 60 * 60_000L
-        const val INSTANCE_TIMEOUT_SECONDS = 6L
-        const val MAX_INSTANCES_PER_RESOLVE = 3
+        const val INSTANCE_TIMEOUT_SECONDS = 4L
+        const val PROBE_TIMEOUT_SECONDS = 3L
+        const val MAX_INSTANCES_PER_RESOLVE = 2
         const val URL_LIFETIME_MS = 60 * 60_000L
         val json = Json { ignoreUnknownKeys = true }
     }

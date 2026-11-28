@@ -124,6 +124,8 @@ fun MiniPlayerBar(
     // Upward drag stretches the container from its anchored bottom edge; all reads happen in
     // draw/layer phases so following the finger never recomposes the bar.
     var swipeOffset by remember { mutableFloatStateOf(0f) }
+    // Over the album cover the bar itself is transparent; the stretch needs its own plate.
+    val stretchFill = MaterialTheme.colorScheme.surfaceContainer
     val swipeState = rememberDraggableState { delta ->
         val previous = swipeOffset
         swipeOffset = (swipeOffset + delta * SwipeResistance).coerceIn(-maxStretch, 0f)
@@ -137,19 +139,27 @@ fun MiniPlayerBar(
             .pointerInput(Unit) {}
             .drawBehind {
                 val stretch = -swipeOffset
-                val corner = lerp(restingCornerPx, stretchedCornerPx, (stretch / maxStretch).coerceIn(0f, 1f))
-                containerPath.reset()
-                containerPath.addRoundRect(
-                    RoundRect(
-                        left = 0f,
-                        top = -stretch,
-                        right = size.width,
-                        bottom = size.height,
-                        topLeftCornerRadius = CornerRadius(corner),
-                        topRightCornerRadius = CornerRadius(corner),
-                    ),
-                )
-                drawPath(containerPath, containerColor)
+                val progress = (stretch / maxStretch).coerceIn(0f, 1f)
+                val fill = if (containerColor.alpha > 0f) {
+                    containerColor
+                } else {
+                    stretchFill.copy(alpha = (progress * 6f).coerceIn(0f, 1f))
+                }
+                if (fill.alpha > 0f) {
+                    val corner = lerp(restingCornerPx, stretchedCornerPx, progress)
+                    containerPath.reset()
+                    containerPath.addRoundRect(
+                        RoundRect(
+                            left = 0f,
+                            top = -stretch,
+                            right = size.width,
+                            bottom = size.height,
+                            topLeftCornerRadius = CornerRadius(corner),
+                            topRightCornerRadius = CornerRadius(corner),
+                        ),
+                    )
+                    drawPath(containerPath, fill)
+                }
             }
             .draggable(
                 state = swipeState,

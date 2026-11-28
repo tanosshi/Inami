@@ -28,7 +28,7 @@ import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.data.internal.firstByPriority
 import com.tanos.inami.data.internal.raceHedged
 import com.tanos.inami.data.internal.racePrimaryWithFallbacks
-import com.tanos.inami.data.internal.rankStandIns
+import com.tanos.inami.data.internal.rankStandInsDetailed
 import com.tanos.inami.data.internal.standInQuery
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.data.metadata.MetadataFetcher
@@ -42,13 +42,17 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.StreamFailure
+import com.tanos.inami.model.StreamFailuresException
 import com.tanos.inami.model.StreamingFallbackSettings
+import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.invidious.InvidiousClient
 import com.tanos.inami.network.newpipe.YouTubeDirectClient
+import com.tanos.inami.network.potoken.PoTokenMinter
 import com.tanos.inami.network.streamItagOf
 import com.tanos.inami.network.streamUrlParam
 import com.tanos.inami.network.youtubeVideoIdOf
@@ -95,6 +99,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val searchMetadata: SearchMetadataResolver,
     private val invidiousClient: InvidiousClient,
     private val directClient: YouTubeDirectClient,
+    private val poTokenMinter: PoTokenMinter,
     private val urlCache: StreamUrlCache,
     private val sponsorSegments: SponsorSegmentCache,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
@@ -535,6 +540,16 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         mode: ResolveMode,
         forceRefresh: Boolean = false,
+    ): InamiResult<StreamResult> = withContext(ioDispatcher) {
+        // One pass across every source; a blocked or offline device fails in seconds instead of retrying for minutes.
+        withTimeoutOrNull(RESOLVE_CEILING_MS) { resolveWithinBudget(track, mode, forceRefresh) }
+            ?: InamiResult.Error(IOException("Stream resolve stopped after ${RESOLVE_CEILING_MS / 1_000} s"))
+    }
+
+    private suspend fun resolveWithinBudget(
+        track: RemoteTrack,
+        mode: ResolveMode,
+        forceRefresh: Boolean,
     ): InamiResult<StreamResult> =
         withContext(ioDispatcher) {
             if (track.backend == StreamSource.SOULSEEK) {
@@ -571,6 +586,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val canFallBack = track.backend == StreamSource.SOUNDCLOUD && settings.streamingEnabled &&
                 fallbacks.youTubeFallbackForSoundCloud
             val knownProtected = canFallBack && track.sourceUrl in protectedSoundCloudUrls
+            val fallbackFailures: MutableList<StreamFailure> = java.util.Collections.synchronizedList(mutableListOf())
             if (mode == ResolveMode.PREFETCH) {
                 if (quickLanes.isEmpty()) return@withContext noEngineError()
                 val own = if (knownProtected) null else runCatchingResolve { quickResolve(track, quickLanes, pinnedItag) }
@@ -579,38 +595,62 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 if (own is InamiResult.Success || !canFallBack || track.sourceUrl !in protectedSoundCloudUrls) {
                     return@withContext own ?: noEngineError()
                 }
-                val standIn = youTubeStandInFor(track, fallbacks, quickOnly = true)
-                    ?: return@withContext own ?: InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
+                val standIn = youTubeStandInFor(track, fallbacks, quickOnly = true, failures = fallbackFailures)
+                    ?: return@withContext own?.let { withFallbackFailures(it, fallbackFailures) }
+                        ?: InamiResult.Error(StreamFailuresException(fallbackFailures.toList()))
                 urlCache.put(track.sourceUrl, standIn)
                 return@withContext InamiResult.Success(standIn)
             }
             var primaryResult: InamiResult<StreamResult> = InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream))
-            val stages = fallbackStages(track, fallbacks, canFallBack)
-            val outcome = racePrimaryWithFallbacks(
-                primary = {
-                    if (knownProtected) {
-                        null
-                    } else {
-                        resolveWithEngines(track, quickLanes, pinnedItag)
-                            .also { primaryResult = it }
-                            .let { (it as? InamiResult.Success)?.data }
-                    }
-                },
-                fallbacks = stages.map { it.second },
-                racedCount = fallbacks.parallelFallbacks,
-                graceMs = FALLBACK_GRACE_MS,
-                onFallbackFailure = { index, error -> Log.w(TAG, "${stages[index].first} fallback failed for ${track.sourceId}", error) },
-            )
+            // The SoundCloud search starts while YouTube is still resolving, so a dead YouTube source does not spend
+            // the remaining budget waiting for a search that could have run in parallel.
+            val soundCloudHeadStart = if (track.backend.isYouTube() && fallbacks.soundCloudFallback) {
+                applicationScope.async {
+                    delay(STAND_IN_HEAD_START_MS)
+                    soundCloudStandInFor(track)
+                }
+            } else {
+                null
+            }
+            val stages = fallbackStages(track, fallbacks, canFallBack, fallbackFailures) {
+                soundCloudHeadStart?.await() ?: soundCloudStandInFor(track)
+            }
+            val outcome = try {
+                racePrimaryWithFallbacks(
+                    primary = {
+                        if (knownProtected) {
+                            null
+                        } else {
+                            resolveWithEngines(track, quickLanes, pinnedItag)
+                                .also { primaryResult = it }
+                                .let { (it as? InamiResult.Success)?.data }
+                        }
+                    },
+                    fallbacks = stages.map { it.second },
+                    racedCount = fallbacks.parallelFallbacks,
+                    graceMs = FALLBACK_GRACE_MS,
+                    onFallbackFailure = { index, error ->
+                        Log.w(TAG, "${stages[index].first} fallback failed for ${track.sourceId}", error)
+                        fallbackFailures += StreamFailure(
+                            stages[index].first,
+                            error.message ?: error.javaClass.simpleName,
+                        )
+                    },
+                )
+            } finally {
+                soundCloudHeadStart?.cancel()
+            }
             val primaryError = (primaryResult as? InamiResult.Error)?.throwable
-            if (
-                track.backend == StreamSource.SOUNDCLOUD &&
-                primaryError is ResolveException &&
-                primaryError.error == ResolveError.UnsupportedProtectedStream
-            ) {
+            val primaryProtected = primaryError?.let { error ->
+                generateSequence(error) { it.cause }
+                    .filterIsInstance<ResolveException>()
+                    .any { it.error == ResolveError.UnsupportedProtectedStream }
+            } == true
+            if (track.backend == StreamSource.SOUNDCLOUD && primaryProtected) {
                 protectedSoundCloudUrls += track.sourceUrl
             }
             when {
-                outcome == null -> primaryResult
+                outcome == null -> withFallbackFailures(primaryResult, fallbackFailures)
                 !outcome.second -> InamiResult.Success(outcome.first)
                 else -> {
                     Log.i(TAG, "Playing a fallback for ${track.sourceId}: ${outcome.first.sourceUrl ?: "Invidious"}")
@@ -634,6 +674,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             refusedLanes.merge(page, mapOf(lane to until)) { old, new -> old + new }
         }
         laneHealth.recordFailure(lane)
+        // The URL was signed for a token YouTube no longer accepts; mint a new pair before the next attempt.
+        poTokenMinter.invalidate(null)
         Log.i(TAG, "YouTube refused ${lane.name}'s URL for ${track.sourceId}; asking the other clients")
     }
 
@@ -659,7 +701,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
     ): InamiResult<StreamResult> {
         val stages = buildList {
             if (quickLanes.isNotEmpty()) add(HedgedTask(EngineStage.QUICK, 0L))
-            if (StreamSource.YT_DLP in extractorByBackend && !isRefused(track.sourceUrl, ResolveLane.YT_DLP)) {
+            // yt-dlp hands YouTube pages to its YouTube extractor; a SoundCloud song has nothing for it to resolve.
+            if (track.backend.isYouTube() && StreamSource.YT_DLP in extractorByBackend &&
+                !isRefused(track.sourceUrl, ResolveLane.YT_DLP)
+            ) {
                 add(HedgedTask(EngineStage.YT_DLP, ytDlpStartAfterMs(quickLanes)))
             }
         }
@@ -753,16 +798,40 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     private fun laneFailureError(failures: List<Pair<ResolveLane, Throwable>>): InamiResult.Error {
-        val protectedFailure = failures.firstOrNull { (_, error) -> error.isProtectedStreamFailure() }
-        if (protectedFailure != null) {
-            return InamiResult.Error(ResolveException(ResolveError.UnsupportedProtectedStream, protectedFailure.second))
-        }
         if (failures.isEmpty()) return noEngineError()
-        val attempts = failures.joinToString(" | ") { (lane, error) ->
-            "${lane.name}: ${error.message ?: error.javaClass.simpleName}"
+        val report = failures.map { (lane, error) ->
+            StreamFailure(lane.name, error.message ?: error.javaClass.simpleName)
         }
-        return InamiResult.Error(IllegalStateException("All stream resolvers failed. $attempts", failures.last().second))
+        val protectedFailure = failures.firstOrNull { (_, error) -> error.isProtectedStreamFailure() }
+        val cause = protectedFailure
+            ?.let { ResolveException(ResolveError.UnsupportedProtectedStream, it.second) }
+            ?: failures.last().second
+        return InamiResult.Error(StreamFailuresException(report, cause))
     }
+
+    /** Adds the failed stand-ins to the primary error so the dialog can name every source that was tried. */
+    private fun withFallbackFailures(
+        primary: InamiResult<StreamResult>,
+        fallbackFailures: List<StreamFailure>,
+    ): InamiResult<StreamResult> {
+        if (fallbackFailures.isEmpty()) return primary
+        val error = (primary as? InamiResult.Error)?.throwable
+        val primaryFailures = error?.streamFailures().orEmpty().ifEmpty {
+            listOfNotNull(
+                error?.let { StreamFailure(it.resolvedSourceLabel(), it.message ?: it.javaClass.simpleName) },
+            )
+        }
+        val merged = (primaryFailures + fallbackFailures).distinctBy { it.source to it.reason }
+        return InamiResult.Error(StreamFailuresException(merged, error))
+    }
+
+    private fun Throwable.resolvedSourceLabel(): String =
+        generateSequence(this) { it.cause }
+            .filterIsInstance<ResolveException>()
+            .firstOrNull()
+            ?.error
+            ?.let { if (it == ResolveError.UnsupportedProtectedStream) "SoundCloud" else "Stream" }
+            ?: "Stream"
 
     private fun noEngineError(): InamiResult.Error =
         InamiResult.Error(UserFacingException("No streaming engine is available. Choose one in Settings > Providers."))
@@ -771,8 +840,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
         soundCloudToYouTube: Boolean,
+        failures: MutableList<StreamFailure>? = null,
+        soundCloudStage: (suspend () -> StreamResult?)? = null,
     ): List<Pair<String, suspend () -> StreamResult?>> = when {
-        soundCloudToYouTube -> listOf("YouTube" to { youTubeStandInFor(track, fallbacks) })
+        soundCloudToYouTube -> listOf("YouTube" to { youTubeStandInFor(track, fallbacks, failures = failures) })
         track.backend.isYouTube() -> buildList {
             val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
             if (fallbacks.invidiousFallback && videoId != null) {
@@ -784,7 +855,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                     },
                 )
             }
-            if (fallbacks.soundCloudFallback) add("SoundCloud" to { soundCloudStandInFor(track) })
+            if (fallbacks.soundCloudFallback) add("SoundCloud" to { soundCloudStage?.invoke() ?: soundCloudStandInFor(track) })
         }
         else -> emptyList()
     }
@@ -794,6 +865,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
         quickOnly: Boolean = false,
+        failures: MutableList<StreamFailure>? = null,
     ): StreamResult? {
         val searchQuery = standInQuery(track) ?: return null
         Log.i(
@@ -801,17 +873,19 @@ internal class StreamingRepositoryImpl @Inject constructor(
             "SoundCloud direct resolve failed for ${track.sourceId}, attempting YouTube fallback search for \"$searchQuery\"",
         )
         val youTubeTrack = try {
-            withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) {
+            withTimeoutOrNull(STAND_IN_SEARCH_TIMEOUT_MS) {
                 searchOrder.firstOrNull { it.backend == StreamSource.NEWPIPE }?.search(searchQuery, limit = 5)?.firstOrNull()
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
             Log.w(TAG, "YouTube fallback search failed for ${track.sourceId}", error)
+            failures?.add(StreamFailure("YouTube", "search failed: ${error.message ?: error.javaClass.simpleName}"))
             null
         }
         if (youTubeTrack == null) {
             Log.w(TAG, "YouTube fallback found no match for ${track.sourceId}")
+            failures?.add(StreamFailure("YouTube", "no matching upload found"))
             return null
         }
         val youTubeLanes = quickLanesFor(youTubeTrack, fallbacks)
@@ -824,6 +898,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
             is InamiResult.Success -> result.data
             is InamiResult.Error -> {
                 Log.w(TAG, "YouTube fallback resolve failed for ${track.sourceId}", result.throwable)
+                result.throwable.streamFailures().forEach { failure ->
+                    failures?.add(StreamFailure("YouTube/${failure.source}", failure.reason))
+                }
                 if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false)
             }
             InamiResult.Loading -> null
@@ -872,7 +949,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val soundCloud = extractors.firstOrNull { it.backend == StreamSource.SOUNDCLOUD } ?: return null
         val query = standInQuery(track) ?: return null
         return withTimeoutOrNull(SOUNDCLOUD_FALLBACK_TIMEOUT_MS) {
-            val candidates = rankStandIns(track, soundCloud.search(query, STAND_IN_SEARCH_LIMIT))
+            val ranking = rankStandInsDetailed(track, soundCloud.search(query, STAND_IN_SEARCH_LIMIT))
+            ranking.rejections.forEach { rejection ->
+                Log.i(
+                    TAG,
+                    "Stand-in \"${rejection.candidate.title}\" rejected for ${track.sourceId}: ${rejection.reason}",
+                )
+            }
+            val candidates = ranking.candidates
             if (candidates.isEmpty()) Log.i(TAG, "No SoundCloud upload matches ${track.sourceId} closely enough")
             for (candidate in candidates.take(STAND_IN_ATTEMPTS)) {
                 val stream = try {
@@ -1025,10 +1109,13 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_SEARCH_LIMIT = 50
         const val SEARCH_METADATA_FLUSH_MS = 200L
         const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
-        const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 15_000L
+        const val RESOLVE_CEILING_MS = 12_000L
+        const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 3_000L
         const val FALLBACK_GRACE_MS = 2_000L
-        const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 12_000L
+        const val SOUNDCLOUD_FALLBACK_TIMEOUT_MS = 6_000L
+        const val STAND_IN_SEARCH_TIMEOUT_MS = 5_000L
         const val STAND_IN_SEARCH_LIMIT = 8
+        const val STAND_IN_HEAD_START_MS = 1_500L
         const val STAND_IN_ATTEMPTS = 2
         const val SEARCH_CACHE_CAP = 20
         const val ONLY_WHEN_OTHERS_FAIL_MS = Long.MAX_VALUE / 4

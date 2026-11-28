@@ -15,11 +15,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal enum class ResolveLane(val backend: StreamSource, val typicalLatencyMs: Long, val timeoutMs: Long) {
-    DIRECT(StreamSource.NEWPIPE, typicalLatencyMs = 600L, timeoutMs = 10_000L),
-    NEWPIPE(StreamSource.NEWPIPE, typicalLatencyMs = 1_500L, timeoutMs = 12_000L),
-    SOUNDCLOUD(StreamSource.SOUNDCLOUD, typicalLatencyMs = 1_200L, timeoutMs = 12_000L),
+    DIRECT(StreamSource.NEWPIPE, typicalLatencyMs = 600L, timeoutMs = 4_000L),
+    NEWPIPE(StreamSource.NEWPIPE, typicalLatencyMs = 1_500L, timeoutMs = 6_000L),
+    SOUNDCLOUD(StreamSource.SOUNDCLOUD, typicalLatencyMs = 1_200L, timeoutMs = 6_000L),
 
-    YT_DLP(StreamSource.YT_DLP, typicalLatencyMs = 6_000L, timeoutMs = 30_000L),
+    YT_DLP(StreamSource.YT_DLP, typicalLatencyMs = 6_000L, timeoutMs = 8_000L),
 }
 
 internal data class HedgedTask<K>(val key: K, val startAfterMs: Long)

@@ -3,7 +3,6 @@ package com.tanos.inami.network.potoken
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -15,10 +14,10 @@ class BotGuardProtocolTest {
     fun `reads a plain challenge`() {
         val challenge = BotGuardProtocol.parseChallenge("[$challengeFields]")
 
-        assertEquals("PROGRAM==", challenge.program)
-        assertEquals("trayride", challenge.globalName)
-        assertEquals("var vm={};", challenge.interpreterJavascript)
-        assertEquals("//www.google.com/js/th/abc.js", challenge.interpreterUrl)
+        assertEquals("PROGRAM==", challenge?.program)
+        assertEquals("trayride", challenge?.globalName)
+        assertEquals("var vm={};", challenge?.interpreterJavascript)
+        assertEquals("//www.google.com/js/th/abc.js", challenge?.interpreterUrl)
     }
 
     @Test
@@ -28,15 +27,13 @@ class BotGuardProtocolTest {
 
         val challenge = BotGuardProtocol.parseChallenge("""[null,"$scrambled"]""")
 
-        assertEquals("PROGRAM==", challenge.program)
-        assertEquals("trayride", challenge.globalName)
+        assertEquals("PROGRAM==", challenge?.program)
+        assertEquals("trayride", challenge?.globalName)
     }
 
     @Test
     fun `a challenge without an interpreter is refused`() {
-        assertThrows(IllegalStateException::class.java) {
-            BotGuardProtocol.parseChallenge("""[["m",[],[],"h","P","g"]]""")
-        }
+        assertNull(BotGuardProtocol.parseChallenge("""[["m",[],[],"h","P","g"]]"""))
     }
 
     @Test
@@ -56,7 +53,14 @@ class BotGuardProtocolTest {
 
     @Test
     fun `yt-dlp gets the token for every web client, bound to its visitor`() {
-        val args = ytDlpPoTokenExtractorArgs(SessionPoToken(visitorData = "CgtWSVM", token = "TOK-_", expiresAtMillis = 0L))
+        val args = ytDlpPoTokenExtractorArgs(
+            SessionPoToken(
+                visitorData = "CgtWSVM",
+                token = "TOK-_",
+                expiresAtMillis = 0L,
+                userAgent = "Inami test",
+            ),
+        )
 
         assertTrue(args.startsWith("youtube:po_token="))
         listOf("web", "web_safari", "web_music", "mweb").forEach { client -> assertTrue(args.contains("$client.gvs+TOK-_")) }
