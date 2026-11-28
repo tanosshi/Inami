@@ -33,6 +33,8 @@ import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.ThumbUp
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
@@ -245,6 +247,7 @@ internal fun ClassicTrackInfo(
     addToPlaylistEnabled: Boolean,
     onToggleLike: () -> Unit,
     onAddToPlaylist: () -> Unit,
+    suggestionAdd: com.tanos.inami.feature.player.SuggestionAdd? = null,
     modifier: Modifier = Modifier,
 ) {
     val haptic = LocalHapticController.current
@@ -294,12 +297,26 @@ internal fun ClassicTrackInfo(
                     contentDescription = if (enabled) "Add to playlist" else "Add to playlist, library songs only",
                     tint = tint,
                 )
-                ClassicTrackButton.LIKE -> Crossfade(liked, animationSpec = InamiMotion.current.fastEffects(), label = "classicHeart") { on ->
-                    Icon(
-                        if (on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                        contentDescription = if (on) "Remove like" else "Like",
-                        tint = tint,
-                    )
+                ClassicTrackButton.LIKE -> {
+                    val addState = suggestionAdd
+                    if (addState != null) {
+                        // A rail built the queue: this button edits the playlist it came from, not favourites.
+                        Crossfade(addState.added, animationSpec = InamiMotion.current.fastEffects(), label = "classicAdd") { added ->
+                            Icon(
+                                if (added) Icons.Rounded.Check else Icons.Rounded.Add,
+                                contentDescription = if (added) "In ${addState.playlistName}" else "Add to ${addState.playlistName}",
+                                tint = tint,
+                            )
+                        }
+                    } else {
+                        Crossfade(liked, animationSpec = InamiMotion.current.fastEffects(), label = "classicHeart") { on ->
+                            Icon(
+                                if (on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = if (on) "Remove like" else "Like",
+                                tint = tint,
+                            )
+                        }
+                    }
                 }
             }
         }

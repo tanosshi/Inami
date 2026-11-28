@@ -145,7 +145,11 @@ class LyricsViewModelTest {
         override val state: StateFlow<PlaybackState> = _state
         var lastSeekMs: Long = -1L
         override fun setQueue(items: List<MediaItemSpec>, startIndex: Int) = Unit
-        override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) = Unit
+        override fun setPendingStreamQueue(
+            items: List<MediaItemSpec>,
+            startIndex: Int,
+            suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist?,
+        ) = Unit
         override fun play() = Unit
         override fun pause() = Unit
         override fun seekTo(positionMs: Long) { lastSeekMs = positionMs }
@@ -190,6 +194,7 @@ class LyricsViewModelTest {
         ) = Unit
         override suspend fun setPlayerActionOrder(order: List<com.tanos.inami.model.PlayerCustomAction>) = Unit
         override suspend fun setNotificationPlayerActions(actions: List<com.tanos.inami.model.NotificationPlayerAction>) = Unit
+        override suspend fun setNotificationSmallIcon(icon: com.tanos.inami.model.NotificationSmallIcon) = Unit
         override suspend fun setPlayerAlwaysShowLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerArtworkTapShowsLyrics(enabled: Boolean) = Unit
         override suspend fun setPlayerCenterTrackInfo(enabled: Boolean) = Unit

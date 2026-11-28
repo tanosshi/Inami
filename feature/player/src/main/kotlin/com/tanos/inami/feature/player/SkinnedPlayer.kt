@@ -43,6 +43,8 @@ import androidx.compose.material.icons.automirrored.rounded.Comment
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Waves
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.FormatQuote
@@ -480,7 +482,8 @@ private fun GlassBottomAction(action: PlayerCustomAction, model: SkinModel, call
 }
 
 private fun PlayerCustomAction.glassIcon(state: PlayerUiState, active: Boolean): ImageVector = when (this) {
-    PlayerCustomAction.LIKE -> if (active) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
+    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { if (it.added) Icons.Filled.Check else Icons.Filled.Add }
+        ?: if (active) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder
     PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
     PlayerCustomAction.LYRICS -> Icons.Filled.FormatQuote
     PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
@@ -794,7 +797,8 @@ private fun PlainCircleAction(action: PlayerCustomAction, model: SkinModel, call
 }
 
 private fun PlayerCustomAction.plainIcon(state: PlayerUiState, active: Boolean): ImageVector = when (this) {
-    PlayerCustomAction.LIKE -> if (active) ReferenceIcons.HeartFilled else ReferenceIcons.Heart
+    PlayerCustomAction.LIKE -> state.suggestionAdd?.let { if (it.added) Icons.Filled.Check else Icons.Filled.Add }
+        ?: if (active) ReferenceIcons.HeartFilled else ReferenceIcons.Heart
     PlayerCustomAction.SLEEP_TIMER -> Icons.Rounded.Bedtime
     PlayerCustomAction.LYRICS -> ReferenceIcons.LyricsQuote
     PlayerCustomAction.QUEUE -> ReferenceIcons.Queue

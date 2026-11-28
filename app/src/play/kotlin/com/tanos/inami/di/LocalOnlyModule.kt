@@ -104,7 +104,7 @@ private object NoYouTubeMusic : YouTubeMusicRepository {
 
     override suspend fun searchTrack(query: String): Result<RemoteTrack?> = Result.success(null)
 
-    override suspend fun startRadio(seedVideoId: String, limit: Int): RecommendationProviderResult =
+    override suspend fun startRadio(seedVideoId: String, limit: Int, fresh: Boolean): RecommendationProviderResult =
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
 
     override suspend fun continueRadio(

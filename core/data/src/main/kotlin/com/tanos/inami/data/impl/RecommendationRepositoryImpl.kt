@@ -1,6 +1,8 @@
 package com.tanos.inami.data.impl
 
+import android.os.SystemClock
 import android.util.Log
+import android.util.LruCache
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
@@ -21,10 +23,12 @@ import com.tanos.inami.data.internal.lastFmScoreAdjustment
 import com.tanos.inami.data.internal.LastFmSignalIndex
 import com.tanos.inami.data.internal.interleave
 import com.tanos.inami.data.internal.normalizeIdentity
+import com.tanos.inami.data.internal.RailSeedIdStore
 import com.tanos.inami.common.TrackMatching
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import com.tanos.inami.data.internal.prepareRadioCandidates
 import com.tanos.inami.data.internal.prepareRadioCandidatesWithDiagnostics
 import com.tanos.inami.data.internal.rerankRadioCandidates
@@ -93,9 +97,16 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     relatedTracksSource: Optional<RelatedTracksSource>,
     private val lastFmRepository: Lazy<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
+    private val railSeedIds: RailSeedIdStore,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : RecommendationRepository {
     private val relatedTracks = relatedTracksSource.getOrNull()
+
+    /** A library seed costs a provider search per rail load; the answer holds for the session. */
+    private val seedVideoIds = LruCache<String, String>(SEED_VIDEO_ID_CACHE_SIZE)
+
+    @Volatile private var listeningGuardAtMs = 0L
+    @Volatile private var listeningGuardKeys: Set<String> = emptySet()
 
     private val _songRadioState = MutableStateFlow<SongRadioState>(SongRadioState.Idle)
     override val songRadioState: StateFlow<SongRadioState> = _songRadioState.asStateFlow()
@@ -259,26 +270,113 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         _songRadioState.value = SongRadioState.Idle
     }
 
-    override suspend fun relatedTracks(seed: RecommendationSeed, limit: Int): RecommendationProviderResult {
-        val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: musicSearchVideoId(seed)
-        val resolved = seed.copy(videoId = seedVideoId)
-        val primary = seedVideoId?.let {
-            youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
-        } ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE, requestCount = 0)
+    override suspend fun relatedTracks(
+        seed: RecommendationSeed,
+        limit: Int,
+        excludeIds: Set<String>,
+        fresh: Boolean,
+    ): RecommendationProviderResult {
+        // A library song carries no video id of its own, and the seeded URL is all the related fallback can use.
+        val startedAt = SystemClock.elapsedRealtime()
+        val seedKey = "${seed.artist.lowercase()}|${seed.title.lowercase()}|${seed.sourceUrl.orEmpty()}"
+        var idSource = "none"
+        val seedVideoId = seed.videoId?.also { idSource = "given" }
+            ?: youtubeVideoId(seed.sourceUrl)?.also { idSource = "url" }
+            ?: seedVideoIds.get(seedKey)?.also { idSource = "memory" }
+            ?: railSeedIds.get(seedKey)?.also { stored ->
+                idSource = "disk"
+                seedVideoIds.put(seedKey, stored)
+            }
+            ?: searchSeedVideoId(seed)?.also { found ->
+                idSource = "search"
+                seedVideoIds.put(seedKey, found)
+                railSeedIds.put(seedKey, found)
+            }
+        val resolveMs = SystemClock.elapsedRealtime() - startedAt
+        val resolved = seed.copy(
+            videoId = seedVideoId,
+            sourceUrl = seed.sourceUrl ?: seedVideoId?.let { "https://www.youtube.com/watch?v=$it" },
+        )
+        val blockedKeys = listeningGuardKeys()
+        val radioStartedAt = SystemClock.elapsedRealtime()
+        val primary = seedVideoId?.let { radioPage(it, limit, excludeIds, blockedKeys, fresh) }
+            ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE, requestCount = 0)
+        Log.d(
+            RAIL_LOG_TAG,
+            "seed '${seed.artist} - ${seed.title}': src=$idSource resolve=${resolveMs}ms " +
+                "radio=${SystemClock.elapsedRealtime() - radioStartedAt}ms ok=${primary is RecommendationProviderResult.Success} " +
+                "hide=${excludeIds.size} guard=${blockedKeys.size}",
+        )
         if (primary is RecommendationProviderResult.Success) {
             val candidates = prepareRadioCandidates(
                 seed = resolved,
                 candidates = primary.page.candidates,
-                alreadyEmitted = setOfNotNull(seedVideoId),
+                alreadyEmitted = setOfNotNull(seedVideoId) + excludeIds,
                 skipped = emptySet(),
                 recentArtists = emptyList(),
-            )
+            ).filterNot { it.trackIdentityKey() in blockedKeys }
             if (candidates.isNotEmpty()) return primary.copy(page = primary.page.copy(candidates = candidates))
         }
-        val fallback = loadNewPipeFallback(resolved, limit)
-        if (fallback != null && fallback.candidates.isNotEmpty()) return RecommendationProviderResult.Success(fallback)
+        val fallback = loadNewPipeFallback(resolved, limit)?.let { page ->
+            val kept = page.candidates.filterNot { it.remoteId in excludeIds || it.trackIdentityKey() in blockedKeys }
+            if (kept.isEmpty()) null else page.copy(candidates = kept)
+        }
+        if (fallback != null) return RecommendationProviderResult.Success(fallback)
         return primary as? RecommendationProviderResult.Failure
             ?: RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
+    }
+
+    /**
+     * The first page of the seed's radio, or, on a refresh, the next page the radio has not handed out yet:
+     * continuing while the current page holds too few songs the rail is allowed to show.
+     */
+    private suspend fun radioPage(
+        seedVideoId: String,
+        limit: Int,
+        excludedIds: Set<String>,
+        blockedKeys: Set<String>,
+        fresh: Boolean,
+    ): RecommendationProviderResult {
+        val bounded = limit.coerceIn(1, MAX_RADIO_PAGE_SIZE)
+        var result = youtubeMusicRepository.startRadio(seedVideoId, bounded, fresh = fresh)
+        var page = (result as? RecommendationProviderResult.Success)?.page ?: return result
+        var rounds = 0
+        while (fresh && rounds < FRESH_CONTINUE_ROUNDS) {
+            val usable = page.candidates.count { it.remoteId !in excludedIds && it.trackIdentityKey() !in blockedKeys }
+            if (usable >= FRESH_MIN_CANDIDATES) break
+            val continuation = page.continuation ?: break
+            val next = youtubeMusicRepository.continueRadio(continuation, page.youtubeMode, bounded)
+            val nextPage = (next as? RecommendationProviderResult.Success)?.page ?: break
+            result = next
+            page = nextPage
+            rounds++
+        }
+        return result
+    }
+
+    /**
+     * Songs the user heard recently or dropped early again and again, as identity keys. Reads the play log once
+     * per [LISTENING_GUARD_TTL_MS] so a rail load with several seeds queries it a single time.
+     */
+    private suspend fun listeningGuardKeys(): Set<String> {
+        val now = System.currentTimeMillis()
+        if (now - listeningGuardAtMs < LISTENING_GUARD_TTL_MS) return listeningGuardKeys
+        val keys = try {
+            val recentSinceSec = (now - RECENT_PLAY_WINDOW_MS) / 1000L
+            val skipSinceSec = (now - SKIP_WINDOW_MS) / 1000L
+            playStatsDao.recentListeningSignals(skipSinceSec, EARLY_SKIP_MS, LISTENING_GUARD_ROW_LIMIT)
+                .asSequence()
+                .filter { row -> row.lastPlayedSec >= recentSinceSec || row.skipCount >= MAX_EARLY_SKIPS }
+                .map { row -> "${normalizeIdentity(row.artist)}|${normalizeIdentity(row.title)}" }
+                .toSet()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Throwable) {
+            emptySet()
+        }
+        listeningGuardKeys = keys
+        listeningGuardAtMs = now
+        return keys
     }
 
     override suspend fun analyzeSongRadio(input: String, limit: Int): RecommendationAnalysis {
@@ -466,6 +564,39 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private suspend fun musicSearchVideoId(seed: RecommendationSeed): String? =
         youtubeMusicRepository.searchTrack("${seed.artist} ${seed.title}").getOrNull()
             ?.let { track -> track.youtubeInfo?.videoId ?: youtubeVideoId(track.sourceUrl) }
+
+    /** Both searches answer the same question; asking at once costs one round trip instead of two. */
+    private suspend fun searchSeedVideoId(seed: RecommendationSeed): String? = coroutineScope {
+        val stream = async { streamSearchVideoId(seed) }
+        val music = async { musicSearchVideoId(seed) }
+        val hit = music.await() ?: stream.await()
+        stream.cancel()
+        music.cancel()
+        hit
+    }
+
+    /**
+     * The provider's copy of a song the library only knows locally, so its related list can be browsed.
+     * Takes the first backend batch that names a video, instead of settling on every backend for 5s.
+     */
+    private suspend fun streamSearchVideoId(seed: RecommendationSeed): String? {
+        val query = "${seed.artist} ${seed.title}".trim()
+        if (query.isEmpty()) return null
+        return runCatching {
+            withTimeoutOrNull(SEED_SEARCH_WAIT_MS) {
+                streamingRepository.search(query, limit = SEED_SEARCH_LIMIT)
+                    .map { result ->
+                        (result as? InamiResult.Success)?.data?.firstNotNullOfOrNull(::videoIdOfTrack)
+                    }
+                    .first { it != null }
+            }
+        }.getOrNull()
+    }
+
+    private fun videoIdOfTrack(track: RemoteTrack): String? =
+        track.youtubeInfo?.videoId
+            ?: youtubeVideoId(track.sourceId)
+            ?: youtubeVideoId(track.sourceUrl)
 
     private suspend fun loadNewPipeFallback(seed: RecommendationSeed, limit: Int): RadioPage? {
         val seedUrl = seed.sourceUrl
@@ -678,10 +809,22 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "InamiSongRadio"
         const val ANALYSIS_SEARCH_LIMIT = 10
+        const val SEED_SEARCH_LIMIT = 6
+        const val SEED_VIDEO_ID_CACHE_SIZE = 64
+        const val SEED_SEARCH_WAIT_MS = 5_000L
+        const val RAIL_LOG_TAG = "InamiRail"
         const val MAX_RADIO_PAGE_SIZE = 50
         const val MAX_LAST_FM_INJECTIONS = 3
         const val MAX_LOCAL_RECOMMENDATION_CANDIDATES = 1_000
         const val MAX_RADIO_SESSION_IDENTITIES = 500
+        const val FRESH_MIN_CANDIDATES = 8
+        const val FRESH_CONTINUE_ROUNDS = 2
+        const val RECENT_PLAY_WINDOW_MS = 14L * 24 * 60 * 60 * 1000
+        const val SKIP_WINDOW_MS = 30L * 24 * 60 * 60 * 1000
+        const val EARLY_SKIP_MS = 15_000L
+        const val MAX_EARLY_SKIPS = 2
+        const val LISTENING_GUARD_TTL_MS = 5L * 60 * 1000
+        const val LISTENING_GUARD_ROW_LIMIT = 500
     }
 }
 

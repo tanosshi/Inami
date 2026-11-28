@@ -260,7 +260,11 @@ class RemotePlayerController(
 
     override fun setRadioSeed(seed: MediaItemSpec) = Unit
 
-    override fun setPendingStreamQueue(items: List<MediaItemSpec>, startIndex: Int) = Unit
+    override fun setPendingStreamQueue(
+        items: List<MediaItemSpec>,
+        startIndex: Int,
+        suggestionPlaylist: com.tanos.inami.model.SuggestionPlaylist?,
+    ) = Unit
 
     override fun reResolveCurrentStream() = Unit
 

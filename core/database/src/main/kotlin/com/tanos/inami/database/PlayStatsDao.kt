@@ -353,9 +353,40 @@ interface PlayStatsDao {
         """,
     )
     suspend fun completedPlaysOf(title: String, artist: String): Int
+
+    /**
+     * Per song, how often it was heard and how often it was dropped before [earlySkipMs], since [sinceSec].
+     * Titles and artists are copied onto the play, so streamed songs are described like library ones.
+     */
+    @Query(
+        """
+        SELECT MAX(title) AS title, MAX(artist) AS artist,
+               SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END) AS playCount,
+               SUM(CASE WHEN completed = 0 AND msPlayed < :earlySkipMs THEN 1 ELSE 0 END) AS skipCount,
+               MAX(playedAtSec) AS lastPlayedSec
+        FROM play_events
+        WHERE title IS NOT NULL AND artist IS NOT NULL AND playedAtSec >= :sinceSec
+        GROUP BY lower(artist), lower(title)
+        ORDER BY lastPlayedSec DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun recentListeningSignals(
+        sinceSec: Long,
+        earlySkipMs: Long,
+        limit: Int,
+    ): List<ListeningSignalRow>
 }
 
 data class SongPlaysRow(val songId: Long, val playCount: Int)
+
+data class ListeningSignalRow(
+    val title: String,
+    val artist: String,
+    val playCount: Int,
+    val skipCount: Int,
+    val lastPlayedSec: Long,
+)
 
 data class SongFacetRow(val songId: Long, val artist: String, val genre: String?)
 
