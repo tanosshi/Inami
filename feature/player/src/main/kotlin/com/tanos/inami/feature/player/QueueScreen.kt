@@ -90,6 +90,16 @@ fun QueueScreen(
             return@Scaffold
         }
 
+        if (state.smartQueuePreparing) {
+            Box(
+                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                contentAlignment = Alignment.Center,
+            ) {
+                QueuePreparingState()
+            }
+            return@Scaffold
+        }
+
         val listState = rememberLazyListState()
         val reorder = rememberReorderState()
         // Keyed by song and occurrence so a song added mid-queue animates in instead of re-keying every row.

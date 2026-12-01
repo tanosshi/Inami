@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -47,7 +48,8 @@ fun ArtworkImage(
     }
     val remoteUri = (usable as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
     val allowArtwork = com.tanos.inami.app.LocalBackendUiPolicy.current.artworkAllowed
-    Box(modifier = modifier.clip(shape), contentAlignment = Alignment.Center) {
+    val artworkShape = shape
+    Box(modifier = modifier.clip(artworkShape), contentAlignment = Alignment.Center) {
         val model = usable
         if (model == null || (remoteUri && !allowArtwork)) {
             fallbackIcon()
@@ -75,7 +77,12 @@ fun ArtworkImage(
                         if (fallbackModel != null && model !== fallbackModel) primaryFailed = true
                     }
                 },
-                modifier = Modifier.fillMaxSize(),
+                // The image owns its rounded shape too: while a decode or crossfade draws the picture on its own
+                // layer, the parent clip alone can be skipped for a frame and the corner shows up square.
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    this.shape = artworkShape
+                    clip = true
+                },
             )
         }
     }

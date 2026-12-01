@@ -12,6 +12,8 @@ data class PlaybackState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val shuffleEnabled: Boolean = false,
     val smartShuffleEnabled: Boolean = false,
+    /** Smart Shuffle is still ordering this queue; the queue list shows a loading state instead of the list. */
+    val smartQueuePreparing: Boolean = false,
     val playOrder: List<Int> = emptyList(),
     /** Queue songs Smart Shuffle mixed in from online. */
     val mixedInSongIds: Set<Long> = emptySet(),

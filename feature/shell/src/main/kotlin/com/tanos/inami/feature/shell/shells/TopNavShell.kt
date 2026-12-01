@@ -61,7 +61,9 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
@@ -78,6 +80,8 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
+import com.tanos.inami.designsystem.component.MiniPlayerStretchState
 import com.tanos.inami.designsystem.component.WideMiniPlayerHost
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiTopBar
@@ -138,6 +142,7 @@ fun TopNavShell(
     onOpenDownloads: () -> Unit = {},
     onOpenSearch: () -> Unit = {},
     miniPlayerActive: Boolean = false,
+    chromeCovered: Boolean = false,
     navMode: NavMode = NavMode.TOP_AUXIO,
     bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     bottomBarLabels: Boolean = false,
@@ -168,6 +173,7 @@ fun TopNavShell(
     val selectionActive = atTabRoot && backStack.topLevelRoute == Tracks && trackSelection.isActive
     // Driven directly: MutableTransitionState is snapshot-backed, so writes from effects animate immediately.
     val detailTransition = remember { MutableTransitionState(!atTabRoot) }
+    var tabPageTop by remember { mutableStateOf(0.dp) }
     val motion = InamiMotion.current
     val closingDetail = remember { mutableStateOf(false) }
     LaunchedEffect(atTabRoot) {
@@ -215,6 +221,7 @@ fun TopNavShell(
 
     val useNavigationRail = supportsTwoPane()
     val bottomNav = navMode == NavMode.BOTTOM && !useNavigationRail
+    val miniPlayerStretch = remember { MiniPlayerStretchState() }
     // Bottom navigation switches tabs with a fade through instead of sliding past every page in between.
     val tabEntrance = remember { Animatable(1f) }
 
@@ -269,8 +276,10 @@ fun TopNavShell(
             topBar = {
                 AnimatedVisibility(
                     visible = atTabRoot,
-                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+                    // Height is never animated: a growing bar reads as the page sliding back down,
+                    // and the pages already reserve its space, so it only fades.
+                    enter = fadeIn(motion.effects()),
+                    exit = fadeOut(motion.fastEffects()),
                 ) {
                     AnimatedContent(
                         targetState = selectionActive,
@@ -436,33 +445,54 @@ fun TopNavShell(
                 }
             },
             bottomBar = {
-                if (bottomNav) {
-                    BottomNavChrome(
-                        style = bottomBarStyle,
-                        tabs = visibleTabs,
-                        pagerState = pagerState,
-                        selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
-                        enabled = !selectionActive,
-                        miniPlayerActive = miniPlayerActive,
-                        labels = bottomBarLabels,
-                        albumBackdrop = bottomBarAlbumBackdrop,
-                        onSelect = selectBottomTab,
-                        miniPlayer = miniPlayer,
-                    )
-                } else {
-                    // Top tabs (and the rail) leave the mini player standing alone, so it takes the
-                    // cover by itself: artwork colours plus its own cover-backed sheet.
-                    AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
-                        WideMiniPlayerHost {
-                            AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
-                                miniPlayer(true, cover != null)
+                CompositionLocalProvider(LocalMiniPlayerStretch provides miniPlayerStretch) {
+                    if (bottomNav) {
+                        BottomNavChrome(
+                            style = bottomBarStyle,
+                            tabs = visibleTabs,
+                            pagerState = pagerState,
+                            selectedIndex = pendingBottomTab.takeIf { it in visibleTabs.indices } ?: selectedIndex,
+                            enabled = !selectionActive,
+                            miniPlayerActive = miniPlayerActive,
+                            chromeCovered = chromeCovered,
+                            labels = bottomBarLabels,
+                            albumBackdrop = bottomBarAlbumBackdrop,
+                            onSelect = selectBottomTab,
+                            miniPlayer = miniPlayer,
+                        )
+                    } else {
+                        // Top tabs (and the rail) leave the mini player standing alone, so it takes the
+                        // cover by itself: artwork colours plus its own cover-backed sheet.
+                        AlbumCoverTheme(enabled = bottomBarAlbumBackdrop) { cover ->
+                            WideMiniPlayerHost {
+                                AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
+                                    miniPlayer(true, cover != null)
+                                }
                             }
                         }
                     }
                 }
             },
         ) { innerPadding ->
+            // A detail hides the top bar, which collapses the pages' top inset to zero and then grows
+            // it back as the bar returns. Following that re-inset moves the page under the closing
+            // screen, so the pages always keep the top bar's full height instead.
+            if (atTabRoot) SideEffect { tabPageTop = maxOf(tabPageTop, innerPadding.calculateTopPadding()) }
             val layoutDirection = LocalLayoutDirection.current
+            val pagePadding = if (tabPageTop > 0.dp) {
+                PaddingValues(
+                    start = innerPadding.calculateStartPadding(layoutDirection),
+                    top = tabPageTop,
+                    end = innerPadding.calculateEndPadding(layoutDirection),
+                    bottom = innerPadding.calculateBottomPadding(),
+                )
+            } else {
+                innerPadding
+            }
+            android.util.Log.d(
+                "InamiShell",
+                "root=$atTabRoot innerTop=${innerPadding.calculateTopPadding()} pageTop=${pagePadding.calculateTopPadding()} pageBottom=${pagePadding.calculateBottomPadding()}",
+            )
             val safeTop = WindowInsets.safeDrawing.only(WindowInsetsSides.Top).asPaddingValues().calculateTopPadding()
             val detailPadding = PaddingValues(
                 start = innerPadding.calculateStartPadding(layoutDirection),
@@ -494,7 +524,7 @@ fun TopNavShell(
                     TabPageContent(
                         route = visibleTabs[page],
                         backStack = backStack,
-                        contentPadding = innerPadding,
+                        contentPadding = pagePadding,
                         onOpenSettings = onOpenSettings,
                         miniPlayerActive = miniPlayerActive,
                         trackSelectionController = trackSelection,
