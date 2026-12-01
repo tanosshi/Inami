@@ -76,6 +76,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var duplicateMaintainer: Lazy<DuplicateMaintainer>
 
     @Inject
+    lateinit var audioIndex: Lazy<com.tanos.inami.data.audio.AudioIndexController>
+
+    @Inject
     lateinit var youtubeMusicAutoDownloader: Lazy<YouTubeMusicAutoDownloader>
 
     @Inject
@@ -117,6 +120,7 @@ class InamiApplication : Application(), Configuration.Provider {
         super.onCreate()
         RemoteLog.install { Log.i("InamiRemote", it) }
         chosenHostsTracker.get().start()
+        audioIndex.get().ensureScheduled()
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {

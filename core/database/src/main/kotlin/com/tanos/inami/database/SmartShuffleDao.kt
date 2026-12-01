@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface SmartShuffleDao {
@@ -198,6 +199,12 @@ interface SmartShuffleDao {
             song.year AS year,
             song.durationMs AS durationMs,
             song.trackGainDb AS trackGainDb,
+            loudness.lufs AS lufs,
+            tempo.bpm AS bpm,
+            COALESCE(tempo.confidence, 0.0) AS tempoConfidence,
+            tempo.impact AS tempoImpact,
+            tempo.brightness * ((song.sampleRate / 44100.0) * (song.sampleRate / 44100.0)) AS tempoBrightness,
+            tempo.density AS tempoDensity,
             replace(song.mediaUri, song.displayName, '') AS folderKey,
             0 AS isFavourite,
             (SELECT COUNT(*) FROM play_events completed
@@ -218,12 +225,111 @@ interface SmartShuffleDao {
         FROM songs song
         LEFT JOIN albums album ON album.id = song.albumId
         LEFT JOIN artists albumArtist ON albumArtist.id = album.artistId
+        LEFT JOIN song_loudness loudness ON loudness.songId = song.id
+        LEFT JOIN song_tempo tempo ON tempo.songId = song.id
         WHERE song.id IN (:songIds)
           AND song.isDeleted = 0
           AND song.isUnavailable = 0
         """,
     )
     suspend fun candidateProjections(songIds: List<Long>): List<SmartShuffleCandidateProjection>
+
+    @Query(
+        """
+        SELECT song.id AS songId, song.mediaUri AS mediaUri, song.durationMs AS durationMs
+        FROM songs song
+        LEFT JOIN song_tempo tempo ON tempo.songId = song.id
+        WHERE song.isDeleted = 0 AND song.isUnavailable = 0
+          AND song.durationMs >= :minDurationMs
+          AND COALESCE(tempo.analysisAttempts, 0) < :maxAttempts
+          AND (
+              COALESCE(tempo.analysisVersion, 0) < :version
+              OR NOT EXISTS (SELECT 1 FROM song_loudness loudness WHERE loudness.songId = song.id)
+          )
+        ORDER BY song.id
+        LIMIT :limit
+        """,
+    )
+    suspend fun audioIndexTargets(
+        version: Int,
+        maxAttempts: Int,
+        minDurationMs: Long,
+        limit: Int,
+    ): List<MediaTargetRow>
+
+    /** How many songs still need this pass. Scheduling asks before it queues work, so a settled library never wakes it. */
+    @Query(
+        """
+        SELECT COUNT(*)
+        FROM songs song
+        LEFT JOIN song_tempo tempo ON tempo.songId = song.id
+        WHERE song.isDeleted = 0 AND song.isUnavailable = 0
+          AND song.durationMs >= :minDurationMs
+          AND COALESCE(tempo.analysisAttempts, 0) < :maxAttempts
+          AND (
+              COALESCE(tempo.analysisVersion, 0) < :version
+              OR NOT EXISTS (SELECT 1 FROM song_loudness loudness WHERE loudness.songId = song.id)
+          )
+        """,
+    )
+    suspend fun audioIndexPending(version: Int, maxAttempts: Int, minDurationMs: Long): Int
+
+    /**
+     * One definition of "settled": measured under this version with both tables written, or given up on after three
+     * attempts, or too short to have any contrast. Targets, the progress numbers and the screen all read the same rules,
+     * so the index can always reach its own total.
+     */
+    @Query(
+        """
+        SELECT
+            (SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND isUnavailable = 0) AS songs,
+            (SELECT COUNT(*) FROM songs song LEFT JOIN song_tempo tempo ON tempo.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0
+                  AND (
+                      (COALESCE(tempo.analysisVersion, 0) >= :version
+                          AND EXISTS (SELECT 1 FROM song_loudness loudness WHERE loudness.songId = song.id))
+                      OR COALESCE(tempo.analysisAttempts, 0) >= :maxAttempts
+                      OR song.durationMs < :minDurationMs
+                  )) AS done,
+            (SELECT COUNT(*) FROM songs song LEFT JOIN song_tempo tempo ON tempo.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0
+                  AND (COALESCE(tempo.analysisAttempts, 0) >= :maxAttempts OR song.durationMs < :minDurationMs)) AS skipped,
+            (SELECT COUNT(*) FROM songs song JOIN song_loudness loudness ON loudness.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0) AS loudness,
+            (SELECT COUNT(*) FROM songs song JOIN song_tempo tempo ON tempo.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0 AND tempo.impact IS NOT NULL) AS tempo,
+            (SELECT COUNT(*) FROM songs song JOIN song_tempo tempo ON tempo.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0 AND tempo.brightness IS NOT NULL) AS brightness,
+            (SELECT COUNT(*) FROM songs song JOIN song_tempo tempo ON tempo.songId = song.id
+                WHERE song.isDeleted = 0 AND song.isUnavailable = 0 AND tempo.density IS NOT NULL) AS density
+        """,
+    )
+    fun audioIndexProgress(
+        version: Int,
+        maxAttempts: Int,
+        minDurationMs: Long,
+    ): Flow<AudioIndexProgress>
+
+    @Query("UPDATE song_tempo SET analysisAttempts = analysisAttempts + 1 WHERE songId = :songId")
+    suspend fun recordAnalysisAttempt(songId: Long)
+
+    @Query("DELETE FROM song_tempo")
+    suspend fun clearTempoIndex()
+
+    @Query("DELETE FROM song_loudness")
+    suspend fun clearLoudnessIndex()
+
+    @Query("SELECT * FROM song_tempo WHERE songId IN (:songIds)")
+    suspend fun tempoRows(songIds: List<Long>): List<SongTempoEntity>
+
+    @Query("SELECT songId, lufs FROM song_loudness WHERE songId IN (:songIds)")
+    suspend fun loudnessRows(songIds: List<Long>): List<SongLoudnessRow>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun recordLoudness(rows: List<SongLoudnessEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun recordTempo(rows: List<SongTempoEntity>)
 
     @Query(
         """
@@ -256,5 +362,26 @@ data class SmartShuffleCandidateProjection(
     val genreIdsCsv: String,
     val playlistIdsCsv: String,
     val trackGainDb: Double? = null,
+    val lufs: Double? = null,
     val genreNamesCsv: String = "",
+    val bpm: Double? = null,
+    val tempoConfidence: Double = 0.0,
+    val tempoImpact: Double? = null,
+    val tempoBrightness: Double? = null,
+    val tempoDensity: Double? = null,
+)
+
+data class AudioIndexProgress(
+    val songs: Int = 0,
+    val done: Int = 0,
+    val skipped: Int = 0,
+    val loudness: Int = 0,
+    val tempo: Int = 0,
+    val brightness: Int = 0,
+    val density: Int = 0,
+)
+
+data class SongLoudnessRow(
+    val songId: Long,
+    val lufs: Double,
 )

@@ -629,6 +629,19 @@ val INAMI_DATABASE_CALLBACK: RoomDatabase.Callback = object : RoomDatabase.Callb
     }
 }
 
+/**
+ * Adds the indexer version to `song_tempo`, so the background analyser can tell a song that is already measured from one
+ * whose measurement changed. Every existing row starts at zero: the one-session probe reads its windows from the exact
+ * sample positions instead of whatever the decoder had buffered, so the whole library is measured once under the one
+ * definition and never again until the indexer itself changes.
+ */
+val MIGRATION_53_54: Migration = object : Migration(53, 54) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE song_tempo ADD COLUMN analysisVersion INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE song_tempo ADD COLUMN analysisAttempts INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -658,6 +671,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_26_27,
     MIGRATION_28_29,
     MIGRATION_32_33,
+    MIGRATION_53_54,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

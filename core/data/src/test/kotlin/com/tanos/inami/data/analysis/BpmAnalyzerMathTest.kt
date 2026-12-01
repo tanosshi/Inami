@@ -1,4 +1,4 @@
-package com.tanos.inami.playback.analysis
+package com.tanos.inami.data.analysis
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

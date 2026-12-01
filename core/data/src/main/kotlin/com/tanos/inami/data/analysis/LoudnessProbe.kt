@@ -1,4 +1,4 @@
-package com.tanos.inami.playback.analysis
+package com.tanos.inami.data.analysis
 
 import android.content.Context
 import android.media.MediaExtractor
@@ -50,6 +50,16 @@ class LoudnessProbe @Inject constructor(
         estimates[songId]?.takeIf { it.uriHash == uri.hashCode() }?.loudnessLufs?.toDouble()
 
     /** Measures every target not known yet, one at a time. Returns whether anything new became known. */
+    /** A definition change or a reset must not be answered from the old cache. */
+    suspend fun forgetAll() = withContext(ioDispatcher) {
+        measureLock.withLock {
+            estimates.clear()
+            failed.clear()
+            dirty = true
+            persist()
+        }
+    }
+
     suspend fun measure(targets: List<Target>): Boolean = withContext(ioDispatcher) {
         ensureLoaded()
         var learned = false
