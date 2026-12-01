@@ -66,10 +66,16 @@ class AdaptiveHabitsTest {
 
     @Test
     fun `slow hours need several slow starts on different days`() {
-        val slow = (1..3).flatMap { day -> listOf(AdaptivePolicy.HourSample(day.toLong(), 8, 2, 8_000)) }
+        val slow = (1..3).flatMap { day -> listOf(AdaptivePolicy.HourSample(day.toLong(), 8, 3, 8_000)) }
         val fine = (1..10).map { day -> AdaptivePolicy.HourSample(day.toLong(), 20, 3, 1_500) }
         assertEquals(listOf(8), AdaptivePolicy.roughHours(slow + fine, emptyList()))
         assertTrue(AdaptivePolicy.roughHours(listOf(AdaptivePolicy.HourSample(1, 8, 6, 60_000)), emptyList()).isEmpty())
+        assertTrue(
+            AdaptivePolicy.roughHours(
+                (1..3).map { day -> AdaptivePolicy.HourSample(day.toLong(), 8, 2, 30_000) },
+                emptyList(),
+            ).isEmpty(),
+        )
     }
 
     @Test

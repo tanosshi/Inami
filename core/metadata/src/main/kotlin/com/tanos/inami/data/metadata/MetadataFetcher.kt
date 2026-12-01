@@ -33,6 +33,21 @@ import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.withSpeedTagsFrom
 
+// Sections (top-level declarations, file order — search the name):
+//   MetadataFetcher
+//   LyricsLookup
+//   TrackIdentity
+//   SourceFailure
+//   serviceAndField()
+//   MetadataEnrichmentException
+//   MetadataNetworkException
+//   MetadataOverloadedException
+//   CommentsFetchException
+//   ParallelResults
+//   cleanTitle()
+//   splitTitle()
+//   slotFor()
+
 class MetadataFetcher(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -47,8 +62,8 @@ class MetadataFetcher(
     private val installedSources: () -> InstalledSources? = { null },
     /** Local telemetry sink (category, key); records which providers answer, manual or automatic. */
     private val telemetry: (String, String) -> Unit = { _, _ -> },
-    /** Slows or sits out lyrics sources that keep failing this user. */
-    sourceHealth: com.tanos.inami.data.SourceHealthGate = com.tanos.inami.data.SourceHealthGate.None,
+    /** Slows or sits out online sources (lyrics, covers, comments) that keep failing this user. */
+    private val sourceHealth: com.tanos.inami.data.SourceHealthGate = com.tanos.inami.data.SourceHealthGate.None,
 ) {
     private val http = MetadataHttp(client)
     private val albumFromTrack = AlbumFromTrackFetcher(http, musicBrainzRateLimit)
@@ -66,6 +81,7 @@ class MetadataFetcher(
     private val commentsFetcher = CommunityCommentsFetcher(
         online = ContributedCommentGateway(extensions.comments),
         lastFm = extensions.pageComments?.let { source -> LastFmCommentGateway { artist, title -> source.songComments(artist, title, http) } },
+        health = sourceHealth,
     )
     private val customProviderFetcher = CustomMetadataProviderFetcher(http)
     private val healthCheck = ProviderHealthCheck(
@@ -392,6 +408,7 @@ class MetadataFetcher(
                         order = policy.orderedCoverSources,
                         race = policy.raceCovers,
                         http = http,
+                        health = sourceHealth,
                         lookups = buildMap {
                             if (useDeezerArtwork) {
                                 put(CoverSource.DEEZER) {
@@ -951,6 +968,7 @@ class MetadataFetcher(
             order = policy.orderedCoverSources,
             race = policy.raceCovers,
             http = http,
+            health = sourceHealth,
             lookups = buildMap {
                 if (useDeezer) {
                     put(CoverSource.DEEZER) {
@@ -1010,6 +1028,7 @@ class MetadataFetcher(
             order = policy.orderedCoverSources,
             race = policy.raceCovers,
             http = http,
+            health = sourceHealth,
             lookups = buildMap {
                 if (MetadataEnricherOption.COVERS_DEEZER in options) {
                     put(CoverSource.DEEZER) { deezerCovers.fetchAlbum(cleanArtist, cleanAlbum) }

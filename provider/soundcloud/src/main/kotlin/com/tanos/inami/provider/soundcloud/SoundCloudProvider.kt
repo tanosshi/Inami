@@ -19,9 +19,9 @@ import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
-import com.tanos.inami.network.newpipe.NewPipeCommentSource
+import com.tanos.inami.provider.newpipe.NewPipeCommentSource
 import okhttp3.OkHttpClient
-import com.tanos.inami.network.newpipe.SoundCloudStreamExtractor
+import com.tanos.inami.provider.soundcloud.network.newpipe.SoundCloudStreamExtractor
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ProviderPlugin

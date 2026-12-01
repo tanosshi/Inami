@@ -105,6 +105,7 @@ class LibraryContractsTest {
             playerController = player,
             settingsRepository = settingsRepository,
             youtubeMusicRepository = youtubeMusicRepository,
+            spotifyPlaylistSource = mockk<com.tanos.inami.data.SpotifyPlaylistSource>(relaxed = true),
             streamingRepository = mockk<StreamingRepository>(relaxed = true),
             musicRepository = mockk<MusicRepository>(relaxed = true),
             downloadRepository = mockk<DownloadRepository>(relaxed = true) {

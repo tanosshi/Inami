@@ -276,6 +276,32 @@ class DatabaseDaoContractTest {
         assertNull(db.metadataCacheDao().get(Long.MAX_VALUE))
     }
 
+    @Test
+    fun recapFoldsPlaysPerYearAndOutlivesTheSong() = runTest {
+        val artistId = db.artistDao().getOrCreate("Muse")
+        val songId = db.songDao().insert(song("content://recap/a", "Recap A", artistId))
+        db.playStatsDao().recordPlay(PlayEventEntity(songId = songId, playedAtSec = 200_000_000, msPlayed = 200_000, completed = true))
+        db.playStatsDao().recordPlay(PlayEventEntity(songId = songId, playedAtSec = 200_000_100, msPlayed = 5_000, completed = false))
+        db.playStatsDao().recordPlay(PlayEventEntity(songId = songId, playedAtSec = 200_000_200, msPlayed = 200_000, completed = true))
+
+        val year = 1976
+        assertEquals(listOf(year), db.recapDao().years())
+        val totals = db.recapDao().totals(year)
+        assertEquals(2L, totals.plays)
+        assertEquals(3L, totals.starts)
+        assertEquals(1L, totals.skips)
+        assertEquals(1L, totals.earlySkips)
+        assertEquals(405_000L, totals.msPlayed)
+        assertEquals("Recap A", db.recapDao().topSongs(year, 5).single().title)
+        assertEquals(1, db.recapDao().mostSkipped(year, 5).single().earlySkips)
+
+        db.songDao().softDelete(listOf(songId))
+        assertEquals(2, db.recapDao().topSongs(year, 5).single().plays)
+
+        db.recapDao().rebuildFromPlayEvents()
+        assertEquals(3L, db.recapDao().totals(year).starts)
+    }
+
     private fun song(
         uri: String,
         title: String,

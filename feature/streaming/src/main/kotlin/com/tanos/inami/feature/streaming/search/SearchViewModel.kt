@@ -80,6 +80,14 @@ import javax.inject.Inject
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+// Sections (top-level declarations, file order — search the name):
+//   SearchViewModel
+//   youtubeMusicPlaylistId()
+//   YOUTUBE_PLAYLIST_HOSTS
+//   YOUTUBE_PLAYLIST_PATHS
+//   YOUTUBE_PLAYLIST_ID
+//   matchesFilters()
+
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SearchViewModel @Inject constructor(

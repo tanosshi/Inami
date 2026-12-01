@@ -7,7 +7,7 @@ import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.IndexState
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.scan.LocalLyricsReader
-import com.tanos.inami.data.metadata.LrcParser
+import com.tanos.inami.data.metadata.SimpleLrcParser
 import com.tanos.inami.data.metadata.translation.LyricsLanguageDetector
 import com.tanos.inami.database.LyricsIndexStateEntity
 import com.tanos.inami.database.LyricsSearchIndexEntity
@@ -273,10 +273,10 @@ class LyricsIndexer @Inject constructor(
 
     private suspend fun resolveLyrics(song: SongEntity): Lyrics? {
         val cached = metadataCacheDao.get(song.id)?.lyrics?.takeIf { it.isNotBlank() }
-        if (cached != null) return LrcParser.parse(cached)
+        if (cached != null) return SimpleLrcParser.parse(cached)
 
         val local = localLyricsReader.read(song.mediaUri)?.text?.takeIf { it.isNotBlank() }
-        return local?.let(LrcParser::parse)
+        return local?.let(SimpleLrcParser::parse)
     }
 
     private fun Lyrics.indexableLines(): List<String> = when (this) {

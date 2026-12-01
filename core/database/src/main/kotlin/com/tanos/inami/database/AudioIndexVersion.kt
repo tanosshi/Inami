@@ -6,5 +6,5 @@ package com.tanos.inami.database
  * A change that does not alter the numbers never needs a new database version.
  */
 object AudioIndexVersion {
-    const val CURRENT = 2
+    const val CURRENT = 3
 }

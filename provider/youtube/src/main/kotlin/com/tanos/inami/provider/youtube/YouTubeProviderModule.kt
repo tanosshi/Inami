@@ -3,29 +3,29 @@ package com.tanos.inami.provider.youtube
 import com.tanos.inami.data.SponsorBlockRepository
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicRepository
-import com.tanos.inami.data.impl.SponsorBlockRepositoryImpl
-import com.tanos.inami.data.impl.StreamingFallbackSettingsProviderImpl
-import com.tanos.inami.data.impl.StreamingRepositoryImpl
-import com.tanos.inami.data.impl.YouTubeMusicRepositoryImpl
-import com.tanos.inami.data.impl.YtDlpRequestOptionsProviderImpl
+import com.tanos.inami.provider.youtube.data.impl.SponsorBlockRepositoryImpl
+import com.tanos.inami.provider.youtube.data.impl.StreamingFallbackSettingsProviderImpl
+import com.tanos.inami.provider.youtube.data.impl.StreamingRepositoryImpl
+import com.tanos.inami.provider.youtube.data.impl.YouTubeMusicRepositoryImpl
+import com.tanos.inami.provider.youtube.data.impl.YtDlpRequestOptionsProviderImpl
 import com.tanos.inami.data.metadata.di.MetadataHttpClient
 import com.tanos.inami.network.RelatedTracksSource
 import com.tanos.inami.network.StreamExtractor
-import com.tanos.inami.network.StreamResolver
-import com.tanos.inami.network.StreamingFallbackSettingsProvider
+import com.tanos.inami.provider.youtube.network.StreamResolver
+import com.tanos.inami.provider.youtube.network.StreamingFallbackSettingsProvider
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
 import com.tanos.inami.network.http.ProviderDns
-import com.tanos.inami.network.http.YouTubeDns
-import com.tanos.inami.network.newpipe.NewPipeCommentSource
-import com.tanos.inami.network.newpipe.NewPipeRelatedItemsProvider
-import com.tanos.inami.network.newpipe.NewPipeStreamExtractor
-import com.tanos.inami.network.resolver.CircuitBreaker
-import com.tanos.inami.network.resolver.FallbackStreamResolver
-import com.tanos.inami.network.ytdlp.RealYtDlpEngine
-import com.tanos.inami.network.ytdlp.YtDlpRequestOptionsProvider
-import com.tanos.inami.network.ytdlp.YtDlpStreamExtractor
+import com.tanos.inami.provider.youtube.network.http.YouTubeDns
+import com.tanos.inami.provider.newpipe.NewPipeCommentSource
+import com.tanos.inami.provider.youtube.network.newpipe.NewPipeRelatedItemsProvider
+import com.tanos.inami.provider.youtube.network.newpipe.NewPipeStreamExtractor
+import com.tanos.inami.provider.youtube.network.resolver.CircuitBreaker
+import com.tanos.inami.provider.youtube.network.resolver.FallbackStreamResolver
+import com.tanos.inami.provider.youtube.network.ytdlp.RealYtDlpEngine
+import com.tanos.inami.provider.youtube.network.ytdlp.YtDlpRequestOptionsProvider
+import com.tanos.inami.provider.youtube.network.ytdlp.YtDlpStreamExtractor
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ProviderPlugin
@@ -65,7 +65,7 @@ internal interface YouTubeProviderModule {
 
     @Binds
     @Singleton
-    fun bindYtDlpUpdater(impl: com.tanos.inami.network.ytdlp.RealYtDlpUpdater): com.tanos.inami.network.YtDlpUpdater
+    fun bindYtDlpUpdater(impl: com.tanos.inami.provider.youtube.network.ytdlp.RealYtDlpUpdater): com.tanos.inami.network.YtDlpUpdater
 
     @Binds
     @Singleton

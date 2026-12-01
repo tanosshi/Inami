@@ -117,8 +117,9 @@ class PcmDecoder @Inject constructor(
     /**
      * Decodes several windows of one file through a single extractor and codec. A song needs nineteen short windows for
      * its tempo, brightness and density; opening a codec for each one cost more than the decoding itself, so the ranges
-     * are seeked through one session instead. A range that decodes nothing is a failure: the caller re-reads it the slow
-     * way rather than writing a measurement it cannot trust.
+     * are seeked through one session in ascending order instead. Sorted seeks avoid a full-file jump back when a density
+     * window starts before the last tempo window. A range that decodes nothing is a failure: the caller re-reads it the
+     * slow way rather than writing a measurement it cannot trust.
      */
     suspend fun decodeRanges(
         uri: Uri,
@@ -154,7 +155,7 @@ class PcmDecoder @Inject constructor(
 
             val bufferInfo = MediaCodec.BufferInfo()
             var reusable = ShortArray(16_384)
-            ranges.forEachIndexed { rangeIndex, range ->
+            ranges.withIndex().sortedBy { it.value.startUs }.forEach { (rangeIndex, range) ->
                 if (!currentCoroutineContext().isActive) return@withContext
                 decoder.flush()
                 extractor.seekTo(range.startUs.coerceAtLeast(0L), MediaExtractor.SEEK_TO_PREVIOUS_SYNC)

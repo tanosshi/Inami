@@ -35,7 +35,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongListItem
 import com.tanos.inami.model.SortOrder
 import com.tanos.inami.model.applyMinimalQuickFilter
-import com.tanos.inami.data.metadata.LrcParser
+import com.tanos.inami.data.metadata.SimpleLrcParser
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import com.tanos.inami.model.LibraryFolder
@@ -324,7 +324,7 @@ internal class MusicRepositoryImpl @Inject constructor(
         val results = mutableListOf<SongWithMatchedLyrics>()
 
         for (cached in cachedLyrics) {
-            val lyrics = LrcParser.parse(cached.metadata.lyrics)
+            val lyrics = SimpleLrcParser.parse(cached.metadata.lyrics)
             val matchedLines = LyricsSearchUtils.findMatchingLines(lyrics, query)
 
             if (matchedLines.isNotEmpty()) {

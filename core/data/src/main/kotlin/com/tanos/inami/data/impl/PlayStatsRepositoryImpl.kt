@@ -6,12 +6,19 @@ import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.internal.toEntity
 import com.tanos.inami.data.internal.toModel
 import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.RecapDao
+import com.tanos.inami.database.RecapSongStatEntity
 import com.tanos.inami.model.ArtistPlayCount
 import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.HistorySongPlayCount
 import com.tanos.inami.model.PlayEvent
 import com.tanos.inami.model.RecentPlay
 import com.tanos.inami.model.SongPlayCount
+import com.tanos.inami.model.YearRecap
+import com.tanos.inami.model.YearRecapAlbum
+import com.tanos.inami.model.YearRecapArtist
+import com.tanos.inami.model.YearRecapSong
+import com.tanos.inami.model.YearRecapTotals
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -22,17 +29,14 @@ import javax.inject.Singleton
 @Singleton
 class PlayStatsRepositoryImpl @Inject constructor(
     private val dao: PlayStatsDao,
+    private val recapDao: RecapDao,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : PlayStatsRepository {
 
     override suspend fun record(event: PlayEvent) {
         withContext(ioDispatcher) {
-            // Streamed plays describe themselves; library plays take their details from the song row.
-            if (event.title != null) {
-                dao.record(event.toEntity())
-            } else {
-                dao.recordWithDetails(event.songId, event.playedAtSec, event.msPlayed, event.completed)
-            }
+            // History row and recap row are written by one DAO transaction.
+            dao.recordPlay(event.toEntity())
         }
     }
 
@@ -97,4 +101,47 @@ class PlayStatsRepositoryImpl @Inject constructor(
 
     override suspend fun playCount(songId: Long): Int =
         withContext(ioDispatcher) { dao.playCount(songId) }
+
+    override suspend fun recapYears(): List<Int> = withContext(ioDispatcher) { recapDao.years() }
+
+    override suspend fun recap(year: Int, limit: Int): YearRecap = withContext(ioDispatcher) {
+        val totals = recapDao.totals(year)
+        YearRecap(
+            year = year,
+            totals = YearRecapTotals(
+                songs = totals.songCount.toInt(),
+                artists = totals.artistCount.toInt(),
+                plays = totals.plays.toInt(),
+                starts = totals.starts.toInt(),
+                skips = totals.skips.toInt(),
+                earlySkips = totals.earlySkips.toInt(),
+                msPlayed = totals.msPlayed,
+                firstPlayedSec = totals.firstPlayedSec,
+                lastPlayedSec = totals.lastPlayedSec,
+            ),
+            topSongs = recapDao.topSongs(year, limit).map { it.toRecapSong() },
+            mostSkippedSongs = recapDao.mostSkipped(year, limit).map { it.toRecapSong() },
+            topArtists = recapDao.topArtists(year, limit).map {
+                YearRecapArtist(it.name, it.playCount, it.msPlayed, it.songCount)
+            },
+            topAlbums = recapDao.topAlbums(year, limit).map {
+                YearRecapAlbum(it.name, it.artist, it.playCount, it.msPlayed)
+            },
+            topGenres = recapDao.topGenres(year, limit).map { GenrePlayCount(it.tag, it.playCount) },
+        )
+    }
 }
+
+private fun RecapSongStatEntity.toRecapSong(): YearRecapSong = YearRecapSong(
+    songId = songId,
+    title = title,
+    artist = artist,
+    album = album,
+    plays = plays,
+    starts = starts,
+    skips = skips,
+    earlySkips = earlySkips,
+    msPlayed = msPlayed,
+    lastPlayedSec = lastPlayedSec,
+    sourceUrl = sourceUrl,
+)

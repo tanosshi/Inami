@@ -104,6 +104,7 @@ fun PlayerScreen(
     val waveform by viewModel.waveform.collectAsStateWithLifecycle()
     val skippedRanges by viewModel.skippedRanges.collectAsStateWithLifecycle()
     val lyricsSourceReport by lyricsViewModel.sourceReport.collectAsStateWithLifecycle()
+    val sleepTimerHintMinutes by viewModel.sleepTimerHintMinutes.collectAsStateWithLifecycle()
     var showSleepSheet by remember { mutableStateOf(false) }
     var showQueueSheet by remember { mutableStateOf(false) }
     var showAmbienceSheet by rememberSaveable { mutableStateOf(false) }
@@ -174,6 +175,7 @@ fun PlayerScreen(
             onHoldShuffle = viewModel::startOnlineRadioShuffle,
             onCycleRepeat = { haptic.successPulse(); viewModel.cycleRepeatMode() },
             onToggleLike = { haptic.successPulse(); viewModel.toggleLike() },
+            sleepTimerHintMinutes = sleepTimerHintMinutes,
             onStartSleepTimer = viewModel::startSleepTimer,
             onStartEndOfTrack = viewModel::startSleepTimerEndOfTrack,
             onExtend = viewModel::extendSleepTimer,
@@ -226,6 +228,7 @@ internal fun PlayerScreenContent(
     onCycleRepeat: () -> Unit,
     onToggleLike: () -> Unit,
     onStartSleepTimer: (Long) -> Unit,
+    sleepTimerHintMinutes: Int? = null,
     onHoldShuffle: () -> Unit = {},
     onStartEndOfTrack: () -> Unit,
     onExtend: (Long) -> Unit,
@@ -371,6 +374,7 @@ internal fun PlayerScreenContent(
     if (showSleepSheet) {
         SleepTimerSheet(
             state = uiState.sleepTimer,
+            suggestedMinutes = sleepTimerHintMinutes,
             onStartDuration = { onStartSleepTimer(it); onShowSleepSheetChange(false) },
             onStartEndOfTrack = { onStartEndOfTrack(); onShowSleepSheetChange(false) },
             onExtend = onExtend,

@@ -73,6 +73,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+// Sections (top-level declarations, file order — search the name):
+//   SettingsDataStore
+//   settingsJson
+//   toSoulseekHiddenUploaders()
+
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
     private val onlineMusic: Boolean = true,

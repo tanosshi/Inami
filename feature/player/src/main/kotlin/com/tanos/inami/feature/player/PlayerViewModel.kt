@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.SharingStarted
@@ -63,6 +64,11 @@ class PlayerViewModel @Inject constructor(
 
     /** One-off notes about a download the user asked for, such as a missing download folder. */
     val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
+
+    private val _sleepTimerHintMinutes = MutableStateFlow<Int?>(null)
+
+    /** The sleep-timer minute picked most often lately; only tints that chip, it never starts anything. */
+    val sleepTimerHintMinutes: StateFlow<Int?> = _sleepTimerHintMinutes.asStateFlow()
 
     /** Amplitude envelope for any enabled WAVEFORM progress-bar state. */
     val waveform: StateFlow<WaveformData?> =
@@ -341,6 +347,20 @@ class PlayerViewModel @Inject constructor(
     fun onSleepTimerOpened() {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         telemetryRepository.record("sleepTimer", "openHour:%02d".format(hour))
+        viewModelScope.launch { refreshSleepTimerHint() }
+    }
+
+    private suspend fun refreshSleepTimerHint() {
+        val since = System.currentTimeMillis() - SLEEP_TIMER_HINT_WINDOW_MS
+        _sleepTimerHintMinutes.value = runCatching {
+            telemetryRepository.totalsSince(since, setOf("sleepTimer"))
+                .filter { it.key.startsWith("minutes:") }
+                .maxByOrNull { it.count }
+                ?.takeIf { it.count >= SLEEP_TIMER_HINT_MIN_STARTS }
+                ?.key
+                ?.removePrefix("minutes:")
+                ?.toIntOrNull()
+        }.getOrNull()
     }
 
     private fun recordSleepTimerGenre() {
@@ -351,6 +371,7 @@ class PlayerViewModel @Inject constructor(
 
     fun startSleepTimer(durationMs: Long) {
         recordSleepTimerGenre()
+        telemetryRepository.record("sleepTimer", "minutes:${durationMs / 60_000L}")
         sleepTimerController.start(durationMs, fadeOut = true)
     }
 
@@ -371,5 +392,7 @@ class PlayerViewModel @Inject constructor(
 
     private companion object {
         const val LIKE_DOWNLOAD_SETTLE_MS = 1_500L
+        const val SLEEP_TIMER_HINT_WINDOW_MS = 90L * 24 * 60 * 60 * 1000
+        const val SLEEP_TIMER_HINT_MIN_STARTS = 3L
     }
 }

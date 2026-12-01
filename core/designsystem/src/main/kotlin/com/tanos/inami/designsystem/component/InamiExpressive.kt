@@ -160,6 +160,7 @@ fun <T> InamiConnectedChoiceGroup(
     label: (T) -> String,
     modifier: Modifier = Modifier,
     icon: ((T) -> ImageVector)? = null,
+    iconOnly: Boolean = false,
     disabledReason: (T) -> String? = { null },
 ) {
     val haptic = LocalHapticController.current
@@ -183,17 +184,23 @@ fun <T> InamiConnectedChoiceGroup(
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
                     else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
                 },
-                modifier = Modifier.weight(1f).semantics {
+                modifier = (if (iconOnly) Modifier else Modifier.weight(1f)).semantics {
                     role = Role.RadioButton
                     this.selected = option == selected
                     if (reason != null) stateDescription = "Unavailable: $reason"
                 },
             ) {
                 if (icon != null) {
-                    Icon(icon(option), contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Icon(
+                        icon(option),
+                        contentDescription = if (iconOnly) label(option) else null,
+                        modifier = Modifier.size(ButtonDefaults.IconSize),
+                    )
                 }
-                Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!iconOnly) {
+                    if (icon != null) Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                    Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
     }

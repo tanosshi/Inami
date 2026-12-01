@@ -27,6 +27,8 @@ data class SourceHealth(
     /** Answers that came back without usable lyrics since the status was set. */
     val emptySinceStatus: Int = 0,
     val pinned: Boolean = false,
+    /** When the pin was set; a pin lapses after three weeks like any other verdict. */
+    val pinnedSinceMs: Long = 0L,
 ) {
     val usefulCount: Int get() = recent.count { it == SourceOutcome.USEFUL.code }
     val failedCount: Int get() = recent.count { it == SourceOutcome.FAILED.code }
@@ -45,6 +47,8 @@ enum class AdaptiveChangeKind {
     SOURCE_OFF,
     SOURCE_RETRY,
     SOURCE_RECOVERED,
+    SOURCE_LAPSED,
+    TUNING_LAPSED,
     FAST_STREAM_STARTS,
     SUGGESTION_APPLIED,
     STREAM_CACHE_WARMING,
@@ -61,7 +65,9 @@ data class AdaptiveChange(
     val detail: String,
     val reverted: Boolean = false,
 ) {
-    val revertible: Boolean get() = !reverted && kind != AdaptiveChangeKind.SOURCE_RECOVERED
+    val revertible: Boolean
+        get() = !reverted && kind != AdaptiveChangeKind.SOURCE_RECOVERED &&
+            kind != AdaptiveChangeKind.SOURCE_LAPSED && kind != AdaptiveChangeKind.TUNING_LAPSED
 }
 
 @Serializable
@@ -71,6 +77,7 @@ enum class AdaptiveSuggestionKind {
     SKIP_AWARE_RANKING,
     SMART_SHUFFLE,
     WIFI_ONLY_DOWNLOADS,
+    AMBIENCE_SOUND,
 }
 
 /** A change Inami would make for the user but asks first, because it changes how the app behaves for them. */
@@ -87,8 +94,10 @@ data class AdaptiveSuggestion(
 data class AdaptiveTuning(
     /** Upcoming online songs resolve two seconds in, and after local songs too. */
     val earlyStreamPreload: Boolean = false,
+    val earlyStreamPreloadSinceMs: Long = 0L,
     /** On unmetered networks, favourite online songs from slow hours are saved to the stream cache ahead of time. */
     val warmStreamCache: Boolean = false,
+    val warmStreamCacheSinceMs: Long = 0L,
 )
 
 /** Parts of a day habits are matched in. Night runs 22:00–05:00 and belongs to the day it started on. */
@@ -159,7 +168,11 @@ data class AdaptiveState(
         sources.filterKeys { it.startsWith("$area:") }.mapKeys { it.key.removePrefix("$area:") }
 
     companion object {
-        /** 2: cut-off and refused lookups no longer count as empty answers, so older verdicts are void. */
-        const val HEALTH_VERSION = 2
+        /**
+         * 2: cut-off and refused lookups no longer count as empty answers.
+         * 3: evidence windows were widened for long-term use, so verdicts from the eager rules are void too.
+         * 4: verdicts, pins and tunings now lapse after three weeks.
+         */
+        const val HEALTH_VERSION = 4
     }
 }

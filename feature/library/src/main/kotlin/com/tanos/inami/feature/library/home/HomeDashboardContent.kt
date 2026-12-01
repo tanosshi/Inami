@@ -293,7 +293,7 @@ private fun LazyListScope.homeSection(
                 QuickPlaylistGrid(state.quickPlaylists, actions.onOpenPlaylist)
             }
             HomeSection.TOP_ARTISTS -> HomeSection(
-                title = "Top artists",
+                title = topArtistsTitle(state.sectionRanges[HomeSection.TOP_ARTISTS]),
                 subtitle = null,
                 modifier = modifier,
             ) { TopArtistsRow(state.topArtists, actions.onArtistClick) }
@@ -341,6 +341,10 @@ private fun LazyListScope.homeSection(
         }
     }
 }
+
+/** "Top artists this week", naming the window the section is ranked from; plain while the first ranking is pending. */
+private fun topArtistsTitle(range: HomeRange?): String =
+    if (range == null) "Top artists" else "Top artists ${range.sectionSuffix}"
 
 private fun LazyListScope.lastFmSections(state: LastFmHomeUiState, actions: LastFmHomeActions) {
     val feed = state.feed
