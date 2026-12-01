@@ -188,6 +188,7 @@ internal fun BottomNavChrome(
     selectedIndex: Int,
     enabled: Boolean,
     miniPlayerActive: Boolean,
+    chromeCovered: Boolean,
     labels: Boolean,
     albumBackdrop: Boolean,
     onSelect: (Int) -> Unit,
@@ -205,17 +206,19 @@ internal fun BottomNavChrome(
     Column(Modifier.fillMaxWidth()) {
         if (style == BottomBarStyle.FLOATING) {
             AlbumCoverTheme(enabled = albumBackdrop) { cover ->
-                InamiBottomNavBar(
-                    style = style,
-                    tabs = tabs,
-                    pagerState = pagerState,
-                    selectedIndex = selectedIndex,
-                    enabled = enabled,
-                    onSelect = onSelect,
-                    modifier = reportTop,
-                    navigationBarInset = !miniPlayerActive,
-                    cover = cover,
-                )
+                if (!chromeCovered) {
+                    InamiBottomNavBar(
+                        style = style,
+                        tabs = tabs,
+                        pagerState = pagerState,
+                        selectedIndex = selectedIndex,
+                        enabled = enabled,
+                        onSelect = onSelect,
+                        modifier = reportTop,
+                        navigationBarInset = !miniPlayerActive,
+                        cover = cover,
+                    )
+                }
                 WideMiniPlayerHost {
                     AlbumCoverSurface(cover, Modifier.fillMaxWidth(), ChromeShape) {
                         miniPlayer(true, cover != null)
@@ -225,18 +228,20 @@ internal fun BottomNavChrome(
         } else {
             AlbumCoverChrome(enabled = albumBackdrop) { onCover ->
                 Column(Modifier.fillMaxWidth()) {
-                    miniPlayer(false, onCover)
-                    InamiBottomNavBar(
-                        style = style,
-                        tabs = tabs,
-                        pagerState = pagerState,
-                        selectedIndex = selectedIndex,
-                        enabled = enabled,
-                        onSelect = onSelect,
-                        modifier = reportTop,
-                        labels = labels,
-                        containerColor = if (onCover) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
-                    )
+                    miniPlayer(chromeCovered, onCover)
+                    if (!chromeCovered) {
+                        InamiBottomNavBar(
+                            style = style,
+                            tabs = tabs,
+                            pagerState = pagerState,
+                            selectedIndex = selectedIndex,
+                            enabled = enabled,
+                            onSelect = onSelect,
+                            modifier = reportTop,
+                            labels = labels,
+                            containerColor = if (onCover) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
+                        )
+                    }
                 }
             }
         }

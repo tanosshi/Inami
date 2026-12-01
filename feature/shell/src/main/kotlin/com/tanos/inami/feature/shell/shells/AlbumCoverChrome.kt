@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,6 +42,7 @@ import coil3.request.SuccessResult
 import coil3.toBitmap
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.component.LocalMiniPlayerStretch
 import com.tanos.inami.designsystem.component.PlayerArtworkTheme
 import com.tanos.inami.feature.shell.AlbumColorViewModel
 import kotlin.math.max
@@ -111,8 +113,20 @@ internal fun AlbumCoverSurface(
     Box(modifier) {
         if (cover != null) {
             // Only the backdrop takes the rounded outline; content may draw past the chrome's top
-            // edge, which the mini player does while its swipe-up stretch is held.
-            Box(Modifier.matchParentSize().clip(shape)) {
+            // edge, which the mini player does while its swipe-up stretch is held. The backdrop
+            // grows with that pull, so the cover stays the surface the bar is drawn on.
+            val pullUp = LocalMiniPlayerStretch.current?.pullUpPx ?: 0f
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        if (pullUp > 0f && size.height > 0f) {
+                            scaleY = (size.height + pullUp) / size.height
+                            transformOrigin = TransformOrigin(0.5f, 1f)
+                        }
+                    }
+                    .clip(shape),
+            ) {
                 BlurredCoverBackdrop(
                     artworkUri = cover,
                     base = base,
@@ -124,6 +138,7 @@ internal fun AlbumCoverSurface(
         content()
     }
 }
+
 
 /** The cover on screen and the one it is fading out of; [progress] is how far the new one has faded in. */
 @Stable

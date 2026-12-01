@@ -45,8 +45,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -58,6 +61,7 @@ import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.designsystem.component.NowPlayingBars
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -168,6 +172,10 @@ fun QueueSheet(
                     ) { Text("Keep playing") }
                 }
             }
+            if (state.smartQueuePreparing) {
+                QueuePreparingState(Modifier.fillMaxWidth())
+                return@Column
+            }
             if (queue.isEmpty()) {
                 Box(Modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
                     Text(
@@ -181,12 +189,22 @@ fun QueueSheet(
 
             val rowHeightPx = with(LocalDensity.current) { QUEUE_ROW_HEIGHT.toPx() }
             val shuffleOn = state.playback.shuffleEnabled
-            // Whole queue in the order it plays (shuffle-aware), so already-played songs stay visible.
-            val order = remember(state.playback.playOrder, queue.size) {
-                state.playback.playOrder
-                    .takeIf { it.size == queue.size && it.all { index -> index in queue.indices } }
-                    ?: queue.indices.toList()
+            // Whole queue in the order it plays (shuffle-aware), so already-played songs stay visible. A snapshot that
+            // is not a complete permutation (the queue and the timeline briefly disagree) never replaces the order on
+            // screen: falling back to raw indices for one frame re-keys every row and looks like the queue scrambling.
+            val playOrder = state.playback.playOrder
+            val liveOrder = remember(playOrder, queue.size) {
+                playOrder.takeIf { order ->
+                    order.size == queue.size &&
+                        order.toSet().size == queue.size &&
+                        order.all { it in queue.indices }
+                }
             }
+            var lastValidOrder by remember { mutableStateOf<List<Int>?>(null) }
+            SideEffect { if (liveOrder != null && liveOrder !== lastValidOrder) lastValidOrder = liveOrder }
+            val order = liveOrder
+                ?: lastValidOrder?.takeIf { it.size == queue.size }
+                ?: queue.indices.toList()
             val currentPosition = order.indexOf(state.currentIndex)
             val listState = rememberLazyListState(
                 initialFirstVisibleItemIndex = (currentPosition - 1).coerceAtLeast(0),
@@ -257,6 +275,45 @@ private fun QueueSheetHeading(
                 color = colors.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/**
+ * Shown instead of the rows while Smart Shuffle is still ordering the queue: the list on screen is not the order
+ * that will play, so it stays hidden rather than visibly rearranging itself.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun QueuePreparingState(modifier: Modifier = Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 24.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.surfaceContainerHigh,
+        contentColor = colors.onSurface,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 40.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            LoadingIndicator(
+                modifier = Modifier.size(56.dp).semantics { contentDescription = "Building the queue" },
+                color = colors.primary,
+            )
+            Text(
+                text = "Building your queue",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                color = colors.onSurface,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = "Smart Shuffle is lining up what plays next. Playback picks up as soon as it's ready.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+                textAlign = TextAlign.Center,
             )
         }
     }
