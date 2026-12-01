@@ -5,6 +5,7 @@ import com.tanos.inami.model.AdaptiveChangeKind
 import com.tanos.inami.model.AdaptiveState
 import com.tanos.inami.model.AdaptiveSuggestion
 import com.tanos.inami.model.AdaptiveSuggestionKind
+import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealth
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
@@ -19,26 +20,42 @@ import java.util.Date
 /** Pure rules behind [com.tanos.inami.data.impl.AdaptiveRepositoryImpl]; no IO, no clocks of its own. */
 internal object AdaptivePolicy {
 
-    const val WINDOW = 20
-    const val SLOW_AFTER = 12
-    const val OFF_AFTER_SLOWED_ATTEMPTS = 10
+    /**
+     * Sized for long-term use: one rough evening must never reorder sources. A source is only slowed after
+     * [SLOW_AFTER] counted lookups with nothing to show, and only switched off after [OFF_AFTER_SLOWED_ATTEMPTS]
+     * more that still found nothing.
+     */
+    const val WINDOW = 40
+    const val SLOW_AFTER = 30
+    const val OFF_AFTER_SLOWED_ATTEMPTS = 25
 
     /** Turning a source off needs answers that really came back empty, not lookups that were cut short. */
-    const val EMPTY_ANSWERS_BEFORE_OFF = 2
-    const val RECOVER_USEFUL_IN_LAST = 10
-    const val RECOVER_USEFUL = 2
+    const val EMPTY_ANSWERS_BEFORE_OFF = 3
+    const val RECOVER_USEFUL_IN_LAST = 20
+    const val RECOVER_USEFUL = 3
+    /** Nothing Inami decides is permanent: after three weeks a verdict, pin or learned tuning lapses. */
+    const val VERDICT_LIFETIME_MS = 21 * 24 * 60 * 60 * 1000L
+
+    /** A lapsed tuning is re-applied only once the 14-day evidence window holds nothing from before the lapse. */
+    const val RECONSIDER_MS = 14 * 24 * 60 * 60 * 1000L
     const val RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
     const val DECLINE_FOR_MS = 30 * 24 * 60 * 60 * 1000L
     const val MAX_CHANGES = 40
     const val CHANGE_KEEP_MS = 60 * 24 * 60 * 60 * 1000L
-    const val SLOW_STREAM_LOADS = 8
+    const val SLOW_STREAM_LOADS = 24
+    const val SLOW_STREAM_MIN_DAYS = 3
     const val SLOW_STREAM_AVERAGE_MS = 2_500L
-    const val TRANSLATE_TAPS = 6
-    const val SKIP_SAMPLE_MIN = 10
+
+    /** Suggestions need a habit, not a session: any suggestion requires [SUGGESTION_MIN_DAYS] days of use. */
+    const val SUGGESTION_MIN_DAYS = 6
+    const val TRANSLATE_TAPS = 20
+    const val SKIP_SAMPLE_MIN = 30
     const val SKIP_SHARE_PERCENT = 20
-    const val SHUFFLE_MIN = 8
+    const val SHUFFLE_MIN = 25
     const val SHUFFLE_SHARE_PERCENT = 60
-    const val DOWNLOAD_FAILURES = 2
+    const val DOWNLOAD_FAILURES = 5
+    const val AMBIENCE_STARTS = 8
+    const val AMBIENCE_SHARE_PERCENT = 60
     const val SHORTCUT_MIN_OPENS = 3
     const val SHORTCUTS = 3
     const val FAST_STREAM_STARTS = "fastStreamStarts"
@@ -170,6 +187,64 @@ internal object AdaptivePolicy {
         return state.copy(sources = sources).withChanges(changes, nowMs)
     }
 
+    /**
+     * Lets every stale decision go: a pin, a slowed/off verdict or a learned tuning older than
+     * [VERDICT_LIFETIME_MS] returns to its default and must be earned again from fresh evidence.
+     */
+    fun lapsed(state: AdaptiveState, nowMs: Long): AdaptiveState {
+        val added = ArrayList<AdaptiveChange>()
+        var sources = state.sources
+        state.sources.forEach { (key, health) ->
+            val name = key.substringAfter(':')
+            val pin = health.pinned && nowMs - health.pinnedSinceMs >= VERDICT_LIFETIME_MS
+            val verdict = !health.pinned && health.status != SourceHealthStatus.HEALTHY &&
+                nowMs - health.statusSinceMs >= VERDICT_LIFETIME_MS
+            if (!pin && !verdict) return@forEach
+            sources = sources + (key to SourceHealth(statusSinceMs = nowMs))
+            added += AdaptiveChange(
+                "${AdaptiveChangeKind.SOURCE_LAPSED.name}:$key:$nowMs",
+                nowMs,
+                AdaptiveChangeKind.SOURCE_LAPSED,
+                key,
+                if (pin) "$name is judged again" else "$name gets a fresh start",
+                if (pin) {
+                    "It was kept at full speed for three weeks. It now starts with the others and has to earn that again."
+                } else {
+                    "Its verdict was three weeks old, so it races at full speed again until new lookups say otherwise."
+                },
+            )
+        }
+        var tuning = state.tuning
+        var declinedUntil = state.declinedUntil
+        if (tuning.earlyStreamPreload && nowMs - tuning.earlyStreamPreloadSinceMs >= VERDICT_LIFETIME_MS) {
+            tuning = tuning.copy(earlyStreamPreload = false, earlyStreamPreloadSinceMs = 0L)
+            declinedUntil = declinedUntil + (FAST_STREAM_STARTS to nowMs + RECONSIDER_MS)
+            added += AdaptiveChange(
+                "${AdaptiveChangeKind.TUNING_LAPSED.name}:$FAST_STREAM_STARTS:$nowMs",
+                nowMs,
+                AdaptiveChangeKind.TUNING_LAPSED,
+                FAST_STREAM_STARTS,
+                "Online songs start as they used to",
+                "Three weeks of early loading are up. Inami listens for slow stream starts again before it makes this change once more.",
+            )
+        }
+        if (tuning.warmStreamCache && nowMs - tuning.warmStreamCacheSinceMs >= VERDICT_LIFETIME_MS) {
+            tuning = tuning.copy(warmStreamCache = false, warmStreamCacheSinceMs = 0L)
+            declinedUntil = declinedUntil + (STREAM_CACHE_WARMING to nowMs + RECONSIDER_MS)
+            added += AdaptiveChange(
+                "${AdaptiveChangeKind.TUNING_LAPSED.name}:$STREAM_CACHE_WARMING:$nowMs",
+                nowMs,
+                AdaptiveChangeKind.TUNING_LAPSED,
+                STREAM_CACHE_WARMING,
+                "Saving for slow hours pauses",
+                "Three weeks of saving songs for slow hours are up. Inami watches your slow hours again before it starts saving.",
+            )
+        }
+        if (sources === state.sources && tuning == state.tuning) return state
+        val next = state.copy(sources = sources, tuning = tuning, declinedUntil = declinedUntil)
+        return if (added.isEmpty()) next else next.withChanges(added, nowMs)
+    }
+
     fun restore(state: AdaptiveState, key: String, keepOn: Boolean, nowMs: Long): AdaptiveState {
         val health = state.sources[key] ?: return state
         val restored = health.copy(
@@ -179,6 +254,7 @@ internal object AdaptivePolicy {
             attemptsSinceStatus = 0,
             usefulSinceStatus = 0,
             pinned = keepOn,
+            pinnedSinceMs = if (keepOn) nowMs else 0L,
         )
         val changes = state.changes.map {
             if (it.subject == key && !it.reverted && (it.kind == AdaptiveChangeKind.SOURCE_SLOWED || it.kind == AdaptiveChangeKind.SOURCE_OFF || it.kind == AdaptiveChangeKind.SOURCE_RETRY)) {
@@ -199,20 +275,26 @@ internal object AdaptivePolicy {
      * Drops source verdicts saved before [AdaptiveState.HEALTH_VERSION]: races that were cut off by their deadline or
      * refused by a rate limiter used to be recorded as empty answers, which slowed and then switched sources off.
      */
-    fun migratedHealth(state: AdaptiveState): AdaptiveState {
+    fun migratedHealth(state: AdaptiveState, nowMs: Long): AdaptiveState {
         if (state.healthVersion >= AdaptiveState.HEALTH_VERSION) return state
         return state.copy(
             healthVersion = AdaptiveState.HEALTH_VERSION,
-            sources = state.sources.mapValues { (_, health) -> SourceHealth(pinned = health.pinned) },
+            sources = state.sources.mapValues { (_, health) ->
+                SourceHealth(pinned = health.pinned, pinnedSinceMs = if (health.pinned) nowMs else 0L)
+            },
             changes = state.changes.filterNot { it.kind in SOURCE_STATUS_CHANGES },
         )
     }
 
     fun declined(state: AdaptiveState, name: String, nowMs: Long): Boolean = (state.declinedUntil[name] ?: 0L) > nowMs
 
-    /** Average online song start, when there are enough noticeable loads to judge. */
-    fun slowStreamStartMs(loads: Long, totalMs: Long): Long? =
-        if (loads >= SLOW_STREAM_LOADS && totalMs / loads >= SLOW_STREAM_AVERAGE_MS) totalMs / loads else null
+    /** Average online song start, when there are enough noticeable loads over enough separate days to judge. */
+    fun slowStreamStartMs(loads: Long, totalMs: Long, days: Int): Long? =
+        if (loads >= SLOW_STREAM_LOADS && days >= SLOW_STREAM_MIN_DAYS && totalMs / loads >= SLOW_STREAM_AVERAGE_MS) {
+            totalMs / loads
+        } else {
+            null
+        }
 
     fun fastStreamChange(averageMs: Long, nowMs: Long) = AdaptiveChange(
         "${AdaptiveChangeKind.FAST_STREAM_STARTS.name}:$nowMs",
@@ -224,22 +306,33 @@ internal object AdaptivePolicy {
             "two seconds into a song instead of ten, also after local songs.",
     )
 
+    /** One sleep-timer start: local epoch day it happened on and minutes since local midnight. */
+    data class BedtimeStart(val day: Long, val minutesOfDay: Int)
+
+    private const val BEDTIME_MIN_STARTS = 4
+    private const val BEDTIME_MIN_DAYS = 3
+    private const val BEDTIME_WINDOW_MINUTES = 90
+
     /**
      * Minutes of the day around which the user usually starts a sleep timer in the evening or night, or null.
-     * Needs three or more starts inside one 90-minute window between 20:00 and 04:00.
+     * Needs [BEDTIME_MIN_STARTS] starts inside one 90-minute window between 20:00 and 04:00, spread over at
+     * least [BEDTIME_MIN_DAYS] separate evenings, and that window must hold most evening starts.
      */
-    fun bedtimeMinutes(startMinutesOfDay: List<Int>): Int? {
-        val evening = startMinutesOfDay.map { if (it < 12 * 60) it + 24 * 60 else it }
-            .filter { it in 20 * 60..28 * 60 }
-            .sorted()
-        if (evening.size < 3) return null
-        var best: List<Int> = emptyList()
+    fun bedtimeMinutes(starts: List<BedtimeStart>): Int? {
+        val evening = starts.mapNotNull { start ->
+            val afterMidnight = start.minutesOfDay < 12 * 60
+            val minutes = if (afterMidnight) start.minutesOfDay + 24 * 60 else start.minutesOfDay
+            if (minutes !in 20 * 60..28 * 60) null else BedtimeStart(if (afterMidnight) start.day - 1 else start.day, minutes)
+        }.sortedBy { it.minutesOfDay }
+        if (evening.size < BEDTIME_MIN_STARTS) return null
+        var best: List<BedtimeStart> = emptyList()
         evening.forEachIndexed { index, start ->
-            val window = evening.drop(index).takeWhile { it - start <= 90 }
+            val window = evening.drop(index).takeWhile { it.minutesOfDay - start.minutesOfDay <= BEDTIME_WINDOW_MINUTES }
             if (window.size > best.size) best = window
         }
-        if (best.size < 3 || best.size * 10 < evening.size * 6) return null
-        val median = best[best.size / 2]
+        if (best.size < BEDTIME_MIN_STARTS || best.map { it.day }.distinct().size < BEDTIME_MIN_DAYS) return null
+        if (best.size * 10 < evening.size * 6) return null
+        val median = best[best.size / 2].minutesOfDay
         return ((median + 7) / 15 * 15) % (24 * 60)
     }
 
@@ -298,6 +391,25 @@ internal object AdaptivePolicy {
         )
     }
 
+    /** One ambience sound started on at least [AMBIENCE_STARTS] of the last two weeks' sessions, and most of them. */
+    fun ambienceSuggestion(current: AmbienceSound, starts: Map<String, Long>): AdaptiveSuggestion? {
+        val ranked = starts.mapNotNull { (name, count) ->
+            AmbienceSound.entries.firstOrNull { it.name == name }?.let { it to count }
+        }.sortedByDescending { it.second }
+        val total = ranked.sumOf { it.second }
+        val (top, count) = ranked.firstOrNull() ?: return null
+        if (top == current || total <= 0L || count < AMBIENCE_STARTS) return null
+        if (count * 100 < total * AMBIENCE_SHARE_PERCENT) return null
+        return AdaptiveSuggestion(
+            kind = AdaptiveSuggestionKind.AMBIENCE_SOUND,
+            title = "Start with ${top.label.lowercase()}",
+            detail = "You started ${top.label.lowercase()} in $count of your last $total ambience sessions. " +
+                "Inami can make it the sound ambience opens with.",
+            actionLabel = "Make it the default",
+            value = top.ordinal,
+        )
+    }
+
     fun appliedChange(suggestion: AdaptiveSuggestion, nowMs: Long) = AdaptiveChange(
         "${AdaptiveChangeKind.SUGGESTION_APPLIED.name}:${suggestion.kind.name}:$nowMs",
         nowMs,
@@ -309,6 +421,7 @@ internal object AdaptivePolicy {
             AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> "Skip-aware ranking on"
             AdaptiveSuggestionKind.SMART_SHUFFLE -> "Smart shuffle on"
             AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> "Downloads wait for Wi-Fi"
+            AdaptiveSuggestionKind.AMBIENCE_SOUND -> "${ambienceLabel(suggestion.value)} is your default"
         },
         when (suggestion.kind) {
             AdaptiveSuggestionKind.BEDTIME_SLEEP_TIMER -> "A sleep timer starts around ${clock(suggestion.value)} when music is still playing."
@@ -316,8 +429,11 @@ internal object AdaptivePolicy {
             AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> "Songs you skip early rank lower in Most played, Usually played now, Smart Shuffle and auto playlists."
             AdaptiveSuggestionKind.SMART_SHUFFLE -> "Shuffling now orders songs that fit together."
             AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> "Downloads only start on unmetered networks."
+            AdaptiveSuggestionKind.AMBIENCE_SOUND -> "Ambience opens with ${ambienceLabel(suggestion.value).lowercase()}."
         },
     )
+
+    private fun ambienceLabel(value: Int): String = AmbienceSound.entries.getOrNull(value)?.label ?: "Ambience"
 
     /** Settings section titles by opens, at least [SHORTCUT_MIN_OPENS] each; the screen drops titles it no longer has. */
     fun shortcuts(opens: Map<String, Long>): List<String> =
@@ -409,9 +525,9 @@ internal object AdaptivePolicy {
     fun weekdayName(weekday: Int): String =
         java.time.DayOfWeek.of(weekday).getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault())
 
-    const val ROUGH_MIN_LOADS = 4
-    const val ROUGH_MIN_DAYS = 2
-    const val ROUGH_MIN_STALLS = 4
+    const val ROUGH_MIN_LOADS = 8
+    const val ROUGH_MIN_DAYS = 3
+    const val ROUGH_MIN_STALLS = 8
     const val WARM_SONGS = 30
     const val WARM_BUDGET_BYTES = 200L * 1024L * 1024L
     const val STREAM_CACHE_WARMING = "streamCacheWarming"
@@ -478,6 +594,9 @@ internal object AdaptivePolicy {
 
     private fun areaNoun(area: String) = when (area) {
         "lyrics" -> "lyrics"
+        "covers" -> "covers"
+        "comments" -> "comments"
+        "search" -> "search results"
         else -> area
     }
 

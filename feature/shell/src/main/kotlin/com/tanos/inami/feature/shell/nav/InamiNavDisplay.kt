@@ -200,6 +200,7 @@ fun InamiNavDisplay(
                             ),
                         )
                     },
+                    onViewLocalPlaylist = { id -> backStack.add(PlaylistDetail(id)) },
                 )
             }
             entry<YouTubeLogin> {

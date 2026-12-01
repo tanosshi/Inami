@@ -32,6 +32,7 @@ import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlayEventEntity
 import com.tanos.inami.database.PlayStatsDao
+import com.tanos.inami.database.RecapDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistSongEntity
@@ -60,6 +61,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val smartPlaylistDao: SmartPlaylistDao,
     private val database: InamiDatabase,
     private val playStatsDao: PlayStatsDao,
+    private val recapDao: RecapDao,
     private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
     private val settingsRepository: SettingsRepository,
@@ -346,6 +348,8 @@ internal class SyncRepositoryImpl @Inject constructor(
 
             if (selection.includeStats) {
                 statsRestored += restorePlays(backup, matcher, existingEvents, library)
+                // Restored plays enter through recordAll, so the year fold is rebuilt from them once.
+                recapDao.rebuildFromPlayEvents()
                 backup.telemetryCounters.orEmpty().forEach { counter ->
                     telemetryDao.upsert(
                         TelemetryCounterEntity(counter.category, counter.key, counter.value, counter.firstAtMs, counter.lastAtMs),

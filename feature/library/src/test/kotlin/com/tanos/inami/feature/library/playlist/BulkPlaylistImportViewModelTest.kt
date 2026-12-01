@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
@@ -14,6 +15,8 @@ import com.tanos.inami.feature.library.MainDispatcherRule
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.SpotifyImportTrack
+import com.tanos.inami.model.SpotifyPlaylistSnapshot
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -105,8 +108,48 @@ class BulkPlaylistImportViewModelTest {
             coVerify(exactly = 2) { fixture.youtube.playlistMetadata("PL_retry") }
         }
 
+    @Test
+    fun `spotify playlist import matches songs onto resolved online rows`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fixture = fixture(
+                spotifyResult = Result.success(
+                    SpotifyPlaylistSnapshot(
+                        id = "4jPmFX3Cc6pL626TZZGpG2",
+                        title = "main",
+                        owner = "tanos",
+                        description = null,
+                        coverUrl = "https://img.example/spotify.jpg",
+                        totalTracks = 2,
+                        tracks = listOf(
+                            SpotifyImportTrack("spotify:track:one", "Song", "Artist", 180_000),
+                            SpotifyImportTrack("spotify:track:two", "Missing", "Nobody", 200_000),
+                        ),
+                    ),
+                ),
+                searchSongs = { query -> if (query.startsWith("Artist")) listOf(remoteTrack()) else emptyList() },
+            )
+            advanceUntilIdle()
+
+            fixture.viewModel.startBulkPlaylistImport(
+                "https://open.spotify.com/playlist/4jPmFX3Cc6pL626TZZGpG2",
+            )
+            advanceUntilIdle()
+
+            val result = fixture.viewModel.bulkImportItems.value.single()
+            assertEquals(BulkPlaylistImportStatus.SUCCEEDED, result.status)
+            assertEquals(77L, result.localPlaylistId)
+            assertEquals("1 of 2 songs matched", result.note)
+            coVerify { fixture.playlists.addResolvedOnlineTracks(77, match { it.single().title == "Song" }) }
+            coVerify { fixture.playlists.setPlaylistCover(77, "https://img.example/spotify.jpg") }
+            coVerify(exactly = 0) {
+                fixture.playlists.linkYouTubeMusicPlaylist(any(), any(), any(), any(), any())
+            }
+        }
+
     private fun fixture(
         metadataResults: List<Result<YouTubeMusicPlaylist>> = listOf(Result.success(playlist())),
+        spotifyResult: Result<SpotifyPlaylistSnapshot> = Result.failure(IllegalStateException("unused")),
+        searchSongs: (String) -> List<RemoteTrack> = { emptyList() },
     ): Fixture {
         val playlists = mockk<PlaylistRepository>(relaxed = true) {
             every { observePlaylists() } returns flowOf(emptyList())
@@ -124,6 +167,12 @@ class BulkPlaylistImportViewModelTest {
             every { observeAllDownloads() } returns flowOf(emptyList())
         }
         val crossSyncDownloads = mockk<CrossSyncTrackDownloader>(relaxed = true)
+        val spotify = mockk<SpotifyPlaylistSource>(relaxed = true) {
+            coEvery { readPlaylist(any()) } returns spotifyResult
+        }
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            coEvery { searchSongs(any(), any()) } answers { searchSongs(invocation.args[0] as String) }
+        }
         val player = mockk<PlayerController>(relaxed = true) {
             every { state } returns MutableStateFlow(PlaybackState())
         }
@@ -134,7 +183,8 @@ class BulkPlaylistImportViewModelTest {
                 every { observeSettings() } returns flowOf(AppSettings(streamingEnabled = true))
             },
             youtubeMusicRepository = youtube,
-            streamingRepository = mockk<StreamingRepository>(relaxed = true),
+            spotifyPlaylistSource = spotify,
+            streamingRepository = streaming,
             musicRepository = mockk<MusicRepository>(relaxed = true),
             downloadRepository = downloads,
             crossSyncTrackDownloader = crossSyncDownloads,

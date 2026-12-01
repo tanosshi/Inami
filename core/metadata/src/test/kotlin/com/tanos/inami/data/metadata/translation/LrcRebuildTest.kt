@@ -1,6 +1,6 @@
 package com.tanos.inami.data.metadata.translation
 
-import com.tanos.inami.data.metadata.LrcParser
+import com.tanos.inami.data.metadata.SimpleLrcParser
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.Lyrics
 import org.junit.Assert.assertEquals
@@ -43,9 +43,9 @@ class LrcRebuildTest {
     }
 
     @Test
-    fun `rebuilt lrc round-trips through LrcParser with timings intact`() {
+    fun `rebuilt lrc round-trips through SimpleLrcParser with timings intact`() {
         val lrc = rebuildLrc(lines, listOf("Hello", "World", "Goodbye"))!!
-        val parsed = LrcParser.parse(lrc)
+        val parsed = SimpleLrcParser.parse(lrc)
         assertTrue(parsed is Lyrics.Synced)
         val synced = parsed as Lyrics.Synced
         assertEquals(lines.map { it.startMs }, synced.lines.map { it.startMs })

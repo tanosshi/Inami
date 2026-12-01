@@ -99,6 +99,42 @@ class BackgroundActivityMonitorTest {
     }
 
     @Test
+    fun `a download waiting for a folder can be dismissed without hiding the next one`() = runTest {
+        val fixture = Fixture(this)
+        val collector = launch { fixture.monitor.tasks.collect {} }
+
+        fixture.downloads.value = listOf(
+            DownloadRecord(
+                "1",
+                "Song",
+                DownloadState.WaitingForPermission("No folder permission", "Choose download folder"),
+            ),
+        )
+        runCurrent()
+        val blocked = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.BLOCKED, blocked.phase)
+        assertEquals("Download needs a folder", blocked.title)
+
+        fixture.monitor.dismiss(blocked)
+        runCurrent()
+        assertTrue(fixture.monitor.tasks.value.isEmpty())
+
+        fixture.downloads.value = listOf(
+            DownloadRecord(
+                "1",
+                "Song",
+                DownloadState.WaitingForPermission("No folder permission", "Choose download folder"),
+            ),
+            DownloadRecord("2", "Next", DownloadState.Running(0.1f, 1, "")),
+        )
+        runCurrent()
+        val next = fixture.monitor.tasks.value.single()
+        assertEquals(ActivityPhase.RUNNING, next.phase)
+        assertEquals("Downloading 2 songs", next.title)
+        collector.cancel()
+    }
+
+    @Test
     fun `old results are hidden but restored problems stay visible`() = runTest {
         val fixture = Fixture(this)
         fixture.downloads.value = listOf(DownloadRecord("1", "Song", DownloadState.Completed("content://song")))

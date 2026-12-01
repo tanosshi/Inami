@@ -1,14 +1,24 @@
 package com.tanos.inami.data.work
 
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Build
 import android.os.PowerManager
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
 import androidx.work.CoroutineWorker
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tanos.inami.data.analysis.AudioIndexProbe
 import com.tanos.inami.data.analysis.LoudnessProbe
@@ -45,6 +55,12 @@ class AudioIndexWorker @AssistedInject constructor(
     private val loudnessProbe: LoudnessProbe,
 ) : CoroutineWorker(appContext, params) {
 
+    private val notificationManager =
+        applicationContext.getSystemService(NotificationManager::class.java)
+
+    override suspend fun getForegroundInfo(): ForegroundInfo =
+        foregroundInfo("Preparing audio index", 0, 0)
+
     override suspend fun doWork(): Result {
         val version = AudioIndexVersion.CURRENT
         val start = progressOrNull() ?: run {
@@ -55,6 +71,7 @@ class AudioIndexWorker @AssistedInject constructor(
         var measured = 0
         var failed = 0
         var writeFailed = false
+        var foreground = false
         // Battery saver is a preference, not a stop: the pass keeps going one song at a time instead of four.
         val slots = if (isPowerSaveMode()) Semaphore(1) else decodeSlots
         while (!isStopped && measured < MAX_SONGS_PER_RUN) {
@@ -62,6 +79,7 @@ class AudioIndexWorker @AssistedInject constructor(
                 smartShuffleDao.audioIndexTargets(version, MAX_ATTEMPTS, AudioIndexProbe.MIN_DURATION_MS, BATCH_SIZE)
             }.orEmpty()
             if (batch.isEmpty()) break
+            foreground = enterForeground(start.songs, start.done + measured) || foreground
             val previous = attempt {
                 smartShuffleDao.tempoRows(batch.map { it.songId }).associateBy { it.songId }
             }.orEmpty()
@@ -152,8 +170,8 @@ class AudioIndexWorker @AssistedInject constructor(
     }
 
     /**
-     * Loudness already in the database is final: only a song without a row is decoded for it, one at a time because the
-     * probe shares one persisted cache and one lock.
+     * Loudness already in the database is final: only a song without a row is decoded for it. The probe runs missing
+     * songs in parallel under its own cap; the database and cache merge stay on this thread.
      */
     private suspend fun loudnessFor(batch: List<MediaTargetRow>): Map<Long, Double> {
         val known = LinkedHashMap<Long, Double>(batch.size)
@@ -164,7 +182,10 @@ class AudioIndexWorker @AssistedInject constructor(
             .filter { it.songId !in known }
             .mapNotNull { target -> uriOf(target)?.let { uri -> LoudnessProbe.Target(target.songId, uri) } }
         if (missing.isEmpty()) return known
-        if (attempt { loudnessProbe.measure(missing) } == null) return known
+        val measured = withTimeoutOrNull(LOUDNESS_TIMEOUT_MS) {
+            attempt { loudnessProbe.measure(missing) }
+        } ?: return known
+        if (measured == null) return known
         missing.forEach { target ->
             loudnessProbe.cached(target.songId, target.uri)?.let { known[target.songId] = it }
         }
@@ -184,8 +205,68 @@ class AudioIndexWorker @AssistedInject constructor(
 
     private fun uriOf(target: MediaTargetRow): Uri? = runCatching { Uri.parse(target.mediaUri) }.getOrNull()
 
+    private suspend fun enterForeground(total: Int, done: Int): Boolean = try {
+        setForeground(foregroundInfo("Indexing audio", done, total))
+        true
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w(TAG, "could not enter the foreground", error)
+        false
+    }
+
+    private fun foregroundInfo(title: String, done: Int, total: Int): ForegroundInfo {
+        ensureChannel()
+        val builder = Notification.Builder(applicationContext, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_notify_sync)
+            .setContentTitle(title)
+            .setContentText(if (total > 0) "$done of $total songs" else "Preparing")
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+        if (total > 0) {
+            builder.setProgress(total, done.coerceIn(0, total), false)
+        } else {
+            builder.setProgress(0, 0, true)
+        }
+        launchIntent()?.let(builder::setContentIntent)
+        builder.addAction(
+            Notification.Action.Builder(
+                null,
+                "Cancel",
+                WorkManager.getInstance(applicationContext).createCancelPendingIntent(id),
+            ).build(),
+        )
+        val notification = builder.build()
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun ensureChannel() {
+        notificationManager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Audio index", NotificationManager.IMPORTANCE_LOW),
+        )
+    }
+
+    private fun launchIntent(): PendingIntent? =
+        applicationContext.packageManager.getLaunchIntentForPackage(applicationContext.packageName)
+            ?.let { intent ->
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                PendingIntent.getActivity(
+                    applicationContext,
+                    0,
+                    intent,
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                )
+            }
+
     private fun isPowerSaveMode(): Boolean =
         applicationContext.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+
+    private fun isLowRamDevice(): Boolean =
+        applicationContext.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
 
     private suspend fun <T, R : Any> List<T>.mapMeasured(block: suspend (T) -> R?): List<R?> = coroutineScope {
         map { item -> async { block(item) } }.awaitAll()
@@ -199,7 +280,12 @@ class AudioIndexWorker @AssistedInject constructor(
         null
     }
 
-    private val decodeSlots = Semaphore(MAX_PARALLEL_DECODES)
+    private val decodeSlots = Semaphore(
+        Runtime.getRuntime().availableProcessors().coerceAtLeast(1).let { cores ->
+            if (isLowRamDevice()) minOf(cores, LOW_RAM_DECODES)
+            else minOf(cores, MAX_PARALLEL_DECODES)
+        },
+    )
 
     companion object {
         const val WORK_NAME = "audio-index"
@@ -207,9 +293,13 @@ class AudioIndexWorker @AssistedInject constructor(
         private const val TAG = "AudioIndex"
         private const val BATCH_SIZE = 8
         private const val MAX_SONGS_PER_RUN = 96
+        private const val CHANNEL_ID = "audio_index"
+        private const val NOTIFICATION_ID = 0x4149
         private const val MAX_PARALLEL_DECODES = 4
+        private const val LOW_RAM_DECODES = 2
         const val MAX_ATTEMPTS = 3
         private const val ANALYSIS_TIMEOUT_MS = 45_000L
+        private const val LOUDNESS_TIMEOUT_MS = 90_000L
 
         /** One request may hand the rest back this many times: 96 songs each, so a whole large library fits in one chain. */
         private const val LIBRARY_RUN_BUDGET = 200

@@ -101,6 +101,30 @@ import com.tanos.inami.model.Album
 import com.tanos.inami.model.Song
 import java.util.Locale
 
+// Sections (top-level declarations, file order — search the name):
+//   ArtistLibraryView
+//   ArtistAlbumSort
+//   ArtistAlbumGroup
+//   artistAlbumGroups()
+//   updatedArtistHeaderOffset()
+//   ArtistLibraryScreen()
+//   ArtistLibraryHero()
+//   ArtistLibraryExpandedHero()
+//   ArtistLibraryCompactHero()
+//   ArtistLibraryViewSwitcher()
+//   ArtistLibraryViewTab()
+//   ArtistTracksContent()
+//   ArtistAlbumsContent()
+//   AlbumGroupHeader()
+//   ArtistTrackRow()
+//   ArtistActionRow()
+//   ArtistSortRow()
+//   ArtistLibraryEmpty()
+//   buildArtistCollectionSummary()
+//   buildAlbumSubtitle()
+//   buildArtistTrackDetails()
+//   formatArtistDuration()
+
 internal enum class ArtistLibraryView {
     TRACKS,
     ALBUMS,

@@ -74,6 +74,34 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
+// Sections (top-level declarations, file order — search the name):
+//   ExternalAudioActions
+//   ExternalAudioSettingsSection()
+//   ExternalAudioOutputSettings()
+//   PhoneAudioSettings()
+//   FullLevelRequest
+//   UsbDacSettings()
+//   DsdConversionRows()
+//   DecodingRows()
+//   ResamplerQualityChoice()
+//   FullLevelWarning()
+//   DacDeviceRow()
+//   DacPicker()
+//   DiagnosticsPanel()
+//   DacCapabilities()
+//   signalStages()
+//   resampleCause()
+//   channelsLabel()
+//   loudness()
+//   outputSummary()
+//   deviceStatus()
+//   clockLabel()
+//   label()
+//   userMessage()
+//   VERIFIED_LEVELS
+//   FIXED_RATES
+//   RATE_LIMITS
+
 interface ExternalAudioActions {
     fun refresh()
     fun selectDevice(deviceId: String)

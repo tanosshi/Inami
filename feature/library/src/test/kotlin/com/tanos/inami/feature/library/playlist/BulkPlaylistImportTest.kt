@@ -40,7 +40,42 @@ class BulkPlaylistImportTest {
         val request = parseBulkPlaylistRequests("https://example.com/playlist?list=PL_bad").single()
 
         assertNull(request.playlistId)
-        assertEquals("Not a YouTube playlist URL", request.validationError)
+        assertEquals("Not a YouTube or Spotify playlist link", request.validationError)
+    }
+
+    @Test
+    fun `parser accepts spotify playlist links by id form and locale paths`() {
+        val requests = parseBulkPlaylistRequests(
+            """
+            https://open.spotify.com/playlist/4jPmFX3Cc6pL626TZZGpG2?si=abc
+            https://open.spotify.com/intl-de/playlist/37i9dQZF1DX4UtSsGT1Sbe
+            spotify:playlist:5ABHYpK8mBPW5VvpT7NHUy
+            https://open.spotify.com/user/spotify/playlist/4uLU6hMCjMI75M1A2tKUQC
+            """.trimIndent(),
+        )
+
+        assertEquals(4, requests.size)
+        assertTrue(requests.all { it.source == BulkPlaylistSource.SPOTIFY && it.validationError == null })
+        assertEquals("4jPmFX3Cc6pL626TZZGpG2", requests[0].playlistId)
+        assertEquals("https://open.spotify.com/playlist/37i9dQZF1DX4UtSsGT1Sbe", requests[1].canonicalUrl)
+    }
+
+    @Test
+    fun `parser keeps equal ids from different services apart`() {
+        val sharedId = "PLsameaaaaaaaaaaaaaaaa"
+        assertEquals(22, sharedId.length)
+        val requests = parseBulkPlaylistRequests(
+            """
+            https://music.youtube.com/playlist?list=$sharedId
+            https://open.spotify.com/playlist/$sharedId
+            """.trimIndent(),
+        )
+
+        assertEquals(2, requests.size)
+        assertEquals(
+            listOf(BulkPlaylistSource.YOUTUBE, BulkPlaylistSource.SPOTIFY),
+            requests.map { it.source },
+        )
     }
 
     @Test

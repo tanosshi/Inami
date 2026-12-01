@@ -29,6 +29,7 @@ import com.tanos.inami.model.AdaptiveChangeKind
 import com.tanos.inami.model.AdaptiveState
 import com.tanos.inami.model.AdaptiveSuggestion
 import com.tanos.inami.model.AdaptiveSuggestionKind
+import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.SourceHealthStatus
@@ -81,7 +82,7 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
     init {
         scope.launch(ioDispatcher) {
             load()?.let { restored ->
-                val migrated = AdaptivePolicy.migratedHealth(restored)
+                val migrated = AdaptivePolicy.migratedHealth(restored, now())
                 _state.value = migrated
                 if (migrated !== restored) save(migrated)
             }
@@ -121,13 +122,13 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                 update { AdaptivePolicy.restore(it, change.subject, keepOn = false, nowMs = now()) }
             AdaptiveChangeKind.FAST_STREAM_STARTS -> update {
                 it.copy(
-                    tuning = it.tuning.copy(earlyStreamPreload = false),
+                    tuning = it.tuning.copy(earlyStreamPreload = false, earlyStreamPreloadSinceMs = 0L),
                     declinedUntil = it.declinedUntil + (AdaptivePolicy.FAST_STREAM_STARTS to now() + AdaptivePolicy.DECLINE_FOR_MS),
                 ).markReverted(changeId)
             }
             AdaptiveChangeKind.STREAM_CACHE_WARMING -> update {
                 it.copy(
-                    tuning = it.tuning.copy(warmStreamCache = false),
+                    tuning = it.tuning.copy(warmStreamCache = false, warmStreamCacheSinceMs = 0L),
                     declinedUntil = it.declinedUntil + (AdaptivePolicy.STREAM_CACHE_WARMING to now() + AdaptivePolicy.DECLINE_FOR_MS),
                 ).markReverted(changeId)
             }
@@ -138,7 +139,9 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                     it.copy(declinedUntil = it.declinedUntil + (kind.name to now() + AdaptivePolicy.DECLINE_FOR_MS)).markReverted(changeId)
                 }
             }
-            AdaptiveChangeKind.SOURCE_RECOVERED -> Unit
+            AdaptiveChangeKind.SOURCE_RECOVERED,
+            AdaptiveChangeKind.SOURCE_LAPSED,
+            AdaptiveChangeKind.TUNING_LAPSED -> Unit
         }
     }
 
@@ -265,6 +268,9 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                 settings.updateListeningHabits { it.copy(skipAwareRanking = true) }
             AdaptiveSuggestionKind.SMART_SHUFFLE -> settings.setSmartShuffleEnabled(true)
             AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> settings.setDownloadOnWifiOnly(true)
+            AdaptiveSuggestionKind.AMBIENCE_SOUND -> settings.updateAmbience {
+                it.copy(sound = AmbienceSound.entries.getOrElse(suggestion.value) { AmbienceSound.RAIN })
+            }
         }
     }
 
@@ -277,6 +283,7 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                 settings.updateListeningHabits { it.copy(skipAwareRanking = false) }
             AdaptiveSuggestionKind.SMART_SHUFFLE -> settings.setSmartShuffleEnabled(false)
             AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> settings.setDownloadOnWifiOnly(false)
+            AdaptiveSuggestionKind.AMBIENCE_SOUND -> settings.updateAmbience { it.copy(sound = AmbienceSound.RAIN) }
         }
     }
 
@@ -299,19 +306,19 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
         val habits = if (settings.telemetryEnabled) runCatching { readHabits(nowMs, settings) }.getOrNull() else null
         val streaming = settings.streamingEnabled && !settings.networking.isOffline
         update { latest ->
-            var next = AdaptivePolicy.retryDue(latest, nowMs).copy(evaluatedAtMs = nowMs)
+            var next = AdaptivePolicy.lapsed(AdaptivePolicy.retryDue(latest, nowMs), nowMs).copy(evaluatedAtMs = nowMs)
             if (habits != null) {
                 val slowStart = habits.slowStreamStartMs
                 if (slowStart != null && !next.tuning.earlyStreamPreload &&
                     !AdaptivePolicy.declined(next, AdaptivePolicy.FAST_STREAM_STARTS, nowMs)
                 ) {
-                    next = next.copy(tuning = next.tuning.copy(earlyStreamPreload = true))
+                    next = next.copy(tuning = next.tuning.copy(earlyStreamPreload = true, earlyStreamPreloadSinceMs = nowMs))
                         .withChanges(listOf(AdaptivePolicy.fastStreamChange(slowStart, nowMs)), nowMs)
                 }
                 if (streaming && habits.roughHours.isNotEmpty() && !next.tuning.warmStreamCache &&
                     !AdaptivePolicy.declined(next, AdaptivePolicy.STREAM_CACHE_WARMING, nowMs)
                 ) {
-                    next = next.copy(tuning = next.tuning.copy(warmStreamCache = true))
+                    next = next.copy(tuning = next.tuning.copy(warmStreamCache = true, warmStreamCacheSinceMs = nowMs))
                         .withChanges(listOf(AdaptivePolicy.warmingChange(habits.roughHours, nowMs)), nowMs)
                 }
                 next = next.copy(
@@ -335,9 +342,15 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
 
     private suspend fun readHabits(nowMs: Long, settings: AppSettings): Habits {
         val source = telemetry.get()
+        val zone = ZoneId.systemDefault()
+        val firstDay = Instant.ofEpochMilli(nowMs - HABIT_WINDOW_MS).atZone(zone).toLocalDate().toEpochDay()
+        val daysUsed = source.habitsSince(firstDay, setOf("app"))
+            .filter { it.key == "foreground" }
+            .mapTo(HashSet()) { AdaptivePolicy.slotOf(it.epochDay, it.hour).day }
+            .size
         val recent = source.totalsSince(
             nowMs - HABIT_WINDOW_MS,
-            setOf("wait", "lyricsScreen", "skip15", "fullPlay", "playerMode", "download"),
+            setOf("wait", "lyricsScreen", "skip15", "fullPlay", "playerMode", "download", "ambienceSound"),
         )
         fun total(category: String, key: String): TelemetryTotal? = recent.firstOrNull { it.category == category && it.key == key }
         fun counted(category: String, keyPrefix: String = ""): Long = recent
@@ -346,14 +359,17 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
 
         val streamLoads = total("wait", "loadCount:STREAM")?.count ?: 0L
         val streamLoadMs = total("wait", "loadMs:STREAM")?.value ?: 0L
+        val streamLoadDays = source.rowsSince(nowMs - HABIT_WINDOW_MS, "wait", "loadMs:STREAM")
+            .mapTo(HashSet()) { Instant.ofEpochMilli(it.atMs).atZone(zone).toLocalDate().toEpochDay() }
+            .size
         val translateTaps = (total("lyricsScreen", "translationShow")?.count ?: 0L) +
             (total("lyricsScreen", "translationFetch")?.count ?: 0L)
 
-        val suggestions = buildList {
+        val suggestions = if (daysUsed < AdaptivePolicy.SUGGESTION_MIN_DAYS) emptyList() else buildList {
             if (!settings.automaticSleepTimerEnabled) {
-                val zone = ZoneId.systemDefault()
                 val starts = source.timesSince(nowMs - HABIT_WINDOW_MS, "sleepTimer", "genre:").map { atMs ->
-                    Instant.ofEpochMilli(atMs).atZone(zone).let { it.hour * 60 + it.minute }
+                    val local = Instant.ofEpochMilli(atMs).atZone(zone)
+                    AdaptivePolicy.BedtimeStart(local.toLocalDate().toEpochDay(), local.hour * 60 + local.minute)
                 }
                 AdaptivePolicy.bedtimeMinutes(starts)?.let { add(AdaptivePolicy.bedtimeSuggestion(it)) }
             }
@@ -378,6 +394,10 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
                     starts = counted("download", "start:"),
                 )?.let(::add)
             }
+            AdaptivePolicy.ambienceSuggestion(
+                current = settings.ambience.sound,
+                starts = recent.filter { it.category == "ambienceSound" }.associate { it.key to it.count },
+            )?.let(::add)
         }
         val opens = source.totalsSince(nowMs - SHORTCUT_WINDOW_MS, setOf("settingsSection")).associate { it.key to it.count }
 
@@ -390,7 +410,6 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
             WeeklyHabit(candidate.playlistId, name, candidate.weekday, candidate.part, candidate.hits, candidate.chances, candidate.otherPercent)
         }
 
-        val zone = ZoneId.systemDefault()
         fun samples(rows: List<TelemetryRow>) = rows.map { row ->
             val local = Instant.ofEpochMilli(row.atMs).atZone(zone)
             AdaptivePolicy.HourSample(local.toLocalDate().toEpochDay(), local.hour, row.count, row.value)
@@ -400,7 +419,7 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
             stalls = samples(source.rowsSince(nowMs - HABIT_WINDOW_MS, "wait", "bufferCount")),
         )
         return Habits(
-            slowStreamStartMs = AdaptivePolicy.slowStreamStartMs(streamLoads, streamLoadMs),
+            slowStreamStartMs = AdaptivePolicy.slowStreamStartMs(streamLoads, streamLoadMs, streamLoadDays),
             suggestions = suggestions,
             shortcuts = AdaptivePolicy.shortcuts(opens),
             weekly = weekly,

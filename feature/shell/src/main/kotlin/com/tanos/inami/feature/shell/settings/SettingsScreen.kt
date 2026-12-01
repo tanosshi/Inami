@@ -181,6 +181,55 @@ import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
 
+// Sections (top-level declarations, file order — search the name):
+//   LyricsIndexCard()
+//   readableTreeUri()
+//   formatDurationMs()
+//   SettingsScreen()
+//   PullSearchHint()
+//   FontPicker()
+//   appFontLabel()
+//   appFontDisplayName()
+//   settingsSection()
+//   rootSettingsWarning()
+//   activeDownloads()
+//   TelemetrySettingRow()
+//   LocalSettingsSectionTelemetry
+//   LocalSettingsSearchTargetTitle
+//   SettingsCategoryHeader()
+//   SettingsCategoryPlaceholder()
+//   SwitchRow()
+//   SwitchRowStandaloneShape
+//   PlayerSwipeModeSelector()
+//   AutomaticSleepTimerSettings()
+//   CheckboxSettingRow()
+//   automaticSleepTimerCheckLabel()
+//   formatSleepTimerClockTime()
+//   StreamLikeDownloadSourceSelector()
+//   LyricsSourceSelector()
+//   LyricsSourceOption
+//   LyricsSourceOptions
+//   LyricsSourceOptionRow()
+//   ManageTabs()
+//   segmentShape()
+//   SegmentRow()
+//   fadeThroughSpec()
+//   fadeThroughEnter()
+//   fadeThroughTransition()
+//   StreamingFallbackSettingsRows()
+//   FallbackRowVisibility()
+//   InvidiousInstancesField()
+//   NewPipeResolveAmountControl()
+//   VolumeNormalizationSettings()
+//   CustomCrossfadeCurveEditor()
+//   AccentPicker()
+//   colorAtFraction()
+//   resolvedAccentColor()
+//   hueFraction()
+//   ytDlpArgumentsError()
+//   toggle()
+//   RgbSliderBox()
+
 @Composable
 internal fun LyricsIndexCard(
     state: IndexState,
@@ -1066,18 +1115,18 @@ fun SettingsScreen(
                     }
             },
         )
-        SettingsActionRow(
-            title = "Apply metadata",
-            subtitle = "Write enriched tags, artwork and lyrics to files",
-            actionLabel = "Apply",
-            onClick = onApplyEnrichedFiles,
-        )
         SettingsNavigationRow(
             icon = Icons.Filled.Sync,
             title = "Enrichment progress",
             subtitle = if (hasEnricherSources) "Artwork, lyrics and tag updates" else "No sources selected",
             onClick = onOpenEnrichmentProgress,
             enabled = hasEnricherSources,
+        )
+        SettingsActionRow(
+            title = "Apply metadata",
+            subtitle = "Write enriched tags, artwork and lyrics to files",
+            actionLabel = "Apply",
+            onClick = onApplyEnrichedFiles,
         )
     }
 

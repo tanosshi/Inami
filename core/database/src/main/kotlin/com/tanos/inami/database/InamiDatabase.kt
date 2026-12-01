@@ -23,6 +23,7 @@ import androidx.room.TypeConverters
         PlaylistImportItemEntity::class,
         SmartPlaylistEntity::class,
         PlayEventEntity::class,
+        RecapSongStatEntity::class,
         SmartShuffleTransitionEntity::class,
         SongLoudnessEntity::class,
         SongTempoEntity::class,
@@ -46,7 +47,7 @@ import androidx.room.TypeConverters
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
     ],
-    version = 54,
+    version = 55,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -86,6 +87,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun playlistDao(): PlaylistDao
     abstract fun smartPlaylistDao(): SmartPlaylistDao
     abstract fun playStatsDao(): PlayStatsDao
+    abstract fun recapDao(): RecapDao
     abstract fun smartShuffleDao(): SmartShuffleDao
     abstract fun listeningHabitsDao(): ListeningHabitsDao
     abstract fun commentDao(): CommentDao

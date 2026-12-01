@@ -29,7 +29,7 @@ import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.applyCommentTranslations
 import com.tanos.inami.data.internal.resolveTargetLanguage
-import com.tanos.inami.data.internal.MusicBrainzRateLimiter
+import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.scan.LocalLyricsWriter
 import com.tanos.inami.data.scan.LyricsExportFile

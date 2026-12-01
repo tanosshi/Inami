@@ -245,7 +245,7 @@ class BackgroundActivityMonitor @Inject constructor(
     }
 
     fun dismiss(task: ActivityTask) {
-        if (task.phase.active) return
+        if (task.phase.active && task.phase != ActivityPhase.BLOCKED) return
         dismissedKeys.update { it + task.key }
         if (task.demo) return
         when (task.kind) {
@@ -302,7 +302,7 @@ class BackgroundActivityMonitor @Inject constructor(
         val sawRun: Boolean = false,
     ) {
         fun next(task: ActivityTask?): Tracker {
-            val starting = task?.phase?.active == true && this.task?.phase?.active != true
+            val starting = task?.isRun == true && this.task?.isRun != true
             return Tracker(
                 task = task,
                 generation = if (starting) generation + 1 else generation,
@@ -371,6 +371,7 @@ private data class DownloadSession(
             val inSession = records.filter { it.id in seen }
             val waiting = active.firstOrNull { it.state is DownloadState.WaitingForPermission }
             val running = active.filter { it.state is DownloadState.Running }
+            val blocked = waiting != null && running.isEmpty()
             val fraction = if (running.isEmpty()) {
                 null
             } else {
@@ -382,18 +383,21 @@ private data class DownloadSession(
                 activeIds = active.map { it.id },
                 task = ActivityTask(
                     kind = ActivityKind.DOWNLOADS,
-                    phase = if (waiting != null) ActivityPhase.BLOCKED else ActivityPhase.RUNNING,
+                    phase = if (blocked) ActivityPhase.BLOCKED else ActivityPhase.RUNNING,
                     title = when {
-                        waiting != null -> "Download needs a folder"
+                        blocked -> "Download needs a folder"
                         active.size == 1 -> "Downloading"
                         else -> "Downloading ${active.size} songs"
                     },
-                    detail = (waiting?.state as? DownloadState.WaitingForPermission)?.reason
-                        ?: (running.firstOrNull() ?: active.first()).title,
+                    detail = if (blocked) {
+                        (waiting?.state as? DownloadState.WaitingForPermission)?.reason
+                    } else {
+                        (running.firstOrNull() ?: active.first()).title
+                    },
                     completed = inSession.count { !it.state.isActive },
                     total = inSession.size.takeIf { it > 1 } ?: 0,
                     fraction = fraction,
-                    canCancel = true,
+                    canCancel = !blocked,
                 ),
             )
         }
@@ -421,6 +425,9 @@ private data class DownloadSession(
         )
     }
 }
+
+private val ActivityTask.isRun: Boolean
+    get() = phase.active && phase != ActivityPhase.BLOCKED
 
 private val DownloadState.isActive: Boolean
     get() = this is DownloadState.Queued || this is DownloadState.Running || this is DownloadState.WaitingForPermission

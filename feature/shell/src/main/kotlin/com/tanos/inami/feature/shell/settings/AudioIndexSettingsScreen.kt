@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,6 +47,7 @@ import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.tabularFigures
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.SharingStarted
@@ -188,36 +190,63 @@ fun AudioIndexScreen(
 @Composable
 private fun IndexHero(status: AudioIndexStatus) {
     val percent = (status.fraction * 100).toInt()
+    val colors = MaterialTheme.colorScheme
     Surface(
-        shape = MaterialShapes.Cookie9Sided.toShape(),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = colors.primaryContainer,
+        contentColor = colors.onPrimaryContainer,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text(
-                    text = "$percent%",
-                    style = MaterialTheme.typography.displayMediumEmphasized,
-                )
-                Text(
-                    text = " measured",
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(bottom = 6.dp, start = 4.dp),
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .background(colors.primary, MaterialShapes.Cookie9Sided.toShape()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GraphicEq,
+                        contentDescription = null,
+                        tint = colors.onPrimary,
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            text = "$percent%",
+                            style = MaterialTheme.typography.displaySmallEmphasized.tabularFigures(),
+                            maxLines = 1,
+                        )
+                        Text(
+                            text = " measured",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(bottom = 5.dp, start = 4.dp),
+                            maxLines = 1,
+                        )
+                    }
+                    Text(
+                        text = "${status.done} of ${status.total} songs",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onPrimaryContainer.copy(alpha = 0.78f),
+                    )
+                }
             }
-            Text(
-                text = "${status.done} of ${status.total} songs",
-                style = MaterialTheme.typography.bodyLargeEmphasized,
-            )
             when {
                 status.running -> {
                     LinearWavyProgressIndicator(
                         progress = { status.fraction },
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     )
                     Text(
                         if (status.remaining > 0) "Analysing now · ${status.remaining} left" else "Finishing up",
@@ -225,7 +254,7 @@ private fun IndexHero(status: AudioIndexStatus) {
                     )
                 }
                 status.passActive && status.queued -> {
-                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
                     Text("Queued · ${status.queuedLabel}", style = MaterialTheme.typography.bodyMedium)
                 }
                 status.isComplete && status.skipped > 0 -> Text(

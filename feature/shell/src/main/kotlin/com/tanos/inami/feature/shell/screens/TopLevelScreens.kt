@@ -142,6 +142,41 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import kotlinx.coroutines.launch
 
+// Sections (top-level declarations, file order — search the name):
+//   HomeScreen()
+//   TracksScreen()
+//   FoldersScreen()
+//   GenresScreen()
+//   GenreDetailScreen()
+//   FavouritesScreen()
+//   TabPageContent()
+//   PlaylistsScreen()
+//   AlbumsScreen()
+//   ArtistsScreen()
+//   PlaylistDetailScreen()
+//   PlaylistCrossSyncScreen()
+//   TagEditorScreen()
+//   SmartPlaylistEditorScreen()
+//   RecentlyPlayedScreen()
+//   MostPlayedScreen()
+//   AlbumDetailScreen()
+//   artistDetailSubtitle()
+//   ArtistDetailScreen()
+//   MissingSongAction
+//   MissingSongActionsSheet()
+//   copySongUrl()
+//   DetailHero()
+//   ArtistHero()
+//   ArtistSectionHeader()
+//   OnlineArtistSongRow()
+//   ArtistSongRow()
+//   asTrackDuration()
+//   DetailPlaceholder()
+//   DetailHeroPreview()
+//   ArtistHeroPreview()
+//   DetailPlaceholderPreview()
+//   artistMatchKey()
+
 @Composable
 fun HomeScreen(
     onSongClick: (Long) -> Unit = {},

@@ -3,9 +3,6 @@ package com.tanos.inami.feature.library.home
 import androidx.compose.ui.graphics.Shape
 import android.content.res.Configuration
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.snap
-import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -18,19 +15,15 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -118,35 +111,14 @@ private fun GenreTagCloud(
     val scope = rememberCoroutineScope()
     val pending = remember { PendingCloudLayout() }
 
-    var revealed by rememberSaveable { mutableStateOf(false) }
-    val reveal = remember { Animatable(if (revealed) 1f else 0f) }
-    val revealSpec = if (InamiMotion.current.enabled) {
-        InamiMotion.current.slowEffects<Float>()
-    } else {
-        snap()
-    }
-    val currentRevealSpec by rememberUpdatedState(revealSpec)
-    val startReveal = remember(reveal) {
-        {
-            if (!revealed && !pending.revealStarted) {
-                pending.revealStarted = true
-                scope.launch {
-                    reveal.animateTo(1f, currentRevealSpec)
-                    revealed = true
-                }
-            }
-        }
-    }
-
     Layout(
         modifier = modifier,
         content = {
-            tags.forEachIndexed { rank, tag ->
+            tags.forEach { tag ->
                 key(tag.stableId) {
                     val description = stringResource(R.string.genre_tag_content_description, tag.name)
                     val fontSize = genreCloudFontSizeSp(tag.visualScore, tag.name.length, fontRange)
                     val score = tag.visualScore.coerceIn(0f, 1f)
-                    val revealStart = rank.toFloat() / tags.size * REVEAL_STAGGER
                     Text(
                         text = tag.name,
                         style = TextStyle(
@@ -164,13 +136,6 @@ private fun GenreTagCloud(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .graphicsLayer {
-                                val progress = ((reveal.value * (1f + REVEAL_STAGGER) - revealStart))
-                                    .coerceIn(0f, 1f)
-                                alpha = progress
-                                scaleX = 0.8f + 0.2f * progress
-                                scaleY = scaleX
-                            }
                             .clip(TAG_SHAPE)
                             .semantics { contentDescription = description }
                             .clickable(role = Role.Button) {
@@ -191,7 +156,7 @@ private fun GenreTagCloud(
         pending.version
         val result = GenreCloudLayoutMemo[request]
         if (result == null) {
-            // The spiral is too heavy for a frame on slow devices; pack it off the main thread and reveal once ready.
+            // The spiral is too heavy for a frame on slow devices; pack it off the main thread and place it once ready.
             if (pending.request != request) {
                 pending.request = request
                 scope.launch {
@@ -204,7 +169,6 @@ private fun GenreTagCloud(
             }
             return@Layout layout(width, targetHeightPx.coerceIn(constraints.minHeight, constraints.maxHeight)) {}
         }
-        startReveal()
         val height = result.height.coerceIn(constraints.minHeight, constraints.maxHeight)
 
         layout(width, height) {
@@ -227,7 +191,6 @@ private data class CloudLayoutRequest(
 
 private class PendingCloudLayout {
     var request: CloudLayoutRequest? = null
-    var revealStarted = false
     var version by mutableIntStateOf(0)
 }
 
@@ -264,7 +227,6 @@ private fun cloudTagColor(score: Float, stableId: String, colors: ColorScheme): 
 }
 
 private const val MINIMUM_GENRE_COUNT = 6
-private const val REVEAL_STAGGER = 0.6f
 private val TAG_GAP = 6.dp
 private val EDGE_PADDING = 8.dp
 private val TAG_SHAPE: Shape

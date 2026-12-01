@@ -642,6 +642,19 @@ val MIGRATION_53_54: Migration = object : Migration(53, 54) {
     }
 }
 
+/**
+ * The yearly recap gets its own table, folded from the whole play history so no year starts empty.
+ * From here on a listen updates it in the same transaction as the play itself.
+ */
+val MIGRATION_54_55: Migration = object : Migration(54, 55) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(RECAP_TABLE_SQL)
+        db.execSQL(RECAP_INDEX_PLAYS_SQL)
+        db.execSQL(RECAP_INDEX_SONG_SQL)
+        db.execSQL(RECAP_REBUILD_SQL)
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -672,6 +685,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_28_29,
     MIGRATION_32_33,
     MIGRATION_53_54,
+    MIGRATION_54_55,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {

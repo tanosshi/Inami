@@ -232,11 +232,13 @@ fun foldBpm(bpm: Float): Float {
     return folded
 }
 
-private fun dominantSharedBpm(windows: List<SharedTempoWindow>): Float {
-    if (windows.isEmpty()) return 0f
-    val weighted = windows
-        .map { foldBpm(it.bpm) to max(it.confidence, 0.01f) }
-        .sortedBy { it.first }
+private fun dominantSharedBpm(windows: List<SharedTempoWindow>): Float =
+    weightedMedianBpm(windows.map { foldBpm(it.bpm) to it.confidence })
+
+/** Confidence-weighted median on a BPM list. Empty input yields 0. */
+internal fun weightedMedianBpm(values: List<Pair<Float, Float>>): Float {
+    if (values.isEmpty()) return 0f
+    val weighted = values.map { it.first to it.second.coerceAtLeast(0.01f) }.sortedBy { it.first }
     val halfway = weighted.sumOf { it.second.toDouble() } / 2.0
     var cumulative = 0.0
     for ((bpm, weight) in weighted) {

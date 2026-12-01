@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -144,9 +145,9 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         )
     }
 
-    if (current.lyricsSources.isNotEmpty()) {
-        SettingsSubheader("Lyrics sources")
-        current.lyricsSources.forEach { source ->
+    current.sourceAreas.forEach { area ->
+        SettingsSubheader(area.title)
+        area.sources.forEach { source ->
             AdaptiveSourceRow(
                 source = source,
                 busy = source.key in current.busy,
@@ -154,9 +155,14 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
                 onLetInamiDecide = { viewModel.restoreSource(source, keepOn = false) },
             )
         }
+    }
+    if (current.sourceAreas.isNotEmpty()) {
         SettingsExplainer(
-            "A source that keeps coming back empty while others find lyrics starts 1.5 s later. If it still finds nothing, " +
-                "it sits out for a week and then gets another try. \"Always use\" keeps a source at full speed.",
+            "A source that keeps coming back empty while others in its group answer starts later than they do, once " +
+                "it has missed about 30 lookups. If it still finds nothing after 25 more, it sits out for a week and then gets " +
+                "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. No verdict is " +
+                "permanent: after three weeks every source starts fresh, including \"Always use\", so things that " +
+                "broke or got fixed are noticed again.",
         )
     }
 }
@@ -516,6 +522,7 @@ private fun changeIcon(kind: AdaptiveChangeKind): ImageVector = when (kind) {
     AdaptiveChangeKind.SOURCE_OFF -> Icons.Rounded.DoNotDisturbOn
     AdaptiveChangeKind.SOURCE_RETRY -> Icons.Rounded.Refresh
     AdaptiveChangeKind.SOURCE_RECOVERED -> Icons.Rounded.CheckCircle
+    AdaptiveChangeKind.SOURCE_LAPSED, AdaptiveChangeKind.TUNING_LAPSED -> Icons.Rounded.Restore
     AdaptiveChangeKind.FAST_STREAM_STARTS -> Icons.Rounded.Bolt
     AdaptiveChangeKind.STREAM_CACHE_WARMING -> Icons.Rounded.WifiTethering
     AdaptiveChangeKind.SUGGESTION_APPLIED -> Icons.Rounded.AutoAwesome

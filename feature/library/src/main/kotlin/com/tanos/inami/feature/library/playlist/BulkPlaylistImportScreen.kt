@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -35,7 +34,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.Error
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
@@ -76,6 +74,7 @@ fun BulkPlaylistImportScreen(
     onOpenSettings: () -> Unit,
     onOpenYouTubeLogin: () -> Unit,
     onViewPlaylist: (YouTubeMusicPlaylist) -> Unit,
+    onViewLocalPlaylist: (Long) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlaylistViewModel = hiltViewModel(),
 ) {
@@ -114,6 +113,10 @@ fun BulkPlaylistImportScreen(
                         onView = {
                             haptic.quickClick()
                             onViewPlaylist(it)
+                        },
+                        onViewLocal = {
+                            haptic.quickClick()
+                            onViewLocalPlaylist(it)
                         },
                         onImportMore = {
                             haptic.sectionOpen()
@@ -173,118 +176,26 @@ private fun BulkImportInput(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             item {
-                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    val wide = maxWidth >= 760.dp
-                    if (wide) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(16.dp),
-                            verticalAlignment = Alignment.Top,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(0.82f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                ImportHero()
-                                ImportAccessCard(
-                                    engineEnabled = engineEnabled,
-                                    loggedIn = loggedIn,
-                                    onOpenSettings = onOpenSettings,
-                                    onOpenYouTubeLogin = onOpenYouTubeLogin,
-                                )
-                            }
-                            UrlEditorCard(
-                                urls = urls,
-                                onUrlsChange = onUrlsChange,
-                                lineCount = lineCount,
-                                validCount = validCount,
-                                invalidCount = invalidCount,
-                                engineEnabled = engineEnabled,
-                                onImport = onImport,
-                                modifier = Modifier.weight(1.18f),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            ImportHero()
-                            ImportAccessCard(
-                                engineEnabled = engineEnabled,
-                                loggedIn = loggedIn,
-                                onOpenSettings = onOpenSettings,
-                                onOpenYouTubeLogin = onOpenYouTubeLogin,
-                            )
-                            UrlEditorCard(
-                                urls = urls,
-                                onUrlsChange = onUrlsChange,
-                                lineCount = lineCount,
-                                validCount = validCount,
-                                invalidCount = invalidCount,
-                                engineEnabled = engineEnabled,
-                                onImport = onImport,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun ImportHero() {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-    ) {
-        Box(
-            modifier = Modifier.background(
-                Brush.linearGradient(
-                    listOf(
-                        MaterialTheme.colorScheme.primaryContainer,
-                        MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.82f),
-                    ),
-                ),
-            ),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 22.dp, vertical = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Link,
-                            contentDescription = null,
-                            modifier = Modifier.padding(10.dp).size(22.dp),
-                        )
-                    }
-                    Text(
-                        text = "PLAYLIST TRANSFER",
-                        style = MaterialTheme.typography.labelLargeEmphasized,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ImportAccessCard(
+                        engineEnabled = engineEnabled,
+                        loggedIn = loggedIn,
+                        onOpenSettings = onOpenSettings,
+                        onOpenYouTubeLogin = onOpenYouTubeLogin,
+                    )
+                    UrlEditorCard(
+                        urls = urls,
+                        onUrlsChange = onUrlsChange,
+                        lineCount = lineCount,
+                        validCount = validCount,
+                        invalidCount = invalidCount,
+                        engineEnabled = engineEnabled,
+                        onImport = onImport,
                     )
                 }
-                Text(
-                    text = "Bring your playlists over",
-                    style = MaterialTheme.typography.headlineMediumEmphasized,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                Text(
-                    text = "Paste several public YouTube or YouTube Music links. They stay online and appear in your library without downloading every song.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                )
             }
         }
     }
@@ -296,10 +207,11 @@ private fun ImportAccessCard(
     loggedIn: Boolean,
     onOpenSettings: () -> Unit,
     onOpenYouTubeLogin: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val blocked = !engineEnabled
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.largeIncreased,
         color = if (blocked) {
             MaterialTheme.colorScheme.errorContainer
@@ -342,7 +254,7 @@ private fun ImportAccessCard(
             ) {
                 Text(
                     text = when {
-                        blocked -> "YouTube engine is off"
+                        blocked -> "Streaming is off"
                         loggedIn -> "YouTube connected"
                         else -> "Public imports are ready"
                     },
@@ -420,10 +332,12 @@ private fun UrlEditorCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 190.dp),
-                label = { Text("YouTube playlist URLs") },
+                label = { Text("Playlist URLs") },
                 placeholder = {
                     Text(
-                        "https://music.youtube.com/playlist?list=…\nhttps://youtube.com/playlist?list=…",
+                        "https://music.youtube.com/playlist?list=…\n" +
+                            "https://open.spotify.com/playlist/…\n" +
+                            "https://youtube.com/playlist?list=…",
                     )
                 },
                 supportingText = {
@@ -441,7 +355,8 @@ private fun UrlEditorCard(
                 shape = MaterialTheme.shapes.largeIncreased,
             )
             Text(
-                text = "Duplicate playlist IDs are combined automatically.",
+                text = "Spotify songs are matched to YouTube Music so they can play. " +
+                    "Duplicate links in this list are combined automatically.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -473,6 +388,7 @@ private fun BulkImportResults(
     items: List<BulkPlaylistImportItem>,
     onRetry: (String) -> Unit,
     onView: (YouTubeMusicPlaylist) -> Unit,
+    onViewLocal: (Long) -> Unit,
     onImportMore: () -> Unit,
 ) {
     val expandedErrors = remember { mutableStateMapOf<String, Boolean>() }
@@ -522,6 +438,7 @@ private fun BulkImportResults(
                     },
                     onRetry = { onRetry(item.request.key) },
                     onView = onView,
+                    onViewLocal = onViewLocal,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -647,6 +564,7 @@ private fun BulkImportResultCard(
     onToggleExpanded: () -> Unit,
     onRetry: () -> Unit,
     onView: (YouTubeMusicPlaylist) -> Unit,
+    onViewLocal: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val error = item.error.orEmpty()
@@ -716,14 +634,18 @@ private fun BulkImportResultCard(
                 }
             }
             when (item.status) {
-                BulkPlaylistImportStatus.SUCCEEDED -> item.playlist?.let { playlist ->
-                    Button(
-                        onClick = { onView(playlist) },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text("Open playlist", modifier = Modifier.weight(1f))
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                BulkPlaylistImportStatus.SUCCEEDED -> {
+                    val localId = item.localPlaylistId
+                    val playlist = item.playlist
+                    if (localId != null || playlist != null) {
+                        Button(
+                            onClick = { if (localId != null) onViewLocal(localId) else playlist?.let(onView) },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = MaterialTheme.shapes.large,
+                        ) {
+                            Text("Open playlist", modifier = Modifier.weight(1f))
+                            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                        }
                     }
                 }
 
@@ -814,10 +736,19 @@ private fun resultSubtitle(
     error: String,
 ): String = when (item.status) {
     BulkPlaylistImportStatus.PENDING -> "Queued for import"
-    BulkPlaylistImportStatus.IMPORTING -> "Resolving playlist metadata"
+    BulkPlaylistImportStatus.IMPORTING -> if (item.request.source == BulkPlaylistSource.SPOTIFY) {
+        "Matching songs on YouTube Music"
+    } else {
+        "Resolving playlist metadata"
+    }
     BulkPlaylistImportStatus.SUCCEEDED -> {
         val count = item.playlist?.trackCount
-        if (count == null) "Added as an online playlist" else "$count songs · Online playlist"
+        val base = when {
+            item.request.source == BulkPlaylistSource.SPOTIFY && count != null -> "$count songs · Spotify playlist"
+            count == null -> "Added as an online playlist"
+            else -> "$count songs · Online playlist"
+        }
+        item.note?.let { "$base · $it" } ?: base
     }
     BulkPlaylistImportStatus.FAILED -> error
         .lineSequence()

@@ -255,14 +255,14 @@ internal fun ActivityTaskRow(
                 }
             }
         }
-        if (task.phase.active && task.canCancel) {
+        if (task.phase.active && task.phase != ActivityPhase.BLOCKED && task.canCancel) {
             InamiTooltip("Stop ${task.title}") {
                 IconButton(onClick = { haptic.quickClick(); actions.onCancel(task) }, shapes = IconButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Close, contentDescription = "Stop ${task.title}")
                 }
             }
         }
-        if (!task.phase.active) {
+        if (!task.phase.active || task.phase == ActivityPhase.BLOCKED) {
             if (task.canRetry) {
                 InamiTooltip("Retry ${task.title}") {
                     IconButton(onClick = { haptic.quickClick(); actions.onRetry(task) }, shapes = IconButtonDefaults.shapes()) {

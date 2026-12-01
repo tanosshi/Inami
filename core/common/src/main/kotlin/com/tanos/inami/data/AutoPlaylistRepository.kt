@@ -32,6 +32,8 @@ data class AutoPlaylistStatus(
     val failure: String? = null,
     /** All-time plays per entry for On repeat, keyed by [playCountKey]; the larger of local plays and scrobbles. */
     val playCounts: Map<String, Int> = emptyMap(),
+    /** What the last run found and dropped, so settings can explain a short or empty list. */
+    val report: AutoPlaylistReport = AutoPlaylistReport(),
 ) {
     companion object {
         fun playCountKey(songId: Long): String = "local:$songId"
@@ -39,3 +41,16 @@ data class AutoPlaylistStatus(
         fun onlinePlayCountKey(sourceId: String): String = "online:$sourceId"
     }
 }
+
+/**
+ * One run's counts: how many songs qualified, and how many a filter removed before writing.
+ * [counted] separates a status that never ran from a run that found nothing.
+ */
+data class AutoPlaylistReport(
+    val found: Int = 0,
+    val skipped: Int = 0,
+    val excluded: Int = 0,
+    val counted: Boolean = false,
+    /** Songs would have qualified with scrobbles, but no Last.fm account is linked. */
+    val lastFmMissing: Boolean = false,
+)

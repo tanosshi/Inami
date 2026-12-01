@@ -155,6 +155,35 @@ import androidx.compose.ui.unit.Dp
 import com.tanos.inami.model.PlaylistScreenStyle
 import kotlin.math.roundToInt
 
+// Sections (top-level declarations, file order — search the name):
+//   PlaylistBuilderScreen()
+//   LocalAutoPlaylistPlays
+//   appendPlays()
+//   currentOnlinePlaylistState()
+//   OnlinePlaylistScreen()
+//   shouldShowPlaylistCrossSync()
+//   SongSheetActions
+//   PlaylistBuilderContent()
+//   PlaylistDisplayRow
+//   mergePlaylistDisplayRows()
+//   PlaylistFastScrollEntry
+//   PlaylistTrackList()
+//   PlaylistHeader()
+//   PlaylistTrackRow()
+//   toPickerItem()
+//   SheetOption
+//   SongOptionsSheet()
+//   buildM3u()
+//   sharePlaylistSelection()
+//   shareSongFile()
+//   shareOnlineTrack()
+//   OnlineTrackSkeletonRow()
+//   OnlineTrackRow()
+//   isSelectedRow()
+//   PlaylistRowCorner
+//   formatDuration()
+//   PlaylistBuilderContentPreview()
+
 @Composable
 fun PlaylistBuilderScreen(
     playlistId: Long,
