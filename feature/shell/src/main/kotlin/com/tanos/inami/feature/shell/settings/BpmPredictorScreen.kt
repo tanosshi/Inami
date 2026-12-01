@@ -36,7 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.playback.analysis.BpmAnalyzer
+import com.tanos.inami.data.analysis.BpmAnalyzer
 import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable

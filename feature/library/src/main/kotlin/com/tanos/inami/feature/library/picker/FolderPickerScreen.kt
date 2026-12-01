@@ -342,6 +342,29 @@ private fun LibraryScanHero(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            state.audioIndex
+                ?.takeIf { it.passActive && scan !is ScanState.Scanning }
+                ?.let { index ->
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = if (index.running) {
+                                "Measuring audio · ${index.done} of ${index.total} songs"
+                            } else {
+                                "Audio analysis queued · ${index.remaining} songs to measure"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (index.fraction > 0f) {
+                            LinearWavyProgressIndicator(
+                                progress = { index.fraction },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        } else {
+                            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        }
+                    }
+                }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = onRescan, enabled = !state.scanning, shapes = ButtonDefaults.shapes()) {
                     Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
