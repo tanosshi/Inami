@@ -245,29 +245,11 @@ interface PlayStatsDao {
     )
     fun genreHistogramSince(sinceSec: Long): Flow<List<GenreCountRow>>
 
-    @Query(
-        """
-        SELECT g.name AS tag, MAX(pc.lastPlayedSec) AS lastPlayedSec, SUM(pc.plays) AS playCount
-        FROM ($COMPLETED_PLAYS_PER_SONG) pc
-        JOIN songs s ON s.id = pc.songId
-        JOIN song_genres sg ON sg.songId = s.id
-        JOIN genres g ON g.id = sg.genreId
-        WHERE s.isDeleted = 0
-        GROUP BY g.id
-        ORDER BY lastPlayedSec ASC, playCount DESC
-        LIMIT :limit
-        """,
-    )
-    fun staleFavoriteGenres(limit: Int): Flow<List<GenreStaleRow>>
-
     @Query("SELECT COUNT(*) FROM play_events WHERE songId = :songId AND completed = 1")
     suspend fun playCount(songId: Long): Int
 
     @Query("SELECT MAX(playedAtSec) FROM play_events WHERE songId = :songId AND completed = 1")
     suspend fun lastPlayedSec(songId: Long): Long?
-
-    @Query("DELETE FROM play_events WHERE songId = :songId")
-    suspend fun clearForSong(songId: Long)
 
     /** Emits whenever a play is recorded; cheap enough to drive recomputation of derived views. */
     @Query("SELECT COALESCE(MAX(id), 0) FROM play_events")

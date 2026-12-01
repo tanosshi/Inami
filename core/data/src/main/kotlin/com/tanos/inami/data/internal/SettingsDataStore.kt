@@ -600,7 +600,6 @@ internal class SettingsDataStore(
             prefs[Keys.REPLACE_SETTINGS_WITH_PROFILE] = enabled
         }
 
-        fun setColorSeed(argb: Long?) { prefs[Keys.ALBUM_SEED] = argb ?: Long.MIN_VALUE }
         fun setSafTrees(trees: Set<String>) { prefs[Keys.SAF_TREES] = trees }
         fun setIgnoredSafTrees(trees: Set<String>) { prefs[Keys.IGNORED_SAF_TREES] = trees }
         fun setDebugCorruptedSongIds(ids: Set<String>) { prefs[Keys.DEBUG_CORRUPTED_SONG_IDS] = ids }

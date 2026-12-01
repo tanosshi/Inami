@@ -46,9 +46,6 @@ class RemoteErrorMessagesTest {
         assertEquals("Galaxy S24+ is busy. Try again in a moment", RemoteErrorMessages.forPlayer(
             RemotePlayerError(RemoteErrorCode.RATE_LIMITED, RemoteCommandKind.PLAYBACK), device))
         assertEquals("Remote access is turned off on Galaxy S24+", RemoteErrorMessages.forCode(RemoteErrorCode.HOST_STOPPED, device))
-        val stopped = InamiSession.RemoteOfflineCache(InamiDevice("phone", device, "ANDROID"), hostStopped = true)
-        assertEquals("Remote access is turned off on Galaxy S24+ · Showing saved library",
-            RemoteUiText.syncStatus(stopped, com.tanos.inami.remote.sync.RemoteSyncProgress.Idle))
     }
 
     @Test

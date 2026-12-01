@@ -10,7 +10,6 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.MoreVert
@@ -65,12 +63,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -103,8 +99,6 @@ import com.tanos.inami.designsystem.component.reorderableRow
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.YouTubeMusicPlaylist
-import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.launch
@@ -765,238 +759,6 @@ private fun EmptyCollection(kind: CollectionDetailKind) {
         compact = true,
         modifier = Modifier.padding(vertical = 16.dp),
     )
-}
-
-@Composable
-fun YouTubeMusicPlaylistPresentation(
-    playlistId: String,
-    title: String,
-    thumbnailUrl: String?,
-    tracks: List<RemoteTrack>,
-    loading: Boolean,
-    error: String?,
-    onBack: () -> Unit,
-    onPlayTrack: (RemoteTrack, List<RemoteTrack>) -> Unit,
-    onPlayAll: () -> Unit,
-    onShuffle: () -> Unit,
-    onCollectionOptions: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-) {
-    BoxWithConstraints(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        val wide = maxWidth >= 720.dp
-        if (wide) {
-            Row(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .widthIn(max = 1_180.dp)
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .padding(horizontal = 24.dp, vertical = 18.dp)
-                    .padding(top = 52.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                OnlineCollectionHero(
-                    artworkUri = thumbnailUrl ?: tracks.firstOrNull()?.thumbnailUrl,
-                    title = title,
-                    metadata = if (loading) "Loading..." else "${tracks.size} tracks",
-                    enabled = tracks.isNotEmpty(),
-                    onPlay = onPlayAll,
-                    onShuffle = onShuffle,
-                    onCollectionOptions = onCollectionOptions,
-                    vertical = true,
-                    modifier = Modifier.width(340.dp).fillMaxHeight(),
-                )
-                OnlineTrackList(
-                    tracks = tracks,
-                    loading = loading,
-                    error = error,
-                    onPlayTrack = onPlayTrack,
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-        } else {
-            LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-                item(key = "collection-back") {
-                    InamiTooltip("Back") {
-                        IconButton(onClick = onBack, modifier = Modifier.padding(start = 8.dp, top = 8.dp, bottom = 4.dp), shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                        }
-                    }
-                }
-                item(key = "collection-hero") {
-                    OnlineCollectionHero(
-                        artworkUri = thumbnailUrl ?: tracks.firstOrNull()?.thumbnailUrl,
-                        title = title,
-                        metadata = if (loading) "Loading..." else "${tracks.size} tracks",
-                        enabled = tracks.isNotEmpty(),
-                        onPlay = onPlayAll,
-                        onShuffle = onShuffle,
-                        vertical = false,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (tracks.isEmpty() && !loading) {
-                    item { 
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            Text(error ?: "This playlist is empty", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                } else {
-                    itemsIndexed(tracks, key = { _, track -> track.sourceId }) { index, track ->
-                        OnlineTrackRow(
-                            index = index,
-                            track = track,
-                            onClick = { onPlayTrack(track, tracks) },
-                        )
-                    }
-                }
-                if (loading) {
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                            LoadingIndicator()
-                        }
-                    }
-                }
-                item { Spacer(Modifier.height(12.dp)) }
-            }
-        }
-        if (wide) {
-            Row(
-                Modifier.align(Alignment.TopCenter).widthIn(max = 1_180.dp).fillMaxWidth().padding(contentPadding).padding(horizontal = 12.dp, vertical = 8.dp),
-            ) {
-                InamiTooltip("Back") {
-                    IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnlineCollectionHero(
-    artworkUri: String?,
-    title: String,
-    metadata: String,
-    enabled: Boolean,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    onCollectionOptions: (() -> Unit)? = null,
-    vertical: Boolean,
-    modifier: Modifier,
-) {
-    Column(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        if (vertical) {
-            ArtworkImage(
-                model = artworkUri,
-                contentDescription = "$title artwork",
-                modifier = Modifier.fillMaxWidth().height(284.dp),
-                shape = InamiArtworkShapes.hero,
-                contentScale = ContentScale.Crop,
-            )
-            Spacer(Modifier.height(18.dp))
-            Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                ArtworkImage(
-                    model = artworkUri,
-                    contentDescription = "$title artwork",
-                    modifier = Modifier.size(160.dp),
-                    shape = InamiArtworkShapes.tile,
-                )
-                Column(Modifier.weight(1f)) {
-                    Text(title, style = MaterialTheme.typography.headlineMediumEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(metadata, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        Spacer(Modifier.height(18.dp))
-        CollectionPlayActions(
-            enabled = enabled && com.tanos.inami.app.LocalBackendUiPolicy.current.let { it.playback && it.queueEditing },
-            onPlay = onPlay,
-            onShuffle = onShuffle,
-        )
-    }
-}
-
-@Composable
-private fun OnlineTrackList(
-    tracks: List<RemoteTrack>,
-    loading: Boolean,
-    error: String?,
-    onPlayTrack: (RemoteTrack, List<RemoteTrack>) -> Unit,
-    modifier: Modifier,
-) {
-    LazyColumn(modifier) {
-        if (tracks.isEmpty() && !loading) {
-            item {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(error ?: "This playlist is empty", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-            }
-        }
-        itemsIndexed(tracks, key = { _, track -> track.sourceId }) { index, track ->
-            OnlineTrackRow(
-                index = index,
-                track = track,
-                onClick = { onPlayTrack(track, tracks) },
-            )
-        }
-        if (loading) {
-            item {
-                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                    LoadingIndicator()
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OnlineTrackRow(
-    index: Int,
-    track: RemoteTrack,
-    onClick: () -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-            .clip(MaterialTheme.shapes.large)
-            .clickable(onClick = onClick)
-            .padding(start = 8.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.width(44.dp), contentAlignment = Alignment.Center) {
-            Text((index + 1).toString(), color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (track.thumbnailUrl != null) {
-            ArtworkImage(track.thumbnailUrl, null, Modifier.size(50.dp), InamiArtworkShapes.thumbnail)
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                track.artist.orEmpty(),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
 }
 
 @Composable

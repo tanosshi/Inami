@@ -41,9 +41,7 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,7 +50,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
@@ -61,9 +58,6 @@ import com.tanos.inami.designsystem.component.SegmentedListHeader
 import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.platform.InamiLayoutMode
 import com.tanos.inami.remote.session.InamiDevice
-import com.tanos.inami.remote.session.InamiSessionManager
-import com.tanos.inami.remote.session.RemoteSessionMode
-import kotlinx.coroutines.launch
 
 /**
  * Device selector (FOCUS §29-30, §175-177): a sheet on compact layouts, a popover on medium and
@@ -274,53 +268,6 @@ fun DeviceSelectorContent(
     }
 }
 
-/**
- * [DeviceSelector] bound to the session manager. Every target change goes through
- * [InamiSessionManager] (FOCUS §128); the selector closes once the manager has taken the choice.
- */
-@Composable
-fun RemoteDeviceSelectorHost(
-    sessionManager: InamiSessionManager,
-    thisDeviceName: String,
-    layoutMode: InamiLayoutMode,
-    onDeviceDetails: (InamiDevice) -> Unit,
-    onConnectManually: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val session by sessionManager.activeSession.collectAsStateWithLifecycle()
-    val devices by sessionManager.knownDevices.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
-    var error by remember { mutableStateOf<String?>(null) }
-    val model = remember(thisDeviceName, session, devices) { deviceSelectorModel(thisDeviceName, session, devices) }
-    // The selector closes only once the manager accepted the choice; a failed call stays visible here.
-    fun choose(action: RemoteSessionAction, call: suspend () -> Unit) {
-        error = null
-        scope.launch {
-            val failure = runSessionAction(action, call)
-            error = failure
-            if (failure == null) onDismiss()
-        }
-    }
-    DeviceSelector(
-        model = model,
-        layoutMode = layoutMode,
-        error = error,
-        onSelectThisDevice = { choose(RemoteSessionAction.USE_THIS_DEVICE) { sessionManager.useLocalDevice() } },
-        onSelectDevice = { device -> choose(RemoteSessionAction.CONNECT) { sessionManager.connect(device.id) } },
-        onPlayHere = { device ->
-            choose(RemoteSessionAction.CONNECT) { sessionManager.connect(device.id, RemoteSessionMode.PLAY_HERE) }
-        },
-        onDeviceDetails = { device ->
-            onDismiss()
-            onDeviceDetails(device)
-        },
-        onConnectManually = {
-            onDismiss()
-            onConnectManually()
-        },
-        onDismiss = onDismiss,
-    )
-}
 
 /** Platform icon in a tile; the tile turns into a cookie and fills with primary for the device in use. */
 @Composable

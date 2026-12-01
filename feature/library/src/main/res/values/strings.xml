@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="refresh_suggestions">Refresh suggestions</string>
     <string name="home_your_taste">Your taste</string>
     <string name="home_your_taste_description">Based on your listening</string>
     <string name="see_all_genres">See all</string>

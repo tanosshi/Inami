@@ -403,9 +403,6 @@ internal fun String.albumId(): Long = hashCode().toLong()
 internal fun List<SongEntity>.displayAlbumName(): String =
     firstNotNullOfOrNull { it.album.trim().takeIf(String::isNotBlank) } ?: UNKNOWN_ALBUM
 
-internal fun List<SongEntity>.displayAlbumArtistName(): String =
-    firstNotNullOfOrNull { it.artist.trim().takeIf(String::isNotBlank) }.orEmpty()
-
 private const val MERGED_ALBUMS_STOP_TIMEOUT_MS = 5_000L
 private const val UNKNOWN_ARTIST = "Unknown Artist"
 private const val UNKNOWN_ALBUM = "Unknown Album"

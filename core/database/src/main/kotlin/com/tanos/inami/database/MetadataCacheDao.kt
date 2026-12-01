@@ -117,12 +117,6 @@ interface MetadataCacheDao {
     )
     suspend fun updateCommentTranslation(songId: Long, commentsJson: String?, language: String?)
 
-    @Query(
-        "UPDATE metadata_cache SET translatedLyrics = :lyrics, translatedLang = :language, " +
-            "translationProvider = :provider WHERE songId = :songId",
-    )
-    suspend fun updateLyricsTranslation(songId: Long, lyrics: String, language: String, provider: String)
-
     @Query("SELECT EXISTS(SELECT 1 FROM metadata_cache WHERE songId = :songId AND enriched = 1)")
     suspend fun isEnriched(songId: Long): Boolean
 
@@ -239,50 +233,14 @@ interface MetadataCacheDao {
     )
     suspend fun songsNeedingTranslation(): List<TranslationCandidateRow>
 
-    @Query(
-        """
-        SELECT s.*, m.lyrics AS lyrics
-        FROM songs s
-        INNER JOIN metadata_cache m ON m.songId = s.id
-        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
-          AND s.id NOT IN (SELECT songId FROM lyrics_index_state)
-        ORDER BY s.id ASC
-        LIMIT :limit
-        """,
-    )
-    suspend fun getNextPendingWithLyrics(limit: Int): List<SongWithLyricsRow>
-
-    @Query(
-        """
-        SELECT COUNT(s.id)
-        FROM songs s
-        INNER JOIN metadata_cache m ON m.songId = s.id
-        WHERE s.isDeleted = 0 AND m.lyrics IS NOT NULL AND trim(m.lyrics) != ''
-          AND s.id NOT IN (SELECT songId FROM lyrics_index_state)
-        """,
-    )
-    suspend fun countPendingLyrics(): Int
-
     @Insert
     suspend fun insertIndexEntries(entries: List<LyricsSearchIndexEntity>)
 
     @Query("DELETE FROM lyrics_search_index")
     suspend fun clearLyricsIndex()
 
-    @Query("SELECT COUNT(*) FROM lyrics_search_index")
-    fun observeLyricsIndexSize(): Flow<Int>
-
-    @Query("SELECT COUNT(DISTINCT songId) FROM lyrics_search_index")
-    suspend fun getIndexedSongCount(): Int
-
     @Query("SELECT * FROM lyrics_search_index WHERE word IN (:words)")
     suspend fun searchByWords(words: List<String>): List<LyricsSearchIndexEntity>
-
-    @Query("SELECT DISTINCT songId FROM lyrics_search_index ORDER BY songId ASC")
-    fun observeIndexedSongIds(): Flow<List<Long>>
-
-    @Query("SELECT DISTINCT songId FROM lyrics_search_index")
-    suspend fun getIndexedSongIds(): List<Long>
 
     @Query("DELETE FROM lyrics_search_index WHERE songId = :songId")
     suspend fun clearLyricsIndexForSong(songId: Long)
@@ -301,14 +259,6 @@ interface MetadataCacheDao {
 
     @Query("DELETE FROM lyrics_index_state")
     suspend fun clearAllIndexState()
-
-    @Query(
-        """
-        SELECT songId FROM lyrics_index_state
-        WHERE primaryLanguage = :language OR secondaryLanguage = :language
-        """,
-    )
-    suspend fun getSongIdsByLyricLanguage(language: String): List<Long>
 
     @Query(
         """

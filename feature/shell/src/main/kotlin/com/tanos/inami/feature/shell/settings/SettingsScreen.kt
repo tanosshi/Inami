@@ -62,7 +62,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -87,8 +86,6 @@ import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Recycling
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Restore
@@ -104,7 +101,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -146,8 +142,6 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -170,8 +164,6 @@ import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
 import com.tanos.inami.model.CrossfadeCurve
-import com.tanos.inami.model.CustomProviderCategory
-import com.tanos.inami.model.DEFAULT_YT_DLP_CUSTOM_ARGUMENTS
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
@@ -188,9 +180,6 @@ import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
-
-@Composable
-private fun EmptyBackupGroup(text: String) { Text(text, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
 
 @Composable
 internal fun LyricsIndexCard(
@@ -2356,42 +2345,6 @@ private fun SegmentRow(
     }
 }
 
-@Composable
-private fun AnimatedSettingsChip(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-) {
-    val containerColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
-        animationSpec = InamiMotion.current.effects(),
-    )
-    val contentColor by animateColorAsState(
-        targetValue = if (selected) {
-            MaterialTheme.colorScheme.onPrimaryContainer
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        animationSpec = InamiMotion.current.effects(),
-    )
-    Surface(
-        onClick = onClick,
-        shape = MaterialTheme.shapes.extraLargeIncreased,
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = contentColor,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-    }
-}
 
 @Composable
 fun <S> fadeThroughSpec(): AnimatedContentTransitionScope<S>.() -> ContentTransform {

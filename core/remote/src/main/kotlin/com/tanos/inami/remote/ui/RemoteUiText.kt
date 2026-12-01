@@ -4,8 +4,6 @@ import com.tanos.inami.remote.protocol.RemoteCapabilities
 import com.tanos.inami.remote.session.InamiDeviceStatus
 import com.tanos.inami.remote.session.InamiSession
 import com.tanos.inami.remote.session.RemoteSessionMode
-import com.tanos.inami.remote.sync.RemoteSyncCollection
-import com.tanos.inami.remote.sync.RemoteSyncProgress
 
 /**
  * Small user-facing labels for Remote devices and sessions (FOCUS §30-31, §131-132, §174). Pure
@@ -64,53 +62,8 @@ object RemoteUiText {
         }
     }
 
-    /**
-     * Sync line for the active Remote session (FOCUS §132), or null when nothing needs saying:
-     * background deltas and an idle connected session stay silent.
-     */
-    fun syncStatus(session: InamiSession, progress: RemoteSyncProgress): String? {
-        val remote = session as? InamiSession.Remote ?: return null
-        val device = remote.device.displayName
-        return when (remote) {
-            is InamiSession.RemoteOfflineCache ->
-                if (remote.hostStopped) "Remote access is turned off on $device · Showing saved library"
-                else "Offline · Showing cached library"
-            is InamiSession.RemoteReconnecting -> "Reconnecting to $device…"
-            is InamiSession.RemoteConnected -> when (progress) {
-                is RemoteSyncProgress.Snapshot ->
-                    if (progress.initial) "Syncing $device… ${collection(progress.collection)} ${count(progress.loaded, progress.total)}"
-                    else "Updating remote library…"
-                is RemoteSyncProgress.Failed -> RemoteErrorMessages.forCode(progress.code, device)
-                RemoteSyncProgress.Idle, is RemoteSyncProgress.Delta -> null
-            }
-            is InamiSession.Connecting, is InamiSession.Pairing, is InamiSession.ConnectionFailed -> null
-        }
-    }
-
-    /** 0..1 progress of an initial snapshot with a known total, else null. */
-    fun syncFraction(session: InamiSession, progress: RemoteSyncProgress): Float? {
-        if (session !is InamiSession.RemoteConnected || progress !is RemoteSyncProgress.Snapshot || !progress.initial) return null
-        val total = progress.total ?: return null
-        if (total <= 0) return null
-        return (progress.loaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-    }
-
     /** Pairing code as shown on both devices: `381 294`. */
     fun pairingCode(code: String): String = code.chunked(3).joinToString(" ")
-
-    fun collection(collection: RemoteSyncCollection): String = when (collection) {
-        RemoteSyncCollection.SONGS -> "Songs"
-        RemoteSyncCollection.ALBUMS -> "Albums"
-        RemoteSyncCollection.ARTISTS -> "Artists"
-        RemoteSyncCollection.GENRES -> "Genres"
-        RemoteSyncCollection.FOLDERS -> "Folders"
-        RemoteSyncCollection.PLAYLISTS -> "Playlists"
-        RemoteSyncCollection.PLAYLIST_ITEMS -> "Playlist songs"
-        RemoteSyncCollection.FAVORITES -> "Favourites"
-        RemoteSyncCollection.HISTORY -> "History"
-    }
-
-    private fun count(loaded: Int, total: Long?): String = if (total != null && total >= 0) "$loaded / $total" else "$loaded"
 
     private const val MINUTE_MS = 60_000L
 }

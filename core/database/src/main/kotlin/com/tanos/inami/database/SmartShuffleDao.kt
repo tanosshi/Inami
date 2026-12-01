@@ -310,9 +310,6 @@ interface SmartShuffleDao {
         minDurationMs: Long,
     ): Flow<AudioIndexProgress>
 
-    @Query("UPDATE song_tempo SET analysisAttempts = analysisAttempts + 1 WHERE songId = :songId")
-    suspend fun recordAnalysisAttempt(songId: Long)
-
     @Query("DELETE FROM song_tempo")
     suspend fun clearTempoIndex()
 

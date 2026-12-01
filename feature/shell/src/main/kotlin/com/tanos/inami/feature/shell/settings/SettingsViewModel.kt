@@ -1,7 +1,6 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.common.userMessage
-import kotlinx.coroutines.CancellationException
 
 import android.content.Context
 import android.net.Uri
@@ -81,8 +80,6 @@ import com.tanos.inami.model.LyricsIndexSnapshot
 import com.tanos.inami.model.LyricsIndexStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
-import dagger.Lazy
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -548,21 +545,6 @@ class SettingsViewModel @Inject constructor(
             youtubeMusicAutoDownloader.setEnabled(AutoDownloadScope.LIKED, false)
             youtubeMusicRepository.disconnect()
             _userMessage.value = "YouTube Music disconnected."
-        }
-    }
-
-    fun exportYouTubeMusicDiagnostics(documentUri: String) {
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                val report = youtubeMusicRepository.diagnosticReport()
-                context.contentResolver.openOutputStream(Uri.parse(documentUri), "wt")
-                    ?.bufferedWriter()?.use { it.write(report) }
-                    ?: error("The selected file could not be opened.")
-            }.onSuccess {
-                _userMessage.value = "Safe YouTube Music diagnostics exported. Cookie values were not included."
-            }.onFailure {
-                _userMessage.value = "Could not export diagnostics: ${it.readableMessage()}"
-            }
         }
     }
 
