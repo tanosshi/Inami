@@ -12,7 +12,7 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SortOrder
-import com.tanos.inami.playback.analysis.BpmAnalyzer
+import com.tanos.inami.data.analysis.BpmAnalyzer
 import com.tanos.inami.playback.analysis.MetronomeEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job

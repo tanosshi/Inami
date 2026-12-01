@@ -82,7 +82,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlinx.coroutines.launch
-import com.tanos.inami.designsystem.component.WideMiniPlayerHost
+import com.tanos.inami.designsystem.component.miniPlayerBarHeight
+import com.tanos.inami.model.BottomBarStyle
+import com.tanos.inami.model.NavMode
 import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -122,6 +124,7 @@ import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
+import com.tanos.inami.feature.shell.settings.AudioIndexRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
 import com.tanos.inami.feature.shell.settings.TelemetryRoute
 import com.tanos.inami.feature.shell.settings.TelemetryViewModel
@@ -264,6 +267,7 @@ private fun InamiShellContent(
     var headGesturesTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var showBpmPredictor by rememberSaveable { mutableStateOf(false) }
     var showRecommendationAnalysis by rememberSaveable { mutableStateOf(false) }
+    var showAudioIndex by rememberSaveable { mutableStateOf(false) }
     var showTelemetry by rememberSaveable { mutableStateOf(false) }
     var showLibrarySources by rememberSaveable { mutableStateOf(false) }
     var showLastFmConnect by rememberSaveable { mutableStateOf(false) }
@@ -277,7 +281,7 @@ private fun InamiShellContent(
     val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
         showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
         showEqualizer || showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance ||
-        showLogs || showBpmPredictor || showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab ||
+        showLogs || showBpmPredictor || showRecommendationAnalysis || showAudioIndex || showTelemetry || showDebug || showPerfLab ||
         showHeadGestures || showStorage || showDeviceCapabilities
 
     val freshMixSurfaceVisible = !showFreshMixPicker && !showPlayerSongOptions && !shellChromeCovered &&
@@ -491,6 +495,7 @@ private fun InamiShellContent(
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
             miniPlayerActive = miniPlayerActive,
+            chromeCovered = shellChromeCovered,
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
@@ -620,18 +625,10 @@ private fun InamiShellContent(
         showFullPlayer = false
         showDefaultComments = false
     }
+    // Screens above the shell stop short of the bar's mini player instead of drawing their own.
+    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer) miniPlayerBarHeight() else 0.dp
+
     val overlayScreens: @Composable () -> Unit = {
-        var overlayMiniPlayerHeight by remember { mutableStateOf(0.dp) }
-        val overlayMiniPlayerVisible = miniPlayerActive && !showFullPlayer && (
-            showSettings || showRecyclingBin || showFloatingLyricsCustomizer ||
-                showMetadataInspector || showMetadataEnricherSettings || showEqualizer ||
-                showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance || showLogs || showBpmPredictor ||
-                showRecommendationAnalysis || showTelemetry || showDebug || showPerfLab || showDownloads || showLibrarySources ||
-                showHeadGestures || showStorage || showDeviceCapabilities
-            )
-        CompositionLocalProvider(
-            LocalOverlayBottomClearance provides if (overlayMiniPlayerVisible) overlayMiniPlayerHeight else 0.dp,
-        ) {
         AnimatedScreen(visible = showSettings) {
             FullScreenOverlay(
                 title = "Settings",
@@ -717,6 +714,7 @@ private fun InamiShellContent(
                     },
                     onOpenBpmPredictor = { showBpmPredictor = true },
                     onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
+                    onOpenAudioIndex = { showAudioIndex = true },
                     onOpenTelemetry = { showTelemetry = true },
                     onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
                     onOpenRecyclingBin = { showRecyclingBin = true },
@@ -837,6 +835,12 @@ private fun InamiShellContent(
             }
         }
 
+        AnimatedScreen(visible = showAudioIndex) {
+            FullScreenOverlay(title = "Audio analysis", onBack = { showAudioIndex = false }) { padding ->
+                AudioIndexRoute(contentPadding = padding)
+            }
+        }
+
         AnimatedScreen(visible = showRecommendationAnalysis) {
             FullScreenOverlay(
                 title = "Recommendation analysis",
@@ -892,18 +896,6 @@ private fun InamiShellContent(
                 )
             }
         }
-        }
-        OverlayMiniPlayerHost(
-            visible = overlayMiniPlayerVisible,
-            onHeightChange = { overlayMiniPlayerHeight = it },
-        ) {
-            ShellMiniPlayer(
-                playerBarViewModel,
-                openFullPlayer,
-                showSkipButton = settings.miniPlayerSkipButton,
-                playButtonFilled = settings.miniPlayerPlayButtonFilled,
-            )
-        }
     }
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
@@ -916,58 +908,51 @@ private fun InamiShellContent(
         ) {
             shellContent()
             CompositionLocalProvider(LocalPlayerSharedTransition provides null) {
-                AnimatedScreen(visible = showSearch) {
-                    BackHandler { showSearch = false }
-                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                        Scaffold(
-                            topBar = {
-                                TopAppBar(
-                                    title = { Text("Search") },
-                                    navigationIcon = {
-                                        InamiTooltip("Back") {
-                                            IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
-                                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                Box(Modifier.fillMaxSize().padding(bottom = overlayChromeHeight)) {
+                    AnimatedScreen(visible = showSearch) {
+                        BackHandler { showSearch = false }
+                        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                            Scaffold(
+                                topBar = {
+                                    TopAppBar(
+                                        title = { Text("Search") },
+                                        navigationIcon = {
+                                            InamiTooltip("Back") {
+                                                IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
+                                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                                }
                                             }
-                                        }
+                                        },
+                                    )
+                                },
+                                // The bar's own mini player shows through below this screen.
+                            ) { padding ->
+                                StreamingScreen(
+                                    modifier = Modifier.fillMaxSize().padding(padding),
+                                    onOpenArtist = { artist ->
+                                        showSearch = false
+                                        haptic.screenTransition()
+                                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
                                     },
+                                    onOpenPlaylist = { playlist ->
+                                        showSearch = false
+                                        haptic.screenTransition()
+                                        backStack.add(
+                                            OnlinePlaylistDetail(
+                                                playlist.id,
+                                                playlist.title,
+                                                playlist.thumbnailUrl,
+                                                playlist.trackCount,
+                                            ),
+                                        )
+                                    },
+                                    onOpenDownloads = openDownloads,
                                 )
-                            },
-                            bottomBar = {
-                                WideMiniPlayerHost(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                                    ShellMiniPlayer(
-                                        playerBarViewModel,
-                                        openFullPlayer,
-                                        showSkipButton = settings.miniPlayerSkipButton,
-                                        playButtonFilled = settings.miniPlayerPlayButtonFilled,
-                                    )
-                                }
-                            },
-                        ) { padding ->
-                            StreamingScreen(
-                                modifier = Modifier.fillMaxSize().padding(padding),
-                                onOpenArtist = { artist ->
-                                    showSearch = false
-                                    haptic.screenTransition()
-                                    backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
-                                },
-                                onOpenPlaylist = { playlist ->
-                                    showSearch = false
-                                    haptic.screenTransition()
-                                    backStack.add(
-                                        OnlinePlaylistDetail(
-                                            playlist.id,
-                                            playlist.title,
-                                            playlist.thumbnailUrl,
-                                            playlist.trackCount,
-                                        ),
-                                    )
-                                },
-                                onOpenDownloads = openDownloads,
-                            )
+                            }
                         }
                     }
+                    overlayScreens()
                 }
-                overlayScreens()
             }
             if (inWindowPlayer) {
                 ExpandedPlayerOverlay(
@@ -1137,6 +1122,7 @@ private fun InamiShellContent(
         showPerfLab = false
         showBpmPredictor = false
         showRecommendationAnalysis = false
+        showAudioIndex = false
         showTelemetry = false
         showStorage = false
         showDeviceCapabilities = false
@@ -1259,30 +1245,6 @@ const val MINI_PLAYER_TEST_TAG = "mini_player"
 
 internal val LocalOverlayBottomClearance = compositionLocalOf { 0.dp }
 
-@Composable
-private fun OverlayMiniPlayerHost(
-    visible: Boolean,
-    onHeightChange: (Dp) -> Unit,
-    content: @Composable () -> Unit,
-) {
-    val density = LocalDensity.current
-    AnimatedVisibility(
-        visible = visible,
-        modifier = Modifier.fillMaxSize(),
-        enter = fadeIn(InamiMotion.current.fastEffects()),
-        exit = fadeOut(InamiMotion.current.fastEffects()),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { onHeightChange(with(density) { it.height.toDp() }) },
-            ) {
-                WideMiniPlayerHost { content() }
-            }
-        }
-    }
-}
 
 @Composable
 private fun AnimatedScreen(

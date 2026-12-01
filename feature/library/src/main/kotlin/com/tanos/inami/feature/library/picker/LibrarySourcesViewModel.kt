@@ -10,6 +10,8 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.common.userMessage
 import com.tanos.inami.data.LibraryRepository
+import com.tanos.inami.data.audio.AudioIndexController
+import com.tanos.inami.data.audio.AudioIndexStatus
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.ScanState
 import com.tanos.inami.data.SettingsRepository
@@ -55,6 +57,7 @@ data class LibrarySourcesUiState(
     val deviceSongs: Int = 0,
     val periodicScan: Boolean = false,
     val autoRescanOnGrant: Boolean = true,
+    val audioIndex: AudioIndexStatus? = null,
 ) {
     val scanning: Boolean get() = scan is ScanState.Scanning
 }
@@ -67,6 +70,7 @@ class LibrarySourcesViewModel @Inject constructor(
     private val libraryRepository: LibraryRepository,
     @param:LocalBackend private val musicRepository: MusicRepository,
     private val settingsRepository: SettingsRepository,
+    private val audioIndex: AudioIndexController,
 ) : ViewModel() {
     private val accessCheck = MutableStateFlow(0)
     private val mutations = Mutex()
@@ -90,7 +94,7 @@ class LibrarySourcesViewModel @Inject constructor(
         settingsRepository.observeSettings().map { it.autoRescanOnPermissionGrant }.distinctUntilChanged(),
     ) { periodic, autoRescan -> periodic to autoRescan }
 
-    val state: StateFlow<LibrarySourcesUiState> = combine(
+    private val library = combine(
         libraryRepository.observeScanState(),
         trees,
         libraryRepository.observeIgnoredSafTrees(),
@@ -110,6 +114,11 @@ class LibrarySourcesViewModel @Inject constructor(
             periodicScan = periodic,
             autoRescanOnGrant = autoRescan,
         )
+    }
+
+    /** The import screen owns the indicator for everything the app does to a freshly scanned library. */
+    val state: StateFlow<LibrarySourcesUiState> = combine(library, audioIndex.status) { current, index ->
+        current.copy(audioIndex = index)
     }
         .catch { error ->
             _message.value = error.userMessage ?: "Could not load library sources"
