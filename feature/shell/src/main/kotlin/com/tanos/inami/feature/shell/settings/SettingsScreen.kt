@@ -369,6 +369,7 @@ fun SettingsScreen(
     onAutomaticSleepTimerInactivityChecksChange: (Set<AutomaticSleepTimerInactivityCheck>) -> Unit = {},
     onGaplessPlaybackEnabledChange: (Boolean) -> Unit = {},
     onSmartShuffleEnabledChange: (Boolean) -> Unit = {},
+    onOpenAudioIndex: () -> Unit = {},
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
@@ -835,8 +836,9 @@ fun SettingsScreen(
             onCheckedChange = onSmartShuffleEnabledChange,
         )
         SmartShuffleOnlineMixSettings()
+        AudioIndexSummaryRow(onOpen = onOpenAudioIndex)
         if (settings.smartShuffleEnabled) {
-            SettingsExplainer("Smart shuffle orders songs by their metadata and your listening patterns. Works offline.")
+            SettingsExplainer("Smart shuffle orders songs by measured energy: loudness, tempo, impact, brightness and density. Works offline.")
         }
         SettingsSubheader("Sleep timer")
         SettingsActionRow(
