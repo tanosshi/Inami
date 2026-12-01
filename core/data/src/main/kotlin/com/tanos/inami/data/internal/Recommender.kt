@@ -3,9 +3,6 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.model.BoredSignal
 import com.tanos.inami.model.EnergyScore
 import com.tanos.inami.model.GenrePlayCount
-import com.tanos.inami.model.RecCandidate
-import com.tanos.inami.model.TagWeight
-import com.tanos.inami.model.Song
 import java.time.LocalDate
 
 
@@ -21,69 +18,10 @@ internal object BoredDetector {
         }
 }
 
-internal object TagCloudBuilder {
-    fun build(histogram: List<GenrePlayCount>): List<TagWeight> {
-        if (histogram.isEmpty()) return emptyList()
-        val max = histogram.maxOf { it.playCount }.coerceAtLeast(1)
-        return histogram.map {
-            TagWeight(
-                tag = it.genre,
-                playCount = it.playCount,
-                weight = (it.playCount.toFloat() / max).coerceIn(0f, 1f),
-            )
-        }
-    }
-}
-
-internal object GenreRecommender {
-    fun rank(
-        candidates: List<Song>,
-        topGenres: List<String>,
-        coPlayedArtists: Set<String>,
-        playCountByTrack: Map<Long, Int>,
-        limit: Int,
-    ): List<RecCandidate> {
-        if (candidates.isEmpty() || topGenres.isEmpty()) return emptyList()
-        val topGenreSet = topGenres.map { it.lowercase() }.toSet()
-        val coPlayedArtistSet = coPlayedArtists.mapTo(hashSetOf()) { it.lowercase() }
-        val maxPlayCount = (playCountByTrack.values.maxOrNull() ?: 0).coerceAtLeast(1)
-
-        return candidates
-            .asSequence()
-            .map { song ->
-                val songGenres = song.genres.map { it.lowercase() }.toSet()
-                val overlap = songGenres.intersect(topGenreSet).size
-                val isCoPlayedArtist = song.artist.lowercase() in coPlayedArtistSet
-                if (overlap == 0 && !isCoPlayedArtist) {
-                    return@map null
-                }
-                val genreScore = if (topGenreSet.isEmpty()) 0f else overlap.toFloat() / topGenreSet.size
-                val coPlayScore = if (isCoPlayedArtist) 0.3f else 0f
-                val recencyScore = (playCountByTrack[song.id] ?: 0).toFloat() / maxPlayCount * 0.2f
-                val score = (genreScore * 0.5f + coPlayScore + recencyScore).coerceIn(0f, 1f)
-                RecCandidate(
-                    trackId = song.id,
-                    title = song.title,
-                    artist = song.artist,
-                    artworkUri = song.artworkUri,
-                    genres = song.genres,
-                    score = score,
-                    reason = buildReason(overlap, topGenres, coPlayScore > 0f),
-                )
-            }
-            .filterNotNull()
-            .sortedByDescending { it.score }
-            .take(limit)
-            .toList()
-    }
-
-    private fun buildReason(overlap: Int, topGenres: List<String>, coPlayed: Boolean): String = when {
-        overlap > 0 -> "Because you play a lot of ${topGenres.first()}"
-        coPlayed -> "Because you play this artist a lot"
-        else -> "Picked from your library"
-    }
-}
-
+/**
+ * What the listener's own play history says about their energy right now: which genres they play and how intense
+ * those genres are. Smart Shuffle uses it to tune the queue to the library instead of to one seed track.
+ */
 internal object DailyScoreCalculator {
     private val ENERGY_WEIGHTS = mapOf(
         "metal" to 95, "punk" to 92, "rock" to 80, "electronic" to 85, "dance" to 88,

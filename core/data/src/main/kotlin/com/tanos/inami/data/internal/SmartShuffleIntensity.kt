@@ -9,8 +9,13 @@ import kotlin.math.abs
 internal data class SmartShuffleIntensity(
     val loudnessLufs: Double?,
     val energyTier: Double?,
+    val tempoBpm: Double? = null,
+    val tempoConfidence: Double = 0.0,
+    val impact: Double? = null,
+    val brightness: Double? = null,
+    val density: Double? = null,
 ) {
-    val isKnown: Boolean get() = loudnessLufs != null || energyTier != null
+    val isKnown: Boolean get() = loudnessLufs != null || energyTier != null || tempoBpm != null
 
     companion object {
         val UNKNOWN = SmartShuffleIntensity(null, null)
@@ -34,8 +39,22 @@ internal object SmartShuffleIntensityRules {
         val tierPenalty = tierGap?.let {
             ((it - TIER_FREE) / (TIER_MAX - TIER_FREE)).coerceIn(0.0, 1.0) * MAX_TIER_PENALTY
         } ?: 0.0
-        val jarring = (loudnessGap ?: 0.0) >= JARRING_LOUDNESS_DB || (tierGap ?: 0.0) >= JARRING_TIER_GAP
-        return IntensityShift(maxOf(loudnessPenalty, tierPenalty), jarring)
+        val tempoGap = tempoRatio(reference.tempoBpm, candidate.tempoBpm)
+        val tempoPenalty = tempoGap?.let {
+            ((it - TEMPO_FREE_RATIO) / (TEMPO_MAX_RATIO - TEMPO_FREE_RATIO)).coerceIn(0.0, 1.0) * MAX_TIER_PENALTY
+        } ?: 0.0
+        val jarring = (loudnessGap ?: 0.0) >= JARRING_LOUDNESS_DB ||
+            (tierGap ?: 0.0) >= JARRING_TIER_GAP ||
+            (tempoGap ?: 0.0) >= JARRING_TEMPO_RATIO
+        return IntensityShift(maxOf(loudnessPenalty, tierPenalty, tempoPenalty), jarring)
+    }
+
+    /** Beat rate as a ratio, so 90 → 150 reads as a bigger jump than 90 → 105, octave errors aside. */
+    private fun tempoRatio(reference: Double?, candidate: Double?): Double? {
+        if (reference == null || candidate == null || reference <= 0.0 || candidate <= 0.0) return null
+        val high = maxOf(reference, candidate)
+        val low = minOf(reference, candidate)
+        return high / low
     }
 
     /**
@@ -121,4 +140,7 @@ internal object SmartShuffleIntensityRules {
     private const val TIER_MAX = 2.5
     private const val MAX_TIER_PENALTY = 0.4
     private const val JARRING_TIER_GAP = 2.0
+    private const val TEMPO_FREE_RATIO = 1.08
+    private const val TEMPO_MAX_RATIO = 1.45
+    private const val JARRING_TEMPO_RATIO = 1.30
 }

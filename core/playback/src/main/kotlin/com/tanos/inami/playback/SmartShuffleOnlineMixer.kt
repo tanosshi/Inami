@@ -121,6 +121,7 @@ internal class SmartShuffleOnlineMixer(
             seedArtist = seed.mediaMetadata.artist?.toString().orEmpty(),
             kinds = settings.kinds,
             excludedKeys = queuedKeys(player) + pickedKeys,
+            excludedTitles = queuedTitles(player),
             randomSeed = Random.nextLong(),
             sessionSeeds = recentSongs.toList(),
         )
@@ -182,6 +183,14 @@ internal class SmartShuffleOnlineMixer(
             val artist = metadata.artist?.toString().orEmpty()
             if (title.isBlank() || artist.isBlank()) null else LastFmTrackIdentity.trackKey(null, artist, title)
         }
+    }
+
+    /**
+     * The same song can be tagged differently online (a romanised artist against a native name), so the title alone
+     * has to keep a queued song out of the picks as well.
+     */
+    private fun queuedTitles(player: Player): Set<String> = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { index ->
+        player.getMediaItemAt(index).mediaMetadata.title?.toString()?.trim()?.lowercase()?.takeIf(String::isNotEmpty)
     }
 
     /** Picks that played or were removed from the queue no longer need a place in the order. */
