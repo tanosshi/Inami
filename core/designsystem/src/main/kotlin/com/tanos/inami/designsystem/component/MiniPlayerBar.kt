@@ -19,6 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.State
 import com.tanos.inami.model.PlaybackPositionState
 import androidx.compose.ui.draw.drawBehind
@@ -62,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.util.fontScaledHeight
@@ -87,6 +91,25 @@ private val MiniPlayerTopCorner = 16.dp
 
 val MiniPlayerArtworkInset = 14.dp
 
+/** How far the bar has been pulled up, in px; the cover backdrop follows it. */
+@Stable
+class MiniPlayerStretchState {
+    var pullUpPx by mutableFloatStateOf(0f)
+}
+
+val LocalMiniPlayerStretch = staticCompositionLocalOf<MiniPlayerStretchState?> { null }
+
+/** Height the bar takes, including the nav inset when the bar draws over it. */
+@Composable
+fun miniPlayerBarHeight(includeNavigationBarInset: Boolean = true): Dp {
+    val inset = if (includeNavigationBarInset) {
+        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    } else {
+        0.dp
+    }
+    return fontScaledHeight(MiniPlayerContentHeight, MiniPlayerText) + inset
+}
+
 @Composable
 fun MiniPlayerBar(
     state: PlaybackState,
@@ -104,7 +127,11 @@ fun MiniPlayerBar(
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
+    val stretchState = LocalMiniPlayerStretch.current
     val song = state.currentSong ?: return
+    DisposableEffect(stretchState) {
+        onDispose { stretchState?.pullUpPx = 0f }
+    }
     val navigationBarHeight = if (includeNavigationBarInset) {
         WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     } else {
@@ -124,11 +151,10 @@ fun MiniPlayerBar(
     // Upward drag stretches the container from its anchored bottom edge; all reads happen in
     // draw/layer phases so following the finger never recomposes the bar.
     var swipeOffset by remember { mutableFloatStateOf(0f) }
-    // Over the album cover the bar itself is transparent; the stretch needs its own plate.
-    val stretchFill = MaterialTheme.colorScheme.surfaceContainer
     val swipeState = rememberDraggableState { delta ->
         val previous = swipeOffset
         swipeOffset = (swipeOffset + delta * SwipeResistance).coerceIn(-maxStretch, 0f)
+        stretchState?.pullUpPx = -swipeOffset
         if (previous > -openThreshold && swipeOffset <= -openThreshold) haptic.quickClick()
     }
     Box(
@@ -137,15 +163,12 @@ fun MiniPlayerBar(
             .height(fontScaledHeight(MiniPlayerContentHeight, MiniPlayerText) + navigationBarHeight)
             // Like Surface: swallow taps on empty areas so they never reach the list underneath.
             .pointerInput(Unit) {}
+            // A transparent bar sits on the album cover, which stretches with the pull; only a
+            // solid bar needs a plate of its own to cover what the stretch reveals.
             .drawBehind {
-                val stretch = -swipeOffset
-                val progress = (stretch / maxStretch).coerceIn(0f, 1f)
-                val fill = if (containerColor.alpha > 0f) {
-                    containerColor
-                } else {
-                    stretchFill.copy(alpha = (progress * 6f).coerceIn(0f, 1f))
-                }
-                if (fill.alpha > 0f) {
+                if (containerColor.alpha > 0f) {
+                    val stretch = -swipeOffset
+                    val progress = (stretch / maxStretch).coerceIn(0f, 1f)
                     val corner = lerp(restingCornerPx, stretchedCornerPx, progress)
                     containerPath.reset()
                     containerPath.addRoundRect(
@@ -158,7 +181,7 @@ fun MiniPlayerBar(
                             topRightCornerRadius = CornerRadius(corner),
                         ),
                     )
-                    drawPath(containerPath, fill)
+                    drawPath(containerPath, containerColor)
                 }
             }
             .draggable(
@@ -170,6 +193,7 @@ fun MiniPlayerBar(
                     }
                     animate(swipeOffset, 0f, velocity * SwipeResistance, settleSpec) { value, _ ->
                         swipeOffset = value
+                        stretchState?.pullUpPx = -value
                     }
                 },
             ),

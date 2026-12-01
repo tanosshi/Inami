@@ -105,6 +105,18 @@ fun HomeDashboardContent(
     val pullState = rememberPullToRefreshState()
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    val homeTag = remember { "home#" + Integer.toHexString(System.identityHashCode(listState)) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        android.util.Log.d("InamiHome", "$homeTag composed top=${contentPadding.calculateTopPadding()}")
+        onDispose { android.util.Log.d("InamiHome", "$homeTag disposed") }
+    }
+    androidx.compose.runtime.LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow {
+            Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
+        }.collect { (index, offset, scrolling) ->
+            android.util.Log.d("InamiHome", "$homeTag idx=$index off=$offset scrolling=$scrolling")
+        }
+    }
     val listPadding = remember(contentPadding, layoutDirection) {
         PaddingValues(
             start = contentPadding.calculateStartPadding(layoutDirection),
@@ -118,6 +130,12 @@ fun HomeDashboardContent(
         actions.onRefresh()
     }
     val visibleSections = remember(layout) { layout.ordered.filter { it.visible }.map { it.section } }
+    androidx.compose.runtime.LaunchedEffect(visibleSections, state) {
+        android.util.Log.d(
+            "InamiHome",
+            "$homeTag sections=$visibleSections loaded=${state.isLoaded} empty=${state.isLibraryEmpty}",
+        )
+    }
 
     PullToRefreshBox(
         isRefreshing = state.isRefreshing,
