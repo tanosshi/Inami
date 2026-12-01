@@ -11,6 +11,7 @@ import android.util.Log
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import java.util.IdentityHashMap
+import kotlin.math.abs
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
@@ -101,6 +102,7 @@ class PlayerControllerImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val smartShuffleRepository: SmartShuffleRepository,
     private val onlinePickSchedule: OnlinePickSchedule,
+    private val smartShuffleReadiness: SmartShuffleReadiness,
     private val onlineMixRepository: OnlineMixRepository,
     private val streamMediaCache: StreamMediaCache,
     private val artworkPrefetcher: com.tanos.inami.data.ArtworkPrefetcher,
@@ -113,6 +115,9 @@ class PlayerControllerImpl @Inject constructor(
 
     private val _state = MutableStateFlow(PlaybackState())
     override val state: StateFlow<PlaybackState> = _state.asStateFlow()
+    private var pendingSeekMs: Long? = null
+    private var pendingSeekAtMs = 0L
+
     private val _positionState = MutableStateFlow(PlaybackPositionState())
     override val positionState: StateFlow<PlaybackPositionState> = _positionState.asStateFlow()
 
@@ -189,6 +194,9 @@ class PlayerControllerImpl @Inject constructor(
     init {
         favoritesRepository.observeFavorites()
             .onEach { ids -> _state.value = _state.value.copy(favoriteSongIds = ids) }
+            .launchIn(scope)
+        smartShuffleReadiness.preparing
+            .onEach { preparing -> _state.value = _state.value.copy(smartQueuePreparing = preparing) }
             .launchIn(scope)
         adaptiveRepository.state
             .map { it.enabled && it.tuning.earlyStreamPreload }
@@ -318,7 +326,6 @@ class PlayerControllerImpl @Inject constructor(
             trackListeningStreak(mediaItem, reason)
             resetStreamPreload()
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
-            if (mediaItem?.mediaId == crossfadeTargetMediaId) crossfadeTarget = null
             val keepFallbackNotice = mediaItem?.let(::localSongId) == insertedFallbackLocalSongId
             if (!keepFallbackNotice) insertedFallbackLocalSongId = null
             val keepSkipNotice = mediaItem != null && mediaItem.mediaId == skippedToMediaId
@@ -1014,6 +1021,8 @@ class PlayerControllerImpl @Inject constructor(
     override fun seekTo(positionMs: Long) = ensureConnected {
         val fadeTargetIndex = it.audibleCrossfadeTargetIndex()
         if (fadeTargetIndex != null) it.seekTo(fadeTargetIndex, positionMs) else it.seekTo(positionMs)
+        pendingSeekMs = positionMs.coerceAtLeast(0L)
+        pendingSeekAtMs = SystemClock.elapsedRealtime()
         publishPosition(it, positionMs)
     }
 
@@ -1491,6 +1500,19 @@ class PlayerControllerImpl @Inject constructor(
         return songs
     }
 
+    private var loggedQueueSignature: String? = null
+
+    /** Logs the order the queue list renders whenever it changes, so a queue that moves can be traced to a cause. */
+    private fun logQueueChange(order: List<Int>, current: Int, size: Int, shuffling: Boolean, smart: Boolean) {
+        val signature = "$size|$current|$shuffling|$smart|" + order.take(10) + "|" + order.hashCode()
+        if (signature == loggedQueueSignature) return
+        loggedQueueSignature = signature
+        Log.i(
+            "InamiQueue",
+            "order=${order.take(10)} size=$size current=$current shuffle=$shuffling smart=$smart hash=${order.hashCode()}",
+        )
+    }
+
     private fun pushState(player: Player) {
         val items = queueSongsOf(player)
         val displayedIndex = player.displayedMediaItemIndex(crossfadeTargetMediaId)
@@ -1527,6 +1549,7 @@ class PlayerControllerImpl @Inject constructor(
                 }
             }
         }
+        logQueueChange(playOrder, displayedIndex, items.size, player.shuffleModeEnabled, smartShuffleEnabled)
         val isStream = displayedItem?.let { MediaItemMapper.sourceOf(it) == SongSource.STREAM } ?: false
         val isBufferingNow = player.playWhenReady && player.playbackState == Player.STATE_BUFFERING
         val visibleStreamBuffering = updateBufferingIndicator(
@@ -1536,9 +1559,9 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = isBufferingNow,
         )
         val publishedBuffering = if (isStream) visibleStreamBuffering else isBufferingNow
-        val fadeTarget = crossfadeTarget?.takeIf {
-            displayedIndex != player.currentMediaItemIndex && displayedItem?.mediaId == it.mediaId
-        }
+        // The incoming song keeps its own clock through the whole fade, including the handoff where the
+        // primary adopts it: its fresh item reports position 0 and no duration until the exact seek lands.
+        val fadeTarget = player.crossfadeDisplayedTarget()
 
         _state.value = _state.value.copy(
             currentSong = displayedItem?.let { queueSongs[it] ?: it.toSong() },
@@ -1635,6 +1658,17 @@ class PlayerControllerImpl @Inject constructor(
         return displayedMediaItemIndex(target.mediaId).takeIf { it != currentMediaItemIndex }
     }
 
+    /**
+     * The clock of the song the listener actually hears. While a fade is audible that is the incoming song on the
+     * overlap player, and it stays authoritative after the primary takes it over until the fade reports its end.
+     */
+    private fun Player.crossfadeDisplayedTarget(): CrossfadeTarget? = resolveDisplayedCrossfadeTarget(
+        target = crossfadeTarget,
+        currentIndex = currentMediaItemIndex,
+        currentMediaId = currentMediaItem?.mediaId,
+        mediaIds = (0 until mediaItemCount).map { getMediaItemAt(it).mediaId },
+    )
+
     private fun Player.displayedMediaItemIndex(crossfadeMediaId: String?): Int {
         return resolveDisplayedMediaItemIndex(
             currentIndex = currentMediaItemIndex,
@@ -1663,8 +1697,27 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
         val nowMs = SystemClock.elapsedRealtime()
-        val fadeTarget = crossfadeTarget?.takeIf { explicitPositionMs == null && player.audibleCrossfadeTargetIndex() != null }
-        val positionMs = (explicitPositionMs ?: fadeTarget?.positionAt(nowMs) ?: player.currentPosition).coerceAtLeast(0L)
+        // The session keeps reporting the pre-seek position for a poll or two after a seek, so the ticker would
+        // drag the bar back to where the listener seeked from. Hold the target until the player agrees.
+        val requested = pendingSeekMs
+        val heldPositionMs = if (explicitPositionMs != null || requested == null) {
+            null
+        } else if (
+            abs(player.currentPosition - requested) <= PENDING_SEEK_TOLERANCE_MS ||
+            nowMs - pendingSeekAtMs >= PENDING_SEEK_TIMEOUT_MS
+        ) {
+            pendingSeekMs = null
+            null
+        } else {
+            requested
+        }
+        val fadeTarget = if (explicitPositionMs == null && heldPositionMs == null) {
+            player.crossfadeDisplayedTarget()
+        } else {
+            null
+        }
+        val positionMs = (explicitPositionMs ?: heldPositionMs ?: fadeTarget?.positionAt(nowMs) ?: player.currentPosition)
+            .coerceAtLeast(0L)
         _positionState.value = PlaybackPositionState(
             positionMs = positionMs,
             bufferedPositionMs = if (fadeTarget != null) positionMs else player.bufferedPosition.coerceAtLeast(0L),
@@ -2507,6 +2560,8 @@ class PlayerControllerImpl @Inject constructor(
 
     private companion object {
         const val POSITION_POLL_MS = 500L
+        const val PENDING_SEEK_TOLERANCE_MS = 1_000L
+        const val PENDING_SEEK_TIMEOUT_MS = 750L
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
         const val EARLY_STREAM_PRELOAD_DELAY_MS = 2_000L
@@ -2536,3 +2591,19 @@ internal fun resolveDisplayedMediaItemIndex(
     mediaIds: List<String>,
     crossfadeMediaId: String?,
 ): Int = crossfadeMediaId?.let(mediaIds::indexOf)?.takeIf { it >= 0 } ?: currentIndex
+
+/**
+ * The fade target whose clock describes the displayed song: it is the one being heard both while the overlap player
+ * plays it and once the primary has adopted it, since a newly adopted item reports no usable position yet.
+ */
+internal fun resolveDisplayedCrossfadeTarget(
+    target: CrossfadeTarget?,
+    currentIndex: Int,
+    currentMediaId: String?,
+    mediaIds: List<String>,
+): CrossfadeTarget? {
+    if (target == null) return null
+    if (currentMediaId != null && currentMediaId == target.mediaId) return target
+    val index = mediaIds.indexOf(target.mediaId)
+    return target.takeIf { index >= 0 && index != currentIndex }
+}

@@ -150,9 +150,20 @@ class LyricsFetcher(
                     requested.set(true)
                 }
                 http.abortOnCancel {
+                    val checkpoint = http.checkpoint()
                     runCatching {
                         search(provider, searchArtist, track, ua, playbackDurationMs, if (shortened) unidentified else recording)
-                    }.fold(onSuccess = { SearchAttempt(it) }, onFailure = { SearchAttempt(null, failed = true) })
+                    }.fold(
+                        onSuccess = { found ->
+                            // A request the local rate limiter or the host itself refused never answered, so it is no
+                            // evidence this source has no lyrics: it counts as a failure, never as an empty answer.
+                            val refused = found == null && http.failuresSince(checkpoint).any {
+                                it.kind == MetadataHttpFailureKind.OVERLOADED || it.kind == MetadataHttpFailureKind.CANCELLED
+                            }
+                            SearchAttempt(found, failed = refused)
+                        },
+                        onFailure = { SearchAttempt(null, failed = true) },
+                    )
                 }
             }
             searches += ProviderSearch(

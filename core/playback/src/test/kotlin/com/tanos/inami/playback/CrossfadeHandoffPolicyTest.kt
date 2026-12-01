@@ -75,7 +75,7 @@ class CrossfadeHandoffPolicyTest {
                 playing = true,
                 advancing = true,
                 driftMs = 100,
-                attempts = 2,
+                attempts = 4,
             ),
         )
         assertEquals(
@@ -85,7 +85,7 @@ class CrossfadeHandoffPolicyTest {
                 playing = true,
                 advancing = false,
                 driftMs = 100,
-                attempts = 2,
+                attempts = 4,
             ),
         )
     }
