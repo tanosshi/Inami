@@ -1,14 +1,14 @@
 package com.tanos.inami.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.test.utils.TestExoPlayerBuilder
 import androidx.test.core.app.ApplicationProvider
-import com.tanos.inami.data.SmartShuffleExtendRequest
 import com.tanos.inami.data.SmartShuffleFallbackRequest
 import com.tanos.inami.data.SmartShuffleFallbackResult
 import com.tanos.inami.data.SmartShufflePlan
-import com.tanos.inami.data.SmartShufflePlanExtension
 import com.tanos.inami.data.SmartShufflePlanRequest
 import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.data.SmartShuffleTransitionEvent
@@ -17,7 +17,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -58,7 +57,39 @@ class SmartShuffleControllerTest {
     }
 
     @Test(timeout = 20_000L)
-    fun `queue insertion replans with new generation and full permutation`() = runTest {
+    fun `online pick joining the queue slots behind its anchor without replanning`() = runTest {
+        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val repository = RecordingSmartShuffleRepository()
+        val schedule = OnlinePickSchedule().apply { schedule("99", "1") }
+        val controller = SmartShuffleController(
+            player = player,
+            repository = repository,
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { 19L },
+            pickSchedule = schedule,
+        )
+        try {
+            player.setMediaItems(mediaItems(4), 0, 0L)
+            controller.start()
+            controller.setEnabled(true)
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+            assertEquals(1, repository.requests.size)
+
+            player.addMediaItem(mediaItem("99"))
+            advanceUntilIdle()
+
+            assertEquals(1, repository.requests.size)
+            assertEquals(listOf(0, 1, 4, 2, 3), traversal(player))
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
+    @Test(timeout = 20_000L)
+    fun `queue removal keeps the plan and drops only the removed entry`() = runTest {
         val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
         val repository = RecordingSmartShuffleRepository()
         val controller = SmartShuffleController(
@@ -69,25 +100,103 @@ class SmartShuffleControllerTest {
             nextSeed = { 19L },
         )
         try {
-            player.setMediaItems(mediaItems(3), 0, 0L)
+            player.setMediaItems(mediaItems(4), 0, 0L)
             controller.start()
             controller.setEnabled(true)
             player.shuffleModeEnabled = true
             advanceUntilIdle()
 
-            player.addMediaItem(1, mediaItem("99"))
+            player.removeMediaItem(2)
             advanceUntilIdle()
 
-            assertEquals(2, repository.requests.size)
-            val first = repository.requests.first()
-            val second = repository.requests.last()
-            assertTrue(second.queueGeneration > first.queueGeneration)
-            assertEquals(4, second.queue.size)
-            assertEquals(listOf(0, 1, 2, 3), repository.orders.last().sorted())
+            assertEquals(1, repository.requests.size)
+            assertEquals(listOf(0, 1, 2), traversal(player))
         } finally {
             controller.release()
             player.release()
         }
+    }
+
+    @Test(timeout = 20_000L)
+    fun `a planned queue never replans while it plays`() = runTest {
+        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val repository = RecordingSmartShuffleRepository()
+        val controller = SmartShuffleController(
+            player = player,
+            repository = repository,
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { 23L },
+        )
+        try {
+            player.setMediaItems(mediaItems(6), 0, 0L)
+            controller.start()
+            controller.setEnabled(true)
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+
+            repeat(4) {
+                player.seekToNextMediaItem()
+                advanceUntilIdle()
+            }
+
+            assertEquals(1, repository.requests.size)
+            assertEquals(listOf(0, 1, 2, 3, 4, 5), traversal(player))
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
+    @Test(timeout = 20_000L)
+    fun `turning smart shuffle back on plans for the song playing now`() = runTest {
+        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val repository = RecordingSmartShuffleRepository()
+        var seed = 5L
+        val controller = SmartShuffleController(
+            player = player,
+            repository = repository,
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { seed++ },
+        )
+        try {
+            player.setMediaItems(mediaItems(6), 0, 0L)
+            controller.start()
+            controller.setEnabled(true)
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+            player.seekToNextMediaItem()
+            advanceUntilIdle()
+            val first = repository.requests.single()
+
+            controller.setEnabled(false)
+            advanceUntilIdle()
+            controller.setEnabled(true)
+            advanceUntilIdle()
+
+            val replanned = repository.requests.last()
+            assertEquals(2, repository.requests.size)
+            assertEquals(1, player.currentMediaItemIndex)
+            assertEquals(player.currentMediaItemIndex, replanned.currentQueueIndex)
+            assertEquals(emptyList<Int>(), replanned.playedQueueIndices)
+            org.junit.Assert.assertNotEquals(first.seed, replanned.seed)
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
+    private fun traversal(player: Player): List<Int> {
+        val timeline = player.currentTimeline
+        if (timeline.isEmpty) return emptyList()
+        val order = mutableListOf<Int>()
+        var index = timeline.getFirstWindowIndex(true)
+        while (index != C.INDEX_UNSET && order.size < timeline.windowCount) {
+            order += index
+            index = timeline.getNextWindowIndex(index, Player.REPEAT_MODE_OFF, true)
+        }
+        return order
     }
 
     private fun mediaItems(size: Int): List<MediaItem> =
@@ -97,7 +206,9 @@ class SmartShuffleControllerTest {
         MediaItem.Builder().setMediaId(id).setUri("file:///music/$id.mp3").build()
 }
 
-private class RecordingSmartShuffleRepository : SmartShuffleRepository {
+private class RecordingSmartShuffleRepository(
+    private val prefixLength: Int? = null,
+) : SmartShuffleRepository {
     val requests = mutableListOf<SmartShufflePlanRequest>()
     val orders = mutableListOf<List<Int>>()
 
@@ -108,24 +219,12 @@ private class RecordingSmartShuffleRepository : SmartShuffleRepository {
         orders += order.toList()
         return SmartShufflePlan(
             orderedQueueIndices = order,
-            smartPrefixLength = tail.size,
+            smartPrefixLength = prefixLength ?: tail.size,
             randomSeed = request.seed,
             reasonsByQueueIndex = emptyMap(),
             generatedAtEpochMs = 0L,
             queueGeneration = request.queueGeneration,
             stableQueueId = request.stableQueueId,
-        )
-    }
-
-    override suspend fun extendPlan(request: SmartShuffleExtendRequest): SmartShufflePlanExtension {
-        val plan = createPlan(request.request)
-        return SmartShufflePlanExtension(
-            orderedQueueIndices = plan.orderedQueueIndices,
-            smartPrefixLength = plan.smartPrefixLength,
-            reasonsByQueueIndex = plan.reasonsByQueueIndex,
-            generatedAtEpochMs = plan.generatedAtEpochMs,
-            queueGeneration = plan.queueGeneration,
-            stableQueueId = plan.stableQueueId,
         )
     }
 

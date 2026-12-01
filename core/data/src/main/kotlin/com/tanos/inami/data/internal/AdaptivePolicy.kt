@@ -22,6 +22,9 @@ internal object AdaptivePolicy {
     const val WINDOW = 20
     const val SLOW_AFTER = 12
     const val OFF_AFTER_SLOWED_ATTEMPTS = 10
+
+    /** Turning a source off needs answers that really came back empty, not lookups that were cut short. */
+    const val EMPTY_ANSWERS_BEFORE_OFF = 2
     const val RECOVER_USEFUL_IN_LAST = 10
     const val RECOVER_USEFUL = 2
     const val RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
@@ -75,6 +78,7 @@ internal object AdaptivePolicy {
             recent = recent,
             attemptsSinceStatus = health.attemptsSinceStatus + 1,
             usefulSinceStatus = health.usefulSinceStatus + if (outcome == SourceOutcome.USEFUL) 1 else 0,
+            emptySinceStatus = health.emptySinceStatus + if (outcome == SourceOutcome.EMPTY) 1 else 0,
         )
         if (health.pinned) return counted.copy(status = SourceHealthStatus.HEALTHY)
         return when (health.status) {
@@ -83,7 +87,9 @@ internal object AdaptivePolicy {
             SourceHealthStatus.SLOWED -> when {
                 recent.takeLast(RECOVER_USEFUL_IN_LAST).count { it == SourceOutcome.USEFUL.code } >= RECOVER_USEFUL ->
                     counted.moveTo(SourceHealthStatus.HEALTHY, nowMs)
-                counted.attemptsSinceStatus >= OFF_AFTER_SLOWED_ATTEMPTS && counted.usefulSinceStatus == 0 &&
+                counted.attemptsSinceStatus >= OFF_AFTER_SLOWED_ATTEMPTS &&
+                    counted.usefulSinceStatus == 0 &&
+                    counted.emptySinceStatus >= EMPTY_ANSWERS_BEFORE_OFF &&
                     canDegrade(SourceHealthStatus.OFF) -> counted.moveTo(SourceHealthStatus.OFF, nowMs)
                 else -> counted
             }
@@ -113,7 +119,7 @@ internal object AdaptivePolicy {
     }
 
     private fun SourceHealth.moveTo(status: SourceHealthStatus, nowMs: Long) =
-        copy(status = status, statusSinceMs = nowMs, attemptsSinceStatus = 0, usefulSinceStatus = 0)
+        copy(status = status, statusSinceMs = nowMs, attemptsSinceStatus = 0, usefulSinceStatus = 0, emptySinceStatus = 0)
 
     private fun changeFor(area: String, source: String, before: SourceHealth, after: SourceHealth, nowMs: Long): AdaptiveChange {
         val what = areaNoun(area)
@@ -187,6 +193,19 @@ internal object AdaptivePolicy {
     fun AdaptiveState.withChanges(added: List<AdaptiveChange>, nowMs: Long): AdaptiveState {
         if (added.isEmpty()) return this
         return copy(changes = (added.sortedByDescending { it.atMs } + changes).filter { nowMs - it.atMs < CHANGE_KEEP_MS }.take(MAX_CHANGES))
+    }
+
+    /**
+     * Drops source verdicts saved before [AdaptiveState.HEALTH_VERSION]: races that were cut off by their deadline or
+     * refused by a rate limiter used to be recorded as empty answers, which slowed and then switched sources off.
+     */
+    fun migratedHealth(state: AdaptiveState): AdaptiveState {
+        if (state.healthVersion >= AdaptiveState.HEALTH_VERSION) return state
+        return state.copy(
+            healthVersion = AdaptiveState.HEALTH_VERSION,
+            sources = state.sources.mapValues { (_, health) -> SourceHealth(pinned = health.pinned) },
+            changes = state.changes.filterNot { it.kind in SOURCE_STATUS_CHANGES },
+        )
     }
 
     fun declined(state: AdaptiveState, name: String, nowMs: Long): Boolean = (state.declinedUntil[name] ?: 0L) > nowMs
@@ -449,6 +468,13 @@ internal object AdaptivePolicy {
     )
 
     fun clock(minutes: Int): String = "%02d:%02d".format(minutes / 60 % 24, minutes % 60)
+
+    private val SOURCE_STATUS_CHANGES = setOf(
+        AdaptiveChangeKind.SOURCE_SLOWED,
+        AdaptiveChangeKind.SOURCE_OFF,
+        AdaptiveChangeKind.SOURCE_RETRY,
+        AdaptiveChangeKind.SOURCE_RECOVERED,
+    )
 
     private fun areaNoun(area: String) = when (area) {
         "lyrics" -> "lyrics"

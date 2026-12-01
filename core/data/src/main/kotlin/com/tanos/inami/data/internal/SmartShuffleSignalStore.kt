@@ -133,7 +133,13 @@ internal data class SmartShuffleSignalCandidate(
     val genreIds: Set<Long>,
     val playlistIds: Set<Long>,
     val trackGainDb: Double? = null,
+    val loudnessLufs: Double? = null,
     val genreNames: Set<String> = emptySet(),
+    val tempoBpm: Double? = null,
+    val tempoConfidence: Double = 0.0,
+    val tempoImpact: Double? = null,
+    val tempoBrightness: Double? = null,
+    val tempoDensity: Double? = null,
 )
 
 private fun SmartShuffleCandidateProjection.toSignalCandidate(
@@ -154,10 +160,16 @@ private fun SmartShuffleCandidateProjection.toSignalCandidate(
     genreIds = genreIdsCsv.toLongSet(),
     playlistIds = playlistIdsCsv.toLongSet(),
     trackGainDb = trackGainDb,
+    loudnessLufs = lufs,
     genreNames = genreNamesCsv.splitToSequence(GENRE_NAME_SEPARATOR)
         .map(String::trim)
         .filter(String::isNotEmpty)
         .toSet(),
+    tempoBpm = bpm,
+    tempoConfidence = tempoConfidence,
+    tempoImpact = tempoImpact,
+    tempoBrightness = tempoBrightness,
+    tempoDensity = tempoDensity,
 )
 
 private const val GENRE_NAME_SEPARATOR = '\u001F'

@@ -7,7 +7,6 @@ import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ShuffleOrder
-import com.tanos.inami.data.SmartShuffleExtendRequest
 import com.tanos.inami.data.SmartShuffleHistoryItem
 import com.tanos.inami.data.SmartShuffleLoudness
 import com.tanos.inami.data.SmartShufflePlanRequest
@@ -20,7 +19,7 @@ import com.tanos.inami.data.SmartShuffleTransitionEvent
 import com.tanos.inami.data.SmartShuffleTransitionType
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.SongSource
-import com.tanos.inami.playback.analysis.LoudnessProbe
+import com.tanos.inami.data.analysis.LoudnessProbe
 import com.tanos.inami.playback.queue.MediaItemMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -40,6 +39,7 @@ internal class SmartShuffleController(
     private val nextSeed: () -> Long = { Random.nextLong() },
     private val loudnessProbe: LoudnessProbe? = null,
     private val pickSchedule: OnlinePickSchedule? = null,
+    private val readiness: SmartShuffleReadiness? = null,
 ) {
     private var scheduleJob: Job? = null
     private var enabled = false
@@ -47,7 +47,6 @@ internal class SmartShuffleController(
     private var sessionSeed = nextSeed()
     private var planningJob: Job? = null
     private var probeJob: Job? = null
-    private var probeReplans = 0
     private var snapshotMediaIds = emptyList<String>()
     private var snapshot = emptyList<SmartShuffleQueueSnapshot>()
         set(value) {
@@ -62,6 +61,9 @@ internal class SmartShuffleController(
     private var smartPrefixEndExclusive = 0
     private var departurePositionMs = 0L
     private var applyingOrder = false
+    private var preparing = false
+    private var heldForPlan = false
+    private var planAttempts = 0
 
     private val listener = object : Player.Listener {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
@@ -70,7 +72,12 @@ internal class SmartShuffleController(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             if (applyingOrder) return
-            if (shuffleModeEnabled) requestPlan(force = true) else cancelPlan()
+            if (shuffleModeEnabled) {
+                startSessionAtCurrentSong()
+                requestPlan(force = true)
+            } else {
+                cancelPlan()
+            }
         }
 
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
@@ -106,20 +113,6 @@ internal class SmartShuffleController(
     private fun applyScheduleToCurrentOrder() {
         val order = currentOrder ?: return
         if (applyingOrder || !enabled || !player.shuffleModeEnabled) return
-        val scheduled = scheduled(order)
-        if (scheduled.contentEquals(order)) return
-        applyingOrder = true
-        try {
-            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(scheduled.copyOf(), sessionSeed))
-            currentOrder = scheduled
-        } finally {
-            applyingOrder = false
-        }
-    }
-
-    private fun applyScheduledTraversal() {
-        val order = playerTraversalOrder()
-        if (!SmartShuffleQueuePolicy.isPermutation(order, player.mediaItemCount)) return
         val scheduled = scheduled(order)
         if (scheduled.contentEquals(order)) return
         applyingOrder = true
@@ -168,6 +161,7 @@ internal class SmartShuffleController(
 
     fun release() {
         cancelPlan()
+        clearPreparing()
         cancelProbe()
         scheduleJob?.cancel()
         scheduleJob = null
@@ -178,7 +172,27 @@ internal class SmartShuffleController(
         if (enabled == value) return
         enabled = value
         if (!player.shuffleModeEnabled || player.mediaItemCount < 2) return
-        if (value) requestPlan(force = true) else applyOrdinaryShuffle()
+        if (value) {
+            startSessionAtCurrentSong()
+            requestPlan(force = true)
+            if (planningJob?.isActive != true) clearPreparing()
+        } else {
+            clearPreparing()
+            applyOrdinaryShuffle()
+        }
+    }
+
+    /**
+     * Shuffle being switched on is a new order for the song playing now. What the previous session played must not
+     * hold the front of the queue, and a fresh seed means the order it replaces is never produced again.
+     */
+    private fun startSessionAtCurrentSong() {
+        cancelPlan()
+        playedStableIds.clear()
+        currentOrder = null
+        smartPrefixEndExclusive = 0
+        sessionSeed = nextSeed()
+        queueGeneration++
     }
 
     private fun reconcileQueue() {
@@ -194,40 +208,32 @@ internal class SmartShuffleController(
         val oldCurrent = currentStableId
         val newCurrent = updated.getOrNull(player.currentMediaItemIndex)?.stableId
         val mutation = SmartShuffleQueuePolicy.detectMutation(old, updated, oldCurrent)
-        when {
-            updated.isEmpty() -> resetSession(updated, null)
-            old.isEmpty() || mutation.replacedQueue -> resetSession(updated, newCurrent)
-            else -> {
-                mutation.removedStableIds.forEach { removed ->
-                    playedStableIds.removeAll { it == removed }
-                    pinnedStableIds.remove(removed)
-                    recentHistory.removeAll { it.stableQueueId == removed }
-                }
-                mutation.playNextStableIds.forEach(pinnedStableIds::add)
-                mutation.movedStableId?.let(pinnedStableIds::add)
-                snapshot = updated
-                currentStableId = newCurrent
-                queueGeneration++
-                cancelPlan()
-                if (
-                    player.shuffleModeEnabled &&
-                    (mutation.playNextStableIds.isNotEmpty() || mutation.movedStableId != null)
-                ) {
-                    applyPinnedOrderImmediately()
-                }
-                // An online pick lands at a random slot until the next plan; put it behind its anchor right away.
-                val anchors = pickSchedule?.anchorsByPick?.value.orEmpty()
-                val oldIds = old.mapTo(HashSet(), SmartShuffleQueueSnapshot::stableId)
-                if (
-                    player.shuffleModeEnabled && enabled &&
-                    updated.any { it.mediaId in anchors && it.stableId !in oldIds }
-                ) {
-                    applyScheduledTraversal()
-                }
+        if (updated.isEmpty() || old.isEmpty() || mutation.replacedQueue) {
+            resetSession(updated, newCurrent)
+            if (player.shuffleModeEnabled && enabled && player.repeatMode != Player.REPEAT_MODE_ONE) {
+                // A queue that has no order yet is built before it plays, never while it is being looked at.
+                requestPlan(force = true, hold = updated.isNotEmpty())
             }
+            return
         }
-        if (player.shuffleModeEnabled && enabled && player.repeatMode != Player.REPEAT_MODE_ONE) {
-            requestPlan(force = true)
+        mutation.removedStableIds.forEach { removed ->
+            playedStableIds.removeAll { it == removed }
+            pinnedStableIds.remove(removed)
+            recentHistory.removeAll { it.stableQueueId == removed }
+        }
+        mutation.playNextStableIds.forEach(pinnedStableIds::add)
+        mutation.movedStableId?.let(pinnedStableIds::add)
+        snapshot = updated
+        currentStableId = newCurrent
+        queueGeneration++
+        cancelPlan()
+        if (!player.shuffleModeEnabled || !enabled) return
+        when {
+            // "Play next" and a song dragged by hand go where they were put.
+            mutation.playNextStableIds.isNotEmpty() || mutation.movedStableId != null -> applyPinnedOrderImmediately()
+            // A song joining or leaving (an online pick, a radio song) keeps the plan; only its place is worked out.
+            currentOrder == null -> requestPlan(force = true)
+            else -> applyMutationOrder(old)
         }
     }
 
@@ -241,7 +247,6 @@ internal class SmartShuffleController(
         smartPrefixEndExclusive = 0
         sessionSeed = nextSeed()
         queueGeneration++
-        probeReplans = 0
         cancelProbe()
     }
 
@@ -253,7 +258,6 @@ internal class SmartShuffleController(
             recordHistory(previousId)
             recordTransition(previousId, nextId, reason)
             pinnedStableIds.remove(nextId)
-            probeReplans = 0
         }
         currentStableId = nextId
 
@@ -269,10 +273,7 @@ internal class SmartShuffleController(
         }
         if (!enabled || !player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
         val order = currentOrder ?: return requestPlan(force = false)
-        val currentOrderPosition = order.indexOf(player.currentMediaItemIndex)
-        if (currentOrderPosition < 0 || smartPrefixEndExclusive - currentOrderPosition <= LOW_WATER_MARK) {
-            requestPlan(force = false, extend = true)
-        }
+        if (order.indexOf(player.currentMediaItemIndex) < 0) requestPlan(force = false)
     }
 
     private fun updateTraversal(previousId: String, nextId: String) {
@@ -318,40 +319,28 @@ internal class SmartShuffleController(
         }
     }
 
-    private fun requestPlan(force: Boolean, extend: Boolean = false) {
+    private fun requestPlan(force: Boolean, hold: Boolean = false) {
         if (!enabled || !player.shuffleModeEnabled || player.repeatMode == Player.REPEAT_MODE_ONE) return
         if (player.mediaItemCount < 2 || player.currentMediaItemIndex !in 0 until player.mediaItemCount) return
         if (!force && planningJob?.isActive == true) return
 
         val request = buildRequest() ?: return
         val expectedCurrentId = currentStableId
-        val previousOrder = currentOrder
         val startedAtNs = System.nanoTime()
+        // A plan replaces the whole order, so the queue list reports that the queue is being built until it lands.
+        markPreparing(hold)
+        val attempt = ++planAttempts
         planningJob?.cancel()
         planningJob = scope.launch {
             try {
                 val result = withContext(defaultDispatcher) {
-                    if (extend && previousOrder != null) {
-                        repository.extendPlan(
-                            SmartShuffleExtendRequest(request, previousOrder, smartPrefixEndExclusive),
-                        ).let {
-                            PlanResult(
-                                it.orderedQueueIndices,
-                                it.smartPrefixLength,
-                                request.seed,
-                                it.reasonsByQueueIndex,
-                            )
-                        }
-                    } else {
-                        repository.createPlan(request)
-                            .let {
-                                PlanResult(
-                                    it.orderedQueueIndices,
-                                    it.smartPrefixLength,
-                                    it.randomSeed,
-                                    it.reasonsByQueueIndex,
-                                )
-                            }
+                    repository.createPlan(request).let {
+                        PlanResult(
+                            it.orderedQueueIndices,
+                            it.smartPrefixLength,
+                            it.randomSeed,
+                            it.reasonsByQueueIndex,
+                        )
                     }
                 }
                 if (!isCurrent(request, expectedCurrentId, result.order)) return@launch
@@ -367,11 +356,7 @@ internal class SmartShuffleController(
                         planningTimeMs = (System.nanoTime() - startedAtNs) / 1_000_000L,
                         selectedQueueIndex = result.order.getOrNull(currentPosition + 1),
                         selectionReasons = reasons,
-                        replanReason = when {
-                            extend -> "LOW_WATER"
-                            force -> "INVALIDATED"
-                            else -> "INITIAL"
-                        },
+                        replanReason = if (force) "INVALIDATED" else "INITIAL",
                     ),
                 )
                 applyOrder(result)
@@ -380,6 +365,8 @@ internal class SmartShuffleController(
                 throw cancellation
             } catch (_: IllegalArgumentException) {
                 applyOrdinaryShuffle()
+            } finally {
+                if (attempt == planAttempts) clearPreparing()
             }
         }
     }
@@ -450,12 +437,13 @@ internal class SmartShuffleController(
                 player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(order, result.seed))
             }
             currentOrder = order.copyOf()
-            val prefixStart = result.order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
+            val prefixStart = order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
             smartPrefixEndExclusive = (prefixStart + 1 + result.smartPrefixLength)
-                .coerceAtMost(result.order.size)
+                .coerceAtMost(order.size)
         } finally {
             applyingOrder = false
         }
+        clearPreparing()
     }
 
     private fun applyPinnedOrderImmediately() {
@@ -466,6 +454,7 @@ internal class SmartShuffleController(
                 playedIndices = playedStableIds.mapNotNull(indexByStableId::get),
                 currentIndex = player.currentMediaItemIndex,
                 pinnedIndices = pinnedStableIds.mapNotNull(indexByStableId::get),
+                plannedOrder = currentOrder,
             ),
         )
         applyingOrder = true
@@ -504,6 +493,75 @@ internal class SmartShuffleController(
     private fun cancelPlan() {
         planningJob?.cancel()
         planningJob = null
+        planAttempts++
+        clearPreparing()
+    }
+
+    /**
+     * A song joining or leaving the queue changes what exists, not the plan: survivors keep their relative order, an
+     * entry swapped in place keeps its slot, and anything new is added at the end before online picks move behind
+     * their anchor. The queue never reshuffles because one song came or went.
+     */
+    private fun applyMutationOrder(old: List<SmartShuffleQueueSnapshot>) {
+        val order = currentOrder
+        val indexByStableId = snapshot.associate { it.stableId to it.queueIndex }
+        val oldStableIds = old.mapTo(HashSet(old.size), SmartShuffleQueueSnapshot::stableId)
+        val remapped = if (order != null && SmartShuffleQueuePolicy.isPermutation(order, old.size)) {
+            val used = HashSet<Int>(snapshot.size)
+            val kept = ArrayList<Int>(snapshot.size)
+            order.forEach { oldIndex ->
+                val keptId = old.getOrNull(oldIndex)?.stableId?.let(indexByStableId::get)
+                if (keptId != null) {
+                    if (used.add(keptId)) kept += keptId
+                    return@forEach
+                }
+                // A different id at the same slot is the same entry with a new source, so it keeps the slot.
+                val replacedInPlace = snapshot.getOrNull(oldIndex)
+                    ?.takeIf { it.stableId !in oldStableIds && used.add(it.queueIndex) }
+                if (replacedInPlace != null) kept += replacedInPlace.queueIndex
+            }
+            snapshot.forEach { if (used.add(it.queueIndex)) kept += it.queueIndex }
+            kept.toIntArray()
+        } else {
+            playerTraversalOrder().takeIf { SmartShuffleQueuePolicy.isPermutation(it, player.mediaItemCount) } ?: return
+        }
+        val boundaryStableId = old.getOrNull(smartPrefixEndExclusive)?.stableId
+        val next = scheduled(remapped)
+        currentOrder = next
+        smartPrefixEndExclusive = boundaryStableId
+            ?.let { id -> next.indexOfFirst { snapshot.getOrNull(it)?.stableId == id } }
+            ?.takeIf { it >= 0 }
+            ?: (next.indexOf(player.currentMediaItemIndex) + 1).coerceIn(0, next.size)
+        if (playerTraversalOrder().contentEquals(next)) return
+        applyingOrder = true
+        try {
+            player.setShuffleOrder(ShuffleOrder.DefaultShuffleOrder(next.copyOf(), sessionSeed))
+        } finally {
+            applyingOrder = false
+        }
+    }
+
+    /** The queue has no order yet: hold playback and let the queue list say so until the plan lands. */
+    private fun markPreparing(hold: Boolean) {
+        if (!preparing) {
+            preparing = true
+            readiness?.setPreparing(true)
+        }
+        if (hold && !heldForPlan && player.playWhenReady && player.isPlaying) {
+            heldForPlan = true
+            player.pause()
+        }
+    }
+
+    private fun clearPreparing() {
+        if (preparing) {
+            preparing = false
+            readiness?.setPreparing(false)
+        }
+        if (heldForPlan) {
+            heldForPlan = false
+            if (player.playbackState != Player.STATE_ENDED) player.play()
+        }
     }
 
     /**
@@ -535,12 +593,12 @@ internal class SmartShuffleController(
     }
 
     /**
-     * Measures the next few songs that have no loudness yet, then replans once with what was
-     * learned so a quiet song doesn't follow a loud one just because nothing was known about it.
+     * Measures the next few songs that have no loudness yet. What is learned is kept for the next plan: replanning
+     * here would replace the order the listener is already looking at, which costs more than one imperfect pick.
      */
     private fun probeUpcoming(order: IntArray) {
         val probe = loudnessProbe ?: return
-        if (probeReplans >= MAX_PROBE_REPLANS || probeJob?.isActive == true) return
+        if (probeJob?.isActive == true) return
         val start = order.indexOf(player.currentMediaItemIndex)
         if (start < 0) return
         val targets = (start until minOf(order.size, start + 1 + PROBE_AHEAD)).mapNotNull { position ->
@@ -550,14 +608,7 @@ internal class SmartShuffleController(
             if (loudnessOf(item) != null) null else LoudnessProbe.Target(songId, uri)
         }
         if (targets.isEmpty()) return
-        val generation = queueGeneration
-        probeJob = scope.launch {
-            val learned = probe.measure(targets)
-            if (learned && generation == queueGeneration && probeReplans < MAX_PROBE_REPLANS) {
-                probeReplans++
-                requestPlan(force = true)
-            }
-        }
+        probeJob = scope.launch { probe.measure(targets) }
     }
 
     private fun cancelProbe() {
@@ -579,11 +630,9 @@ internal class SmartShuffleController(
     )
 
     private companion object {
-        const val LOW_WATER_MARK = 15
         const val MAX_HISTORY_SIZE = 100
         const val EARLY_SKIP_THRESHOLD_MS = 30_000L
         const val PROBE_AHEAD = 6
-        const val MAX_PROBE_REPLANS = 2
         val ARTIST_SEPARATORS = Regex("[,;&/]")
     }
 }
@@ -637,12 +686,20 @@ internal object SmartShuffleQueuePolicy {
         return SmartShuffleQueueMutation(replaced, removed, playNext, moved)
     }
 
+    /** Pinned songs go directly behind the current one; every other song keeps the order it already had. */
     fun pinnedOrder(
         size: Int,
         playedIndices: List<Int>,
         currentIndex: Int,
         pinnedIndices: List<Int>,
-    ): IntArray = prefixOrder(size, playedIndices, currentIndex, pinnedIndices) { it }
+        plannedOrder: IntArray?,
+    ): IntArray {
+        val head = (playedIndices + currentIndex).filter { it in 0 until size }.distinct()
+        val pinned = pinnedIndices.filter { it in 0 until size && it !in head }.distinct()
+        val fixed = (head + pinned).toSet()
+        val planned = plannedOrder?.takeIf { isPermutation(it, size) }?.toList() ?: (0 until size).toList()
+        return (head + pinned + planned.filterNot { it in fixed }).toIntArray()
+    }
 
     fun randomOrder(
         size: Int,

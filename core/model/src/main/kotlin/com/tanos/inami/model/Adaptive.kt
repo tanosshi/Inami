@@ -24,6 +24,8 @@ data class SourceHealth(
     val statusSinceMs: Long = 0L,
     val attemptsSinceStatus: Int = 0,
     val usefulSinceStatus: Int = 0,
+    /** Answers that came back without usable lyrics since the status was set. */
+    val emptySinceStatus: Int = 0,
     val pinned: Boolean = false,
 ) {
     val usefulCount: Int get() = recent.count { it == SourceOutcome.USEFUL.code }
@@ -148,9 +150,16 @@ data class AdaptiveState(
     val lastCacheWarm: CacheWarmReport? = null,
     val seenUpToMs: Long = 0L,
     val evaluatedAtMs: Long = 0L,
+    /** Bumped when the source-health rules change; verdicts saved under an older rule are dropped on load. */
+    val healthVersion: Int = 0,
 ) {
     val unseenChanges: Int get() = changes.count { !it.reverted && it.atMs > seenUpToMs }
 
     fun sourcesIn(area: String): Map<String, SourceHealth> =
         sources.filterKeys { it.startsWith("$area:") }.mapKeys { it.key.removePrefix("$area:") }
+
+    companion object {
+        /** 2: cut-off and refused lookups no longer count as empty answers, so older verdicts are void. */
+        const val HEALTH_VERSION = 2
+    }
 }

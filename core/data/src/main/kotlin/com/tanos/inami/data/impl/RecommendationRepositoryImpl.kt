@@ -4,9 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.LruCache
 import com.tanos.inami.model.visibleTextOrNull
-import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiResult
-import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
@@ -14,10 +12,6 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.settledSearch
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.BoredDetector
-import com.tanos.inami.data.internal.DailyScoreCalculator
-import com.tanos.inami.data.internal.GenreRecommender
-import com.tanos.inami.data.internal.TagCloudBuilder
-import com.tanos.inami.data.internal.genreList
 import com.tanos.inami.data.internal.mainArtistKey
 import com.tanos.inami.data.internal.lastFmScoreAdjustment
 import com.tanos.inami.data.internal.LastFmSignalIndex
@@ -34,18 +28,12 @@ import com.tanos.inami.data.internal.prepareRadioCandidatesWithDiagnostics
 import com.tanos.inami.data.internal.rerankRadioCandidates
 import com.tanos.inami.data.internal.trackIdentityKey
 import com.tanos.inami.data.internal.youtubeVideoId
-import com.tanos.inami.data.internal.toModel
 import com.tanos.inami.data.internal.toSong
-import com.tanos.inami.data.internal.withLibraryStream
-import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.PlayStatsDao
-import com.tanos.inami.database.SongDao
 import com.tanos.inami.model.BoredSignal
-import com.tanos.inami.model.EnergyScore
 import com.tanos.inami.model.LastFmRecommendationMode
 import com.tanos.inami.model.LastFmSignalBundle
 import com.tanos.inami.model.RadioPage
-import com.tanos.inami.model.RecCandidate
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationAnalysis
 import com.tanos.inami.model.RecommendationAnalysisItem
@@ -61,7 +49,6 @@ import com.tanos.inami.model.RecommendationSource
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongRadioState
-import com.tanos.inami.model.TagWeight
 import com.tanos.inami.model.YouTubeRecommendationMode
 import com.tanos.inami.network.RelatedTracksSource
 import java.util.Optional
@@ -73,14 +60,11 @@ import java.net.UnknownHostException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -89,8 +73,6 @@ import javax.inject.Singleton
 
 @Singleton
 internal class RecommendationRepositoryImpl @Inject constructor(
-    private val songDao: SongDao,
-    private val metadataCacheDao: MetadataCacheDao,
     private val playStatsDao: PlayStatsDao,
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val streamingRepository: StreamingRepository,
@@ -98,7 +80,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
     private val lastFmRepository: Lazy<LastFmRepository>,
     private val settingsRepository: SettingsRepository,
     private val railSeedIds: RailSeedIdStore,
-    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : RecommendationRepository {
     private val relatedTracks = relatedTracksSource.getOrNull()
 
@@ -755,51 +736,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             playability = RecommendationPlayability.UNKNOWN,
         )
 
-    override fun observeRecommendations(limit: Int): Flow<List<RecCandidate>> =
-        combine(
-            songDao.observeRecommendationsCandidates(MAX_LOCAL_RECOMMENDATION_CANDIDATES),
-            playStatsDao.genreHistogram(),
-            playStatsDao.topArtists(limit = 30),
-        ) { songRows, histogram, topArtists ->
-            val topGenres = histogram.sortedByDescending { it.playCount }.map { it.tag }
-            val coPlayedArtists = topArtists.map { it.name }.toSet()
-
-            val candidates = songRows.map { row ->
-                val genres = metadataCacheDao.get(row.id)?.genreList().orEmpty()
-                Song(
-                    id = row.id,
-                    title = row.title,
-                    artist = row.artist,
-                    album = row.album,
-                    durationMs = row.durationMs,
-                    artworkUri = row.artworkUri,
-                    sourceUri = row.mediaUri,
-                    year = row.year,
-                    trackNumber = row.trackNumber,
-                    sizeBytes = row.sizeBytes,
-                    dateAddedSec = row.dateAddedSec,
-                    genres = genres
-                ).withLibraryStream()
-            }
-            val playCountByTrack = candidates.associate { it.id to playStatsDao.playCount(it.id) }
-
-            GenreRecommender.rank(
-                candidates = candidates,
-                topGenres = topGenres,
-                coPlayedArtists = coPlayedArtists,
-                playCountByTrack = playCountByTrack,
-                limit = limit,
-            )
-        }.flowOn(defaultDispatcher)
-
-    override fun observeTagCloud(): Flow<List<TagWeight>> =
-        playStatsDao.genreHistogram().map { rows -> TagCloudBuilder.build(rows.map { it.toModel() }) }
-
-    override fun observeEnergyScore(): Flow<EnergyScore> =
-        playStatsDao.genreHistogram().map { rows ->
-            DailyScoreCalculator.calculate(histogram = rows.map { it.toModel() }, skipRate = 0f)
-        }
-
     override fun evaluateBored(
         skipsInWindow: Int,
         spanMs: Long,
@@ -815,7 +751,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         const val RAIL_LOG_TAG = "InamiRail"
         const val MAX_RADIO_PAGE_SIZE = 50
         const val MAX_LAST_FM_INJECTIONS = 3
-        const val MAX_LOCAL_RECOMMENDATION_CANDIDATES = 1_000
         const val MAX_RADIO_SESSION_IDENTITIES = 500
         const val FRESH_MIN_CANDIDATES = 8
         const val FRESH_CONTINUE_ROUNDS = 2
