@@ -114,10 +114,6 @@ class EqualizerRuntime @Inject constructor() {
         }
     }
 
-    fun setTemporarilyBypassed(bypassed: Boolean) {
-        updateState { copy(temporarilyBypassed = bypassed) }
-    }
-
     fun setBitPerfectForcedBypass(forced: Boolean) {
         updateState { copy(bitPerfectForcedBypass = forced) }
     }

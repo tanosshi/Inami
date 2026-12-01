@@ -16,15 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -32,7 +29,6 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -53,12 +49,10 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -88,7 +82,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.feature.library.LibraryScreen
 import com.tanos.inami.feature.library.home.HomeDashboardScreen
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LibraryViewModel
@@ -117,9 +110,7 @@ import com.tanos.inami.feature.library.smart.SmartPlaylistEditorScreen as Librar
 import com.tanos.inami.feature.library.home.MostPlayedScreen as LibraryMostPlayedScreen
 import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEditorScreen
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
-import com.tanos.inami.feature.shell.ARTIST_PAGE_SIZE
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
-import com.tanos.inami.feature.shell.withoutCrossSpellingDuplicates
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
 import com.tanos.inami.feature.shell.artistSongPages
 import com.tanos.inami.feature.shell.nav.AlbumDetail
@@ -128,7 +119,6 @@ import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
 import com.tanos.inami.feature.shell.nav.Albums
 import com.tanos.inami.feature.shell.nav.ArtistDetail
-import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
 import com.tanos.inami.feature.shell.nav.Artists
 import com.tanos.inami.feature.shell.nav.Favourites
 import com.tanos.inami.feature.shell.nav.FolderPicker
@@ -790,207 +780,6 @@ fun ArtistDetailScreen(
             onOpenAlbum = onOpenAlbum,
             onOpenProperties = onOpenProperties,
         )
-    }
-}
-
-@Composable
-private fun AlbumDetailContent(
-    artworkUri: String?,
-    title: String,
-    metadata: String,
-    playEnabled: Boolean,
-    onPlay: () -> Unit,
-    onShuffle: () -> Unit,
-    favorite: Boolean,
-    onToggleFavorite: () -> Unit,
-    songs: List<Song>,
-    onSongClick: (Long) -> Unit,
-    onSongOptions: (Song) -> Unit = {},
-    missingSongs: List<CatalogTrack>,
-    missingSongsLoading: Boolean,
-    missingSongLoadingKeys: Set<String>,
-    onMissingSongClick: (CatalogTrack) -> Unit,
-    onMissingSongOptions: (CatalogTrack) -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(),
-) {
-    LazyColumn(modifier = modifier.fillMaxSize(), contentPadding = contentPadding) {
-        item {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    ArtworkImage(
-                        model = artworkUri,
-                        contentDescription = "$title artwork",
-                        modifier = Modifier.size(160.dp),
-                        shape = MaterialTheme.shapes.small,
-                    )
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.headlineSmallEmphasized,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = metadata,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Row {
-                            InamiTooltip(if (favorite) "Unlike album" else "Like album") {
-                                IconButton(onClick = onToggleFavorite, enabled = playEnabled, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(
-                                        if (favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
-                                        contentDescription = if (favorite) "Unlike album" else "Like album",
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                Spacer(Modifier.height(18.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
-                        onClick = onPlay,
-                        enabled = playEnabled && songs.isNotEmpty(),
-                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                        shape = MaterialTheme.shapes.largeIncreased,
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Play", style = MaterialTheme.typography.titleMedium)
-                    }
-                    OutlinedButton(
-                        onClick = onShuffle,
-                        enabled = playEnabled && songs.isNotEmpty(),
-                        modifier = Modifier.weight(1f).heightIn(min = 42.dp),
-                        shape = MaterialTheme.shapes.largeIncreased,
-                        colors = ButtonDefaults.outlinedButtonColors(),
-                    ) {
-                        Icon(Icons.Filled.Shuffle, contentDescription = null)
-                        Spacer(Modifier.width(8.dp))
-                        Text("Shuffle", style = MaterialTheme.typography.titleMedium)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-        }
-        itemsIndexed(songs, key = { _, song -> song.id }) { index, song ->
-            ListItem(
-                modifier = Modifier.combinedClickable(
-                    onClick = { onSongClick(song.id) },
-                    onLongClick = { onSongOptions(song) },
-                ),
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = {
-                    Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                },
-                supportingContent = {
-                    Text(
-                        text = song.artist,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
-                leadingContent = {
-                    Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = (index + 1).toString(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                },
-                trailingContent = {
-                    InamiTooltip("Track options") {
-                        IconButton(onClick = { onSongOptions(song) }, shapes = IconButtonDefaults.shapes()) {
-                            Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
-                        }
-                    }
-                },
-            )
-        }
-        if (missingSongsLoading) {
-            item(key = "missing-loading") {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
-                        .padding(horizontal = 24.dp, vertical = 20.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    LoadingIndicator(modifier = Modifier.size(20.dp))
-                    Text(
-                        text = "Checking for missing tracks…",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        }
-        if (missingSongs.isNotEmpty()) {
-            item {
-                Column(Modifier.fillMaxWidth().animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()).padding(top = 12.dp)) {
-                    HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-                    Text(
-                        text = "Missing",
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 14.dp),
-                    )
-                }
-            }
-            items(missingSongs, key = { "missing:${it.trackNumber}:${it.title}" }) { track ->
-                val isLoading = track.title in missingSongLoadingKeys
-                ListItem(
-                    modifier = Modifier
-                        .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
-                        .combinedClickable(
-                            onClick = { onMissingSongClick(track) },
-                            onLongClick = { onMissingSongOptions(track) },
-                        ),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    headlineContent = { Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    supportingContent = { Text(track.artist, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    leadingContent = {
-                        Box(Modifier.width(32.dp), contentAlignment = Alignment.Center) {
-                            Text(
-                                track.trackNumber.takeIf { it > 0 }?.toString() ?: "–",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    },
-                    trailingContent = {
-                        if (isLoading) {
-                            LoadingIndicator(modifier = Modifier.size(22.dp))
-                        } else {
-                            InamiTooltip("Options for ${track.title}") {
-                                IconButton(onClick = { onMissingSongOptions(track) }, shapes = IconButtonDefaults.shapes()) {
-                                    Icon(Icons.Filled.MoreVert, contentDescription = "Options for ${track.title}")
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-        }
-        if (songs.isEmpty()) {
-            item {
-                Text(
-                    text = "No tracks indexed for this album yet.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(24.dp),
-                )
-            }
-        }
     }
 }
 

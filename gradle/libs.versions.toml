@@ -3,7 +3,6 @@
 agp = "9.3.2"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
 kotlin = "2.4.10"
 ksp = "2.3.6"                  # KSP new single-version scheme; >= 2.3.6 required by + compatible with AGP 9 built-in Kotlin
-jvmTarget = "21"               # JDK 21 (project toolchain baseline)
 compileSdk = "36"
 minSdk = "26"
 targetSdk = "36"
@@ -17,11 +16,9 @@ activityCompose = "1.10.1"
 material3 = "1.5.0-alpha08"
 # Pinned to the 1.2.0-alpha line: 1.3.0-beta02 requires compileSdk 37 + AGP 9.1.0 (only 36 installed).
 material3Adaptive = "1.2.0-alpha04"
-adaptiveNav3 = "1.2.0-alpha04"        # unused (adaptive-navigation3 only ships >=1.3.0); kept for future
 nav3 = "1.0.0-alpha04"
 lifecycle = "2.9.4"
 paging = "3.5.0"
-lifecycleVmNav3 = "2.11.0-beta02"   # lifecycle-viewmodel-navigation3 only ships on the 2.11.0 train
 glance = "1.2.0"
 graphicsShapes = "1.1.0"
 windowManager = "1.3.0"
@@ -46,7 +43,6 @@ uiautomator = "2.4.0"
 
 # --- Persistence ---
 room = "2.7.2"
-sqlite = "2.5.2"
 sqliteFramework = "2.5.1"
 datastore = "1.1.1"
 securityCrypto = "1.1.0"
@@ -67,13 +63,11 @@ newpipe = "v0.26.3"
 # --- Optional (gated, off by default) ---
 aboutLibraries = "15.3.0"
 zxingEmbedded = "4.3.0"
-appfunctions = "1.0.0-alpha04"
 
 # --- Testing ---
 junit4 = "4.13.2"
 androidxJunit = "1.2.1"
 testRunner = "1.6.2"
-espresso = "3.6.1"
 robolectric = "4.14"
 mockk = "1.13.13"
 turbine = "1.2.0"
@@ -99,16 +93,13 @@ activity-compose = { module = "androidx.activity:activity-compose", version.ref 
 # Material 3 Adaptive
 material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "material3Adaptive" }
 material3-adaptive-layout = { module = "androidx.compose.material3.adaptive:adaptive-layout", version.ref = "material3Adaptive" }
-material3-adaptive-navigation3 = { module = "androidx.compose.material3.adaptive:adaptive-navigation3", version.ref = "adaptiveNav3" }
 
 # Navigation 3
 nav3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "nav3" }
 nav3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "nav3" }
-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycleVmNav3" }
 
 # Lifecycle
 lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
-lifecycle-viewmodel = { module = "androidx.lifecycle:lifecycle-viewmodel", version.ref = "lifecycle" }
 lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 lifecycle-service = { module = "androidx.lifecycle:lifecycle-service", version.ref = "lifecycle" }
 
@@ -137,9 +128,7 @@ javax-inject = { module = "javax.inject:javax.inject", version.ref = "javaxInjec
 # Coroutines
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
 coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
-coroutines-swing = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-swing", version.ref = "coroutines" }
 coroutines-guava = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-guava", version.ref = "coroutines" }
-coroutines-play-services = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-play-services", version.ref = "coroutines" }
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 
 # WorkManager
@@ -155,7 +144,6 @@ room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 room-testing = { module = "androidx.room:room-testing", version.ref = "room" }
 room-paging = { module = "androidx.room:room-paging", version.ref = "room" }
-sqlite-bundled = { module = "androidx.sqlite:sqlite-bundled", version.ref = "sqlite" }
 sqlite-framework = { module = "androidx.sqlite:sqlite-framework", version.ref = "sqliteFramework" }
 
 # Paging
@@ -177,7 +165,6 @@ material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "m
 
 # Glance widgets
 glance-appwidget = { module = "androidx.glance:glance-appwidget", version.ref = "glance" }
-glance-material3 = { module = "androidx.glance:glance-material3", version.ref = "glance" }
 graphics-shapes = { module = "androidx.graphics:graphics-shapes", version.ref = "graphicsShapes" }
 
 # Window
@@ -204,23 +191,16 @@ newpipe-extractor = { module = "com.github.teamnewpipe:NewPipeExtractor", versio
 # yt-dlp / NewPipe (JitPack alternates per task brief).
 # TODO: these resolve via JitPack -- add maven("https://jitpack.io") to dependencyResolutionManagement
 #       repositories in settings.gradle.kts before using these aliases (already added there).
-ytdlp-jitpack = { module = "com.github.yausername.youtubedl-android:library", version.ref = "youtubedl" }
-newpipe-extractor-jitpack = { module = "com.github.TeamNewPipe:NewPipeExtractor", version.ref = "newpipe" }
 
 # Optional (gated)
 zxing-android-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxingEmbedded" }
-appfunctions = { module = "androidx.appfunctions:appfunctions", version.ref = "appfunctions" }
-appfunctions-service = { module = "androidx.appfunctions:appfunctions-service", version.ref = "appfunctions" }
-appfunctions-compiler = { module = "androidx.appfunctions:appfunctions-compiler", version.ref = "appfunctions" }
 
 # Testing
 junit4 = { module = "junit:junit", version.ref = "junit4" }
 androidx-junit = { module = "androidx.test.ext:junit", version.ref = "androidxJunit" }
 test-runner = { module = "androidx.test:runner", version.ref = "testRunner" }
-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 mockk = { module = "io.mockk:mockk", version.ref = "mockk" }
-mockk-android = { module = "io.mockk:mockk-android", version.ref = "mockk" }
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 
 # Build-logic dependencies (convention plugins reference AGP/KGP/KSP via these)
@@ -255,7 +235,7 @@ aboutlibraries-android = { id = "com.mikepenz.aboutlibraries.plugin.android", ve
 
 [bundles]
 compose = ["compose-ui", "compose-foundation", "compose-material3", "compose-material-icons-extended", "compose-ui-tooling-preview"]
-nav3 = ["nav3-runtime", "nav3-ui"]   # lifecycle-viewmodel-navigation3 dropped: only on API-37 2.11.0 train
+nav3 = ["nav3-runtime", "nav3-ui"]
 media3 = ["media3-exoplayer", "media3-session", "media3-ui", "media3-common", "media3-datasource"]
 room = ["room-runtime", "room-ktx"]
 network = ["okhttp", "okhttp-logging", "retrofit", "retrofit-kotlinx-serialization", "serialization-json"]

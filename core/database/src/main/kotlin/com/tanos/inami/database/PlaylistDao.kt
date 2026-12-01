@@ -83,27 +83,6 @@ interface PlaylistDao {
         incrementPlaylistOpen(playlistId, nowSec)
     }
 
-    @Query(
-        """
-        SELECT p.id, p.name, p.createdAtSec, p.isSmart, p.customArtworkUri,
-               COUNT(ps.songId) AS trackCount,
-               (
-                   SELECT group_concat(artworkUri, char(31))
-                   FROM (
-                       SELECT DISTINCT s2.artworkUri AS artworkUri
-                       FROM playlist_songs ps2 JOIN songs s2 ON s2.id = ps2.songId
-                       WHERE ps2.playlistId = p.id AND s2.artworkUri IS NOT NULL
-                       ORDER BY ps2.position ASC LIMIT 4
-                   )
-               ) AS artworkUris
-        FROM playlists p LEFT JOIN playlist_songs ps ON ps.playlistId = p.id
-        WHERE p.isSmart = 0
-        GROUP BY p.id
-        ORDER BY p.name COLLATE NOCASE ASC
-        """,
-    )
-    fun observePlaylistSummaries(): Flow<List<PlaylistSummaryRow>>
-
     @Query("SELECT * FROM playlists WHERE id = :playlistId")
     fun observePlaylist(playlistId: Long): Flow<PlaylistEntity?>
 

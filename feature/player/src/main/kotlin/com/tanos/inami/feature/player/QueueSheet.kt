@@ -2,6 +2,10 @@ package com.tanos.inami.feature.player
 
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.expandHorizontally
@@ -73,6 +77,13 @@ import com.tanos.inami.designsystem.LocalHapticController
 
 private val QUEUE_ROW_HEIGHT = 64.dp
 private const val PLAYED_ALPHA = 0.6f
+
+@Composable
+internal fun queuePlacementSpring(): FiniteAnimationSpec<IntOffset> = InamiMotion.current.tuned(
+    dampingRatio = Spring.DampingRatioNoBouncy,
+    stiffness = Spring.StiffnessMediumLow,
+    visibilityThreshold = IntOffset.VisibilityThreshold,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

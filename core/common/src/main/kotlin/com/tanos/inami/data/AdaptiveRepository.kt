@@ -6,9 +6,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.WeeklyHabit
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** Online sources that race each other report here, and ask whether they should run, wait or sit out. */
 interface SourceHealthGate {
@@ -64,22 +62,4 @@ interface AdaptiveRepository : SourceHealthGate {
 interface StreamCacheWarmer {
     /** Resolves and caches [tracks] in order until [budgetBytes] is used; returns songs and bytes now cached. */
     suspend fun warm(tracks: List<RemoteTrack>, budgetBytes: Long): Pair<Int, Long>
-}
-
-/** Adapts nothing; the default where adaptation is optional (previews, tests). */
-object NoAdaptation : AdaptiveRepository {
-    private val empty = MutableStateFlow(AdaptiveState(enabled = false)).asStateFlow()
-    override val state: StateFlow<AdaptiveState> = empty
-    override fun status(area: String, source: String) = SourceHealthStatus.HEALTHY
-    override fun reportRace(area: String, outcomes: Map<String, SourceOutcome>) = Unit
-    override fun refreshSoon() = Unit
-    override suspend fun setEnabled(enabled: Boolean) = Unit
-    override suspend fun revert(changeId: String) = Unit
-    override suspend fun restoreSource(key: String, keepOn: Boolean) = Unit
-    override suspend fun applySuggestion(kind: AdaptiveSuggestionKind) = Unit
-    override suspend fun declineSuggestion(kind: AdaptiveSuggestionKind) = Unit
-    override fun markSeen() = Unit
-    override suspend fun habitDueNow(): WeeklyHabit? = null
-    override suspend fun snoozeHabit(habit: WeeklyHabit) = Unit
-    override suspend fun stopHabit(habit: WeeklyHabit) = Unit
 }

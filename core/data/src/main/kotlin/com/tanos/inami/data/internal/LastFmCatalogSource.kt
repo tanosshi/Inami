@@ -66,11 +66,6 @@ internal class LastFmCatalogSource @Inject constructor(
         if (cache.size > MaxEntries) cache.keys.take(cache.size - MaxEntries / 2).forEach(cache::remove)
     }
 
-    fun invalidateUser(username: String) {
-        val marker = "|${username.lowercase(Locale.ROOT)}"
-        cache.keys.filter { it.contains(marker) }.forEach(cache::remove)
-    }
-
     fun invalidateTrack(artist: String, title: String) {
         val key = "track|${key(artist)}|${key(title)}"
         cache.keys.filter { it.startsWith(key) }.forEach(cache::remove)

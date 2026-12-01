@@ -13,7 +13,6 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.MediaType.Companion.toMediaType
-import org.json.JSONArray
 import org.json.JSONObject
 import com.tanos.inami.data.metadata.optStr
 import com.tanos.inami.network.http.HostRateLimitInterceptor
@@ -94,11 +93,6 @@ class MetadataHttp(private val client: OkHttpClient) {
     ): JSONObject? {
         val body = getText(url, headers, callTimeoutMs) ?: return null
         return runCatching { JSONObject(body) }.getOrNull()
-    }
-
-    fun getJsonArray(url: String, headers: Map<String, String> = emptyMap()): JSONArray? {
-        val body = getText(url, headers) ?: return null
-        return runCatching { JSONArray(body) }.getOrNull()
     }
 
     /**

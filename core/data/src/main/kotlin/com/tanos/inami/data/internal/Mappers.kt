@@ -2,7 +2,6 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.common.LibraryStreams
 import com.tanos.inami.database.CommentEntity
-import com.tanos.inami.database.MetadataCacheEntity
 import com.tanos.inami.database.PlaylistEntity
 import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.SongEntity
@@ -171,6 +170,3 @@ fun CommentEntity.toModel(): TrackComment = TrackComment(
     remoteId = remoteId,
     synced = synced,
 )
-
-fun MetadataCacheEntity.genreList(): List<String> =
-    genres.split(',').map { it.trim() }.filter { it.isNotEmpty() }

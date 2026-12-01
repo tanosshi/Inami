@@ -28,7 +28,6 @@ import com.tanos.inami.remote.backend.playhere.SavedCopyProvider
 import com.tanos.inami.remote.backend.playhere.StreamFromDeviceProvider
 import com.tanos.inami.remote.sync.RemoteSyncAction
 import com.tanos.inami.remote.sync.RemoteSyncCoordinator
-import com.tanos.inami.remote.sync.RemoteSyncProgress
 import com.tanos.inami.remote.sync.RemoteSyncSummary
 import com.tanos.inami.remote.transport.RemoteConnectionState
 import com.tanos.inami.remote.transport.RemoteCredential
@@ -189,11 +188,6 @@ class DefaultInamiSessionManager(
             merge(known, found, current, playing, others)
         }
             .stateIn(scope, SharingStarted.Eagerly, emptyList())
-
-    /** Sync progress of the active Remote device, for the first-sync indicator (FOCUS §111). */
-    val syncProgress: StateFlow<RemoteSyncProgress> =
-        active.flatMapLatest { it?.coordinator?.progress ?: flowOf(RemoteSyncProgress.Idle) }
-            .stateIn(scope, SharingStarted.Eagerly, RemoteSyncProgress.Idle)
 
     /** Running reconnect loops; at most one. Exposed for tests. */
     internal val activeReconnectLoops: StateFlow<Int> = reconnectLoops.asStateFlow()

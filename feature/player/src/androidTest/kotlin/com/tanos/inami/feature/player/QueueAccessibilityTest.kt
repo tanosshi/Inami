@@ -18,20 +18,6 @@ class QueueAccessibilityTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun queueScreenCurrentTrackExposesSelectedState() {
-        setContent {
-            QueueRow(
-                song = song,
-                isCurrent = true,
-                isPlaying = true,
-                onClick = {},
-            )
-        }
-
-        assertCurrentTrack()
-    }
-
-    @Test
     fun queueSheetCurrentTrackExposesSelectedState() {
         setContent {
             QueueSheetRow(

@@ -27,14 +27,6 @@ enum class SortOrder {
     SKIP_RATE_DESC,
 }
 
-enum class LibraryFilter {
-    SONGS,
-    ALBUMS,
-    ARTISTS,
-    GENRES,
-    PLAYLISTS,
-}
-
 enum class ScanSource {
     MEDIA_STORE,
     SAF_TREE,

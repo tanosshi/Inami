@@ -52,9 +52,3 @@ data class PlaylistImportItem(
     val matchedArtist: String? = null,
     val matchScore: Double? = null,
 )
-
-data class PlaylistTrack(
-    val playlistId: Long,
-    val songId: Long,
-    val position: Int,
-)

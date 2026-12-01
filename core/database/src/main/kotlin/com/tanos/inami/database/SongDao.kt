@@ -62,13 +62,6 @@ interface SongDao {
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
     suspend fun rows(query: RoomRawQuery): List<SongListRow>
 
-    /** Songs per folder URI (everything up to the last "/"), for the local folder browser. */
-    @Query(
-        "SELECT rtrim(mediaUri, replace(mediaUri, '/', '')) AS folderUri, COUNT(*) AS songCount FROM songs " +
-            "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' AND mediaUri NOT LIKE 'inami-stream:%' GROUP BY folderUri",
-    )
-    fun observeFolderCounts(): Flow<List<SongFolderCountRow>>
-
     @Query(
         "SELECT id, mediaUri, isSafSourced FROM songs " +
             "WHERE isDeleted = 0 AND isUnavailable = 0 AND mediaUri <> '' AND mediaUri NOT LIKE 'inami-stream:%'",
@@ -156,30 +149,6 @@ interface SongDao {
     )
     fun observeFolders(): Flow<List<FolderRow>>
 
-    @Query(
-        """
-        SELECT * FROM songs
-        WHERE isDeleted = 0 AND isUnavailable = 0
-          AND substr(mediaUri, 1, length(mediaUri) - length(displayName) - 1) = :folderPath
-        ORDER BY displayName COLLATE NOCASE ASC
-        """,
-    )
-    fun observeByFolder(folderPath: String): Flow<List<SongEntity>>
-
-
-    @Query(
-        """
-        SELECT s.id AS songId, s.title AS title, COUNT(p.id) AS playCount,
-               MAX(p.playedAtSec) AS lastPlayedSec
-        FROM songs s
-        JOIN play_events p ON p.songId = s.id
-        WHERE p.completed = 1 AND s.isDeleted = 0 AND s.isUnavailable = 0
-        GROUP BY s.id
-        ORDER BY playCount DESC, lastPlayedSec DESC
-        LIMIT :limit
-        """,
-    )
-    fun observeMostPlayed(limit: Int): Flow<List<SongPlayCountRow>>
 
 
     @Upsert
@@ -231,9 +200,6 @@ interface SongDao {
     @Query("UPDATE songs SET isDeleted = 0 WHERE mediaUri = :mediaUri")
     suspend fun undelete(mediaUri: String)
 
-    @Query("DELETE FROM songs WHERE isDeleted = 1")
-    suspend fun purgeDeleted()
-
     @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = :deletedAtSec WHERE id IN (:songIds)")
     suspend fun recycle(songIds: List<Long>, deletedAtSec: Long)
 
@@ -252,9 +218,6 @@ interface SongDao {
 
     @Query("DELETE FROM songs WHERE id IN (:songIds)")
     suspend fun purgeRecycled(songIds: List<Long>)
-
-    @Query("DELETE FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL AND dateDeletedSec < :cutoffSec")
-    suspend fun purgeExpired(cutoffSec: Long): Int
 
     @Query("SELECT * FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL AND dateDeletedSec < :cutoffSec")
     suspend fun getExpired(cutoffSec: Long): List<SongEntity>
@@ -292,8 +255,6 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE id IN (:songIds)")
     suspend fun deleteByIds(songIds: List<Long>)
 
-    @Query("SELECT COUNT(*) FROM songs WHERE isDeleted = 0 AND mediaUri LIKE 'content://media/%'")
-    suspend fun mediaStoreActiveCount(): Int
 }
 
 data class FolderRow(

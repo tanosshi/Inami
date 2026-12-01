@@ -15,13 +15,6 @@ object AmbienceIntents {
             .setAction(ACTION_OPEN_AMBIENCE)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
 
-    fun openAmbience(context: Context): PendingIntent = PendingIntent.getActivity(
-        context,
-        REQUEST_OPEN,
-        openAmbienceIntent(context),
-        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-    )
-
     fun quickPanelIntent(context: Context, startPlaying: Boolean = false): Intent = Intent(ACTION_QUICK_PANEL)
         .setPackage(context.packageName)
         .putExtra(EXTRA_START_PLAYING, startPlaying)
@@ -34,7 +27,6 @@ object AmbienceIntents {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    private const val REQUEST_OPEN = 0x414D
     private const val REQUEST_QUICK = 0x414E
     private const val REQUEST_QUICK_PLAY = 0x414F
 }
