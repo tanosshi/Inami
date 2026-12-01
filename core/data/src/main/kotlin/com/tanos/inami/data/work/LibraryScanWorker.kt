@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.tanos.inami.data.audio.AudioIndexController
 import com.tanos.inami.data.internal.SettingsDataStore
 import com.tanos.inami.data.internal.MediaStoreChangeTracker
 import com.tanos.inami.data.scan.LibraryIndexer
@@ -24,6 +25,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
     private val indexer: LibraryIndexer,
     private val settingsStore: SettingsDataStore,
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
+    private val audioIndex: AudioIndexController,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = runCatching {
@@ -49,6 +51,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(mediaStoreItems)
             hideDuplicatesIfEnabled()
+            runCatching { audioIndex.schedule() }
             return@runCatching Result.success()
         }
 
@@ -69,6 +72,9 @@ internal class LibraryScanWorker @AssistedInject constructor(
             runMetadataBackfillIfNeeded(items)
         }
         hideDuplicatesIfEnabled()
+        // A scan is the moment new songs appear: the audio index follows it so Smart Shuffle never ranks on nulls.
+        // Index bookkeeping must never fail a finished scan.
+        runCatching { audioIndex.schedule() }
         Result.success()
     }.getOrElse {
         indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
