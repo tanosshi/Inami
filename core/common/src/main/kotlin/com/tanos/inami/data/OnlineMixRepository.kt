@@ -16,6 +16,8 @@ data class OnlineMixRequest(
     val seedArtist: String,
     val kinds: Set<OnlineMixKind>,
     val excludedKeys: Set<String>,
+    /** Normalised titles already in the queue, so a pick never repeats a song that is about to play. */
+    val excludedTitles: Set<String> = emptySet(),
     val randomSeed: Long,
     /** Songs played or lined up around the seed, nearest first, so picks follow the session rather than one song. */
     val sessionSeeds: List<OnlineMixSeed> = emptyList(),

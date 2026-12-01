@@ -92,6 +92,43 @@ class AdaptivePolicyTest {
     }
 
     @Test
+    fun `races cut short by their deadline never switch a source off`() {
+        var state = AdaptiveState()
+        repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS + 20) {
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), failed = setOf("Kugou"))
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+    }
+
+    @Test
+    fun `one empty answer is not enough to switch a source off`() {
+        var state = AdaptiveState()
+        repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS) { index ->
+            state = race(
+                state,
+                useful = setOf("LRCLIB", "Genius", "NetEase"),
+                failed = if (index == AdaptivePolicy.SLOW_AFTER) emptySet() else setOf("Kugou"),
+            )
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+    }
+
+    @Test
+    fun `verdicts saved under the old miss rule are dropped`() {
+        var state = AdaptiveState()
+        repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS) {
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"))
+        }
+        assertEquals(SourceHealthStatus.OFF, state.status("Kugou"))
+
+        val migrated = AdaptivePolicy.migratedHealth(state)
+
+        assertEquals(SourceHealthStatus.HEALTHY, migrated.status("Kugou"))
+        assertEquals(AdaptiveState.HEALTH_VERSION, migrated.healthVersion)
+        assertTrue(migrated.changes.none { it.kind in setOf(AdaptiveChangeKind.SOURCE_OFF, AdaptiveChangeKind.SOURCE_SLOWED) })
+    }
+
+    @Test
     fun `a slowed source that answers again recovers`() {
         var state = AdaptiveState()
         repeat(AdaptivePolicy.SLOW_AFTER) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }

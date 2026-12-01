@@ -3,8 +3,6 @@ package com.tanos.inami.data
 interface SmartShuffleRepository {
     suspend fun createPlan(request: SmartShufflePlanRequest): SmartShufflePlan
 
-    suspend fun extendPlan(request: SmartShuffleExtendRequest): SmartShufflePlanExtension
-
     suspend fun selectLocalFallback(request: SmartShuffleFallbackRequest): SmartShuffleFallbackResult
 
     suspend fun recordTransition(event: SmartShuffleTransitionEvent)
@@ -20,12 +18,6 @@ data class SmartShufflePlanRequest(
     val queueGeneration: Long,
     val stableQueueId: String,
     val seed: Long,
-)
-
-data class SmartShuffleExtendRequest(
-    val request: SmartShufflePlanRequest,
-    val currentOrder: IntArray,
-    val smartPrefixEndExclusive: Int,
 )
 
 data class SmartShuffleFallbackRequest(
@@ -78,15 +70,6 @@ data class SmartShufflePlan(
     val orderedQueueIndices: IntArray,
     val smartPrefixLength: Int,
     val randomSeed: Long,
-    val reasonsByQueueIndex: Map<Int, SmartShuffleReason>,
-    val generatedAtEpochMs: Long,
-    val queueGeneration: Long,
-    val stableQueueId: String,
-)
-
-data class SmartShufflePlanExtension(
-    val orderedQueueIndices: IntArray,
-    val smartPrefixLength: Int,
     val reasonsByQueueIndex: Map<Int, SmartShuffleReason>,
     val generatedAtEpochMs: Long,
     val queueGeneration: Long,

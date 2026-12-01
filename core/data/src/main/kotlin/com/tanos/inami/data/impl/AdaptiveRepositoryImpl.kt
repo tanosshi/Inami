@@ -66,7 +66,7 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : AdaptiveRepository {
 
-    private val _state = MutableStateFlow(AdaptiveState())
+    private val _state = MutableStateFlow(AdaptiveState(healthVersion = AdaptiveState.HEALTH_VERSION))
     override val state: StateFlow<AdaptiveState> = _state.asStateFlow()
 
     private val loaded = CompletableDeferred<Unit>()
@@ -80,7 +80,11 @@ internal class AdaptiveRepositoryImpl @Inject constructor(
 
     init {
         scope.launch(ioDispatcher) {
-            load()?.let { _state.value = it }
+            load()?.let { restored ->
+                val migrated = AdaptivePolicy.migratedHealth(restored)
+                _state.value = migrated
+                if (migrated !== restored) save(migrated)
+            }
             loaded.complete(Unit)
             syncWarmWork(_state.value)
             delay(STARTUP_EVALUATE_DELAY_MS)

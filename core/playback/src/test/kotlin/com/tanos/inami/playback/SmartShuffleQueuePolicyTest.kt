@@ -54,9 +54,50 @@ class SmartShuffleQueuePolicyTest {
 
     @Test
     fun `pinned order keeps immediate next without randomizing remainder`() {
-        val order = SmartShuffleQueuePolicy.pinnedOrder(6, listOf(2), 4, listOf(1))
+        val order = SmartShuffleQueuePolicy.pinnedOrder(6, listOf(2), 4, listOf(1), plannedOrder = null)
 
         assertEquals(listOf(2, 4, 1, 0, 3, 5), order.toList())
+    }
+
+    @Test
+    fun `scheduling a pick keeps the planned order a permutation`() {
+        val mediaIds = listOf("a", "b", "c", "d", "e")
+        val order = intArrayOf(0, 3, 1, 4, 2)
+
+        val scheduled = SmartShuffleQueuePolicy.withScheduledPicks(
+            order = order,
+            currentIndex = 0,
+            mediaIds = mediaIds,
+            anchorsByPick = mapOf("d" to "a"),
+        )
+
+        assertTrue(SmartShuffleQueuePolicy.isPermutation(scheduled, mediaIds.size))
+        assertEquals(listOf(0, 3, 1, 4, 2), scheduled.toList())
+    }
+
+    @Test
+    fun `scheduled picks land immediately after their anchor`() {
+        val mediaIds = listOf("a", "b", "c", "d", "e")
+        val order = intArrayOf(0, 3, 2, 4, 1)
+
+        val scheduled = SmartShuffleQueuePolicy.withScheduledPicks(
+            order = order,
+            currentIndex = 0,
+            mediaIds = mediaIds,
+            anchorsByPick = linkedMapOf("d" to "a", "c" to "b"),
+        )
+
+        assertTrue(SmartShuffleQueuePolicy.isPermutation(scheduled, mediaIds.size))
+        assertEquals(listOf(0, 3, 4, 1, 2), scheduled.toList())
+    }
+
+    @Test
+    fun `pinned order leaves the planned queue behind the pinned song untouched`() {
+        val planned = intArrayOf(0, 2, 4, 1, 5, 3)
+
+        val order = SmartShuffleQueuePolicy.pinnedOrder(6, listOf(0), 2, listOf(3), plannedOrder = planned)
+
+        assertEquals(listOf(0, 2, 3, 4, 1, 5), order.toList())
     }
 
     @Test

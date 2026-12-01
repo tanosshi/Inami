@@ -67,7 +67,11 @@ internal class OnlineMixRepositoryImpl @Inject constructor(
                 emptyList()
             }
             val fresh = ideas
-                .filter { it.key !in owned && it.key !in request.excludedKeys }
+                .filter {
+                    it.key !in owned &&
+                        it.key !in request.excludedKeys &&
+                        it.title.trim().lowercase() !in request.excludedTitles
+                }
                 .distinctBy { it.key }
             val shortlist = fresh.take(SHORTLIST_SIZE)
                 .withIndex()
