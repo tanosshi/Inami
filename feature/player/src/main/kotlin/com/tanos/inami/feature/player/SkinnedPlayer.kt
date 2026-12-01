@@ -150,6 +150,29 @@ import androidx.compose.ui.unit.TextUnit
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
+// Sections (top-level declarations, file order — search the name):
+//   SkinModel
+//   SkinCallbacks
+//   SkinnedPortraitPlayer()
+//   GlassPortrait()
+//   GlassAction()
+//   GlassBottomAction()
+//   glassIcon()
+//   PlainPortrait()
+//   PlainActionRow()
+//   PlainBottomAction()
+//   PlainCircleAction()
+//   plainIcon()
+//   SectionSeparator()
+//   OneLineLyric()
+//   CoverRegion()
+//   glassTitleStyle()
+//   GlassTitleBase
+//   SeparatedActionGap
+//   plainTitleSize()
+//   GlassOutputDevice()
+//   PlainOutputDevice()
+
 internal class SkinModel(
     val state: PlayerUiState,
     val song: Song,

@@ -66,6 +66,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -104,7 +105,10 @@ internal fun SpecificEnrichmentSheet(
     val allCategories = remember(enabledGroups) { enabledGroups.mapTo(LinkedHashSet()) { it.customProviderCategory } }
     val chosenCount = selectedCategories.count { it in allCategories }
     val allSelected = allCategories.isNotEmpty() && chosenCount == allCategories.size
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
         Box(Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
@@ -399,7 +403,9 @@ fun MetadataEnricherSettingsScreen(
         allOptions intersect setOf(MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC, MetadataEnricherOption.COMMENTS_LAST_FM)
     }
     val enabledCustomCount = customProviders.count { it.enabled }
-    val selectedCount = selected.size + enabledCustomCount
+    // Persisted selections can include options the current groups no longer offer; count only the offered ones
+    // so the summary can never exceed providerCount ("25 of 24 sources selected").
+    val selectedCount = (selected intersect allOptions).size + enabledCustomCount
     val providerCount = allOptions.size + customProviders.size
     val allEnabled = selected.containsAll(allOptions) && customProviders.all { it.enabled }
     val youtubeEngineAgreed = youtubeEngineEnabled ||
@@ -615,11 +621,6 @@ fun MetadataEnricherSettingsScreen(
                                             } else null,
                                         )
                                     }
-                                    if (group.customProviderCategory == CustomProviderCategory.ARTIST_COVERS &&
-                                        MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in selected
-                                    ) {
-                                        WikimediaCreditsButton()
-                                    }
                                     groupCustomProviders.forEach { provider ->
                                         FilterChip(
                                             shape = MaterialTheme.shapes.extraLargeIncreased,
@@ -650,6 +651,13 @@ fun MetadataEnricherSettingsScreen(
                                                 )
                                             },
                                         )
+                                    }
+                                }
+                                if (group.customProviderCategory == CustomProviderCategory.ARTIST_COVERS &&
+                                    MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in selected
+                                ) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        WikimediaCreditsButton()
                                     }
                                 }
                             }

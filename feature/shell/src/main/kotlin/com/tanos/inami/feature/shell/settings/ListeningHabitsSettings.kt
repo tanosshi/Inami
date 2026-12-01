@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -47,11 +48,13 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.toShape
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -333,17 +336,25 @@ internal fun AutoPlaylistsSettings(
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val lastFmHistoryActive = readiness?.lastFm == LastFmHabitSource.READY
-    val anyEnabled = state.habits.autoPlaylists.isNotEmpty()
+    val enabledKinds = state.habits.autoPlaylists
+    val anyEnabled = enabledKinds.isNotEmpty()
+    val shortKinds = enabledKinds.count { kind -> state.autoPlaylists[kind]?.needsListening == true }
+    val summary = when {
+        !anyEnabled -> "Off. Turn one on and Inami fills it from your listening."
+        state.anyAutoPlaylistRefreshing -> "Updating…"
+        shortKinds == 0 -> "Updated daily. Edits are overwritten."
+        enabledKinds.size == 1 -> "The list explains what it is waiting for."
+        shortKinds == enabledKinds.size -> "Every list explains what it is waiting for."
+        else -> "$shortKinds of ${enabledKinds.size} explain what they are waiting for."
+    }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("Auto playlists", style = MaterialTheme.typography.titleSmall)
-                Text(
-                    "Updated daily. Edits are overwritten.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (shortKinds > 0) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
             AnimatedVisibility(
                 visible = anyEnabled,
                 enter = fadeIn(motion.effects()) + scaleIn(motion.spatial()),
@@ -379,7 +390,7 @@ internal fun AutoPlaylistsSettings(
                     index = index,
                     count = AutoPlaylistKind.entries.size,
                     kind = kind,
-                    enabled = kind in state.habits.autoPlaylists,
+                    enabled = kind in enabledKinds,
                     loaded = state.loaded,
                     status = state.autoPlaylists[kind] ?: AutoPlaylistStatus(),
                     suggestLastFm = kind.usesLastFmHistory && readiness != null && !lastFmHistoryActive,
@@ -387,8 +398,13 @@ internal fun AutoPlaylistsSettings(
                         haptic.toggleSwitch()
                         viewModel.setAutoPlaylistEnabled(kind, enabled)
                     },
+                    skipRankingActive = state.habits.skipAwareRanking,
                     onOpenLastFm = onOpenLastFm,
                     onRetry = { viewModel.refreshAutoPlaylist(kind) },
+                    onDisableSkipRanking = {
+                        haptic.toggleSwitch()
+                        viewModel.setSkipAwareRanking(false)
+                    },
                 )
             }
         }
@@ -406,9 +422,6 @@ internal fun AutoPlaylistsSettings(
     }
 }
 
-private val AutoPlaylistKind.usesLastFmHistory: Boolean
-    get() = this != AutoPlaylistKind.ON_REPEAT
-
 private val AutoPlaylistKind.icon: ImageVector
     get() = when (this) {
         AutoPlaylistKind.ON_REPEAT -> Icons.Rounded.Repeat
@@ -416,33 +429,104 @@ private val AutoPlaylistKind.icon: ImageVector
         AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> Icons.Rounded.CalendarMonth
     }
 
-private val AutoPlaylistKind.emptyHint: String
+private val AutoPlaylistKind.noMatchHeadline: String
     get() = when (this) {
-        AutoPlaylistKind.ON_REPEAT -> "Fills up once you play a song far more than usual."
-        AutoPlaylistKind.FORGOTTEN_FAVOURITES -> "Songs with a few plays come back here after 3 quiet months."
-        AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> "Songs you played this week in earlier years land here."
+        AutoPlaylistKind.ON_REPEAT -> "Nothing on repeat yet"
+        AutoPlaylistKind.FORGOTTEN_FAVOURITES -> "Nothing has gone quiet yet"
+        AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> "No memories for this week yet"
+    }
+
+private val AutoPlaylistKind.noMatchDetail: String
+    get() = when (this) {
+        AutoPlaylistKind.ON_REPEAT ->
+            "No song has 3 plays in the last 14 days. Plays past 30 seconds count."
+        AutoPlaylistKind.FORGOTTEN_FAVOURITES ->
+            "Songs need a few plays, then 3 months without one, before they come back here."
+        AutoPlaylistKind.THIS_WEEK_PAST_YEARS ->
+            "Needs plays from this same week in an earlier year, at least a year back."
     }
 
 private sealed interface AutoPlaylistLine {
     data object Off : AutoPlaylistLine
     data object Updating : AutoPlaylistLine
+    /** Switched on, but no run has finished since, so there is nothing to report yet. */
+    data object Pending : AutoPlaylistLine
     data class Failed(val message: String) : AutoPlaylistLine
-    data object Empty : AutoPlaylistLine
-    data class Filled(val songCount: Int, val updatedAtMs: Long) : AutoPlaylistLine
+    data class Empty(val gap: AutoPlaylistGap) : AutoPlaylistLine
+    data class Filled(val songCount: Int, val updatedAtMs: Long, val removal: String?) : AutoPlaylistLine
 }
+
+/** Why an enabled playlist stayed empty, so the row never answers "nothing" without a reason. */
+private sealed interface AutoPlaylistGap {
+    data class NoMatches(val lastFmMissing: Boolean) : AutoPlaylistGap
+    data class AllSkipped(val found: Int) : AutoPlaylistGap
+    data class AllExcluded(val found: Int) : AutoPlaylistGap
+}
+
+/** Enabled, settled, and still without a list: the row has something to explain. */
+private val AutoPlaylistStatus.needsListening: Boolean
+    get() = !refreshing && (failure != null || updatedAtMs == null || songCount == 0)
 
 private fun AutoPlaylistStatus.line(enabled: Boolean): AutoPlaylistLine {
     val updated = updatedAtMs
     return when {
         !enabled -> AutoPlaylistLine.Off
-        refreshing || updated == null -> AutoPlaylistLine.Updating
+        refreshing -> AutoPlaylistLine.Updating
         failure != null -> AutoPlaylistLine.Failed(failure.orEmpty())
-        songCount == 0 -> AutoPlaylistLine.Empty
-        else -> AutoPlaylistLine.Filled(songCount, updated)
+        updated == null -> AutoPlaylistLine.Pending
+        songCount == 0 -> AutoPlaylistLine.Empty(gap())
+        else -> AutoPlaylistLine.Filled(songCount, updated, removalNote())
     }
 }
 
-/** One auto playlist as a connected row: the switch, and a status line that replaces the description once it is on. */
+/** The last run's counts name the filter that emptied the list, so the copy never has to guess. */
+private fun AutoPlaylistStatus.gap(): AutoPlaylistGap = when {
+    report.found <= 0 -> AutoPlaylistGap.NoMatches(report.lastFmMissing)
+    report.skipped >= report.found -> AutoPlaylistGap.AllSkipped(report.found)
+    report.excluded >= report.found - report.skipped -> AutoPlaylistGap.AllExcluded(report.found)
+    else -> AutoPlaylistGap.NoMatches(report.lastFmMissing)
+}
+
+/** A short list says what it left behind, so it never reads as the whole picture. */
+private fun AutoPlaylistStatus.removalNote(): String? = when {
+    report.excluded > 0 && report.skipped > 0 -> "${report.excluded} left out · ${report.skipped} skipped"
+    report.excluded > 0 -> "${report.excluded} left out by your lists"
+    report.skipped > 0 -> "${report.skipped} dropped for early skips"
+    else -> null
+}
+
+private val AutoPlaylistGap.tone: AutoPlaylistNoticeTone
+    get() = when (this) {
+        is AutoPlaylistGap.NoMatches -> AutoPlaylistNoticeTone.QUIET
+        is AutoPlaylistGap.AllSkipped, is AutoPlaylistGap.AllExcluded -> AutoPlaylistNoticeTone.GUIDE
+    }
+
+private val AutoPlaylistGap.icon: ImageVector
+    get() = when (this) {
+        is AutoPlaylistGap.NoMatches -> Icons.Rounded.Info
+        is AutoPlaylistGap.AllSkipped -> Icons.Rounded.Warning
+        is AutoPlaylistGap.AllExcluded -> Icons.Rounded.Close
+    }
+
+private fun AutoPlaylistGap.headline(kind: AutoPlaylistKind): String = when (this) {
+    is AutoPlaylistGap.NoMatches -> kind.noMatchHeadline
+    is AutoPlaylistGap.AllSkipped -> "Every match was skipped early"
+    is AutoPlaylistGap.AllExcluded -> "Your leave-out lists hide every match"
+}
+
+private fun AutoPlaylistGap.detail(kind: AutoPlaylistKind, lastFmMissing: Boolean, lastFmHint: Boolean): String = when (this) {
+    is AutoPlaylistGap.NoMatches -> when {
+        lastFmMissing -> "${kind.noMatchDetail} Last.fm isn't connected, so plays outside Inami can't count."
+        lastFmHint -> "${kind.noMatchDetail} Your Last.fm history isn't downloaded yet, so older scrobbles can't count."
+        else -> kind.noMatchDetail
+    }
+    is AutoPlaylistGap.AllSkipped ->
+        "$found songs qualified, then skip-aware ranking dropped them all. Turn it off in Listening habits to keep them."
+    is AutoPlaylistGap.AllExcluded ->
+        "All $found songs it found are left out by the artists or genres below. Remove one to fill this list."
+}
+
+/** One auto playlist: a compact switch row, and a full-width explanation under it when the list came up short. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutoPlaylistCard(
@@ -453,12 +537,15 @@ private fun AutoPlaylistCard(
     loaded: Boolean,
     status: AutoPlaylistStatus,
     suggestLastFm: Boolean,
+    skipRankingActive: Boolean,
     onToggle: (Boolean) -> Unit,
     onOpenLastFm: () -> Unit,
     onRetry: () -> Unit,
+    onDisableSkipRanking: () -> Unit,
 ) {
     val motion = InamiMotion.current
-    val haptic = LocalHapticController.current
+    val line = status.line(enabled)
+    val explained = line == AutoPlaylistLine.Pending || line is AutoPlaylistLine.Empty || line is AutoPlaylistLine.Failed
     val iconContainer by animateColorAsState(
         if (enabled) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
         motion.effects(),
@@ -476,74 +563,193 @@ private fun AutoPlaylistCard(
         onClick = { onToggle(!enabled) },
         onClickLabel = if (enabled) "Turn off" else "Turn on",
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp)
-                .background(iconContainer, MaterialShapes.Cookie9Sided.toShape()),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(kind.icon, contentDescription = null, tint = iconColor)
-        }
-        Column(Modifier.weight(1f)) {
-            Text(kind.title, style = MaterialTheme.typography.titleMedium)
-            AnimatedContent(
-                targetState = status.line(enabled),
-                contentKey = { it::class },
-                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) using SizeTransform(clip = false) },
-                label = "autoPlaylistStatus",
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            ) { line ->
-                when (line) {
-                    AutoPlaylistLine.Off -> SupportingLine(kind.description)
-                    AutoPlaylistLine.Updating -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SupportingLine("Updating…")
-                        LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
-                    is AutoPlaylistLine.Failed -> Column {
-                        SupportingLine("Couldn't update: ${line.message}", color = MaterialTheme.colorScheme.error)
-                        TextButton(
-                            onClick = {
-                                haptic.quickClick()
-                                onRetry()
-                            },
-                            shapes = ButtonDefaults.shapes(),
-                            contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-                        ) {
-                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Text("Try again", modifier = Modifier.padding(start = 6.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(iconContainer, MaterialShapes.Cookie9Sided.toShape()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(kind.icon, contentDescription = null, tint = iconColor)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                    when (val shown = line) {
+                        AutoPlaylistLine.Off -> SupportingLine(kind.description)
+                        AutoPlaylistLine.Updating -> SupportingLine("Updating…")
+                        is AutoPlaylistLine.Filled -> {
+                            SupportingLine(
+                                "${shown.songCount} songs · ${
+                                    DateUtils.getRelativeTimeSpanString(
+                                        shown.updatedAtMs,
+                                        System.currentTimeMillis(),
+                                        DateUtils.MINUTE_IN_MILLIS,
+                                    )
+                                }",
+                            )
+                            shown.removal?.let { SupportingLine(it) }
                         }
+                        else -> Unit
                     }
-                    AutoPlaylistLine.Empty -> Column {
-                        SupportingLine(kind.emptyHint)
-                        if (suggestLastFm) {
-                            TextButton(
-                                onClick = {
-                                    haptic.quickClick()
-                                    onOpenLastFm()
-                                },
-                                shapes = ButtonDefaults.shapes(),
-                                contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
-                            ) {
-                                Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Text("Fill it from Last.fm history", modifier = Modifier.padding(start = 6.dp))
-                            }
-                        }
-                    }
-                    is AutoPlaylistLine.Filled -> SupportingLine(
-                        "${line.songCount} songs · ${
-                            DateUtils.getRelativeTimeSpanString(line.updatedAtMs, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
-                        }",
+                }
+                InamiSwitch(checked = enabled, onCheckedChange = null, enabled = loaded)
+            }
+            AnimatedVisibility(
+                visible = explained,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                Box(
+                    Modifier
+                        .semantics { liveRegion = LiveRegionMode.Polite }
+                        .pointerInput(Unit) { detectTapGestures { } },
+                ) {
+                    AutoPlaylistExplanation(
+                        line = line,
+                        kind = kind,
+                        suggestLastFm = suggestLastFm,
+                        skipRankingActive = skipRankingActive,
+                        onRetry = onRetry,
+                        onOpenLastFm = onOpenLastFm,
+                        onDisableSkipRanking = onDisableSkipRanking,
                     )
                 }
             }
+            if (line == AutoPlaylistLine.Updating) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
         }
-        InamiSwitch(checked = enabled, onCheckedChange = null, enabled = loaded)
+    }
+}
+
+/** The reason a row is short, with the one action that fills it. */
+@Composable
+private fun AutoPlaylistExplanation(
+    line: AutoPlaylistLine,
+    kind: AutoPlaylistKind,
+    suggestLastFm: Boolean,
+    skipRankingActive: Boolean,
+    onRetry: () -> Unit,
+    onOpenLastFm: () -> Unit,
+    onDisableSkipRanking: () -> Unit,
+) {
+    when (val shown = line) {
+        AutoPlaylistLine.Pending -> AutoPlaylistNotice(
+            icon = Icons.Rounded.Schedule,
+            tone = AutoPlaylistNoticeTone.CAUTION,
+            headline = "Not filled yet",
+            detail = "Inami builds this once a day, on battery.",
+            actionLabel = "Fill it now",
+            onAction = onRetry,
+        )
+        is AutoPlaylistLine.Failed -> AutoPlaylistNotice(
+            icon = Icons.Rounded.Warning,
+            tone = AutoPlaylistNoticeTone.ERROR,
+            headline = "Couldn't update",
+            detail = shown.message.ifBlank { "Inami couldn't build this list." },
+            actionLabel = "Try again",
+            onAction = onRetry,
+        )
+        is AutoPlaylistLine.Empty -> {
+            val gap = shown.gap
+            val lastFmMissing = (gap as? AutoPlaylistGap.NoMatches)?.lastFmMissing == true
+            val skipDropped = gap is AutoPlaylistGap.AllSkipped && skipRankingActive
+            AutoPlaylistNotice(
+                icon = gap.icon,
+                tone = gap.tone,
+                headline = gap.headline(kind),
+                detail = gap.detail(kind, lastFmMissing = lastFmMissing, lastFmHint = suggestLastFm),
+                actionLabel = when {
+                    skipDropped -> "Turn off skip-aware ranking"
+                    gap !is AutoPlaylistGap.NoMatches -> null
+                    lastFmMissing -> "Connect Last.fm"
+                    suggestLastFm -> "Last.fm settings"
+                    else -> null
+                },
+                actionIcon = if (skipDropped) Icons.Rounded.Tune else Icons.Rounded.History,
+                onAction = if (skipDropped) onDisableSkipRanking else onOpenLastFm,
+            )
+        }
+        else -> Unit
     }
 }
 
 @Composable
 private fun SupportingLine(text: String, color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = color)
+}
+
+private enum class AutoPlaylistNoticeTone { QUIET, GUIDE, CAUTION, ERROR }
+
+/** A contained explanation under a row: left aligned, full width, toned by how much it matters. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun AutoPlaylistNotice(
+    icon: ImageVector,
+    tone: AutoPlaylistNoticeTone,
+    headline: String,
+    detail: String,
+    actionLabel: String? = null,
+    actionIcon: ImageVector = Icons.Rounded.Refresh,
+    onAction: () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val container = when (tone) {
+        AutoPlaylistNoticeTone.QUIET -> colors.surfaceContainerHighest
+        AutoPlaylistNoticeTone.GUIDE -> colors.tertiaryContainer
+        AutoPlaylistNoticeTone.CAUTION -> colors.secondaryContainer
+        AutoPlaylistNoticeTone.ERROR -> colors.errorContainer
+    }
+    val content = when (tone) {
+        AutoPlaylistNoticeTone.QUIET -> colors.onSurfaceVariant
+        AutoPlaylistNoticeTone.GUIDE -> colors.onTertiaryContainer
+        AutoPlaylistNoticeTone.CAUTION -> colors.onSecondaryContainer
+        AutoPlaylistNoticeTone.ERROR -> colors.onErrorContainer
+    }
+    val haptic = LocalHapticController.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = container,
+        contentColor = content,
+        shape = MaterialTheme.shapes.medium,
+    ) {
+        Column(
+            modifier = Modifier.padding(
+                start = 14.dp,
+                end = 8.dp,
+                top = 12.dp,
+                bottom = if (actionLabel == null) 12.dp else 2.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
+                Icon(icon, contentDescription = null, modifier = Modifier.padding(top = 2.dp).size(18.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(headline, style = MaterialTheme.typography.titleSmallEmphasized)
+                    Text(detail, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (actionLabel != null) {
+                TextButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onAction()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.TextButtonWithIconContentPadding,
+                    colors = ButtonDefaults.textButtonColors(contentColor = content),
+                ) {
+                    Icon(actionIcon, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(actionLabel, modifier = Modifier.padding(start = 6.dp))
+                }
+            }
+        }
+    }
 }
 
 private enum class ExclusionKind(val title: String, val addLabel: String, val emptyLabel: String) {

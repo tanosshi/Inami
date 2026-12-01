@@ -7,13 +7,19 @@ import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
+enum class BulkPlaylistSource {
+    YOUTUBE,
+    SPOTIFY,
+}
+
 data class BulkPlaylistRequest(
     val input: String,
+    val source: BulkPlaylistSource,
     val playlistId: String?,
     val canonicalUrl: String?,
     val validationError: String?,
 ) {
-    val key: String = playlistId ?: "invalid:${input.hashCode()}"
+    val key: String = playlistId?.let { "${source.name.lowercase()}:$it" } ?: "invalid:${input.hashCode()}"
 }
 
 enum class BulkPlaylistImportStatus {
@@ -27,6 +33,9 @@ data class BulkPlaylistImportItem(
     val request: BulkPlaylistRequest,
     val status: BulkPlaylistImportStatus = BulkPlaylistImportStatus.PENDING,
     val playlist: YouTubeMusicPlaylist? = null,
+    /** Set when the imported playlist lives in the local library (Spotify links match onto online tracks). */
+    val localPlaylistId: Long? = null,
+    val note: String? = null,
     val error: String? = null,
 )
 
@@ -42,7 +51,7 @@ internal fun parseBulkPlaylistRequests(raw: String): List<BulkPlaylistRequest> {
         .filter(String::isNotBlank)
         .map { input -> parsePlaylistRequest(input) }
         .filter { request ->
-            request.playlistId == null || seenIds.add(request.playlistId)
+            request.playlistId == null || seenIds.add(request.key)
         }
         .toList()
 }
@@ -74,12 +83,21 @@ internal fun playlistListEntries(
 }
 
 private fun parsePlaylistRequest(input: String): BulkPlaylistRequest {
+    spotifyPlaylistId(input)?.let { playlistId ->
+        return BulkPlaylistRequest(
+            input = input,
+            source = BulkPlaylistSource.SPOTIFY,
+            playlistId = playlistId,
+            canonicalUrl = "https://open.spotify.com/playlist/$playlistId",
+            validationError = null,
+        )
+    }
     val uri = runCatching { URI(input) }.getOrNull()
         ?: return invalidRequest(input, "Invalid URL")
     val host = uri.host?.lowercase()
         ?: return invalidRequest(input, "URL has no host")
     if (host != "youtu.be" && host != "youtube.com" && !host.endsWith(".youtube.com")) {
-        return invalidRequest(input, "Not a YouTube playlist URL")
+        return invalidRequest(input, "Not a YouTube or Spotify playlist link")
     }
     val playlistId = uri.rawQuery
         ?.split('&')
@@ -98,14 +116,24 @@ private fun parsePlaylistRequest(input: String): BulkPlaylistRequest {
         ?: return invalidRequest(input, "Missing or invalid playlist ID")
     return BulkPlaylistRequest(
         input = input,
+        source = BulkPlaylistSource.YOUTUBE,
         playlistId = playlistId,
         canonicalUrl = "https://music.youtube.com/playlist?list=$playlistId",
         validationError = null,
     )
 }
 
+private val SPOTIFY_PLAYLIST_URL = Regex(
+    "(?:https?://open\\.spotify\\.com/(?:intl-[a-z]{2,}/)?(?:user/[^/?#]+/|embed/)?playlist/|spotify:playlist:)([A-Za-z0-9]{22})",
+    RegexOption.IGNORE_CASE,
+)
+
+private fun spotifyPlaylistId(input: String): String? =
+    SPOTIFY_PLAYLIST_URL.find(input)?.groupValues?.getOrNull(1)
+
 private fun invalidRequest(input: String, reason: String) = BulkPlaylistRequest(
     input = input,
+    source = BulkPlaylistSource.YOUTUBE,
     playlistId = null,
     canonicalUrl = null,
     validationError = reason,

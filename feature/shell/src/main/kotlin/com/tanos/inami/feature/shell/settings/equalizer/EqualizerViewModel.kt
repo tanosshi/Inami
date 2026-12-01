@@ -61,6 +61,17 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// Sections (top-level declarations, file order — search the name):
+//   ListeningComparison
+//   EqualizerBaseState
+//   EqualizerContentBase
+//   ListeningSignals
+//   ListeningControlState
+//   EqualizerIoState
+//   EqualizerUiState
+//   PlaybackSnapshot
+//   EqualizerViewModel
+
 enum class ListeningComparison { ORIGINAL, A, B }
 
 private const val MAX_EDITOR_UNDO = 30
@@ -275,6 +286,40 @@ class EqualizerViewModel @Inject constructor(
     fun setEnabled(enabled: Boolean) {
         runtime.submit(editorState.value.workingPreset, enabled)
         launchAction { repository.setEnabled(enabled) }
+    }
+
+    /**
+     * Applies a downloaded AutoEq parametric profile as the current draft, keeping the undo stack and
+     * leaving saving to the user; the preset id is fresh so "Save" creates it instead of overwriting.
+     */
+    fun applyAutoEqProfile(label: String, profileText: String) = launchAction {
+        val preview = importExportManager.previewImport(
+            fileName = "${label.take(240)} ParametricEQ.txt",
+            bytes = profileText.encodeToByteArray(),
+        )
+        val imported = preview.presets.firstOrNull() ?: error("This AutoEq profile had no filters")
+        val applied = imported.copy(
+            id = "autoeq:${UUID.randomUUID()}",
+            name = label.take(100).ifBlank { imported.name },
+            description = "AutoEq parametric profile · ${preview.formatName}",
+        )
+        val editor = editorState.value
+        editorState.value = editor.copy(
+            sourcePresetId = applied.id,
+            sourcePresetKind = PresetKind.USER,
+            workingPreset = applied,
+            selectedBandId = applied.bands.firstOrNull()?.id,
+            soloBandId = null,
+            undoStack = (editor.undoStack + editor.workingPreset).takeLast(MAX_EDITOR_UNDO),
+            curveFitRmsErrorDb = null,
+            curveFitMaximumErrorDb = null,
+            editorMessage = "AutoEq profile applied",
+        )
+        if (!repository.state.first().enabled) {
+            runtime.submit(applied, true)
+            repository.setEnabled(true)
+        }
+        applyListeningComparison()
     }
 
     fun requestPresetSelection(id: String) {

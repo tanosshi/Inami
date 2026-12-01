@@ -170,6 +170,16 @@ import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
+// Sections (top-level declarations, file order — search the name):
+//   InamiShell()
+//   InamiShellContent()
+//   PlayerFreshMixChip()
+//   PlayerSheetPill()
+//   ShellMiniPlayer()
+//   LocalOverlayBottomClearance
+//   AnimatedScreen()
+//   FullScreenOverlay()
+
 @Composable
 fun InamiShell(
     settings: AppSettings,

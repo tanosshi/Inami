@@ -92,6 +92,11 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
+// Sections (top-level declarations, file order — search the name):
+//   LastFmRepositoryImpl
+//   LastFmProfileSections
+//   mergeLastFmProfileState()
+
 @Singleton
 internal class LastFmRepositoryImpl @Inject constructor(
     private val api: LastFmApi,

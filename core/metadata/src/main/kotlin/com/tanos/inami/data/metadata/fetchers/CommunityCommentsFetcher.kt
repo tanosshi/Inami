@@ -5,7 +5,10 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.CommentProvider
 import com.tanos.inami.data.CommunityCommentsFetchResult
 import com.tanos.inami.data.CommentServiceAttempt
+import com.tanos.inami.data.SourceHealthGate
 import com.tanos.inami.data.metadata.metaSimilarity
+import com.tanos.inami.model.SourceHealthStatus
+import com.tanos.inami.model.SourceOutcome
 import com.tanos.inami.network.comments.OnlineCommentCandidate
 import com.tanos.inami.network.comments.OnlineCommentService
 import com.tanos.inami.network.comments.OnlineCommentSource
@@ -13,8 +16,10 @@ import com.tanos.inami.network.comments.OnlineCommentsPage
 import com.tanos.inami.data.metadata.sources.ShoutboxFetchResult
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.tanos.inami.model.MetadataEnricherOption
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 
 internal interface OnlineCommentGateway {
@@ -54,6 +59,7 @@ internal fun interface LastFmCommentGateway {
 class CommunityCommentsFetcher internal constructor(
     private val online: OnlineCommentGateway,
     private val lastFm: LastFmCommentGateway?,
+    private val health: SourceHealthGate = SourceHealthGate.None,
 ) {
     fun fetch(
         artist: String,
@@ -69,17 +75,18 @@ class CommunityCommentsFetcher internal constructor(
             )
         }
 
-        val youtube = if (online.supports(OnlineCommentService.YOUTUBE) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)) {
-            fetchYouTube(artist, title, sourceUrl)
-        } else null
-        val soundCloud = if (online.supports(OnlineCommentService.SOUNDCLOUD) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)) {
-            fetchSoundCloud(artist, title)
-        } else null
-        val lastFm = if (this.lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
-            fetchLastFm(artist, title)
-        } else null
+        val configured = configuredServices(artist, title, sourceUrl, enabledOptions)
+        val active = configured
+            .filter { health.status(HEALTH_AREA, it.first) != SourceHealthStatus.OFF }
+            .ifEmpty { configured }
+            .sortedBy { if (health.status(HEALTH_AREA, it.first) == SourceHealthStatus.SLOWED) 1 else 0 }
+            .mapTo(HashSet()) { it.first }
+        val youtube = if (YOUTUBE_SERVICE in active) fetchYouTube(artist, title, sourceUrl) else null
+        val soundCloud = if (SOUNDCLOUD_SERVICE in active) fetchSoundCloud(artist, title) else null
+        val lastFm = if (LAST_FM_SERVICE in active) fetchLastFm(artist, title) else null
 
         val results = listOfNotNull(youtube, soundCloud, lastFm)
+        reportOutcomes(results)
         val attempts = results.map { it.attempt }
         val allComments = results.flatMap { it.comments }
             .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
@@ -114,25 +121,23 @@ class CommunityCommentsFetcher internal constructor(
             return@channelFlow
         }
 
-        val providers = mutableListOf<suspend () -> ProviderResult?>()
-        if (online.supports(OnlineCommentService.YOUTUBE) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)) {
-            providers.add { fetchYouTube(artist, title, sourceUrl) }
-        }
-        if (online.supports(OnlineCommentService.SOUNDCLOUD) && (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)) {
-            providers.add { fetchSoundCloud(artist, title) }
-        }
-        if (lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
-            providers.add { fetchLastFm(artist, title) }
-        }
+        val configured = configuredServices(artist, title, sourceUrl, enabledOptions)
+        val providers = configured
+            .filter { health.status(HEALTH_AREA, it.first) != SourceHealthStatus.OFF }
+            .ifEmpty { configured }
+            .sortedBy { if (health.status(HEALTH_AREA, it.first) == SourceHealthStatus.SLOWED) 1 else 0 }
 
         val accumulatedComments = mutableListOf<EnrichedComment>()
         val accumulatedGroups = mutableMapOf<CommentProvider, List<EnrichedComment>>()
         val accumulatedAttempts = mutableListOf<CommentServiceAttempt>()
+        val outcomes = java.util.Collections.synchronizedMap(mutableMapOf<String, SourceOutcome>())
 
-        providers.forEach { provider ->
+        val jobs = providers.map { (service, provider) ->
             launch {
+                if (health.status(HEALTH_AREA, service) == SourceHealthStatus.SLOWED) delay(COMMENT_SLOWED_HEAD_START_MS)
                 val result = provider()
                 if (result != null) {
+                    outcomes[service] = if (result.comments.isNotEmpty()) SourceOutcome.USEFUL else SourceOutcome.EMPTY
                     synchronized(accumulatedComments) {
                         accumulatedComments.addAll(result.comments)
                         if (result.comments.isNotEmpty()) {
@@ -153,6 +158,34 @@ class CommunityCommentsFetcher internal constructor(
                 }
             }
         }
+        jobs.joinAll()
+        if (outcomes.isNotEmpty()) health.reportRace(HEALTH_AREA, outcomes.toMap())
+    }
+
+    private fun configuredServices(
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+        enabledOptions: Set<MetadataEnricherOption>?,
+    ): List<Pair<String, suspend () -> ProviderResult?>> = buildList {
+        if (online.supports(OnlineCommentService.YOUTUBE) &&
+            (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)
+        ) {
+            add(YOUTUBE_SERVICE to { fetchYouTube(artist, title, sourceUrl) })
+        }
+        if (online.supports(OnlineCommentService.SOUNDCLOUD) &&
+            (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)
+        ) {
+            add(SOUNDCLOUD_SERVICE to { fetchSoundCloud(artist, title) })
+        }
+        if (lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
+            add(LAST_FM_SERVICE to { fetchLastFm(artist, title) })
+        }
+    }
+
+    private fun reportOutcomes(results: List<ProviderResult>) {
+        val outcomes = results.associate { it.service to if (it.comments.isNotEmpty()) SourceOutcome.USEFUL else SourceOutcome.EMPTY }
+        if (outcomes.isNotEmpty()) health.reportRace(HEALTH_AREA, outcomes)
     }
 
     private fun fetchYouTube(artist: String, title: String, sourceUrl: String?): ProviderResult {
@@ -278,6 +311,8 @@ class CommunityCommentsFetcher internal constructor(
     }
 
     companion object {
+        const val HEALTH_AREA = "comments"
+        const val COMMENT_SLOWED_HEAD_START_MS = 600L
         const val YOUTUBE_SERVICE = "YouTube"
         const val SOUNDCLOUD_SERVICE = "SoundCloud"
         const val LAST_FM_SERVICE = "Last.fm"

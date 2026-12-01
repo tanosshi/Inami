@@ -43,6 +43,17 @@ enum class HomeRange(val label: String, val shortLabel: String, val days: Long?,
     ALL_TIME("All time", "All time", null, LastFmPeriod.OVERALL),
     ;
 
+    /** The window as it reads after a section name: "Top artists this week", "Top artists past 3 months". */
+    val sectionSuffix: String
+        get() = when (this) {
+            WEEK -> "this week"
+            MONTH -> "this month"
+            THREE_MONTHS -> "past 3 months"
+            SIX_MONTHS -> "past 6 months"
+            YEAR -> "this year"
+            ALL_TIME -> "all time"
+        }
+
     /** Start of the window in epoch seconds, or null for all time. */
     fun sinceSec(nowSec: Long): Long? = days?.let { nowSec - it * SECONDS_PER_DAY }
 

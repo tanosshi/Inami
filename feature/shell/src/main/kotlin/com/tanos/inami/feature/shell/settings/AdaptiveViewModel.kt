@@ -10,6 +10,7 @@ import com.tanos.inami.model.CacheWarmReport
 import com.tanos.inami.model.WeeklyHabit
 import com.tanos.inami.model.AdaptiveSuggestion
 import com.tanos.inami.model.AdaptiveSuggestionKind
+import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealth
 import com.tanos.inami.model.SourceHealthStatus
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -28,6 +29,9 @@ import javax.inject.Inject
 data class AdaptiveSourceUi(val key: String, val name: String, val health: SourceHealth)
 
 @Immutable
+data class AdaptiveSourceAreaUi(val area: String, val title: String, val sources: List<AdaptiveSourceUi>)
+
+@Immutable
 data class AdaptiveUi(
     val enabled: Boolean,
     val telemetryEnabled: Boolean,
@@ -35,7 +39,7 @@ data class AdaptiveUi(
     val changes: List<AdaptiveChange>,
     val unseenChanges: Int,
     val seenUpToMs: Long,
-    val lyricsSources: List<AdaptiveSourceUi>,
+    val sourceAreas: List<AdaptiveSourceAreaUi>,
     val shortcuts: List<SettingsCategory>,
     val habits: List<WeeklyHabit>,
     val roughHours: List<Int>,
@@ -57,6 +61,7 @@ class AdaptiveViewModel @Inject constructor(
         val skipAware: Boolean,
         val smartShuffle: Boolean,
         val wifiOnlyDownloads: Boolean,
+        val ambienceSound: AmbienceSound,
     )
 
     private val busy = MutableStateFlow<Set<String>>(emptySet())
@@ -72,6 +77,7 @@ class AdaptiveViewModel @Inject constructor(
                     skipAware = it.listeningHabits.skipAwareRanking,
                     smartShuffle = it.smartShuffleEnabled,
                     wifiOnlyDownloads = it.downloadOnWifiOnly,
+                    ambienceSound = it.ambience.sound,
                 )
             }
             .distinctUntilChanged(),
@@ -88,14 +94,23 @@ class AdaptiveViewModel @Inject constructor(
                     AdaptiveSuggestionKind.SKIP_AWARE_RANKING -> facts.skipAware
                     AdaptiveSuggestionKind.SMART_SHUFFLE -> facts.smartShuffle
                     AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS -> facts.wifiOnlyDownloads
+                    AdaptiveSuggestionKind.AMBIENCE_SOUND -> facts.ambienceSound.ordinal == it.value
                 }
             },
             changes = state.changes,
             unseenChanges = state.unseenChanges,
             seenUpToMs = state.seenUpToMs,
-            lyricsSources = state.sourcesIn(LYRICS_AREA)
-                .map { (name, health) -> AdaptiveSourceUi("$LYRICS_AREA:$name", name, health) }
-                .sortedWith(compareBy<AdaptiveSourceUi> { it.health.status.order() }.thenByDescending { it.health.usefulCount }.thenBy { it.name }),
+            sourceAreas = SOURCE_AREAS.mapNotNull { (area, title) ->
+                state.sourcesIn(area)
+                    .map { (name, health) -> AdaptiveSourceUi("$area:$name", name, health) }
+                    .sortedWith(
+                        compareBy<AdaptiveSourceUi> { it.health.status.order() }
+                            .thenByDescending { it.health.usefulCount }
+                            .thenBy { it.name },
+                    )
+                    .takeIf { it.isNotEmpty() }
+                    ?.let { AdaptiveSourceAreaUi(area, title, it) }
+            },
             shortcuts = state.shortcuts.mapNotNull(SettingsCategory::fromTitle)
                 .filter { it != SettingsCategory.DIAGNOSTICS }
                 .take(SHORTCUTS),
@@ -145,7 +160,12 @@ class AdaptiveViewModel @Inject constructor(
     }
 
     private companion object {
-        const val LYRICS_AREA = "lyrics"
+        val SOURCE_AREAS = listOf(
+            "lyrics" to "Lyrics sources",
+            "covers" to "Cover sources",
+            "comments" to "Comment sources",
+            "search" to "Search sources",
+        )
         const val SHORTCUTS = 3
     }
 }

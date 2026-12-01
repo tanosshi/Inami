@@ -179,6 +179,17 @@ import com.tanos.inami.model.visualPreviousSong
 import com.tanos.inami.playback.analysis.WaveformData
 import kotlinx.coroutines.delay
 
+// Sections (top-level declarations, file order — search the name):
+//   NowPlayingScreen()
+//   SeekBar()
+//   icon()
+//   isActive()
+//   displayLabel()
+//   LyricsSourcesDialog()
+//   ActionButtonVariant
+//   PlayerActionButton()
+//   CenterTopBarWithDeviceHeight
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NowPlayingScreen(

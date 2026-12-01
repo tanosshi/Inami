@@ -549,6 +549,7 @@ class HomeViewModel @Inject constructor(
             tasteBlendsLastFm = taste.blendsLastFm,
             quickPicks = quickPicks,
             quickPlaylists = playlists,
+            sectionRanges = shown,
             settlingSections = shown.filter { (section, range) -> wanted[section] != range }.keys,
         )
     }
@@ -803,6 +804,8 @@ data class HomeUiState(
     val onlineOrigins: Set<HomeDataSource> = emptySet(),
     val resolvingSongIds: Set<Long> = emptySet(),
     val newReleases: NewReleaseState = NewReleaseState(),
+    /** The listening window each section currently ranks from, so its title can name it. */
+    val sectionRanges: Map<HomeSection, HomeRange> = emptyMap(),
     /** Sections still showing an earlier range while the newly picked one is ranked. */
     val settlingSections: Set<HomeSection> = emptySet(),
 )

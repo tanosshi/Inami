@@ -103,6 +103,25 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.HorizontalDivider
 import kotlinx.coroutines.launch
 
+// Sections (top-level declarations, file order — search the name):
+//   CollectionDetailKind
+//   CollectionDetailPresentation()
+//   CollectionHero()
+//   CollectionPlayActions()
+//   CollectionMetadata()
+//   SongDetailList()
+//   missingSongItems()
+//   CollectionSongRow()
+//   ArtistOnlineSongRow()
+//   DETAIL_ROW_HEIGHT
+//   EmptyCollection()
+//   ArtistDetailPresentation()
+//   ArtistDetailColumn()
+//   ArtistSectionHeader()
+//   rankedArtistSongs()
+//   orZero()
+//   formatDuration()
+
 enum class CollectionDetailKind { Album, Playlist }
 
 @Composable

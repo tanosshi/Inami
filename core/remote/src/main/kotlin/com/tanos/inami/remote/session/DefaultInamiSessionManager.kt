@@ -72,6 +72,9 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
+// Sections (top-level declarations, file order — search the name):
+//   DefaultInamiSessionManager
+
 /**
  * Default [InamiSessionManager] (FOCUS §9-10, §24, §57-67, §98-103, §114, §128).
  *

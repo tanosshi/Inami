@@ -13,6 +13,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -75,6 +76,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +85,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.feature.shell.R
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -91,6 +95,7 @@ import com.tanos.inami.designsystem.component.predictiveBack
 import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
+import com.tanos.inami.model.EqualizerAssignmentTargetType
 import com.tanos.inami.model.EqualizerPreset
 import com.tanos.inami.model.EqualizerUiMode
 import com.tanos.inami.model.formatGain
@@ -106,6 +111,7 @@ fun EqualizerRoute(
         if (viewModel.requestNavigateUp()) onNavigateUp()
     }
     val backPreview = rememberPredictiveBack(onBack = requestNavigateUp)
+    var showAutoEq by rememberSaveable { mutableStateOf(false) }
     DisposableEffect(viewModel) {
         viewModel.setScreenVisible(true)
         viewModel.startListeningLab()
@@ -129,6 +135,7 @@ fun EqualizerRoute(
             onUiModeChange = viewModel::setUiMode,
             onSave = { viewModel.requestSave() },
             onRevert = viewModel::revertChanges,
+            onOpenAutoEq = { showAutoEq = true },
             graphEditor = {
                 val spectrum by viewModel.spectrum.collectAsStateWithLifecycle()
                 EqualizerInteractiveGraph(state.copy(spectrum = spectrum), viewModel, Modifier.fillMaxWidth())
@@ -143,6 +150,19 @@ fun EqualizerRoute(
             },
             assignments = { AssignmentSection(state, viewModel) },
             importExport = { ImportExportSection(state, viewModel) },
+        )
+    }
+    if (showAutoEq) {
+        AutoEqSheet(
+            // Only headphones, USB DACs and Bluetooth outputs can name a model worth searching for.
+            detectedName = state.outputRoute.takeIf { route ->
+                route.assignmentKeys.any { (type, _) -> type != EqualizerAssignmentTargetType.OUTPUT_DEVICE }
+            }?.label,
+            onApply = { label, profileText ->
+                viewModel.applyAutoEqProfile(label, profileText)
+                showAutoEq = false
+            },
+            onDismiss = { showAutoEq = false },
         )
     }
     if (state.saveDialogVisible) {
@@ -163,6 +183,7 @@ fun EqualizerScreen(
     onUiModeChange: (EqualizerUiMode) -> Unit,
     onSave: () -> Unit,
     onRevert: () -> Unit,
+    onOpenAutoEq: () -> Unit,
     graphEditor: @Composable () -> Unit,
     listeningLab: @Composable () -> Unit,
     frequencyEditor: @Composable () -> Unit,
@@ -181,7 +202,10 @@ fun EqualizerScreen(
                 title = "Equalizer",
                 onNavigateUp = onNavigateUp,
                 navigationLabel = "Navigate up",
-                actions = { PowerToggle(enabled, onEnabledChange) },
+                actions = {
+                    AutoEqButton(onOpenAutoEq)
+                    PowerToggle(enabled, onEnabledChange)
+                },
             )
         },
     ) { padding ->
@@ -232,6 +256,32 @@ fun EqualizerScreen(
                 item(key = "editor") { Box(Modifier.alpha(editorAlpha)) { frequencyEditor() } }
                 item(key = "assignments") { assignments() }
                 item(key = "io") { importExport() }
+            }
+        }
+    }
+}
+
+/** AutoEq entry point beside the power toggle: the brand lockup on a tonal surface. */
+@Composable
+private fun AutoEqButton(onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    InamiTooltip("Browse AutoEq profiles") {
+        Surface(
+            onClick = { haptic.quickClick(); onClick() },
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.padding(end = 8.dp),
+        ) {
+            Box(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_autoeq_logo),
+                    contentDescription = "Browse AutoEq profiles",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.height(18.dp),
+                )
             }
         }
     }

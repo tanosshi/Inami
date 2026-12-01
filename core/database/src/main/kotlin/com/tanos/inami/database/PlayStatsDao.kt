@@ -2,6 +2,7 @@ package com.tanos.inami.database
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.Transaction
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
 
@@ -11,6 +12,37 @@ import kotlinx.coroutines.flow.Flow
  */
 private const val COMPLETED_PLAYS_PER_SONG =
     "SELECT songId, COUNT(*) AS plays, MAX(playedAtSec) AS lastPlayedSec FROM play_events WHERE completed = 1 GROUP BY songId"
+
+private const val RECAP_YEAR = "CAST(strftime('%Y', :playedAtSec, 'unixepoch', 'localtime') AS INTEGER)"
+private const val RECAP_TITLE = "COALESCE(:title, (SELECT title FROM songs WHERE songs.id = :songId), '')"
+private const val RECAP_ARTIST = "COALESCE(:artist, (SELECT artist FROM songs WHERE songs.id = :songId), '')"
+private const val RECAP_TRACK_KEY = "lower(trim($RECAP_ARTIST)) || char(31) || lower(trim($RECAP_TITLE))"
+
+private const val RECAP_SLOT_SQL =
+    "INSERT OR IGNORE INTO recap_song_stats (" +
+        "year, trackKey, songId, title, artist, album, durationMs, starts, plays, skips, earlySkips, msPlayed, " +
+        "firstPlayedSec, lastPlayedSec, sourceUrl" +
+        ") VALUES (" +
+        "$RECAP_YEAR, $RECAP_TRACK_KEY, :songId, $RECAP_TITLE, $RECAP_ARTIST, " +
+        "COALESCE(:album, (SELECT album FROM songs WHERE songs.id = :songId)), " +
+        "CASE WHEN :durationMs > 0 THEN :durationMs " +
+        "ELSE COALESCE((SELECT durationMs FROM songs WHERE songs.id = :songId), 0) END, " +
+        "0, 0, 0, 0, 0, :playedAtSec, :playedAtSec, :sourceUrl" +
+        ")"
+
+private const val RECAP_ADD_SQL =
+    "UPDATE recap_song_stats SET " +
+        "songId = CASE WHEN :songId > 0 THEN :songId ELSE songId END, " +
+        "title = CASE WHEN $RECAP_TITLE <> '' THEN $RECAP_TITLE ELSE title END, " +
+        "artist = CASE WHEN $RECAP_ARTIST <> '' THEN $RECAP_ARTIST ELSE artist END, " +
+        "album = COALESCE(:album, (SELECT album FROM songs WHERE songs.id = :songId), album), " +
+        "durationMs = CASE WHEN :durationMs > 0 THEN :durationMs ELSE durationMs END, " +
+        "starts = starts + 1, plays = plays + :plays, skips = skips + :skips, " +
+        "earlySkips = earlySkips + :earlySkips, msPlayed = msPlayed + :msPlayed, " +
+        "firstPlayedSec = MIN(firstPlayedSec, :playedAtSec), " +
+        "lastPlayedSec = MAX(lastPlayedSec, :playedAtSec), " +
+        "sourceUrl = COALESCE(:sourceUrl, sourceUrl) " +
+        "WHERE year = $RECAP_YEAR AND trackKey = $RECAP_TRACK_KEY"
 
 @Dao
 interface PlayStatsDao {
@@ -40,6 +72,67 @@ interface PlayStatsDao {
 
     @Insert
     suspend fun recordAll(events: List<PlayEventEntity>): List<Long>
+
+    /**
+     * One listen: the history row and its year's recap row move together, so the recap can never be
+     * missing a play the history has, or the other way round.
+     */
+    @Transaction
+    suspend fun recordPlay(event: PlayEventEntity) {
+        if (event.title != null) {
+            record(event)
+        } else {
+            recordWithDetails(event.songId, event.playedAtSec, event.msPlayed, event.completed)
+        }
+        insertRecapSlot(
+            songId = event.songId,
+            playedAtSec = event.playedAtSec,
+            title = event.title,
+            artist = event.artist,
+            album = null,
+            durationMs = event.durationMs ?: 0L,
+            sourceUrl = event.sourceUrl,
+        )
+        addRecap(
+            songId = event.songId,
+            playedAtSec = event.playedAtSec,
+            title = event.title,
+            artist = event.artist,
+            album = null,
+            durationMs = event.durationMs ?: 0L,
+            sourceUrl = event.sourceUrl,
+            plays = if (event.completed) 1 else 0,
+            skips = if (event.completed) 0 else 1,
+            earlySkips = if (!event.completed && event.msPlayed < RECAP_EARLY_SKIP_MS) 1 else 0,
+            msPlayed = event.msPlayed,
+        )
+    }
+
+    @Query(RECAP_SLOT_SQL)
+    suspend fun insertRecapSlot(
+        songId: Long,
+        playedAtSec: Long,
+        title: String?,
+        artist: String?,
+        album: String?,
+        durationMs: Long,
+        sourceUrl: String?,
+    )
+
+    @Query(RECAP_ADD_SQL)
+    suspend fun addRecap(
+        songId: Long,
+        playedAtSec: Long,
+        title: String?,
+        artist: String?,
+        album: String?,
+        durationMs: Long,
+        sourceUrl: String?,
+        plays: Int,
+        skips: Int,
+        earlySkips: Int,
+        msPlayed: Long,
+    )
 
     /** Records a play with its song's details copied in, so the play keeps describing the song after it is deleted. */
     @Query(

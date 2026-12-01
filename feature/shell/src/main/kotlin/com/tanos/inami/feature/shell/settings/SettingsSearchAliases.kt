@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.shell.settings
 
+// Sections (top-level declarations, file order — search the name):
+//   baseSettingsSearchAliases
+//   logicalSettingsSearchAliases
+//   settingsSearchAliases
+
 /**
  * Hidden intent phrases for settings search. These are never rendered in the UI.
  */

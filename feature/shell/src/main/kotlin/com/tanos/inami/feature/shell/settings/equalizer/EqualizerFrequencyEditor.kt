@@ -134,6 +134,38 @@ import kotlin.math.roundToInt
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 
+// Sections (top-level declarations, file order — search the name):
+//   EqualizerInteractiveGraph()
+//   EqualizerFrequencyEditor()
+//   EqualizerBandFaderBoard()
+//   EqualizerBandFader()
+//   SelectedBandEditor()
+//   ValueControl()
+//   EqualizerBandLayoutSheet()
+//   AddBandDialog()
+//   NumericValueSheet()
+//   FilterTypeSheet()
+//   GraphResponsePoint
+//   NumericTarget
+//   NumericKind
+//   calculateResponse()
+//   nodeOffset()
+//   frequencyToX()
+//   offsetToFrequency()
+//   gainToY()
+//   offsetToGain()
+//   frequencyToSlider()
+//   sliderToFrequency()
+//   frequencyStep()
+//   suggestedFrequency()
+//   fixedCount()
+//   displayName()
+//   FaderThumbSize
+//   label()
+//   icon()
+//   shortName()
+//   formatInputNumber()
+
 @Composable
 internal fun EqualizerInteractiveGraph(
     state: EqualizerUiState,
@@ -181,7 +213,7 @@ internal fun EqualizerInteractiveGraph(
                     onSelect = viewModel::setGraphTool,
                     label = { it.label() },
                     icon = { it.icon() },
-                    modifier = Modifier.weight(1f),
+                    iconOnly = true,
                 )
                 InamiTooltip("Gain range ±${state.gainRangeDb.toInt()} dB") {
                     FilledTonalIconButton(

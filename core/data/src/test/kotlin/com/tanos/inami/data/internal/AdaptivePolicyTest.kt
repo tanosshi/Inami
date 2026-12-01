@@ -3,6 +3,8 @@ package com.tanos.inami.data.internal
 import com.tanos.inami.model.AdaptiveChangeKind
 import com.tanos.inami.model.AdaptiveState
 import com.tanos.inami.model.AdaptiveSuggestionKind
+import com.tanos.inami.model.AdaptiveTuning
+import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
 import org.junit.Assert.assertEquals
@@ -32,8 +34,8 @@ class AdaptivePolicyTest {
 
     @Test
     fun `skip aware ranking needs a real skip habit`() {
-        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 9, fullPlays = 40))
-        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 10, fullPlays = 90))
+        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 29, fullPlays = 100))
+        assertNull(AdaptivePolicy.skipAwareSuggestion(skips = 30, fullPlays = 170))
 
         val offered = AdaptivePolicy.skipAwareSuggestion(skips = 30, fullPlays = 70)
 
@@ -43,28 +45,32 @@ class AdaptivePolicyTest {
 
     @Test
     fun `smart shuffle is only offered when shuffling is the norm`() {
-        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 7, modeChanges = 7))
-        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 8, modeChanges = 20))
+        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 24, modeChanges = 24))
+        assertNull(AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 25, modeChanges = 60))
         assertEquals(
             AdaptiveSuggestionKind.SMART_SHUFFLE,
-            AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 14, modeChanges = 20)?.kind,
+            AdaptivePolicy.smartShuffleSuggestion(shuffleOns = 40, modeChanges = 60)?.kind,
         )
     }
 
     @Test
     fun `wifi only downloads need repeated failures after an attempt`() {
-        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 1, starts = 10))
-        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 3, starts = 0))
+        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 4, starts = 10))
+        assertNull(AdaptivePolicy.wifiOnlySuggestion(failures = 5, starts = 0))
         assertEquals(
             AdaptiveSuggestionKind.WIFI_ONLY_DOWNLOADS,
-            AdaptivePolicy.wifiOnlySuggestion(failures = 3, starts = 10)?.kind,
+            AdaptivePolicy.wifiOnlySuggestion(failures = 5, starts = 10)?.kind,
         )
     }
 
     @Test
-    fun `a source that is never useful while others are gets slowed`() {
+    fun `a source that is never useful while others are gets slowed only after a long run`() {
         var state = AdaptiveState()
-        repeat(AdaptivePolicy.SLOW_AFTER) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }
+        repeat(AdaptivePolicy.SLOW_AFTER - 1) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
+        assertTrue(state.changes.isEmpty())
+
+        state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"))
         assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
         assertEquals(SourceHealthStatus.HEALTHY, state.status("LRCLIB"))
         assertEquals(AdaptiveChangeKind.SOURCE_SLOWED, state.changes.single().kind)
@@ -121,7 +127,7 @@ class AdaptivePolicyTest {
         }
         assertEquals(SourceHealthStatus.OFF, state.status("Kugou"))
 
-        val migrated = AdaptivePolicy.migratedHealth(state)
+        val migrated = AdaptivePolicy.migratedHealth(state, nowMs = 0L)
 
         assertEquals(SourceHealthStatus.HEALTHY, migrated.status("Kugou"))
         assertEquals(AdaptiveState.HEALTH_VERSION, migrated.healthVersion)
@@ -163,22 +169,130 @@ class AdaptivePolicyTest {
     }
 
     @Test
-    fun `bedtime clusters evening starts and ignores daytime`() {
-        val starts = listOf(23 * 60 + 20, 23 * 60 + 45, 10, 14 * 60, 23 * 60 + 50)
+    fun `a verdict lapses after three weeks and has to be earned again`() {
+        var state = AdaptiveState()
+        repeat(AdaptivePolicy.SLOW_AFTER) { index ->
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = index * 1_000L)
+        }
+        val slowedAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
+        assertTrue(AdaptivePolicy.lapsed(state, slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS - 1) === state)
+
+        val lapsed = AdaptivePolicy.lapsed(state, slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS)
+
+        assertEquals(SourceHealthStatus.HEALTHY, lapsed.status("Kugou"))
+        assertTrue(lapsed.sources.getValue("lyrics:Kugou").recent.isEmpty())
+        assertEquals(AdaptiveChangeKind.SOURCE_LAPSED, lapsed.changes.first().kind)
+
+        var again = lapsed
+        repeat(AdaptivePolicy.SLOW_AFTER - 1) { index ->
+            again = race(
+                again,
+                useful = setOf("LRCLIB", "Genius", "NetEase"),
+                now = slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS + index * 1_000L,
+            )
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, again.status("Kugou"))
+
+        again = race(
+            again,
+            useful = setOf("LRCLIB", "Genius", "NetEase"),
+            now = slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS + 60_000L,
+        )
+        assertEquals(SourceHealthStatus.SLOWED, again.status("Kugou"))
+    }
+
+    @Test
+    fun `a pin lasts three weeks and then Inami judges the source again`() {
+        var state = race(AdaptiveState(), useful = setOf("LRCLIB"), now = 1_000L)
+        state = AdaptivePolicy.restore(state, "lyrics:Kugou", keepOn = true, nowMs = 2_000L)
+        assertTrue(state.sources.getValue("lyrics:Kugou").pinned)
+
+        val lapsed = AdaptivePolicy.lapsed(state, 2_000L + AdaptivePolicy.VERDICT_LIFETIME_MS)
+
+        assertTrue(!lapsed.sources.getValue("lyrics:Kugou").pinned)
+        assertEquals(SourceHealthStatus.HEALTHY, lapsed.status("Kugou"))
+        assertEquals(AdaptiveChangeKind.SOURCE_LAPSED, lapsed.changes.first().kind)
+    }
+
+    @Test
+    fun `a learned stream tuning lapses and waits for fresh evidence`() {
+        val now = 5_000L
+        val state = AdaptiveState(tuning = AdaptiveTuning(earlyStreamPreload = true, earlyStreamPreloadSinceMs = now))
+        assertTrue(AdaptivePolicy.lapsed(state, now + 1) === state)
+
+        val lapsed = AdaptivePolicy.lapsed(state, now + AdaptivePolicy.VERDICT_LIFETIME_MS)
+
+        assertTrue(!lapsed.tuning.earlyStreamPreload)
+        assertEquals(0L, lapsed.tuning.earlyStreamPreloadSinceMs)
+        assertTrue(
+            AdaptivePolicy.declined(lapsed, AdaptivePolicy.FAST_STREAM_STARTS, now + AdaptivePolicy.VERDICT_LIFETIME_MS),
+        )
+        assertEquals(AdaptiveChangeKind.TUNING_LAPSED, lapsed.changes.first().kind)
+    }
+
+    @Test
+    fun `bedtime clusters evening starts over several nights and ignores daytime`() {
+        val starts = listOf(
+            AdaptivePolicy.BedtimeStart(100, 23 * 60 + 20),
+            AdaptivePolicy.BedtimeStart(101, 23 * 60 + 45),
+            AdaptivePolicy.BedtimeStart(102, 23 * 60 + 50),
+            AdaptivePolicy.BedtimeStart(103, 23 * 60 + 30),
+            AdaptivePolicy.BedtimeStart(104, 10),
+            AdaptivePolicy.BedtimeStart(105, 14 * 60),
+        )
         assertEquals(23 * 60 + 45, AdaptivePolicy.bedtimeMinutes(starts))
     }
 
     @Test
     fun `scattered sleep timers suggest nothing`() {
-        assertNull(AdaptivePolicy.bedtimeMinutes(listOf(20 * 60, 22 * 60 + 30, 2 * 60)))
-        assertNull(AdaptivePolicy.bedtimeMinutes(listOf(23 * 60, 23 * 60 + 10)))
+        assertNull(
+            AdaptivePolicy.bedtimeMinutes(
+                listOf(
+                    AdaptivePolicy.BedtimeStart(1, 20 * 60),
+                    AdaptivePolicy.BedtimeStart(2, 22 * 60 + 30),
+                    AdaptivePolicy.BedtimeStart(3, 2 * 60),
+                ),
+            ),
+        )
+        assertNull(
+            AdaptivePolicy.bedtimeMinutes(
+                listOf(
+                    AdaptivePolicy.BedtimeStart(1, 23 * 60),
+                    AdaptivePolicy.BedtimeStart(1, 23 * 60 + 10),
+                ),
+            ),
+        )
     }
 
     @Test
-    fun `slow online starts need enough loads`() {
-        assertNull(AdaptivePolicy.slowStreamStartMs(loads = 3, totalMs = 30_000))
-        assertNull(AdaptivePolicy.slowStreamStartMs(loads = 10, totalMs = 10_000))
-        assertEquals(3_000L, AdaptivePolicy.slowStreamStartMs(loads = 10, totalMs = 30_000))
+    fun `one night of early sleep timers is not a bedtime`() {
+        val starts = (0..5).map { AdaptivePolicy.BedtimeStart(100, 23 * 60 + it * 10) }
+        assertNull(AdaptivePolicy.bedtimeMinutes(starts))
+    }
+
+    @Test
+    fun `slow online starts need enough loads over several days`() {
+        assertNull(AdaptivePolicy.slowStreamStartMs(loads = 23, totalMs = 69_000, days = 4))
+        assertNull(AdaptivePolicy.slowStreamStartMs(loads = 24, totalMs = 24_000, days = 4))
+        assertNull(AdaptivePolicy.slowStreamStartMs(loads = 30, totalMs = 90_000, days = 2))
+        assertEquals(3_000L, AdaptivePolicy.slowStreamStartMs(loads = 24, totalMs = 72_000, days = 3))
+    }
+
+    @Test
+    fun `ambience default needs a clear favourite sound`() {
+        val starts = mapOf(AmbienceSound.OCEAN.name to 9L, AmbienceSound.RAIN.name to 3L)
+        assertNull(AdaptivePolicy.ambienceSuggestion(AmbienceSound.OCEAN, starts))
+        assertNull(
+            AdaptivePolicy.ambienceSuggestion(
+                AmbienceSound.RAIN,
+                mapOf(AmbienceSound.OCEAN.name to 7L, AmbienceSound.RAIN.name to 8L),
+            ),
+        )
+
+        val offered = AdaptivePolicy.ambienceSuggestion(AmbienceSound.RAIN, starts)
+
+        assertEquals(AdaptiveSuggestionKind.AMBIENCE_SOUND, offered?.kind)
+        assertEquals(AmbienceSound.OCEAN.ordinal, offered!!.value)
     }
 
     @Test

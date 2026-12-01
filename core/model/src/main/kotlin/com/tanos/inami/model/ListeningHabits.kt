@@ -55,6 +55,10 @@ enum class AutoPlaylistKind(val playlistName: String, val title: String, val des
         title = "This week, years ago",
         description = "What you played this same week in earlier years",
     ),
+    ;
+
+    /** Both past-looking lists widen with scrobbles; On repeat compares recent local plays alone. */
+    val usesLastFmHistory: Boolean get() = this != ON_REPEAT
 }
 
 val ONLINE_MIX_INTERVALS: List<Int> = listOf(2, 3, 4, 5)

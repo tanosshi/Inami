@@ -16,6 +16,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -45,6 +46,7 @@ fun SleepTimerSheet(
     onExtend: (extraMs: Long) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
+    suggestedMinutes: Int? = null,
     onPause: () -> Unit = {},
     onResume: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -83,6 +85,14 @@ fun SleepTimerSheet(
                         shape = MaterialTheme.shapes.extraLargeIncreased,
                         onClick = { haptics.successPulse(); onStartDuration(minutes.minutes.inWholeMilliseconds) },
                         label = { Text("$minutes min") },
+                        colors = if (minutes == suggestedMinutes) {
+                            AssistChipDefaults.assistChipColors(
+                                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            )
+                        } else {
+                            AssistChipDefaults.assistChipColors()
+                        },
                     )
                 }
             }

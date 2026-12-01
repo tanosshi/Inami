@@ -177,6 +177,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// Sections (top-level declarations, file order — search the name):
+//   SettingsRoute()
+//   BackupSelectionSheet()
+//   ExportBackupContent()
+//   ImportBackupContent()
+//   BackupSheetFrame()
+//   BackupAllControls()
+//   BackupGroup()
+//   BackupChoice()
+//   EmptyBackupGroup()
+//   toggle()
+
 @Composable
 fun SettingsRoute(
     modifier: Modifier = Modifier,

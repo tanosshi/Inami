@@ -87,6 +87,11 @@ import kotlinx.coroutines.plus
 import javax.inject.Inject
 import javax.inject.Singleton
 
+// Sections (top-level declarations, file order — search the name):
+//   PlayerControllerImpl
+//   resolveDisplayedMediaItemIndex()
+//   resolveDisplayedCrossfadeTarget()
+
 @UnstableApi
 @Singleton
 class PlayerControllerImpl @Inject constructor(

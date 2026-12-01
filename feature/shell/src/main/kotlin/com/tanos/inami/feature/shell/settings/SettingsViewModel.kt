@@ -95,6 +95,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+// Sections (top-level declarations, file order — search the name):
+//   SettingsViewModel
+//   toIndexState()
+//   BackupUiState
+//   CrossSyncUiState
+
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     @ApplicationContext private val context: Context,

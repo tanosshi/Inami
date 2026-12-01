@@ -9,9 +9,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Measures everything Smart Shuffle needs from the audio of one song in a single decoder session: three tempo slices, the
- * brightest of three short slices, and sixteen one-second windows compared on one shared scale. Opening one codec for
- * twenty-two windows instead of twenty-two codecs is what makes a library pass finish in minutes rather than an hour.
+ * Measures everything Smart Shuffle needs from the audio of one song in a single decoder session: three 24 s slices
+ * that carry both tempo and brightness, and sixteen one-second windows compared on one shared scale. Opening one codec
+ * for nineteen windows instead of nineteen codecs is what makes a library pass finish in minutes rather than an hour.
  */
 @Singleton
 class AudioIndexProbe @Inject constructor(
@@ -29,16 +29,13 @@ class AudioIndexProbe @Inject constructor(
     suspend fun measure(uri: Uri, durationMs: Long): Measurement? = withContext(defaultDispatcher) {
         if (durationMs < MIN_DURATION_MS) return@withContext null
         val tempoWindows = TEMPO_STARTS.map { fraction -> AudioIndexWindows.anchored(durationMs, fraction, TEMPO_SPAN_MS) }
-        val brightnessWindows = TEMPO_STARTS.map { fraction ->
-            AudioIndexWindows.anchored(durationMs, fraction, BRIGHTNESS_SPAN_MS)
-        }
         val densityWindows = (0 until DENSITY_WINDOWS).map { window ->
             AudioIndexWindows.centered(durationMs, (window + 0.5) / DENSITY_WINDOWS, DENSITY_SPAN_MS)
         }
-        val tempoSlices = tempoWindows.map { TempoSlice() }
-        val brightnessSlices = brightnessWindows.map { BrightnessSlice() }
-        val windows = densityWindows.map { ArrayList<Float>(128) }
-        val ranges = (tempoWindows + brightnessWindows + densityWindows)
+        val slices = tempoWindows.map { TempoSlice() }
+        val density = FloatSink(DENSITY_FRAMES)
+        val densitySeen = BooleanArray(DENSITY_WINDOWS)
+        val ranges = (tempoWindows + densityWindows)
             .map { window -> PcmDecoder.Range(window.startMs * 1_000, (window.startMs + window.spanMs) * 1_000) }
         var sampleRate = 44_100
         var channels = 2
@@ -51,107 +48,137 @@ class AudioIndexProbe @Inject constructor(
                     channels = format.channels.coerceAtLeast(1)
                 },
                 onSamples = { rangeIndex, samples, count ->
-                    when {
-                        rangeIndex < tempoWindows.size ->
-                            tempoSlices[rangeIndex].accept(samples, count, channels)
-                        rangeIndex < tempoWindows.size + brightnessWindows.size ->
-                            brightnessSlices[rangeIndex - tempoWindows.size].accept(samples, count, channels)
-                        else -> frameEnergies(samples, count, channels, windows[rangeIndex - tempoWindows.size - brightnessWindows.size])
+                    if (rangeIndex < tempoWindows.size) {
+                        slices[rangeIndex].accept(samples, count, channels)
+                    } else {
+                        val window = rangeIndex - tempoWindows.size
+                        val before = density.size
+                        frameEnergies(samples, count, channels, density)
+                        if (density.size > before) densitySeen[window] = true
                     }
                 },
             )
         }
         if (decoded.isFailure) return@withContext null
 
-        val analyses = tempoSlices.filter { it.isNotEmpty }.map { slice ->
+        val analyses = slices.filter { it.isNotEmpty }.map { slice ->
             TempoAnalyzer.analyzeEnergies(slice.energies(), sampleRate)
         }
-        if (analyses.size < 2 || brightnessSlices.count { it.hasSamples } < 2 || windows.count { it.isNotEmpty() } < DENSITY_WINDOWS / 2) {
+        val sliceTempos = analyses.mapNotNull { result ->
+            result.windows.maxByOrNull { it.confidence }?.let { window -> SliceTempo(window.bpm, window.confidence) }
+        }
+        if (analyses.isEmpty() || densitySeen.count { it } < DENSITY_WINDOWS / 2) {
             return@withContext null
         }
-        val confident = analyses.maxByOrNull { result -> result.windows.sumOf { it.confidence.toDouble() } }
-        val tempos = confident?.windows.orEmpty()
+        val tempo = consensusTempo(sliceTempos)
+        val brightness = slices.filter { it.isNotEmpty }.map { it.brightness }.sorted()
         Measurement(
-            bpm = confident?.dominantBpm?.toDouble() ?: 0.0,
-            confidence = if (tempos.isEmpty()) 0.0 else tempos.sumOf { it.confidence.toDouble() } / tempos.size,
+            bpm = tempo.bpm.toDouble(),
+            confidence = tempo.confidence.toDouble(),
             impact = analyses.sumOf { it.impact.toDouble() } / analyses.size,
-            brightness = brightnessSlices.maxOfOrNull { it.ratio }?.toDouble() ?: 0.0,
-            density = frameDensity(windows.flatMapTo(ArrayList(windows.sumOf { it.size })) { it }.toFloatArray()).toDouble(),
+            brightness = if (brightness.isEmpty()) 0.0 else brightness[brightness.size / 2].toDouble(),
+            density = frameDensity(density.toArray()).toDouble(),
         )
     }
 
-    /** Mono energy frames for tempo, one frame per [TempoAnalyzer.FRAME_SIZE] interleaved samples. */
+    /** Mono energy frames for tempo and one-channel sample change for brightness, in one decoded-slice pass. */
     private class TempoSlice {
-        private val frames = ArrayList<Float>(8_192)
+        private val frames = FloatSink(TEMPO_FRAMES)
         private var frameSize = TempoAnalyzer.FRAME_SIZE * 2
         private var sum = 0.0
         private var fill = 0
+        private var channelEnergy = 0.0
+        private var deltaEnergy = 0.0
+        private var previous = 0.0
 
-        val isNotEmpty: Boolean get() = frames.isNotEmpty()
+        val isNotEmpty: Boolean get() = frames.size > 0
+
+        /** Sample-to-sample change over total energy, on one channel: stereo width must not read as brightness. */
+        val brightness: Float
+            get() = if (channelEnergy > 0.0) (deltaEnergy / channelEnergy).toFloat() else 0f
 
         fun accept(samples: ShortArray, count: Int, channels: Int) {
             frameSize = TempoAnalyzer.FRAME_SIZE * channels
-            for (index in 0 until count) {
-                val value = samples[index] / PCM_FULL_SCALE
-                sum += value * value
-                if (++fill == frameSize) {
-                    frames += (sum / frameSize).toFloat()
-                    sum = 0.0
-                    fill = 0
+            if (channels == 2) {
+                var index = 0
+                while (index < count) {
+                    val left = samples[index] * PCM_INV
+                    sum += left * left
+                    addBrightness(left)
+                    if (++fill == frameSize) appendFrame()
+                    index++
+                    if (index < count) {
+                        val right = samples[index] * PCM_INV
+                        sum += right * right
+                        if (++fill == frameSize) appendFrame()
+                        index++
+                    }
+                }
+            } else {
+                var channel = 0
+                for (index in 0 until count) {
+                    val value = samples[index] * PCM_INV
+                    sum += value * value
+                    if (channel == 0) addBrightness(value)
+                    if (++channel == channels) channel = 0
+                    if (++fill == frameSize) appendFrame()
                 }
             }
         }
 
-        fun energies(): FloatArray = frames.toFloatArray()
-    }
-
-    /** Sample-to-sample change over total energy, on one channel: stereo width must not read as brightness. */
-    private class BrightnessSlice {
-        private var energy = 0.0
-        private var delta = 0.0
-        private var previous = 0.0
-        private var samples = 0
-
-        val ratio: Float
-            get() = if (energy > 0.0) (delta / energy).toFloat() else 0f
-        val hasSamples: Boolean
-            get() = samples > 0
-
-        fun accept(samples: ShortArray, count: Int, channels: Int) {
-            this.samples += count
-            var index = 0
-            while (index < count) {
-                val value = samples[index] / PCM_FULL_SCALE
-                val difference = value - previous
-                energy += value * value
-                delta += difference * difference
-                previous = value
-                index += channels
-            }
+        private fun appendFrame() {
+            frames.add((sum / frameSize).toFloat())
+            sum = 0.0
+            fill = 0
         }
+
+        private fun addBrightness(value: Double) {
+            val difference = value - previous
+            channelEnergy += value * value
+            deltaEnergy += difference * difference
+            previous = value
+        }
+
+        fun energies(): FloatArray = frames.toArray()
     }
 
-    private fun frameEnergies(samples: ShortArray, count: Int, channels: Int, into: MutableList<Float>) {
+    private fun frameEnergies(samples: ShortArray, count: Int, channels: Int, into: FloatSink) {
         val frame = TempoAnalyzer.FRAME_SIZE * channels
         var offset = 0
         while (offset + frame <= count) {
             var energy = 0.0
             for (index in offset until offset + frame) {
-                val value = samples[index] / PCM_FULL_SCALE
+                val value = samples[index] * PCM_INV
                 energy += value * value
             }
-            into += (energy / frame).toFloat()
+            into.add((energy / frame).toFloat())
             offset += frame
         }
+    }
+
+    /** Primitive growable array: the index keeps thousands of frame values per song off the collector. */
+    private class FloatSink(initialCapacity: Int) {
+        private var values = FloatArray(initialCapacity)
+        var size = 0
+            private set
+
+        fun add(value: Float) {
+            if (size == values.size) values = values.copyOf(size * 2)
+            values[size++] = value
+        }
+
+        fun toArray(): FloatArray = values.copyOf(size)
     }
 
     companion object {
         const val MIN_DURATION_MS = 2_000L
         const val TEMPO_SPAN_MS = 24_000L
-        const val BRIGHTNESS_SPAN_MS = 6_000L
         const val DENSITY_SPAN_MS = 1_000L
         const val DENSITY_WINDOWS = 16
         const val PCM_FULL_SCALE = 32_768.0
         val TEMPO_STARTS = listOf(0.12, 0.45, 0.72)
+        private const val PCM_INV = 1.0 / PCM_FULL_SCALE
+        private const val TEMPO_FRAMES = 4_096
+        private const val DENSITY_FRAMES = 2_048
     }
 }
