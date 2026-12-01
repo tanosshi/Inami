@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
@@ -124,13 +123,6 @@ internal fun SetupOrbitHero(
         }
     }
 }
-
-internal val defaultSatelliteShapes = listOf(
-    MaterialShapes.Cookie6Sided,
-    MaterialShapes.Pill,
-    MaterialShapes.Clover4Leaf,
-    MaterialShapes.Gem,
-)
 
 internal val HeroMainSize = 168.dp
 internal val HeroMainSizeCompact = 116.dp

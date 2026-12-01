@@ -6,7 +6,6 @@ import com.tanos.inami.model.EqualizerFilterType
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.cosh
 import kotlin.math.ln
 import kotlin.math.log10
 import kotlin.math.pow
@@ -224,27 +223,4 @@ object FilterCoefficientFactory {
                 ?: BiquadCoefficients.UNITY
         }
     }
-}
-
-fun bandwidthOctavesToQ(bandwidthOctaves: Double, frequencyHz: Double, sampleRate: Int): Double {
-    if (sampleRate <= 0 || frequencyHz <= 0.0 || !bandwidthOctaves.isFinite()) return 1.0
-    val omega = 2.0 * PI * frequencyHz.coerceAtMost(sampleRate * 0.49) / sampleRate
-    val sinOmega = sin(omega)
-    if (kotlin.math.abs(sinOmega) < 1e-12) return 1.0
-    return (1.0 / (2.0 * sinh(ln(2.0) / 2.0 * bandwidthOctaves * omega / sinOmega)))
-        .takeIf(Double::isFinite)
-        ?.coerceIn(0.05, 50.0)
-        ?: 1.0
-}
-
-fun qToBandwidthOctaves(q: Double, frequencyHz: Double, sampleRate: Int): Double {
-    if (sampleRate <= 0 || frequencyHz <= 0.0 || !q.isFinite() || q <= 0.0) return 1.0
-    val omega = 2.0 * PI * frequencyHz.coerceAtMost(sampleRate * 0.49) / sampleRate
-    val sinOmega = sin(omega)
-    if (kotlin.math.abs(omega) < 1e-12) return 1.0
-    val asinh = ln(1.0 / (2.0 * q) + sqrt(1.0 + 1.0 / (4.0 * q * q)))
-    return (2.0 / ln(2.0) * sinOmega / omega * asinh)
-        .takeIf(Double::isFinite)
-        ?.coerceIn(0.05, 10.0)
-        ?: 1.0
 }

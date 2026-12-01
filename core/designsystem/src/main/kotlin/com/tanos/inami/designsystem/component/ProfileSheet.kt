@@ -22,14 +22,10 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,35 +38,6 @@ import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.model.ProfileUiState
 import com.tanos.inami.designsystem.LocalHapticController
-
-const val PLACEHOLDER_AVATAR: String = ""
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun ProfileSheet(
-    state: ProfileUiState,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(),
-    onConfigure: () -> Unit = {},
-    onOpenLastFm: () -> Unit = {},
-    onSignIn: () -> Unit = {},
-    additionalContent: @Composable ColumnScope.() -> Unit = {},
-) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        modifier = modifier,
-        sheetState = sheetState,
-    ) {
-        ProfileSheetContent(
-            state = state,
-            onConfigure = onConfigure,
-            onOpenLastFm = onOpenLastFm,
-            onSignIn = onSignIn,
-            additionalContent = additionalContent,
-        )
-    }
-}
 
 @Composable
 fun ProfileSheetContent(

@@ -58,7 +58,6 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.applyMinimalQuickFilter
-import com.tanos.inami.playback.queue.InamiMediaSourceFactory
 import com.tanos.inami.playback.queue.StreamMediaCache
 import com.tanos.inami.playback.session.InamiCommands
 import com.tanos.inami.data.OnlineMixRepository
@@ -953,17 +952,6 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    fun setQueueOfSongs(songs: List<Song>, startIndex: Int) {
-        restartListeningStreak()
-        ensureConnected { c ->
-            val mediaItems = songs.map(MediaItemMapper::fromSong)
-            val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
-            c.setMediaItems(mediaItems, safeIndex, 0L)
-            c.prepare()
-            c.play()
-        }
-    }
-
     override fun connect() = ensureConnected()
 
     override fun play() = ensureConnected {
@@ -1419,27 +1407,6 @@ class PlayerControllerImpl @Inject constructor(
             pendingStreamMediaId = null
             c.stop()
             _state.value = _state.value.copy(playbackError = message, playbackNotice = null)
-        }
-    }
-
-    fun enqueueStream(spec: MediaItemSpec, httpHeaders: Map<String, String>) {
-        ensureConnected { c ->
-            val base = MediaItemMapper.fromSpec(spec.copy(source = SongSource.STREAM))
-            val extras = android.os.Bundle().apply {
-                httpHeaders.forEach { (k, v) ->
-                    putString(InamiMediaSourceFactory.HEADER_PREFIX + k, v)
-                }
-            }
-            val item = base.buildUpon()
-                .setRequestMetadata(
-                    MediaItem.RequestMetadata.Builder().setExtras(extras).build(),
-                )
-                .build()
-            c.addMediaItem(item)
-            if (c.mediaItemCount == 1) {
-                c.prepare()
-                c.play()
-            }
         }
     }
 

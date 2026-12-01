@@ -63,14 +63,6 @@ data class LastFmProfile(
     val avatarUrl: String? = null,
 )
 
-data class LastFmStats(
-    val totalScrobbles: Long,
-    val artistCount: Int,
-    val albumCount: Int,
-    val trackCount: Int,
-    val scrobblesToday: Int,
-)
-
 data class Scrobble(
     val artist: String,
     val track: String,
