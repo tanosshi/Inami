@@ -81,4 +81,4 @@ Inami utilizes open APIs to enrich your local library. Data is provided by the f
 
 Inami is released under the **GNU General Public License v3.0 (GPLv3)**. See the [LICENSE](LICENSE) file for details. Source code is available in this repository; the exact source of every release is its `v<version>` tag.
 
-[NOTICE](NOTICE) lists the bundled libraries, fonts and sounds with their licences. The Google Play build contains no proprietary libraries. To report a security problem or a rights concern, see [SECURITY.md](SECURITY.md).
+[NOTICE](NOTICE) lists the bundled libraries, fonts and sounds with their licences. The published build bundles no proprietary libraries. To report a security problem or a rights concern, see [SECURITY.md](SECURITY.md).
