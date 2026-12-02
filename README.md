@@ -1,5 +1,7 @@
 [//]: <showcase image>
-<img src="thumbnail.png" alt="Inami thumb" style="border-radius: 10px; margin: 10px;">
+<p>
+  <img src="thumbnail.png" width="100%" alt="Inami" />
+</p>
 
 # Inami
 
