@@ -1,3 +1,4 @@
+[//]: <showcase image>
 <img src="thumbnail.png" alt="Inami thumb" style="border-radius: 10px; margin: 10px;">
 
 # Inami
@@ -28,13 +29,14 @@ _Merging everything that's perfect together_
 | Word-by-word & Floating lyrics | ✅ **Done** |
 | Ambient noises | ✅ **Done** |
 | Direct output to DAC | ✅ **Done** |
-| Last.fm integration & Auto-playlists | ✅ **Done** |
-| Galaxy Buds Head Gestures | 🟡 **Core done** |
+| Auto-playlists | ✅ **Done** |
+| Last.fm integration  | 🔴 **Broken** |
+| Galaxy Buds Head Gestures | ✅ **Done** |
 | Sync data, songs, and playlists | 🟡 **Almost** |
 | Custom Widgets (1x5, 2x2, etc.) | 🟡 **Enhancing** |
 | Offline playback for online sources | ✅ **Done** |
 | Optional online sources (off by default) | ✅ **Done** |
-| Control music from PC/web | 🔄 **Planned** |
+| Control music from PC/web | ✅ **Android-to-Android** |
 | Discord Rich Presence | 🔄 **Planned** |
 
 </div>
