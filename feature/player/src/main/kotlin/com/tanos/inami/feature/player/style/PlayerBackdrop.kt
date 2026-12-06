@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.tanos.inami.designsystem.InamiMotion
+import com.tanos.inami.designsystem.isProgressiveBlurAvailable
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
@@ -92,6 +93,7 @@ internal fun PlayerBackdropLayer(
     val dim = style.dimPercent / 100f
     val veilStrength = if (style.backdrop == PlayerBackdrop.FLUID) 0.4f else 1f
     val heroFade = style.coverFadePercent / 100f
+    val composeBlur = isProgressiveBlurAvailable()
 
     Box(modifier.fillMaxSize().graphicsLayer {}.clipToBounds().glassSource(glassSource)) {
         when (style.backdrop) {
@@ -103,7 +105,11 @@ internal fun PlayerBackdropLayer(
                 mesh = rememberArtworkMesh(artworkUri),
                 seam = if (fullBleed) heroBottom else 0.dp,
             )
-            PlayerBackdrop.BLUR -> FullArtworkBlurBackdrop(rememberFullArtworkBlurImage(artworkUri, style.blurPercent))
+            PlayerBackdrop.BLUR -> if (composeBlur) {
+                ProgressiveArtworkBlurBackdrop(rememberArtworkForProgressiveBlur(artworkUri), style.blurPercent)
+            } else {
+                FullArtworkBlurBackdrop(rememberFullArtworkBlurImage(artworkUri, style.blurPercent))
+            }
             PlayerBackdrop.FLUID -> {
                 FluidArtworkBackground(
                     artworkUri = artworkUri,

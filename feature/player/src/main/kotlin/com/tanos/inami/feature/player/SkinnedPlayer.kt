@@ -385,6 +385,7 @@ private fun GlassPortrait(
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     remainingTime = style.remainingTime,
+                    microTransitions = style.microTransitions,
                     onSeekFraction = callbacks.onSeekFraction,
                     primary = model.accentColors.first,
                     secondary = model.accentColors.second,
@@ -656,6 +657,7 @@ private fun PlainPortrait(
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     remainingTime = style.remainingTime,
+                    microTransitions = style.microTransitions,
                     onSeekFraction = callbacks.onSeekFraction,
                 ) { underProgress() }
             } else {
@@ -667,6 +669,7 @@ private fun PlainPortrait(
                     durationMs = state.durationMs,
                     isPlaying = state.isPlaying,
                     remainingTime = style.remainingTime,
+                    microTransitions = style.microTransitions,
                     onSeekFraction = callbacks.onSeekFraction,
                     primary = model.accentColors.first,
                     secondary = model.accentColors.second,

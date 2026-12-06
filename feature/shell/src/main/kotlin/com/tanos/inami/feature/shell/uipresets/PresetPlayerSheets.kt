@@ -22,7 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.tanos.inami.designsystem.artworkBlur
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
@@ -83,6 +83,7 @@ import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.player.PlayerViewModel
 import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.feature.player.blocksPlayerDrag
 import com.tanos.inami.feature.player.style.PlayerVolumeBar
 import com.tanos.inami.feature.library.browse.SongActionsViewModel
 import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
@@ -253,7 +254,7 @@ fun DiscodPlayerSheetContent(
                     scaleX = 1.22f
                     scaleY = 1.22f
                 }
-                .blur(92.dp)
+                .artworkBlur(92.dp)
                 .alpha(0.36f),
         )
         Box(
@@ -718,7 +719,7 @@ private fun PresetSeekBar(
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     val sliderValue = scrubFraction ?: state.progressFraction
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().blocksPlayerDrag()) {
         PlaybackProgressBar(
             progress = sliderValue,
             onProgressChange = { scrubFraction = it },

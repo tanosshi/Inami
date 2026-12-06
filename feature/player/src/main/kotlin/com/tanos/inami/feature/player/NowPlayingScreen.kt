@@ -764,6 +764,7 @@ fun NowPlayingScreen(
                             fluid = fluidProgressEnabled,
                             waveform = waveform,
                             remainingTime = style.remainingTime,
+                            microTransitions = style.microTransitions,
                             centerContent = {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1111,6 +1112,7 @@ fun NowPlayingScreen(
                     fluid = fluidProgressEnabled,
                     waveform = waveform,
                     remainingTime = style.remainingTime,
+                    microTransitions = style.microTransitions,
                     centerContent = {
                                 Row(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1186,6 +1188,7 @@ private fun SeekBar(
     modifier: Modifier = Modifier,
     waveform: WaveformData? = null,
     remainingTime: Boolean = false,
+    microTransitions: Boolean = false,
     centerContent: @Composable () -> Unit = {},
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
@@ -1197,7 +1200,7 @@ private fun SeekBar(
         livePositionMs
     }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth().blocksPlayerDrag()) {
         PlaybackProgressBar(
             progress = sliderValue,
             waveform = waveform,
@@ -1211,6 +1214,7 @@ private fun SeekBar(
             isPlaying = isPlaying,
             fluid = fluid,
             isScrubbing = scrubFraction != null,
+            microTransitions = microTransitions,
             activeColor = MaterialTheme.colorScheme.primary,
             inactiveColor = MaterialTheme.colorScheme.surfaceVariant,
             canvasHeight = if (
@@ -1225,25 +1229,27 @@ private fun SeekBar(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             val timeStyle = MaterialTheme.typography.labelMedium.tabularFigures()
-            Text(
+            val scrubbing = scrubFraction != null
+            ProgressTimeText(
                 text = formatTime(shownPositionMs),
-                style = if (scrubFraction != null) {
+                style = if (scrubbing) {
                     MaterialTheme.typography.labelMediumEmphasized.tabularFigures()
                 } else {
                     timeStyle
                 },
-                color = if (scrubFraction != null) {
+                color = if (scrubbing) {
                     MaterialTheme.colorScheme.primary
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 },
+                animate = microTransitions,
             )
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { centerContent() }
-            Text(
+            ProgressTimeText(
                 text = if (remainingTime) "\u2212" + formatTime((durationMs - shownPositionMs).coerceAtLeast(0L)) else formatTime(durationMs),
                 style = timeStyle,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.End,
+                animate = microTransitions,
             )
         }
     }

@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -46,6 +47,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.playback.analysis.placeholderWaveform
 import com.tanos.inami.playback.analysis.WaveformData
@@ -68,6 +70,7 @@ fun PlaybackProgressBar(
     isPlaying: Boolean = true,
     fluid: Boolean = true,
     isScrubbing: Boolean = false,
+    microTransitions: Boolean = false,
     canvasHeight: Dp = 36.dp,
     roundedTrackWidth: Dp = 7.dp,
     roundedThumbRadius: Dp = 7.dp,
@@ -114,14 +117,20 @@ fun PlaybackProgressBar(
         previousModelFraction = fraction
     }
 
-    LaunchedEffect(fraction, interactionFraction) {
+    // The finger owns the bar while it is down: the player only moves after the release, so the
+    // still-stale model position must never clear the held value and yank the bar back mid-scrub.
+    val holdingScrub = isPointerHeld || isScrubbing
+
+    LaunchedEffect(fraction, interactionFraction, holdingScrub) {
+        if (holdingScrub) return@LaunchedEffect
         val selected = interactionFraction ?: return@LaunchedEffect
         if (abs(fraction - selected) <= SEEK_ACKNOWLEDGEMENT_TOLERANCE) {
             interactionFraction = null
         }
     }
 
-    LaunchedEffect(interactionFraction) {
+    LaunchedEffect(interactionFraction, holdingScrub) {
+        if (holdingScrub) return@LaunchedEffect
         val selected = interactionFraction ?: return@LaunchedEffect
         delay(SEEK_ACKNOWLEDGEMENT_TIMEOUT_MS)
         if (interactionFraction == selected) interactionFraction = null
@@ -131,6 +140,15 @@ fun PlaybackProgressBar(
         targetValue = if (isPointerHeld || isScrubbing) 1f else 0f,
         animationSpec = InamiMotion.current.fastSpatial(),
         label = "slimExpansion",
+    )
+    // The bar thickens under the finger and settles back on release, the drag cue from the seek bar doc.
+    val pressExpansion by animateFloatAsState(
+        targetValue = if (microTransitions && (isPointerHeld || isScrubbing)) 1f else 0f,
+        animationSpec = InamiMotion.current.tuned<Float>(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium,
+        ),
+        label = "seekPressExpansion",
     )
     val waveStyleActive = effectiveStyle == ProgressBarStyle.WAVY
     val waveAmplitude by animateFloatAsState(
@@ -254,23 +272,39 @@ fun PlaybackProgressBar(
             ) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
+        // The doc lifts the unplayed side's opacity while the bar is held; on an opaque track that
+        // reads as a slight brightening toward the played colour.
+        val pressInactive = if (pressExpansion > 0f) {
+            androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, PressInactiveLift * pressExpansion)
+        } else {
+            inactiveColor
+        }
         when (animatedStyle) {
             ProgressBarStyle.ROUNDED -> {
+                val stroke = lerp(roundedTrackWidth, PressedRoundedTrack, pressExpansion).toPx()
+                val thumbHalfWidth = lerp(roundedThumbRadius, PressedRoundedThumbHalfWidth, pressExpansion).toPx()
+                val thumbHalfHeight = lerp(roundedThumbRadius, PressedRoundedThumbHalfHeight, pressExpansion).toPx()
+                // Pressed, the fill pulls back from the thumb so the handle reads as its own piece.
+                val thumbGap = PressedThumbGap.toPx() * pressExpansion
                 drawLine(
-                    inactiveColor,
+                    pressInactive,
                     Offset(0f, centerY),
                     Offset(size.width, centerY),
-                    roundedTrackWidth.toPx(),
+                    stroke,
                     StrokeCap.Round,
                 )
                 drawLine(
                     activeColor,
                     Offset(0f, centerY),
-                    Offset(activeX, centerY),
-                    roundedTrackWidth.toPx(),
+                    Offset((activeX - thumbGap).coerceAtLeast(stroke / 2f), centerY),
+                    stroke,
                     StrokeCap.Round,
                 )
-                drawCircle(activeColor, roundedThumbRadius.toPx(), Offset(activeX, centerY))
+                drawOval(
+                    color = activeColor,
+                    topLeft = Offset(activeX - thumbHalfWidth, centerY - thumbHalfHeight),
+                    size = Size(thumbHalfWidth * 2f, thumbHalfHeight * 2f),
+                )
             }
             ProgressBarStyle.WAVY -> {
                 val stroke = wavyMetrics.strokeWidth.toPx()
@@ -317,8 +351,10 @@ fun PlaybackProgressBar(
                 )
             }
             ProgressBarStyle.FLAT -> {
-                drawRect(inactiveColor, Offset(0f, centerY - 1.dp.toPx()), Size(size.width, 2.dp.toPx()))
-                drawRect(activeColor, Offset(0f, centerY - 2.dp.toPx()), Size(activeX, 4.dp.toPx()))
+                val trackHeight = lerp(FlatTrackHeight, PressedFlatTrackHeight, pressExpansion).toPx()
+                val activeHeight = lerp(FlatActiveHeight, PressedFlatActiveHeight, pressExpansion).toPx()
+                drawRect(pressInactive, Offset(0f, centerY - trackHeight / 2f), Size(size.width, trackHeight))
+                drawRect(activeColor, Offset(0f, centerY - activeHeight / 2f), Size(activeX, activeHeight))
             }
             ProgressBarStyle.SEGMENTED -> {
                 val gap = 4.dp.toPx()
@@ -344,9 +380,9 @@ fun PlaybackProgressBar(
                 }
             }
             ProgressBarStyle.CAPSULE -> {
-                val radius = 7.dp.toPx()
+                val radius = lerp(CapsuleRadius, PressedCapsuleRadius, pressExpansion).toPx()
                 drawLine(
-                    inactiveColor,
+                    pressInactive,
                     Offset(radius, centerY),
                     Offset(size.width - radius, centerY),
                     radius * 2f,
@@ -364,7 +400,7 @@ fun PlaybackProgressBar(
             }
             ProgressBarStyle.SPLIT_MARKER -> {
                 val gap = 7.dp.toPx()
-                val trackHeight = 14.dp.toPx()
+                val trackHeight = lerp(SplitTrackHeight, PressedSplitTrackHeight, pressExpansion).toPx()
                 val markerWidth = 3.dp.toPx()
                 if (activeX > gap) {
                     drawRoundRect(
@@ -376,7 +412,7 @@ fun PlaybackProgressBar(
                 }
                 if (activeX + gap < size.width) {
                     drawRoundRect(
-                        color = inactiveColor,
+                        color = pressInactive,
                         topLeft = Offset(activeX + gap, centerY - trackHeight / 2f),
                         size = Size(size.width - activeX - gap, trackHeight),
                         cornerRadius = CornerRadius(trackHeight / 2f),
@@ -508,6 +544,21 @@ private val SkippedFade = Color.Black.copy(alpha = 0.38f)
 private val MinimumProgressBarTouchHeight = 48.dp
 private val SlimTrackHeight = 6.dp
 private val SlimTrackHeightActive = 12.dp
+
+/** Full press dimensions the bar grows into; at rest each of these is replaced by the style's own size. */
+private val PressedRoundedTrack = 18.dp
+private val PressedRoundedThumbHalfWidth = 5.5.dp
+private val PressedRoundedThumbHalfHeight = 13.dp
+private val PressedThumbGap = 3.dp
+private val PressedCapsuleRadius = 11.dp
+private val PressedSplitTrackHeight = 22.dp
+private val FlatTrackHeight = 2.dp
+private val FlatActiveHeight = 4.dp
+private val PressedFlatTrackHeight = 5.dp
+private val PressedFlatActiveHeight = 10.dp
+private val CapsuleRadius = 7.dp
+private val SplitTrackHeight = 14.dp
+private const val PressInactiveLift = 0.18f
 /** Wavy bar geometry; [Default] follows M3 wavy tokens enlarged for touch, [Hairline] is a thin 2dp line. */
 @Immutable
 data class WavyProgressMetrics(

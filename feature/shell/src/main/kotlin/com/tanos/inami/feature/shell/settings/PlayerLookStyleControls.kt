@@ -323,6 +323,13 @@ internal fun ProgressExtrasControls(style: PlayerStyle, onStyleChange: ((PlayerS
     LookSwitch("Show time remaining", "Counts down instead of showing the length", style.remainingTime) { enabled ->
         onStyleChange { it.copy(remainingTime = enabled) }
     }
+    LookSwitch(
+        "Seek bar micro-transitions",
+        "Time digits roll, and the bar thickens while you drag it",
+        style.microTransitions,
+    ) { enabled ->
+        onStyleChange { it.copy(microTransitions = enabled) }
+    }
     LookChoice(
         title = "Quality tag",
         options = QualityBadgeStyle.entries,

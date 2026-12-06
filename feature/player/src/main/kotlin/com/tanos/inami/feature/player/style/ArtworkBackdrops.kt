@@ -33,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -65,6 +64,7 @@ import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.tanos.inami.common.onMemoryPressure
+import com.tanos.inami.designsystem.artworkBlur
 import com.tanos.inami.model.DEFAULT_BLUR_PERCENT
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -79,7 +79,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-private suspend fun loadArtworkBitmap(context: android.content.Context, uri: String, sizePx: Int): Bitmap? =
+internal suspend fun loadArtworkBitmap(context: android.content.Context, uri: String, sizePx: Int): Bitmap? =
     runCatching {
         val request = ImageRequest.Builder(context)
             .data(uri)
@@ -378,7 +378,7 @@ internal fun AmbientArtworkFallback(artworkUri: String?, colors: BackdropColors,
                     scaleX = 1.35f
                     scaleY = 1.35f
                     alpha = 0.9f
-                }.then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(if (extraBlur) 36.dp else 20.dp) else Modifier),
+                }.artworkBlur(if (extraBlur) 36.dp else 20.dp),
             )
         }
         Canvas(Modifier.fillMaxSize()) {
@@ -414,6 +414,10 @@ private val fullBlurCache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f
     override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > 8
 }
 
+private val liveBlurCache = object : LinkedHashMap<String, ImageBitmap>(0, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap>) = size > LiveBlurCacheEntries
+}
+
 private var backdropTrimRegistered = false
 
 /** Both caches are only touched on the main thread, which is also where trim callbacks arrive. */
@@ -423,6 +427,7 @@ private fun releaseBackdropCachesUnderPressure(context: Context) {
     context.onMemoryPressure {
         meshCache.clear()
         fullBlurCache.clear()
+        liveBlurCache.clear()
     }
 }
 
@@ -466,6 +471,26 @@ internal fun rememberFullArtworkBlurImage(artworkUri: String?, blurPercent: Int 
     return image
 }
 
+/** The cover at [LiveBlurSourcePx], left sharp: Compose's progressive blur softens it at draw time. */
+@Composable
+internal fun rememberArtworkForProgressiveBlur(artworkUri: String?): ImageBitmap? {
+    val context = LocalContext.current
+    var image by remember(artworkUri) { mutableStateOf(artworkUri?.let(liveBlurCache::get)) }
+    LaunchedEffect(artworkUri) {
+        releaseBackdropCachesUnderPressure(context)
+        val uri = artworkUri ?: return@LaunchedEffect
+        liveBlurCache[uri]?.let {
+            image = it
+            return@LaunchedEffect
+        }
+        val bitmap = withContext(Dispatchers.IO) { loadArtworkBitmap(context, uri, LiveBlurSourcePx) } ?: return@LaunchedEffect
+        val loaded = bitmap.asImageBitmap()
+        liveBlurCache[uri] = loaded
+        image = loaded
+    }
+    return image
+}
+
 @Composable
 internal fun ArtworkMeshBackdrop(mesh: ArtworkMesh?, seam: Dp, modifier: Modifier = Modifier) {
     var shown by remember { mutableStateOf(mesh) }
@@ -491,7 +516,7 @@ internal fun ArtworkMeshBackdrop(mesh: ArtworkMesh?, seam: Dp, modifier: Modifie
         modifier
             .fillMaxSize()
             .background(FallbackBackdrop)
-            .then(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Modifier.blur(32.dp) else Modifier),
+            .artworkBlur(32.dp),
     ) {
         val seamY = seam.toPx().coerceIn(0f, size.height)
         shown?.let { drawMesh(it, seamY, 1f) }
@@ -724,6 +749,8 @@ private const val MeshVibrance = 1.12f
 private const val MeshFloor = 0.045f
 private const val FullBlurSourcePx = 128
 private const val FullBlurPasses = 3
+private const val LiveBlurSourcePx = 720
+private const val LiveBlurCacheEntries = 4
 
 /** Box blur radius against the artwork's short side; the default strength gives the original 1/12. */
 private fun fullBlurRadiusFraction(blurPercent: Int): Float = 0.025f + 0.1f * blurPercent.coerceIn(0, 100) / 100f

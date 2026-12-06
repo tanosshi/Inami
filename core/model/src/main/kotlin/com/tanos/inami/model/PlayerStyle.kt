@@ -27,6 +27,8 @@ data class PlayerStyle(
     val qualityBadgePosition: QualityBadgePosition = QualityBadgePosition.UNDER_PROGRESS,
     val qualityBadgeLook: QualityBadgeLook = QualityBadgeLook.MATCH_BUTTONS,
     val remainingTime: Boolean = false,
+    /** The seek bar's micro-transitions: rolling time digits and a bar that thickens under a drag. */
+    val microTransitions: Boolean = true,
     val showOutputDevice: Boolean = true,
     val outputDevicePosition: OutputDevicePosition = OutputDevicePosition.BOTTOM_RIGHT,
     val outputDeviceLook: OutputDeviceLook = OutputDeviceLook.MATCH_BUTTONS,

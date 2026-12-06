@@ -62,7 +62,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
+import com.tanos.inami.designsystem.artworkBlur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
@@ -183,7 +183,7 @@ fun YoutubeLyricsPanel(
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
-                .blur(110.dp)
+                .artworkBlur(110.dp)
                 .alpha(0.24f),
             contentScale = ContentScale.Crop,
         )

@@ -69,9 +69,11 @@ import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
+import com.tanos.inami.feature.player.blocksPlayerDrag
 import com.tanos.inami.feature.player.livePlaybackPositionMs
 import com.tanos.inami.feature.player.playbackFraction
 import com.tanos.inami.feature.player.PlaybackProgressBar
+import com.tanos.inami.feature.player.ProgressTimeText
 import com.tanos.inami.feature.player.RibbonColors
 import com.tanos.inami.feature.player.formatTime
 import com.tanos.inami.feature.player.luminous
@@ -146,6 +148,7 @@ internal fun StyledSeekBar(
     primary: Color,
     secondary: Color,
     tertiary: Color,
+    microTransitions: Boolean = false,
     centerLabel: @Composable () -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
@@ -161,7 +164,7 @@ internal fun StyledSeekBar(
             RibbonColors.of(lead = primary, middle = secondary, back = tertiary)
         }
     }
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().blocksPlayerDrag()) {
         PlaybackProgressBar(
             progress = progress,
             onProgressChange = { scrub = it },
@@ -176,19 +179,27 @@ internal fun StyledSeekBar(
             isPlaying = isPlaying,
             fluid = fluid,
             isScrubbing = scrub != null,
+            microTransitions = microTransitions,
             roundedTrackWidth = 5.dp,
             roundedThumbRadius = 6.dp,
             ribbonColors = ribbon,
         )
         Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp)) {
             val labelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
-            Text(formatTime(shownMs), style = labelStyle, color = playerInk.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.CenterStart))
+            ProgressTimeText(
+                text = formatTime(shownMs),
+                style = labelStyle,
+                color = playerInk.copy(alpha = 0.85f),
+                modifier = Modifier.align(Alignment.CenterStart),
+                animate = microTransitions,
+            )
             Box(Modifier.align(Alignment.Center)) { centerLabel() }
-            Text(
-                if (remainingTime) "−" + formatTime((durationMs - shownMs).coerceAtLeast(0L)) else formatTime(durationMs),
+            ProgressTimeText(
+                text = if (remainingTime) "−" + formatTime((durationMs - shownMs).coerceAtLeast(0L)) else formatTime(durationMs),
                 style = labelStyle,
                 color = playerInk.copy(alpha = 0.85f),
                 modifier = Modifier.align(Alignment.CenterEnd),
+                animate = microTransitions,
             )
         }
     }

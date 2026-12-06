@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.sp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.AudioQuality
+import com.tanos.inami.feature.player.ProgressTimeText
 import com.tanos.inami.feature.player.livePlaybackPositionMs
 import com.tanos.inami.feature.player.playbackFraction
 import com.tanos.inami.feature.player.formatTime
@@ -195,6 +196,7 @@ internal fun AppleScrubber(
     durationMs: Long,
     remainingTime: Boolean,
     onSeekFraction: (Float) -> Unit,
+    microTransitions: Boolean = false,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     var scrub by remember { mutableStateOf<Float?>(null) }
@@ -215,11 +217,17 @@ internal fun AppleScrubber(
         Box(Modifier.fillMaxWidth().offset(y = (-9).dp)) {
             Row(Modifier.fillMaxWidth().align(Alignment.Center), horizontalArrangement = Arrangement.SpaceBetween) {
                 val timeStyle = MaterialTheme.typography.labelMedium
-                Text(formatTime(shownMs), style = timeStyle, color = playerInk.copy(alpha = 0.55f))
-                Text(
+                ProgressTimeText(
+                    text = formatTime(shownMs),
+                    style = timeStyle,
+                    color = playerInk.copy(alpha = 0.55f),
+                    animate = microTransitions,
+                )
+                ProgressTimeText(
                     text = if (remainingTime) "-" + formatTime((durationMs - shownMs).coerceAtLeast(0L)) else formatTime(durationMs),
                     style = timeStyle,
                     color = playerInk.copy(alpha = 0.55f),
+                    animate = microTransitions,
                 )
             }
             // A tag is taller than the times; the inset pushes the row down so the tag clears the bar, times aligned.

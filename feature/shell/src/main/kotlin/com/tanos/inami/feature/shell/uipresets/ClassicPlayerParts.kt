@@ -87,6 +87,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.player.PlayerUiState
+import com.tanos.inami.feature.player.blocksPlayerDrag
 import com.tanos.inami.feature.player.WavyProgressMetrics
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.ClassicPlayerColors
@@ -462,7 +463,7 @@ internal fun ClassicSeekBar(
 ) {
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     val fraction = scrubFraction ?: state.progressFraction
-    Box(modifier.fillMaxWidth().height(62.dp)) {
+    Box(modifier.fillMaxWidth().height(62.dp).blocksPlayerDrag()) {
         PlaybackProgressBar(
             progress = fraction,
             onProgressChange = { scrubFraction = it },

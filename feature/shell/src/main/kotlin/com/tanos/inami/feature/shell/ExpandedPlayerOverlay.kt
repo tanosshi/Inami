@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.component.LocalExpandedPlayerVisibilityScope
+import com.tanos.inami.feature.player.LocalPlayerDragLock
+import com.tanos.inami.feature.player.PlayerDragLock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -113,6 +115,7 @@ private fun DismissiblePlayerSurface(
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     val scope = rememberCoroutineScope()
     var dragOffset by remember { mutableFloatStateOf(0f) }
+    val dragLock = remember { PlayerDragLock() }
     var backProgress by remember { mutableFloatStateOf(0f) }
     val detached by remember { derivedStateOf { dragOffset > 0f || backProgress > 0f } }
     val settleSpec = InamiMotion.current.spatial<Float>()
@@ -143,6 +146,8 @@ private fun DismissiblePlayerSurface(
             snapshotFlow { dragOffset > dismissDistance }.drop(1).collect { haptic.microDialPrecision() }
         }
         fun settle(velocity: Float) {
+            // A flick that started on a seek control never moved the player, so it can't close it.
+            if (dragOffset <= 0f) return
             scope.launch {
                 if (dragOffset > dismissDistance || velocity > velocityThreshold) {
                     haptic.sectionClose()
@@ -158,14 +163,14 @@ private fun DismissiblePlayerSurface(
         val nestedScroll = remember(dismissDistance) {
             object : NestedScrollConnection {
                 override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                    if (available.y >= 0f || dragOffset <= 0f) return Offset.Zero
+                    if (dragLock.isHeld || available.y >= 0f || dragOffset <= 0f) return Offset.Zero
                     val consumed = maxOf(available.y, -dragOffset)
                     dragOffset += consumed
                     return Offset(0f, consumed)
                 }
 
                 override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                    if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                    if (dragLock.isHeld || source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
                     dragOffset += available.y
                     return Offset(0f, available.y)
                 }
@@ -178,7 +183,7 @@ private fun DismissiblePlayerSurface(
             }
         }
         val draggableState = rememberDraggableState { delta ->
-            dragOffset = (dragOffset + delta).coerceAtLeast(0f)
+            if (!dragLock.isHeld) dragOffset = (dragOffset + delta).coerceAtLeast(0f)
         }
         val cornerRadius = if (detached) DraggedCornerRadius else 0.dp
         Surface(
@@ -199,7 +204,9 @@ private fun DismissiblePlayerSurface(
             shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
             color = MaterialTheme.colorScheme.surface,
         ) {
-            content()
+            CompositionLocalProvider(LocalPlayerDragLock provides dragLock) {
+                content()
+            }
         }
     }
 }
