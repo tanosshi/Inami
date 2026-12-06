@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
 import javax.inject.Inject
@@ -125,6 +126,15 @@ internal class SettingsRepositoryImpl @Inject constructor(
         val name = LauncherName.fromId(nameId)
         store.edit { it.setLauncherIdentity(icon.id, name.id) }
         launcherAliasSwitcher.apply(icon, name)
+    }
+
+    /** An install that picked an icon this build no longer ships falls back to the default entry. */
+    override suspend fun repairLauncherEntry() {
+        val current = settings.first()
+        if (LauncherIcon.entries.any { it.id == current.launcherIconId }) return
+        val name = LauncherName.fromId(current.launcherNameId)
+        store.edit { it.setLauncherIdentity(LauncherIcon.DEFAULT.id, name.id) }
+        launcherAliasSwitcher.apply(LauncherIcon.DEFAULT, name)
     }
     override suspend fun setUiPreset(preset: UiPreset) = store.edit { it.setUiPreset(preset) }
     override suspend fun setAppFont(font: AppFont) = store.edit { it.setAppFont(font) }

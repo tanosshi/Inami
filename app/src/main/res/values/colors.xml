@@ -4,12 +4,8 @@
     <color name="ic_launcher_glyph">#4D3536</color>
     <color name="ic_launcher_glyph_light">#EEE7C9</color>
     <color name="ic_launcher_glyph_white">#FFFFFF</color>
-    <color name="ic_launcher_background_pink">#E91E8C</color>
     <color name="ic_launcher_background_mono">#101014</color>
     <color name="ic_launcher_background_black">#000000</color>
-    <color name="ic_launcher_background_sky">#A8C7FA</color>
-    <color name="ic_launcher_background_mint">#B8E6C9</color>
     <color name="ic_launcher_background_lavender">#D3BBFF</color>
     <color name="ic_launcher_background_rose">#FFB1C8</color>
-    <color name="ic_launcher_background_butter">#FFE9A8</color>
 </resources>

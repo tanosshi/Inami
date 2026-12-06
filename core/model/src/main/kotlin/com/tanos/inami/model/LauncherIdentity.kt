@@ -2,18 +2,13 @@ package com.tanos.inami.model
 
 enum class LauncherIcon(val id: String, val label: String, internal val aliasStem: String) {
     DEFAULT("default", "Inami", "Default"),
-    PINK("pink", "Pink", "Pink"),
     MONO("mono", "Mono", "Mono"),
     BLACK("black", "Black", "Black"),
-    SKY("sky", "Sky", "Sky"),
-    MINT("mint", "Mint", "Mint"),
     LAVENDER("lavender", "Lavender", "Lavender"),
     ROSE("rose", "Rose", "Rose"),
-    BUTTER("butter", "Butter", "Butter"),
     HEADPHONES("headphones", "Headphones", "Headphones"),
     VINYL("vinyl", "Vinyl", "Vinyl"),
     EQUALIZER("equalizer", "Equalizer", "Equalizer"),
-    NOTES("notes", "Notes", "Notes"),
     ;
 
     companion object {

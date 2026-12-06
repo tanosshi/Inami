@@ -161,6 +161,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     }
                 }
                 launch {
+                    runStartupTask("Launcher entry") { settingsRepository.get().repairLauncherEntry() }
+                }
+                launch {
                     runStartupTask("Playback telemetry") {
                         playbackTelemetry.get().attach(applicationScope)
                     }

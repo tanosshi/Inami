@@ -62,6 +62,9 @@ interface SettingsRepository {
     suspend fun setCustomSeedColor(color: Long?)
     suspend fun setSyncThemeToAlbum(enabled: Boolean)
     suspend fun setLauncherIdentity(iconId: String, nameId: String)
+
+    /** Keeps a launcher entry when the stored icon is no longer shipped by this build. */
+    suspend fun repairLauncherEntry() = Unit
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
 

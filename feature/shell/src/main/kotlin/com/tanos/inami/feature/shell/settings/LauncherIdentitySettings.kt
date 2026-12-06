@@ -16,6 +16,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -40,8 +41,8 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,7 +118,7 @@ internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hil
 
     SettingsSubheader("App icon & name")
     SettingsNote("Some launchers remove the home screen shortcut")
-    // One Column so the grouped-column lays out grid, expand chip and name chips as a single card.
+    // One Column so the grouped-column lays out grid and name chips as a single card.
     Column {
         AnimatedContent(
             targetState = expanded,
@@ -127,38 +128,36 @@ internal fun LauncherIdentitySettings(viewModel: LauncherIdentityViewModel = hil
             },
             label = "launcher-icon-grid",
         ) { isExpanded ->
+            val shown = if (isExpanded) LauncherIcon.entries.toList() else collapsedIcons(icon)
+            // The show-more tile is the grid's own last cell, so the affordance never sits alone under it.
+            val cells: List<LauncherIcon?> = shown + null
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                visibleIcons(isExpanded, icon).chunked(LauncherIconColumns).forEach { row ->
+                cells.chunked(LauncherIconColumns).forEach { row ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
                         row.forEach { option ->
-                            LauncherIconTile(
-                                icon = option,
-                                selected = option == icon,
-                                onClick = { haptic.quickClick(); viewModel.select(icon = option) },
-                                modifier = Modifier.weight(1f),
-                            )
+                            if (option == null) {
+                                LauncherExpandTile(
+                                    expanded = isExpanded,
+                                    onClick = { expanded = !isExpanded },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            } else {
+                                LauncherIconTile(
+                                    icon = option,
+                                    selected = option == icon,
+                                    onClick = { haptic.quickClick(); viewModel.select(icon = option) },
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
                         repeat(LauncherIconColumns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
-        FilterChip(
-            selected = expanded,
-            onClick = { haptic.quickClick(); expanded = !expanded },
-            label = { Text(if (expanded) "Show less" else "More icons") },
-            leadingIcon = {
-                Icon(
-                    if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null,
-                    Modifier.size(FilterChipDefaults.IconSize),
-                )
-            },
-            modifier = Modifier.padding(top = 12.dp),
-        )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(top = 12.dp),
@@ -277,11 +276,74 @@ private fun LauncherIconTile(
     }
 }
 
-/** Collapsed: the first row, with the selected icon swapped in when it would otherwise be hidden. */
-private fun visibleIcons(expanded: Boolean, selected: LauncherIcon): List<LauncherIcon> {
-    if (expanded) return LauncherIcon.entries.toList()
-    val firstRow = LauncherIcon.entries.take(LauncherIconColumns)
+/** Collapsed: the first row minus its last cell, with the selected icon swapped in when it would be hidden. */
+private fun collapsedIcons(selected: LauncherIcon): List<LauncherIcon> {
+    val firstRow = LauncherIcon.entries.take(LauncherIconColumns - 1)
     return if (selected in firstRow) firstRow else firstRow.dropLast(1) + selected
+}
+
+/** The grid's last cell: expands the row into the full set, and collapses it again once open. */
+@Composable
+private fun LauncherExpandTile(
+    expanded: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val motion = InamiMotion.current
+    val haptic = LocalHapticController.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale = animateFloatAsState(
+        targetValue = if (pressed) 0.94f else 1f,
+        animationSpec = motion.fastSpatial(),
+        label = "launcherExpandTileScale",
+    )
+    Column(
+        modifier = modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        },
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .graphicsLayer {
+                    shape = LauncherTileShape
+                    clip = true
+                }
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
+                    role = Role.Button,
+                    onClick = { haptic.quickClick(); onClick() },
+                )
+                .semantics {
+                    contentDescription = if (expanded) "Show fewer icons" else "Show more icons"
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.Add,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(32.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            text = if (expanded) "Show less" else "Show more",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            minLines = 2,
+            maxLines = 2,
+            modifier = Modifier.clearAndSetSemantics {},
+        )
+    }
 }
 
 private suspend fun Context.loadLauncherIcon(icon: LauncherIcon): ImageBitmap? =
