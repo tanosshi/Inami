@@ -25,7 +25,6 @@ import com.tanos.inami.provider.ui.ProviderSettingsSection
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.navigation3.runtime.entry
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.NavEntry
@@ -33,8 +32,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
-import androidx.navigation3.runtime.rememberSavedStateNavEntryDecorator
-import androidx.navigation3.ui.rememberSceneSetupNavEntryDecorator
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
 import com.tanos.inami.feature.library.taildrive.TaildriveScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
@@ -132,8 +130,7 @@ fun InamiNavDisplay(
         onBack = { onNavigateBack() },
         modifier = modifier,
         entryDecorators = listOf(
-            rememberSceneSetupNavEntryDecorator(),
-            rememberSavedStateNavEntryDecorator(),
+            rememberSaveableStateHolderNavEntryDecorator(),
             rememberExitTouchPassthroughDecorator(),
         ),
         transitionSpec = {

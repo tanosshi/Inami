@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.navigation3.runtime.EntryProviderBuilder
+import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.InstalledProviders
@@ -59,7 +59,7 @@ interface ProviderUi {
     fun SetupCard(index: Int, count: Int) = Unit
 
     /** Screens the provider owns, added to the app's navigation. */
-    fun EntryProviderBuilder<NavKey>.screens(navigator: ProviderNavigator) = Unit
+    fun EntryProviderScope<NavKey>.screens(navigator: ProviderNavigator) = Unit
 }
 
 /** Scans a QR code with the camera; only the full build has one, for adding plugin repositories. */

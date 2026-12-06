@@ -277,7 +277,7 @@ private fun PickStep(ui: TeachUi, actions: TeachActions) {
                         actions.pick(motion, ui.repetitions)
                     }
                 },
-                shapes = ToggleButtonDefaults.shapes(),
+                shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
                 modifier = Modifier.semantics { role = Role.RadioButton },
             ) {
                 Icon(motion.icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))

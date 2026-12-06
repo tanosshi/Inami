@@ -3,20 +3,20 @@
 agp = "9.3.2"                  # AGP 9: max API 36.1; min Gradle 9.1.0; default JDK 17
 kotlin = "2.4.10"
 ksp = "2.3.6"                  # KSP new single-version scheme; >= 2.3.6 required by + compatible with AGP 9 built-in Kotlin
-compileSdk = "36"
+compileSdk = "37"
+compileSdkMinor = "1"         # Compose 1.13 requires API 37.1 (platform android-37.1)
 minSdk = "26"
 targetSdk = "36"
 inamiVersionName = "0.1.0"
 inamiVersionCode = "1"
 
 # --- Compose / UI ---
-composeBom = "2026.04.01"
-activityCompose = "1.10.1"
-# BOM ships 1.4.0, which hides the Expressive components (ButtonGroup, LoadingIndicator, MaterialShapes, wavy progress).
-material3 = "1.5.0-alpha08"
-# Pinned to the 1.2.0-alpha line: 1.3.0-beta02 requires compileSdk 37 + AGP 9.1.0 (only 36 installed).
-material3Adaptive = "1.2.0-alpha04"
-nav3 = "1.0.0-alpha04"
+composeBom = "2026.12.00"   # ships Compose 1.13.1: progressive blur (BlurRadiusSpec, Modifier.blur { })
+activityCompose = "1.12.4"   # Compose 1.13 / M3 1.5 expect the 1.12 activity line; it needs navigationevent 1.2
+# The BOM pins 1.5.0; declared here so the Expressive components it ships are explicit.
+material3 = "1.5.0"
+material3Adaptive = "1.3.0"
+nav3 = "1.2.2"                 # 1.2.x matches the navigationevent 1.1.1 that activity-compose resolves; the old alpha04 crashed with NoSuchMethodError on the first back stack push
 lifecycle = "2.9.4"
 paging = "3.5.0"
 glance = "1.2.0"

@@ -21,7 +21,6 @@ import androidx.compose.ui.node.LayoutModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.unit.Constraints
 import androidx.navigation3.runtime.NavEntryDecorator
-import androidx.navigation3.runtime.navEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 
 /**
@@ -32,7 +31,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
  */
 @Composable
 internal fun <T : Any> rememberExitTouchPassthroughDecorator(): NavEntryDecorator<T> = remember {
-    navEntryDecorator { entry ->
+    NavEntryDecorator { entry ->
         val transition = LocalNavAnimatedContentScope.current.transition
         // Stable lambda: a new one updates the node and remeasures the whole screen.
         val isExiting = remember(transition) { { transition.targetState == EnterExitState.PostExit } }

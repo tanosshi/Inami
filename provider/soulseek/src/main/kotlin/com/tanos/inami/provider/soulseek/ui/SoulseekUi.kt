@@ -22,9 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderBuilder
+import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.entry
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.settings.SwitchRow
@@ -143,7 +142,7 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
         )
     }
 
-    override fun EntryProviderBuilder<NavKey>.screens(navigator: ProviderNavigator) {
+    override fun EntryProviderScope<NavKey>.screens(navigator: ProviderNavigator) {
         entry<HigherQualitySongs> {
             HigherQualitySongsScreen(
                 onNavigateUp = navigator::back,

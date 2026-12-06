@@ -527,7 +527,7 @@ private fun PresetToggleRow(
                             onPresetSelected(preset.id)
                         }
                     },
-                    shapes = ToggleButtonDefaults.shapes(),
+                    shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
                 ) {
                     AnimatedContent(
                         targetState = edited,

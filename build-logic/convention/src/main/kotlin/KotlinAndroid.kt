@@ -18,6 +18,7 @@ internal fun Project.configureKotlinAndroid(
 ) {
     commonExtension.apply {
         compileSdk = catalogVersion("compileSdk").toInt()
+        compileSdkMinor = catalogVersion("compileSdkMinor").toInt()
         // AGP 9: CommonExtension exposes only getters; the defaultConfig { } / compileOptions { }
         defaultConfig.minSdk = catalogVersion("minSdk").toInt()
         compileOptions.sourceCompatibility = JavaVersion.VERSION_21

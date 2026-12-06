@@ -288,7 +288,7 @@ private fun LyricsSectionSelector(
             ToggleButton(
                 checked = section == selected,
                 onCheckedChange = { onSelect(section) },
-                shapes = ToggleButtonDefaults.shapes(),
+                shapes = ToggleButtonDefaults.shapesFor(ToggleButtonDefaults.MinHeight),
                 contentPadding = PaddingValues(horizontal = 14.dp),
             ) {
                 Icon(section.icon, contentDescription = null, modifier = Modifier.size(18.dp))
