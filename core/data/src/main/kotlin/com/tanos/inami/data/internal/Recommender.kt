@@ -8,7 +8,7 @@ import java.time.LocalDate
 
 internal object BoredDetector {
     const val MIN_SKIPS = 3
-    const val SKIP_WINDOW_MS = 90_000L
+    const val SKIP_WINDOW_MS = 60_000L
 
     fun evaluate(skipsInWindow: Int, spanMs: Long, rage: Boolean): BoredSignal =
         when {

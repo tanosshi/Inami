@@ -12,24 +12,25 @@ import org.junit.Test
 
 class FreshMixTest {
 
-    private fun tracker(graceSkips: Int = 2): ListeningStreakTracker =
+    private fun tracker(graceSkips: Int = ListeningStreakTracker.GRACE_SKIPS): ListeningStreakTracker =
         ListeningStreakTracker(graceSkips = graceSkips).apply { onIsPlayingChanged(true, 0L) }
 
     private fun ListeningStreakTracker.skip(nowMs: Long) = onTransition(Transition.FORWARD_SKIP, nowMs)
 
     @Test
-    fun `the first two skips after a queue change are forgiven`() {
+    fun `the first three skips after a queue change are forgiven`() {
         val subject = tracker()
         assertEquals(0, subject.skip(5_000).skipsInWindow)
         assertEquals(0, subject.skip(9_000).skipsInWindow)
-        assertEquals(1, subject.skip(12_000).skipsInWindow)
+        assertEquals(0, subject.skip(12_000).skipsInWindow)
+        assertEquals(1, subject.skip(16_000).skipsInWindow)
         assertEquals(2, subject.skip(20_000).skipsInWindow)
     }
 
     @Test
     fun `a rage run is reported even while the grace is active`() {
         val subject = tracker()
-        val streak = (1..4).map { subject.skip(it * 2_000L) }.last()
+        val streak = (1..5).map { subject.skip(it * 1_500L) }.last()
         assertTrue(streak.rage)
         assertEquals(2, streak.skipsInWindow)
     }
@@ -60,21 +61,21 @@ class FreshMixTest {
     }
 
     @Test
-    fun `long tracks are capped at 45 seconds`() {
+    fun `long tracks are capped at 20 seconds`() {
         val subject = tracker(graceSkips = 0)
         subject.onDurationChanged(600_000)
-        assertEquals(1, subject.skip(40_000).skipsInWindow)
+        assertEquals(1, subject.skip(15_000).skipsInWindow)
         subject.onDurationChanged(600_000)
-        assertEquals(0, subject.skip(85_000).skipsInWindow)
+        assertEquals(0, subject.skip(35_000).skipsInWindow)
     }
 
     @Test
-    fun `an unresolved duration falls back to 30 seconds`() {
+    fun `an unresolved duration falls back to 15 seconds`() {
         val subject = tracker(graceSkips = 0)
         subject.onDurationChanged(-9_223_372_036_854_775_807L)
-        assertEquals(1, subject.skip(29_000).skipsInWindow)
+        assertEquals(1, subject.skip(14_000).skipsInWindow)
         subject.onDurationChanged(0)
-        assertEquals(0, subject.skip(59_000).skipsInWindow)
+        assertEquals(0, subject.skip(44_000).skipsInWindow)
     }
 
     @Test
@@ -110,11 +111,12 @@ class FreshMixTest {
         subject.onTransition(Transition.COMPLETED, 1_000)
         assertEquals(0, subject.skip(2_000).skipsInWindow)
         assertEquals(0, subject.skip(3_000).skipsInWindow)
-        assertEquals(1, subject.skip(4_000).skipsInWindow)
+        assertEquals(0, subject.skip(4_000).skipsInWindow)
+        assertEquals(1, subject.skip(5_000).skipsInWindow)
     }
 
     @Test
-    fun `after an offer the tracker stays quiet, then starts from zero`() {
+    fun `after an offer the tracker stays quiet, then forgives a single skip`() {
         val subject = tracker(graceSkips = 0)
         repeat(3) { subject.skip((it + 1) * 1_000L) }
         assertTrue(subject.skip(4_000).canOffer)
@@ -122,7 +124,10 @@ class FreshMixTest {
         assertFalse(subject.skip(5_000).canOffer)
         val later = 4_000 + ListeningStreakTracker.COOLDOWN_MS
         subject.onTransition(Transition.COMPLETED, later)
-        assertTrue(subject.skip(later + 1_000).canOffer)
+        assertEquals(0, subject.skip(later + 1_000).skipsInWindow)
+        assertEquals(1, subject.skip(later + 2_000).skipsInWindow)
+        assertEquals(2, subject.skip(later + 3_000).skipsInWindow)
+        assertTrue(subject.skip(later + 4_000).canOffer)
     }
 
     @Test

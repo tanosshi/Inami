@@ -88,7 +88,7 @@ internal class ListeningStreakTracker(
         repeats = 0
         countedSkips.clear()
         recentSkips.clear()
-        forgivenSkipsLeft = 0
+        forgivenSkipsLeft = 1
         quietUntilMs = nowMs + cooldownMs
     }
 
@@ -161,13 +161,13 @@ internal class ListeningStreakTracker(
         else min(MAX_EARLY_SKIP_MS, (itemDurationMs * EARLY_SKIP_FRACTION).toLong())
 
     companion object {
-        const val SKIP_WINDOW_MS = 90_000L
-        const val GRACE_SKIPS = 2
-        const val RAGE_SKIPS = 4
-        const val RAGE_WINDOW_MS = 15_000L
-        const val COOLDOWN_MS = 15 * 60_000L
-        const val FALLBACK_EARLY_SKIP_MS = 30_000L
-        const val MAX_EARLY_SKIP_MS = 45_000L
-        const val EARLY_SKIP_FRACTION = 0.2
+        const val SKIP_WINDOW_MS = 60_000L
+        const val GRACE_SKIPS = 3
+        const val RAGE_SKIPS = 5
+        const val RAGE_WINDOW_MS = 10_000L
+        const val COOLDOWN_MS = 30 * 60_000L
+        const val FALLBACK_EARLY_SKIP_MS = 15_000L
+        const val MAX_EARLY_SKIP_MS = 20_000L
+        const val EARLY_SKIP_FRACTION = 0.15
     }
 }

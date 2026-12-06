@@ -12,8 +12,8 @@ class RecommendationAlgorithmsTest {
     fun `bored detector counts early skips inside the window and honors rage`() {
         assertEquals(BoredSignal.NONE, BoredDetector.evaluate(0, 0L, rage = false))
         assertEquals(BoredSignal.NONE, BoredDetector.evaluate(2, 1_000L, rage = false))
-        assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(3, 90_000L, rage = false))
-        assertEquals(BoredSignal.NONE, BoredDetector.evaluate(3, 90_001L, rage = false))
+        assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(3, 60_000L, rage = false))
+        assertEquals(BoredSignal.NONE, BoredDetector.evaluate(3, 60_001L, rage = false))
         assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(2, 6_000L, rage = true))
         assertEquals(BoredSignal.CONSECUTIVE_SKIPS, BoredDetector.evaluate(0, 0L, rage = true))
     }
