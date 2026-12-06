@@ -1,0 +1,11 @@
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!--
+      Dark counterpart of the launch-window theme: the splash and the window behind Compose stay dark
+      instead of flashing the light DeviceDefault surface. Runtime UI is still Material 3 via InamiTheme.
+    -->
+    <style name="Theme.Inami" parent="@android:style/Theme.DeviceDefault.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" tools:targetApi="27">shortEdges</item>
+    </style>
+</resources>

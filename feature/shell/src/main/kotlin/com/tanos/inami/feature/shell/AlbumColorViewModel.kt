@@ -42,7 +42,7 @@ class AlbumColorViewModel @Inject constructor(
     val artworkUri: StateFlow<String?> =
         playerController.state.map { it.currentSong?.artworkUri }
             .distinctUntilChanged()
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Light and dark schemes from the current artwork, for the expanded player and the album-matched bottom bar. */
     val playerSchemes: StateFlow<ArtworkSchemes?> =
@@ -57,5 +57,5 @@ class AlbumColorViewModel @Inject constructor(
             }
             .flowOn(Dispatchers.Default)
             .catch { emit(null) }
-            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

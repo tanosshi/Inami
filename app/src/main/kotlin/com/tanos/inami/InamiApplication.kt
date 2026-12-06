@@ -31,6 +31,7 @@ import com.tanos.inami.data.LastFmWarmup
 import com.tanos.inami.data.LyricsIndexController
 import com.tanos.inami.data.PlaybackTelemetry
 import com.tanos.inami.data.RecyclingBinRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.client.ActiveBackend
@@ -41,6 +42,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
@@ -62,6 +64,9 @@ class InamiApplication : Application(), Configuration.Provider {
 
     @Inject
     lateinit var recyclingBin: Lazy<RecyclingBinRepository>
+
+    @Inject
+    lateinit var settingsRepository: Lazy<SettingsRepository>
 
     @Inject
     lateinit var lyricsIndexController: Lazy<LyricsIndexController>
@@ -119,8 +124,6 @@ class InamiApplication : Application(), Configuration.Provider {
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
         RemoteLog.install { Log.i("InamiRemote", it) }
-        chosenHostsTracker.get().start()
-        audioIndex.get().ensureScheduled()
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
@@ -151,13 +154,28 @@ class InamiApplication : Application(), Configuration.Provider {
 
         applicationScope.launch {
             supervisorScope {
+                // The shell cannot compose until settings arrive: read and decode them while the activity inflates.
+                launch {
+                    runStartupTask("Settings warm-up") {
+                        settingsRepository.get().observeSettings().first()
+                    }
+                }
                 launch {
                     runStartupTask("Playback telemetry") {
                         playbackTelemetry.get().attach(applicationScope)
                     }
                 }
-                providerStartups.get().forEach { startup ->
-                    launch { runStartupTask(startup.name) { startup.start(applicationScope) } }
+                // Graph construction (network client, Room, plugin store) stays off the main thread.
+                launch {
+                    runStartupTask("Allowed hosts") { chosenHostsTracker.get().start() }
+                }
+                launch {
+                    runStartupTask("Audio index") { audioIndex.get().ensureScheduled() }
+                }
+                launch {
+                    providerStartups.get().forEach { startup ->
+                        launch { runStartupTask(startup.name) { startup.start(applicationScope) } }
+                    }
                 }
                 launch {
                     runStartupTask("Home screen widgets") { widgetSync.get().start() }

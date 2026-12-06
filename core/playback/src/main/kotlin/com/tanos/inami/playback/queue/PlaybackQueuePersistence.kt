@@ -103,6 +103,12 @@ class PlaybackQueuePersistence @Inject constructor(
         }
         player.shuffleModeEnabled = restored.shuffleEnabled
         player.repeatMode = restored.repeatMode
+        // A song that already has its media loads paused, so its length and position are known and the bar
+        // works before the first play. One still waiting for its stream source stays idle until it is played.
+        val current = restored.items.getOrNull(restored.startIndex)
+        if (current != null && !MediaItemMapper.isPendingStream(current) && !MediaItemMapper.isPendingRemote(current)) {
+            player.prepare()
+        }
         return true
     }
 

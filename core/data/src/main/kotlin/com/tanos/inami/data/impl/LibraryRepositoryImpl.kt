@@ -164,6 +164,8 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val permissionGranted = audioPermissionChecker.isGranted()
         onAudioPermissionState(permissionGranted)
         if (!permissionGranted) return@withContext InamiResult.Success(Unit)
+        // The first frames own the CPU and the database; a change that happened while the app was closed can wait.
+        delay(LAUNCH_CHANGE_CHECK_DELAY_MS)
         if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs = songDao.activeCount() > 0)) {
             return@withContext InamiResult.Success(Unit)
         }
@@ -306,6 +308,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     private companion object {
         const val MEDIA_STORE_DEBOUNCE_MS = 1_500L
+
+        /** Lets the launch frames finish before the launch library check opens the database and queries MediaStore. */
+        const val LAUNCH_CHANGE_CHECK_DELAY_MS = 1_500L
     }
 
     override suspend fun songsNeedingEnrichment(limit: Int): List<Song> = withContext(ioDispatcher) {

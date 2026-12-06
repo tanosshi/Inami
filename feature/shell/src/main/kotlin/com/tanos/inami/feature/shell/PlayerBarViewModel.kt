@@ -46,8 +46,10 @@ class PlayerBarViewModel @Inject constructor(
             NowPlayingInfo(state.value.currentSong?.id, state.value.isPlaying),
         )
 
+    /** Called once the first frame is out: binding the session creates the playback service in this process. */
+    fun connect() = playerController.connect()
+
     init {
-        playerController.connect()
         viewModelScope.launch {
             val playbackTarget = state
                 .map { Triple(it.currentSong, it.currentIndex, it.isPlaying) }

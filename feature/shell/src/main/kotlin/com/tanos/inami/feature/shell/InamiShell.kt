@@ -230,6 +230,11 @@ private fun InamiShellContent(
         postFrameWorkReady = true
     }
 
+    // Binding the media session builds the player, its session and the restored queue: after the first frame.
+    LaunchedEffect(postFrameWorkReady) {
+        if (postFrameWorkReady) playerBarViewModel.connect()
+    }
+
     LaunchedEffect(tabs) {
         if (backStack.topLevelRoute !in tabs || backStack.currentTabDepth > 1) {
             backStack.switchTo(startRoute)

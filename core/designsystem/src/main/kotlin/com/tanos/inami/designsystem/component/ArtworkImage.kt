@@ -1,5 +1,7 @@
 package com.tanos.inami.designsystem.component
 
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +19,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
@@ -25,6 +29,7 @@ import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.toBitmap
 
 @Composable
 fun ArtworkImage(
@@ -37,6 +42,7 @@ fun ArtworkImage(
     requestSizePx: Int? = null,
     fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
     fallbackModel: Any? = null,
+    retainPreviousCover: Boolean = false,
 ) {
     var primaryFailed by remember(model) { mutableStateOf(false) }
     val usable = remember(model, fallbackModel, primaryFailed) {
@@ -49,6 +55,9 @@ fun ArtworkImage(
     val remoteUri = (usable as? String)?.startsWith("inami-remote:", ignoreCase = true) == true
     val allowArtwork = com.tanos.inami.app.LocalBackendUiPolicy.current.artworkAllowed
     val artworkShape = shape
+    // A now-playing slot keeps its last cover through a model change or a re-issued request: Coil
+    // paints no image for a frame in between, which otherwise collapses the art to the default icon.
+    val retained = remember { RetainedArtwork() }
     Box(modifier = modifier.clip(artworkShape), contentAlignment = Alignment.Center) {
         val model = usable
         if (model == null || (remoteUri && !allowArtwork)) {
@@ -65,14 +74,36 @@ fun ArtworkImage(
                     .build()
             }
             var loaded by remember(model) { mutableStateOf(false) }
-            if (!loaded) fallbackIcon()
+            if (!loaded) {
+                // A cover another slot already decoded for this exact model is the best frame to show.
+                val cover = RecentArtwork.bitmapFor(model) ?: if (retainPreviousCover) retained.bitmap else null
+                if (cover == null) {
+                    fallbackIcon()
+                } else {
+                    Image(
+                        painter = remember(cover) { BitmapPainter(cover.asImageBitmap()) },
+                        contentDescription = null,
+                        contentScale = contentScale,
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            this.shape = artworkShape
+                            clip = true
+                        },
+                    )
+                }
+            }
             AsyncImage(
                 model = request,
                 contentDescription = contentDescription,
                 contentScale = contentScale,
                 onState = { state ->
                     loaded = state is AsyncImagePainter.State.Success
+                    if (state is AsyncImagePainter.State.Success) {
+                        val cover = state.result.image.toBitmap()
+                        if (retainPreviousCover) retained.bitmap = cover
+                        RecentArtwork.remember(model, cover)
+                    }
                     if (state is AsyncImagePainter.State.Error) {
+                        retained.bitmap = null
                         ArtworkDecodeFailures.record(model, state.result.throwable)
                         if (fallbackModel != null && model !== fallbackModel) primaryFailed = true
                     }
@@ -85,6 +116,21 @@ fun ArtworkImage(
                 },
             )
         }
+    }
+}
+
+private class RetainedArtwork(var bitmap: Bitmap? = null)
+
+/** The cover most recently drawn for a model, so a re-created slot paints it on its first frame. */
+private object RecentArtwork {
+    private var model: Any? = null
+    private var bitmap: Bitmap? = null
+
+    fun bitmapFor(model: Any?): Bitmap? = if (model != null && this.model == model) bitmap else null
+
+    fun remember(model: Any?, bitmap: Bitmap) {
+        this.model = model
+        this.bitmap = bitmap
     }
 }
 

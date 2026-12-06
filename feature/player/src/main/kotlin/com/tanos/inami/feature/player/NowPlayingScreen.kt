@@ -723,6 +723,7 @@ fun NowPlayingScreen(
                                         },
                                     shape = heroArtworkShape,
                                     crossfade = false,
+                                    retainPreviousCover = true,
                                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                                 )
                             }
@@ -974,6 +975,7 @@ fun NowPlayingScreen(
                                     .clickable(enabled = artworkTapShowsLyrics && lyricsAvailable) { showLyrics = true },
                                 shape = heroArtworkShape,
                                 crossfade = false,
+                                retainPreviousCover = true,
                                 requestSizePx = HERO_ARTWORK_REQUEST_PX,
                             )
                         }

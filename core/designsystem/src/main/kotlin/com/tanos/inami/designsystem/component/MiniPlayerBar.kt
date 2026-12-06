@@ -24,6 +24,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.State
 import com.tanos.inami.model.PlaybackPositionState
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
@@ -35,6 +36,7 @@ import androidx.compose.ui.util.lerp
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -88,6 +90,9 @@ private const val MaxStretchFactor = 1.5f
 private val StretchedTopCorner = 28.dp
 
 private val MiniPlayerTopCorner = 16.dp
+
+/** The bar's own outline: content may scale or slide (press spring, song swipe) but never past it. */
+private val MiniPlayerContentShape = RoundedCornerShape(topStart = MiniPlayerTopCorner, topEnd = MiniPlayerTopCorner)
 
 val MiniPlayerArtworkInset = 14.dp
 
@@ -199,7 +204,11 @@ fun MiniPlayerBar(
             ),
     ) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(Modifier.graphicsLayer { translationY = swipeOffset }) {
+            Column(
+                Modifier
+                    .graphicsLayer { translationY = swipeOffset }
+                    .clip(MiniPlayerContentShape),
+            ) {
                 val openInteraction = remember { MutableInteractionSource() }
                 Row(
                     modifier = Modifier
@@ -210,7 +219,7 @@ fun MiniPlayerBar(
                             indication = LocalIndication.current,
                             onClick = onClick,
                         )
-                        .padding(start = MiniPlayerArtworkInset, end = 8.dp, top = 10.dp, bottom = 8.dp),
+                        .padding(end = 8.dp, top = 10.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -224,10 +233,21 @@ fun MiniPlayerBar(
                             if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                         },
                         modifier = Modifier.weight(1f),
-                        previewContent = { preview -> MiniPlayerSongRow(preview, preview.artist, sharedArtwork = false) },
+                        previewContent = { preview ->
+                            Box(Modifier.fillMaxWidth().padding(start = MiniPlayerArtworkInset)) {
+                                MiniPlayerSongRow(preview, preview.artist, sharedArtwork = false, retainCover = false)
+                            }
+                        },
                     ) { displayedSong ->
                         val visibleSong = displayedSong ?: song
-                        MiniPlayerSongRow(visibleSong, state.miniPlayerSubtitle(visibleSong.artist), sharedArtwork = true)
+                        Box(Modifier.fillMaxWidth().padding(start = MiniPlayerArtworkInset)) {
+                            MiniPlayerSongRow(
+                                visibleSong,
+                                state.miniPlayerSubtitle(visibleSong.artist),
+                                sharedArtwork = true,
+                                retainCover = true,
+                            )
+                        }
                     }
                     val playContainer by animateColorAsState(
                         if (playButtonFilled) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
@@ -333,15 +353,17 @@ fun MiniPlayerBar(
 }
 
 @Composable
-private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boolean) {
+private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boolean, retainCover: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (sharedArtwork) {
-            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier -> MiniPlayerArtwork(song, sharedModifier) }
+            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier ->
+                MiniPlayerArtwork(song, sharedModifier, retainCover)
+            }
         } else {
-            MiniPlayerArtwork(song, Modifier)
+            MiniPlayerArtwork(song, Modifier, retainCover)
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -362,13 +384,14 @@ private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boole
 }
 
 @Composable
-private fun MiniPlayerArtwork(song: Song, modifier: Modifier) {
+private fun MiniPlayerArtwork(song: Song, modifier: Modifier, retainCover: Boolean) {
     ArtworkImage(
         model = song.artworkUri,
         contentDescription = null,
         modifier = modifier.size(52.dp),
         shape = InamiArtworkShapes.thumbnail,
         crossfade = false,
+        retainPreviousCover = retainCover,
     )
 }
 

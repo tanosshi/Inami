@@ -31,27 +31,30 @@ class AudioIndexController @Inject constructor(
     private val loudnessProbe: LoudnessProbe,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
-    val status: Flow<AudioIndexStatus> = combine(
-        smartShuffleDao.audioIndexProgress(
-            AudioIndexVersion.CURRENT,
-            AudioIndexWorker.MAX_ATTEMPTS,
-            AudioIndexProbe.MIN_DURATION_MS,
-        ),
-        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(AudioIndexWorker.WORK_NAME),
-    ) { progress, infos ->
-        val state = infos.lastOrNull { !it.state.isFinished }?.state ?: infos.lastOrNull()?.state
-        AudioIndexStatus(
-            total = progress.songs,
-            done = progress.done,
-            skipped = progress.skipped,
-            loudness = progress.loudness,
-            tempoImpact = progress.tempo,
-            brightness = progress.brightness,
-            density = progress.density,
-            running = state == WorkInfo.State.RUNNING,
-            queued = state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED,
-        )
-    }.distinctUntilChanged()
+    /** Builds on first collection: WorkManager initialises on demand, and Application.onCreate must not pay for it. */
+    val status: Flow<AudioIndexStatus> by lazy {
+        combine(
+            smartShuffleDao.audioIndexProgress(
+                AudioIndexVersion.CURRENT,
+                AudioIndexWorker.MAX_ATTEMPTS,
+                AudioIndexProbe.MIN_DURATION_MS,
+            ),
+            WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(AudioIndexWorker.WORK_NAME),
+        ) { progress, infos ->
+            val state = infos.lastOrNull { !it.state.isFinished }?.state ?: infos.lastOrNull()?.state
+            AudioIndexStatus(
+                total = progress.songs,
+                done = progress.done,
+                skipped = progress.skipped,
+                loudness = progress.loudness,
+                tempoImpact = progress.tempo,
+                brightness = progress.brightness,
+                density = progress.density,
+                running = state == WorkInfo.State.RUNNING,
+                queued = state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED,
+            )
+        }.distinctUntilChanged()
+    }
 
     /**
      * The one way work is queued: startup waits for the app to settle, a scan and the button ask for an immediate run.

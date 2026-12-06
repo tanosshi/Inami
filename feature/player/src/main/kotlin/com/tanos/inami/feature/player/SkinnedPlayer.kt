@@ -973,6 +973,7 @@ private fun CoverRegion(
                         contentDescription = "Album art for ${model.song.title}",
                         shape = shape,
                         crossfade = false,
+                        retainPreviousCover = true,
                         requestSizePx = with(density) { side.roundToPx() },
                         modifier = Modifier
                             .size(side)

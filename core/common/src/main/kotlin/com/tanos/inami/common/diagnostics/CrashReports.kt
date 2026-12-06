@@ -47,7 +47,6 @@ object CrashReports {
 
     fun install(context: Context) {
         val appContext = context.applicationContext
-        deviceLine = describeDevice(appContext)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -66,6 +65,7 @@ object CrashReports {
 
     /** Attaches the log lines that led to an earlier crash and records exits Android saw. Blocking; run off the main thread. */
     fun collectSinceLastLaunch(context: Context) {
+        if (deviceLine.isEmpty()) deviceLine = describeDevice(context)
         runCatching { attachPendingLogs(context) }.onFailure { Log.w(TAG, "Could not attach crash logs", it) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching { recordExitHistory(context) }.onFailure { Log.w(TAG, "Could not read exit history", it) }

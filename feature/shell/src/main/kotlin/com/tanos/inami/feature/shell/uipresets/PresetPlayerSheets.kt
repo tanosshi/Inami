@@ -419,6 +419,7 @@ fun DiscodPlayerSheetContent(
                     contentDescription = null,
                     modifier = Modifier.fillMaxSize(),
                     shape = RoundedCornerShape(26.dp),
+                    retainPreviousCover = true,
                     requestSizePx = HERO_ARTWORK_REQUEST_PX,
                 )
             }
