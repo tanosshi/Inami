@@ -11,10 +11,14 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -29,6 +33,9 @@ import kotlinx.coroutines.delay
 import kotlin.math.abs
 
 enum class SwipeSkipDirection { NEXT, PREVIOUS }
+
+/** Travel of the current row in px, so previews can morph against their own emergence. */
+val LocalSwipeTravelPx = staticCompositionLocalOf<State<Float>> { mutableStateOf(0f) }
 
 /**
  * Horizontal swipe-to-change-song: dragging slides the current [content] aside while the
@@ -60,6 +67,7 @@ fun SongSwipeContainer(
     var dragDirection by remember { mutableStateOf<SwipeSkipDirection?>(null) }
     var pastThreshold by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
+    val travelPx = remember { derivedStateOf { abs(offset.value) } }
 
     // Logic to sync displayed song and offset when the background currentSong changes
     LaunchedEffect(currentSong) {
@@ -175,7 +183,9 @@ fun SongSwipeContainer(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { translationX = offset.value + widthPx },
-            ) { previewContent(next) }
+            ) {
+                CompositionLocalProvider(LocalSwipeTravelPx provides travelPx) { previewContent(next) }
+            }
         }
         val previous = if (pendingCommit == SwipeSkipDirection.PREVIOUS) pendingSong else previousSong
         if (previous != null && previewDirection == SwipeSkipDirection.PREVIOUS) {
@@ -183,7 +193,9 @@ fun SongSwipeContainer(
                 Modifier
                     .matchParentSize()
                     .graphicsLayer { translationX = offset.value - widthPx },
-            ) { previewContent(previous) }
+            ) {
+                CompositionLocalProvider(LocalSwipeTravelPx provides travelPx) { previewContent(previous) }
+            }
         }
     }
 }

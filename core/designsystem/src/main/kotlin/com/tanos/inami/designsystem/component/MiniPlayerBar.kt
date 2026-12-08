@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -28,14 +29,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.util.lerp
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -53,6 +58,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -96,6 +102,10 @@ private val MiniPlayerContentShape = RoundedCornerShape(topStart = MiniPlayerTop
 
 val MiniPlayerArtworkInset = 14.dp
 
+private val MiniPlayerArtworkSize = 52.dp
+
+private val CoverUnfoldSpan = 44.dp
+
 /** How far the bar has been pulled up, in px; the cover backdrop follows it. */
 @Stable
 class MiniPlayerStretchState {
@@ -123,6 +133,7 @@ fun MiniPlayerBar(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onSkipPrevious: () -> Unit = {},
+    onRetry: () -> Unit = {},
     playbackEnabled: Boolean = true,
     livePosition: State<PlaybackPositionState>? = null,
     includeNavigationBarInset: Boolean = true,
@@ -134,6 +145,7 @@ fun MiniPlayerBar(
     val motion = InamiMotion.current
     val stretchState = LocalMiniPlayerStretch.current
     val song = state.currentSong ?: return
+    val failure = state.playbackError
     DisposableEffect(stretchState) {
         onDispose { stretchState?.pullUpPx = 0f }
     }
@@ -210,7 +222,9 @@ fun MiniPlayerBar(
                     .clip(MiniPlayerContentShape),
             ) {
                 val openInteraction = remember { MutableInteractionSource() }
-                Row(
+                var actionsWidthPx by remember { mutableIntStateOf(0) }
+                val actionsDp = with(density) { actionsWidthPx.toDp() }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .pressScale(openInteraction, pressedScale = 0.98f)
@@ -220,8 +234,6 @@ fun MiniPlayerBar(
                             onClick = onClick,
                         )
                         .padding(end = 8.dp, top = 10.dp, bottom = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     val nextSong = state.visualNextSong()
                     SongSwipeContainer(
@@ -232,10 +244,22 @@ fun MiniPlayerBar(
                         onCommit = { direction ->
                             if (direction == SwipeSkipDirection.NEXT) onSkipNext() else onSkipPrevious()
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth().padding(end = actionsDp),
                         previewContent = { preview ->
+                            val emergesFromPlay = preview.id == nextSong?.id
+                            val travelPx = LocalSwipeTravelPx.current.value
                             Box(Modifier.fillMaxWidth().padding(start = MiniPlayerArtworkInset)) {
-                                MiniPlayerSongRow(preview, preview.artist, sharedArtwork = false, retainCover = false)
+                                MiniPlayerSongRow(
+                                    preview,
+                                    preview.artist,
+                                    sharedArtwork = false,
+                                    retainCover = false,
+                                    artworkShape = if (emergesFromPlay) {
+                                        emergingArtworkShape(MiniPlayerArtworkSize, travelPx)
+                                    } else {
+                                        InamiArtworkShapes.thumbnail
+                                    },
+                                )
                             }
                         },
                     ) { displayedSong ->
@@ -246,9 +270,17 @@ fun MiniPlayerBar(
                                 state.miniPlayerSubtitle(visibleSong.artist),
                                 sharedArtwork = true,
                                 retainCover = true,
+                                subtitleIsError = failure != null,
                             )
                         }
                     }
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .onSizeChanged { actionsWidthPx = it.width },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
                     val playContainer by animateColorAsState(
                         if (playButtonFilled) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
                         motion.fastEffects(),
@@ -262,23 +294,33 @@ fun MiniPlayerBar(
                     FilledTonalIconButton(
                         enabled = playbackEnabled,
                         onClick = {
-                            haptic.raindropSplashClean()
-                            onPlayPause()
+                            if (failure != null) {
+                                haptic.quickClick()
+                                onRetry()
+                            } else {
+                                haptic.raindropSplashClean()
+                                onPlayPause()
+                            }
                         },
                         shapes = IconButtonDefaults.shapes(),
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = playContainer,
-                            contentColor = playContent,
+                            containerColor = if (failure != null) MaterialTheme.colorScheme.errorContainer else playContainer,
+                            contentColor = if (failure != null) MaterialTheme.colorScheme.onErrorContainer else playContent,
                         ),
                         modifier = Modifier.size(48.dp),
                     ) {
-                        if (state.isBufferingIndicatorVisible && song.source == SongSource.STREAM) {
-                            LoadingIndicator(
+                        when {
+                            // A dead stream must look dead, not busy: the spinner is replaced by a retry.
+                            failure != null -> Icon(
+                                Icons.Rounded.Refresh,
+                                contentDescription = "Retry playback",
+                                modifier = Modifier.size(26.dp),
+                            )
+                            state.isBufferingIndicatorVisible && song.source == SongSource.STREAM -> LoadingIndicator(
                                 modifier = Modifier.size(32.dp),
                                 color = LocalContentColor.current,
                             )
-                        } else {
-                            MorphingPlayPauseIcon(
+                            else -> MorphingPlayPauseIcon(
                                 isPlaying = state.isPlaying,
                                 modifier = Modifier.size(26.dp),
                             )
@@ -306,6 +348,7 @@ fun MiniPlayerBar(
                                 )
                             }
                         }
+                    }
                     }
                 }
                 val progress by rememberLivePlaybackFraction(state, livePosition)
@@ -353,17 +396,24 @@ fun MiniPlayerBar(
 }
 
 @Composable
-private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boolean, retainCover: Boolean) {
+private fun MiniPlayerSongRow(
+    song: Song,
+    subtitle: String,
+    sharedArtwork: Boolean,
+    retainCover: Boolean,
+    subtitleIsError: Boolean = false,
+    artworkShape: Shape = InamiArtworkShapes.thumbnail,
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (sharedArtwork) {
-            MiniPlayerArtworkSlot(Modifier.size(52.dp)) { sharedModifier ->
-                MiniPlayerArtwork(song, sharedModifier, retainCover)
+            MiniPlayerArtworkSlot(Modifier.size(MiniPlayerArtworkSize)) { sharedModifier ->
+                MiniPlayerArtwork(song, sharedModifier, retainCover, artworkShape)
             }
         } else {
-            MiniPlayerArtwork(song, Modifier, retainCover)
+            MiniPlayerArtwork(song, Modifier, retainCover, artworkShape)
         }
         Column(Modifier.weight(1f)) {
             Text(
@@ -375,7 +425,7 @@ private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boole
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (subtitleIsError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -384,15 +434,33 @@ private fun MiniPlayerSongRow(song: Song, subtitle: String, sharedArtwork: Boole
 }
 
 @Composable
-private fun MiniPlayerArtwork(song: Song, modifier: Modifier, retainCover: Boolean) {
+private fun MiniPlayerArtwork(song: Song, modifier: Modifier, retainCover: Boolean, shape: Shape) {
     ArtworkImage(
         model = song.artworkUri,
         contentDescription = null,
-        modifier = modifier.size(52.dp),
-        shape = InamiArtworkShapes.thumbnail,
+        modifier = modifier.size(MiniPlayerArtworkSize),
+        shape = shape,
         crossfade = false,
         retainPreviousCover = retainCover,
     )
+}
+
+/**
+ * The cover stays a circle while it squeezes out of the play button, then unfolds into the artwork's
+ * own rounding over the first [CoverUnfoldSpan] of travel.
+ */
+@Composable
+private fun emergingArtworkShape(size: Dp, travelPx: Float): Shape {
+    val themeShape = InamiArtworkShapes.thumbnail
+    val corner = (themeShape as? CornerBasedShape)?.topStart ?: return themeShape
+    val density = LocalDensity.current
+    val sizePx = with(density) { size.toPx() }
+    val unfoldedPx = with(density) { corner.toPx(Size(sizePx, sizePx), density) }
+    val revealPx = with(density) { MiniPlayerArtworkInset.toPx() }
+    val spanPx = with(density) { CoverUnfoldSpan.toPx() }
+    val t = ((travelPx - revealPx) / spanPx).coerceIn(0f, 1f)
+    val eased = 1f - (1f - t) * (1f - t)
+    return RoundedCornerShape(with(density) { lerp(sizePx / 2f, unfoldedPx, eased).toDp() })
 }
 
 private fun PlaybackState.miniPlayerSubtitle(artist: String): String = when {

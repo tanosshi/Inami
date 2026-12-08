@@ -45,6 +45,7 @@ import androidx.compose.ui.layout.layout
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.common.LastFmLinks
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.designsystem.component.PoweredByAudioscrobbler
 import com.tanos.inami.designsystem.component.scrollTopFade
 import androidx.compose.ui.platform.LocalUriHandler
@@ -105,16 +106,19 @@ fun HomeDashboardContent(
     val pullState = rememberPullToRefreshState()
     val layoutDirection = LocalLayoutDirection.current
     val listState = rememberLazyListState()
+    // The scroll collector allocates on every frame of the most-scrolled screen; only a perf build pays for it.
     val homeTag = remember { "home#" + Integer.toHexString(System.identityHashCode(listState)) }
-    androidx.compose.runtime.DisposableEffect(Unit) {
-        android.util.Log.d("InamiHome", "$homeTag composed top=${contentPadding.calculateTopPadding()}")
-        onDispose { android.util.Log.d("InamiHome", "$homeTag disposed") }
-    }
-    androidx.compose.runtime.LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow {
-            Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
-        }.collect { (index, offset, scrolling) ->
-            android.util.Log.d("InamiHome", "$homeTag idx=$index off=$offset scrolling=$scrolling")
+    if (PerfDiagnostics.enabled) {
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            PerfDiagnostics.event("home_compose") { "$homeTag attached top=${contentPadding.calculateTopPadding()}" }
+            onDispose { PerfDiagnostics.event("home_compose") { "$homeTag disposed" } }
+        }
+        androidx.compose.runtime.LaunchedEffect(listState) {
+            androidx.compose.runtime.snapshotFlow {
+                Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
+            }.collect { (index, offset, scrolling) ->
+                PerfDiagnostics.event("home_scroll") { "$homeTag idx=$index off=$offset scrolling=$scrolling" }
+            }
         }
     }
     val listPadding = remember(contentPadding, layoutDirection) {
@@ -131,10 +135,10 @@ fun HomeDashboardContent(
     }
     val visibleSections = remember(layout) { layout.ordered.filter { it.visible }.map { it.section } }
     androidx.compose.runtime.LaunchedEffect(visibleSections, state) {
-        android.util.Log.d(
-            "InamiHome",
-            "$homeTag sections=$visibleSections loaded=${state.isLoaded} empty=${state.isLibraryEmpty}",
-        )
+        if (!PerfDiagnostics.enabled) return@LaunchedEffect
+        PerfDiagnostics.event("home_sections") {
+            "$homeTag sections=$visibleSections loaded=${state.isLoaded} empty=${state.isLibraryEmpty}"
+        }
     }
 
     PullToRefreshBox(

@@ -123,6 +123,8 @@ import com.tanos.inami.feature.shell.activity.LocalMiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.MiniPlayerAnchor
 import com.tanos.inami.feature.shell.activity.reportMiniPlayerBounds
 import com.tanos.inami.feature.shell.nav.SettingsCategoryDetail
+import com.tanos.inami.feature.shell.nav.keyId
+import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.feature.shell.settings.BpmPredictorRoute
 import com.tanos.inami.feature.shell.settings.AudioIndexRoute
 import com.tanos.inami.feature.shell.settings.RecommendationAnalysisRoute
@@ -293,6 +295,9 @@ private fun InamiShellContent(
     var showStorage by rememberSaveable { mutableStateOf(false) }
     var showDeviceCapabilities by rememberSaveable { mutableStateOf(false) }
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
+    var settingsReturnTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsReturnDepth by rememberSaveable { mutableStateOf(0) }
+    var returnToSettingsAfterDownloads by rememberSaveable { mutableStateOf(false) }
     val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
         showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
         showEqualizer || showProgressStyles || showNotificationStyle || showPlayerLook || showLyricsAppearance ||
@@ -314,10 +319,46 @@ private fun InamiShellContent(
     }
     val openDownloads = {
         seenDownloadIds = markDownloadsSeen(seenDownloadIds, activeDownloadIds)
+        returnToSettingsAfterDownloads = false
         showSettings = false
         showSearch = false
         showDownloads = true
     }
+    val closeDownloads: () -> Unit = {
+        showDownloads = false
+        if (returnToSettingsAfterDownloads) {
+            returnToSettingsAfterDownloads = false
+            showSettings = true
+        }
+    }
+    // Settings sub-pages are full screens above the Settings page; back collapses them before the page beneath.
+    val settingsSubpageOpen = showMetadataEnricherSettings || showMetadataInspector || showEqualizer ||
+        showStorage || showDeviceCapabilities || showRecyclingBin
+    val closeSettingsSubpages: () -> Unit = {
+        showMetadataEnricherSettings = false
+        showMetadataInspector = false
+        showEqualizer = false
+        showStorage = false
+        showDeviceCapabilities = false
+        showRecyclingBin = false
+    }
+
+    // A screen opened from Settings closes back to Settings, not to the tab that was behind it.
+    fun openFromSettings(route: NavKey) {
+        settingsReturnTab = keyId(backStack.topLevelRoute)
+        settingsReturnDepth = backStack.currentTabDepth
+        showSettings = false
+        haptic.screenTransition()
+        backStack.add(route)
+    }
+    LaunchedEffect(backStack.currentTabDepth, backStack.topLevelRoute) {
+        val origin = settingsReturnTab ?: return@LaunchedEffect
+        if (backStack.currentTabDepth <= settingsReturnDepth && keyId(backStack.topLevelRoute) == origin) {
+            settingsReturnTab = null
+            showSettings = true
+        }
+    }
+
     val lastFmConnectViewModel: LastFmConnectViewModel? =
         if (showLastFmConnect) hiltViewModel() else null
     val dismissLastFmConnect: () -> Unit = { showLastFmConnect = false }
@@ -509,22 +550,24 @@ private fun InamiShellContent(
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
-            miniPlayerActive = miniPlayerActive,
+            miniPlayerActive = miniPlayerActive && !showLastFmConnect,
             chromeCovered = shellChromeCovered,
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
             miniPlayer = { includeNavigationBarInset, transparent ->
-                ShellMiniPlayer(
-                    viewModel = playerBarViewModel,
-                    onClick = openFullPlayer,
-                    includeNavigationBarInset = includeNavigationBarInset,
-                    reportBounds = !shellChromeCovered,
-                    transparent = transparent,
-                    showSkipButton = settings.miniPlayerSkipButton,
-                    playButtonFilled = settings.miniPlayerPlayButtonFilled,
-                )
+                if (!showLastFmConnect) {
+                    ShellMiniPlayer(
+                        viewModel = playerBarViewModel,
+                        onClick = openFullPlayer,
+                        includeNavigationBarInset = includeNavigationBarInset,
+                        reportBounds = !shellChromeCovered,
+                        transparent = transparent,
+                        showSkipButton = settings.miniPlayerSkipButton,
+                        playButtonFilled = settings.miniPlayerPlayButtonFilled,
+                    )
+                }
             },
         )
     }
@@ -641,7 +684,11 @@ private fun InamiShellContent(
         showDefaultComments = false
     }
     // Screens above the shell stop short of the bar's mini player instead of drawing their own.
-    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer) miniPlayerBarHeight() else 0.dp
+    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer && !showLastFmConnect) {
+        miniPlayerBarHeight()
+    } else {
+        0.dp
+    }
 
     val overlayScreens: @Composable () -> Unit = {
         AnimatedScreen(visible = showSettings) {
@@ -649,6 +696,8 @@ private fun InamiShellContent(
                 title = "Settings",
                 onBack = {
                     when {
+                        // A settings sub-page sits above this page: collapse it instead of the page beneath it.
+                        settingsSubpageOpen -> closeSettingsSubpages()
                         settingsSearchActive -> settingsSearchActive = false
                         selectedSettingsCategory != null -> {
                             selectedSettingsCategory = null
@@ -692,7 +741,7 @@ private fun InamiShellContent(
                     onOpenLibrarySources = { showLibrarySources = true },
                     onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                     onOpenNotificationStyle = { showNotificationStyle = true },
-                    onOpenDownloads = openDownloads,
+                    onOpenDownloads = { openDownloads(); returnToSettingsAfterDownloads = true },
                     onConnectLastFm = { showLastFmConnect = true },
                     onOpenPlayerLook = { showPlayerLook = true },
                     onOpenLyricsAppearance = { showLyricsAppearance = true },
@@ -701,25 +750,10 @@ private fun InamiShellContent(
                     onOpenEqualizer = { showEqualizer = true },
                     onOpenStorage = { showStorage = true },
                     onOpenDeviceCapabilities = { showDeviceCapabilities = true },
-                    onOpenHigherQualitySongs = {
-                        showSettings = false
-                        haptic.screenTransition()
-                        backStack.add(HigherQualitySongs)
-                    },
-                    onOpenTaildrive = {
-                        showSettings = false
-                        haptic.screenTransition()
-                        backStack.add(TaildriveBrowser)
-                    },
-                    onOpenEnrichmentProgress = {
-                        showSettings = false
-                        haptic.screenTransition()
-                        backStack.add(EnrichmentProgress)
-                    },
-                    onOpenTranslationProgress = {
-                        showSettings = false
-                        backStack.add(TranslationProgress)
-                    },
+                    onOpenHigherQualitySongs = { openFromSettings(HigherQualitySongs) },
+                    onOpenTaildrive = { openFromSettings(TaildriveBrowser) },
+                    onOpenEnrichmentProgress = { openFromSettings(EnrichmentProgress) },
+                    onOpenTranslationProgress = { openFromSettings(TranslationProgress) },
                     onOpenLogs = { showLogs = true },
                     onOpenDebug = { showDebug = true },
                     onOpenPerfLab = { showPerfLab = true },
@@ -884,10 +918,10 @@ private fun InamiShellContent(
         }
 
         AnimatedScreen(visible = showDownloads) {
-            BackHandler { showDownloads = false }
+            BackHandler { closeDownloads() }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                 DownloadsScreen(
-                    onNavigateUp = { showDownloads = false },
+                    onNavigateUp = closeDownloads,
                     viewModel = downloadsViewModel ?: hiltViewModel(),
                 )
             }
@@ -973,6 +1007,7 @@ private fun InamiShellContent(
                 ExpandedPlayerOverlay(
                     visible = showFullPlayer,
                     onDismiss = closeInWindowPlayer,
+                    collapsedHeight = miniPlayerBarHeight(),
                     theme = { themed ->
                         val schemes by albumColorViewModel.playerSchemes.collectAsStateWithLifecycle()
                         PlayerArtworkTheme(schemes = schemes, content = themed)
@@ -1246,6 +1281,7 @@ private fun ShellMiniPlayer(
             onPlayPause = viewModel::playPause,
             onSkipNext = viewModel::skipNext,
             onSkipPrevious = viewModel::skipPrevious,
+            onRetry = viewModel::retryCurrent,
             onClick = onClick,
             livePosition = livePosition,
             includeNavigationBarInset = includeNavigationBarInset,

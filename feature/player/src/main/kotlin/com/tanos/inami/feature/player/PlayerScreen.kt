@@ -207,6 +207,7 @@ fun PlayerScreen(
             onPlayIndex = viewModel::playQueueIndex,
             onMove = viewModel::moveQueueItem,
             onRemove = viewModel::removeQueueItem,
+            onRetry = viewModel::retryCurrent,
             onRetryRadio = viewModel::retrySongRadio,
             onKeepPlaying = viewModel::dismissSongRadio,
             onToggleShuffle = viewModel::toggleShuffle,

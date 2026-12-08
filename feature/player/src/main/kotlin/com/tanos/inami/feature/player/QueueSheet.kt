@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.RepeatOne
@@ -72,6 +73,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.ReorderHandle
 import com.tanos.inami.designsystem.component.rememberReorderState
 import com.tanos.inami.designsystem.component.reorderableRow
+import com.tanos.inami.model.PlaybackErrorSummary
 import com.tanos.inami.model.Song
 import com.tanos.inami.designsystem.LocalHapticController
 
@@ -93,6 +95,7 @@ fun QueueSheet(
     onPlayIndex: (Int) -> Unit,
     onMove: (Int, Int) -> Unit,
     onRemove: (Int) -> Unit,
+    onRetry: () -> Unit = {},
     onRetryRadio: () -> Unit = {},
     onKeepPlaying: () -> Unit = {},
     onToggleShuffle: (() -> Unit)? = null,
@@ -234,6 +237,12 @@ fun QueueSheet(
                         isPlayed = currentPosition >= 0 && pos < currentPosition,
                         isPlaying = state.isPlaying,
                         mixedIn = queue[actual].id in state.playback.mixedInSongIds,
+                        failure = if (actual == state.currentIndex) {
+                            state.playback.playbackError?.let(PlaybackErrorSummary::from)
+                        } else {
+                            null
+                        },
+                        onRetry = onRetry,
                         onClick = { onPlayIndex(actual) },
                         onRemove = { onRemove(actual) },
                         // New Smart Shuffle picks fade in and the rows below make room, instead of jumping.
@@ -341,6 +350,8 @@ internal fun QueueSheetRow(
     modifier: Modifier = Modifier,
     isPlayed: Boolean = false,
     mixedIn: Boolean = false,
+    failure: PlaybackErrorSummary? = null,
+    onRetry: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val colors = MaterialTheme.colorScheme
@@ -356,7 +367,7 @@ internal fun QueueSheetRow(
             .fillMaxWidth()
             .semantics {
                 selected = isCurrent
-                if (isCurrent) stateDescription = "Currently playing"
+                if (isCurrent) stateDescription = failure?.let { "Playback failed: ${it.title}" } ?: "Currently playing"
             }
             .clickable(role = Role.Button, onClick = { haptic.raindropSplashClean(); onClick() }),
     ) {
@@ -382,15 +393,42 @@ internal fun QueueSheetRow(
                     color = titleColor,
                     mixedIn = mixedIn,
                 )
-                Text(
-                    text = song.artist,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = artistColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (failure == null) {
+                    Text(
+                        text = song.artist,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = artistColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = failure.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
-            if (isCurrent) {
+            if (failure != null) {
+                TextButton(
+                    onClick = { haptic.quickClick(); onRetry() },
+                    shapes = ButtonDefaults.shapes(),
+                    contentPadding = ButtonDefaults.SmallContentPadding,
+                ) { Text("Retry") }
+            } else if (isCurrent) {
                 NowPlayingBars(
                     playing = isPlaying,
                     modifier = Modifier

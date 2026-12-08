@@ -9,20 +9,12 @@ import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 
 /**
  * Links the mini player's artwork to the full player's artwork so opening the player reads as one
@@ -43,34 +35,6 @@ val LocalExpandedPlayerVisibilityScope = compositionLocalOf<AnimatedVisibilitySc
 
 private const val PlayerArtworkKey = "player-artwork"
 
-private const val LandingFadeFraction = 0.2f
-
-@Stable
-private class ArtworkLanding {
-    var restPx by mutableIntStateOf(0)
-    private var startPx by mutableIntStateOf(0)
-    private var currentPx by mutableIntStateOf(0)
-    private var expanded = false
-
-    fun onExpandedChanged(expanded: Boolean) {
-        if (this.expanded && !expanded) startPx = currentPx
-        this.expanded = expanded
-    }
-
-    fun onFlightWidth(widthPx: Int) {
-        currentPx = widthPx
-        if (widthPx > startPx) startPx = widthPx
-    }
-
-    val progress: Float
-        get() {
-            val travel = startPx - restPx
-            if (travel <= 0) return 1f
-            val travelled = (startPx - currentPx).toFloat() / travel
-            return ((travelled - (1f - LandingFadeFraction)) / LandingFadeFraction).coerceIn(0f, 1f)
-        }
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun playerArtworkBoundsTransform(): BoundsTransform {
@@ -83,6 +47,7 @@ private fun playerArtworkBoundsTransform(): BoundsTransform {
 @Composable
 fun Modifier.expandedPlayerArtwork(): Modifier {
     val transition = LocalPlayerSharedTransition.current ?: return this
+    if (!transition.expanded) return this
     val visibilityScope = LocalExpandedPlayerVisibilityScope.current ?: return this
     val boundsTransform = playerArtworkBoundsTransform()
     return with(transition.scope) {
@@ -106,8 +71,9 @@ fun Modifier.abovePlayerArtwork(): Modifier {
 
 /**
  * Hosts the mini player's artwork. While the player is expanded the artwork hands over to the
- * expanded copy; the slot keeps its size so the mini player row never reflows. On close the flying
- * copy fades out near the end of its travel while a resting copy fades in underneath it.
+ * expanded copy; the slot keeps its size so the mini player row never reflows. The bar's own copy
+ * stays opaque through a close, so the cover is already in place when the sheet comes off and the
+ * flying copy lands on an identical one instead of arriving in an empty slot.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -121,15 +87,13 @@ fun MiniPlayerArtworkSlot(
         return
     }
     val boundsTransform = playerArtworkBoundsTransform()
-    val landing = remember { ArtworkLanding() }
     val expanded = transition.expanded
-    SideEffect { landing.onExpandedChanged(expanded) }
-    Box(modifier.onSizeChanged { landing.restPx = it.width }) {
-        Box(Modifier.graphicsLayer { alpha = if (expanded) 0f else landing.progress }) {
+    Box(modifier) {
+        Box(Modifier.graphicsLayer { alpha = if (expanded) 0f else 1f }) {
             content(Modifier)
         }
         AnimatedVisibility(
-            visible = !transition.expanded,
+            visible = !expanded,
             enter = fadeIn(InamiMotion.current.fastEffects()),
             exit = fadeOut(InamiMotion.current.fastEffects()),
         ) {
@@ -139,9 +103,7 @@ fun MiniPlayerArtworkSlot(
                         sharedContentState = rememberSharedContentState(PlayerArtworkKey),
                         animatedVisibilityScope = this@AnimatedVisibility,
                         boundsTransform = boundsTransform,
-                    )
-                        .onSizeChanged { landing.onFlightWidth(it.width) }
-                        .graphicsLayer { alpha = 1f - landing.progress },
+                    ),
                 )
             }
         }

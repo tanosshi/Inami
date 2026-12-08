@@ -207,6 +207,11 @@ class PlayerViewModel @Inject constructor(
         playerController.skipToPrevious()
     }
 
+    fun retryCurrent() {
+        recordAction("retry")
+        playerController.retryCurrent()
+    }
+
     fun seekTo(positionMs: Long) {
         recordAction("seek")
         playerController.seekTo(positionMs.coerceAtLeast(0L))

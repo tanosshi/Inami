@@ -3,11 +3,13 @@ package com.tanos.inami.feature.shell
 import kotlinx.coroutines.flow.drop
 import androidx.compose.runtime.snapshotFlow
 import com.tanos.inami.designsystem.InamiMotion
+import androidx.compose.ui.unit.Dp
 import com.tanos.inami.designsystem.LocalHapticController
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.runtime.LaunchedEffect
@@ -63,32 +65,53 @@ internal fun ExpandedPlayerOverlay(
     visible: Boolean,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
+    collapsedHeight: Dp = 0.dp,
     theme: @Composable (content: @Composable () -> Unit) -> Unit = { it() },
     content: @Composable () -> Unit,
 ) {
-    val spatial = InamiMotion.current.spatial<IntOffset>()
-    val enterAlphaSpec = InamiMotion.current.effects<Float>()
-    val exitAlphaSpec = InamiMotion.current.fastEffects<Float>()
+    // The player is a full-height sheet that closes by dropping to the mini player's own rect: the
+    // library is revealed from the top instead of the whole screen fading through a blank plate.
+    val enterSpatial = InamiMotion.current.spatial<IntOffset>()
+    val dropSpatial = InamiMotion.current.tuned<IntOffset>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+    // Threshold matched to the slide's pixel cutoff so the fade ends when the sheet lands.
+    val dropProgressSpec = InamiMotion.current.tuned<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+        visibilityThreshold = 0.001f,
+    )
+    val contentAlphaSpec = InamiMotion.current.effects<Float>()
+    val collapsedPx = with(LocalDensity.current) { collapsedHeight.roundToPx() }
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = slideInVertically(spatial) { it / 4 },
-        exit = slideOutVertically(spatial) { it / 4 },
+        enter = slideInVertically(enterSpatial) { (it - collapsedPx).coerceAtLeast(0) },
+        exit = slideOutVertically(dropSpatial) { (it - collapsedPx).coerceAtLeast(0) },
     ) {
-        val alpha = transition.animateFloat(
-            transitionSpec = {
-                if (targetState == EnterExitState.Visible) enterAlphaSpec else exitAlphaSpec
-            },
+        val dropProgress = transition.animateFloat(
+            transitionSpec = { dropProgressSpec },
+            label = "PlayerDrop",
+        ) { state -> if (state == EnterExitState.Visible) 0f else 1f }
+        val contentAlpha = transition.animateFloat(
+            transitionSpec = { contentAlphaSpec },
             label = "ExpandedPlayerAlpha",
         ) { state -> if (state == EnterExitState.Visible) 1f else 0f }
         val exiting = transition.targetState == EnterExitState.PostExit
-        // The exit outlives the fade while the slide and shared artwork springs settle. Clipping to an
-        // empty outline once faded drops the overlay out of hit testing so the screen beneath responds.
+        // The plate rides its own drop: solid for the whole travel and dissolved only in the last
+        // stretch, so the mini player fades in exactly where the sheet lands instead of the library
+        // showing through the player. Clipping to an empty outline once faded drops the overlay out of
+        // hit testing so the screen beneath responds.
         Box(
             Modifier.testTag("full_player").graphicsLayer {
-                val faded = transition.targetState == EnterExitState.PostExit &&
-                    alpha.value < HitTestAlphaCutoff
-                this.alpha = if (faded) 0f else alpha.value
+                val plate = if (exiting) {
+                    ((1f - dropProgress.value) / PlateFadeTail).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+                val faded = exiting && plate < HitTestAlphaCutoff
+                this.alpha = if (faded) 0f else plate
                 clip = faded
                 shape = if (faded) NoHitShape else RectangleShape
             },
@@ -98,8 +121,14 @@ internal fun ExpandedPlayerOverlay(
                     DismissiblePlayerSurface(
                         interactive = !exiting,
                         onDismiss = onDismiss,
-                        content = content,
-                    )
+                        topCornerRadius = CollapsedCornerRadius * dropProgress.value,
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = contentAlpha.value },
+                        ) { content() }
+                    }
                 }
             }
         }
@@ -110,6 +139,7 @@ internal fun ExpandedPlayerOverlay(
 private fun DismissiblePlayerSurface(
     interactive: Boolean,
     onDismiss: () -> Unit,
+    topCornerRadius: Dp = 0.dp,
     content: @Composable () -> Unit,
 ) {
     val currentOnDismiss by rememberUpdatedState(onDismiss)
@@ -201,7 +231,10 @@ private fun DismissiblePlayerSurface(
                     orientation = Orientation.Vertical,
                     onDragStopped = { velocity -> settle(velocity) },
                 ),
-            shape = RoundedCornerShape(topStart = cornerRadius, topEnd = cornerRadius),
+            shape = RoundedCornerShape(
+                topStart = maxOf(cornerRadius, topCornerRadius),
+                topEnd = maxOf(cornerRadius, topCornerRadius),
+            ),
             color = MaterialTheme.colorScheme.surface,
         ) {
             CompositionLocalProvider(LocalPlayerDragLock provides dragLock) {
@@ -212,6 +245,11 @@ private fun DismissiblePlayerSurface(
 }
 
 private const val DismissFraction = 0.22f
+
+/** Share of the drop over which the landed sheet dissolves into the mini player. */
+private const val PlateFadeTail = 0.2f
+
+private val CollapsedCornerRadius = 16.dp
 private const val HitTestAlphaCutoff = 0.05f
 private const val PredictiveBackShrink = 0.1f
 private val DismissVelocity = 1_200.dp
