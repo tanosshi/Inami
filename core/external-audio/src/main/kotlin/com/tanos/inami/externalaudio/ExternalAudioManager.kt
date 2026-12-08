@@ -26,6 +26,8 @@ interface ExternalAudioManager {
         fallbackReason: String?,
         androidUsbDriver: Boolean = false,
         androidUsbDriverReason: String? = null,
+        exclusiveActive: Boolean = false,
+        exclusiveReason: String? = null,
     )
     fun resetDeviceSelection()
     fun diagnosticsReport(): String

@@ -109,6 +109,8 @@ int UsbAudioEngine::initialize() {
     mixer_.configure(config_.source_channels, config_.channels);
     output_frame_bytes_ = packer_.output_frame_bytes();
     input_frame_bytes_ = input_packer_.input_frame_bytes();
+    underrun_fade_frames_ = std::max(8, config_.output_rate / 200);
+    last_output_frame_.assign(static_cast<size_t>(output_frame_bytes_), 0);
     max_frames_per_packet_ = usb::maximum_frames(config_.maximum_packet_size, output_frame_bytes_, length_prefix_);
     if (!usb::rate_fits(config_.output_rate, config_.maximum_packet_size, config_.interval, output_frame_bytes_,
                         high_speed_, length_prefix_)) {
@@ -141,6 +143,7 @@ int UsbAudioEngine::initialize() {
     const bool interface_first = !uac2 || (quirks & usb::quirk::kInterfaceFirst);
     usb::ClockRoute route = config_.clock;
     route.endpoint_address = config_.endpoint_address;
+    clock_route_ = route;
     if (!interface_first) {
         if (!(quirks & usb::quirk::kKeepInterfaceOnRateChange)) {
             usb::set_alternate_setting(fd_, config_.interface_number, 0);
@@ -365,6 +368,10 @@ void UsbAudioEngine::flush() {
     played_frames_.store(0);
     underruns_.store(0);
     last_completion_ns_.store(now_ns());
+    hole_active_ = false;
+    fade_out_frames_remaining_ = 0;
+    fade_in_frames_remaining_ = 0;
+    last_frame_valid_ = false;
 }
 
 void UsbAudioEngine::drain() {
@@ -415,8 +422,50 @@ std::vector<int64_t> UsbAudioEngine::stats() const {
         : feedback_slot_ != nullptr                     ? kFeedbackExplicit
                                                         : kFeedbackNone;
     values[kStatHighSpeed] = high_speed_ ? 1 : 0;
-    values[kStatClockReadbackRate] = clock_outcome_.readback_rate;
+    int readback = 0;
+    {
+        // The live control read is the watchdog's job; stats stay free of USB traffic on the writer's thread.
+        std::lock_guard<std::mutex> lock(clock_mutex_);
+        readback = clock_outcome_.readback_rate;
+    }
+    values[kStatClockReadbackRate] = readback;
+    values[kStatClockRepairs] = clock_repairs_.load();
     return values;
+}
+
+int UsbAudioEngine::read_clock_rate_locked() {
+    if (fd_ < 0) return 0;
+    if (config_.clock.class_version >= 0x0200) {
+        if (config_.clock.clock_source_id <= 0) return 0;
+        const int rate = usb::uac2_get_sample_rate(fd_, config_.clock.control_interface,
+                                                   config_.clock.clock_source_id);
+        return rate > 0 ? rate : 0;
+    }
+    if (config_.endpoint_address <= 0) return 0;
+    const int rate = usb::uac1_get_sample_rate(fd_, config_.endpoint_address);
+    return rate > 0 ? rate : 0;
+}
+
+int UsbAudioEngine::clock_readback_rate() {
+    std::lock_guard<std::mutex> lock(clock_mutex_);
+    return read_clock_rate_locked();
+}
+
+int UsbAudioEngine::repair_clock() {
+    std::lock_guard<std::mutex> lock(clock_mutex_);
+    if (fd_ < 0) return -EBADF;
+    // configure_clock only writes when the rate differs, which is exactly the drift case.
+    usb::ControlDelayScope delays(config_.clock.quirks);
+    usb::ClockOutcome outcome;
+    const int result = usb::configure_clock(fd_, clock_route_, config_.output_rate, &outcome);
+    if (result != 0) {
+        last_error_.store(result);
+        return result;
+    }
+    clock_outcome_ = outcome;
+    clock_repairs_.fetch_add(1);
+    const int readback = outcome.readback_rate > 0 ? outcome.readback_rate : read_clock_rate_locked();
+    return readback > 0 ? readback : config_.output_rate;
 }
 
 bool UsbAudioEngine::should_stream() const {
@@ -447,14 +496,37 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
         size_t copied = 0;
         if (deliver_audio && bytes > 0) {
             copied = ring_.read(destination, bytes);
-            if (copied < bytes && !draining_.load()) underruns_.fetch_add(1);
+            const size_t copied_frames = copied / frame_bytes;
+            if (copied < bytes && !draining_.load()) {
+                // One episode per hole, not one per starved packet.
+                if (!hole_active_) {
+                    hole_active_ = true;
+                    underruns_.fetch_add(1);
+                    underrun_episodes_ += 1;
+                    fade_out_frames_remaining_ = underrun_fade_frames_;
+                    fade_in_frames_remaining_ = underrun_fade_frames_;
+                }
+            } else if (copied > 0) {
+                hole_active_ = false;
+            }
             if (config_.dop) {
-                dop_markers_.stamp(destination, copied / frame_bytes, config_.channels, config_.slot.bytes);
+                dop_markers_.stamp(destination, copied_frames, config_.channels, config_.slot.bytes);
             } else {
-                apply_output_gain(destination, copied / frame_bytes);
+                apply_output_gain(destination, copied_frames);
+                if (copied_frames > 0 && !hole_active_ && fade_in_frames_remaining_ > 0) {
+                    apply_recovery_fade(destination, copied_frames);
+                }
+                if (copied_frames > 0) remember_last_frame(destination, copied_frames);
             }
         }
-        if (copied < bytes) fill_silence(destination + copied, bytes - copied);
+        if (copied < bytes) {
+            size_t hole_bytes = bytes - copied;
+            uint8_t* hole = destination + copied;
+            const size_t faded = deliver_audio ? fade_out_hole(hole, hole_bytes / frame_bytes) : 0;
+            hole += faded * frame_bytes;
+            hole_bytes -= faded * frame_bytes;
+            fill_silence(hole, hole_bytes);
+        }
         audio_bytes += copied;
         auto& descriptor = slot.urb->iso_frame_desc[packet];
         descriptor.length = static_cast<unsigned int>(bytes + prefix);
@@ -467,6 +539,57 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
     slot.urb->actual_length = 0;
     slot.urb->status = 0;
     slot.urb->error_count = 0;
+}
+
+size_t UsbAudioEngine::fade_out_hole(uint8_t* destination, size_t frames) {
+    if (config_.dop || !last_frame_valid_ || fade_out_frames_remaining_ <= 0 || frames == 0) return 0;
+    const float total = static_cast<float>(underrun_fade_frames_);
+    const size_t faded = std::min(frames, static_cast<size_t>(fade_out_frames_remaining_));
+    const int channels = config_.channels;
+    const size_t slot_bytes = static_cast<size_t>(config_.slot.bytes);
+    const size_t frame_bytes = static_cast<size_t>(output_frame_bytes_);
+    for (size_t frame = 0; frame < faded; ++frame) {
+        // The first hole frame continues at the last frame's level and decays to silence.
+        const float gain = static_cast<float>(fade_out_frames_remaining_) / total;
+        for (int c = 0; c < channels; ++c) {
+            const uint8_t* source = last_output_frame_.data() + static_cast<size_t>(c) * slot_bytes;
+            const int64_t value = read_slot(source, config_.slot);
+            const int64_t scaled = clamp_to_bits(std::llround(static_cast<double>(value) * gain),
+                                                 config_.slot.valid_bits);
+            write_slot(destination + frame * frame_bytes + static_cast<size_t>(c) * slot_bytes, scaled, config_.slot);
+        }
+        --fade_out_frames_remaining_;
+    }
+    return faded;
+}
+
+void UsbAudioEngine::apply_recovery_fade(uint8_t* data, size_t frames) {
+    if (config_.dop || frames == 0 || fade_in_frames_remaining_ <= 0) return;
+    const float total = static_cast<float>(underrun_fade_frames_);
+    const size_t faded = std::min(frames, static_cast<size_t>(fade_in_frames_remaining_));
+    const int channels = config_.channels;
+    const size_t slot_bytes = static_cast<size_t>(config_.slot.bytes);
+    const size_t frame_bytes = static_cast<size_t>(output_frame_bytes_);
+    for (size_t frame = 0; frame < faded; ++frame) {
+        // Real audio returns from silence instead of stepping back to full level.
+        const float gain = 1.0f - static_cast<float>(fade_in_frames_remaining_) / total;
+        for (int c = 0; c < channels; ++c) {
+            uint8_t* sample = data + frame * frame_bytes + static_cast<size_t>(c) * slot_bytes;
+            const int64_t value = read_slot(sample, config_.slot);
+            write_slot(sample, clamp_to_bits(std::llround(static_cast<double>(value) * gain),
+                                             config_.slot.valid_bits),
+                       config_.slot);
+        }
+        --fade_in_frames_remaining_;
+    }
+}
+
+void UsbAudioEngine::remember_last_frame(const uint8_t* data, size_t frames) {
+    if (frames == 0) return;
+    const size_t frame_bytes = static_cast<size_t>(output_frame_bytes_);
+    if (last_output_frame_.size() != frame_bytes) last_output_frame_.assign(frame_bytes, 0);
+    std::memcpy(last_output_frame_.data(), data + (frames - 1) * frame_bytes, frame_bytes);
+    last_frame_valid_ = true;
 }
 
 void UsbAudioEngine::fill_silence(uint8_t* destination, size_t bytes) {

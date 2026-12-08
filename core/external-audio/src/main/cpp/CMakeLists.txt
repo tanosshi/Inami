@@ -34,6 +34,7 @@ endif()
 add_library(
     inami_external_audio
     SHARED
+    aaudio_output.cpp
     driver_version.cpp
     dsd_converter.cpp
     dsd_jni.cpp
@@ -47,7 +48,7 @@ add_library(
 target_compile_features(inami_external_audio PRIVATE cxx_std_20)
 target_compile_options(inami_external_audio PRIVATE -fno-fast-math)
 target_include_directories(inami_external_audio PRIVATE "${soxr_source_SOURCE_DIR}/src")
-target_link_libraries(inami_external_audio PRIVATE soxr log)
+target_link_libraries(inami_external_audio PRIVATE soxr log aaudio)
 
 # Driver build id for Settings > About. Line endings are stripped so CRLF and LF checkouts agree.
 file(GLOB INAMI_DRIVER_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp" "${CMAKE_CURRENT_SOURCE_DIR}/*.h")

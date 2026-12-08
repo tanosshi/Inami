@@ -150,6 +150,12 @@ internal object UsbAudioNativeBridge {
     external fun nativeIsDrained(handle: Long): Boolean
     external fun nativeStats(handle: Long): LongArray
 
+    /** The rate the DAC's clock is actually running at; 0 when the control is not readable. */
+    external fun nativeClockReadback(handle: Long): Int
+
+    /** Re-programs the clock to the stream's rate; returns the fresh readback or a negative errno. */
+    external fun nativeRepairClock(handle: Long): Int
+
     private external fun nativeProbe(
         fileDescriptor: Int,
         config: IntArray,
@@ -302,6 +308,7 @@ internal object UsbAudioNativeBridge {
     const val STAT_FEEDBACK_MODE = 13
     const val STAT_HIGH_SPEED = 14
     const val STAT_CLOCK_READBACK = 15
+    const val STAT_CLOCK_REPAIRS = 16
     const val ERROR_NATIVE_UNAVAILABLE = -10_001
     private const val ERROR_NATIVE_FAILURE = -10_002
 }

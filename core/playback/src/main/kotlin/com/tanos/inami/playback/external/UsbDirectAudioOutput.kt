@@ -17,7 +17,8 @@ import kotlinx.coroutines.launch
 @UnstableApi
 internal class UsbDirectAudioOutput(
     private val stream: ExternalAudioStream,
-    private val decision: ExternalAudioRouteDecision.Direct,
+    private val bitPerfectActive: Boolean,
+    private val softwareVolume: Boolean,
     systemGain: StateFlow<Float>?,
     scope: CoroutineScope,
     private val onEngineFailure: (String) -> Boolean = { false },
@@ -31,7 +32,7 @@ internal class UsbDirectAudioOutput(
     @Volatile private var detachedAtMs = 0L
     @Volatile private var playerVolume = 1f
     @Volatile private var mediaVolume = systemGain?.value ?: 1f
-    private val gainJob = systemGain?.takeIf { decision.softwareVolume }?.let { gain ->
+    private val gainJob = systemGain?.takeIf { softwareVolume }?.let { gain ->
         scope.launch {
             gain.collect {
                 mediaVolume = it
@@ -112,7 +113,7 @@ internal class UsbDirectAudioOutput(
     }
 
     private fun applyVolume() {
-        if (!released && decision.softwareVolume && !decision.bitPerfectActive) {
+        if (!released && softwareVolume && !bitPerfectActive) {
             stream.setVolume((playerVolume * mediaVolume).coerceIn(0f, 1f))
         }
     }

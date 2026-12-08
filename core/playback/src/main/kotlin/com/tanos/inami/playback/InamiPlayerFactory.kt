@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Handler
 import android.util.Log
@@ -55,6 +56,36 @@ import kotlin.math.log10
 
 private const val PLAYBACK_TAG = "InamiPlayback"
 
+/** Buffer windows one player keeps: startup, steady state and how much already-heard audio stays seekable. */
+internal data class PlaybackBufferProfile(
+    val minBufferMs: Int,
+    val maxBufferMs: Int,
+    val bufferForPlaybackMs: Int,
+    val bufferForPlaybackAfterRebufferMs: Int,
+    val backBufferMs: Int,
+)
+
+/**
+ * A low-RAM phone cannot hold two players' worth of three-minute buffers, so it gets half. The overlap player only
+ * carries a fade and is capped at a fraction of either, whatever the tier.
+ */
+internal fun playbackBufferProfile(lowRam: Boolean, crossfadeOverlap: Boolean): PlaybackBufferProfile = when {
+    crossfadeOverlap -> PlaybackBufferProfile(4_000, 20_000, 400, 800, 0)
+    lowRam -> PlaybackBufferProfile(10_000, 90_000, 500, 1_000, 30_000)
+    else -> PlaybackBufferProfile(10_000, 180_000, 500, 1_000, 60_000)
+}
+
+/** A Wi-Fi wake lock only pays off while something is loaded over the network; local files stay on the cheap lock. */
+internal fun playbackWakeMode(current: MediaItem?, next: MediaItem?): Int =
+    if (current.needsNetwork() || next.needsNetwork()) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL
+
+private fun MediaItem?.needsNetwork(): Boolean {
+    if (this == null) return false
+    // A queued item without a URI is a stream waiting for its resolver, which does need the radio.
+    val uri = localConfiguration?.uri ?: return true
+    return uri.scheme == "http" || uri.scheme == "https"
+}
+
 @UnstableApi
 class InamiPlayer(
     val exoPlayer: ExoPlayer,
@@ -92,7 +123,7 @@ class InamiPlayerFactory @Inject constructor(
             // Only streams that really reach the DAC skip rate matching; a fallback to Android still gets it.
             // On Android's USB driver the mixer is first asked to run at the stream's own rate.
             when (val route = externalAudioOutputCoordinator.preview(format.sampleRate, format.channelCount)) {
-                is ExternalAudioRouteDecision.Direct -> return null
+                is ExternalAudioRouteDecision.Direct, is ExternalAudioRouteDecision.Exclusive -> return null
                 is ExternalAudioRouteDecision.Android -> if (route.usbDriver && reportPath) {
                     if (androidUsbDriver.prepare(format.sampleRate, format.channelCount, route.reason)) return null
                 } else if (reportPath) {
@@ -159,6 +190,18 @@ class InamiPlayerFactory @Inject constructor(
                 boost = if (direct) external.dsdBoost else external.phoneDsdBoost,
             )
         }
+    }
+
+    /**
+     * Keeps the wake lock in step with what is queued: a streaming item (or the next one) needs the radio.
+     * Returns the mode now applied, so the caller can skip unchanged updates.
+     */
+    private fun applyPlaybackWakeMode(player: ExoPlayer, applied: Int): Int {
+        val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(player::getMediaItemAt)
+        val mode = playbackWakeMode(player.currentMediaItem, next)
+        if (mode == applied) return applied
+        player.setWakeMode(mode)
+        return mode
     }
 
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
@@ -272,14 +315,16 @@ class InamiPlayerFactory @Inject constructor(
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         }
 
+        val lowRam = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.isLowRamDevice == true
+        val buffer = playbackBufferProfile(lowRam = lowRam, crossfadeOverlap = !handleAudioFocus)
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(
-                10_000,
-                180_000,
-                500,
-                1_000,
+                buffer.minBufferMs,
+                buffer.maxBufferMs,
+                buffer.bufferForPlaybackMs,
+                buffer.bufferForPlaybackAfterRebufferMs,
             )
-            .setBackBuffer(60_000, true)
+            .setBackBuffer(buffer.backBufferMs, true)
             .build()
 
         val exoPlayer = ExoPlayer.Builder(context, renderersFactory)
@@ -288,7 +333,8 @@ class InamiPlayerFactory @Inject constructor(
             .setAudioAttributes(MusicAudioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
             .setSkipSilenceEnabled(false) // toggled from settings by the service
-            .setWakeMode(C.WAKE_MODE_NETWORK) // network keeps a wifi lock for streaming items too
+            // Raised to a network lock by [applyPlaybackWakeMode] only while a streaming item is queued.
+            .setWakeMode(C.WAKE_MODE_LOCAL)
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items
             .build()
 
@@ -297,11 +343,18 @@ class InamiPlayerFactory @Inject constructor(
         val playerLabel = if (handleAudioFocus) "primary" else "crossfade"
         if (handleAudioFocus) exoPlayer.addAnalyticsListener(pipelineMonitor.analyticsListener)
         exoPlayer.addAnalyticsListener(GaplessPlaybackLogger(playerLabel = playerLabel))
+        var appliedWakeMode = C.WAKE_MODE_LOCAL
         if (PerfDiagnostics.enabled) {
             exoPlayer.addAnalyticsListener(EventLogger("InamiExo-$playerLabel"))
             exoPlayer.addAnalyticsListener(PerfPlaybackListener(playerLabel))
         }
         exoPlayer.addListener(object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) {
+                if (events.containsAny(Player.EVENT_TIMELINE_CHANGED, Player.EVENT_MEDIA_ITEM_TRANSITION)) {
+                    appliedWakeMode = applyPlaybackWakeMode(exoPlayer, appliedWakeMode)
+                }
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
                 val name = when (playbackState) {
                     Player.STATE_IDLE -> "IDLE"

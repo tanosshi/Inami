@@ -121,6 +121,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var externalAudioSettings = ExternalAudioSettings()
     private var smartShuffleController: SmartShuffleController? = null
     private var queueRestoreJob: Job? = null
+    private var playbackGraphStarted = false
+    private var systemAudioEffectsEnabled = false
 
     @Volatile private var normalizationMode: NormalizationMode = NormalizationMode.OFF
     @Volatile private var preAmpDb: Float = 0f
@@ -135,21 +137,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         gainProcessor = built.gainProcessor
         volumeNormalizer = built.volumeNormalizer
         loudnessEnhancer.attach(exo)
-        systemAudioEffects = SystemAudioEffectsBridge(this).also { it.attach(exo) }
 
         exo.addListener(playerListener)
         queuePersistence.attach(exo, serviceScope)
         sleepTimer.attach(exo)
-
-        smartShuffleController = SmartShuffleController(
-            player = exo,
-            repository = smartShuffleRepository,
-            scope = serviceScope,
-            defaultDispatcher = defaultDispatcher,
-            loudnessProbe = loudnessProbe,
-            pickSchedule = onlinePickSchedule,
-            readiness = smartShuffleReadiness,
-        ).also(SmartShuffleController::start)
 
         val callback = InamiLibrarySessionCallback(handler = this, ownPackage = packageName)
         val sessionPlayer = CrossfadeAwarePlayer(exo) { crossfade?.skipPastFadeTargetIndex() }
@@ -179,15 +170,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             isSuppressed = { sleepTimer.state.value is SleepTimerState.EndOfTrack },
         )
 
-        autoSleep = AutomaticSleepTimerEngine(
-            context = this,
-            player = exo,
-            sleepTimer = sleepTimer,
-            settingsRepository = settingsRepository,
-            scope = serviceScope,
-            isCrossfadeAdvance = { crossfade?.isAdvancing == true },
-        ).also { it.start() }
-
         observeSettings(exo)
         observeGaplessPlayback(exo)
         observeCrossfade()
@@ -196,6 +178,40 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         observeSystemAudioEffects()
         observeAudioPathChanges(exo)
         sessionListeners.forEach { it.onSessionCreated(sessionPlayer) }
+    }
+
+    /**
+     * Sleep timer, system effects and Smart Shuffle are built on the first play request, not on bind: the service is
+     * started before the user acts, and a cold media-button start must not pay for machinery a paused session never uses.
+     */
+    private fun startPlaybackGraph() {
+        if (playbackGraphStarted) return
+        val exo = player ?: return
+        playbackGraphStarted = true
+        systemAudioEffects = SystemAudioEffectsBridge(this).also {
+            it.attach(exo)
+            it.setEnabled(systemAudioEffectsEnabled)
+        }
+        smartShuffleController = SmartShuffleController(
+            player = exo,
+            repository = smartShuffleRepository,
+            scope = serviceScope,
+            defaultDispatcher = defaultDispatcher,
+            loudnessProbe = loudnessProbe,
+            pickSchedule = onlinePickSchedule,
+            readiness = smartShuffleReadiness,
+        ).also { controller ->
+            controller.setEnabled(smartShuffleEnabled)
+            controller.start()
+        }
+        autoSleep = AutomaticSleepTimerEngine(
+            context = this,
+            player = exo,
+            sleepTimer = sleepTimer,
+            settingsRepository = settingsRepository,
+            scope = serviceScope,
+            isCrossfadeAdvance = { crossfade?.isAdvancing == true },
+        ).also { it.start() }
     }
 
     // Decoder, resampling and USB stream plans are fixed at prepare; re-prepare in place so a change is heard at once.
@@ -231,7 +247,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                 !settings.shouldBypassProcessingForDirectBitPerfect(externalState)
         }
             .distinctUntilChanged()
-            .onEach { enabled -> systemAudioEffects?.setEnabled(enabled) }
+            .onEach { enabled ->
+                systemAudioEffectsEnabled = enabled
+                systemAudioEffects?.setEnabled(enabled)
+            }
             .launchIn(serviceScope)
     }
 
@@ -321,6 +340,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     // needs something to play: the saved queue, else recent plays.
     override fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {
+            if (isForPlayback) startPlaybackGraph()
             val saved = if (isForPlayback) queuePersistence.loadForHeadlessPlayback() else queuePersistence.load()
             if (saved != null) {
                 player?.let { exo ->
@@ -465,6 +485,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) startPlaybackGraph()
             crossfade?.onPrimaryPlayWhenReadyChanged(playWhenReady)
             handleExternalAudioPlayWhenReady(playWhenReady)
             if (!shouldResumeAfterTrackGap(playWhenReady, reason, player?.playbackState, gaplessPlaybackConfig)) {
@@ -500,6 +521,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            if (playbackState == Player.STATE_BUFFERING && player?.playWhenReady == true) startPlaybackGraph()
             crossfade?.onPrimaryPlaybackStateChanged(playbackState)
         }
 

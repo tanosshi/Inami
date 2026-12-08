@@ -9,6 +9,7 @@ import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
+import com.tanos.inami.externalaudio.AaudioExclusiveOutput
 import com.tanos.inami.externalaudio.ExternalAudioError
 import com.tanos.inami.externalaudio.ExternalAudioManager
 import com.tanos.inami.externalaudio.ExternalAudioStreamException
@@ -16,6 +17,7 @@ import com.tanos.inami.externalaudio.Dsd
 import com.tanos.inami.externalaudio.UsbPcmEncoding
 import com.tanos.inami.externalaudio.UsbPcmRequest
 import com.tanos.inami.model.ExternalAudioFailurePolicy
+import com.tanos.inami.model.UsbBufferProfile
 import com.tanos.inami.model.UsbOutputMethod
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.CoroutineScope
@@ -55,7 +57,8 @@ internal class InamiAudioOutputProvider(
             is ExternalAudioRouteDecision.Android -> androidProvider.getFormatSupport(formatConfig)
             is ExternalAudioRouteDecision.Stop -> AudioOutputProvider.FormatSupport.UNSUPPORTED
             // Every linear PCM layout is packed natively, so decoders may hand over float or 24-bit PCM.
-            is ExternalAudioRouteDecision.Direct -> AudioOutputProvider.FormatSupport.Builder()
+            is ExternalAudioRouteDecision.Direct, is ExternalAudioRouteDecision.Exclusive ->
+                AudioOutputProvider.FormatSupport.Builder()
                 .setFormatSupportLevel(AudioOutputProvider.FORMAT_SUPPORTED_DIRECTLY)
                 .build()
         }
@@ -80,7 +83,26 @@ internal class InamiAudioOutputProvider(
                     .setChannelMask(Util.getAudioTrackChannelConfig(pcm.channelCount))
                     .setIsTunneling(false)
                     .setIsOffload(false)
-                    .setBufferSize(bufferFrames(decision) * pcm.bytesPerFrame)
+                    .setBufferSize(bufferFrames(decision.streamRequest.bufferProfile, pcm) * pcm.bytesPerFrame)
+                    .setAudioAttributes(formatConfig.audioAttributes)
+                    .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
+                    .setVirtualDeviceId(C.INDEX_UNSET)
+                    .setUsePlaybackParameters(false)
+                    .setUseOffloadGapless(false)
+                    .build()
+                remember(Route(config, decision, formatConfig))
+                config
+            }
+            is ExternalAudioRouteDecision.Exclusive -> {
+                androidUsbDriver.release()
+                val pcm = decision.request
+                val config = AudioOutputProvider.OutputConfig.Builder()
+                    .setEncoding(formatConfig.format.pcmEncoding)
+                    .setSampleRate(pcm.sampleRateHz)
+                    .setChannelMask(Util.getAudioTrackChannelConfig(pcm.channelCount))
+                    .setIsTunneling(false)
+                    .setIsOffload(false)
+                    .setBufferSize(bufferFrames(UsbBufferProfile.LOW_LATENCY, pcm) * pcm.bytesPerFrame)
                     .setAudioAttributes(formatConfig.audioAttributes)
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
@@ -96,25 +118,70 @@ internal class InamiAudioOutputProvider(
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
         val route = routeFor(config) ?: return androidProvider.getAudioOutput(config)
         val decision = route.decision
-        if (coordinator.selectedDeviceFailed() && !decision.streamRequest.pcm.dop) {
-            return fallBackAfterFailedStart(route, null)
+        if (decision is ExternalAudioRouteDecision.Exclusive) return openExclusive(route, decision)
+        val direct = decision as ExternalAudioRouteDecision.Direct
+        if (coordinator.selectedDeviceFailed() && !direct.streamRequest.pcm.dop) {
+            return fallBackAfterFailedStart(route, direct, null)
         }
         val failure = try {
-            val stream = externalAudioManager.openDirectStream(decision.streamRequest)
-            return UsbDirectAudioOutput(stream, decision, systemVolume.gain, scope, onEngineFailure = ::onEngineFailure)
+            val stream = externalAudioManager.openDirectStream(direct.streamRequest)
+            return UsbDirectAudioOutput(
+                stream = stream,
+                bitPerfectActive = direct.bitPerfectActive,
+                softwareVolume = direct.softwareVolume,
+                systemGain = systemVolume.gain,
+                scope = scope,
+                onEngineFailure = ::onEngineFailure,
+            )
         } catch (error: ExternalAudioStreamException) {
             error
         } catch (error: RuntimeException) {
             error
         }
-        return fallBackAfterFailedStart(route, failure)
+        return fallBackAfterFailedStart(route, direct, failure)
+    }
+
+    // Android may keep the shared mixer even when asked for exclusive: the read-back catches it, and the route
+    // returns to Android audio saying why rather than claiming bit-perfect delivery.
+    private fun openExclusive(
+        route: Route,
+        decision: ExternalAudioRouteDecision.Exclusive,
+    ): AudioOutput {
+        val request = decision.request
+        val failure = try {
+            val stream = AaudioExclusiveOutput.open(request, request.sampleRateHz / 100)
+            return UsbDirectAudioOutput(
+                stream = stream,
+                bitPerfectActive = decision.bitPerfectActive,
+                softwareVolume = decision.softwareVolume,
+                systemGain = systemVolume.gain,
+                scope = scope,
+            )
+        } catch (error: ExternalAudioStreamException) {
+            error
+        } catch (error: RuntimeException) {
+            error
+        }
+        val reason = (failure as? ExternalAudioStreamException)?.error
+            ?.let { it as? ExternalAudioError.ExclusiveDenied }?.reason
+            ?: failure.message
+            ?: "Exclusive audio couldn't start"
+        coordinator.reportExclusiveDenied(reason)
+        forget(route.config)
+        listeners.forEach(AudioOutputProvider.Listener::onFormatSupportChanged)
+        androidUsbDriver.release()
+        return androidProvider.getAudioOutput(androidConfigFor(route))
     }
 
     // A DAC that refuses to start must not leave the player silent: later streams follow the failure policy,
     // and this one moves to Android (its USB driver in Automatic mode) at once when that is allowed. DoP never
     // does, because it would play as noise.
-    private fun fallBackAfterFailedStart(route: Route, failure: Exception?): AudioOutput {
-        val (config, decision) = route
+    private fun fallBackAfterFailedStart(
+        route: Route,
+        decision: ExternalAudioRouteDecision.Direct,
+        failure: Exception?,
+    ): AudioOutput {
+        val config = route.config
         val snapshot = coordinator.snapshot.value
         val settings = snapshot.appSettings.externalAudio
         // An unplugged DAC is a route change, not a fault: playback moves to the phone and the route returns to
@@ -195,7 +262,7 @@ internal class InamiAudioOutputProvider(
 
     private data class Route(
         val config: AudioOutputProvider.OutputConfig,
-        val decision: ExternalAudioRouteDecision.Direct,
+        val decision: ExternalAudioRouteDecision,
         val formatConfig: AudioOutputProvider.FormatConfig,
     )
 
@@ -269,11 +336,11 @@ internal class InamiAudioOutputProvider(
         )
     }
 
-    private fun bufferFrames(decision: ExternalAudioRouteDecision.Direct): Int =
-        when (decision.streamRequest.bufferProfile) {
-            com.tanos.inami.model.UsbBufferProfile.SAFE -> decision.streamRequest.pcm.sampleRateHz / 2
-            com.tanos.inami.model.UsbBufferProfile.BALANCED -> decision.streamRequest.pcm.sampleRateHz / 4
-            com.tanos.inami.model.UsbBufferProfile.LOW_LATENCY -> decision.streamRequest.pcm.sampleRateHz / 10
+    private fun bufferFrames(profile: UsbBufferProfile, pcm: UsbPcmRequest): Int =
+        when (profile) {
+            UsbBufferProfile.SAFE -> pcm.sampleRateHz / 2
+            UsbBufferProfile.BALANCED -> pcm.sampleRateHz / 4
+            UsbBufferProfile.LOW_LATENCY -> pcm.sampleRateHz / 10
         }.coerceAtLeast(256)
 
     private companion object {

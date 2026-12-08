@@ -19,6 +19,8 @@ import com.tanos.inami.model.UsbVolumeMode
 
 data class RoutingSession(
     val failedDevices: Map<String, String> = emptyMap(),
+    /** Why Android refused the exclusive phone output; set after a grant read-back failed. */
+    val exclusiveDenied: String? = null,
 )
 
 object ExternalAudioRouting {
@@ -94,7 +96,7 @@ object ExternalAudioRouting {
                 return ExternalAudioRouteDecision.Android()
             }
             // An unplugged DAC hands playback to the phone; the route returns once it is plugged back in.
-            return ExternalAudioRouteDecision.Android("No USB DAC connected")
+            return exclusivePhoneOutput(settings, request, dspTransparent, session)
         }
         if (settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER) {
             if (request.dop) return ExternalAudioRouteDecision.Stop("Native DSD needs Inami's USB engine")
@@ -159,6 +161,34 @@ object ExternalAudioRouting {
             bitPerfectActive = bitPerfectActive,
             reason = if (settings.bitPerfectEnabled) reason else null,
             softwareVolume = !bitPerfectActive && volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE),
+        )
+    }
+
+    /**
+     * The phone's own jack or USB-C dongle, opened as an exclusive AAudio stream so it never meets the mixer.
+     * Only a bit-perfect request may attempt it; a refusal is reported, never silently claimed as bit-perfect.
+     */
+    private fun exclusivePhoneOutput(
+        settings: ExternalAudioSettings,
+        request: UsbPcmRequest,
+        dspTransparent: Boolean,
+        session: RoutingSession,
+    ): ExternalAudioRouteDecision {
+        val wanted = settings.bitPerfectEnabled && dspTransparent && !request.dop
+        if (!wanted) return ExternalAudioRouteDecision.Android("No USB DAC connected")
+        session.exclusiveDenied?.let { return ExternalAudioRouteDecision.Android(it) }
+        val volumeMode = effectiveVolumeMode(settings)
+        val softwareVolume = volumeMode in setOf(UsbVolumeMode.AUTO, UsbVolumeMode.SOFTWARE)
+        val reason = when {
+            volumeMode == UsbVolumeMode.SOFTWARE -> "Software volume active"
+            !dspTransparent -> "ReplayGain, normalization or equalizer is active"
+            else -> null
+        }
+        return ExternalAudioRouteDecision.Exclusive(
+            request = request,
+            bitPerfectActive = reason == null,
+            bitPerfectInactiveReason = reason,
+            softwareVolume = softwareVolume,
         )
     }
 

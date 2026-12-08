@@ -86,6 +86,16 @@ enum class UsbFeedbackMode(val label: String) {
     IMPLICIT("Implicit feedback from the DAC's capture stream"),
 }
 
+/** What the DAC reports after a clock check: the rate playback expects, and what the hardware actually runs. */
+data class DacClockReport(
+    val expectedHz: Int,
+    val readbackHz: Int,
+    val repaired: Boolean,
+    val error: Int = 0,
+) {
+    val matches: Boolean get() = readbackHz > 0 && readbackHz == expectedHz
+}
+
 class ExternalAudioStreamException(
     val error: ExternalAudioError,
 ) : Exception(error.toString())

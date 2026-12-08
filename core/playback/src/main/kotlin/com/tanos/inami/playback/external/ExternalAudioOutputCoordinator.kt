@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -35,6 +37,14 @@ data class ExternalAudioRuntimeSnapshot(
 sealed interface ExternalAudioRouteDecision {
     data class Android(val reason: String? = null, val usbDriver: Boolean = false) : ExternalAudioRouteDecision
     data class Stop(val reason: String) : ExternalAudioRouteDecision
+    /** The phone's own output as an exclusive AAudio stream; [grant] is confirmed before use. */
+    data class Exclusive(
+        val request: UsbPcmRequest,
+        val bitPerfectActive: Boolean,
+        val bitPerfectInactiveReason: String?,
+        val softwareVolume: Boolean,
+    ) : ExternalAudioRouteDecision
+
     data class Direct(
         val streamRequest: UsbDirectStreamRequest,
         val bitPerfectActive: Boolean,
@@ -70,6 +80,14 @@ class ExternalAudioOutputCoordinator @Inject constructor(
 
     init {
         rememberSettingsPerDac(applicationScope)
+        // An exclusive refusal belongs to the request Android was given; a changed request deserves a new attempt.
+        applicationScope.launch {
+            settingsRepository.observeSettings()
+                .map { it.externalAudio.let { audio -> audio.mode to audio.bitPerfectEnabled } }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect { session.update { current -> current.copy(exclusiveDenied = null) } }
+        }
         // A failed start is retried once the DAC is re-checked or reconnected.
         applicationScope.launch {
             externalAudioManager.state.collect { state ->
@@ -145,6 +163,8 @@ class ExternalAudioOutputCoordinator @Inject constructor(
                 DIRECT_SIGNATURE or (state.selectedDeviceId?.hashCode() ?: 0).toLong()
             settings.mode != ExternalAudioMode.ANDROID_AUDIO &&
                 settings.usbOutputMethod == UsbOutputMethod.ANDROID_DRIVER -> DRIVER_SIGNATURE
+            settings.mode == ExternalAudioMode.DIRECT_WHEN_AVAILABLE &&
+                settings.bitPerfectEnabled && current.session.exclusiveDenied == null -> EXCLUSIVE_SIGNATURE
             else -> PHONE_SIGNATURE
         }
     }
@@ -175,18 +195,39 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         session.update { it.copy(failedDevices = it.failedDevices + (deviceId to reason)) }
     }
 
+    /**
+     * Records why Android refused exclusive access after the grant read-back, so the next route goes through the
+     * mixer and the UI states the real cause instead of claiming bit-perfect delivery.
+     */
+    fun reportExclusiveDenied(reason: String) {
+        session.update { it.copy(exclusiveDenied = reason) }
+        externalAudioManager.updateRoutingDiagnostics(
+            bitPerfectRequested = true,
+            bitPerfectActive = false,
+            bitPerfectInactiveReason = reason,
+            fallbackReason = reason,
+            exclusiveActive = false,
+            exclusiveReason = reason,
+        )
+    }
+
     private fun report(
         decision: ExternalAudioRouteDecision,
         bitPerfectRequested: Boolean,
     ): ExternalAudioRouteDecision {
         val direct = decision as? ExternalAudioRouteDecision.Direct
+        val exclusive = decision as? ExternalAudioRouteDecision.Exclusive
         val android = decision as? ExternalAudioRouteDecision.Android
         externalAudioManager.updateRoutingDiagnostics(
             bitPerfectRequested = bitPerfectRequested,
-            bitPerfectActive = direct?.bitPerfectActive == true,
+            bitPerfectActive = direct?.bitPerfectActive == true || exclusive?.bitPerfectActive == true,
             bitPerfectInactiveReason = direct?.bitPerfectInactiveReason
-                ?: if (bitPerfectRequested && decision !is ExternalAudioRouteDecision.Direct) "Using Android audio" else null,
+                ?: exclusive?.bitPerfectInactiveReason
+                ?: android?.reason
+                ?: if (bitPerfectRequested) "Using Android audio" else null,
             fallbackReason = android?.reason?.takeUnless { android.usbDriver },
+            exclusiveActive = exclusive != null,
+            exclusiveReason = exclusive?.bitPerfectInactiveReason,
             androidUsbDriver = android?.usbDriver == true,
             androidUsbDriverReason = android?.reason?.takeIf { android.usbDriver },
         )
@@ -197,5 +238,6 @@ class ExternalAudioOutputCoordinator @Inject constructor(
         const val PHONE_SIGNATURE = 0L
         const val DRIVER_SIGNATURE = 1L shl 40
         const val DIRECT_SIGNATURE = 2L shl 40
+        const val EXCLUSIVE_SIGNATURE = 3L shl 40
     }
 }

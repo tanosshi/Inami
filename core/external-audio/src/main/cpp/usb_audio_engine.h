@@ -70,6 +70,7 @@ enum StatIndex : int {
     kStatFeedbackMode,
     kStatHighSpeed,
     kStatClockReadbackRate,
+    kStatClockRepairs,
     kStatCount,
 };
 
@@ -104,6 +105,11 @@ public:
     bool drained() const { return drained_.load(); }
     std::vector<int64_t> stats() const;
 
+    // Live read of the clock the DAC is actually running at; 0 when the control is not readable.
+    int clock_readback_rate();
+    // Re-programs the clock to the stream's rate and returns the fresh readback, or a negative errno.
+    int repair_clock();
+
 private:
     struct UrbSlot;
     struct FeedbackSlot;
@@ -119,6 +125,11 @@ private:
     bool should_stream() const;
     void fill_slot(UrbSlot& slot, bool deliver_audio);
     void fill_silence(uint8_t* destination, size_t bytes);
+    // Writes the fade-out head of an underrun hole from the last delivered frame; returns frames written.
+    size_t fade_out_hole(uint8_t* destination, size_t frames);
+    void apply_recovery_fade(uint8_t* data, size_t frames);
+    void remember_last_frame(const uint8_t* data, size_t frames);
+    int read_clock_rate_locked();
     bool submit(UrbSlot& slot, bool deliver_audio);
     bool submit_feedback();
     void submit_capture();
@@ -176,6 +187,20 @@ private:
 
     float applied_volume_ = 1.0f;
 
+    // Underrun concealment: repeat the last frame ramped down into a hole and ramp real audio back in, so a
+    // starved ring does not step to silence and back. Touched only by the transfer thread.
+    std::vector<uint8_t> last_output_frame_;
+    bool last_frame_valid_ = false;
+    int underrun_fade_frames_ = 8;
+    int fade_out_frames_remaining_ = 0;
+    int fade_in_frames_remaining_ = 0;
+    bool hole_active_ = false;
+    int64_t underrun_episodes_ = 0;
+
+    // Clock control traffic is rare and must never block the transfer thread, which never takes this lock.
+    mutable std::mutex clock_mutex_;
+    usb::ClockRoute clock_route_{};
+
     std::atomic<float> target_volume_{1.0f};
     std::atomic<bool> running_{false};
     std::atomic<bool> playing_{false};
@@ -200,6 +225,7 @@ private:
     std::atomic<int64_t> inexact_samples_{0};
     std::atomic<int64_t> last_completion_ns_{0};
     std::atomic<int64_t> last_error_{0};
+    std::atomic<int64_t> clock_repairs_{0};
 };
 
 }  // namespace inami::audio

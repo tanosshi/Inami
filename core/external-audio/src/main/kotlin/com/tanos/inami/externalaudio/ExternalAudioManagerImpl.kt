@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,6 +48,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
     private val probeResults = ConcurrentHashMap<String, UsbAudioProbeResult>()
     private val autoProbeAttempted = ConcurrentHashMap.newKeySet<String>()
     private var kernelReattachJob: Job? = null
+    private var clockJob: Job? = null
     // Media3 releases its output on every seek and rebuilds it at once; the engine is kept running for that
     // moment so seeking doesn't re-claim the DAC, re-program its clock or pop.
     private var parked: ParkedEngine? = null
@@ -334,30 +336,19 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         request: UsbDirectStreamRequest,
         ringBufferFrames: Int,
         deviceId: String,
-    ): NativeUsbAudioStream =
-        NativeUsbAudioStream(
-            handle = handle,
+    ): NativeUsbAudioStream {
+        lateinit var stream: NativeUsbAudioStream
+        stream = NativeUsbAudioStream(
+            initialHandle = handle,
             request = request,
             ringBufferFrames = ringBufferFrames,
             onState = { connectionState, stats ->
-                mutableState.update {
-                    it.copy(
-                        connectionState = connectionState,
-                        diagnostics = it.diagnostics.copy(
-                            disconnectAndClaimAttempted = it.diagnostics.disconnectAndClaimAttempted ||
-                                stats?.kernelDriverDetached == true,
-                            streamStats = stats ?: it.diagnostics.streamStats,
-                            directPcmActive = connectionState == ExternalAudioConnectionState.STREAMING,
-                            lastEvent = when (connectionState) {
-                                ExternalAudioConnectionState.STREAMING -> "Direct USB PCM active"
-                                ExternalAudioConnectionState.PAUSED -> "Direct USB PCM paused"
-                                ExternalAudioConnectionState.READY -> "Direct USB PCM stopped"
-                                ExternalAudioConnectionState.ERROR -> "Direct USB PCM error"
-                                else -> it.diagnostics.lastEvent
-                            },
-                        ),
-                    )
+                if (connectionState == ExternalAudioConnectionState.STREAMING) {
+                    startClockWatchdog(stream)
+                } else {
+                    stopClockWatchdog()
                 }
+                publishStreamState(connectionState, stats)
             },
             onRelease = { released ->
                 synchronized(this@ExternalAudioManagerImpl) {
@@ -366,7 +357,141 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                 }
             },
             onPark = ::park,
+            onIdleReleased = { idle -> onStreamIdleReleased(idle, deviceId, request) },
+            onReopen = { idle -> reopenStream(idle, deviceId) },
         )
+        return stream
+    }
+
+    private fun publishStreamState(
+        connectionState: ExternalAudioConnectionState,
+        stats: UsbDirectStreamStats?,
+    ) {
+        mutableState.update {
+            it.copy(
+                connectionState = connectionState,
+                diagnostics = it.diagnostics.copy(
+                    disconnectAndClaimAttempted = it.diagnostics.disconnectAndClaimAttempted ||
+                        stats?.kernelDriverDetached == true,
+                    streamStats = stats ?: it.diagnostics.streamStats,
+                    directPcmActive = connectionState == ExternalAudioConnectionState.STREAMING,
+                    lastEvent = when (connectionState) {
+                        ExternalAudioConnectionState.STREAMING -> "Direct USB PCM active"
+                        ExternalAudioConnectionState.PAUSED -> "Direct USB PCM paused"
+                        ExternalAudioConnectionState.READY -> "Direct USB PCM stopped"
+                        ExternalAudioConnectionState.ERROR -> "Direct USB PCM error"
+                        else -> it.diagnostics.lastEvent
+                    },
+                ),
+            )
+        }
+    }
+
+    // A DAC that re-clocks after a bus suspend plays the file at the wrong speed until the clock is written again.
+    private fun startClockWatchdog(stream: NativeUsbAudioStream) {
+        if (clockJob?.isActive == true) return
+        clockJob = applicationScope.launch(ioDispatcher) {
+            while (isActive) {
+                delay(CLOCK_POLL_MS)
+                val report = runCatching { stream.verifyClock() }.getOrNull() ?: break
+                if (!report.repaired) continue
+                mutableState.update { current ->
+                    current.copy(
+                        diagnostics = current.diagnostics.copy(
+                            streamStats = stream.stats(),
+                            lastEvent = clockEvent(report),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun stopClockWatchdog() {
+        clockJob?.cancel()
+        clockJob = null
+    }
+
+    private fun clockEvent(report: DacClockReport): String {
+        val expected = rateLabel(report.expectedHz)
+        return if (report.error == 0 && report.readbackHz == report.expectedHz) {
+            "DAC re-locked at $expected; clock reprogrammed"
+        } else {
+            "DAC clock readback mismatch: ${rateLabel(report.readbackHz)} expected $expected"
+        }
+    }
+
+    private fun rateLabel(rateHz: Int): String =
+        if (rateHz <= 0) "no readback" else "${rateHz / 1_000.0} kHz"
+
+    private fun onStreamIdleReleased(
+        stream: NativeUsbAudioStream,
+        deviceId: String,
+        request: UsbDirectStreamRequest,
+    ) {
+        synchronized(this) {
+            if (activeStream === stream) activeStream = null
+            scheduleKernelReattach(deviceId, UsbAudioNativeBridge.claimedInterfaces(request.plan.format))
+        }
+        stopClockWatchdog()
+        mutableState.update { current ->
+            current.copy(
+                connectionState = ExternalAudioConnectionState.PAUSED,
+                diagnostics = current.diagnostics.copy(
+                    directPcmActive = false,
+                    streamStats = stream.stats(),
+                    lastEvent = "DAC released while paused",
+                ),
+            )
+        }
+    }
+
+    /**
+     * Takes the DAC back after an idle release. It must still be the selected, permitted device; otherwise the
+     * stream stays without a handle and playback reports the route as gone instead of writing into a stale fd.
+     */
+    private fun reopenStream(stream: NativeUsbAudioStream, deviceId: String): Long {
+        val current = state.value
+        if (current.selectedDeviceId != deviceId) return 0L
+        val info = current.devices.firstOrNull { it.id == deviceId } ?: return 0L
+        if (!info.hasPermission) return 0L
+        val capabilities = info.capabilities ?: return 0L
+        val device = devicesById[deviceId] ?: return 0L
+        val connection = usbManager.openDevice(device) ?: return 0L
+        val opened = try {
+            UsbAudioNativeBridge.open(
+                connection.fileDescriptor,
+                capabilities,
+                stream.request,
+                stream.request.bufferProfile.nativeProfile(stream.request.plan.outputRateHz),
+            )
+        } finally {
+            connection.close()
+        }
+        val handle = opened.handle
+        if (handle == 0L) {
+            mutableState.update {
+                it.copy(
+                    connectionState = ExternalAudioConnectionState.ERROR,
+                    diagnostics = it.diagnostics.copy(
+                        lastError = opened.code.toExternalAudioError("reopen"),
+                        lastEvent = "Direct USB reopen after pause failed",
+                    ),
+                )
+            }
+            return 0L
+        }
+        synchronized(this) {
+            if (state.value.selectedDeviceId == deviceId) activeStream = stream
+        }
+        mutableState.update {
+            it.copy(
+                connectionState = ExternalAudioConnectionState.READY,
+                diagnostics = it.diagnostics.copy(lastError = null, lastEvent = "Direct USB PCM reopened after pause"),
+            )
+        }
+        return handle
+    }
 
     @Synchronized
     private fun park(stream: NativeUsbAudioStream, handle: Long): Boolean {
@@ -413,6 +538,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
 
     @Synchronized
     override fun closeActiveStream() {
+        stopClockWatchdog()
         dropParked(reattach = true)
         val stream = activeStream ?: return
         activeStream = null
@@ -440,6 +566,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         fallbackReason: String?,
         androidUsbDriver: Boolean,
         androidUsbDriverReason: String?,
+        exclusiveActive: Boolean,
+        exclusiveReason: String?,
     ) {
         mutableState.update {
             it.copy(
@@ -457,6 +585,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                     fallbackReason = fallbackReason,
                     androidUsbDriver = androidUsbDriver,
                     androidUsbDriverReason = androidUsbDriverReason,
+                    exclusiveActive = exclusiveActive,
+                    exclusiveReason = exclusiveReason,
                 ),
             )
         }
@@ -975,6 +1105,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         const val CONTROL_TIMEOUT_MS = 200
         const val KERNEL_REATTACH_DELAY_MS = 2_500L
         const val PARK_MS = 2_000L
+        const val CLOCK_POLL_MS = 5_000L
         const val ENODEV = -19
         val DIRECT_CAPABLE_SUPPORT_LEVELS = setOf(
             UsbAudioSupportLevel.PROBE_WORKS,

@@ -381,6 +381,18 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeIsDrained(JNIEnv*,
     return JNI_TRUE;
 }
 
+extern "C" JNIEXPORT jint JNICALL
+Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeClockReadback(JNIEnv*, jobject, jlong handle) {
+    if (auto* engine = from_handle(handle)) return engine->clock_readback_rate();
+    return 0;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeRepairClock(JNIEnv*, jobject, jlong handle) {
+    if (auto* engine = from_handle(handle)) return engine->repair_clock();
+    return -EBADF;
+}
+
 extern "C" JNIEXPORT jlongArray JNICALL
 Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeStats(JNIEnv* env, jobject, jlong handle) {
     std::vector<int64_t> values(inami::audio::kStatCount, 0);

@@ -937,10 +937,16 @@ private fun signalStages(
         )
         stages += SignalStage(
             icon = Icons.Rounded.Speaker,
-            title = "DAC",
-            value = selected?.displayName ?: "Not connected",
+            title = if (diagnostics.exclusiveActive) "This phone's output" else "DAC",
+            value = when {
+                diagnostics.exclusiveActive -> "AAudio exclusive"
+                else -> selected?.displayName ?: "Not connected"
+            },
             detail = when {
                 !playing -> null
+                diagnostics.exclusiveActive && diagnostics.bitPerfectActive ->
+                    "Bit-perfect · every sample verified unchanged"
+                diagnostics.exclusiveActive -> diagnostics.bitPerfectInactiveReason
                 diagnostics.bitPerfectActive && stats.inexactSampleCount == 0L -> "Bit-perfect · every sample verified unchanged"
                 stats.inexactSampleCount > 0 -> "${stats.inexactSampleCount} samples altered on the way"
                 else -> diagnostics.bitPerfectInactiveReason
@@ -1048,6 +1054,22 @@ private fun outputSummary(
     val settings = state.settings
     val diagnostics = state.live.diagnostics
     if (settings.mode != ExternalAudioMode.ANDROID_AUDIO && !fallbackPlaying) {
+        if (diagnostics.exclusiveActive) {
+            return OutputSummary(
+                icon = outputIcon(OutputIconKind.WIRED),
+                overline = "Playing exclusively",
+                title = "This phone's output",
+                headline = "AAudio exclusive",
+                supporting = when {
+                    diagnostics.bitPerfectActive -> "Bit-perfect · bypassing Android's mixer"
+                    else -> diagnostics.bitPerfectInactiveReason ?: "Exclusive AAudio with processing"
+                },
+                badges = listOf("Exclusive"),
+                emphasized = true,
+                mood = BadgeMood.DIRECT,
+                active = true,
+            )
+        }
         val plan = diagnostics.outputPlan
         val streaming = diagnostics.directPcmActive && plan != null
         val verifiedExact = streaming && diagnostics.streamStats.inexactSampleCount == 0L
@@ -1213,6 +1235,7 @@ internal fun ExternalAudioError.userMessage(): String = when (this) {
     ExternalAudioError.ReconnectTimedOut -> "The DAC didn't reconnect in time."
     ExternalAudioError.MultipleDevicesRequireSelection -> "Choose which DAC to use."
     is ExternalAudioError.NativeFailure -> "Direct USB failed during $operation (code $code)."
+    is ExternalAudioError.ExclusiveDenied -> reason
 }
 
 private val VERIFIED_LEVELS = setOf(

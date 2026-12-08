@@ -177,6 +177,8 @@ sealed interface ExternalAudioError {
     data object AlternateSettingFailed : ExternalAudioError
     data object NativeBackendUnavailable : ExternalAudioError
     data object DirectOutputNotVerified : ExternalAudioError
+    /** Android opened the output, but not exclusively or at the format that was asked for. */
+    data class ExclusiveDenied(val reason: String) : ExternalAudioError
     data object UnsupportedPcmFormat : ExternalAudioError
     data object HardwareVolumeUnavailable : ExternalAudioError
     data object TransferStalled : ExternalAudioError
@@ -216,6 +218,9 @@ data class UsbAudioDiagnostics(
     val fallbackReason: String? = null,
     val androidUsbDriver: Boolean = false,
     val androidUsbDriverReason: String? = null,
+    /** True while the phone's own output runs as an exclusive AAudio stream, bypassing Android's mixer. */
+    val exclusiveActive: Boolean = false,
+    val exclusiveReason: String? = null,
     val lastError: ExternalAudioError? = null,
     val lastEvent: String = "External audio idle",
 )
