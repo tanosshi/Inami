@@ -550,14 +550,14 @@ private fun InamiShellContent(
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
-            miniPlayerActive = miniPlayerActive && !showLastFmConnect,
+            miniPlayerActive = miniPlayerActive && !showLastFmConnect && !showPlayerLook,
             chromeCovered = shellChromeCovered,
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
             miniPlayer = { includeNavigationBarInset, transparent ->
-                if (!showLastFmConnect) {
+                if (!showLastFmConnect && !showPlayerLook) {
                     ShellMiniPlayer(
                         viewModel = playerBarViewModel,
                         onClick = openFullPlayer,
@@ -684,7 +684,7 @@ private fun InamiShellContent(
         showDefaultComments = false
     }
     // Screens above the shell stop short of the bar's mini player instead of drawing their own.
-    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer && !showLastFmConnect) {
+    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer && !showLastFmConnect && !showPlayerLook) {
         miniPlayerBarHeight()
     } else {
         0.dp

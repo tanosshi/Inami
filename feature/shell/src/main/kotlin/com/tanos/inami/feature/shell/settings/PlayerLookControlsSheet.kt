@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -17,8 +18,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -26,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
@@ -36,21 +36,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
-/** The sheet has two heights: the header alone, or the header plus the controls. */
-internal enum class LookSheetStop { PEEK, OPEN }
+/** The three heights the sheet settles at: the header alone, the settings with the player above, both. */
+internal enum class LookSheetStop { PEEK, HALF, FULL }
 
 /**
  * The controls sheet under the preview. Only the 48dp handle drags it, so scrolling the controls can never
- * resize or close it; tapping the handle is the single-pointer way to switch heights.
+ * resize or close it; tapping the handle walks the three heights.
  */
 @Composable
 internal fun PlayerLookControlsSheet(
     stop: LookSheetStop,
-    openHeight: Dp,
+    halfHeight: Dp,
+    fullHeight: Dp,
     onStopChange: (LookSheetStop) -> Unit,
     header: @Composable () -> Unit,
     body: @Composable (Modifier) -> Unit,
@@ -61,38 +62,40 @@ internal fun PlayerLookControlsSheet(
     val motion = InamiMotion.current
     val haptic = LocalHapticController.current
     val scope = rememberCoroutineScope()
-    val openPx = with(density) { openHeight.toPx() }
     val height = remember { Animatable(0f) }
+    var chromePx by remember { mutableFloatStateOf(0f) }
     var dragging by remember { mutableStateOf(false) }
-    val expanded by remember { derivedStateOf { height.value > 0.5f } }
-    val flingPx = with(density) { 400.dp.toPx() }
+    val flingPx = with(density) { 380.dp.toPx() }
+    val minBodyPx = with(density) { 132.dp.toPx() }
 
-    LaunchedEffect(stop, openPx) {
-        if (dragging) return@LaunchedEffect
-        height.animateTo(if (stop == LookSheetStop.OPEN) openPx else 0f, motion.spatial())
-    }
-    var announced by remember { mutableStateOf(false) }
-    LaunchedEffect(stop) {
-        if (!announced) {
-            announced = true
-            return@LaunchedEffect
-        }
-        if (stop == LookSheetStop.OPEN) haptic.sectionOpen() else haptic.sectionClose()
+    val halfBodyPx = (with(density) { halfHeight.toPx() } - chromePx).coerceAtLeast(minBodyPx)
+    val fullBodyPx = (with(density) { fullHeight.toPx() } - chromePx).coerceAtLeast(halfBodyPx + minBodyPx)
+    val targets = remember(chromePx, halfBodyPx, fullBodyPx) { listOf(0f, halfBodyPx, fullBodyPx) }
+    val viewportPx = height.value.roundToInt()
+
+    LaunchedEffect(stop, targets) {
+        if (dragging || chromePx <= 0f) return@LaunchedEffect
+        height.animateTo(targets[stop.ordinal], motion.spatial())
     }
 
     fun settle(velocity: Float) {
-        val open = when {
-            abs(velocity) > flingPx -> velocity < 0f
-            else -> height.value > openPx / 2f
+        val next = when {
+            abs(velocity) > flingPx -> {
+                val step = if (velocity < 0f) 1 else -1
+                LookSheetStop.entries[(stop.ordinal + step).coerceIn(0, LookSheetStop.entries.lastIndex)]
+            }
+            else -> LookSheetStop.entries[targets.indices.minBy { abs(targets[it] - height.value) }]
         }
-        onStopChange(if (open) LookSheetStop.OPEN else LookSheetStop.PEEK)
+        onStopChange(next)
         scope.launch {
             dragging = false
-            height.animateTo(if (open) openPx else 0f, motion.spatial())
+            height.animateTo(targets[next.ordinal], motion.spatial())
         }
     }
 
-    BackHandler(enabled = stop == LookSheetStop.OPEN) { onStopChange(LookSheetStop.PEEK) }
+    BackHandler(enabled = stop != LookSheetStop.PEEK) {
+        onStopChange(if (stop == LookSheetStop.FULL) LookSheetStop.HALF else LookSheetStop.PEEK)
+    }
 
     Surface(
         modifier = modifier
@@ -102,7 +105,7 @@ internal fun PlayerLookControlsSheet(
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
         Column(Modifier.navigationBarsPadding()) {
-            Column {
+            Column(Modifier.onSizeChanged { chromePx = it.height.toFloat() }) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -110,18 +113,30 @@ internal fun PlayerLookControlsSheet(
                         .draggable(
                             state = rememberDraggableState { delta ->
                                 dragging = true
-                                scope.launch { height.snapTo((height.value - delta).coerceIn(0f, openPx)) }
+                                scope.launch {
+                                    height.snapTo((height.value - delta).coerceIn(0f, fullBodyPx))
+                                }
                             },
                             orientation = Orientation.Vertical,
                             onDragStopped = { velocity -> settle(velocity) },
                         )
-                        .clickable(onClickLabel = if (stop == LookSheetStop.OPEN) "Hide controls" else "Show controls") {
+                        .clickable(onClickLabel = if (stop == LookSheetStop.PEEK) "Show the settings" else "Change the sheet height") {
                             haptic.quickClick()
-                            onStopChange(if (stop == LookSheetStop.OPEN) LookSheetStop.PEEK else LookSheetStop.OPEN)
+                            onStopChange(
+                                when (stop) {
+                                    LookSheetStop.PEEK -> LookSheetStop.HALF
+                                    LookSheetStop.HALF -> LookSheetStop.FULL
+                                    LookSheetStop.FULL -> LookSheetStop.PEEK
+                                },
+                            )
                         }
                         .semantics {
-                            contentDescription = "Controls"
-                            stateDescription = if (stop == LookSheetStop.OPEN) "Expanded" else "Collapsed"
+                            contentDescription = "Settings sheet"
+                            stateDescription = when (stop) {
+                                LookSheetStop.PEEK -> "Collapsed"
+                                LookSheetStop.HALF -> "Half height"
+                                LookSheetStop.FULL -> "Full height"
+                            }
                         },
                     contentAlignment = Alignment.Center,
                 ) {
@@ -129,21 +144,14 @@ internal fun PlayerLookControlsSheet(
                 }
                 header()
             }
-            if (expanded) {
+            if (viewportPx > 1) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val revealed = height.value.roundToInt()
-                            val placeable = measurable.measure(
-                                constraints.copy(minHeight = revealed, maxHeight = revealed),
-                            )
-                            layout(placeable.width, revealed) { placeable.place(0, 0) }
-                        }
+                        .height(with(density) { viewportPx.toDp() })
                         .clipToBounds(),
                 ) {
-                    // The body keeps its open size while closing, so it clips instead of relaying out each frame.
-                    body(Modifier.fillMaxWidth().height(openHeight))
+                    body(Modifier.fillMaxWidth().fillMaxHeight())
                 }
             }
         }

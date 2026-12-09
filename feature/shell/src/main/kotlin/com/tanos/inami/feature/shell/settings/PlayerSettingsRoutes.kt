@@ -9,6 +9,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
 import com.tanos.inami.feature.player.PlayerViewModel
+import com.tanos.inami.model.changeFrom
 import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.provider.DistributionChannel
 import com.tanos.inami.provider.ui.LocalProviders
@@ -45,6 +46,12 @@ fun PlayerLookRoute(
     val palette by appearanceViewModel.previewPalette.collectAsStateWithLifecycle()
     val customLook by settingsViewModel.customPlayerLook.collectAsStateWithLifecycle()
     val active = remember(settings) { settings.activeLook() }
+    val undoLabels = remember(session.look, session.history) {
+        val states = session.history + session.look
+        (1..minOf(states.lastIndex, 10)).mapNotNull { steps ->
+            states[states.size - steps].changeFrom(states[states.size - steps - 1])
+        }
+    }
     val play = LocalProviders.current.channel == DistributionChannel.PLAY
     val presets = remember(play) { availablePlayerLooks(play) }
 
@@ -53,7 +60,10 @@ fun PlayerLookRoute(
         look = session.look,
         active = active,
         canUndo = session.canUndo,
+        canRedo = session.canRedo,
         edited = session.edited,
+        undoLabels = undoLabels,
+        baseline = session.base,
         presets = presets,
         savedLooks = settings.savedPlayerLooks,
         customLook = customLook?.toPlayerLook(),
@@ -63,11 +73,14 @@ fun PlayerLookRoute(
         palette = palette,
         onEdit = settingsViewModel::editPlayerLook,
         onUndo = settingsViewModel::undoPlayerLook,
+        onUndoSteps = settingsViewModel::undoSeveralPlayerLook,
+        onRedo = settingsViewModel::redoPlayerLook,
         onRevert = settingsViewModel::revertPlayerLook,
         onApplyPreset = settingsViewModel::applyPlayerLookPreset,
         onApplySaved = settingsViewModel::applySavedPlayerLook,
         onApplyCustom = { look -> settingsViewModel.applyPlayerLookSnapshot(look) },
         onSaveCurrent = settingsViewModel::saveCurrentPlayerLook,
+        onImportLook = settingsViewModel::importPlayerLook,
         onRenameSaved = settingsViewModel::renameSavedPlayerLook,
         onDeleteSaved = settingsViewModel::deleteSavedPlayerLook,
         onOpenProgressStyles = onOpenProgressStyles,

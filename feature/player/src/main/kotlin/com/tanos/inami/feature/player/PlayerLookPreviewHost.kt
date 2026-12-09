@@ -9,12 +9,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -36,7 +41,19 @@ enum class PlayerPreviewTarget {
     DETAILS,
     PROGRESS,
     CONTROLS,
+    BOTTOM,
     ACTIONS,
+}
+
+/** Where a part of the player sits in the window; the editor outlines the part the open section edits. */
+val LocalPlayerRegionReporter = staticCompositionLocalOf<(PlayerPreviewTarget, Rect) -> Unit> { { _, _ -> } }
+
+/** Reports this node's bounds as [target]. Nothing listens in the real player, so the default does nothing. */
+fun Modifier.reportPlayerRegion(target: PlayerPreviewTarget): Modifier = composed {
+    val report = LocalPlayerRegionReporter.current
+    onGloballyPositioned { coordinates ->
+        if (coordinates.isAttached) report(target, coordinates.boundsInWindow())
+    }
 }
 
 /** Stand-in for the decoder readout the real player shows, so the quality tag reads like the real one. */
@@ -75,6 +92,7 @@ fun PlayerLookPreviewHost(
     modifier: Modifier = Modifier,
     availableHeightDp: Float = 640f,
     landscape: Boolean = false,
+    onRegion: (PlayerPreviewTarget, Rect) -> Unit = { _, _ -> },
 ) {
     val song = remember(title, artist, artworkUri) {
         Song(
@@ -109,7 +127,10 @@ fun PlayerLookPreviewHost(
     // The preview answers to the look, never to the backend this install happens to be pointed at: a remote
     // connection must not hide the like, comments, sleep, ambience, shuffle or repeat the look enabled.
     val policy = remember { BackendUiPolicy() }
-    CompositionLocalProvider(LocalBackendUiPolicy provides policy) {
+    CompositionLocalProvider(
+        LocalBackendUiPolicy provides policy,
+        LocalPlayerRegionReporter provides onRegion,
+    ) {
         NowPlayingScreen(
             state = state,
             onNavigateUp = { onTarget(PlayerPreviewTarget.TOP_BAR) },

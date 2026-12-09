@@ -9,9 +9,12 @@ data class PlayerLookSession(
     val base: PlayerLookSnapshot? = null,
     /** Older looks, newest last, capped at [MAX_HISTORY]. */
     val history: List<PlayerLookSnapshot> = emptyList(),
+    /** Looks an undo stepped out of, newest last; a new edit clears them. */
+    val future: List<PlayerLookSnapshot> = emptyList(),
     val coalesceKey: String? = null,
 ) {
     val canUndo: Boolean get() = history.isNotEmpty()
+    val canRedo: Boolean get() = future.isNotEmpty()
     val edited: Boolean get() = base != null && base != look
 
     /**
@@ -26,19 +29,40 @@ data class PlayerLookSession(
             look = next,
             base = base ?: look,
             history = if (push) (history + look).takeLast(MAX_HISTORY) else history,
+            future = emptyList(),
             coalesceKey = key,
         )
     }
 
     fun undo(): PlayerLookSession {
         val previous = history.lastOrNull() ?: return this
-        return copy(look = previous, history = history.dropLast(1), coalesceKey = null)
+        return copy(
+            look = previous,
+            history = history.dropLast(1),
+            future = (future + look).takeLast(MAX_HISTORY),
+            coalesceKey = null,
+        )
+    }
+
+    fun redo(): PlayerLookSession {
+        val next = future.lastOrNull() ?: return this
+        return copy(
+            look = next,
+            history = (history + look).takeLast(MAX_HISTORY),
+            future = future.dropLast(1),
+            coalesceKey = null,
+        )
     }
 
     fun revert(): PlayerLookSession {
         val applied = base ?: return this
         if (applied == look) return copy(coalesceKey = null)
-        return copy(look = applied, history = (history + look).takeLast(MAX_HISTORY), coalesceKey = null)
+        return copy(
+            look = applied,
+            history = (history + look).takeLast(MAX_HISTORY),
+            future = emptyList(),
+            coalesceKey = null,
+        )
     }
 
     /** A session that has only just applied [applied]: nothing edited, nothing to undo. */
@@ -140,3 +164,115 @@ fun PlayerLookSnapshot.fieldIsDefault(field: PlayerLookField): Boolean =
 
 fun PlayerLookSnapshot.sectionIsDefault(area: PlayerLookArea): Boolean =
     PlayerLookField.of(area).none { !fieldIsDefault(it) }
+
+/** A plain-language name for one setting, e.g. "Title size". */
+fun PlayerLookField.label(): String = name.lowercase().split('_').joinToString(" ").replaceFirstChar { it.uppercase() }
+
+private fun Any?.readable(): String = when (this) {
+    null -> "off"
+    is Boolean -> if (this) "on" else "off"
+    is Enum<*> -> name.lowercase().split('_').joinToString(" ").replaceFirstChar { it.uppercase() }
+    else -> toString()
+}
+
+/** The first setting that differs from [previous], with its new value, e.g. "Title size: Large". */
+fun PlayerLookSnapshot.changeFrom(previous: PlayerLookSnapshot): String? {
+    val field = PlayerLookField.entries.firstOrNull { it.read(this) != it.read(previous) } ?: return null
+    return "${field.label()}: ${field.read(this).readable()}"
+}
+
+/** Puts every setting of [area] back to its shipped value, and leaves the other parts of the look alone. */
+fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
+    val d = SnapshotDefaults
+    val s = playerStyle
+    return when (area) {
+        PlayerLookArea.OPTIONS -> copy(
+            uiPreset = d.uiPreset,
+            vendorAnimationSpeed = d.vendorAnimationSpeed,
+            discodShrinkCoverOnPause = d.discodShrinkCoverOnPause,
+            classicPlayerStyle = d.classicPlayerStyle,
+        )
+        PlayerLookArea.COVER -> copy(
+            defaultPlayerLayout = d.defaultPlayerLayout,
+            playerArtworkTapShowsLyrics = d.playerArtworkTapShowsLyrics,
+            playerAlwaysShowLyrics = d.playerAlwaysShowLyrics,
+            playerStyle = s.copy(
+                coverStyle = d.playerStyle.coverStyle,
+                coverShape = d.playerStyle.coverShape,
+                coverFadePercent = d.playerStyle.coverFadePercent,
+                backdrop = d.playerStyle.backdrop,
+                blurPercent = d.playerStyle.blurPercent,
+                dimPercent = d.playerStyle.dimPercent,
+                animatedBackdrop = d.playerStyle.animatedBackdrop,
+            ),
+        )
+        PlayerLookArea.DETAILS -> copy(
+            playerCenterTrackInfo = d.playerCenterTrackInfo,
+            playerShowOneLineLyric = d.playerShowOneLineLyric,
+            playerOneLineLyricsFontScalePercent = d.playerOneLineLyricsFontScalePercent,
+            playerShowSectionSeparator = d.playerShowSectionSeparator,
+            playerStyle = s.copy(
+                titleSize = d.playerStyle.titleSize,
+                marqueeTitle = d.playerStyle.marqueeTitle,
+                lyricLinePosition = d.playerStyle.lyricLinePosition,
+                header = d.playerStyle.header,
+                headerScalePercent = d.playerStyle.headerScalePercent,
+                headerWeight = d.playerStyle.headerWeight,
+            ),
+        )
+        PlayerLookArea.PROGRESS -> copy(
+            progressBarStyle = d.progressBarStyle,
+            fluidProgressEnabled = d.fluidProgressEnabled,
+            playerStyle = s.copy(
+                remainingTime = d.playerStyle.remainingTime,
+                microTransitions = d.playerStyle.microTransitions,
+                qualityBadge = d.playerStyle.qualityBadge,
+                qualityBadgePosition = d.playerStyle.qualityBadgePosition,
+                qualityBadgeLook = d.playerStyle.qualityBadgeLook,
+            ),
+        )
+        PlayerLookArea.CONTROLS -> copy(
+            playerPlayButtonCornerRadiusDp = d.playerPlayButtonCornerRadiusDp,
+            playerPlayButtonWide = d.playerPlayButtonWide,
+            playerPlayButtonAnimateRadius = d.playerPlayButtonAnimateRadius,
+            playerPlayButtonPlayingRadiusDp = d.playerPlayButtonPlayingRadiusDp,
+            playerStyle = s.copy(
+                controlStyle = d.playerStyle.controlStyle,
+                playButtonStyle = d.playerStyle.playButtonStyle,
+                transportIcons = d.playerStyle.transportIcons,
+                showVolumeSlider = d.playerStyle.showVolumeSlider,
+            ),
+        )
+        PlayerLookArea.TOP_BAR -> copy(
+            playerTopBarStyle = d.playerTopBarStyle,
+            playerShowDragHandle = d.playerShowDragHandle,
+            playerTopShowBack = d.playerTopShowBack,
+            playerTopShowSongProperties = d.playerTopShowSongProperties,
+            playerTopShowSleepTimer = d.playerTopShowSleepTimer,
+            playerTopShowLyrics = d.playerTopShowLyrics,
+            playerTopShowQueue = d.playerTopShowQueue,
+            playerShowLyrics = d.playerShowLyrics,
+            playerCommentButtonEnabled = d.playerCommentButtonEnabled,
+            playerStyle = s.copy(overflowPosition = d.playerStyle.overflowPosition),
+        )
+        PlayerLookArea.BOTTOM -> copy(
+            playerBottomPrefAutoArtworkFallback = d.playerBottomPrefAutoArtworkFallback,
+            playerStyle = s.copy(
+                showOutputDevice = d.playerStyle.showOutputDevice,
+                outputDevicePosition = d.playerStyle.outputDevicePosition,
+                outputDeviceLook = d.playerStyle.outputDeviceLook,
+                outputDeviceOnlyWithDevices = d.playerStyle.outputDeviceOnlyWithDevices,
+                separatedBottomActions = d.playerStyle.separatedBottomActions,
+            ),
+        )
+        PlayerLookArea.ACTIONS -> copy(
+            playerShowShuffle = d.playerShowShuffle,
+            playerShowRepeat = d.playerShowRepeat,
+            playerShowLike = d.playerShowLike,
+            playerShowShare = d.playerShowShare,
+            playerShowDownload = d.playerShowDownload,
+            playerAmbiencePosition = d.playerAmbiencePosition,
+            playerActionOrder = d.playerActionOrder,
+        )
+    }
+}

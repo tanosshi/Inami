@@ -568,7 +568,9 @@ fun NowPlayingScreen(
                             outputDevice(OutputDevicePosition.CENTER_TOP_BAR, false)
                         }
                     },
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier
+                        .padding(top = 8.dp)
+                        .reportPlayerRegion(PlayerPreviewTarget.TOP_BAR),
                     expandedHeight = if (centerDevice && style.header != PlayerHeaderStyle.NONE) {
                         CenterTopBarWithDeviceHeight
                     } else {
@@ -896,7 +898,7 @@ fun NowPlayingScreen(
             ) {
                 swipeWrap(
                     playerSwipeMode == PlayerSwipeMode.ARTWORK,
-                    Modifier.fillMaxWidth().weight(1f),
+                    Modifier.fillMaxWidth().weight(1f).reportPlayerRegion(PlayerPreviewTarget.COVER),
                     song,
                     isPreview,
                 ) { song, artworkPreview ->
@@ -1063,7 +1065,7 @@ fun NowPlayingScreen(
                 Spacer(Modifier.height(if (bottomPrefLayout) 2.dp else 6.dp))
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().reportPlayerRegion(PlayerPreviewTarget.DETAILS),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     configuredActions.filter { it.second == PlayerActionPosition.TRACK_INFO_START }
@@ -1105,6 +1107,7 @@ fun NowPlayingScreen(
                 Spacer(Modifier.size(if (bottomPrefLayout) 8.dp else 16.dp))
 
                 SeekBar(
+                    modifier = Modifier.reportPlayerRegion(PlayerPreviewTarget.PROGRESS),
                     positionMs = state.positionMs,
                     durationMs = state.durationMs,
                     onSeekFraction = onSeekFraction,
@@ -1128,7 +1131,9 @@ fun NowPlayingScreen(
 
                 Spacer(Modifier.size(8.dp))
 
-                transport(bottomPrefLayout)
+                Box(Modifier.fillMaxWidth().reportPlayerRegion(PlayerPreviewTarget.CONTROLS)) {
+                    transport(bottomPrefLayout)
+                }
 
                 val bottomActions = configuredActions.filter { it.second == PlayerActionPosition.BOTTOM }.map { it.first }.withEdgeActions()
                 val overflowInBottom = overflowPosition == PlayerOverflowPosition.BOTTOM ||
@@ -1143,6 +1148,7 @@ fun NowPlayingScreen(
                     Spacer(Modifier.height(if (style.showVolumeSlider) 12.dp else 22.dp))
                     SplitRow(
                         items = bottomActions,
+                        modifier = Modifier.reportPlayerRegion(PlayerPreviewTarget.BOTTOM),
                         item = { action ->
                             if (glassRow) {
                                 styledActionButton(action, ActionButtonVariant.PILL, Modifier.weight(1f))

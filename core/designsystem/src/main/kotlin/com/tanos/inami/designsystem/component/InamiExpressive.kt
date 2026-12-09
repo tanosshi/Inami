@@ -27,6 +27,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -162,6 +163,7 @@ fun <T> InamiConnectedChoiceGroup(
     icon: ((T) -> ImageVector)? = null,
     iconOnly: Boolean = false,
     disabledReason: (T) -> String? = { null },
+    containerColor: Color? = null,
 ) {
     val haptic = LocalHapticController.current
     Row(
@@ -179,6 +181,8 @@ fun <T> InamiConnectedChoiceGroup(
                     }
                 },
                 enabled = reason == null,
+                colors = containerColor?.let { ToggleButtonDefaults.colors(containerColor = it) }
+                    ?: ToggleButtonDefaults.colors(),
                 shapes = when (index) {
                     0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
                     options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()

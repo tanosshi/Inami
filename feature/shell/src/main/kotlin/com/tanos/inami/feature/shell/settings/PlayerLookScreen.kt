@@ -1,18 +1,24 @@
 package com.tanos.inami.feature.shell.settings
 
 import android.content.res.Configuration
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.VectorConverter
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,32 +26,45 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.Compare
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.SettingsBackupRestore
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ShapeDefaults
+import androidx.compose.material3.SplitButtonDefaults
+import androidx.compose.material3.SplitButtonLayout
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,33 +75,57 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.isSpecified
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
-import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SavedPlayerLook
 import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.resetArea
+import com.tanos.inami.model.sectionIsDefault
 import kotlin.math.min
 import kotlinx.coroutines.launch
 
 /** Shared with the preset thumbnails, so a thumbnail and the band show the same player, only smaller. */
 internal val PreviewFrameShape = RoundedCornerShape(32.dp)
-private val PreviewFloor = 320.dp
-
 private val CompactBreakpoint = 600.dp
 private val ExpandedBreakpoint = 840.dp
 private val FixedPanelWidth = 360.dp
+
+/** At the full height the preview keeps a strip on top, with the open section zoomed to fill it. */
+private val HalfSheetFraction = 0.42f
+private val FullStripFraction = 0.25f
+
+/** How much of the strip the zoomed part fills, and the corner it takes while it does. */
+private const val ZoomFill = 0.92f
+private val ZoomCorner = 20.dp
 
 @Composable
 internal fun PlayerLookScreen(
@@ -90,7 +133,10 @@ internal fun PlayerLookScreen(
     look: PlayerLookSnapshot,
     active: ActiveLook,
     canUndo: Boolean,
+    canRedo: Boolean,
     edited: Boolean,
+    undoLabels: List<String>,
+    baseline: PlayerLookSnapshot?,
     presets: List<PlayerLookPreset>,
     savedLooks: List<SavedPlayerLook>,
     customLook: PlayerLookSnapshot?,
@@ -100,11 +146,14 @@ internal fun PlayerLookScreen(
     palette: ArtworkPalette?,
     onEdit: ((PlayerLookSnapshot) -> PlayerLookSnapshot) -> Unit,
     onUndo: () -> Unit,
+    onUndoSteps: (Int) -> Unit,
+    onRedo: () -> Unit,
     onRevert: () -> Unit,
     onApplyPreset: (PlayerLookPreset) -> Unit,
     onApplySaved: (SavedPlayerLook) -> Unit,
     onApplyCustom: (PlayerLookSnapshot) -> Unit,
     onSaveCurrent: (String) -> Unit,
+    onImportLook: (String, PlayerLookSnapshot) -> Unit,
     onRenameSaved: (String, String) -> Unit,
     onDeleteSaved: (String) -> Unit,
     onOpenProgressStyles: () -> Unit,
@@ -113,14 +162,20 @@ internal fun PlayerLookScreen(
 ) {
     val vendor = look.uiPreset != UiPreset.DEFAULT
     val sections = if (vendor) listOf(PlayerLookSection.OPTIONS) else PlayerLookSection.playerSections
-    var section by rememberSaveable { mutableStateOf(PlayerLookSection.COVER) }
-    var open by rememberSaveable { mutableStateOf(false) }
+    var section by rememberSaveable { mutableStateOf(PlayerLookSection.TOP_BAR) }
+    var stop by rememberSaveable { mutableStateOf(LookSheetStop.PEEK) }
     var playing by rememberSaveable { mutableStateOf(true) }
+    var longTitle by rememberSaveable { mutableStateOf(false) }
+    var noArtwork by rememberSaveable { mutableStateOf(false) }
+    var lyrics by rememberSaveable { mutableStateOf(false) }
     var gallery by rememberSaveable { mutableStateOf(false) }
     var savePrompt by rememberSaveable { mutableStateOf(false) }
+    var saveAsNew by rememberSaveable { mutableStateOf(false) }
     var renaming by remember { mutableStateOf<SavedPlayerLook?>(null) }
     var deleting by remember { mutableStateOf<SavedPlayerLook?>(null) }
     var draft by remember { mutableStateOf<PlayerLookSnapshot?>(null) }
+    var stopBeforeSlider by remember { mutableStateOf<LookSheetStop?>(null) }
+    var comparing by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -133,7 +188,7 @@ internal fun PlayerLookScreen(
         if (vendor) {
             section = PlayerLookSection.OPTIONS
         } else if (section == PlayerLookSection.OPTIONS) {
-            section = PlayerLookSection.COVER
+            section = PlayerLookSection.TOP_BAR
         }
     }
 
@@ -142,50 +197,85 @@ internal fun PlayerLookScreen(
             haptic.quickClick()
             section = next
         }
-        if (!open) open = true
+        if (stop == LookSheetStop.PEEK) stop = LookSheetStop.HALF
     }
+
+    val previewTitle = if (longTitle) "$songTitle — Extended Nightcore Remix (Deluxe Edition)" else songTitle
+    val previewArtwork = if (noArtwork) null else artworkUri
+    val shownLook = if (comparing && baseline != null) baseline else previewLook
+    val hostLook = if (lyrics) shownLook.copy(playerAlwaysShowLyrics = true) else shownLook
 
     val header: @Composable () -> Unit = {
-        LookHeader(
-            active = active,
-            edited = edited,
-            canUndo = canUndo,
-            onUndo = { haptic.quickClick(); onUndo() },
-            onRevert = { haptic.quickClick(); onRevert() },
-            playing = playing,
-            onTogglePlaying = { haptic.quickClick(); playing = !playing },
-            onOpenGallery = { haptic.quickClick(); gallery = true },
-            onSave = { haptic.quickClick(); savePrompt = true },
-        )
+        Column {
+            LookHeader(
+                active = active,
+                edited = edited,
+                canUndo = canUndo,
+                canRedo = canRedo,
+                undoLabels = undoLabels,
+                comparing = comparing,
+                canCompare = baseline != null && edited,
+                onCompare = { pressed -> comparing = pressed },
+                playing = playing,
+                longTitle = longTitle,
+                noArtwork = noArtwork,
+                lyrics = lyrics,
+                onUndo = { haptic.quickClick(); onUndo() },
+                onUndoSteps = { steps -> haptic.quickClick(); onUndoSteps(steps) },
+                onRedo = { haptic.quickClick(); onRedo() },
+                onRevert = { haptic.quickClick(); onRevert() },
+                onTogglePlaying = { haptic.quickClick(); playing = !playing },
+                onToggleLongTitle = { haptic.quickClick(); longTitle = !longTitle },
+                onToggleArtwork = { haptic.quickClick(); noArtwork = !noArtwork },
+                onToggleLyrics = { haptic.quickClick(); lyrics = !lyrics },
+                onOpenGallery = { haptic.quickClick(); gallery = true },
+                onSave = { haptic.quickClick(); saveAsNew = false; savePrompt = true },
+                onSaveAsNew = { haptic.quickClick(); saveAsNew = true; savePrompt = true },
+            )
+            LookSectionChips(sections = sections, selected = section, onSelect = ::select)
+        }
     }
 
-    val layoutChoice: @Composable () -> Unit = {
-        LookLayoutChoice(
-            controlStyle = look.playerStyle.controlStyle,
-            onSelect = { style ->
-                haptic.pillTabSwitch()
-                onEdit {
-                    it.copy(uiPreset = UiPreset.DEFAULT, playerStyle = it.playerStyle.copy(controlStyle = style))
-                }
-            },
-        )
-    }
-
-    /** [chrome] draws the layout and section choosers at the top of the pane, which is where they belong. */
-    val body: @Composable (Boolean, Modifier) -> Unit = { chrome, bodyModifier ->
+    val body: @Composable (Modifier) -> Unit = { bodyModifier ->
         LookBody(
             section = section,
             vendor = vendor,
-            sections = sections,
             modifier = bodyModifier,
             editor = editor,
             onOpenProgressStyles = onOpenProgressStyles,
             onJump = ::select,
-            chrome = chrome,
-            layoutChoice = layoutChoice,
         )
     }
 
+    val preview: @Composable (Modifier) -> Unit = { previewModifier ->
+        PreviewFrame(
+            look = hostLook,
+            settings = settings,
+            title = previewTitle,
+            artist = songArtist,
+            artworkUri = previewArtwork,
+            palette = palette,
+            playing = playing,
+            outline = if (comparing) null else section,
+            zoom = stop == LookSheetStop.FULL,
+            onTarget = ::select,
+            modifier = previewModifier,
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalLookSliderDrag provides { active ->
+            if (active) {
+                if (stop == LookSheetStop.FULL) {
+                    stopBeforeSlider = LookSheetStop.FULL
+                    stop = LookSheetStop.HALF
+                }
+            } else {
+                stopBeforeSlider?.let { stop = it }
+                stopBeforeSlider = null
+            }
+        },
+    ) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -208,17 +298,7 @@ internal fun PlayerLookScreen(
                         selected = active.preset,
                         onApply = onApplyPreset,
                     )
-                    PreviewFrame(
-                        look = previewLook,
-                        settings = settings,
-                        title = songTitle,
-                        artist = songArtist,
-                        artworkUri = artworkUri,
-                        palette = palette,
-                        playing = playing,
-                        onTarget = ::select,
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                    )
+                    preview(Modifier.weight(1f).fillMaxWidth())
                 }
                 Surface(
                     modifier = if (expanded) {
@@ -231,37 +311,25 @@ internal fun PlayerLookScreen(
                 ) {
                     Column {
                         header()
-                        body(false, Modifier.weight(1f))
+                        body(Modifier.weight(1f))
                     }
                 }
             }
         } else {
-            val openHeight = (maxHeight - PreviewFloor - 96.dp).coerceIn(260.dp, 380.dp)
+            val screenHeight = maxHeight
             Column(Modifier.fillMaxSize()) {
-                PreviewFrame(
-                    look = previewLook,
-                    settings = settings,
-                    title = songTitle,
-                    artist = songArtist,
-                    artworkUri = artworkUri,
-                    palette = palette,
-                    playing = playing,
-                    onTarget = ::select,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .heightIn(min = PreviewFloor)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+                preview(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
                 PlayerLookControlsSheet(
-                    stop = if (open) LookSheetStop.OPEN else LookSheetStop.PEEK,
-                    openHeight = openHeight,
-                    onStopChange = { open = it == LookSheetStop.OPEN },
+                    stop = stop,
+                    halfHeight = screenHeight * HalfSheetFraction,
+                    fullHeight = screenHeight * (1f - FullStripFraction),
+                    onStopChange = { stop = it },
                     header = header,
-                    body = { bodyModifier -> body(true, bodyModifier) },
+                    body = body,
                 )
             }
         }
+    }
     }
 
     if (gallery) {
@@ -270,9 +338,22 @@ internal fun PlayerLookScreen(
             savedLooks = savedLooks,
             presets = presets,
             customLook = customLook,
+            settings = settings,
+            title = songTitle,
+            artist = songArtist,
+            artworkUri = artworkUri,
+            palette = palette,
+            controlStyle = look.playerStyle.controlStyle,
+            onSelectLayout = { style ->
+                haptic.pillTabSwitch()
+                onEdit {
+                    it.copy(uiPreset = UiPreset.DEFAULT, playerStyle = it.playerStyle.copy(controlStyle = style))
+                }
+            },
             onDismiss = { gallery = false },
             onSaveCurrent = {
                 gallery = false
+                saveAsNew = false
                 savePrompt = true
             },
             onApplyPreset = { preset ->
@@ -288,6 +369,10 @@ internal fun PlayerLookScreen(
                 onApplyCustom(custom)
             },
             onRenameSaved = { renaming = it },
+            onDuplicateSaved = { saved ->
+                haptic.successPulse()
+                onImportLook(uniqueSavedName(saved.name, savedLooks), saved.look)
+            },
             onShareSaved = { saved -> scope.launch { shareSavedPlayerLook(context, saved) } },
             onDeleteSaved = { deleting = it },
         )
@@ -297,7 +382,11 @@ internal fun PlayerLookScreen(
             title = "Save as a preset",
             intro = "It joins the presets, ready to come back to at any time.",
             icon = Icons.Rounded.BookmarkAdd,
-            initial = if (active.isCustom) "My look" else active.name(),
+            initial = when {
+                saveAsNew -> uniqueSavedName(active.name(), savedLooks)
+                active.isCustom -> "My look"
+                else -> active.name()
+            },
             takenNames = savedLooks.map { it.name },
             replaceAllowed = true,
             confirmLabel = "Save",
@@ -346,23 +435,48 @@ internal fun PlayerLookScreen(
     }
 }
 
+private fun uniqueSavedName(name: String, saved: List<SavedPlayerLook>): String {
+    val taken = saved.map { it.name }.toSet()
+    var candidate = "$name copy"
+    var index = 2
+    while (candidate in taken) {
+        candidate = "$name copy $index"
+        index += 1
+    }
+    return candidate
+}
+
+/** Title, the two ways to keep a look, and the undo trail: every control keeps its slot in every state. */
 @Composable
 private fun LookHeader(
     active: ActiveLook,
     edited: Boolean,
     canUndo: Boolean,
+    canRedo: Boolean,
+    undoLabels: List<String>,
+    comparing: Boolean,
+    canCompare: Boolean,
+    onCompare: (Boolean) -> Unit,
     playing: Boolean,
+    longTitle: Boolean,
+    noArtwork: Boolean,
+    lyrics: Boolean,
     onUndo: () -> Unit,
+    onUndoSteps: (Int) -> Unit,
+    onRedo: () -> Unit,
     onRevert: () -> Unit,
     onTogglePlaying: () -> Unit,
+    onToggleLongTitle: () -> Unit,
+    onToggleArtwork: () -> Unit,
+    onToggleLyrics: () -> Unit,
     onOpenGallery: () -> Unit,
     onSave: () -> Unit,
+    onSaveAsNew: () -> Unit,
 ) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -372,100 +486,406 @@ private fun LookHeader(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    if (edited) "Edited" else "Applied",
+                    when {
+                        comparing -> "Before the changes"
+                        edited -> "Edited"
+                        else -> "Applied"
+                    },
                     style = MaterialTheme.typography.labelMedium,
-                    color = if (edited) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (edited || comparing) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
-            if (canUndo) {
-                FilledTonalIconButton(onClick = onUndo) {
-                    Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change", modifier = Modifier.size(20.dp))
-                }
+            FilledTonalButton(
+                onClick = onOpenGallery,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Icon(Icons.Rounded.Bookmarks, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Presets", style = MaterialTheme.typography.labelLarge)
             }
-            if (edited) {
-                FilledTonalIconButton(onClick = onRevert) {
-                    Icon(Icons.Rounded.RestartAlt, contentDescription = "Revert the edits", modifier = Modifier.size(20.dp))
-                }
-            }
-            FilledTonalIconButton(onClick = onTogglePlaying) {
-                Icon(
-                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    contentDescription = if (playing) "Show the paused player" else "Show the playing player",
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            FilledTonalIconButton(onClick = onOpenGallery) {
-                Icon(Icons.Rounded.Bookmarks, contentDescription = "Presets", modifier = Modifier.size(20.dp))
-            }
-            FilledTonalIconButton(onClick = onSave) {
-                Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Save current look", modifier = Modifier.size(20.dp))
-            }
+            Spacer(Modifier.width(2.dp))
+            PreviewStateButton(
+                playing = playing,
+                longTitle = longTitle,
+                noArtwork = noArtwork,
+                lyrics = lyrics,
+                onTogglePlaying = onTogglePlaying,
+                onToggleLongTitle = onToggleLongTitle,
+                onToggleArtwork = onToggleArtwork,
+                onToggleLyrics = onToggleLyrics,
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            LookActionGroup(
+                canUndo = canUndo,
+                canRedo = canRedo,
+                edited = edited,
+                canCompare = canCompare,
+                comparing = comparing,
+                undoLabels = undoLabels,
+                onUndo = onUndo,
+                onUndoSteps = onUndoSteps,
+                onRedo = onRedo,
+                onRevert = onRevert,
+                onCompare = onCompare,
+            )
+            Spacer(Modifier.weight(1f))
+            SaveSplitButton(onSave = onSave, onSaveAsNew = onSaveAsNew, onOpenLooks = onOpenGallery)
         }
     }
 }
 
-/** The three layouts with the one line that says what each one draws. */
+private val ButtonTarget = 48.dp
+private val UndoRow = 36.dp
+private val UndoHeader = 32.dp
+private val UndoMenuPadding = 16.dp
+
+/** The four edit actions as one connected group: 2dp seams, 48dp targets and tonal fills. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalFoundationApi::class)
 @Composable
-private fun LookLayoutChoice(controlStyle: PlayerControlStyle, onSelect: (PlayerControlStyle) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 4.dp)) {
-        Text(
-            "Layout",
-            style = MaterialTheme.typography.titleSmallEmphasized,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        InamiConnectedChoiceGroup(
-            options = PlayerControlStyle.entries,
-            selected = controlStyle,
-            onSelect = onSelect,
-            label = {
-                when (it) {
-                    PlayerControlStyle.MATERIAL -> "Material"
-                    PlayerControlStyle.GLASS -> "Poster"
-                    PlayerControlStyle.PLAIN -> "Desktop"
+private fun LookActionGroup(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    edited: Boolean,
+    canCompare: Boolean,
+    comparing: Boolean,
+    undoLabels: List<String>,
+    onUndo: () -> Unit,
+    onUndoSteps: (Int) -> Unit,
+    onRedo: () -> Unit,
+    onRevert: () -> Unit,
+    onCompare: (Boolean) -> Unit,
+) {
+    var historyOpen by remember { mutableStateOf(false) }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box {
+            GroupActionButton(
+                icon = Icons.AutoMirrored.Filled.Undo,
+                description = if (undoLabels.size > 1) {
+                    "Undo last change. Hold for the undo history"
+                } else {
+                    "Undo last change"
+                },
+                enabled = canUndo,
+                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                onClick = onUndo,
+                onLongClick = if (undoLabels.size > 1) {
+                    { historyOpen = true }
+                } else {
+                    null
+                },
+            )
+            InamiDropdownMenu(
+                expanded = historyOpen,
+                onDismissRequest = { historyOpen = false },
+                // The menu opens above the group it belongs to, so the buttons stay in reach while it is open.
+                offset = DpOffset(
+                    0.dp,
+                    -(ButtonTarget + UndoMenuPadding + UndoHeader + UndoRow * undoLabels.size),
+                ),
+            ) {
+                Text(
+                    "Undo history",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+                )
+                undoLabels.forEachIndexed { index, label ->
+                    DropdownMenuItem(
+                        modifier = Modifier.height(UndoRow),
+                        text = {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        onClick = {
+                            historyOpen = false
+                            onUndoSteps(index + 1)
+                        },
+                    )
                 }
-            },
-            modifier = Modifier.padding(horizontal = 0.dp),
+            }
+        }
+        GroupActionButton(
+            icon = Icons.AutoMirrored.Filled.Redo,
+            description = "Redo the change",
+            enabled = canRedo,
+            shape = ShapeDefaults.Small,
+            pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+            onClick = onRedo,
         )
-        Text(
-            controlStyle.description(),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
+        GroupActionButton(
+            icon = Icons.Rounded.SettingsBackupRestore,
+            description = "Go back to the applied look",
+            enabled = edited,
+            shape = ShapeDefaults.Small,
+            pressedShape = ButtonGroupDefaults.connectedMiddleButtonPressShape,
+            onClick = onRevert,
+        )
+        CompareActionButton(
+            enabled = canCompare,
+            pressed = comparing,
+            onPressedChange = onCompare,
+            shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+            pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
         )
     }
 }
 
-/** Connected button group of the parts of the player; one row, 2dp apart, never wraps. */
+/** One segment of the header's group. Disabled segments lose their fill, so they never look active. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LookSectionGroup(
+private fun GroupActionButton(
+    icon: ImageVector,
+    description: String,
+    enabled: Boolean,
+    shape: Shape,
+    pressedShape: Shape,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(
+        shape = if (pressed) pressedShape else shape,
+        color = if (enabled) colors.secondaryContainer else colors.onSurface.copy(alpha = 0.10f),
+        contentColor = if (enabled) colors.onSecondaryContainer else colors.onSurface.copy(alpha = 0.38f),
+        modifier = Modifier
+            .size(48.dp)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                enabled = enabled,
+                onLongClickLabel = onLongClick?.let { "Show the undo history" },
+                onLongClick = onLongClick,
+                onClick = {
+                    haptic.quickClick()
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = description },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Hold to see the look you started from; let go and the edits come back. */
+@Composable
+private fun CompareActionButton(
+    enabled: Boolean,
+    pressed: Boolean,
+    onPressedChange: (Boolean) -> Unit,
+    shape: Shape,
+    pressedShape: Shape,
+) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = if (pressed) pressedShape else shape,
+        color = when {
+            pressed -> colors.secondary
+            enabled -> colors.secondaryContainer
+            else -> colors.onSurface.copy(alpha = 0.10f)
+        },
+        contentColor = when {
+            !enabled -> colors.onSurface.copy(alpha = 0.38f)
+            pressed -> colors.onSecondary
+            else -> colors.onSecondaryContainer
+        },
+        modifier = Modifier
+            .size(48.dp)
+            .then(
+                if (enabled) {
+                    Modifier.pointerInput(Unit) {
+                        detectTapGestures(
+                            onPress = {
+                                haptic.quickClick()
+                                onPressedChange(true)
+                                tryAwaitRelease()
+                                onPressedChange(false)
+                            },
+                        )
+                    }
+                } else {
+                    Modifier
+                },
+            )
+            .semantics {
+                contentDescription = "Hold to see the look you started from"
+                stateDescription = if (pressed) "Showing the original look" else "Showing the edited look"
+            },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.Compare, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
+/** Save with its alternatives behind the trailing chevron, which turns as the menu opens. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SaveSplitButton(
+    onSave: () -> Unit,
+    onSaveAsNew: () -> Unit,
+    onOpenLooks: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val turn by animateFloatAsState(
+        targetValue = if (open) 180f else 0f,
+        animationSpec = motion.fastSpatial(),
+        label = "saveChevron",
+    )
+    Box {
+        SplitButtonLayout(
+            leadingButton = {
+                SplitButtonDefaults.TonalLeadingButton(
+                    onClick = {
+                        haptic.quickClick()
+                        onSave()
+                    },
+                ) {
+                    Text("Save", style = MaterialTheme.typography.labelLarge)
+                }
+            },
+            trailingButton = {
+                SplitButtonDefaults.TonalTrailingButton(checked = open, onCheckedChange = { open = it }) {
+                    Icon(
+                        Icons.Rounded.ExpandMore,
+                        contentDescription = "More save options",
+                        modifier = Modifier.size(18.dp).rotate(turn),
+                    )
+                }
+            },
+        )
+        InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            InamiDropdownMenuItem(
+                text = "Save as new",
+                onClick = {
+                    open = false
+                    onSaveAsNew()
+                },
+            )
+            InamiDropdownMenuItem(
+                text = "Open your looks",
+                onClick = {
+                    open = false
+                    onOpenLooks()
+                },
+            )
+        }
+    }
+}
+
+/** The preview's own state: playing, a long title, no artwork, the lyrics open. None of it changes the look. */
+@Composable
+private fun PreviewStateButton(
+    playing: Boolean,
+    longTitle: Boolean,
+    noArtwork: Boolean,
+    lyrics: Boolean,
+    onTogglePlaying: () -> Unit,
+    onToggleLongTitle: () -> Unit,
+    onToggleArtwork: () -> Unit,
+    onToggleLyrics: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        FilledTonalButton(
+            onClick = { open = true },
+            contentPadding = PaddingValues(horizontal = 12.dp),
+            modifier = Modifier
+                .height(40.dp)
+                .semantics { contentDescription = "Preview state: ${if (playing) "playing" else "paused"}" },
+        ) {
+            Icon(
+                if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(if (playing) "Playing" else "Paused", style = MaterialTheme.typography.labelLarge)
+        }
+        InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            Text(
+                "Preview",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 16.dp, top = 8.dp, bottom = 4.dp),
+            )
+            InamiDropdownMenuItem(
+                text = "Playing",
+                selected = playing,
+                onClick = { open = false; onTogglePlaying() },
+            )
+            InamiDropdownMenuItem(
+                text = "Long title",
+                selected = longTitle,
+                onClick = { open = false; onToggleLongTitle() },
+            )
+            InamiDropdownMenuItem(
+                text = "No artwork",
+                selected = noArtwork,
+                onClick = { open = false; onToggleArtwork() },
+            )
+            InamiDropdownMenuItem(
+                text = "Lyrics open",
+                selected = lyrics,
+                onClick = { open = false; onToggleLyrics() },
+            )
+        }
+    }
+}
+
+/** The parts of the player as words, in the order they sit on the player. */
+@Composable
+private fun LookSectionChips(
     sections: List<PlayerLookSection>,
     selected: PlayerLookSection,
     onSelect: (PlayerLookSection) -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        sections.forEachIndexed { index, section ->
-            ToggleButton(
-                checked = section == selected,
-                onCheckedChange = {
-                    if (section != selected) {
+        items(sections, key = { it.name }) { item ->
+            FilterChip(
+                selected = item == selected,
+                onClick = {
+                    if (item != selected) {
                         haptic.pillTabSwitch()
-                        onSelect(section)
+                        onSelect(item)
                     }
                 },
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    sections.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                label = { Text(item.title) },
+                leadingIcon = if (item == selected) {
+                    { Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp)) }
+                } else {
+                    null
                 },
-                modifier = Modifier.weight(1f).height(48.dp),
-                contentPadding = PaddingValues(horizontal = 0.dp),
-            ) {
-                Icon(section.icon, contentDescription = section.title, modifier = Modifier.size(20.dp))
-            }
+            )
         }
     }
 }
@@ -474,45 +894,53 @@ private fun LookSectionGroup(
 private fun LookBody(
     section: PlayerLookSection,
     vendor: Boolean,
-    sections: List<PlayerLookSection>,
     modifier: Modifier,
     editor: LookEditor,
     onOpenProgressStyles: () -> Unit,
     onJump: (PlayerLookSection) -> Unit,
-    chrome: Boolean,
-    layoutChoice: @Composable () -> Unit,
 ) {
+    val haptic = LocalHapticController.current
     val scroll = rememberScrollState()
     LaunchedEffect(section) { scroll.scrollTo(0) }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (chrome) {
-            layoutChoice()
-            if (vendor) {
-                Text(
-                    PlayerLookSection.OPTIONS.title,
-                    style = MaterialTheme.typography.titleSmallEmphasized,
-                    modifier = Modifier.padding(horizontal = 4.dp),
-                )
-            } else {
-                LookSectionGroup(sections, section, onJump)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                section.title,
+                style = MaterialTheme.typography.titleSmallEmphasized,
+                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+            )
+            TextButton(
+                onClick = {
+                    haptic.quickClick()
+                    editor.commit { it.resetArea(section.area) }
+                },
+                enabled = !editor.look.sectionIsDefault(section.area),
+                modifier = Modifier.semantics {
+                    contentDescription = "Restore the ${section.title} section to its defaults"
+                },
+            ) {
+                Text("Reset section", style = MaterialTheme.typography.labelLarge)
             }
         }
-        Text(
-            section.hint,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
-        if (vendor) {
-            VendorOptionsSection(editor, onOpenProgressStyles)
-        } else {
-            PlayerLookSectionBody(section, editor, onOpenProgressStyles, onJump)
+        val motion = InamiMotion.current
+        AnimatedContent(
+            targetState = section,
+            transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+            label = "lookSection",
+        ) { open ->
+            Column {
+                if (vendor) {
+                    VendorOptionsSection(editor, onOpenProgressStyles)
+                } else {
+                    PlayerLookSectionBody(open, editor, onOpenProgressStyles, onJump)
+                }
+            }
         }
     }
 }
@@ -531,6 +959,8 @@ private fun PreviewFrame(
     artworkUri: String?,
     palette: ArtworkPalette?,
     playing: Boolean,
+    outline: PlayerLookSection?,
+    zoom: Boolean,
     onTarget: (PlayerLookSection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -538,21 +968,73 @@ private fun PreviewFrame(
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val frameWidth = configuration.screenWidthDp.dp
     val frameHeight = configuration.screenHeightDp.dp
+    // The player reports where each of its parts sits; the outline follows the part the open section edits.
+    var regions by remember { mutableStateOf<Map<PlayerPreviewTarget, Rect>>(emptyMap()) }
+    var frameOrigin by remember { mutableStateOf(Offset.Zero) }
+    // Kept from the unzoomed frame: the zoom maths reads the part's place inside the whole player, so a
+    // scaled report from the zoomed player cannot feed back into the scale itself.
+    var frameRect by remember { mutableStateOf(Rect.Zero) }
+    val density = LocalDensity.current
+    val frameWpx = with(density) { frameWidth.toPx() }
+    val frameHpx = with(density) { frameHeight.toPx() }
+
+    // The scale the reports were taken at: the strip changes the fit, but the parts stay where the last
+    // unzoomed layout put them.
+    var regionFit by remember { mutableStateOf(0f) }
 
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val fit = min(maxWidth.value / frameWidth.value, maxHeight.value / frameHeight.value)
+        val part = outline?.target()?.let { regions[it] }
+        // Zoomed: the open section fills the strip, so a control can be edited with its effect in view.
+        val zoomed = zoom && part != null && regionFit > 0f && part!!.width > 0f && part!!.height > 0f
+        val safeFit = if (regionFit > 0f) regionFit else fit
+        val zoomScale = if (zoomed) {
+            val contentW = part!!.width / safeFit
+            val contentH = part!!.height / safeFit
+            val scale = min(
+                with(density) { maxWidth.toPx() } / contentW,
+                with(density) { maxHeight.toPx() } / contentH,
+            ) * ZoomFill
+            if (safeFit > 0f && scale.isFinite() && scale > 0f) scale else fit
+        } else {
+            0f
+        }
+        val shiftX = if (zoomed) {
+            zoomScale * (frameWpx / 2f - (part!!.center.x - frameRect.left) / safeFit)
+        } else {
+            0f
+        }
+        val shiftY = if (zoomed) {
+            zoomScale * (frameHpx / 2f - (part!!.center.y - frameRect.top) / safeFit)
+        } else {
+            0f
+        }
         Box(
-            modifier = Modifier
-                .requiredSize(frameWidth * fit, frameHeight * fit)
-                .clip(PreviewFrameShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            modifier = if (zoomed) {
+                Modifier.fillMaxSize().clip(RoundedCornerShape(ZoomCorner))
+            } else {
+                Modifier
+                    .requiredSize(frameWidth * fit, frameHeight * fit)
+                    .onGloballyPositioned { coordinates ->
+                        frameRect = coordinates.boundsInWindow()
+                        regionFit = fit
+                    }
+                    .clip(PreviewFrameShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, PreviewFrameShape)
+            },
             contentAlignment = Alignment.Center,
         ) {
             if (look.uiPreset == UiPreset.DEFAULT) {
                 Box(
                     modifier = Modifier
                         .requiredSize(frameWidth, frameHeight)
-                        .scale(fit),
+                        .graphicsLayer {
+                            scaleX = if (zoomed) zoomScale else fit
+                            scaleY = scaleX
+                            translationX = shiftX
+                            translationY = shiftY
+                        },
                 ) {
                     PlayerLookPreviewHost(
                         look = look,
@@ -564,6 +1046,9 @@ private fun PreviewFrame(
                         onTarget = { target -> onTarget(target.toSection()) },
                         availableHeightDp = frameHeight.value,
                         landscape = landscape,
+                        onRegion = { target, rect ->
+                            if (!zoomed && regions[target] != rect) regions = regions + (target to rect)
+                        },
                     )
                 }
             } else {
@@ -576,7 +1061,55 @@ private fun PreviewFrame(
                 )
             }
         }
+        val outlined = if (zoomed) null else outline?.target()?.let { regions[it] }
+        if (outlined != null) {
+            val corner = with(LocalDensity.current) { 16.dp.toPx() }
+            val stroke = with(LocalDensity.current) { 2.dp.toPx() }
+            val inset = with(LocalDensity.current) { 4.dp.toPx() }
+            val edge = with(LocalDensity.current) { 4.dp.toPx() }
+            val padded = outlined.inflate(inset)
+            // The details block sits right under the lyric line; start the outline below that line instead of on it.
+            val drop = if (outline == PlayerLookSection.DETAILS) inset * 1.5f else 0f
+            // The outline keeps its breathing room, but never grows past the frame it belongs to.
+            val box = Rect(
+                left = maxOf(padded.left, frameRect.left + stroke + edge),
+                top = maxOf(padded.top + drop, frameRect.top + stroke + edge),
+                right = minOf(padded.right, frameRect.right - stroke - edge),
+                bottom = minOf(padded.bottom, frameRect.bottom - stroke - edge),
+            )
+            val tint = MaterialTheme.colorScheme.primary
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .onGloballyPositioned { coordinates -> frameOrigin = coordinates.boundsInWindow().topLeft },
+            ) {
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.07f),
+                    topLeft = box.topLeft - frameOrigin,
+                    size = box.size,
+                    cornerRadius = CornerRadius(corner),
+                )
+                drawRoundRect(
+                    color = tint,
+                    topLeft = box.topLeft - frameOrigin,
+                    size = box.size,
+                    cornerRadius = CornerRadius(corner),
+                    style = Stroke(width = stroke),
+                )
+            }
+        }
     }
+}
+
+/** The part of the player a section edits, when the player draws it as one block. */
+private fun PlayerLookSection.target(): PlayerPreviewTarget? = when (this) {
+    PlayerLookSection.TOP_BAR -> PlayerPreviewTarget.TOP_BAR
+    PlayerLookSection.COVER -> PlayerPreviewTarget.COVER
+    PlayerLookSection.DETAILS -> PlayerPreviewTarget.DETAILS
+    PlayerLookSection.PROGRESS -> PlayerPreviewTarget.PROGRESS
+    PlayerLookSection.CONTROLS -> PlayerPreviewTarget.CONTROLS
+    PlayerLookSection.BOTTOM -> PlayerPreviewTarget.BOTTOM
+    PlayerLookSection.ACTIONS, PlayerLookSection.OPTIONS -> null
 }
 
 private fun PlayerPreviewTarget.toSection(): PlayerLookSection = when (this) {
@@ -585,5 +1118,6 @@ private fun PlayerPreviewTarget.toSection(): PlayerLookSection = when (this) {
     PlayerPreviewTarget.DETAILS -> PlayerLookSection.DETAILS
     PlayerPreviewTarget.PROGRESS -> PlayerLookSection.PROGRESS
     PlayerPreviewTarget.CONTROLS -> PlayerLookSection.CONTROLS
+    PlayerPreviewTarget.BOTTOM -> PlayerLookSection.BOTTOM
     PlayerPreviewTarget.ACTIONS -> PlayerLookSection.ACTIONS
 }

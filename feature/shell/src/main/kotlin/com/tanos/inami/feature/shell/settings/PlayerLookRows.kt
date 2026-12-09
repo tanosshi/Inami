@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,11 +39,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -58,9 +63,15 @@ import kotlin.math.roundToInt
 /** Outer corner of a group, from M3's ten-step scale. */
 private val GroupOuterCorner = 28.dp
 
-/** Inner corner: the outer radius minus the gap, so nested corners stay optically round. */
-private val GroupInnerCorner = 20.dp
-private val GroupGap = 8.dp
+/** Inner corner: a small radius, so the ends of a run keep the large corner and the middle stays tight. */
+private val GroupInnerCorner = 8.dp
+private val GroupGap = 2.dp
+
+/** Where the group a row belongs to sits in the window, so the first and last rows can take the large corner. */
+private val LocalLookGroupBounds = androidx.compose.runtime.staticCompositionLocalOf { Rect.Zero }
+
+/** Tells the screen a slider is under the finger, so the sheet can give the preview its room back. */
+internal val LocalLookSliderDrag = androidx.compose.runtime.staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /** What the editor writes: one change callback for the whole screen instead of one per switch. */
 internal class LookEditor(
@@ -84,27 +95,49 @@ internal data class LookFix(val label: String, val onClick: () -> Unit)
 /** Connected list group: the outer clip rounds the ends, items keep small inner corners between gaps. */
 @Composable
 internal fun LookGroup(content: @Composable ColumnScope.() -> Unit) {
+    var bounds by remember { mutableStateOf(Rect.Zero) }
     Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(GroupOuterCorner)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .clip(RoundedCornerShape(GroupOuterCorner)),
         verticalArrangement = Arrangement.spacedBy(GroupGap),
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalLookGroupBounds provides bounds) { content() }
+    }
 }
 
-/** [interaction] is applied above the fill so its ripple stays visible. */
+/**
+ * One row of a group. The first and the last row take the group's large corner, so a run reads as one block;
+ * a row on its own keeps the large corner on every side. [interaction] is applied above the fill so its
+ * ripple stays visible.
+ */
 @Composable
 internal fun LookItem(
     modifier: Modifier = Modifier,
     interaction: Modifier = Modifier,
+    verticalPadding: Dp = 14.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val group = LocalLookGroupBounds.current
+    var self by remember { mutableStateOf(Rect.Zero) }
+    val alone = group.height <= 0f || self.height <= 0f
+    val first = alone || self.top <= group.top + 0.5f
+    val last = alone || self.bottom >= group.bottom - 0.5f
+    val shape = RoundedCornerShape(
+        topStart = if (first) GroupOuterCorner else GroupInnerCorner,
+        topEnd = if (first) GroupOuterCorner else GroupInnerCorner,
+        bottomStart = if (last) GroupOuterCorner else GroupInnerCorner,
+        bottomEnd = if (last) GroupOuterCorner else GroupInnerCorner,
+    )
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(GroupInnerCorner))
+            .onGloballyPositioned { self = it.boundsInWindow() }
+            .clip(shape)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .then(interaction)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .padding(horizontal = 16.dp, vertical = verticalPadding),
         content = content,
     )
 }
@@ -119,12 +152,12 @@ private fun RowTitle(title: String, modified: Boolean, onReset: (() -> Unit)?, e
             modifier = Modifier.weight(1f),
         )
         if (modified && onReset != null) {
-            IconButton(onClick = onReset) {
+            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
                 Icon(
                     Icons.Rounded.RestartAlt,
                     contentDescription = "Restore $title to its default",
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(18.dp),
                 )
             }
         }
@@ -194,12 +227,12 @@ internal fun LookSwitch(
                 }
             }
             if (modified && onReset != null) {
-                IconButton(onClick = onReset) {
+                IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
                     Icon(
                         Icons.Rounded.RestartAlt,
                         contentDescription = "Restore $title to its default",
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp),
+                        modifier = Modifier.size(18.dp),
                     )
                 }
             }
@@ -222,7 +255,7 @@ internal fun <T> LookChoice(
     modified: Boolean = false,
     onReset: (() -> Unit)? = null,
 ) {
-    LookItem(modifier) {
+    LookItem(modifier, verticalPadding = 12.dp) {
         RowTitle(title, modified, onReset, enabled = disabledReason == null)
         if (supporting != null) {
             Text(supporting, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -244,8 +277,9 @@ internal fun <T> LookChoice(
             selected = selected,
             onSelect = onSelect,
             label = label,
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.padding(top = 4.dp),
             disabledReason = { disabledReason },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         )
     }
 }
@@ -328,6 +362,7 @@ internal fun LookSlider(
         range.first.toFloat()..range.last.toFloat(),
         detents = if (steps > 0) steps + 1 else 20,
     )
+    val onDrag = LocalLookSliderDrag.current
     LookItem(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -340,6 +375,7 @@ internal fun LookSlider(
         Slider(
             value = dragging ?: value.toFloat(),
             onValueChange = {
+                if (dragging == null) onDrag(true)
                 ticks(it)
                 dragging = it
                 onPreview(it.roundToInt())
@@ -351,6 +387,7 @@ internal fun LookSlider(
                     released = true
                     onCommit(snapped)
                 }
+                onDrag(false)
             },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = steps,

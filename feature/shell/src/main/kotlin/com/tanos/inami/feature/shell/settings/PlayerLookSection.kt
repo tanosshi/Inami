@@ -21,27 +21,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerLookArea
 import com.tanos.inami.model.PlayerLookSnapshot
 
 /** The parts of the player the editor is split into; each one matches a region of the preview. */
 internal enum class PlayerLookSection(
     val title: String,
-    val hint: String,
     val icon: ImageVector,
+    val area: PlayerLookArea,
 ) {
-    COVER("Cover", "Artwork, the page behind it and when lyrics take its place", Icons.Filled.Album),
-    DETAILS("Details", "Title, artist, header and the one-line lyric", Icons.Filled.TextFields),
-    PROGRESS("Progress", "Seek bar, time, quality tag and how the bar moves", Icons.Filled.LinearScale),
-    CONTROLS("Controls", "Play button, skip buttons and volume", Icons.Filled.PlayCircle),
-    TOP_BAR("Top bar", "Back button, drag handle and the actions up top", Icons.Filled.VerticalAlignTop),
-    BOTTOM("Bottom row", "Output device and the actions under the controls", Icons.Filled.VerticalAlignBottom),
-    ACTIONS("Actions", "Where each action lives and in what order", Icons.Filled.Apps),
-    OPTIONS("Options", "This player has its own options", Icons.Filled.Tune),
+    COVER("Cover", Icons.Filled.Album, PlayerLookArea.COVER),
+    DETAILS("Details", Icons.Filled.TextFields, PlayerLookArea.DETAILS),
+    PROGRESS("Progress", Icons.Filled.LinearScale, PlayerLookArea.PROGRESS),
+    CONTROLS("Controls", Icons.Filled.PlayCircle, PlayerLookArea.CONTROLS),
+    TOP_BAR("Top bar", Icons.Filled.VerticalAlignTop, PlayerLookArea.TOP_BAR),
+    BOTTOM("Bottom row", Icons.Filled.VerticalAlignBottom, PlayerLookArea.BOTTOM),
+    ACTIONS("Actions", Icons.Filled.Apps, PlayerLookArea.ACTIONS),
+    OPTIONS("Options", Icons.Filled.Tune, PlayerLookArea.OPTIONS),
     ;
 
     companion object {
-        /** The sections the Inami player shows; [OPTIONS] replaces them for a player with its own layout. */
-        val playerSections: List<PlayerLookSection> = listOf(COVER, DETAILS, PROGRESS, CONTROLS, TOP_BAR, BOTTOM, ACTIONS)
+        /**
+         * The sections the Inami player shows, in the order they sit on the player: top bar first, actions last.
+         * [OPTIONS] replaces them for a player with its own layout.
+         */
+        val playerSections: List<PlayerLookSection> =
+            listOf(TOP_BAR, COVER, DETAILS, PROGRESS, CONTROLS, BOTTOM, ACTIONS)
     }
 }
 

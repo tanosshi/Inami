@@ -347,7 +347,11 @@ class SettingsViewModel @Inject constructor(
             settings.collect { current ->
                 val look = current.toPlayerLook()
                 val session = lookSessionFlow.value
-                if (session.look != look) lookSessionFlow.value = session.copy(look = look)
+                // While the session holds an undo trail it owns the look: an echo of an older settings
+                // value must not rewind an undo or a redo that has just landed.
+                if (session.look != look && !session.canUndo && !session.canRedo) {
+                    lookSessionFlow.value = session.copy(look = look)
+                }
             }
         }
     }
@@ -357,7 +361,13 @@ class SettingsViewModel @Inject constructor(
 
     fun undoPlayerLook() = writeLook { it.undo() }
 
+    fun redoPlayerLook() = writeLook { it.redo() }
+
     fun revertPlayerLook() = writeLook { it.revert() }
+
+    /** Steps back [steps] changes at once, for a pick from the undo history. */
+    fun undoSeveralPlayerLook(steps: Int) =
+        writeLook { session -> (1..steps.coerceAtLeast(1)).fold(session) { acc, _ -> acc.undo() } }
 
     private fun writeLook(
         transform: (com.tanos.inami.model.PlayerLookSession) -> com.tanos.inami.model.PlayerLookSession,

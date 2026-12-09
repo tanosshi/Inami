@@ -15,6 +15,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
@@ -38,7 +40,7 @@ fun InamiDropdownMenu(
         modifier = modifier,
         offset = offset,
         shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = menuContainer(),
         tonalElevation = 0.dp,
         shadowElevation = MenuShadowElevation,
         content = content,
@@ -91,6 +93,20 @@ fun InamiDropdownMenuItem(
             trailingIconColor = icon,
         ),
     )
+}
+
+/**
+ * A menu floats above the sheet and the cards under it. On a dark scheme the card tone is too close to the
+ * sheet, so the menu takes one more step towards the ink; a light scheme keeps the standard container.
+ */
+@Composable
+private fun menuContainer(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (colors.surface.luminance() < 0.2f) {
+        lerp(colors.surfaceContainerHigh, Color.White, 0.09f)
+    } else {
+        colors.surfaceContainer
+    }
 }
 
 // Elevation level 2.

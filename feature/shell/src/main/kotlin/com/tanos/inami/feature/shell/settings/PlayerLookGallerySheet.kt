@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +26,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Brush
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.MoreVert
@@ -44,15 +48,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SavedPlayerLook
+import com.tanos.inami.model.UiPreset
+import com.tanos.inami.model.toPlayerLook
 
 /** What the picker shows as selected: a built-in look, else a saved one, else neither (a custom look). */
 internal data class ActiveLook(val preset: PlayerLookPreset?, val saved: SavedPlayerLook?) {
@@ -70,11 +83,16 @@ internal fun ActiveLook.name(): String = preset?.title ?: saved?.name ?: "Custom
 internal fun availablePlayerLooks(play: Boolean): List<PlayerLookPreset> =
     if (play) PlayerLookPreset.entries.filterNot { it.isVendor } else PlayerLookPreset.entries
 
-private enum class LookRowAction { APPLY, RENAME, SHARE, DELETE }
+private enum class LookRowAction { APPLY, RENAME, DUPLICATE, SHARE, DELETE }
+
+private val TilePhoneWidth = 411.dp
+private val TilePhoneHeight = 914.dp
+private val TilePreviewHeight = 190.dp
+private val TileWidth = 140.dp
 
 /**
- * Every look in one place: save what you have, then pick, rename, share or delete. Each row draws the real
- * player paused, so a preset is judged by what it does rather than by a placeholder glyph.
+ * Every look in one place: the layout, the looks, and what you have saved. Each look draws the real player
+ * paused, so it is judged by what it does rather than by a placeholder glyph.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -83,12 +101,20 @@ internal fun PlayerLookGallerySheet(
     savedLooks: List<SavedPlayerLook>,
     presets: List<PlayerLookPreset>,
     customLook: PlayerLookSnapshot?,
+    settings: AppSettings,
+    title: String,
+    artist: String,
+    artworkUri: String?,
+    palette: ArtworkPalette?,
+    controlStyle: PlayerControlStyle,
+    onSelectLayout: (PlayerControlStyle) -> Unit,
     onDismiss: () -> Unit,
     onSaveCurrent: () -> Unit,
     onApplyPreset: (PlayerLookPreset) -> Unit,
     onApplySaved: (SavedPlayerLook) -> Unit,
     onApplyCustom: (PlayerLookSnapshot) -> Unit,
     onRenameSaved: (SavedPlayerLook) -> Unit,
+    onDuplicateSaved: (SavedPlayerLook) -> Unit,
     onShareSaved: (SavedPlayerLook) -> Unit,
     onDeleteSaved: (SavedPlayerLook) -> Unit,
 ) {
@@ -97,14 +123,17 @@ internal fun PlayerLookGallerySheet(
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         LazyColumn(
             modifier = Modifier.fillMaxWidth().navigationBarsPadding(),
-            contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp),
+            contentPadding = PaddingValues(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Presets", style = MaterialTheme.typography.titleLargeEmphasized)
+                Column(
+                    modifier = Modifier.padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("Looks", style = MaterialTheme.typography.titleLargeEmphasized)
                     Text(
-                        "Pick a look, or keep the one you built for later.",
+                        "Pick a layout and a look, or keep the one you built.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -115,6 +144,40 @@ internal fun PlayerLookGallerySheet(
                     }
                 }
             }
+            item {
+                LayoutChoiceGroup(
+                    controlStyle = controlStyle,
+                    onSelect = onSelectLayout,
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 2.dp),
+                )
+            }
+            item {
+                Text(
+                    "Built in",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 24.dp, top = 6.dp),
+                )
+            }
+            item {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(presets, key = { it.name }) { preset ->
+                        PresetTile(
+                            preset = preset,
+                            look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
+                            title = title,
+                            artist = artist,
+                            artworkUri = artworkUri,
+                            palette = palette,
+                            selected = preset == active.preset,
+                            onClick = { if (preset != active.preset) onApplyPreset(preset) },
+                        )
+                    }
+                }
+            }
             if (customLook != null) {
                 item {
                     GalleryRow(
@@ -122,6 +185,7 @@ internal fun PlayerLookGallerySheet(
                         subtitle = "Your look before you picked a preset",
                         selected = active.isCustom,
                         onClick = { if (!active.isCustom) onApplyCustom(customLook) },
+                        modifier = Modifier.padding(horizontal = 24.dp),
                     )
                 }
             }
@@ -131,10 +195,11 @@ internal fun PlayerLookGallerySheet(
                         "Yours",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 24.dp, top = 6.dp),
                     )
                 }
                 items(savedLooks, key = { it.id }) { saved ->
-                    Box {
+                    Box(Modifier.padding(horizontal = 24.dp)) {
                         GalleryRow(
                             title = saved.name,
                             subtitle = "Saved preset",
@@ -152,6 +217,7 @@ internal fun PlayerLookGallerySheet(
                                 when (action) {
                                     LookRowAction.APPLY -> if (active.saved?.id != saved.id) onApplySaved(saved)
                                     LookRowAction.RENAME -> onRenameSaved(saved)
+                                    LookRowAction.DUPLICATE -> onDuplicateSaved(saved)
                                     LookRowAction.SHARE -> onShareSaved(saved)
                                     LookRowAction.DELETE -> onDeleteSaved(saved)
                                 }
@@ -160,21 +226,127 @@ internal fun PlayerLookGallerySheet(
                     }
                 }
             }
-            item {
-                Text(
-                    "Built in",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+        }
+    }
+}
+
+/** The three layouts, with the one line that says what the chosen one draws. */
+@Composable
+private fun LayoutChoiceGroup(
+    controlStyle: PlayerControlStyle,
+    onSelect: (PlayerControlStyle) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("Layout", style = MaterialTheme.typography.titleSmallEmphasized)
+            InamiConnectedChoiceGroup(
+                options = PlayerControlStyle.entries,
+                selected = controlStyle,
+                onSelect = { style ->
+                    haptic.pillTabSwitch()
+                    onSelect(style)
+                },
+                label = { style ->
+                    when (style) {
+                        PlayerControlStyle.MATERIAL -> "Material"
+                        PlayerControlStyle.GLASS -> "Poster"
+                        PlayerControlStyle.PLAIN -> "Desktop"
+                    }
+                },
+            )
+            Text(
+                controlStyle.description(),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** A built-in look drawn by the real player, paused, small enough to compare side by side. */
+@Composable
+private fun PresetTile(
+    preset: PlayerLookPreset,
+    look: PlayerLookSnapshot,
+    title: String,
+    artist: String,
+    artworkUri: String?,
+    palette: ArtworkPalette?,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(TileWidth),
+        shape = RoundedCornerShape(24.dp),
+        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (selected) {
+            androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        },
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(TilePreviewHeight)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (preset.isVendor || look.uiPreset != UiPreset.DEFAULT) {
+                    Text(
+                        preset.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(12.dp),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(TilePhoneWidth, TilePhoneHeight)
+                            .scale(TilePreviewHeight.value / TilePhoneHeight.value),
+                    ) {
+                        PlayerLookPreviewHost(
+                            look = look,
+                            title = title,
+                            artist = artist,
+                            artworkUri = artworkUri,
+                            palette = palette,
+                            playing = false,
+                            onTarget = {},
+                            availableHeightDp = TilePhoneHeight.value,
+                        )
+                    }
+                }
             }
-            items(presets, key = { it.name }) { preset ->
-                GalleryRow(
-                    title = preset.title,
-                    subtitle = preset.description,
-                    selected = preset == active.preset,
-                    onClick = { if (preset != active.preset) onApplyPreset(preset) },
-                )
-            }
+            Text(
+                preset.title,
+                style = if (selected) {
+                    MaterialTheme.typography.labelLargeEmphasized
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onSecondaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 4.dp),
+            )
         }
     }
 }
@@ -199,6 +371,11 @@ private fun SavedLookMenu(
             onClick = { onAction(LookRowAction.RENAME) },
         )
         InamiDropdownMenuItem(
+            text = "Duplicate",
+            leadingIcon = { Icon(Icons.Rounded.ContentCopy, contentDescription = null) },
+            onClick = { onAction(LookRowAction.DUPLICATE) },
+        )
+        InamiDropdownMenuItem(
             text = "Share",
             leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
             onClick = { onAction(LookRowAction.SHARE) },
@@ -218,11 +395,12 @@ private fun GalleryRow(
     subtitle: String,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     badge: ImageVector? = null,
     onMenu: (() -> Unit)? = null,
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
