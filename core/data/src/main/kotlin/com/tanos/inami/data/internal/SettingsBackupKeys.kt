@@ -45,7 +45,8 @@ internal object SettingsBackupKeys {
             "default_player_layout", "player_swipe_mode", "player_top_bar_style", "player_like_position",
             "player_sleep_position", "player_lyrics_position", "player_queue_position", "player_shuffle_position",
             "player_repeat_position", "player_comments_position", "player_action_order", "player_style",
-            "notification_player_actions", "head_gesture_settings", "saved_player_looks")
+            "classic_player_style", "notification_small_icon", "notification_player_actions", "head_gesture_settings",
+            "saved_player_looks")
         add(player, Kind.BOOLEAN, "progress_bar_dragging_enabled", "progress_bar_paused_enabled", "fluid_progress",
             "player_comment_button", "player_top_back", "player_top_song_properties", "player_top_sleep", "player_top_lyrics",
             "player_top_queue", "player_show_shuffle", "player_show_repeat", "player_show_like", "player_show_share",

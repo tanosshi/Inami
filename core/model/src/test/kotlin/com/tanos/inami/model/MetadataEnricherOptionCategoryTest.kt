@@ -37,6 +37,7 @@ class MetadataEnricherOptionCategoryTest {
             setOf(
                 MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA,
                 MetadataEnricherOption.ARTIST_IMAGES_DEEZER,
+                MetadataEnricherOption.ARTIST_IMAGES_TUMBLR,
             ),
             grouped.getValue(CustomProviderCategory.ARTIST_COVERS).toSet(),
         )

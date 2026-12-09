@@ -43,6 +43,12 @@ data class PlayerLookSnapshot(
     val playerShowSectionSeparator: Boolean = Defaults.playerShowSectionSeparator,
     val playerShowDragHandle: Boolean = Defaults.playerShowDragHandle,
     val playerActionOrder: List<PlayerCustomAction> = Defaults.playerActionOrder,
+    /** Ambience shares the placement storage with the player's own actions. */
+    val playerAmbiencePosition: PlayerActionPosition = Defaults.ambience.playerPosition,
+    val playerShowShare: Boolean = Defaults.playerShowShare,
+    val playerShowDownload: Boolean = Defaults.playerShowDownload,
+    val vendorAnimationSpeed: AnimationSpeed = Defaults.vendorAnimationSpeed,
+    val discodShrinkCoverOnPause: Boolean = Defaults.discodShrinkCoverOnPause,
     val playerStyle: PlayerStyle = Defaults.playerStyle,
     val classicPlayerStyle: ClassicPlayerStyle = Defaults.classicPlayerStyle,
 )
@@ -127,6 +133,11 @@ fun AppSettings.toPlayerLook(): PlayerLookSnapshot = PlayerLookSnapshot(
     playerShowSectionSeparator = playerShowSectionSeparator,
     playerShowDragHandle = playerShowDragHandle,
     playerActionOrder = playerActionOrder,
+    playerAmbiencePosition = ambience.playerPosition,
+    playerShowShare = playerShowShare,
+    playerShowDownload = playerShowDownload,
+    vendorAnimationSpeed = vendorAnimationSpeed,
+    discodShrinkCoverOnPause = discodShrinkCoverOnPause,
     playerStyle = playerStyle,
     classicPlayerStyle = classicPlayerStyle,
 )
@@ -167,6 +178,11 @@ fun AppSettings.withPlayerLook(look: PlayerLookSnapshot): AppSettings = copy(
     playerShowSectionSeparator = look.playerShowSectionSeparator,
     playerShowDragHandle = look.playerShowDragHandle,
     playerActionOrder = look.playerActionOrder,
+    ambience = ambience.copy(playerPosition = look.playerAmbiencePosition),
+    playerShowShare = look.playerShowShare,
+    playerShowDownload = look.playerShowDownload,
+    vendorAnimationSpeed = look.vendorAnimationSpeed,
+    discodShrinkCoverOnPause = look.discodShrinkCoverOnPause,
     playerStyle = look.playerStyle,
     classicPlayerStyle = look.classicPlayerStyle,
 )

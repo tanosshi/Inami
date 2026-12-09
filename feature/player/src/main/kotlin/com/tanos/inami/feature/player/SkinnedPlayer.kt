@@ -232,11 +232,12 @@ internal fun SkinnedPortraitPlayer(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier = Modifier,
+    applySystemInsets: Boolean = true,
 ) {
     if (model.style.controlStyle == PlayerControlStyle.GLASS) {
-        GlassPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+        GlassPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier, applySystemInsets)
     } else {
-        PlainPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+        PlainPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier, applySystemInsets)
     }
 }
 
@@ -247,6 +248,7 @@ private fun GlassPortrait(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier,
+    applySystemInsets: Boolean,
 ) {
     val state = model.state
     val song = model.song
@@ -254,7 +256,15 @@ private fun GlassPortrait(
     val context = LocalContext.current
     val openOutput = com.tanos.inami.feature.player.style.rememberOutputOpener()
     Column(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        modifier
+            .fillMaxSize()
+            .then(
+                if (applySystemInsets) {
+                    Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp)) {
@@ -524,6 +534,7 @@ private fun PlainPortrait(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier,
+    applySystemInsets: Boolean,
 ) {
     val state = model.state
     val song = model.song
@@ -531,7 +542,15 @@ private fun PlainPortrait(
     val context = LocalContext.current
     val openOutput = com.tanos.inami.feature.player.style.rememberOutputOpener()
     Column(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        modifier
+            .fillMaxSize()
+            .then(
+                if (applySystemInsets) {
+                    Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 18.dp)) {

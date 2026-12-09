@@ -335,24 +335,70 @@ class SettingsViewModel @Inject constructor(
     /** The last look that matched no preset, kept so the Custom chip can bring it back after trying presets. */
     val customPlayerLook: StateFlow<AppSettings?> = customLook
 
+    private val lookSessionFlow = MutableStateFlow(
+        com.tanos.inami.model.PlayerLookSession.startingAt(settings.value.toPlayerLook()),
+    )
+
+    /** The look being edited, the look it started from, and whether an exact undo is available. */
+    val lookSession: StateFlow<com.tanos.inami.model.PlayerLookSession> = lookSessionFlow.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.collect { current ->
+                val look = current.toPlayerLook()
+                val session = lookSessionFlow.value
+                if (session.look != look) lookSessionFlow.value = session.copy(look = look)
+            }
+        }
+    }
+
+    fun editPlayerLook(transform: (com.tanos.inami.model.PlayerLookSnapshot) -> com.tanos.inami.model.PlayerLookSnapshot) =
+        writeLook { it.edit(transform = transform) }
+
+    fun undoPlayerLook() = writeLook { it.undo() }
+
+    fun revertPlayerLook() = writeLook { it.revert() }
+
+    private fun writeLook(
+        transform: (com.tanos.inami.model.PlayerLookSession) -> com.tanos.inami.model.PlayerLookSession,
+    ) = launchUpdate {
+        val current = lookSessionFlow.value
+        val next = transform(current)
+        if (next === current) return@launchUpdate
+        lookSessionFlow.value = next
+        settingsRepository.updatePlayerLook { it.withPlayerLook(next.look) }
+    }
+
+    /** Applies a look from outside the editor (the Custom card) and starts a fresh session on it. */
+    fun applyPlayerLookSnapshot(look: com.tanos.inami.model.PlayerLookSnapshot) = launchUpdate {
+        keepCustomLook()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(look)
+        settingsRepository.updatePlayerLook { it.withPlayerLook(look) }
+    }
+
     fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
         settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
     }
 
     fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
         keepCustomLook()
+        lookSessionFlow.value =
+            com.tanos.inami.model.PlayerLookSession.startingAt(preset.applyTo(settings.value).toPlayerLook())
         settingsRepository.updatePlayerLook(preset::applyTo)
     }
 
     fun applySavedPlayerLook(saved: com.tanos.inami.model.SavedPlayerLook) = launchUpdate {
         keepCustomLook()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(saved.look)
         settingsRepository.updatePlayerLook { it.withPlayerLook(saved.look) }
     }
 
     /** Back to the look a fresh install has (Artwork first); saved looks stay. */
     fun resetPlayerLook() = launchUpdate {
         keepCustomLook()
-        settingsRepository.updatePlayerLook { it.withPlayerLookOf(AppSettings()) }
+        val fresh = AppSettings()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(fresh.toPlayerLook())
+        settingsRepository.updatePlayerLook { it.withPlayerLookOf(fresh) }
     }
 
     /** Saves the current look under [name]; a saved look with the same name (any case) is replaced. */

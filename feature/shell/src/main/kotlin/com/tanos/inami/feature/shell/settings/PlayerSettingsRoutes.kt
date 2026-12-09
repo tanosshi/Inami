@@ -3,15 +3,15 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.feature.player.PlayerAppearanceViewModel
 import com.tanos.inami.feature.player.PlayerViewModel
-import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.toPlayerLook
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 
 @Composable
 fun ProgressBarStyleRoute(
@@ -40,53 +40,38 @@ fun PlayerLookRoute(
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val session by settingsViewModel.lookSession.collectAsStateWithLifecycle()
     val playerState by playerViewModel.uiState.collectAsStateWithLifecycle()
     val palette by appearanceViewModel.previewPalette.collectAsStateWithLifecycle()
     val customLook by settingsViewModel.customPlayerLook.collectAsStateWithLifecycle()
-    var undoSnapshot by remember { mutableStateOf<AppSettings?>(null) }
-    fun rememberUndo() { undoSnapshot = settings }
+    val active = remember(settings) { settings.activeLook() }
+    val play = LocalProviders.current.channel == DistributionChannel.PLAY
+    val presets = remember(play) { availablePlayerLooks(play) }
+
     PlayerLookScreen(
         settings = settings,
+        look = session.look,
+        active = active,
+        canUndo = session.canUndo,
+        edited = session.edited,
+        presets = presets,
+        savedLooks = settings.savedPlayerLooks,
+        customLook = customLook?.toPlayerLook(),
         songTitle = playerState.currentSong?.title ?: "The Disappearance",
         songArtist = playerState.currentSong?.artist ?: "Hatsune Miku",
         artworkUri = playerState.currentSong?.artworkUri,
-        contentPadding = contentPadding,
         palette = palette,
-        onOpenProgressStyles = onOpenProgressStyles,
-        canUndo = undoSnapshot != null,
-        onUndo = {
-            undoSnapshot?.let(settingsViewModel::restorePlayerLook)
-            undoSnapshot = null
-        },
-        onPresetSelected = { rememberUndo(); settingsViewModel.applyPlayerLookPreset(it) },
-        customLook = customLook,
-        onCustomSelected = { rememberUndo(); settingsViewModel.restorePlayerLook(it) },
-        onSavedSelected = { rememberUndo(); settingsViewModel.applySavedPlayerLook(it) },
+        onEdit = settingsViewModel::editPlayerLook,
+        onUndo = settingsViewModel::undoPlayerLook,
+        onRevert = settingsViewModel::revertPlayerLook,
+        onApplyPreset = settingsViewModel::applyPlayerLookPreset,
+        onApplySaved = settingsViewModel::applySavedPlayerLook,
+        onApplyCustom = { look -> settingsViewModel.applyPlayerLookSnapshot(look) },
+        onSaveCurrent = settingsViewModel::saveCurrentPlayerLook,
         onRenameSaved = settingsViewModel::renameSavedPlayerLook,
         onDeleteSaved = settingsViewModel::deleteSavedPlayerLook,
-        onStyleChange = { transform -> rememberUndo(); settingsViewModel.updatePlayerStyle(transform) },
-        onTopBarStyleChange = { rememberUndo(); settingsViewModel.setPlayerTopBarStyle(it) },
-        onPlayerLayoutChange = { rememberUndo(); settingsViewModel.setDefaultPlayerLayout(it) },
-        onActionPositionChange = { action, position -> rememberUndo(); settingsViewModel.setPlayerActionPosition(action, position) },
-        onMoveAction = { action, direction -> rememberUndo(); settingsViewModel.movePlayerAction(action, direction) },
-        onArtworkTapLyricsChange = { rememberUndo(); settingsViewModel.setPlayerArtworkTapShowsLyrics(it) },
-        onAlwaysLyricsChange = { rememberUndo(); settingsViewModel.setPlayerAlwaysShowLyrics(it) },
-        onCenterTrackInfoChange = { rememberUndo(); settingsViewModel.setPlayerCenterTrackInfo(it) },
-        onPlayCornerRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonCornerRadiusDp(it) },
-        onPlayWideChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonWide(it) },
-        onPlayAnimateRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonAnimateRadius(it) },
-        onPlayPlayingRadiusChange = { rememberUndo(); settingsViewModel.setPlayerPlayButtonPlayingRadiusDp(it) },
-        onOneLineLyricChange = { rememberUndo(); settingsViewModel.setPlayerShowOneLineLyric(it) },
-        onOneLineLyricSizeChange = { rememberUndo(); settingsViewModel.setPlayerOneLineLyricsFontScalePercent(it) },
-        onShowSeparatorChange = { rememberUndo(); settingsViewModel.setPlayerShowSectionSeparator(it) },
-        onDragHandleChange = { rememberUndo(); settingsViewModel.setPlayerShowDragHandle(it) },
-        onBackChange = { rememberUndo(); settingsViewModel.setPlayerTopShowBack(it) },
-        onSongPropertiesChange = { rememberUndo(); settingsViewModel.setPlayerTopShowSongProperties(it) },
-        onFluidChange = { rememberUndo(); settingsViewModel.setFluidProgressEnabled(it) },
-        onVendorToggle = { toggle, shown -> rememberUndo(); settingsViewModel.setVendorPlayerToggle(toggle, shown) },
-        onVendorAnimationSpeedChange = settingsViewModel::setVendorAnimationSpeed,
-        onShrinkCoverChange = settingsViewModel::setDiscodShrinkCoverOnPause,
-        onClassicStyleChange = { rememberUndo(); settingsViewModel.setClassicPlayerStyle(it) },
+        onOpenProgressStyles = onOpenProgressStyles,
         modifier = modifier,
+        contentPadding = contentPadding,
     )
 }

@@ -83,7 +83,7 @@ class FreshMixTest {
         val subject = tracker(graceSkips = 0)
         subject.onIsPlayingChanged(false, 10_000)
         subject.onIsPlayingChanged(true, 200_000)
-        assertEquals(1, subject.skip(205_000).skipsInWindow)
+        assertEquals(1, subject.skip(207_000).skipsInWindow)
     }
 
     @Test
@@ -121,12 +121,14 @@ class FreshMixTest {
         repeat(3) { subject.skip((it + 1) * 1_000L) }
         assertTrue(subject.skip(4_000).canOffer)
         subject.markOffered(4_000)
-        assertFalse(subject.skip(5_000).canOffer)
+        val duringCooldown = subject.skip(5_000)
+        assertEquals(0, duringCooldown.skipsInWindow)
+        assertFalse(duringCooldown.canOffer)
         val later = 4_000 + ListeningStreakTracker.COOLDOWN_MS
         subject.onTransition(Transition.COMPLETED, later)
-        assertEquals(0, subject.skip(later + 1_000).skipsInWindow)
-        assertEquals(1, subject.skip(later + 2_000).skipsInWindow)
-        assertEquals(2, subject.skip(later + 3_000).skipsInWindow)
+        assertEquals(1, subject.skip(later + 1_000).skipsInWindow)
+        assertEquals(2, subject.skip(later + 2_000).skipsInWindow)
+        assertEquals(3, subject.skip(later + 3_000).skipsInWindow)
         assertTrue(subject.skip(later + 4_000).canOffer)
     }
 

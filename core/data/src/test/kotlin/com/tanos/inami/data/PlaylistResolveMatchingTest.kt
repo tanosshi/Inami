@@ -53,7 +53,15 @@ class PlaylistResolveMatchingTest {
     @Test
     fun `ladder broadens from full query to primary artist to title`() {
         assertEquals(
-            listOf("A & B some title", "A some title", "some title"),
+            listOf("A feat. B some title", "A some title", "some title"),
+            resolveQueryLadder("A feat. B some title", artist = "A feat. B", title = "some title"),
+        )
+    }
+
+    @Test
+    fun `a duo keeps its full name as the primary artist`() {
+        assertEquals(
+            listOf("A & B some title", "some title"),
             resolveQueryLadder("A & B some title", artist = "A & B", title = "some title"),
         )
     }
