@@ -87,6 +87,8 @@ data class DacSupportProfile(
                 }
             }
             val verified = device.supportLevel in VERIFIED_LEVELS
+            // Android's HAL holding the DAC is a temporary state, never a verdict on the device.
+            if (device.error == ExternalAudioError.DeviceBusy) return notChecked(name, maxRateHz)
             val probed = capabilities.alternateProbes.isNotEmpty()
             if (!verified && !probed) {
                 return notChecked(name, maxRateHz).copy(

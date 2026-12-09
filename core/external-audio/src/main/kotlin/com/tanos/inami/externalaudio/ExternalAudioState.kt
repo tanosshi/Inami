@@ -223,6 +223,14 @@ data class UsbAudioDiagnostics(
     val exclusiveReason: String? = null,
     val lastError: ExternalAudioError? = null,
     val lastEvent: String = "External audio idle",
+    /** Who owns each USB interface right now (snd-usb-audio, usbfs, none). */
+    val ownershipReport: String? = null,
+    /** USB outputs Android currently reports, with their encodings and rates. */
+    val halReport: String? = null,
+    /** Attached system audio effects that can reconfigure the USB route (Dolby Atmos and peers). */
+    val effectSessions: String? = null,
+    /** True when Android's USB audio HAL held the DAC during the last claim attempt. */
+    val halBusy: Boolean = false,
 )
 
 data class ExternalAudioState(

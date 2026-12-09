@@ -64,6 +64,13 @@ bool bound_to_kernel_driver(int fd, int interface_number) {
 
 }  // namespace
 
+std::string interface_owner(int fd, int interface_number) {
+    usbdevfs_getdriver query{};
+    query.interface = static_cast<unsigned int>(interface_number);
+    if (ioctl(fd, USBDEVFS_GETDRIVER, &query) != 0) return {};
+    return std::string(query.driver);
+}
+
 int negative_errno() {
     return errno == 0 ? -EIO : -errno;
 }

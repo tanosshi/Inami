@@ -127,12 +127,21 @@ int UsbAudioEngine::initialize() {
     }
 
     const bool uac2 = config_.clock.class_version >= 0x0200;
+    // Kotlin force-claims on the same file description before the engine starts; claiming again would fail
+    // EBUSY on phones whose USB audio HAL (Dolby Atmos/surround) held the interface first.
+    auto pre_claimed = [this](int interface_number) {
+        return std::find(config_.pre_claimed_interfaces.begin(), config_.pre_claimed_interfaces.end(),
+                         interface_number) != config_.pre_claimed_interfaces.end();
+    };
     if (uac2 && config_.clock.control_interface != config_.interface_number) {
         // Best effort: when the AudioControl interface stays with the kernel the clock controls may
         // still be reachable, and configure_clock reports a definite failure.
-        control_claimed_ = usb::claim_interface(fd_, config_.clock.control_interface, control_detached_) == 0;
+        control_claimed_ = pre_claimed(config_.clock.control_interface) ||
+            usb::claim_interface(fd_, config_.clock.control_interface, control_detached_) == 0;
     }
-    int result = usb::claim_interface(fd_, config_.interface_number, streaming_detached_);
+    int result = pre_claimed(config_.interface_number)
+        ? 0
+        : usb::claim_interface(fd_, config_.interface_number, streaming_detached_);
     if (result != 0) {
         release_interfaces();
         return result;
@@ -210,7 +219,10 @@ int UsbAudioEngine::setup_implicit_feedback() {
     const int capture_interface = config_.implicit_interface;
     // A capture endpoint on the playback interface itself already runs on the selected alternate setting.
     if (capture_interface != config_.interface_number) {
-        const int claimed = usb::claim_interface(fd_, capture_interface, capture_detached_);
+        const bool pre_claimed = std::find(config_.pre_claimed_interfaces.begin(),
+                                           config_.pre_claimed_interfaces.end(),
+                                           capture_interface) != config_.pre_claimed_interfaces.end();
+        const int claimed = pre_claimed ? 0 : usb::claim_interface(fd_, capture_interface, capture_detached_);
         if (claimed != 0) return claimed;
         capture_claimed_ = true;
         const int selected = usb::set_alternate_setting(fd_, capture_interface, config_.implicit_alternate_setting,

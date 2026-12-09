@@ -9,6 +9,10 @@ import android.content.IntentFilter
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.audiofx.AudioEffect
+import android.media.AudioManager
 import android.os.Build
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
@@ -49,6 +53,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
     private val autoProbeAttempted = ConcurrentHashMap.newKeySet<String>()
     private var kernelReattachJob: Job? = null
     private var clockJob: Job? = null
+    private var probeRetryJob: Job? = null
     // Media3 releases its output on every seek and rebuilds it at once; the engine is kept running for that
     // moment so seeking doesn't re-claim the DAC, re-program its clock or pop.
     private var parked: ParkedEngine? = null
@@ -169,7 +174,11 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         applicationScope.launch { probeNow(deviceId) }
     }
 
-    private suspend fun probeNow(deviceId: String) {
+    override fun checkOwnership() {
+        applicationScope.launch { runOwnershipCheck() }
+    }
+
+    private suspend fun probeNow(deviceId: String, attempt: Int = 0) {
         val device = devicesById[deviceId] ?: return
         // The probe claims the same interfaces as a live stream; never pull them from under playback.
         val busy = synchronized(this) {
@@ -195,9 +204,10 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         mutableState.update { current ->
             current.copy(
                 selectedDeviceId = deviceId.takeIf { id -> current.devices.any { it.id == id } },
-                connectionState = when (result.supportLevel) {
-                    UsbAudioSupportLevel.PROBE_WORKS,
-                    UsbAudioSupportLevel.CLAIM_WORKS -> ExternalAudioConnectionState.READY
+                connectionState = when {
+                    result.supportLevel == UsbAudioSupportLevel.PROBE_WORKS ||
+                        result.supportLevel == UsbAudioSupportLevel.CLAIM_WORKS -> ExternalAudioConnectionState.READY
+                    result.error == ExternalAudioError.DeviceBusy -> ExternalAudioConnectionState.DEVICE_AVAILABLE
                     else -> ExternalAudioConnectionState.ERROR
                 },
                 diagnostics = current.diagnostics.copy(
@@ -209,6 +219,7 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                     disconnectAndClaimAttempted = current.diagnostics.disconnectAndClaimAttempted ||
                         result.kernelDriverDetached,
                     lastError = result.error,
+                    halBusy = result.error == ExternalAudioError.DeviceBusy,
                     lastEvent = if (result.isochronousSubmissionVerified) {
                         "Non-audible isochronous probe succeeded"
                     } else {
@@ -216,6 +227,14 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                     },
                 ),
             )
+        }
+        // Android's USB audio HAL (often behind Dolby Atmos) can hold the DAC for a moment after a route change.
+        if (result.error == ExternalAudioError.DeviceBusy && attempt < PROBE_BUSY_RETRIES) {
+            probeRetryJob?.cancel()
+            probeRetryJob = applicationScope.launch(ioDispatcher) {
+                delay(PROBE_BUSY_RETRY_MS)
+                probeNow(deviceId, attempt + 1)
+            }
         }
     }
 
@@ -289,11 +308,21 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         val profile = request.bufferProfile.nativeProfile(request.plan.outputRateHz)
         val capabilities = selectedInfo.capabilities
             ?: throw ExternalAudioStreamException(ExternalAudioError.DirectOutputNotVerified)
+        val ownership = describeOwnership(connection.fileDescriptor, device)
         val opened = try {
-            UsbAudioNativeBridge.open(connection.fileDescriptor, capabilities, request, profile)
+            var claimed = claimForEngine(connection.fileDescriptor, device, capabilities, format)
+            var attempt = UsbAudioNativeBridge.open(connection.fileDescriptor, capabilities, request, profile, claimed)
+            // The HAL sometimes lets go only after its route update settles; claim and open once more.
+            if (attempt.handle == 0L && (attempt.code == -16 || attempt.code == -5)) {
+                UsbAudioNativeBridge.releaseInterfaces(connection.fileDescriptor, claimed, false)
+                claimed = claimForEngine(connection.fileDescriptor, device, capabilities, format)
+                attempt = UsbAudioNativeBridge.open(connection.fileDescriptor, capabilities, request, profile, claimed)
+            }
+            attempt
         } finally {
             connection.close()
         }
+        mutableState.update { it.copy(diagnostics = it.diagnostics.copy(ownershipReport = ownership)) }
         val handle = opened.handle
         if (handle == 0L) {
             val error = opened.code.toExternalAudioError("open")
@@ -533,7 +562,52 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         val capabilities = state.value.devices.firstOrNull { it.id == selected }?.capabilities ?: return
         val interfaces = (format?.let(UsbAudioNativeBridge::claimedInterfaces)?.toList().orEmpty() +
             capabilities.formats.flatMap { UsbAudioNativeBridge.claimedInterfaces(it).toList() }).distinct()
+        val restored = restoreAndroidCard(selected, interfaces.toIntArray())
         scheduleKernelReattach(selected, interfaces.toIntArray(), delayMs = 0L)
+        mutableState.update {
+            it.copy(
+                diagnostics = it.diagnostics.copy(
+                    ownershipReport = restored,
+                    lastEvent = if (restored.startsWith("Android USB output")) {
+                        "Android's USB driver has the DAC again"
+                    } else {
+                        "Replug the DAC to give Android its USB card back"
+                    },
+                ),
+            )
+        }
+    }
+
+    /**
+     * Releasing AudioControl tears down Android's card, and capture/MIDI interfaces stay bound to the dead card,
+     * so the kernel skips them on the next probe until a replug. Hand every snd-usb-audio interface back first,
+     * control last, then verify Android sees a USB output again.
+     */
+    private fun restoreAndroidCard(deviceId: String, reattach: IntArray): String {
+        val device = devicesById[deviceId] ?: return "Device detached"
+        val connection = usbManager.openDevice(device) ?: return "USB permission lost"
+        return try {
+            val numbers = interfaceNumbers(device)
+            val owners = UsbAudioNativeBridge.interfaceOwners(connection.fileDescriptor, numbers)
+            val bound = numbers.filter { owners[it] == "snd-usb-audio" }
+            val controls = state.value.devices.firstOrNull { it.id == deviceId }?.capabilities
+                ?.formats?.mapNotNull { it.audioControlInterfaceNumber }?.distinct().orEmpty()
+            val ordered = bound.filterNot(controls::contains) + bound.filter(controls::contains)
+            if (ordered.isNotEmpty()) {
+                UsbAudioNativeBridge.claimInterfaces(connection.fileDescriptor, ordered.toIntArray())
+                UsbAudioNativeBridge.releaseInterfaces(connection.fileDescriptor, ordered.toIntArray(), true)
+            }
+            if (reattach.isNotEmpty()) {
+                UsbAudioNativeBridge.reattachKernelDrivers(connection.fileDescriptor, reattach)
+            }
+            if (androidUsbOutputs().isNotEmpty()) {
+                "Android USB output is back; handed over ${ordered.size} interfaces"
+            } else {
+                "Android has no USB output yet; replug the DAC"
+            }
+        } finally {
+            connection.close()
+        }
     }
 
     @Synchronized
@@ -655,6 +729,13 @@ internal class ExternalAudioManagerImpl @Inject constructor(
             appendLine("Last native error: ${snapshot.diagnostics.streamStats.lastNativeError}")
             appendLine("Last event: ${snapshot.diagnostics.lastEvent}")
             appendLine("Last error: ${snapshot.diagnostics.lastError ?: "None"}")
+            appendLine("Android USB HAL holding the DAC: ${snapshot.diagnostics.halBusy}")
+            appendLine("System effects: ${snapshot.diagnostics.effectSessions ?: "not checked"}")
+            appendLine("Android USB outputs: ${snapshot.diagnostics.halReport ?: "not checked"}")
+            snapshot.diagnostics.ownershipReport?.let { report ->
+                appendLine("Ownership:")
+                report.lineSequence().forEach { line -> appendLine("  $line") }
+            }
             snapshot.devices.forEachIndexed { index, device ->
                 appendLine()
                 appendLine("Device ${index + 1}: ${device.displayName}")
@@ -690,6 +771,168 @@ internal class ExternalAudioManagerImpl @Inject constructor(
                 device.descriptorHex?.let { appendLine("Descriptors: $it") }
             }
         }
+    }
+
+    private suspend fun runOwnershipCheck() = withContext(ioDispatcher) {
+        val current = state.value
+        val info = current.devices.firstOrNull { it.id == current.selectedDeviceId }
+        if (info == null) {
+            mutableState.update {
+                it.copy(diagnostics = it.diagnostics.copy(lastEvent = "Connect a DAC before checking ownership"))
+            }
+            return@withContext
+        }
+        val device = devicesById[info.id] ?: return@withContext
+        val capabilities = info.capabilities
+        val hal = halReport()
+        val effects = effectSessions()
+        val connection = usbManager.openDevice(device)
+        if (connection == null) {
+            mutableState.update {
+                it.copy(
+                    diagnostics = it.diagnostics.copy(
+                        ownershipReport = "USB access needed",
+                        halReport = hal,
+                        effectSessions = effects,
+                        lastEvent = "Ownership check needs USB access",
+                    ),
+                )
+            }
+            return@withContext
+        }
+        val report = try {
+            val numbers = interfaceNumbers(device)
+            val owners = UsbAudioNativeBridge.interfaceOwners(connection.fileDescriptor, numbers)
+            val format = capabilities?.formats?.firstOrNull()
+            val plan = format?.let { claimPlan(device, capabilities, it) } ?: IntArray(0)
+            val codes = if (plan.isEmpty()) IntArray(0) else {
+                UsbAudioNativeBridge.claimInterfaces(connection.fileDescriptor, plan)
+            }
+            val refused = plan.indices.count { codes.getOrElse(it) { -1 } != 0 }
+            if (plan.isNotEmpty()) UsbAudioNativeBridge.releaseInterfaces(connection.fileDescriptor, plan, true)
+            buildString {
+                numbers.forEach { number ->
+                    appendLine("Interface $number: ${owners[number] ?: "no driver"}")
+                }
+                append("Claim: ")
+                append(
+                    when {
+                        plan.isEmpty() -> "not attempted"
+                        refused == 0 -> "all ${plan.size} interfaces claimed"
+                        else -> "$refused of ${plan.size} interfaces refused"
+                    },
+                )
+            }
+        } finally {
+            connection.close()
+        }
+        val refused = report.contains("refused")
+        mutableState.update {
+            it.copy(
+                diagnostics = it.diagnostics.copy(
+                    ownershipReport = report,
+                    halReport = hal,
+                    effectSessions = effects,
+                    halBusy = refused,
+                    lastEvent = if (refused) {
+                        "Android's USB audio is holding the DAC"
+                    } else {
+                        "DAC ownership checked"
+                    },
+                ),
+            )
+        }
+    }
+
+    private fun claimPlan(
+        device: UsbDevice,
+        capabilities: UsbAudioCapabilities?,
+        format: UsbAudioFormat,
+    ): IntArray {
+        val streaming = buildList {
+            add(format.interfaceNumber)
+            capabilities?.formats?.forEach { add(it.interfaceNumber) }
+        }
+        val implicit = listOfNotNull(format.implicitFeedback?.interfaceNumber)
+        val controls = listOfNotNull(format.audioControlInterfaceNumber) +
+            capabilities?.formats?.mapNotNull { it.audioControlInterfaceNumber }.orEmpty()
+        return UsbClaimPlan.order(interfaceNumbers(device).toSet(), streaming, implicit, controls)
+    }
+
+    private fun claimForEngine(
+        fileDescriptor: Int,
+        device: UsbDevice,
+        capabilities: UsbAudioCapabilities?,
+        format: UsbAudioFormat,
+    ): IntArray {
+        val plan = claimPlan(device, capabilities, format)
+        if (plan.isEmpty()) return IntArray(0)
+        val codes = runCatching { UsbAudioNativeBridge.claimInterfaces(fileDescriptor, plan) }
+            .getOrDefault(IntArray(0))
+        val claimed = plan.filterIndexed { index, _ -> codes.getOrElse(index) { -1 } == 0 }
+        val refused = plan.size - claimed.size
+        val busy = codes.any { it == -16 || it == -5 }
+        mutableState.update {
+            it.copy(
+                diagnostics = it.diagnostics.copy(
+                    ordinaryClaimResult = if (refused == 0) {
+                        "Force claim succeeded (${plan.size} interfaces)"
+                    } else {
+                        "Android held $refused of ${plan.size} interfaces"
+                    },
+                    halBusy = busy,
+                    lastEvent = if (busy) "Android's USB audio is holding the DAC" else it.diagnostics.lastEvent,
+                ),
+            )
+        }
+        return claimed.toIntArray()
+    }
+
+    private fun describeOwnership(fileDescriptor: Int, device: UsbDevice): String {
+        val numbers = interfaceNumbers(device)
+        val owners = UsbAudioNativeBridge.interfaceOwners(fileDescriptor, numbers)
+        return numbers.joinToString("; ") { number -> "Interface $number: ${owners[number] ?: "no driver"}" }
+    }
+
+    private fun interfaceNumbers(device: UsbDevice): IntArray =
+        (0 until device.interfaceCount).map { device.getInterface(it).id }.distinct().sorted().toIntArray()
+
+    private fun androidUsbOutputs(): List<AudioDeviceInfo> {
+        val manager = context.getSystemService(AudioManager::class.java) ?: return emptyList()
+        return manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).filter {
+            it.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+                it.type == AudioDeviceInfo.TYPE_USB_ACCESSORY ||
+                it.type == AudioDeviceInfo.TYPE_USB_HEADSET
+        }
+    }
+
+    private fun halReport(): String {
+        val outputs = androidUsbOutputs()
+        if (outputs.isEmpty()) return "Android sees no USB output"
+        return outputs.joinToString("; ") { device ->
+            val encodings = device.encodings.joinToString(",") { encodingLabel(it) }
+            "USB ${device.productName} · ${device.channelCounts.joinToString("/")} ch · " +
+                "${device.sampleRates.joinToString("/")} Hz · $encodings"
+        }
+    }
+
+    private fun encodingLabel(encoding: Int): String = when (encoding) {
+        AudioFormat.ENCODING_PCM_16BIT -> "PCM16"
+        AudioFormat.ENCODING_PCM_24BIT_PACKED -> "PCM24"
+        AudioFormat.ENCODING_PCM_32BIT -> "PCM32"
+        AudioFormat.ENCODING_PCM_FLOAT -> "float"
+        AudioFormat.ENCODING_AC3 -> "AC3"
+        AudioFormat.ENCODING_E_AC3 -> "EAC3"
+        AudioFormat.ENCODING_E_AC3_JOC -> "Atmos"
+        AudioFormat.ENCODING_AC4 -> "AC4"
+        AudioFormat.ENCODING_DTS -> "DTS"
+        else -> encoding.toString()
+    }
+
+    private fun effectSessions(): String {
+        val descriptors = runCatching { AudioEffect.queryEffects()?.toList() }.getOrNull().orEmpty()
+        if (descriptors.isEmpty()) return "No system audio effects"
+        return descriptors.take(8).joinToString("; ") { "${it.name} (${it.type})" }
     }
 
     private fun refresh(event: String) {
@@ -900,6 +1143,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
             supportLevel = when {
                 verified -> UsbAudioSupportLevel.PROBE_WORKS
                 claimedAny && alternateAny -> UsbAudioSupportLevel.CLAIM_WORKS
+                // A busy or EIO interface is Android's HAL holding the DAC, not an unsupported device.
+                failure?.code == -16 || failure?.code == -5 -> UsbAudioSupportLevel.DESCRIPTORS_PARSED
                 else -> UsbAudioSupportLevel.UNSUPPORTED
             },
             interfaceClaimed = claimedAny,
@@ -1106,6 +1351,8 @@ internal class ExternalAudioManagerImpl @Inject constructor(
         const val KERNEL_REATTACH_DELAY_MS = 2_500L
         const val PARK_MS = 2_000L
         const val CLOCK_POLL_MS = 5_000L
+        const val PROBE_BUSY_RETRIES = 2
+        const val PROBE_BUSY_RETRY_MS = 1_500L
         const val ENODEV = -19
         val DIRECT_CAPABLE_SUPPORT_LEVELS = setOf(
             UsbAudioSupportLevel.PROBE_WORKS,

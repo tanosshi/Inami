@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace inami::usb {
@@ -9,6 +10,9 @@ int negative_errno();
 int duplicate_fd(int fd);
 
 bool is_high_speed(int fd);
+
+// Driver bound to an interface ("snd-usb-audio", "usbfs", ...); empty when none is bound.
+std::string interface_owner(int fd, int interface_number);
 
 /**
  * Quirk delays for every control request on this thread while in scope (CTL_MSG_DELAY*), mirroring

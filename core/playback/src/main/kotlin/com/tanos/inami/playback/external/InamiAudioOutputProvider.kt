@@ -84,7 +84,7 @@ internal class InamiAudioOutputProvider(
                     .setIsTunneling(false)
                     .setIsOffload(false)
                     .setBufferSize(bufferFrames(decision.streamRequest.bufferProfile, pcm) * pcm.bytesPerFrame)
-                    .setAudioAttributes(formatConfig.audioAttributes)
+                    .setAudioAttributes(directAudioAttributes(formatConfig.audioAttributes))
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
                     .setUsePlaybackParameters(false)
@@ -103,7 +103,7 @@ internal class InamiAudioOutputProvider(
                     .setIsTunneling(false)
                     .setIsOffload(false)
                     .setBufferSize(bufferFrames(UsbBufferProfile.LOW_LATENCY, pcm) * pcm.bytesPerFrame)
-                    .setAudioAttributes(formatConfig.audioAttributes)
+                    .setAudioAttributes(directAudioAttributes(formatConfig.audioAttributes))
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
                     .setUsePlaybackParameters(false)
@@ -335,6 +335,15 @@ internal class InamiAudioOutputProvider(
             dspTransparent = isDspTransparent(),
         )
     }
+
+    /** Direct USB owns the samples: never let the platform spatializer mix or widen the stream. */
+    private fun directAudioAttributes(attributes: androidx.media3.common.AudioAttributes) =
+        androidx.media3.common.AudioAttributes.Builder()
+            .setUsage(attributes.usage)
+            .setContentType(attributes.contentType)
+            .setFlags(attributes.flags)
+            .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_NEVER)
+            .build()
 
     private fun bufferFrames(profile: UsbBufferProfile, pcm: UsbPcmRequest): Int =
         when (profile) {

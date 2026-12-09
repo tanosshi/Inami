@@ -54,6 +54,7 @@ internal object UsbAudioNativeBridge {
         capabilities: UsbAudioCapabilities,
         request: UsbDirectStreamRequest,
         profile: NativeBufferProfile,
+        claimedInterfaces: IntArray = IntArray(0),
     ): NativeOpenResult {
         if (!available) return NativeOpenResult(0L, ERROR_NATIVE_UNAVAILABLE)
         val plan = request.plan
@@ -85,12 +86,29 @@ internal object UsbAudioNativeBridge {
         config[Config.KEEP_ALIVE] = if (request.keepAliveWhilePaused) 1 else 0
         config[Config.DOP] = if (request.pcm.dop) 1 else 0
         val status = IntArray(1)
-        val handle = nativeOpen(fileDescriptor, config, status)
+        val handle = nativeOpen(fileDescriptor, config, status, claimedInterfaces)
         return if (handle != 0L) {
             NativeOpenResult(handle, 0)
         } else {
             NativeOpenResult(0L, status[0].takeIf { it != 0 } ?: ERROR_NATIVE_FAILURE)
         }
+    }
+
+    /** Force-claims interfaces for the stream; returns one errno per interface, 0 when claimed. */
+    fun claimInterfaces(fileDescriptor: Int, interfaces: IntArray): IntArray =
+        if (available && interfaces.isNotEmpty()) nativeClaimInterfaces(fileDescriptor, interfaces) else IntArray(0)
+
+    fun releaseInterfaces(fileDescriptor: Int, interfaces: IntArray, reattach: Boolean) {
+        if (available && interfaces.isNotEmpty()) nativeReleaseInterfaces(fileDescriptor, interfaces, reattach)
+    }
+
+    /** Driver currently bound to each interface; an empty name means no driver. */
+    fun interfaceOwners(fileDescriptor: Int, interfaces: IntArray): Map<Int, String> {
+        if (!available || interfaces.isEmpty()) return emptyMap()
+        val owners = runCatching { nativeInterfaceOwners(fileDescriptor, interfaces) }.getOrNull() ?: return emptyMap()
+        return interfaces.indices.mapNotNull { index ->
+            owners.getOrNull(index)?.takeIf(String::isNotBlank)?.let { interfaces[index] to it }
+        }.toMap()
     }
 
     fun claimedInterfaces(format: UsbAudioFormat): IntArray = listOfNotNull(
@@ -165,7 +183,18 @@ internal object UsbAudioNativeBridge {
 
     private external fun nativeDriverVersion(): String
 
-    private external fun nativeOpen(fileDescriptor: Int, config: IntArray, status: IntArray): Long
+    private external fun nativeOpen(
+        fileDescriptor: Int,
+        config: IntArray,
+        status: IntArray,
+        claimedInterfaces: IntArray,
+    ): Long
+
+    private external fun nativeClaimInterfaces(fileDescriptor: Int, interfaces: IntArray): IntArray
+
+    private external fun nativeReleaseInterfaces(fileDescriptor: Int, interfaces: IntArray, reattach: Boolean)
+
+    private external fun nativeInterfaceOwners(fileDescriptor: Int, interfaces: IntArray): Array<String>
 
     private external fun nativeReattachKernelDrivers(fileDescriptor: Int, interfaces: IntArray)
 

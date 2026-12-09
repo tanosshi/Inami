@@ -1,8 +1,10 @@
 #include <jni.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstring>
+#include <string>
 #include <linux/usbdevice_fs.h>
 #include <memory>
 #include <poll.h>
@@ -275,9 +277,73 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeReattachKernelDriv
     close(fd);
 }
 
+extern "C" JNIEXPORT jintArray JNICALL
+Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeClaimInterfaces(
+    JNIEnv* env, jobject, jint file_descriptor, jintArray interfaces) {
+    if (interfaces == nullptr) return env->NewIntArray(0);
+    const jsize count = env->GetArrayLength(interfaces);
+    std::vector<jint> numbers(static_cast<size_t>(count));
+    env->GetIntArrayRegion(interfaces, 0, count, numbers.data());
+    std::vector<jint> codes(static_cast<size_t>(count), 0);
+    const int fd = inami::usb::duplicate_fd(file_descriptor);
+    if (fd < 0) {
+        std::fill(codes.begin(), codes.end(), inami::usb::negative_errno());
+    } else {
+        std::vector<int> claimed;
+        for (jsize index = 0; index < count; ++index) {
+            bool detached = false;
+            const int code = inami::usb::claim_interface(fd, numbers[index], detached);
+            codes[index] = code;
+            if (code == 0) {
+                claimed.push_back(numbers[index]);
+            } else {
+                for (int interface_number : claimed) {
+                    inami::usb::release_interface(fd, interface_number, false);
+                }
+                claimed.clear();
+            }
+        }
+        close(fd);
+    }
+    jintArray result = env->NewIntArray(count);
+    if (result != nullptr) env->SetIntArrayRegion(result, 0, count, codes.data());
+    return result;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeReleaseInterfaces(
+    JNIEnv* env, jobject, jint file_descriptor, jintArray interfaces, jboolean reattach) {
+    if (interfaces == nullptr) return;
+    const jsize count = env->GetArrayLength(interfaces);
+    std::vector<jint> numbers(static_cast<size_t>(count));
+    env->GetIntArrayRegion(interfaces, 0, count, numbers.data());
+    for (jint number : numbers) {
+        inami::usb::release_interface(file_descriptor, number, reattach == JNI_TRUE);
+    }
+}
+
+extern "C" JNIEXPORT jobjectArray JNICALL
+Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeInterfaceOwners(
+    JNIEnv* env, jobject, jint file_descriptor, jintArray interfaces) {
+    if (interfaces == nullptr) return env->NewObjectArray(0, env->FindClass("java/lang/String"), nullptr);
+    const jsize count = env->GetArrayLength(interfaces);
+    std::vector<jint> numbers(static_cast<size_t>(count));
+    env->GetIntArrayRegion(interfaces, 0, count, numbers.data());
+    jclass string_class = env->FindClass("java/lang/String");
+    jobjectArray result = env->NewObjectArray(count, string_class, nullptr);
+    const int fd = inami::usb::duplicate_fd(file_descriptor);
+    for (jsize index = 0; index < count; ++index) {
+        std::string owner = fd < 0 ? std::string() : inami::usb::interface_owner(fd, numbers[index]);
+        env->SetObjectArrayElement(result, index, env->NewStringUTF(owner.c_str()));
+    }
+    if (fd >= 0) close(fd);
+    return result;
+}
+
 extern "C" JNIEXPORT jlong JNICALL
 Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeOpen(
-    JNIEnv* env, jobject, jint file_descriptor, jintArray config_values, jintArray status) {
+    JNIEnv* env, jobject, jint file_descriptor, jintArray config_values, jintArray status,
+    jintArray claimed_interfaces) {
     // Handles are tagged heap pointers on arm64 and may be negative, so errors go through status with a 0 handle.
     auto fail = [env, status](jint code) -> jlong {
         if (status != nullptr && env->GetArrayLength(status) > 0) env->SetIntArrayRegion(status, 0, 1, &code);
@@ -313,6 +379,12 @@ Java_com_tanos_inami_externalaudio_UsbAudioNativeBridge_nativeOpen(
     config.urb_count = values[kUrbCount];
     config.keep_alive_while_paused = values[kKeepAlive] != 0;
     config.dop = values[kDop] != 0;
+    if (claimed_interfaces != nullptr) {
+        const jsize count = env->GetArrayLength(claimed_interfaces);
+        std::vector<jint> claimed(static_cast<size_t>(count));
+        env->GetIntArrayRegion(claimed_interfaces, 0, count, claimed.data());
+        config.pre_claimed_interfaces.assign(claimed.begin(), claimed.end());
+    }
     auto engine = std::make_unique<UsbAudioEngine>(config);
     const int result = engine->initialize();
     if (result != 0) return fail(result);

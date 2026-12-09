@@ -50,6 +50,8 @@ struct EngineConfig {
     bool keep_alive_while_paused = true;
     // DoP silence must be idle frames, not PCM zeros, or the DAC drops out of DSD mode.
     bool dop = false;
+    // Interfaces Kotlin already force-claimed on the same file description; the engine must not claim them again.
+    std::vector<int> pre_claimed_interfaces;
 };
 
 // Indexes of the stats array returned to Kotlin.

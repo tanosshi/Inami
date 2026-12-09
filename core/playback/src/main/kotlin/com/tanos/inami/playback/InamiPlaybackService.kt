@@ -243,7 +243,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun observeSystemAudioEffects() {
         combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+            // Dolby Atmos and peers re-open Android's USB route; never announce a session while the DAC is ours.
+            val direct = externalState.diagnostics.directPcmActive || externalAudioOutputCoordinator.directOutputExpected()
             settings.externalAudio.systemAudioEffects &&
+                !direct &&
                 !settings.shouldBypassProcessingForDirectBitPerfect(externalState)
         }
             .distinctUntilChanged()

@@ -11,6 +11,8 @@ interface ExternalAudioManager {
     fun restorePreferredDevice(deviceId: String): Boolean
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
+    /** Checks who owns the DAC's interfaces and whether Inami can claim them; updates diagnostics only. */
+    fun checkOwnership()
     /** Plans delivery to the selected DAC, or null when it cannot take the stream directly. */
     fun planOutput(request: UsbPcmRequest, targetRateHz: Int, allowResampling: Boolean): UsbOutputPlan?
     @Throws(ExternalAudioStreamException::class)
