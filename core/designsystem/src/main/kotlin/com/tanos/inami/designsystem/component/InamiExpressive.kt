@@ -15,7 +15,10 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +30,7 @@ import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -49,14 +53,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-/**
- * Artwork shapes follow the active preset's shape scale so Sharp/Soft/Pill presets stay coherent:
- * small list artwork is calmer than grid tiles, and the hero artwork is the roundest surface on screen.
- */
 object InamiArtworkShapes {
     val thumbnail: Shape @Composable get() = MaterialTheme.shapes.medium
     val tile: Shape @Composable get() = MaterialTheme.shapes.large
@@ -69,7 +71,6 @@ val InamiDecorativeShape: Shape
 
 fun TextStyle.tabularFigures(): TextStyle = copy(fontFeatureSettings = "tnum")
 
-/** Press feedback for large tappable media (tiles, artwork): scales down on a fast spatial spring. */
 @Composable
 fun Modifier.pressScale(interactionSource: InteractionSource, pressedScale: Float = 0.94f): Modifier {
     val pressed by interactionSource.collectIsPressedAsState()
@@ -134,10 +135,6 @@ fun NowPlayingBars(
 private val NowPlayingBarPeriods = listOf(420, 560, 360)
 private val NowPlayingBarRest = listOf(0.45f, 0.8f, 0.6f)
 
-/**
- * Artwork with a scrim and [NowPlayingBars] on top, used by every list that marks the current track
- * so the "playing" signal looks the same in songs, queue and collections.
- */
 @Composable
 fun NowPlayingArtworkOverlay(playing: Boolean, shape: Shape, modifier: Modifier = Modifier) {
     Box(
@@ -148,10 +145,7 @@ fun NowPlayingArtworkOverlay(playing: Boolean, shape: Shape, modifier: Modifier 
     }
 }
 
-/**
- * Connected button group for mutually exclusive options; replaces the segmented button, which
- * M3 Expressive no longer recommends. Selected items morph to a square and fill with secondary.
- */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun <T> InamiConnectedChoiceGroup(
     options: List<T>,
@@ -162,44 +156,74 @@ fun <T> InamiConnectedChoiceGroup(
     icon: ((T) -> ImageVector)? = null,
     iconOnly: Boolean = false,
     disabledReason: (T) -> String? = { null },
+    containerColor: Color? = null,
 ) {
     val haptic = LocalHapticController.current
-    Row(
+    // A long label needs room: past four options the group takes more lines instead of eliding every label.
+    val perLine = if (options.size <= 4) options.size else 3
+    val lineCount = (options.size + perLine - 1) / perLine
+    val baseCount = options.size / lineCount
+    val extraCount = options.size % lineCount
+    var cursor = 0
+    val lines = (0 until lineCount).map { line ->
+        val count = baseCount + if (line < extraCount) 1 else 0
+        options.subList(cursor, cursor + count).also { cursor += count }
+    }
+    val labelSize = MaterialTheme.typography.labelLarge.fontSize
+    Column(
         modifier = modifier.widthIn(max = 480.dp),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+        verticalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
-        options.forEachIndexed { index, option ->
-            val reason = disabledReason(option)
-            ToggleButton(
-                checked = option == selected,
-                onCheckedChange = {
-                    if (option != selected) {
-                        haptic.pillTabSwitch()
-                        onSelect(option)
-                    }
-                },
-                enabled = reason == null,
-                shapes = when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    options.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                },
-                modifier = (if (iconOnly) Modifier else Modifier.weight(1f)).semantics {
-                    role = Role.RadioButton
-                    this.selected = option == selected
-                    if (reason != null) stateDescription = "Unavailable: $reason"
-                },
+        lines.forEach { line ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
             ) {
-                if (icon != null) {
-                    Icon(
-                        icon(option),
-                        contentDescription = if (iconOnly) label(option) else null,
-                        modifier = Modifier.size(ButtonDefaults.IconSize),
-                    )
-                }
-                if (!iconOnly) {
-                    if (icon != null) Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                line.forEachIndexed { index, option ->
+                    val reason = disabledReason(option)
+                    ToggleButton(
+                        checked = option == selected,
+                        onCheckedChange = {
+                            if (option != selected) {
+                                haptic.pillTabSwitch()
+                                onSelect(option)
+                            }
+                        },
+                        enabled = reason == null,
+                        colors = containerColor?.let { ToggleButtonDefaults.colors(containerColor = it) }
+                            ?: ToggleButtonDefaults.colors(),
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        shapes = when {
+                            index == 0 && index == line.lastIndex ->
+                                ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            index == 0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                            index == line.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                            else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                        },
+                        modifier = (if (iconOnly) Modifier else Modifier.weight(1f)).semantics {
+                            role = Role.RadioButton
+                            this.selected = option == selected
+                            if (reason != null) stateDescription = "Unavailable: $reason"
+                        },
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                icon(option),
+                                contentDescription = if (iconOnly) label(option) else null,
+                                modifier = Modifier.size(ButtonDefaults.IconSize),
+                            )
+                        }
+                        if (!iconOnly) {
+                            if (icon != null) Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                            Text(
+                                label(option),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                                autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = labelSize),
+                            )
+                        }
+                    }
                 }
             }
         }

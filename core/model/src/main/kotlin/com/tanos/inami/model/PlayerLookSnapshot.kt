@@ -5,7 +5,6 @@ import kotlinx.serialization.json.Json
 
 private val Defaults = AppSettings()
 
-/** Every setting that makes up the player's look, and nothing else; presets, saved looks and Undo all move this. */
 @Serializable
 data class PlayerLookSnapshot(
     val uiPreset: UiPreset = Defaults.uiPreset,
@@ -43,11 +42,15 @@ data class PlayerLookSnapshot(
     val playerShowSectionSeparator: Boolean = Defaults.playerShowSectionSeparator,
     val playerShowDragHandle: Boolean = Defaults.playerShowDragHandle,
     val playerActionOrder: List<PlayerCustomAction> = Defaults.playerActionOrder,
+    val playerAmbiencePosition: PlayerActionPosition = Defaults.ambience.playerPosition,
+    val playerShowShare: Boolean = Defaults.playerShowShare,
+    val playerShowDownload: Boolean = Defaults.playerShowDownload,
+    val vendorAnimationSpeed: AnimationSpeed = Defaults.vendorAnimationSpeed,
+    val discodShrinkCoverOnPause: Boolean = Defaults.discodShrinkCoverOnPause,
     val playerStyle: PlayerStyle = Defaults.playerStyle,
     val classicPlayerStyle: ClassicPlayerStyle = Defaults.classicPlayerStyle,
 )
 
-/** A look the user saved under their own name; it sits in the preset row next to the built-in looks. */
 @Serializable
 data class SavedPlayerLook(
     val id: String,
@@ -60,7 +63,6 @@ data class SavedPlayerLook(
 
 const val SAVED_PLAYER_LOOK_NAME_MAX = 32
 
-/** A saved look as a shareable file: every look setting written out, so it applies the same on any install. */
 @Serializable
 data class PlayerLookFile(
     val format: String = FORMAT,
@@ -83,7 +85,6 @@ data class PlayerLookFile(
         fun encode(saved: SavedPlayerLook): String =
             json.encodeToString(serializer(), PlayerLookFile(name = saved.name, look = saved.look))
 
-        /** Null when [text] is not a player look file; the name comes back trimmed to the allowed length. */
         fun decode(text: String): PlayerLookFile? = runCatching { json.decodeFromString(serializer(), text) }
             .getOrNull()
             ?.takeIf { it.format == FORMAT }
@@ -127,6 +128,11 @@ fun AppSettings.toPlayerLook(): PlayerLookSnapshot = PlayerLookSnapshot(
     playerShowSectionSeparator = playerShowSectionSeparator,
     playerShowDragHandle = playerShowDragHandle,
     playerActionOrder = playerActionOrder,
+    playerAmbiencePosition = ambience.playerPosition,
+    playerShowShare = playerShowShare,
+    playerShowDownload = playerShowDownload,
+    vendorAnimationSpeed = vendorAnimationSpeed,
+    discodShrinkCoverOnPause = discodShrinkCoverOnPause,
     playerStyle = playerStyle,
     classicPlayerStyle = classicPlayerStyle,
 )
@@ -167,6 +173,11 @@ fun AppSettings.withPlayerLook(look: PlayerLookSnapshot): AppSettings = copy(
     playerShowSectionSeparator = look.playerShowSectionSeparator,
     playerShowDragHandle = look.playerShowDragHandle,
     playerActionOrder = look.playerActionOrder,
+    ambience = ambience.copy(playerPosition = look.playerAmbiencePosition),
+    playerShowShare = look.playerShowShare,
+    playerShowDownload = look.playerShowDownload,
+    vendorAnimationSpeed = look.vendorAnimationSpeed,
+    discodShrinkCoverOnPause = look.discodShrinkCoverOnPause,
     playerStyle = look.playerStyle,
     classicPlayerStyle = look.classicPlayerStyle,
 )

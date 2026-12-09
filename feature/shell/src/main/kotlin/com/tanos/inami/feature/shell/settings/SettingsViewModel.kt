@@ -95,11 +95,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// Sections (top-level declarations, file order — search the name):
-//   SettingsViewModel
-//   toIndexState()
-//   BackupUiState
-//   CrossSyncUiState
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -167,7 +162,6 @@ class SettingsViewModel @Inject constructor(
     val youtubeMusicAutoDownloadState: StateFlow<YouTubeMusicAutoDownloadState> = youtubeMusicAutoDownloader.state
     private val _crossSyncState = MutableStateFlow<CrossSyncUiState>(CrossSyncUiState.Idle)
     val crossSyncState: StateFlow<CrossSyncUiState> = _crossSyncState.asStateFlow()
-    // Auto playlists are rebuilt by Inami on every refresh, so a sync would be overwritten; smart ones have no fixed songs.
     val localPlaylists: StateFlow<List<Playlist>> = combine(
         playlistRepository.observePlaylists(),
         autoPlaylistRepository.observeStatus(),
@@ -332,8 +326,55 @@ class SettingsViewModel @Inject constructor(
     }
     private val customLook = MutableStateFlow<AppSettings?>(null)
 
-    /** The last look that matched no preset, kept so the Custom chip can bring it back after trying presets. */
     val customPlayerLook: StateFlow<AppSettings?> = customLook
+
+    private val lookSessionFlow = MutableStateFlow(
+        com.tanos.inami.model.PlayerLookSession.startingAt(settings.value.toPlayerLook()),
+    )
+
+    val lookSession: StateFlow<com.tanos.inami.model.PlayerLookSession> = lookSessionFlow.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            settings.collect { current ->
+                val look = current.toPlayerLook()
+                val session = lookSessionFlow.value
+                // value must not rewind an undo or a redo that has just landed.
+                if (session.look != look && !session.canUndo && !session.canRedo) {
+                    lookSessionFlow.value = session.copy(look = look)
+                }
+            }
+        }
+    }
+
+    fun editPlayerLook(transform: (com.tanos.inami.model.PlayerLookSnapshot) -> com.tanos.inami.model.PlayerLookSnapshot) =
+        writeLook { it.edit(transform = transform) }
+
+    fun undoPlayerLook() = writeLook { it.undo() }
+
+    fun redoPlayerLook() = writeLook { it.redo() }
+
+    fun revertPlayerLook() = writeLook { it.revert() }
+
+    /** Steps back [steps] changes at once, for a pick from the undo history. */
+    fun undoSeveralPlayerLook(steps: Int) =
+        writeLook { session -> (1..steps.coerceAtLeast(1)).fold(session) { acc, _ -> acc.undo() } }
+
+    private fun writeLook(
+        transform: (com.tanos.inami.model.PlayerLookSession) -> com.tanos.inami.model.PlayerLookSession,
+    ) = launchUpdate {
+        val current = lookSessionFlow.value
+        val next = transform(current)
+        if (next === current) return@launchUpdate
+        lookSessionFlow.value = next
+        settingsRepository.updatePlayerLook { it.withPlayerLook(next.look) }
+    }
+
+    fun applyPlayerLookSnapshot(look: com.tanos.inami.model.PlayerLookSnapshot) = launchUpdate {
+        keepCustomLook()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(look)
+        settingsRepository.updatePlayerLook { it.withPlayerLook(look) }
+    }
 
     fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
         settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
@@ -341,24 +382,26 @@ class SettingsViewModel @Inject constructor(
 
     fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
         keepCustomLook()
+        lookSessionFlow.value =
+            com.tanos.inami.model.PlayerLookSession.startingAt(preset.applyTo(settings.value).toPlayerLook())
         settingsRepository.updatePlayerLook(preset::applyTo)
     }
 
     fun applySavedPlayerLook(saved: com.tanos.inami.model.SavedPlayerLook) = launchUpdate {
         keepCustomLook()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(saved.look)
         settingsRepository.updatePlayerLook { it.withPlayerLook(saved.look) }
     }
 
-    /** Back to the look a fresh install has (Artwork first); saved looks stay. */
     fun resetPlayerLook() = launchUpdate {
         keepCustomLook()
-        settingsRepository.updatePlayerLook { it.withPlayerLookOf(AppSettings()) }
+        val fresh = AppSettings()
+        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(fresh.toPlayerLook())
+        settingsRepository.updatePlayerLook { it.withPlayerLookOf(fresh) }
     }
 
-    /** Saves the current look under [name]; a saved look with the same name (any case) is replaced. */
     fun saveCurrentPlayerLook(name: String) = saveLook(name, settings.value.toPlayerLook())
 
-    /** Adds a look shared from another install; a saved look with the same name (any case) is replaced. */
     fun importPlayerLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) = saveLook(name, look)
 
     fun renameSavedPlayerLook(id: String, name: String) = launchUpdate {
@@ -829,7 +872,6 @@ class SettingsViewModel @Inject constructor(
             )
         }
 
-    /** Musixmatch translations need the enricher's Musixmatch lyric fetching too. */
     fun enableMusixmatchTranslationWithLyrics() =
         launchUpdate {
             val current = settings.value
@@ -872,7 +914,6 @@ class SettingsViewModel @Inject constructor(
 
     fun runSetupAgain() = launchUpdate { settingsRepository.setSetupCompleted(false) }
 
-    /** "Most opened settings section" counter. */
     fun recordSectionOpened(title: String) = telemetryRepository.record("settingsSection", title)
 
     fun setHideDuplicatesEnabled(enabled: Boolean) =
@@ -892,7 +933,6 @@ class SettingsViewModel @Inject constructor(
     val hiddenDuplicateCount: kotlinx.coroutines.flow.StateFlow<Int> = libraryRepository.observeHiddenDuplicateCount()
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), 0)
 
-    /** Kicks off the "save all song translations now" batch worker. */
     fun startBatchTranslation() = translationBatchController.start(context)
 
     fun setShowTranslateIconOnLyrics(enabled: Boolean) =
@@ -1030,7 +1070,6 @@ class SettingsViewModel @Inject constructor(
         backupJob = viewModelScope.launch {
             _showBackupSheet.value = false
             _backupUiState.value = BackupUiState.Idle
-            // A restore cut off by leaving Settings would leave the library half restored.
             val result = withContext(NonCancellable) { syncRepository.importBackup(srcDocumentUri, selection) }
             _userMessage.value = when (result) {
                 is InamiResult.Success -> {

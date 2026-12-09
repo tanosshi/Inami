@@ -6,6 +6,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamicColorScheme
 import com.tanos.inami.model.ThemePreset
@@ -41,9 +42,9 @@ object ThemePresets {
         background = base,
         surface = base,
         surfaceContainerLowest = base,
-        surfaceContainerLow = container,
-        surfaceContainer = container,
-        surfaceContainerHigh = container,
+        surfaceContainerLow = lerp(base, container, 0.35f),
+        surfaceContainer = lerp(base, container, 0.6f),
+        surfaceContainerHigh = lerp(base, container, 0.85f),
         surfaceContainerHighest = container,
     )
 
@@ -59,7 +60,7 @@ object ThemePresets {
             surfaceDim = black,
             surfaceBright = amoledTone(tint, 0.14f),
             surfaceContainerLowest = black,
-            surfaceContainerLow = black,
+            surfaceContainerLow = amoledTone(tint, 0.08f),
             surfaceContainer = amoledTone(tint, 0.07f),
             surfaceContainerHigh = amoledTone(tint, 0.10f),
             surfaceContainerHighest = amoledTone(tint, 0.14f),
@@ -88,7 +89,7 @@ object ThemePresets {
             id = ThemePresetId.DYNAMIC,
             name = "Material You",
             isBuiltIn = true,
-            seedColor = null, // derive from wallpaper at theme time
+            seedColor = null,
             lightScheme = brandLight, // fallback when dynamic color is unavailable
             darkScheme = brandDark,
             typography = InamiType.Default,
@@ -191,7 +192,7 @@ object ThemePresets {
         fontFamilyId: String? = null,
         iconPackId: String? = null,
     ): ResolvedThemePreset {
-        val seed = Color(seedColor.toInt()) // ARGB Long (0xAARRGGBB) -> Color
+        val seed = Color(seedColor.toInt())
         return ResolvedThemePreset(
             id = id,
             name = name,

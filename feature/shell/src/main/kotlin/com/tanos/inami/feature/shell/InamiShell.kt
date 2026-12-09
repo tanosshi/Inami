@@ -172,15 +172,6 @@ import com.tanos.inami.model.playerLyricsFontScale
 import com.tanos.inami.data.RecyclingBinRepository
 import com.tanos.inami.data.metadata.BatchMetadataWorker
 
-// Sections (top-level declarations, file order — search the name):
-//   InamiShell()
-//   InamiShellContent()
-//   PlayerFreshMixChip()
-//   PlayerSheetPill()
-//   ShellMiniPlayer()
-//   LocalOverlayBottomClearance
-//   AnimatedScreen()
-//   FullScreenOverlay()
 
 @Composable
 fun InamiShell(
@@ -232,7 +223,6 @@ private fun InamiShellContent(
         postFrameWorkReady = true
     }
 
-    // Binding the media session builds the player, its session and the restored queue: after the first frame.
     LaunchedEffect(postFrameWorkReady) {
         if (postFrameWorkReady) playerBarViewModel.connect()
     }
@@ -331,7 +321,6 @@ private fun InamiShellContent(
             showSettings = true
         }
     }
-    // Settings sub-pages are full screens above the Settings page; back collapses them before the page beneath.
     val settingsSubpageOpen = showMetadataEnricherSettings || showMetadataInspector || showEqualizer ||
         showStorage || showDeviceCapabilities || showRecyclingBin
     val closeSettingsSubpages: () -> Unit = {
@@ -343,7 +332,6 @@ private fun InamiShellContent(
         showRecyclingBin = false
     }
 
-    // A screen opened from Settings closes back to Settings, not to the tab that was behind it.
     fun openFromSettings(route: NavKey) {
         settingsReturnTab = keyId(backStack.topLevelRoute)
         settingsReturnDepth = backStack.currentTabDepth
@@ -428,7 +416,6 @@ private fun InamiShellContent(
             }
             WidgetIntents.ACTION_OPEN_PLAYER -> {
                 showSettings = false
-                // A cold start from the widget restores the queue a moment after the first frame.
                 val ready = withTimeoutOrNull(WIDGET_PLAYER_WAIT_MS) { snapshotFlow { playerReady }.first { it } }
                 if (ready == true) {
                     haptic.playerOpen()
@@ -509,7 +496,6 @@ private fun InamiShellContent(
         }
     }
     // An offer shown over the full player is seen; swiping the player away must not pop the same
-    // offer a second time above the mini player. Starting builds keep their progress chip.
     LaunchedEffect(Unit) {
         var seenOverPlayer = false
         snapshotFlow {
@@ -550,14 +536,14 @@ private fun InamiShellContent(
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
             onOpenSearch = { showSearch = true },
-            miniPlayerActive = miniPlayerActive && !showLastFmConnect,
+            miniPlayerActive = miniPlayerActive && !showLastFmConnect && !showPlayerLook,
             chromeCovered = shellChromeCovered,
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
             bottomBarLabels = settings.bottomBarLabels,
             bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
             miniPlayer = { includeNavigationBarInset, transparent ->
-                if (!showLastFmConnect) {
+                if (!showLastFmConnect && !showPlayerLook) {
                     ShellMiniPlayer(
                         viewModel = playerBarViewModel,
                         onClick = openFullPlayer,
@@ -659,7 +645,6 @@ private fun InamiShellContent(
                     onBack()
                     backStack.add(SettingsCategoryDetail(SettingsCategory.AMBIENCE))
                 },
-                // The player's own top bar handles status-bar insets so edge-to-edge covers can sit behind it.
                 modifier = Modifier.fillMaxSize(),
             )
             val playback by playerBarViewModel.state.collectAsStateWithLifecycle()
@@ -684,7 +669,7 @@ private fun InamiShellContent(
         showDefaultComments = false
     }
     // Screens above the shell stop short of the bar's mini player instead of drawing their own.
-    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer && !showLastFmConnect) {
+    val overlayChromeHeight = if (miniPlayerActive && !showFullPlayer && !showLastFmConnect && !showPlayerLook) {
         miniPlayerBarHeight()
     } else {
         0.dp
@@ -974,7 +959,6 @@ private fun InamiShellContent(
                                         },
                                     )
                                 },
-                                // The bar's own mini player shows through below this screen.
                             ) { padding ->
                                 StreamingScreen(
                                     modifier = Modifier.fillMaxSize().padding(padding),
@@ -1234,7 +1218,6 @@ private fun InamiShellContent(
     ResolvePickerHost()
 }
 
-/** The fresh mix chip over the full player, below the status bar so it clears the drag handle. */
 @Composable
 private fun BoxScope.PlayerFreshMixChip(viewModel: PlayerBarViewModel, hidden: Boolean, onOpenPicker: () -> Unit) {
     val prompt by viewModel.freshMixPrompt.collectAsStateWithLifecycle()

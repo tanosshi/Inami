@@ -147,8 +147,8 @@ internal fun LyricsAppearanceScreen(
 ) {
     val haptic = LocalHapticController.current
     var selected by rememberSaveable { mutableStateOf(LyricsLookSection.TEXT) }
-    var sheetStop by rememberSaveable { mutableStateOf(LookSheetStop.OPEN) }
-    val panelOpen = sheetStop != LookSheetStop.COLLAPSED
+    var sheetStop by rememberSaveable { mutableStateOf(LookSheetStop.HALF) }
+    val panelOpen = sheetStop != LookSheetStop.PEEK
     var styleDraft by remember { mutableStateOf<LyricsStyle?>(null) }
     var fontDraft by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(style) { styleDraft = null }
@@ -161,7 +161,7 @@ internal fun LyricsAppearanceScreen(
         haptic.quickClick()
         selected = section
         if (!panelOpen) {
-            sheetStop = LookSheetStop.OPEN
+            sheetStop = LookSheetStop.HALF
             haptic.sectionOpen()
         }
     }
@@ -257,9 +257,8 @@ internal fun LyricsAppearanceScreen(
                 Box(Modifier.align(Alignment.BottomCenter)) {
                     PlayerLookControlsSheet(
                         stop = sheetStop,
-                        openBodyHeight = screenHeight * 0.42f,
-                        availableHeight = screenHeight,
-                        openTopClearance = presetsHeight + PresetsClearance,
+                        halfHeight = (screenHeight * 0.42f).coerceIn(260.dp, 400.dp),
+                        fullHeight = screenHeight,
                         onStopChange = ::moveSheet,
                         onReservedHeightChange = { sheetReserve = it.coerceAtLeast(0.dp) },
                         header = { LyricsSectionSelector(selected.takeIf { panelOpen }, ::select) },

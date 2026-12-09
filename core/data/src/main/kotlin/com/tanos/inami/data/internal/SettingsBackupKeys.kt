@@ -45,7 +45,8 @@ internal object SettingsBackupKeys {
             "default_player_layout", "player_swipe_mode", "player_top_bar_style", "player_like_position",
             "player_sleep_position", "player_lyrics_position", "player_queue_position", "player_shuffle_position",
             "player_repeat_position", "player_comments_position", "player_action_order", "player_style",
-            "notification_player_actions", "head_gesture_settings", "saved_player_looks")
+            "classic_player_style", "notification_small_icon", "notification_player_actions", "head_gesture_settings",
+            "saved_player_looks")
         add(player, Kind.BOOLEAN, "progress_bar_dragging_enabled", "progress_bar_paused_enabled", "fluid_progress",
             "player_comment_button", "player_top_back", "player_top_song_properties", "player_top_sleep", "player_top_lyrics",
             "player_top_queue", "player_show_shuffle", "player_show_repeat", "player_show_like", "player_show_share",
@@ -100,7 +101,6 @@ internal object SettingsBackupKeys {
             "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled")
         add(services, Kind.INT, "newpipe_resolve_amount")
 
-        // The custom font points at files on this phone and installed sources follow its plugin state, so neither travels.
         add(null, Kind.STRING, "custom_metadata_providers", "download_tree_uri", "lyrics_index_snapshot", "custom_font", "installed_sources")
         add(null, Kind.INT, "metadata_backfill_version")
         add(null, Kind.BOOLEAN, "setup_completed")
@@ -112,7 +112,6 @@ internal object SettingsBackupKeys {
 
     fun groupOf(name: String): BackupSettingsGroup? = table[name]?.group
 
-    /** The stored values of [groups], each encoded by its known type; values of an unexpected type are left out. */
     fun export(prefs: Preferences, groups: Set<BackupSettingsGroup>): Map<String, JsonElement> =
         prefs.asMap().entries.mapNotNull { (key, value) ->
             val entry = table[key.name]?.takeIf { it.group != null && it.group in groups } ?: return@mapNotNull null

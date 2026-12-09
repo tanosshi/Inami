@@ -15,15 +15,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
-/**
- * M3 Expressive vertical menu (standard colours): rounded `large` container on surface container low at
- * elevation level 2. Items use [InamiDropdownMenuItem] for the inset, rounded selection highlight.
- */
 @Composable
 fun InamiDropdownMenu(
     expanded: Boolean,
@@ -38,7 +36,7 @@ fun InamiDropdownMenu(
         modifier = modifier,
         offset = offset,
         shape = MaterialTheme.shapes.large,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        containerColor = menuContainer(),
         tonalElevation = 0.dp,
         shadowElevation = MenuShadowElevation,
         content = content,
@@ -56,7 +54,6 @@ fun InamiDropdownMenuItem(
     trailingIcon: (@Composable () -> Unit)? = null,
 ) = InamiDropdownMenuItem({ Text(text) }, onClick, modifier, selected, enabled, leadingIcon, trailingIcon)
 
-/** A vertical-menu item; [selected] fills it with tertiary container and adds a check, for single-choice menus. */
 @Composable
 fun InamiDropdownMenuItem(
     text: @Composable () -> Unit,
@@ -93,6 +90,15 @@ fun InamiDropdownMenuItem(
     )
 }
 
-// Elevation level 2.
+@Composable
+private fun menuContainer(): Color {
+    val colors = MaterialTheme.colorScheme
+    return if (colors.surface.luminance() < 0.2f) {
+        lerp(colors.surfaceContainerHigh, Color.White, 0.09f)
+    } else {
+        colors.surfaceContainer
+    }
+}
+
 private val MenuShadowElevation = 3.dp
 private val ItemInset = 4.dp

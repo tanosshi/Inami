@@ -15,6 +15,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.feature.shell.settings.PresetCard
 import com.tanos.inami.feature.shell.settings.activeLook
+import com.tanos.inami.model.PlayerLookSnapshot
+import com.tanos.inami.provider.DistributionChannel
+import com.tanos.inami.provider.ui.LocalProviders
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -52,6 +55,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.PlayerLookPreset
+import com.tanos.inami.model.toPlayerLook
 import com.tanos.inami.model.NavMode
 
 @Composable
@@ -235,8 +239,7 @@ private fun TabStrip(active: Color, idle: Color) {
 private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSelect: (PlayerLookPreset) -> Unit) {
     val haptic = LocalHapticController.current
     val active = remember(settings) { settings.activeLook() }
-    val looks = availablePlayerLooks()
-    val styles = remember(settings, looks) { looks.associateWith { it.applyTo(settings).playerStyle } }
+    val looks = availablePlayerLooks(LocalProviders.current.channel == DistributionChannel.PLAY)
     val listState = rememberLazyListState()
     LaunchedEffect(Unit) { active.preset?.let { looks.indexOf(it).takeIf { index -> index >= 0 } }?.let { listState.scrollToItem(it) } }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -248,10 +251,6 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
             items(looks, key = { it.name }) { preset ->
                 PresetCard(
                     title = preset.title,
-                    vendor = preset.vendor,
-                    style = styles.getValue(preset),
-                    artworkUri = artworkUri,
-                    palette = null,
                     selected = preset == active.preset,
                     onClick = {
                         if (preset != active.preset) {

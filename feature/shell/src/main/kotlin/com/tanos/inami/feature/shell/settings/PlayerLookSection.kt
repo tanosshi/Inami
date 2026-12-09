@@ -1,0 +1,215 @@
+package com.tanos.inami.feature.shell.settings
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Album
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.LinearScale
+import androidx.compose.material.icons.filled.Lyrics
+import androidx.compose.material.icons.filled.PlayCircle
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.TextFields
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VerticalAlignBottom
+import androidx.compose.material.icons.filled.VerticalAlignTop
+import androidx.compose.material.icons.filled.Waves
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.PlayerCustomAction
+import com.tanos.inami.model.PlayerLookArea
+import com.tanos.inami.model.PlayerLookSnapshot
+
+internal enum class PlayerLookSection(
+    val title: String,
+    val icon: ImageVector,
+    val area: PlayerLookArea,
+) {
+    COVER("Cover", Icons.Filled.Album, PlayerLookArea.COVER),
+    DETAILS("Details", Icons.Filled.TextFields, PlayerLookArea.DETAILS),
+    PROGRESS("Progress", Icons.Filled.LinearScale, PlayerLookArea.PROGRESS),
+    CONTROLS("Controls", Icons.Filled.PlayCircle, PlayerLookArea.CONTROLS),
+    TOP_BAR("Top bar", Icons.Filled.VerticalAlignTop, PlayerLookArea.TOP_BAR),
+    BOTTOM("Bottom row", Icons.Filled.VerticalAlignBottom, PlayerLookArea.BOTTOM),
+    ACTIONS("Actions", Icons.Filled.Apps, PlayerLookArea.ACTIONS),
+    OPTIONS("Options", Icons.Filled.Tune, PlayerLookArea.OPTIONS),
+    ;
+
+    companion object {
+        val playerSections: List<PlayerLookSection> =
+            listOf(TOP_BAR, COVER, DETAILS, PROGRESS, CONTROLS, BOTTOM, ACTIONS)
+    }
+}
+
+internal const val DragHandleHint = "The small bar above the player that hints it can be swiped down"
+
+internal val PlaceableActions: List<PlayerCustomAction> =
+    PlayerCustomAction.entries.filterNot { it == PlayerCustomAction.AMBIENCE }
+
+internal fun PlayerCustomAction.label(): String = when (this) {
+    PlayerCustomAction.LIKE -> "Like"
+    PlayerCustomAction.SLEEP_TIMER -> "Sleep timer"
+    PlayerCustomAction.LYRICS -> "Lyrics"
+    PlayerCustomAction.QUEUE -> "Queue"
+    PlayerCustomAction.SHUFFLE -> "Shuffle"
+    PlayerCustomAction.REPEAT -> "Repeat"
+    PlayerCustomAction.COMMENTS -> "Comments"
+    PlayerCustomAction.AMBIENCE -> "Ambience"
+}
+
+internal fun PlayerCustomAction.icon(): ImageVector = when (this) {
+    PlayerCustomAction.LIKE -> Icons.Filled.FavoriteBorder
+    PlayerCustomAction.SLEEP_TIMER -> Icons.Filled.Bedtime
+    PlayerCustomAction.LYRICS -> Icons.Filled.Lyrics
+    PlayerCustomAction.QUEUE -> Icons.AutoMirrored.Filled.QueueMusic
+    PlayerCustomAction.SHUFFLE -> Icons.Filled.Shuffle
+    PlayerCustomAction.REPEAT -> Icons.Filled.Repeat
+    PlayerCustomAction.COMMENTS -> Icons.AutoMirrored.Filled.Comment
+    PlayerCustomAction.AMBIENCE -> Icons.Filled.Waves
+}
+
+internal fun PlayerActionPosition.label(): String = when (this) {
+    PlayerActionPosition.HIDDEN -> "Off"
+    PlayerActionPosition.TOP_BAR -> "Top bar"
+    PlayerActionPosition.TRACK_INFO_START -> "Left of title"
+    PlayerActionPosition.TRACK_INFO -> "Right of title"
+    PlayerActionPosition.TRANSPORT_START -> "Left control"
+    PlayerActionPosition.TRANSPORT_END -> "Right control"
+    PlayerActionPosition.BOTTOM -> "Bottom row"
+}
+
+internal fun PlayerActionPosition.supportsOrdering(): Boolean = when (this) {
+    PlayerActionPosition.TOP_BAR,
+    PlayerActionPosition.TRACK_INFO_START,
+    PlayerActionPosition.TRACK_INFO,
+    PlayerActionPosition.BOTTOM,
+    -> true
+    PlayerActionPosition.HIDDEN,
+    PlayerActionPosition.TRANSPORT_START,
+    PlayerActionPosition.TRANSPORT_END,
+    -> false
+}
+
+internal fun PlayerActionPosition.isTransportSide(): Boolean =
+    this == PlayerActionPosition.TRANSPORT_START || this == PlayerActionPosition.TRANSPORT_END
+
+internal val BoardSlots: List<PlayerActionPosition> = listOf(
+    PlayerActionPosition.TOP_BAR,
+    PlayerActionPosition.TRACK_INFO,
+    PlayerActionPosition.TRANSPORT_START,
+    PlayerActionPosition.BOTTOM,
+)
+
+internal fun PlayerLookSnapshot.positionOf(action: PlayerCustomAction): PlayerActionPosition = when (action) {
+    PlayerCustomAction.LIKE -> playerLikePosition
+    PlayerCustomAction.SLEEP_TIMER -> playerSleepTimerPosition
+    PlayerCustomAction.LYRICS -> playerLyricsPosition
+    PlayerCustomAction.QUEUE -> playerQueuePosition
+    PlayerCustomAction.SHUFFLE -> playerShufflePosition
+    PlayerCustomAction.REPEAT -> playerRepeatPosition
+    PlayerCustomAction.COMMENTS -> playerCommentsPosition
+    PlayerCustomAction.AMBIENCE -> playerAmbiencePosition
+}
+
+internal fun PlayerLookSnapshot.isActionOn(action: PlayerCustomAction): Boolean = when (action) {
+    PlayerCustomAction.LIKE -> playerShowLike
+    PlayerCustomAction.SLEEP_TIMER -> playerTopShowSleepTimer
+    PlayerCustomAction.LYRICS -> playerTopShowLyrics && playerShowLyrics
+    PlayerCustomAction.QUEUE -> playerTopShowQueue
+    PlayerCustomAction.SHUFFLE -> playerShowShuffle
+    PlayerCustomAction.REPEAT -> playerShowRepeat
+    PlayerCustomAction.COMMENTS -> playerCommentButtonEnabled
+    PlayerCustomAction.AMBIENCE -> true
+}
+
+internal fun PlayerLookSnapshot.withActionEnabled(action: PlayerCustomAction, enabled: Boolean): PlayerLookSnapshot =
+    when (action) {
+        PlayerCustomAction.LIKE -> copy(playerShowLike = enabled)
+        PlayerCustomAction.SLEEP_TIMER -> copy(playerTopShowSleepTimer = enabled)
+        PlayerCustomAction.LYRICS -> copy(playerTopShowLyrics = enabled, playerShowLyrics = playerShowLyrics || enabled)
+        PlayerCustomAction.QUEUE -> copy(playerTopShowQueue = enabled)
+        PlayerCustomAction.SHUFFLE -> copy(playerShowShuffle = enabled)
+        PlayerCustomAction.REPEAT -> copy(playerShowRepeat = enabled)
+        PlayerCustomAction.COMMENTS -> copy(playerCommentButtonEnabled = enabled)
+        PlayerCustomAction.AMBIENCE -> this
+    }
+
+internal fun PlayerLookSnapshot.effectivePositionOf(action: PlayerCustomAction): PlayerActionPosition =
+    if (isActionOn(action)) positionOf(action) else PlayerActionPosition.HIDDEN
+
+/**
+ * Puts [action] in [position]. A transport side draws one action each, so an action already there moves to
+ * the bottom row instead of silently disappearing.
+ */
+internal fun PlayerLookSnapshot.withPosition(
+    action: PlayerCustomAction,
+    position: PlayerActionPosition,
+): PlayerLookSnapshot {
+    val moved = when (action) {
+        PlayerCustomAction.LIKE -> copy(playerLikePosition = position)
+        PlayerCustomAction.SLEEP_TIMER -> copy(playerSleepTimerPosition = position)
+        PlayerCustomAction.LYRICS -> copy(playerLyricsPosition = position)
+        PlayerCustomAction.QUEUE -> copy(playerQueuePosition = position)
+        PlayerCustomAction.SHUFFLE -> copy(playerShufflePosition = position)
+        PlayerCustomAction.REPEAT -> copy(playerRepeatPosition = position)
+        PlayerCustomAction.COMMENTS -> copy(playerCommentsPosition = position)
+        PlayerCustomAction.AMBIENCE -> copy(playerAmbiencePosition = position)
+    }
+    if (!position.isTransportSide()) return moved
+    val occupant = PlaceableActions.firstOrNull { it != action && moved.positionOf(it) == position }
+    return if (occupant == null) moved else moved.withPosition(occupant, PlayerActionPosition.BOTTOM)
+}
+
+internal fun PlayerLookSnapshot.withActionMoved(action: PlayerCustomAction, direction: Int): PlayerLookSnapshot {
+    val from = playerActionOrder.indexOf(action)
+    if (from < 0) return this
+    val position = positionOf(action)
+    val siblings = playerActionOrder.indices.filter { index ->
+        index != from && playerActionOrder[index] != PlayerCustomAction.AMBIENCE && positionOf(playerActionOrder[index]) == position
+    }
+    val to = if (direction < 0) {
+        siblings.lastOrNull { it < from }
+    } else {
+        siblings.firstOrNull { it > from }
+    } ?: return this
+    val order = playerActionOrder.toMutableList()
+    val other = order[to]
+    order[to] = action
+    order[from] = other
+    return copy(playerActionOrder = order)
+}
+
+internal fun PlayerLookSnapshot.actionsAt(position: PlayerActionPosition): List<PlayerCustomAction> =
+    playerActionOrder.filter { action -> action != PlayerCustomAction.AMBIENCE && effectivePositionOf(action) == position }
+
+internal fun PlayerLookSnapshot.enabledPlaceableActions(): List<PlayerCustomAction> =
+    PlaceableActions.filter { isActionOn(it) }
+
+internal fun AppSettings.positionOf(action: PlayerCustomAction): PlayerActionPosition = when (action) {
+    PlayerCustomAction.LIKE -> playerLikePosition
+    PlayerCustomAction.SLEEP_TIMER -> playerSleepTimerPosition
+    PlayerCustomAction.LYRICS -> playerLyricsPosition
+    PlayerCustomAction.QUEUE -> playerQueuePosition
+    PlayerCustomAction.SHUFFLE -> playerShufflePosition
+    PlayerCustomAction.REPEAT -> playerRepeatPosition
+    PlayerCustomAction.COMMENTS -> playerCommentsPosition
+    PlayerCustomAction.AMBIENCE -> ambience.playerPosition
+}
+
+internal fun AppSettings.isActionEnabled(action: PlayerCustomAction): Boolean = when (action) {
+    PlayerCustomAction.LIKE -> playerShowLike
+    PlayerCustomAction.SLEEP_TIMER -> playerTopShowSleepTimer
+    PlayerCustomAction.LYRICS -> playerTopShowLyrics && playerShowLyrics
+    PlayerCustomAction.QUEUE -> playerTopShowQueue
+    PlayerCustomAction.SHUFFLE -> playerShowShuffle
+    PlayerCustomAction.REPEAT -> playerShowRepeat
+    PlayerCustomAction.COMMENTS -> playerCommentButtonEnabled
+    PlayerCustomAction.AMBIENCE -> ambience.showInPlayer
+}
+
+internal fun AppSettings.effectivePositionOf(action: PlayerCustomAction): PlayerActionPosition =
+    if (isActionEnabled(action)) positionOf(action) else PlayerActionPosition.HIDDEN

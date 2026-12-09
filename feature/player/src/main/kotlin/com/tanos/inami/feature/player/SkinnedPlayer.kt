@@ -150,28 +150,6 @@ import androidx.compose.ui.unit.TextUnit
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
-// Sections (top-level declarations, file order — search the name):
-//   SkinModel
-//   SkinCallbacks
-//   SkinnedPortraitPlayer()
-//   GlassPortrait()
-//   GlassAction()
-//   GlassBottomAction()
-//   glassIcon()
-//   PlainPortrait()
-//   PlainActionRow()
-//   PlainBottomAction()
-//   PlainCircleAction()
-//   plainIcon()
-//   SectionSeparator()
-//   OneLineLyric()
-//   CoverRegion()
-//   glassTitleStyle()
-//   GlassTitleBase
-//   SeparatedActionGap
-//   plainTitleSize()
-//   GlassOutputDevice()
-//   PlainOutputDevice()
 
 internal class SkinModel(
     val state: PlayerUiState,
@@ -218,7 +196,6 @@ internal class SkinCallbacks(
     val onSkipPrevious: () -> Unit,
     val onSeekFraction: (Float) -> Unit,
     val onHeroBottom: (Dp) -> Unit,
-    /** Null when holding shuffle does nothing. */
     val onShuffleLongPress: (() -> Unit)? = null,
 ) {
     fun longPressOf(action: PlayerCustomAction): (() -> Unit)? =
@@ -232,11 +209,12 @@ internal fun SkinnedPortraitPlayer(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier = Modifier,
+    applySystemInsets: Boolean = true,
 ) {
     if (model.style.controlStyle == PlayerControlStyle.GLASS) {
-        GlassPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+        GlassPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier, applySystemInsets)
     } else {
-        PlainPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier)
+        PlainPortrait(model, callbacks, rootCoordinates, lyricsPanel, modifier, applySystemInsets)
     }
 }
 
@@ -247,6 +225,7 @@ private fun GlassPortrait(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier,
+    applySystemInsets: Boolean,
 ) {
     val state = model.state
     val song = model.song
@@ -254,7 +233,15 @@ private fun GlassPortrait(
     val context = LocalContext.current
     val openOutput = com.tanos.inami.feature.player.style.rememberOutputOpener()
     Column(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        modifier
+            .fillMaxSize()
+            .then(
+                if (applySystemInsets) {
+                    Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 20.dp)) {
@@ -461,7 +448,6 @@ private fun GlassPortrait(
                         GlassModeButton(Icons.Filled.MoreVert, "Song options", active = false, onClick = callbacks.onOpenSongOptions, modifier = Modifier.weight(1f))
                     }
                     bottom.drop(half).forEach { action -> GlassBottomAction(action, model, callbacks, Modifier.weight(1f)) }
-                    // Nothing else stretches the row: keep a lone chip pinned to its edge.
                     if (bottom.isEmpty() && !badge && route == null && !overflowInBottom && !style.outputDeviceUsesButton) {
                         Spacer(Modifier.weight(1f))
                     }
@@ -524,6 +510,7 @@ private fun PlainPortrait(
     rootCoordinates: () -> LayoutCoordinates?,
     lyricsPanel: @Composable (Modifier, Color, LyricsLook, Float) -> Unit,
     modifier: Modifier,
+    applySystemInsets: Boolean,
 ) {
     val state = model.state
     val song = model.song
@@ -531,7 +518,15 @@ private fun PlainPortrait(
     val context = LocalContext.current
     val openOutput = com.tanos.inami.feature.player.style.rememberOutputOpener()
     Column(
-        modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars),
+        modifier
+            .fillMaxSize()
+            .then(
+                if (applySystemInsets) {
+                    Modifier.windowInsetsPadding(WindowInsets.statusBars).windowInsetsPadding(WindowInsets.navigationBars)
+                } else {
+                    Modifier
+                },
+            ),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 18.dp)) {
@@ -732,7 +727,6 @@ private fun PlainActionRow(model: SkinModel, callbacks: SkinCallbacks) {
     }
     val pill: @Composable () -> Unit = {
         if (model.style.separatedBottomActions && (middle.isNotEmpty() || route != null || overflowInBottom)) {
-            // Each button stands on its own, slightly faint, so the bottom row reads lighter than the transport.
             Row(
                 Modifier.alpha(SeparatedActionAlpha),
                 horizontalArrangement = Arrangement.spacedBy(SeparatedActionGap),
