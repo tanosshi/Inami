@@ -37,6 +37,9 @@ import com.tanos.inami.playback.audio.AndroidOutputRoute
 /** [PlayerStyle.outputDeviceOnlyWithDevices] for every skin's output device, provided around the player. */
 internal val LocalOutputDeviceOnlyWithDevices = androidx.compose.runtime.staticCompositionLocalOf { false }
 
+/** Replaces the output panel opener; the look editor points at the sheet instead of the system switcher. */
+internal val LocalOutputOpener = androidx.compose.runtime.staticCompositionLocalOf<((OutputDevicePosition?) -> Unit)?> { null }
+
 /** Opens the device panel while other Inami devices are around, otherwise the system's output switcher. */
 @Composable
 internal fun rememberOutputOpener(): () -> Unit {
@@ -65,19 +68,21 @@ internal fun OutputDevice(
     look: OutputDeviceLook,
     iconButton: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    position: OutputDevicePosition? = null,
 ) {
     val haptic = LocalHapticController.current
     val remote = com.tanos.inami.app.rememberRemoteOutputChip()
     if (LocalOutputDeviceOnlyWithDevices.current && remote?.available != true) return
     // With other Inami devices around, the chip is where devices, handover and this phone's output all live.
-    val openTarget = rememberOutputOpener()
+    val systemOpener = rememberOutputOpener()
+    val openTarget: (OutputDevicePosition?) -> Unit = LocalOutputOpener.current ?: { systemOpener() }
     val open = {
         haptic.raindropSplashClean()
-        openTarget()
+        openTarget(position)
     }
     if (look == OutputDeviceLook.MATCH_BUTTONS || look == OutputDeviceLook.ICON) {
         // Skin buttons give their own press feedback.
-        iconButton { openTarget() }
+        iconButton { openTarget(position) }
         return
     }
     val motion = InamiMotion.current

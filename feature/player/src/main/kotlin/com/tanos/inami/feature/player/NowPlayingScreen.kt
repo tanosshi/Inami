@@ -393,6 +393,7 @@ fun NowPlayingScreen(
                         disc = disc,
                     )
                 },
+                position = position,
             )
         }
     }

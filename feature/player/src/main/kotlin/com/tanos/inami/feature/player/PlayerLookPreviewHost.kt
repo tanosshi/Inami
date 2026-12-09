@@ -1,10 +1,13 @@
 package com.tanos.inami.feature.player
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -15,8 +18,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -29,9 +34,15 @@ import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlayerActionPosition
+import com.tanos.inami.model.OutputDevicePosition
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.playerLyricsFontScale
+import com.tanos.inami.feature.player.style.LocalOutputDeviceOnlyWithDevices
+import com.tanos.inami.feature.player.style.LocalOutputOpener
+import com.tanos.inami.playback.analysis.WaveformData
+import com.tanos.inami.playback.analysis.placeholderWaveform
+import com.tanos.inami.playback.audio.AndroidOutputRoute
 import kotlinx.coroutines.delay
 
 /** A part of the player a tap in the preview points at. */
@@ -127,10 +138,16 @@ fun PlayerLookPreviewHost(
     // The preview answers to the look, never to the backend this install happens to be pointed at: a remote
     // connection must not hide the like, comments, sleep, ambience, shuffle or repeat the look enabled.
     val policy = remember { BackendUiPolicy() }
+    // The real player draws its output device from the live route; the preview shows the phone speaker.
+    val outputRoute = remember { AndroidOutputRoute() }
+    val waveform = remember { WaveformData(placeholderWaveform()) }
     CompositionLocalProvider(
         LocalBackendUiPolicy provides policy,
         LocalPlayerRegionReporter provides onRegion,
+        LocalOutputDeviceOnlyWithDevices provides look.playerStyle.outputDeviceOnlyWithDevices,
+        LocalOutputOpener provides { position -> onTarget(position.previewTarget()) },
     ) {
+        Box(modifier) {
         NowPlayingScreen(
             state = state,
             onNavigateUp = { onTarget(PlayerPreviewTarget.TOP_BAR) },
@@ -145,7 +162,7 @@ fun PlayerLookPreviewHost(
             onCycleRepeat = { onTarget(PlayerPreviewTarget.ACTIONS) },
             onToggleLike = { onTarget(PlayerPreviewTarget.ACTIONS) },
             onOpenSleepTimer = { onTarget(PlayerPreviewTarget.ACTIONS) },
-            modifier = modifier,
+            modifier = Modifier.fillMaxSize(),
             progressBarStyle = look.progressBarStyle,
             defaultPlayerLayout = look.defaultPlayerLayout,
             fluidProgressEnabled = look.fluidProgressEnabled,
@@ -189,12 +206,38 @@ fun PlayerLookPreviewHost(
             actionOrder = look.playerActionOrder,
             landscape = landscape,
             availableHeightDp = availableHeightDp,
+            animationSpeed = look.vendorAnimationSpeed,
+            waveform = waveform,
             style = look.playerStyle,
             palette = palette,
             audioQuality = PreviewAudioQuality,
-            outputRoute = null,
+            outputRoute = outputRoute,
         )
+            if (look.playerShowDragHandle) {
+                // The shell draws this pill above the player; the preview stands it in so the switch shows.
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 8.dp)
+                        .size(width = 36.dp, height = 4.dp)
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)),
+                )
+            }
+        }
     }
+}
+
+/** The part of the player that holds the output device at [position]. */
+private fun OutputDevicePosition?.previewTarget(): PlayerPreviewTarget = when (this) {
+    OutputDevicePosition.TOP_BAR, OutputDevicePosition.CENTER_TOP_BAR -> PlayerPreviewTarget.TOP_BAR
+    OutputDevicePosition.TRACK_INFO -> PlayerPreviewTarget.DETAILS
+    OutputDevicePosition.UNDER_PROGRESS -> PlayerPreviewTarget.PROGRESS
+    OutputDevicePosition.BOTTOM,
+    OutputDevicePosition.BOTTOM_LEFT,
+    OutputDevicePosition.BOTTOM_RIGHT,
+    null,
+    -> PlayerPreviewTarget.BOTTOM
 }
 
 /**

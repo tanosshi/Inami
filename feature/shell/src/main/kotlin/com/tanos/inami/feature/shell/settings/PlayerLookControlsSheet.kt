@@ -8,6 +8,7 @@ import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -104,7 +105,7 @@ internal fun PlayerLookControlsSheet(
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
     ) {
-        Column(Modifier.navigationBarsPadding()) {
+        Column {
             Column(Modifier.onSizeChanged { chromePx = it.height.toFloat() }) {
                 Box(
                     modifier = Modifier
@@ -144,6 +145,7 @@ internal fun PlayerLookControlsSheet(
                 }
                 header()
             }
+            if (viewportPx <= 1) Spacer(Modifier.fillMaxWidth().height(LocalLookBottomInset.current))
             if (viewportPx > 1) {
                 Box(
                     Modifier

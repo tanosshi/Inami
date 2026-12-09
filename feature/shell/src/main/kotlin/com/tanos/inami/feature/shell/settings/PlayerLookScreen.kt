@@ -20,6 +20,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -34,6 +37,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -124,7 +128,7 @@ private val HalfSheetFraction = 0.42f
 private val FullStripFraction = 0.25f
 
 /** How much of the strip the zoomed part fills, and the corner it takes while it does. */
-private const val ZoomFill = 0.92f
+private const val ZoomFill = 1f
 private val ZoomCorner = 20.dp
 
 @Composable
@@ -317,16 +321,19 @@ internal fun PlayerLookScreen(
             }
         } else {
             val screenHeight = maxHeight
+            val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             Column(Modifier.fillMaxSize()) {
                 preview(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp))
-                PlayerLookControlsSheet(
-                    stop = stop,
-                    halfHeight = screenHeight * HalfSheetFraction,
-                    fullHeight = screenHeight * (1f - FullStripFraction),
-                    onStopChange = { stop = it },
-                    header = header,
-                    body = body,
-                )
+                CompositionLocalProvider(LocalLookBottomInset provides navBottom) {
+                    PlayerLookControlsSheet(
+                        stop = stop,
+                        halfHeight = screenHeight * HalfSheetFraction,
+                        fullHeight = screenHeight * (1f - FullStripFraction),
+                        onStopChange = { stop = it },
+                        header = header,
+                        body = body,
+                    )
+                }
             }
         }
     }
@@ -475,7 +482,7 @@ private fun LookHeader(
 ) {
     Column {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
@@ -502,7 +509,7 @@ private fun LookHeader(
             FilledTonalButton(
                 onClick = onOpenGallery,
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.height(40.dp),
+                modifier = Modifier.height(48.dp),
             ) {
                 Icon(Icons.Rounded.Bookmarks, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -521,7 +528,7 @@ private fun LookHeader(
             )
         }
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LookActionGroup(
@@ -542,6 +549,10 @@ private fun LookHeader(
         }
     }
 }
+
+/** Detail-outline edges, measured from the block the player reports for that section. */
+private val HalfInset = 3.dp
+private val DetailBottomInset = 6.5.dp
 
 private val ButtonTarget = 48.dp
 private val UndoRow = 36.dp
@@ -612,6 +623,17 @@ private fun LookActionGroup(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                        },
+                        trailingIcon = if (index == 0) {
+                            {
+                                Text(
+                                    "Next",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                        } else {
+                            null
                         },
                         onClick = {
                             historyOpen = false
@@ -764,12 +786,17 @@ private fun SaveSplitButton(
                         haptic.quickClick()
                         onSave()
                     },
+                    modifier = Modifier.height(48.dp),
                 ) {
                     Text("Save", style = MaterialTheme.typography.labelLarge)
                 }
             },
             trailingButton = {
-                SplitButtonDefaults.TonalTrailingButton(checked = open, onCheckedChange = { open = it }) {
+                SplitButtonDefaults.TonalTrailingButton(
+                    checked = open,
+                    onCheckedChange = { open = it },
+                    modifier = Modifier.height(48.dp),
+                ) {
                     Icon(
                         Icons.Rounded.ExpandMore,
                         contentDescription = "More save options",
@@ -815,7 +842,7 @@ private fun PreviewStateButton(
             onClick = { open = true },
             contentPadding = PaddingValues(horizontal = 12.dp),
             modifier = Modifier
-                .height(40.dp)
+                .height(48.dp)
                 .semantics { contentDescription = "Preview state: ${if (playing) "playing" else "paused"}" },
         ) {
             Icon(
@@ -824,7 +851,7 @@ private fun PreviewStateButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(if (playing) "Playing" else "Paused", style = MaterialTheme.typography.labelLarge)
+            Text(if (playing) "Pause preview" else "Play preview", style = MaterialTheme.typography.labelLarge)
         }
         InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
@@ -872,6 +899,7 @@ private fun LookSectionChips(
     ) {
         items(sections, key = { it.name }) { item ->
             FilterChip(
+                shape = CircleShape,
                 selected = item == selected,
                 onClick = {
                     if (item != selected) {
@@ -906,14 +934,14 @@ private fun LookBody(
         modifier = modifier
             .fillMaxWidth()
             .verticalScroll(scroll)
-            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp + LocalLookBottomInset.current),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 section.title,
                 style = MaterialTheme.typography.titleSmallEmphasized,
-                modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
+                modifier = Modifier.weight(1f),
             )
             TextButton(
                 onClick = {
@@ -921,6 +949,7 @@ private fun LookBody(
                     editor.commit { it.resetArea(section.area) }
                 },
                 enabled = !editor.look.sectionIsDefault(section.area),
+                contentPadding = PaddingValues(horizontal = 0.dp),
                 modifier = Modifier.semantics {
                     contentDescription = "Restore the ${section.title} section to its defaults"
                 },
@@ -1011,7 +1040,10 @@ private fun PreviewFrame(
         }
         Box(
             modifier = if (zoomed) {
-                Modifier.fillMaxSize().clip(RoundedCornerShape(ZoomCorner))
+                Modifier
+                    .fillMaxSize()
+                    .clip(RoundedCornerShape(ZoomCorner))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             } else {
                 Modifier
                     .requiredSize(frameWidth * fit, frameHeight * fit)
@@ -1067,13 +1099,24 @@ private fun PreviewFrame(
             val stroke = with(LocalDensity.current) { 2.dp.toPx() }
             val inset = with(LocalDensity.current) { 4.dp.toPx() }
             val edge = with(LocalDensity.current) { 4.dp.toPx() }
-            val padded = outlined.inflate(inset)
-            // The details block sits right under the lyric line; start the outline below that line instead of on it.
-            val drop = if (outline == PlayerLookSection.DETAILS) inset * 1.5f else 0f
+            // The details block carries its own uneven padding, so its outline takes per-edge values that
+            // land the same distance from the glyphs on every side.
+            val half = with(LocalDensity.current) { HalfInset.toPx() }
+            val detailBottom = with(LocalDensity.current) { DetailBottomInset.toPx() }
+            val padded = if (outline == PlayerLookSection.DETAILS) {
+                Rect(
+                    left = outlined.left - half,
+                    top = outlined.top + half,
+                    right = outlined.right + half,
+                    bottom = outlined.bottom - detailBottom,
+                )
+            } else {
+                outlined.inflate(inset)
+            }
             // The outline keeps its breathing room, but never grows past the frame it belongs to.
             val box = Rect(
                 left = maxOf(padded.left, frameRect.left + stroke + edge),
-                top = maxOf(padded.top + drop, frameRect.top + stroke + edge),
+                top = maxOf(padded.top, frameRect.top + stroke + edge),
                 right = minOf(padded.right, frameRect.right - stroke - edge),
                 bottom = minOf(padded.bottom, frameRect.bottom - stroke - edge),
             )

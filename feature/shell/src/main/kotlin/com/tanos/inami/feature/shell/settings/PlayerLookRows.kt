@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
@@ -69,6 +70,9 @@ private val GroupGap = 2.dp
 
 /** Where the group a row belongs to sits in the window, so the first and last rows can take the large corner. */
 private val LocalLookGroupBounds = androidx.compose.runtime.staticCompositionLocalOf { Rect.Zero }
+
+/** Room under the sheet's content for the navigation bar; the sheet gives the list its full height back. */
+internal val LocalLookBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
 /** Tells the screen a slider is under the finger, so the sheet can give the preview its room back. */
 internal val LocalLookSliderDrag = androidx.compose.runtime.staticCompositionLocalOf<(Boolean) -> Unit> { {} }
@@ -152,7 +156,7 @@ private fun RowTitle(title: String, modified: Boolean, onReset: (() -> Unit)?, e
             modifier = Modifier.weight(1f),
         )
         if (modified && onReset != null) {
-            IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onReset, modifier = Modifier.size(32.dp).offset(x = 7.dp)) {
                 Icon(
                     Icons.Rounded.RestartAlt,
                     contentDescription = "Restore $title to its default",
@@ -210,7 +214,7 @@ internal fun LookSwitch(
             Column(Modifier.weight(1f)) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.bodyLarge,
+                    style = MaterialTheme.typography.titleSmall,
                     color = if (enabled) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 val note = disabledReason ?: supporting
@@ -227,7 +231,7 @@ internal fun LookSwitch(
                 }
             }
             if (modified && onReset != null) {
-                IconButton(onClick = onReset, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onReset, modifier = Modifier.size(32.dp).offset(x = 7.dp)) {
                     Icon(
                         Icons.Rounded.RestartAlt,
                         contentDescription = "Restore $title to its default",
