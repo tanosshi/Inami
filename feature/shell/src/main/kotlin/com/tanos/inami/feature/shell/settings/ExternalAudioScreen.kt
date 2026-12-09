@@ -86,7 +86,6 @@ class ExternalAudioSettingsViewModel @Inject constructor(
         initialValue = ExternalAudioUiState(settings = AppSettings().externalAudio),
     )
 
-    /** Playhead-aligned meters; only computed by the audio thread while this is collected. */
     val levels: StateFlow<AudioLevels> = pipelineMonitor.levels
 
     init {
@@ -105,6 +104,8 @@ class ExternalAudioSettingsViewModel @Inject constructor(
     override fun requestPermission(deviceId: String) = externalAudioManager.requestPermission(deviceId)
 
     override fun probe(deviceId: String) = externalAudioManager.probe(deviceId)
+
+    override fun checkOwnership() = externalAudioManager.checkOwnership()
 
     override fun setMode(value: ExternalAudioMode) = updateSettings { it.copy(mode = value) }
 
@@ -188,7 +189,6 @@ class ExternalAudioSettingsViewModel @Inject constructor(
         message.value = null
     }
 
-    /** Each change is applied to the stored settings inside one DataStore transaction. */
     private fun updateSettings(transform: (ExternalAudioSettings) -> ExternalAudioSettings) {
         viewModelScope.launch { settingsRepository.updateExternalAudio(transform) }
     }

@@ -74,39 +74,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
-// Sections (top-level declarations, file order — search the name):
-//   ExternalAudioActions
-//   ExternalAudioSettingsSection()
-//   ExternalAudioOutputSettings()
-//   PhoneAudioSettings()
-//   FullLevelRequest
-//   UsbDacSettings()
-//   DsdConversionRows()
-//   DecodingRows()
-//   ResamplerQualityChoice()
-//   FullLevelWarning()
-//   DacDeviceRow()
-//   DacPicker()
-//   DiagnosticsPanel()
-//   DacCapabilities()
-//   signalStages()
-//   resampleCause()
-//   channelsLabel()
-//   loudness()
-//   outputSummary()
-//   deviceStatus()
-//   clockLabel()
-//   label()
-//   userMessage()
-//   VERIFIED_LEVELS
-//   FIXED_RATES
-//   RATE_LIMITS
 
 interface ExternalAudioActions {
     fun refresh()
     fun selectDevice(deviceId: String)
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
+    fun checkOwnership()
     fun setMode(value: ExternalAudioMode)
     fun setMaxSampleRate(value: Int?)
     fun setUsbOutputMethod(value: UsbOutputMethod)
@@ -138,11 +112,6 @@ interface ExternalAudioActions {
     fun pollStreamStats()
 }
 
-/**
- * External Audio, emitted as children of a [SettingsGroupedColumn]: a live hero summary, the output
- * choice, then only the settings that apply to that output. Phone audio shows speaker/Bluetooth
- * controls; USB DAC shows the device, sound and connection controls.
- */
 @Composable
 internal fun ExternalAudioSettingsSection(
     state: ExternalAudioUiState,
@@ -286,6 +255,7 @@ private fun UsbDacSettings(
     if (!profile.checked) {
         SettingsNote("Connect the DAC to check what it supports")
     }
+    DacOwnershipCard(state, actions)
     ChoiceRow(
         title = "Output method",
         subtitle = when (settings.usbOutputMethod) {
@@ -643,6 +613,48 @@ private fun FullLevelWarning(text: String, onConfirm: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+private fun DacOwnershipCard(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+) {
+    val diagnostics = state.live.diagnostics
+    val context = androidx.compose.ui.platform.LocalContext.current
+    SettingsSubheader("DAC ownership")
+    SettingsNote(
+        diagnostics.ownershipReport
+            ?: "Check which driver holds the DAC. Android's USB audio can hold it while Dolby Atmos or surround processing is on.",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilledTonalButton(
+            onClick = actions::checkOwnership,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Check DAC") }
+        TextButton(
+            onClick = { actions.setUsbOutputMethod(UsbOutputMethod.ANDROID_DRIVER) },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Use Android's driver") }
+    }
+    if (diagnostics.halBusy) {
+        SettingsNote(
+            "Android's USB audio is using the DAC. Retry the check, use Android's driver, " +
+                "or turn off USB audio routing in Developer options.",
+            MaterialTheme.colorScheme.error,
+        )
+        TextButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                    )
+                }
+            },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Open Developer options") }
+    }
+    diagnostics.halReport?.let { SettingsNote(it) }
+}
+
+@Composable
 private fun DacDeviceRow(
     state: ExternalAudioUiState,
     selected: UsbAudioDeviceInfo?,
@@ -741,7 +753,6 @@ private fun DiagnosticsPanel(
     AnimatedVisibility(expanded) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (directMode) {
-                // Native stream counters are pushed on writes; poll so the numbers tick smoothly.
                 LaunchedEffect(Unit) {
                     while (true) {
                         actions.pollStreamStats()
@@ -1039,7 +1050,6 @@ private fun channelsLabel(count: Int): String = when (count) {
     else -> "$count channels"
 }
 
-/** Perceived loudness 0..1 from the loudest channel's RMS, for the hero badge. */
 internal fun AudioLevels.loudness(): Float {
     val loudest = rms.maxOrNull() ?: 0f
     if (loudest <= 0f) return 0f
