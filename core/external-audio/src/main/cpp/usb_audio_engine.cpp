@@ -46,7 +46,7 @@ void reset_urb(usbdevfs_urb* urb) {
     }
 }
 
-}  // namespace
+}
 
 struct UsbAudioEngine::UrbSlot {
     std::unique_ptr<uint8_t[]> storage;
@@ -127,19 +127,26 @@ int UsbAudioEngine::initialize() {
     }
 
     const bool uac2 = config_.clock.class_version >= 0x0200;
+    // Kotlin force-claims on the same file description before the engine starts; claiming again would fail
+    auto pre_claimed = [this](int interface_number) {
+        return std::find(config_.pre_claimed_interfaces.begin(), config_.pre_claimed_interfaces.end(),
+                         interface_number) != config_.pre_claimed_interfaces.end();
+    };
     if (uac2 && config_.clock.control_interface != config_.interface_number) {
         // Best effort: when the AudioControl interface stays with the kernel the clock controls may
         // still be reachable, and configure_clock reports a definite failure.
-        control_claimed_ = usb::claim_interface(fd_, config_.clock.control_interface, control_detached_) == 0;
+        control_claimed_ = pre_claimed(config_.clock.control_interface) ||
+            usb::claim_interface(fd_, config_.clock.control_interface, control_detached_) == 0;
     }
-    int result = usb::claim_interface(fd_, config_.interface_number, streaming_detached_);
+    int result = pre_claimed(config_.interface_number)
+        ? 0
+        : usb::claim_interface(fd_, config_.interface_number, streaming_detached_);
     if (result != 0) {
         release_interfaces();
         return result;
     }
     streaming_claimed_ = true;
 
-    // UAC1 (and quirked UAC2) devices take the rate after the alternate setting is selected; UAC2 before.
     const bool interface_first = !uac2 || (quirks & usb::quirk::kInterfaceFirst);
     usb::ClockRoute route = config_.clock;
     route.endpoint_address = config_.endpoint_address;
@@ -208,9 +215,11 @@ int UsbAudioEngine::initialize() {
 
 int UsbAudioEngine::setup_implicit_feedback() {
     const int capture_interface = config_.implicit_interface;
-    // A capture endpoint on the playback interface itself already runs on the selected alternate setting.
     if (capture_interface != config_.interface_number) {
-        const int claimed = usb::claim_interface(fd_, capture_interface, capture_detached_);
+        const bool pre_claimed = std::find(config_.pre_claimed_interfaces.begin(),
+                                           config_.pre_claimed_interfaces.end(),
+                                           capture_interface) != config_.pre_claimed_interfaces.end();
+        const int claimed = pre_claimed ? 0 : usb::claim_interface(fd_, capture_interface, capture_detached_);
         if (claimed != 0) return claimed;
         capture_claimed_ = true;
         const int selected = usb::set_alternate_setting(fd_, capture_interface, config_.implicit_alternate_setting,
@@ -319,7 +328,6 @@ void UsbAudioEngine::push_float(const float* samples, size_t frames) {
     written_frames_.fetch_add(static_cast<int64_t>(frames));
 }
 
-// Volume is applied as packets leave for the DAC, not before the ring buffer, so a change is heard within a few
 // milliseconds instead of after the whole buffer. A short one-pole ramp keeps changes click-free.
 void UsbAudioEngine::apply_output_gain(uint8_t* data, size_t frames) {
     const float target = target_volume_.load();
@@ -424,7 +432,6 @@ std::vector<int64_t> UsbAudioEngine::stats() const {
     values[kStatHighSpeed] = high_speed_ ? 1 : 0;
     int readback = 0;
     {
-        // The live control read is the watchdog's job; stats stay free of USB traffic on the writer's thread.
         std::lock_guard<std::mutex> lock(clock_mutex_);
         readback = clock_outcome_.readback_rate;
     }
@@ -454,7 +461,6 @@ int UsbAudioEngine::clock_readback_rate() {
 int UsbAudioEngine::repair_clock() {
     std::lock_guard<std::mutex> lock(clock_mutex_);
     if (fd_ < 0) return -EBADF;
-    // configure_clock only writes when the rate differs, which is exactly the drift case.
     usb::ControlDelayScope delays(config_.clock.quirks);
     usb::ClockOutcome outcome;
     const int result = usb::configure_clock(fd_, clock_route_, config_.output_rate, &outcome);
@@ -498,7 +504,6 @@ void UsbAudioEngine::fill_slot(UrbSlot& slot, bool deliver_audio) {
             copied = ring_.read(destination, bytes);
             const size_t copied_frames = copied / frame_bytes;
             if (copied < bytes && !draining_.load()) {
-                // One episode per hole, not one per starved packet.
                 if (!hole_active_) {
                     hole_active_ = true;
                     underruns_.fetch_add(1);
@@ -549,7 +554,6 @@ size_t UsbAudioEngine::fade_out_hole(uint8_t* destination, size_t frames) {
     const size_t slot_bytes = static_cast<size_t>(config_.slot.bytes);
     const size_t frame_bytes = static_cast<size_t>(output_frame_bytes_);
     for (size_t frame = 0; frame < faded; ++frame) {
-        // The first hole frame continues at the last frame's level and decays to silence.
         const float gain = static_cast<float>(fade_out_frames_remaining_) / total;
         for (int c = 0; c < channels; ++c) {
             const uint8_t* source = last_output_frame_.data() + static_cast<size_t>(c) * slot_bytes;
@@ -719,7 +723,6 @@ void UsbAudioEngine::inspect_capture(CaptureSlot& slot) {
     }
     const int64_t value = usb::implicit_feedback_q16(frames, packets, capture_intervals_per_second_,
                                                      intervals_per_second_);
-    // Capture streams start with empty packets; only a plausible rate steers playback.
     if (feedback_decoder_.plausible(value)) accept_feedback(value);
 }
 
@@ -841,7 +844,6 @@ void UsbAudioEngine::release_interfaces() {
     }
     if (streaming_claimed_) {
         usb::set_alternate_setting(fd_, config_.interface_number, 0);
-        // Kernel drivers are handed back later by Kotlin once the DAC idles, so back-to-back
         // streams (gapless rate changes) never bounce Android's USB audio routing.
         usb::release_interface(fd_, config_.interface_number, false);
         streaming_claimed_ = false;
@@ -864,4 +866,4 @@ void UsbAudioEngine::release() {
     }
 }
 
-}  // namespace inami::audio
+}

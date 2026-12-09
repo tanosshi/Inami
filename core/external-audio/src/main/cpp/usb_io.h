@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace inami::usb {
@@ -10,10 +11,8 @@ int duplicate_fd(int fd);
 
 bool is_high_speed(int fd);
 
-/**
- * Quirk delays for every control request on this thread while in scope (CTL_MSG_DELAY*), mirroring
- * snd_usb_ctl_msg_quirk. Probe and stream setup each open one around their control traffic.
- */
+std::string interface_owner(int fd, int interface_number);
+
 class ControlDelayScope {
 public:
     explicit ControlDelayScope(int quirks);
@@ -32,7 +31,6 @@ private:
  */
 int claim_interface(int fd, int interface_number, bool& detached);
 
-// Releases the interface and hands it back to the kernel driver when one was detached.
 void release_interface(int fd, int interface_number, bool reattach);
 
 int set_alternate_setting(int fd, int interface_number, int alternate_setting, int quirks = 0);
@@ -43,11 +41,9 @@ struct ClockRange {
     uint32_t resolution;
 };
 
-// UAC1: sampling frequency is an endpoint control.
 int uac1_set_sample_rate(int fd, int endpoint_address, int sample_rate);
 int uac1_get_sample_rate(int fd, int endpoint_address);
 
-// UAC2: sampling frequency lives on clock source entities behind the AudioControl interface.
 int uac2_get_rate_ranges(int fd, int control_interface, int clock_id, std::vector<ClockRange>& out);
 int uac2_set_sample_rate(int fd, int control_interface, int clock_id, int sample_rate);
 int uac2_get_sample_rate(int fd, int control_interface, int clock_id);
@@ -63,13 +59,10 @@ struct ClockRoute {
     int clock_selector_pin = 0;
     int clock_selector_pins = 0;
     int endpoint_address = 0;
-    // inami::usb::clock_flag bits.
     int flags = 0;
-    // inami::usb::quirk bits.
     int quirks = 0;
 };
 
-// Things Linux only warns about; recorded so diagnostics can show them.
 struct ClockOutcome {
     int readback_rate = 0;
     bool readback_mismatch = false;
@@ -86,4 +79,4 @@ struct ClockOutcome {
  */
 int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutcome* outcome = nullptr);
 
-}  // namespace inami::usb
+}

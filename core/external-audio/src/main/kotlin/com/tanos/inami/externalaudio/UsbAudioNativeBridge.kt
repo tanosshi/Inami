@@ -54,6 +54,7 @@ internal object UsbAudioNativeBridge {
         capabilities: UsbAudioCapabilities,
         request: UsbDirectStreamRequest,
         profile: NativeBufferProfile,
+        claimedInterfaces: IntArray = IntArray(0),
     ): NativeOpenResult {
         if (!available) return NativeOpenResult(0L, ERROR_NATIVE_UNAVAILABLE)
         val plan = request.plan
@@ -85,12 +86,27 @@ internal object UsbAudioNativeBridge {
         config[Config.KEEP_ALIVE] = if (request.keepAliveWhilePaused) 1 else 0
         config[Config.DOP] = if (request.pcm.dop) 1 else 0
         val status = IntArray(1)
-        val handle = nativeOpen(fileDescriptor, config, status)
+        val handle = nativeOpen(fileDescriptor, config, status, claimedInterfaces)
         return if (handle != 0L) {
             NativeOpenResult(handle, 0)
         } else {
             NativeOpenResult(0L, status[0].takeIf { it != 0 } ?: ERROR_NATIVE_FAILURE)
         }
+    }
+
+    fun claimInterfaces(fileDescriptor: Int, interfaces: IntArray): IntArray =
+        if (available && interfaces.isNotEmpty()) nativeClaimInterfaces(fileDescriptor, interfaces) else IntArray(0)
+
+    fun releaseInterfaces(fileDescriptor: Int, interfaces: IntArray, reattach: Boolean) {
+        if (available && interfaces.isNotEmpty()) nativeReleaseInterfaces(fileDescriptor, interfaces, reattach)
+    }
+
+    fun interfaceOwners(fileDescriptor: Int, interfaces: IntArray): Map<Int, String> {
+        if (!available || interfaces.isEmpty()) return emptyMap()
+        val owners = runCatching { nativeInterfaceOwners(fileDescriptor, interfaces) }.getOrNull() ?: return emptyMap()
+        return interfaces.indices.mapNotNull { index ->
+            owners.getOrNull(index)?.takeIf(String::isNotBlank)?.let { interfaces[index] to it }
+        }.toMap()
     }
 
     fun claimedInterfaces(format: UsbAudioFormat): IntArray = listOfNotNull(
@@ -104,7 +120,6 @@ internal object UsbAudioNativeBridge {
         return nativeWrite(handle, buffer, buffer.position(), buffer.remaining())
     }
 
-    /** Expands UAC2 GET RANGE triplets into the discrete rates worth offering. */
     fun expandRanges(ranges: List<ClockRange>): Set<Int> = buildSet {
         for (range in ranges) {
             if (range.minimum <= 0 || range.maximum < range.minimum) continue
@@ -150,10 +165,8 @@ internal object UsbAudioNativeBridge {
     external fun nativeIsDrained(handle: Long): Boolean
     external fun nativeStats(handle: Long): LongArray
 
-    /** The rate the DAC's clock is actually running at; 0 when the control is not readable. */
     external fun nativeClockReadback(handle: Long): Int
 
-    /** Re-programs the clock to the stream's rate; returns the fresh readback or a negative errno. */
     external fun nativeRepairClock(handle: Long): Int
 
     private external fun nativeProbe(
@@ -165,7 +178,18 @@ internal object UsbAudioNativeBridge {
 
     private external fun nativeDriverVersion(): String
 
-    private external fun nativeOpen(fileDescriptor: Int, config: IntArray, status: IntArray): Long
+    private external fun nativeOpen(
+        fileDescriptor: Int,
+        config: IntArray,
+        status: IntArray,
+        claimedInterfaces: IntArray,
+    ): Long
+
+    private external fun nativeClaimInterfaces(fileDescriptor: Int, interfaces: IntArray): IntArray
+
+    private external fun nativeReleaseInterfaces(fileDescriptor: Int, interfaces: IntArray, reattach: Boolean)
+
+    private external fun nativeInterfaceOwners(fileDescriptor: Int, interfaces: IntArray): Array<String>
 
     private external fun nativeReattachKernelDrivers(fileDescriptor: Int, interfaces: IntArray)
 
@@ -196,7 +220,6 @@ internal object UsbAudioNativeBridge {
         val clockSourceRates: Map<Int, Set<Int>>,
     )
 
-    /** Stream description handed to native code; indexes match ConfigField in jni_bridge.cpp. */
     internal object Config {
         const val INTERFACE = 0
         const val ALTERNATE = 1
@@ -234,7 +257,6 @@ internal object UsbAudioNativeBridge {
         const val SOURCE_CHANNELS = 33
         const val SIZE = 34
 
-        // Bits of CLOCK_FLAGS, matching clock_flag in usb_quirks.h.
         const val SOURCE_FREQUENCY_WRITABLE = 1 shl 0
         const val SOURCE_VALIDITY_READABLE = 1 shl 1
         const val SELECTOR_READABLE = 1 shl 2
@@ -283,7 +305,6 @@ internal object UsbAudioNativeBridge {
         }
     }
 
-    // Layouts shared with jni_bridge.cpp / usb_audio_engine.h.
     private const val PROBE_CODE = 0
     private const val PROBE_CLAIMED = 1
     private const val PROBE_ALTERNATE = 2

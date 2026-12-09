@@ -4,11 +4,9 @@ import com.tanos.inami.model.DsdPcmRate
 
 data class DacSupportProfile(
     val deviceName: String,
-    /** False until USB access is granted and the silent probe has run; nothing is ruled out before then. */
     val checked: Boolean,
     val directUnavailableReason: String?,
     val nativeRates: Map<Int, Int>,
-    /** False when neither descriptors nor the probe list rates; the engine then verifies each rate on open. */
     val ratesKnown: Boolean,
     val maxBitDepth: Int,
     val dopDsdRates: Set<Int>,
@@ -87,6 +85,8 @@ data class DacSupportProfile(
                 }
             }
             val verified = device.supportLevel in VERIFIED_LEVELS
+            // Android's HAL holding the DAC is a temporary state, never a verdict on the device.
+            if (device.error == ExternalAudioError.DeviceBusy) return notChecked(name, maxRateHz)
             val probed = capabilities.alternateProbes.isNotEmpty()
             if (!verified && !probed) {
                 return notChecked(name, maxRateHz).copy(

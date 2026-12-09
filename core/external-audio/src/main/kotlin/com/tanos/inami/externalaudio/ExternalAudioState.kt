@@ -49,21 +49,17 @@ data class UsbAudioFormat(
     val sampleRatesHz: Set<Int>,
     val usbAudioClassVersion: Int?,
     val audioControlInterfaceNumber: Int? = null,
-    /** Every UAC2 clock source this alternate setting can be clocked from. */
     val clockPaths: List<UsbClockPath> = emptyList(),
-    /** UAC1 continuous sampling-frequency range, when the descriptor declares one. */
     val continuousRateRange: IntRange? = null,
     val endpointAttributes: Int = 0,
     val feedbackEndpointAddress: Int? = null,
     val feedbackMaximumPacketSize: Int = 0,
     val feedbackInterval: Int = 0,
     val implicitFeedback: UsbImplicitFeedback? = null,
-    /** UAC1: the endpoint accepts SET_CUR sampling frequency; without it the rate is fixed by the alternate setting. */
     val sampleRateControl: Boolean = true,
 ) {
     val clockSourceId: Int? get() = clockPaths.firstOrNull()?.clockSourceId
 
-    /** Endpoint synchronisation type from bmAttributes: 0 none, 1 asynchronous, 2 adaptive, 3 synchronous. */
     val syncType: Int get() = (endpointAttributes shr 2) and 0x3
 
     val bytesPerFrame: Int get() = channelCount * subslotSizeBytes
@@ -142,7 +138,6 @@ data class UsbAudioCapabilities(
     val hasNativeDsdAlternate: Boolean
         get() = nonPcmAlternates.any { it.kind == UsbNonPcmKind.RAW_DSD || it.kind == UsbNonPcmKind.VENDOR_DSD }
 
-    /** True when the DAC has separate oscillators (or a selector) for the 44.1 and 48 kHz families. */
     val hasDualClockFamilies: Boolean
         get() = clockSourceRates.size >= 2 ||
             formats.any { format -> format.clockPaths.any { it.selectorId > 0 } }
@@ -223,6 +218,12 @@ data class UsbAudioDiagnostics(
     val exclusiveReason: String? = null,
     val lastError: ExternalAudioError? = null,
     val lastEvent: String = "External audio idle",
+    val ownershipReport: String? = null,
+    /** USB outputs Android currently reports, with their encodings and rates. */
+    val halReport: String? = null,
+    val effectSessions: String? = null,
+    /** True when Android's USB audio HAL held the DAC during the last claim attempt. */
+    val halBusy: Boolean = false,
 )
 
 data class ExternalAudioState(

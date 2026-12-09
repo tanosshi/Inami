@@ -62,7 +62,14 @@ bool bound_to_kernel_driver(int fd, int interface_number) {
     return std::strcmp(query.driver, "usbfs") != 0;
 }
 
-}  // namespace
+}
+
+std::string interface_owner(int fd, int interface_number) {
+    usbdevfs_getdriver query{};
+    query.interface = static_cast<unsigned int>(interface_number);
+    if (ioctl(fd, USBDEVFS_GETDRIVER, &query) != 0) return {};
+    return std::string(query.driver);
+}
 
 int negative_errno() {
     return errno == 0 ? -EIO : -errno;
@@ -235,7 +242,6 @@ int uac2_get_clock_selector(int fd, int control_interface, int selector_id) {
 
 namespace {
 
-// clock.c set_sample_rate_v1: only endpoints with the sampling-frequency control are programmed, and a readback
 // that disagrees (or fails) is logged by Linux and ignored.
 int configure_uac1(int fd, const ClockRoute& route, int sample_rate, ClockOutcome& outcome) {
     if (route.endpoint_address <= 0) return 0;
@@ -252,7 +258,6 @@ int configure_uac1(int fd, const ClockRoute& route, int sample_rate, ClockOutcom
     return 0;
 }
 
-// clock.c uac_clock_selector_set_val: write the pin, then insist the selector reads back what was written.
 int select_clock_pin(int fd, const ClockRoute& route, ClockOutcome& outcome) {
     if (route.clock_selector_id <= 0 || route.clock_selector_pin <= 0) return 0;
     const bool described = route.flags & clock_flag::kDescribed;
@@ -288,11 +293,9 @@ bool clock_source_valid(int fd, const ClockRoute& route) {
         if (std::chrono::steady_clock::now() >= deadline) break;
         std::this_thread::sleep_for(kClockPollInterval);
     }
-    // uac_clock_source_is_valid_quirk: a single-rate internal clock is trusted even when it reports invalid.
     return (route.flags & clock_flag::kSourceInternalFixed) && (route.flags & clock_flag::kSingleRate);
 }
 
-// clock.c set_sample_rate_v2v3.
 int configure_uac2(int fd, const ClockRoute& route, int sample_rate, ClockOutcome& outcome) {
     int result = select_clock_pin(fd, route, outcome);
     if (result != 0) return result;
@@ -326,7 +329,7 @@ int configure_uac2(int fd, const ClockRoute& route, int sample_rate, ClockOutcom
     return 0;
 }
 
-}  // namespace
+}
 
 int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutcome* outcome) {
     ClockOutcome local;
@@ -337,4 +340,4 @@ int configure_clock(int fd, const ClockRoute& route, int sample_rate, ClockOutco
     return configure_uac2(fd, route, sample_rate, result);
 }
 
-}  // namespace inami::usb
+}

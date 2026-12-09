@@ -43,7 +43,6 @@ internal class InamiAudioOutputProvider(
 ) : AudioOutputProvider {
     private val androidProvider = AudioTrackAudioOutputProvider.Builder(context).build()
     private val listeners = CopyOnWriteArraySet<AudioOutputProvider.Listener>()
-    // Media3 releases the output on every flush (each seek) and rebuilds it from the same config object, so a
     // direct route must stay known for as long as its config is in use, not only for the first output.
     private val routes = ArrayDeque<Route>()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -84,7 +83,7 @@ internal class InamiAudioOutputProvider(
                     .setIsTunneling(false)
                     .setIsOffload(false)
                     .setBufferSize(bufferFrames(decision.streamRequest.bufferProfile, pcm) * pcm.bytesPerFrame)
-                    .setAudioAttributes(formatConfig.audioAttributes)
+                    .setAudioAttributes(directAudioAttributes(formatConfig.audioAttributes))
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
                     .setUsePlaybackParameters(false)
@@ -103,7 +102,7 @@ internal class InamiAudioOutputProvider(
                     .setIsTunneling(false)
                     .setIsOffload(false)
                     .setBufferSize(bufferFrames(UsbBufferProfile.LOW_LATENCY, pcm) * pcm.bytesPerFrame)
-                    .setAudioAttributes(formatConfig.audioAttributes)
+                    .setAudioAttributes(directAudioAttributes(formatConfig.audioAttributes))
                     .setAudioSessionId(C.AUDIO_SESSION_ID_UNSET)
                     .setVirtualDeviceId(C.INDEX_UNSET)
                     .setUsePlaybackParameters(false)
@@ -184,8 +183,6 @@ internal class InamiAudioOutputProvider(
         val config = route.config
         val snapshot = coordinator.snapshot.value
         val settings = snapshot.appSettings.externalAudio
-        // An unplugged DAC is a route change, not a fault: playback moves to the phone and the route returns to
-        // the DAC on its own once it is plugged back in.
         val attached = snapshot.externalState.devices.any {
             it.id == snapshot.externalState.selectedDeviceId
         }
@@ -222,7 +219,6 @@ internal class InamiAudioOutputProvider(
     }
 
     // Android's USB driver needs the DAC's interfaces back from Inami and a moment to bring the card up; music must
-    // not start on the phone speaker in between.
     private fun handOverToAndroidDriver() {
         externalAudioManager.releaseToAndroid()
         val state = externalAudioManager.state.value
@@ -335,6 +331,15 @@ internal class InamiAudioOutputProvider(
             dspTransparent = isDspTransparent(),
         )
     }
+
+    /** Direct USB owns the samples: never let the platform spatializer mix or widen the stream. */
+    private fun directAudioAttributes(attributes: androidx.media3.common.AudioAttributes) =
+        androidx.media3.common.AudioAttributes.Builder()
+            .setUsage(attributes.usage)
+            .setContentType(attributes.contentType)
+            .setFlags(attributes.flags)
+            .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_NEVER)
+            .build()
 
     private fun bufferFrames(profile: UsbBufferProfile, pcm: UsbPcmRequest): Int =
         when (profile) {

@@ -11,13 +11,13 @@ interface ExternalAudioManager {
     fun restorePreferredDevice(deviceId: String): Boolean
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
+    fun checkOwnership()
     /** Plans delivery to the selected DAC, or null when it cannot take the stream directly. */
     fun planOutput(request: UsbPcmRequest, targetRateHz: Int, allowResampling: Boolean): UsbOutputPlan?
     @Throws(ExternalAudioStreamException::class)
     fun openDirectStream(request: UsbDirectStreamRequest): ExternalAudioStream
     fun closeActiveStream()
     fun releaseToAndroid()
-    /** Refreshes live stream counters for diagnostics; cheap and safe to call repeatedly. */
     fun pollStreamStats()
     fun updateRoutingDiagnostics(
         bitPerfectRequested: Boolean,

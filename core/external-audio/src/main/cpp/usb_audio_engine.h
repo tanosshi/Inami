@@ -29,7 +29,6 @@ struct EngineConfig {
     int interval = 1;
     int feedback_endpoint_address = 0;
     int feedback_maximum_packet_size = 0;
-    // Capture stream that paces playback when the DAC has no feedback endpoint (implicit feedback).
     int implicit_interface = -1;
     int implicit_alternate_setting = 0;
     int implicit_endpoint_address = 0;
@@ -50,9 +49,10 @@ struct EngineConfig {
     bool keep_alive_while_paused = true;
     // DoP silence must be idle frames, not PCM zeros, or the DAC drops out of DSD mode.
     bool dop = false;
+    // Interfaces Kotlin already force-claimed on the same file description; the engine must not claim them again.
+    std::vector<int> pre_claimed_interfaces;
 };
 
-// Indexes of the stats array returned to Kotlin.
 enum StatIndex : int {
     kStatWrittenFrames = 0,
     kStatPlayedFrames,
@@ -89,12 +89,10 @@ public:
 
     int initialize();
 
-    // Consumes source PCM; returns bytes accepted (whole frames only) or a negative errno.
     int64_t write(const uint8_t* source, size_t length);
     void play();
     void pause();
     void flush();
-    // Plays out everything already written, then idles.
     void drain();
     void release();
     void set_volume(float volume);
@@ -105,9 +103,7 @@ public:
     bool drained() const { return drained_.load(); }
     std::vector<int64_t> stats() const;
 
-    // Live read of the clock the DAC is actually running at; 0 when the control is not readable.
     int clock_readback_rate();
-    // Re-programs the clock to the stream's rate and returns the fresh readback, or a negative errno.
     int repair_clock();
 
 private:
@@ -125,7 +121,6 @@ private:
     bool should_stream() const;
     void fill_slot(UrbSlot& slot, bool deliver_audio);
     void fill_silence(uint8_t* destination, size_t bytes);
-    // Writes the fade-out head of an underrun hole from the last delivered frame; returns frames written.
     size_t fade_out_hole(uint8_t* destination, size_t frames);
     void apply_recovery_fade(uint8_t* data, size_t frames);
     void remember_last_frame(const uint8_t* data, size_t frames);
@@ -187,8 +182,6 @@ private:
 
     float applied_volume_ = 1.0f;
 
-    // Underrun concealment: repeat the last frame ramped down into a hole and ramp real audio back in, so a
-    // starved ring does not step to silence and back. Touched only by the transfer thread.
     std::vector<uint8_t> last_output_frame_;
     bool last_frame_valid_ = false;
     int underrun_fade_frames_ = 8;
@@ -228,4 +221,4 @@ private:
     std::atomic<int64_t> clock_repairs_{0};
 };
 
-}  // namespace inami::audio
+}

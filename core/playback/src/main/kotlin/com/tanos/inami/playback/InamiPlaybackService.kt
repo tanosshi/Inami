@@ -99,7 +99,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
     private val seekModeHandler = android.os.Handler(android.os.Looper.getMainLooper())
-    // A crossfade handoff sets its own exact seeks and restores keyframe seeks when it ends.
     private val restoreKeyframeSeeks = Runnable {
         if (crossfade?.isAdvancing != true) player?.setSeekParameters(SeekParameters.CLOSEST_SYNC)
     }
@@ -243,7 +242,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun observeSystemAudioEffects() {
         combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
+            // Dolby Atmos and peers re-open Android's USB route; never announce a session while the DAC is ours.
+            val direct = externalState.diagnostics.directPcmActive || externalAudioOutputCoordinator.directOutputExpected()
             settings.externalAudio.systemAudioEffects &&
+                !direct &&
                 !settings.shouldBypassProcessingForDirectBitPerfect(externalState)
         }
             .distinctUntilChanged()
@@ -337,7 +339,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     }
 
     // Android kills a playback service that never shows its notification, so a cold start from media buttons
-    // needs something to play: the saved queue, else recent plays.
     override fun resumptionQueue(isForPlayback: Boolean): ListenableFuture<MediaSession.MediaItemsWithStartPosition> =
         serviceScope.future {
             if (isForPlayback) startPlaybackGraph()
@@ -548,7 +549,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             .onEach { snapshot ->
                 externalAudioSettings = snapshot.settings
                 val preferredDeviceId = snapshot.settings.preferredDeviceId
-                // The saved DAC is taken back as soon as it reappears, even if its identity changed while unplugged.
                 if (snapshot.state.selectedDeviceId == null &&
                     preferredDeviceId != null &&
                     externalAudioManager.restorePreferredDevice(preferredDeviceId)
@@ -579,7 +579,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     private fun handleExternalAudioPlayWhenReady(playWhenReady: Boolean) {
         // Pausing never closes the stream under the player: the engine just stops clocking the DAC when
-        // "Stay connected while paused" is off, and resuming continues the same stream.
         if (!playWhenReady) return
         if (externalAudioSettings.mode == ExternalAudioMode.ANDROID_AUDIO) return
         val state = externalAudioManager.state.value
@@ -788,6 +787,5 @@ internal val MusicAudioAttributes: AudioAttributes =
         .setUsage(C.USAGE_MEDIA)
         .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
         // Multichannel and Dolby Atmos content may be rendered by the device spatializer
-        // (Samsung 360 Audio / Dolby head tracking on Galaxy Buds).
         .setSpatializationBehavior(C.SPATIALIZATION_BEHAVIOR_AUTO)
         .build()
