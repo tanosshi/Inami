@@ -47,6 +47,9 @@ class FastScrollLabelFormatterTest {
         assertEquals(0f, fastScrollFraction(0, 100), 0f)
         assertEquals(1f, fastScrollFraction(99, 100), 0f)
         assertEquals(4, closestItemIndex(lazyIndex = 5, itemCount = 10) { it + 1 })
+        assertEquals(0f, fastScrollThumbX(4f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(-14f, fastScrollThumbX(28f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(-36f, fastScrollThumbX(200f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
     }
 
     private fun label(
