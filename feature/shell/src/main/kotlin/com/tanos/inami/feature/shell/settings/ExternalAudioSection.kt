@@ -107,6 +107,7 @@ interface ExternalAudioActions {
     fun selectDevice(deviceId: String)
     fun requestPermission(deviceId: String)
     fun probe(deviceId: String)
+    fun checkOwnership()
     fun setMode(value: ExternalAudioMode)
     fun setMaxSampleRate(value: Int?)
     fun setUsbOutputMethod(value: UsbOutputMethod)
@@ -286,6 +287,7 @@ private fun UsbDacSettings(
     if (!profile.checked) {
         SettingsNote("Connect the DAC to check what it supports")
     }
+    DacOwnershipCard(state, actions)
     ChoiceRow(
         title = "Output method",
         subtitle = when (settings.usbOutputMethod) {
@@ -642,6 +644,48 @@ private fun FullLevelWarning(text: String, onConfirm: () -> Unit) {
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DacOwnershipCard(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+) {
+    val diagnostics = state.live.diagnostics
+    val context = androidx.compose.ui.platform.LocalContext.current
+    SettingsSubheader("DAC ownership")
+    SettingsNote(
+        diagnostics.ownershipReport
+            ?: "Check which driver holds the DAC. Android's USB audio can hold it while Dolby Atmos or surround processing is on.",
+    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        androidx.compose.material3.FilledTonalButton(
+            onClick = actions::checkOwnership,
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Check DAC") }
+        TextButton(
+            onClick = { actions.setUsbOutputMethod(UsbOutputMethod.ANDROID_DRIVER) },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Use Android's driver") }
+    }
+    if (diagnostics.halBusy) {
+        SettingsNote(
+            "Android's USB audio is using the DAC. Retry the check, use Android's driver, " +
+                "or turn off USB audio routing in Developer options.",
+            MaterialTheme.colorScheme.error,
+        )
+        TextButton(
+            onClick = {
+                runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS),
+                    )
+                }
+            },
+            shapes = ButtonDefaults.shapes(),
+        ) { Text("Open Developer options") }
+    }
+    diagnostics.halReport?.let { SettingsNote(it) }
+}
+
 @Composable
 private fun DacDeviceRow(
     state: ExternalAudioUiState,

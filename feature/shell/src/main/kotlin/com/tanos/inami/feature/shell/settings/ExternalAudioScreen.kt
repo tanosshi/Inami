@@ -106,6 +106,8 @@ class ExternalAudioSettingsViewModel @Inject constructor(
 
     override fun probe(deviceId: String) = externalAudioManager.probe(deviceId)
 
+    override fun checkOwnership() = externalAudioManager.checkOwnership()
+
     override fun setMode(value: ExternalAudioMode) = updateSettings { it.copy(mode = value) }
 
     override fun setMaxSampleRate(value: Int?) = updateSettings { it.copy(maxSampleRateHz = value) }
