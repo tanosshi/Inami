@@ -74,7 +74,6 @@ class LibraryViewModel @Inject constructor(
 
     private val _sortFilterState = MutableStateFlow(LibrarySortFilterState())
 
-    // Saved, unlike the rest of the sort state; kept out of _sortFilterState so toggling it re-sorts nothing else.
     private val pinAutoPlaylists: Flow<Boolean> = settingsRepository.observeSettings()
         .map { it.libraryDisplay.pinAutoPlaylists }
         .distinctUntilChanged()
@@ -83,7 +82,6 @@ class LibraryViewModel @Inject constructor(
         combine(_sortFilterState, pinAutoPlaylists) { state, pinned -> state.copy(pinAutoPlaylists = pinned) }
             .stateIn(viewModelScope, SharingStarted.Eagerly, LibrarySortFilterState())
 
-    /** Saved tab layouts and page styles; null until read so no tab flashes its default first. */
     fun setPlaylistsLayout(layout: com.tanos.inami.model.CollectionLayout) {
         viewModelScope.launch { settingsRepository.updateLibraryDisplay { it.copy(playlistsLayout = layout) } }
     }
@@ -192,9 +190,17 @@ class LibraryViewModel @Inject constructor(
             .heldWhile(trackListFrozen)
             .cachedIn(viewModelScope)
 
+    private val _favouriteSort = MutableStateFlow(FavouriteSort.DATE_ADDED)
+    val favouriteSort: StateFlow<FavouriteSort> = _favouriteSort.asStateFlow()
+
+    fun setFavouriteSort(sort: FavouriteSort) {
+        _favouriteSort.value = sort
+    }
+
     val favoriteTracks: kotlinx.coroutines.flow.Flow<PagingData<SongListItem>> =
-        combine(favoriteSongIds, minimalQuickFilterEnabled) { favoriteIds, minimalEnabled ->
+        combine(favoriteSongIds, minimalQuickFilterEnabled, _favouriteSort) { favoriteIds, minimalEnabled, sort ->
             SongPagingRequest(
+                sortOrder = sort.toSortOrder(),
                 filters = setOf(SongLibraryFilter.LIKED),
                 favoriteSongIds = favoriteIds,
                 excludeUnknownArtist = minimalEnabled,
@@ -204,7 +210,6 @@ class LibraryViewModel @Inject constructor(
             .flatMapLatest(musicRepository::pagedSongs)
             .cachedIn(viewModelScope)
 
-    /** Small, SQL-bounded song sample for preset home/discovery surfaces. */
     val previewTracks: StateFlow<UiState<List<Song>>> =
         musicRepository.observeRecentlyAddedSongs(PRESET_PREVIEW_LIMIT)
             .map { it.toUiState() }
@@ -290,6 +295,14 @@ class LibraryViewModel @Inject constructor(
             delay((nextMs - System.currentTimeMillis()).coerceAtLeast(1_000L))
         }
     }
+
+    suspend fun favouriteSongs(): List<Song> = musicRepository.queueSongs(
+        SongPagingRequest(
+            sortOrder = _favouriteSort.value.toSortOrder(),
+            filters = setOf(SongLibraryFilter.LIKED),
+            favoriteSongIds = favoriteSongIds.value,
+        ),
+    )
 
     suspend fun getSong(songId: Long): Song? = musicRepository.getSong(songId)
 

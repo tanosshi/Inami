@@ -320,13 +320,6 @@ private fun SortChoices(
         if (showAutoPlaylistPin) {
             ListItem(
                 headlineContent = { Text("Keep auto playlists on top") },
-                supportingContent = {
-                    Text(
-                        "On repeat, Forgotten favourites and the rest stay first, whatever the sort",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                },
                 leadingContent = { Icon(Icons.Rounded.AutoAwesome, contentDescription = null) },
                 trailingContent = { InamiSwitch(checked = state.pinAutoPlaylists, onCheckedChange = null) },
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),

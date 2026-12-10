@@ -15,6 +15,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Tune
@@ -36,7 +37,6 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.HomeRange
 
-/** Top bar button, shown on the Home tab only, that points every Home section at one range for a while. */
 @Composable
 fun HomeRangeAction(visible: Boolean, viewModel: HomeRangeViewModel = hiltViewModel()) {
     val motion = InamiMotion.current
@@ -84,7 +84,7 @@ fun HomeRangeAction(visible: Boolean, viewModel: HomeRangeViewModel = hiltViewMo
                         open = false
                     },
                 )
-                HorizontalDivider()
+                HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
                 HomeRange.entries.forEach { option ->
                     HomeRangeMenuItem(
                         label = option.label,

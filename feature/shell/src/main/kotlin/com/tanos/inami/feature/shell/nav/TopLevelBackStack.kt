@@ -34,7 +34,6 @@ class TopLevelBackStack(
     val currentTabDepth: Int
         get() = stacks[topLevelRoute]?.size ?: 1
 
-    /** The screen currently visible on the active tab's stack. */
     val currentTop: NavKey?
         get() = stacks[topLevelRoute]?.lastOrNull()
 
@@ -69,7 +68,6 @@ class TopLevelBackStack(
         }
     }
 
-    /** Pops [key] from the active tab's stack wherever it sits above the tab root. */
     fun removeFromCurrentTab(key: NavKey) {
         val current = stacks[topLevelRoute] ?: return
         val index = current.lastIndexOf(key)
@@ -147,6 +145,10 @@ fun keyId(key: NavKey): String = when (key) {
         .let { "artistOnline:$it" }
     is ArtistLocalSongs -> "artistLocal:${key.artistId}|${encodeRoutePart(key.artistName)}"
     is PlaylistDetail -> "playlist:${key.id}"
+    is PlaylistSongPicker -> "playlistPicker:${key.playlistId}"
+    is OnlinePlaylistSongPicker -> listOf(key.remotePlaylistId, key.title)
+        .joinToString("|") { encodeRoutePart(it) }
+        .let { "ytmPlaylistPicker:$it" }
     is PlaylistCrossSync -> "playlistCrossSync:${key.id}"
     BulkPlaylistImport -> "bulkPlaylistImport"
     YouTubeLogin -> "youtubeLogin"
@@ -179,6 +181,7 @@ fun keyId(key: NavKey): String = when (key) {
     RecentlyAdded -> "recentlyAdded"
     OnThisDay -> "onThisDay"
     FavouritesDetail -> "favouritesDetail"
+    FavouritesPicker -> "favouritesPicker"
     GenresDetail -> "genresDetail"
     FolderPicker -> "folderPicker"
     TaildriveBrowser -> "taildrive"
@@ -236,6 +239,10 @@ fun resolveKey(id: String): NavKey? = when {
         }
     }
     id.startsWith("playlist:") -> id.removePrefix("playlist:").toLongOrNull()?.let(::PlaylistDetail)
+    id.startsWith("playlistPicker:") -> id.removePrefix("playlistPicker:").toLongOrNull()?.let(::PlaylistSongPicker)
+    id.startsWith("ytmPlaylistPicker:") -> id.removePrefix("ytmPlaylistPicker:").split('|').let { parts ->
+        if (parts.size >= 2) OnlinePlaylistSongPicker(decodeRoutePart(parts[0]), decodeRoutePart(parts[1])) else null
+    }
     id.startsWith("playlistCrossSync:") ->
         id.removePrefix("playlistCrossSync:").toLongOrNull()?.let(::PlaylistCrossSync)
     id == "bulkPlaylistImport" -> BulkPlaylistImport
@@ -285,6 +292,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "recentlyAdded" -> RecentlyAdded
     id == "onThisDay" -> OnThisDay
     id == "favouritesDetail" -> FavouritesDetail
+    id == "favouritesPicker" -> FavouritesPicker
     id == "genresDetail" -> GenresDetail
     id == "folderPicker" -> FolderPicker
     id == "taildrive" -> TaildriveBrowser

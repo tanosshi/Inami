@@ -53,6 +53,8 @@ import com.tanos.inami.feature.shell.screens.GenresScreen
 import com.tanos.inami.feature.shell.screens.HomeScreen
 import com.tanos.inami.feature.shell.screens.MostPlayedScreen
 import com.tanos.inami.feature.shell.screens.PushedFavouritesScreen
+import com.tanos.inami.feature.library.picker.SongPickerScreen
+import com.tanos.inami.feature.library.picker.SongPickerTarget
 import com.tanos.inami.feature.shell.screens.PushedGenresScreen
 import com.tanos.inami.feature.shell.screens.RecentlyAddedRoute
 import com.tanos.inami.feature.shell.screens.OnThisDayRoute
@@ -215,6 +217,7 @@ fun InamiNavDisplay(
                     onNavigateUp = { onNavigateBack() },
                     contentPadding = contentPadding,
                     onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+                    onOpenSongPicker = { backStack.add(OnlinePlaylistSongPicker(key.playlistId, key.title)) },
                     onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
                     onOpenOnlineSongProperties = { track ->
                         backStack.add(
@@ -377,6 +380,7 @@ fun InamiNavDisplay(
                     onOpenOnlineArtist = { name -> backStack.add(ArtistOnlineSongs(name)) },
                     onOpenSongProperties = { id -> backStack.add(SongProperties(id)) },
                     onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
+                    onOpenSongPicker = { backStack.add(PlaylistSongPicker(key.id)) },
                     onOpenOnlineSongProperties = { track ->
                         backStack.add(
                             OnlineSongProperties(
@@ -430,6 +434,19 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
                     onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+                    onOpenPicker = { backStack.add(FavouritesPicker) },
+                )
+            }
+            entry<FavouritesPicker> {
+                SongPickerScreen(target = SongPickerTarget.Favourites, onNavigateUp = { onNavigateBack() })
+            }
+            entry<PlaylistSongPicker> { key ->
+                SongPickerScreen(target = SongPickerTarget.Playlist(key.playlistId), onNavigateUp = { onNavigateBack() })
+            }
+            entry<OnlinePlaylistSongPicker> { key ->
+                SongPickerScreen(
+                    target = SongPickerTarget.OnlinePlaylist(key.remotePlaylistId, key.title),
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
             entry<GenresDetail> {
@@ -523,7 +540,10 @@ fun InamiNavDisplay(
                 LyricsAppearanceRoute()
             }
             entry<PlayerLook> {
-                PlayerLookRoute(onOpenProgressStyles = { backStack.add(ProgressBarStyles) })
+                PlayerLookRoute(
+                    onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
+                    onDone = { onNavigateBack() },
+                )
             }
             entry<NotificationStyle> {
                 NotificationStyleRoute(contentPadding = contentPadding)
@@ -621,11 +641,6 @@ fun InamiNavDisplay(
     )
 }
 
-/**
- * Another device's library shows only screens that read it, plus this phone's own settings (D12). Every other
- * screen works on this phone's own data, so under Remote it would show or change the wrong library: it isn't
- * created at all.
- */
 private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(
     policy: com.tanos.inami.app.BackendUiPolicy,
     onBack: () -> Unit,
@@ -635,10 +650,6 @@ private fun ((NavKey) -> NavEntry<NavKey>).onlyWhatThisLibrarySupports(
 internal fun phoneSupports(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy): Boolean =
     com.tanos.inami.app.backendSupports(route, policy)
 
-/**
- * Screens that ignore the shell's content padding would sit under the mini player and bottom bar, hiding
- * their last rows and bottom buttons. Those are lifted above it here; new screens get this by default.
- */
 private fun ((NavKey) -> NavEntry<NavKey>).clearOfBottomChrome(bottom: Dp): (NavKey) -> NavEntry<NavKey> =
     { key ->
         val entry = this(key)
@@ -669,7 +680,6 @@ private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     else -> false
 }
 
-/** A screen the other device doesn't share, or that only works on this phone's own library. */
 @Composable
 private fun NotAvailableForThisLibrary(route: NavKey, policy: com.tanos.inami.app.BackendUiPolicy, onBack: () -> Unit) {
     val unshared = when (route) {

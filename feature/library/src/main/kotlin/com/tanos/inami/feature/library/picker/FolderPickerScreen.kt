@@ -519,7 +519,6 @@ private fun LazyListScope.excludedSection(
             RowText(
                 title = folder.name,
                 subtitle = folder.location,
-                detail = "Skipped with all its subfolders",
                 modifier = Modifier.weight(1f),
             )
             InamiTooltip("Include ${folder.name} again") {

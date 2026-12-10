@@ -142,40 +142,6 @@ import com.tanos.inami.feature.shell.nav.TopLevelBackStack
 import com.tanos.inami.feature.shell.nav.Tracks
 import kotlinx.coroutines.launch
 
-// Sections (top-level declarations, file order — search the name):
-//   HomeScreen()
-//   TracksScreen()
-//   FoldersScreen()
-//   GenresScreen()
-//   GenreDetailScreen()
-//   FavouritesScreen()
-//   TabPageContent()
-//   PlaylistsScreen()
-//   AlbumsScreen()
-//   ArtistsScreen()
-//   PlaylistDetailScreen()
-//   PlaylistCrossSyncScreen()
-//   TagEditorScreen()
-//   SmartPlaylistEditorScreen()
-//   RecentlyPlayedScreen()
-//   MostPlayedScreen()
-//   AlbumDetailScreen()
-//   artistDetailSubtitle()
-//   ArtistDetailScreen()
-//   MissingSongAction
-//   MissingSongActionsSheet()
-//   copySongUrl()
-//   DetailHero()
-//   ArtistHero()
-//   ArtistSectionHeader()
-//   OnlineArtistSongRow()
-//   ArtistSongRow()
-//   asTrackDuration()
-//   DetailPlaceholder()
-//   DetailHeroPreview()
-//   ArtistHeroPreview()
-//   DetailPlaceholderPreview()
-//   artistMatchKey()
 
 @Composable
 fun HomeScreen(
@@ -320,6 +286,8 @@ fun FavouritesScreen(
         onSongClick = handoff::playSong,
         onAlbumClick = onOpenAlbum,
         onPlaylistClick = onOpenPlaylist,
+        onPlaySongs = { songs -> handoff.playPlaylist(songs) },
+        onShuffleSongs = handoff::shufflePlaylist,
         modifier = modifier,
         contentPadding = contentPadding,
     )
@@ -454,6 +422,7 @@ fun PlaylistDetailScreen(
     onOpenSongProperties: (Long) -> Unit = {},
     onOpenOnlineSongProperties: (RemoteTrack) -> Unit = {},
     onOpenCrossSync: (Long) -> Unit = {},
+    onOpenSongPicker: () -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
 ) {
     var openCounted by rememberSaveable(key.id) { mutableStateOf(false) }
@@ -476,6 +445,7 @@ fun PlaylistDetailScreen(
             onOpenSongProperties = onOpenSongProperties,
             onOpenOnlineSongProperties = onOpenOnlineSongProperties,
             onOpenCrossSync = onOpenCrossSync,
+            onOpenSongPicker = onOpenSongPicker,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         )
@@ -711,12 +681,9 @@ fun ArtistDetailScreen(
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
     val localArtists = (artistsState as? UiState.Content)?.data.orEmpty()
-    // Online entries carry the provider's id (or a numeric Deezer id that means nothing locally), so the
-    // local artist is found by name; a local entry's own id is only trusted when it names that artist.
     val artistId = remember(key, localArtists) {
         val byId = key.artistId.toLongOrNull()?.let { id -> localArtists.firstOrNull { it.id == id || id in it.mergedIds } }
         val wanted = key.artistName?.let(::artistMatchKey)
-        // A multi-artist credit ("Name, name") opens its lead artist when no artist carries the whole credit.
         val wantedLead = key.artistName?.let { artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(it)) }
         fun lead(name: String) = artistMatchKey(com.tanos.inami.model.ArtistCredit.primary(name))
         when {

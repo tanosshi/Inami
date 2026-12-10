@@ -41,6 +41,18 @@ enum class LibraryFilterOption(val label: String) {
     DUPLICATES("Duplicates"),
 }
 
+enum class FavouriteSort(val label: String, private val order: SortOrder) {
+    TITLE("Title", SortOrder.TITLE_ASC),
+    ARTIST("Artist", SortOrder.ARTIST_ASC),
+    ALBUM("Album", SortOrder.ALBUM_ASC),
+    DATE_ADDED("Date added", SortOrder.DATE_ADDED_DESC),
+    LAST_PLAYED("Last played", SortOrder.LAST_PLAYED_DESC),
+    MOST_PLAYED("Most played", SortOrder.PLAY_COUNT_DESC),
+    ;
+
+    fun toSortOrder(): SortOrder = order
+}
+
 data class LibrarySortFilterState(
     val field: LibrarySortField = LibrarySortField.TITLE,
     val direction: LibrarySortDirection = LibrarySortDirection.ASCENDING,

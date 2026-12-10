@@ -72,14 +72,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.coroutineScope
 
-// Sections (top-level declarations, file order — search the name):
-//   PlaylistViewModel
-//   buildPlaylistShareText()
-//   PlaylistDetailState
-//   PendingPlaylistTrackItem
-//   fallbackDownloadState()
-//   YouTubeMusicPlaylistDetailState
-//   PlaylistImportState
 
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
@@ -97,6 +89,7 @@ class PlaylistViewModel @Inject constructor(
     private val missingSongRecovery: MissingSongRecovery,
     private val autoPlaylistRepository: com.tanos.inami.data.AutoPlaylistRepository,
     private val recommendationRepository: RecommendationRepository,
+    private val playlistEdits: PlaylistEditSignals = PlaylistEditSignals(),
 ) : ViewModel() {
 
     private val autoPlaylistStatus: StateFlow<Map<com.tanos.inami.model.AutoPlaylistKind, com.tanos.inami.data.AutoPlaylistStatus>> =
@@ -174,6 +167,12 @@ class PlaylistViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
+        viewModelScope.launch {
+            playlistEdits.onlineChanged.collect { remoteId ->
+                val open = _youtubeMusicDetail.value.playlist?.id ?: return@collect
+                if (open.removePrefix("VL") == remoteId.removePrefix("VL")) refreshYouTubeMusicPlaylist()
+            }
+        }
     }
 
     fun refreshYouTubeMusic(onComplete: () -> Unit = {}) {
@@ -271,7 +270,6 @@ class PlaylistViewModel @Inject constructor(
 
     val resolveLogs: StateFlow<List<ResolveLogEntry>> get() = resolveController.logs
 
-    /** Kicks off provider resolution for the import entries that had no local match. */
     fun startResolveNotFound(playlistId: Long, log: PlaylistImportLog) {
         resolveController.start(playlistId, log.notFound)
     }
@@ -394,45 +392,11 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    /** Adds local library songs to a remote YouTube Music playlist by resolving each to a videoId. */
-    fun addLocalSongsToOnlinePlaylist(remotePlaylistId: String, songIds: List<Long>) {
-        if (songIds.isEmpty()) return
-        viewModelScope.launch {
-            val videoIds = songIds.mapNotNull { id ->
-                val song = runCatching { musicRepository.getSong(id) }.getOrNull() ?: return@mapNotNull null
-                youtubeMusicRepository.searchTrack("${song.artist} ${song.title}".trim())
-                    .getOrNull()?.sourceId?.takeIf { it.isNotBlank() }
-            }
-            if (videoIds.isEmpty()) {
-                _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                    error = "No YouTube Music matches found for the selected songs.",
-                )
-                return@launch
-            }
-            youtubeMusicRepository.addToPlaylist(remotePlaylistId, videoIds)
-                .onSuccess {
-                    if (videoIds.size < songIds.size) {
-                        _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                            error = "Added ${videoIds.size} of ${songIds.size} songs.",
-                        )
-                    }
-                    // Re-fetch so the new songs show up (openYouTubeMusicPlaylistById early-returns
-                    // when tracks are already loaded).
-                    _youtubeMusicDetail.value.playlist?.let { openYouTubeMusicPlaylist(it) }
-                }
-                .onFailure { error ->
-                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        error = error.userMessage ?: "Could not add songs to this playlist.",
-                    )
-                }
-        }
-    }
 
     fun openYouTubeMusicPlaylistAsLocalDetail(
         playlist: YouTubeMusicPlaylist,
         onOpenPlaylist: (Long) -> Unit,
     ) {
-        // A double tap opens one copy once; a second copy would sit unlinked in the list.
         if (!openOnlineLock.tryLock()) return
         viewModelScope.launch {
             val opened = try {
@@ -591,8 +555,6 @@ class PlaylistViewModel @Inject constructor(
 
             val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
             if (cached != null) {
-                // Already resolved: swap the real URL in right away, keeping the full
-                // queue so next/previous stay available.
                 playerController.replaceCurrentIfStream(track.sourceId, cached)
                 return@launch
             }
@@ -602,9 +564,6 @@ class PlaylistViewModel @Inject constructor(
             )
 
             // Resolve the stream URL immediately — don't block on metadata cleaning.
-            // cleanTrackMetadata (iTunes lookup) and resolveToSpec (NewPipe/yt-dlp)
-            // are independent: resolve only uses sourceUrl/sourceId, not artist/title.
-            // launchResolve deduplicates: if a prefetch is already in-flight, reuse it.
             val resolveDeferred = launchResolve(track)
 
             val enricherWantsStreamData = settings.value.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.PLAYLISTS) &&
@@ -638,7 +597,6 @@ class PlaylistViewModel @Inject constructor(
             }
             when (val result = awaited) {
                 is InamiResult.Success -> {
-                    // Merge cleaned metadata into the resolved spec
                     val spec = result.data.copy(
                         title = cleanedTrack.title,
                         artist = cleanedTrack.artist ?: result.data.artist,
@@ -800,7 +758,6 @@ class PlaylistViewModel @Inject constructor(
     }
 
     fun startBulkPlaylistImport(rawUrls: String) {
-        // Two runs over the same links would each create their own copy of every playlist.
         if (bulkImportJob?.isActive == true) return
         val requests = parseBulkPlaylistRequests(rawUrls)
         _bulkImportItems.value = requests.map { request ->
@@ -1017,7 +974,6 @@ class PlaylistViewModel @Inject constructor(
                 playerController.setQueue(tracks.map { it.toSpec() }, 0)
                 return@launch
             }
-            // A Spotify import holds no local rows; its songs are resolved online entries.
             val online = playlistRepository.observeResolvedOnlineTracks(playlistId).first()
             val first = online.firstOrNull() ?: return@launch
             playerController.setShuffleEnabled(false)
@@ -1148,7 +1104,6 @@ class PlaylistViewModel @Inject constructor(
         startRecommendationLoad()
     }
 
-    /** One rail load: seeds for the current round, everything shown so far excluded, refreshing when asked. */
     private fun startRecommendationLoad() {
         recommendationJob?.cancel()
         _recommendations.value = PlaylistRecommendationsUi(status = PlaylistRecommendationStatus.Loading)
@@ -1175,7 +1130,6 @@ class PlaylistViewModel @Inject constructor(
                 detail.onlineTracks.forEach { add(it.sourceId) }
                 addAll(shownRecommendationIds)
             }
-            // Each seed publishes as soon as it answers: the first cards no longer wait for the slowest seed.
             coroutineScope {
                 val answers = Channel<Pair<Boolean, List<RecommendationCandidate>>>(Channel.UNLIMITED)
                 seeds.forEach { seed ->
@@ -1235,7 +1189,6 @@ class PlaylistViewModel @Inject constructor(
         _recommendations.value = PlaylistRecommendationsUi(status = status, items = items)
     }
 
-    /** Adds the online song straight to the playlist; the card shows a check until the row lands. */
     fun addRecommendation(track: RemoteTrack) {
         val playlistId = _detail.value.playlistId ?: return
         if (_recommendations.value.status != PlaylistRecommendationStatus.Ready) return
@@ -1269,15 +1222,12 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    /** Rebuilds the rail from the playlist as it is now, for the header's refresh button and pull-to-refresh. */
     fun refreshPlaylistRecommendations() {
         recommendationPlaylistId = _detail.value.playlistId ?: return
-        // Every refresh moves to the next round of seeds and keeps everything already shown out of the row.
         recommendationRound++
         startRecommendationLoad()
     }
 
-    /** Plays the rail in the order shown, so a tapped card keeps its neighbours in the queue. */
     fun playRecommendation(track: RemoteTrack) {
         val shown = _recommendations.value.items
         val index = shown.indexOfFirst { it.sourceId == track.sourceId }
@@ -1286,7 +1236,6 @@ class PlaylistViewModel @Inject constructor(
         playerController.setPendingStreamQueue(
             items = queue.map { it.toPendingStreamSpec() },
             startIndex = start,
-            // The player's like slot edits the playlist this rail belongs to while these songs play.
             suggestionPlaylist = _detail.value.playlist?.let { playlist ->
                 com.tanos.inami.model.SuggestionPlaylist(
                     playlistId = playlist.id,
@@ -1588,18 +1537,13 @@ class PlaylistViewModel @Inject constructor(
 
     private fun prefetchStreamingTracks(tracks: List<RemoteTrack>) {
         val window = settings.value.newPipeResolveAmount.coerceIn(1, MAX_STREAM_PREFETCH_COUNT)
-        // Only ever consider the head of the playlist. Taking the window BEFORE
         // filtering means repeated invocations can never roll through the whole
-        // playlist one batch at a time.
         val targets = tracks
             .take(window)
             .filterNot { track -> track.sourceId in _youtubeMusicDetail.value.resolved }
             .filter { track -> streamPrefetches.add(track.sourceId) }
         if (targets.isEmpty()) return
 
-        // Resolve sequentially with the NewPipe-only path: parallel resolves and
-        // yt-dlp's Python processes saturate the CPU right as the playlist screen
-        // renders. A user tap still bypasses this queue with the full resolver set.
         prefetchJobs += viewModelScope.launch {
             targets.forEach { track ->
                 runCatching { launchResolve(track, newPipeOnly = true).await() }
@@ -1609,7 +1553,6 @@ class PlaylistViewModel @Inject constructor(
                             _youtubeMusicDetail.value = current.copy(
                                 resolved = current.resolved + (track.sourceId to result.data),
                             )
-                            // Rows fill in without playing: the resolve captures the uploader.
                             backfillOnlineArtistIfMissing(track, result.data.artist)
                         }
                     }
@@ -1625,7 +1568,6 @@ class PlaylistViewModel @Inject constructor(
         prefetchJobs.clear()
     }
 
-    /** Persists a resolve-discovered artist onto stored online rows that had none. */
     private fun backfillOnlineArtistIfMissing(track: RemoteTrack, resolvedArtist: String?) {
         if (!track.artist.isNullOrBlank()) return
         val artist = resolvedArtist?.takeIf { it.isNotBlank() && it != "Unknown" } ?: return
@@ -1642,11 +1584,6 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Returns (or reuses) a [Deferred] that resolves the stream URL for [track].
-     * If a resolve is already in-flight for this sourceId (e.g. from a prefetch),
-     * the existing Deferred is returned so callers share the same network request.
-     */
     private fun launchResolve(track: RemoteTrack, newPipeOnly: Boolean = false): Deferred<InamiResult<MediaItemSpec>> {
         activeResolves[track.sourceId]?.let { return it }
         if (newPipeOnly) newPipeOnlyResolves.add(track.sourceId) else newPipeOnlyResolves.remove(track.sourceId)

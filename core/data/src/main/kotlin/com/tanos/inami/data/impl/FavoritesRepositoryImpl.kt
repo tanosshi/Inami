@@ -27,6 +27,19 @@ class FavoritesRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun setFavorites(songIds: Collection<Long>, favorite: Boolean) {
+        if (songIds.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[KEY].orEmpty().toMutableSet()
+            if (favorite) {
+                songIds.forEach { current.add(it.toString()) }
+            } else {
+                songIds.forEach { current.remove(it.toString()) }
+            }
+            prefs[KEY] = current
+        }
+    }
+
     override suspend fun isFavorite(songId: Long): Boolean =
         observeFavorites().first().contains(songId)
 

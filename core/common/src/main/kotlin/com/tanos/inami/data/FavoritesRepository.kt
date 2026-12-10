@@ -7,6 +7,10 @@ interface FavoritesRepository {
 
     suspend fun setFavorite(songId: Long, favorite: Boolean)
 
+    suspend fun setFavorites(songIds: Collection<Long>, favorite: Boolean) {
+        songIds.forEach { setFavorite(it, favorite) }
+    }
+
     suspend fun isFavorite(songId: Long): Boolean
 
     fun observeFavoriteAlbums(): Flow<Set<Long>>

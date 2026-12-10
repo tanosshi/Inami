@@ -158,11 +158,18 @@ data object RecentlyAdded : NavKey
 @Serializable
 data object OnThisDay : NavKey
 
-/** Favourites opened as a pushed screen (with a back bar) rather than as a top-level tab. */
 @Serializable
 data object FavouritesDetail : NavKey
 
-/** All genres opened as a pushed screen (with a back bar) rather than as a top-level tab. */
+@Serializable
+data object FavouritesPicker : NavKey
+
+@Serializable
+data class PlaylistSongPicker(val playlistId: Long) : NavKey
+
+@Serializable
+data class OnlinePlaylistSongPicker(val remotePlaylistId: String, val title: String) : NavKey
+
 @Serializable
 data object GenresDetail : NavKey
 

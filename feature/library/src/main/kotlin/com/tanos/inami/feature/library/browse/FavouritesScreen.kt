@@ -1,27 +1,56 @@
 package com.tanos.inami.feature.library.browse
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Sort
+import androidx.compose.material3.ButtonGroupDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.tanos.inami.designsystem.component.InamiDropdownMenu
+import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
+import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.Song
+import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -79,11 +108,14 @@ fun FavouritesScreen(
     contentPadding: PaddingValues = PaddingValues(),
     onAlbumClick: (Long) -> Unit = {},
     onPlaylistClick: (Long) -> Unit = {},
+    onPlaySongs: (List<Song>) -> Unit = {},
+    onShuffleSongs: (List<Song>) -> Unit = {},
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     playlistViewModel: PlaylistViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
     val songs = libraryViewModel.favoriteTracks.collectAsLazyPagingItems()
+    val sort by libraryViewModel.favouriteSort.collectAsStateWithLifecycle()
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
     val playlistsState by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
@@ -126,6 +158,11 @@ fun FavouritesScreen(
         lovedLoading = loved.loading,
         resolvingKey = resolving,
         onLovedClick = favouritesViewModel::playLoved,
+        sort = sort,
+        onSortChange = libraryViewModel::setFavouriteSort,
+        onPlaySongs = onPlaySongs,
+        onShuffleSongs = onShuffleSongs,
+        loadQueue = libraryViewModel::favouriteSongs,
     )
 }
 
@@ -144,7 +181,13 @@ private fun FavouritesContent(
     lovedLoading: Boolean = false,
     resolvingKey: String? = null,
     onLovedClick: (LastFmTrackPlayCount) -> Unit = {},
+    sort: FavouriteSort = FavouriteSort.DATE_ADDED,
+    onSortChange: (FavouriteSort) -> Unit = {},
+    onPlaySongs: (List<Song>) -> Unit = {},
+    onShuffleSongs: (List<Song>) -> Unit = {},
+    loadQueue: suspend () -> List<Song> = { emptyList() },
 ) {
+    val scope = rememberCoroutineScope()
     val nothingLocal = playlists.isEmpty() && albums.isEmpty() && songs.itemCount == 0
     val listState = rememberLazyListState()
     when {
@@ -168,6 +211,26 @@ private fun FavouritesContent(
             state = listState,
             contentPadding = contentPadding,
         ) {
+            if (songs.itemCount > 0) {
+                item(key = "song_tools", contentType = "tools") {
+                    FavouriteSongTools(
+                        sort = sort,
+                        onSortChange = onSortChange,
+                        onShuffle = {
+                            scope.launch {
+                                val queue = loadQueue()
+                                if (queue.isNotEmpty()) onShuffleSongs(queue)
+                            }
+                        },
+                        onPlay = {
+                            scope.launch {
+                                val queue = loadQueue()
+                                if (queue.isNotEmpty()) onPlaySongs(queue)
+                            }
+                        },
+                    )
+                }
+            }
             if (playlists.isNotEmpty()) {
                 item(key = "playlist_header", contentType = "header") { FavouriteSectionHeader("Playlists") }
                 items(
@@ -289,11 +352,128 @@ private fun LovedTrackRow(track: LastFmTrackPlayCount, resolving: Boolean, onCli
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FavouriteSongTools(
+    sort: FavouriteSort,
+    onSortChange: (FavouriteSort) -> Unit,
+    onShuffle: () -> Unit,
+    onPlay: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    var open by remember { mutableStateOf(false) }
+    Row(
+        modifier = modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box {
+            FilledTonalButton(
+                onClick = {
+                    haptic.quickClick()
+                    open = true
+                },
+                shape = MaterialTheme.shapes.large,
+                contentPadding = PaddingValues(start = 14.dp, end = 10.dp),
+                modifier = Modifier
+                    .height(48.dp)
+                    .semantics { contentDescription = "Sort favourites by ${sort.label}" },
+            ) {
+                Icon(Icons.Rounded.Sort, contentDescription = null, modifier = Modifier.size(18.dp))
+                Text(
+                    sort.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    modifier = Modifier.padding(start = 4.dp).size(18.dp),
+                )
+            }
+            InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                FavouriteSort.entries.forEach { option ->
+                    InamiDropdownMenuItem(
+                        text = option.label,
+                        selected = option == sort,
+                        onClick = {
+                            open = false
+                            if (option != sort) {
+                                haptic.quickClick()
+                                onSortChange(option)
+                            }
+                        },
+                    )
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Row(horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)) {
+            ConnectedFavouriteButton(
+                icon = Icons.Rounded.Shuffle,
+                description = "Shuffle favourites",
+                shape = ButtonGroupDefaults.connectedLeadingButtonShape,
+                pressedShape = ButtonGroupDefaults.connectedLeadingButtonPressShape,
+                containerColor = colors.secondaryContainer,
+                contentColor = colors.onSecondaryContainer,
+                onClick = onShuffle,
+            )
+            ConnectedFavouriteButton(
+                icon = Icons.Rounded.PlayArrow,
+                description = "Play favourites",
+                shape = ButtonGroupDefaults.connectedTrailingButtonShape,
+                pressedShape = ButtonGroupDefaults.connectedTrailingButtonPressShape,
+                containerColor = colors.primary,
+                contentColor = colors.onPrimary,
+                onClick = onPlay,
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConnectedFavouriteButton(
+    icon: ImageVector,
+    description: String,
+    shape: Shape,
+    pressedShape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    onClick: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    Surface(
+        shape = if (pressed) pressedShape else shape,
+        color = containerColor,
+        contentColor = contentColor,
+        modifier = Modifier
+            .size(48.dp)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Button,
+                onClick = {
+                    haptic.quickClick()
+                    onClick()
+                },
+            )
+            .semantics { contentDescription = description },
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        }
+    }
+}
+
 private fun lovedKey(track: LastFmTrackPlayCount) = "${track.artist}|${track.name}"
 
 @Composable
 private fun FavouriteSectionHeader(title: String, subtitle: String? = null) {
-    Column(Modifier.padding(start = 16.dp, top = 20.dp, end = 16.dp, bottom = 8.dp)) {
+    Column(Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 8.dp)) {
         Text(text = title, style = MaterialTheme.typography.titleLargeEmphasized)
         subtitle?.let {
             Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
