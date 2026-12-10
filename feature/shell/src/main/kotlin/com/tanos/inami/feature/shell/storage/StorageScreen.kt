@@ -88,6 +88,7 @@ import com.tanos.inami.designsystem.component.rememberPredictiveBack
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.feature.shell.LocalOverlayBottomClearance
+import com.tanos.inami.feature.shell.settings.RecyclingBinSettingsBlock
 import com.tanos.inami.model.CleanRisk
 import com.tanos.inami.model.CleanableItem
 import com.tanos.inami.model.InamiFootprint
@@ -98,6 +99,7 @@ import com.tanos.inami.model.StorageSnapshot
 @Composable
 fun StorageRoute(
     onNavigateUp: () -> Unit,
+    onOpenRecyclingBin: () -> Unit,
     viewModel: StorageViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -143,6 +145,7 @@ fun StorageRoute(
             binEnabled = binEnabled,
             snackbar = snackbar,
             onNavigateUp = onNavigateUp,
+            onOpenRecyclingBin = onOpenRecyclingBin,
             viewModel = viewModel,
         )
     }
@@ -154,6 +157,7 @@ private fun StorageScreen(
     binEnabled: Boolean,
     snackbar: SnackbarHostState,
     onNavigateUp: () -> Unit,
+    onOpenRecyclingBin: () -> Unit,
     viewModel: StorageViewModel,
 ) {
     val haptic = LocalHapticController.current
@@ -231,6 +235,11 @@ private fun StorageScreen(
                                 onEmptyBin = { confirmEmptyBin = true },
                             )
                         }
+                    }
+                }
+                item(key = "recyclingBin") {
+                    Box(Modifier.padding(bottom = SectionGap)) {
+                        RecyclingBinSettingsBlock(onOpenRecyclingBin = onOpenRecyclingBin)
                     }
                 }
                 forgottenTracksItems(

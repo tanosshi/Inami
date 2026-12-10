@@ -70,9 +70,13 @@ class NavigationLogicTest {
             ResolveProgress,
             TranslationProgress,
             SettingsCategoryDetail(SettingsCategory.AMBIENCE),
-            SettingsCategoryDetail(SettingsCategory.SEARCH, "lyrics|index"),
+            SettingsCategoryDetail(SettingsCategory.LYRICS, "lyrics|index"),
         )
         keys.forEach { key -> assertEquals("key=$key", key, resolveKey(keyId(key))) }
+        assertEquals(
+            SettingsCategoryDetail(SettingsCategory.PERSONALIZATION, "THEME_MODE"),
+            resolveKey("settingsCategory:THEME|THEME_MODE"),
+        )
         assertNull(resolveKey("playlist:not-a-number"))
         assertNull(resolveKey("unknown"))
     }

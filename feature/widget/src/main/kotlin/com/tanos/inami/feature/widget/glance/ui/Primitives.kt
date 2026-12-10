@@ -189,7 +189,6 @@ private fun WidgetFont.chronoLayout(): Int = when (this) {
     WidgetFont.SYSTEM, WidgetFont.SANS -> R.layout.widget_chrono_default
 }
 
-/** Glance text can only use system fonts, so bundled fonts render through a font-specific layout. */
 private fun WidgetScope.bundledText(text: String, tone: Tone, maxLines: Int, sizeSp: Int, bold: Boolean, center: Boolean): RemoteViews =
     RemoteViews(context.packageName, style.font.textLayout(bold)).apply {
         val content: CharSequence = if (center) {
@@ -244,10 +243,6 @@ internal fun WidgetScope.TimeText(kind: TimeKind, modifier: GlanceModifier = Gla
     AndroidRemoteViews(views, wrapped(modifier))
 }
 
-/**
- * Glance stretches an unsized AndroidRemoteViews frame to fill its parent in both directions, which
- * lets one label swallow a whole row. Wrap by default; a caller's own width or weight still wins.
- */
 private fun wrapped(modifier: GlanceModifier): GlanceModifier =
     GlanceModifier.wrapContentWidth().wrapContentHeight().then(modifier)
 
@@ -367,11 +362,9 @@ internal fun WidgetScope.progressHeight(): Dp = when (style.progressStyle) {
 
 private val MIN_PROGRESS_WIDTH = 24.dp
 
-/** Width a [TransportControls] row needs with the same arguments. */
 internal fun WidgetScope.transportWidth(play: Dp, sideWidth: Dp, gap: Dp, previous: Boolean = shows(WidgetElement.PREVIOUS), next: Boolean = shows(WidgetElement.NEXT)): Dp =
     play + (sideWidth + gap) * ((if (previous) 1 else 0) + (if (next) 1 else 0))
 
-/** Previous, play and next laid out with the widget's control alignment. */
 @Composable
 internal fun WidgetScope.TransportControls(
     play: Dp,
@@ -425,7 +418,6 @@ internal fun WidgetScope.OutputChip(
 ) {
     val height = 30.dp
     val captionSp = textSize(TextRole.CAPTION)
-    // Glance has no max width, so a long device name is cut to what fits beside the icon.
     val maxChars = ((maxWidth - 42.dp).value / (captionSp * fontScale * GLYPH_WIDTH)).toInt().coerceAtLeast(3)
     val name = snapshot.output.name.let { if (it.length > maxChars) it.take(maxChars - 1).trimEnd() + "…" else it }
     Row(
@@ -511,10 +503,14 @@ internal fun WidgetScope.TitleBlock(
     titleLines: Int = style.titleMaxLines,
     available: Dp? = null,
     width: Dp? = null,
+    oneLine: Boolean = false,
 ) {
-    val titleSp = width?.let { titleSizeFor(it) } ?: style.titleSizeSp
+    val titleSp = when {
+        width == null -> style.titleSizeSp
+        oneLine -> titleSizeForLine(width, title)
+        else -> titleSizeFor(width)
+    }
     val artistHeight = lineHeight(style.bodySizeSp) + 2.dp
-    // A squeezed artist line renders as a sliver of glyphs, so it goes when the title needs the room.
     val showArtist = shows(WidgetElement.ARTIST) && (available == null || available >= lineHeight(titleSp) + artistHeight)
     val lines = available?.let { height ->
         fitLines(height - if (showArtist) artistHeight else 0.dp, titleSp, titleLines)

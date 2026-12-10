@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.BugReport
@@ -196,7 +197,10 @@ class AboutViewModel @Inject constructor(
 }
 
 @Composable
-internal fun AboutSettings(viewModel: AboutViewModel = hiltViewModel()) {
+internal fun AboutSettings(
+    onRunSetupAgain: () -> Unit,
+    viewModel: AboutViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val uriHandler = LocalUriHandler.current
     var showImageCredits by rememberSaveable { mutableStateOf(false) }
@@ -205,6 +209,13 @@ internal fun AboutSettings(viewModel: AboutViewModel = hiltViewModel()) {
     val providers = LocalProviders.current
 
     AboutHero(state.driver)
+
+    SettingsNavigationRow(
+        icon = Icons.Filled.RestartAlt,
+        title = "Setup guide",
+        subtitle = "Run the welcome setup again",
+        onClick = onRunSetupAgain,
+    )
 
     SettingsSubheader("Highlights")
     ExpressiveHighlights()
@@ -551,7 +562,6 @@ private class HighlightSpec(
 
 private enum class ChipSide { START, END }
 
-/** One half of the connected version pair in the hero; tap copies, the icon briefly turns into a check. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun VersionChip(

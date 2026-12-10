@@ -134,8 +134,20 @@ internal fun ExternalAudioSettingsSection(
 
     ExternalAudioOutputSettings(state, selected, directMode, fallbackPlaying, actions)
 
-    SettingsSubheader("Diagnostics")
-    DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
+    val phoneRowsShown = !directMode || fallbackPlaying
+    SettingsAdvancedSection(
+        stateKey = "audioOutput",
+        titles = buildSet {
+            if (directMode) addAll(UsbAdvancedTitles)
+            if (phoneRowsShown) addAll(PhoneAdvancedTitles)
+            add("Signal path")
+        },
+    ) {
+        if (directMode) UsbDacAdvancedSettings(state, actions)
+        if (phoneRowsShown) PhoneAudioAdvancedSettings(state, actions)
+        SettingsSubheader("Diagnostics")
+        DiagnosticsPanel(state, selected, directMode && !fallbackPlaying && !driverPlaying, levelState, actions)
+    }
 
     state.message?.let { message ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,6 +207,34 @@ private fun PhoneAudioSettings(
     val settings = state.settings
     SettingsSubheader(title)
     SwitchRow(
+        title = "Dolby Atmos & sound effects",
+        subtitle = "Let system effects process Inami",
+        checked = settings.systemAudioEffects,
+        onCheckedChange = actions::setSystemAudioEffects,
+    )
+    if (state.androidPath.route.kind == AndroidOutputKind.BLUETOOTH) {
+        SettingsNote(
+            "Bluetooth re-encodes audio. Pick the best codec in your earbuds' app.",
+        )
+    }
+}
+
+private val PhoneAdvancedTitles = setOf(
+    "Match the output's sample rate",
+    "Full-resolution decoding",
+    "Float decoding for lossy formats",
+    "Convert DSD to",
+    "SACD reference level (+6 dB)",
+)
+
+@Composable
+private fun PhoneAudioAdvancedSettings(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+) {
+    val settings = state.settings
+    SettingsSubheader("Phone audio")
+    SwitchRow(
         title = "Match the output's sample rate",
         subtitle = "Resample once to ${state.androidPath.route.name}'s ${state.androidPath.route.mixerRateHz.kHzLabel()} with libsoxr",
         checked = settings.matchOutputRate,
@@ -203,12 +243,6 @@ private fun PhoneAudioSettings(
     AnimatedVisibility(settings.matchOutputRate) {
         ResamplerQualityChoice(settings.phoneResamplerQuality, actions::setPhoneResamplerQuality)
     }
-    SwitchRow(
-        title = "Dolby Atmos & sound effects",
-        subtitle = "Let system effects process Inami",
-        checked = settings.systemAudioEffects,
-        onCheckedChange = actions::setSystemAudioEffects,
-    )
     DecodingRows(
         fullResolution = settings.phoneSoftwareDecoder,
         onFullResolutionChange = actions::setPhoneSoftwareDecoder,
@@ -222,11 +256,6 @@ private fun PhoneAudioSettings(
         onRate = actions::setPhoneDsdPcmRate,
         onBoost = actions::setPhoneDsdBoost,
     )
-    if (state.androidPath.route.kind == AndroidOutputKind.BLUETOOTH) {
-        SettingsNote(
-            "Bluetooth re-encodes audio. Pick the best codec in your earbuds' app.",
-        )
-    }
 }
 
 private enum class FullLevelRequest { BIT_PERFECT, FIXED_VOLUME, NATIVE_DSD }
@@ -256,21 +285,6 @@ private fun UsbDacSettings(
         SettingsNote("Connect the DAC to check what it supports")
     }
     DacOwnershipCard(state, actions)
-    ChoiceRow(
-        title = "Output method",
-        subtitle = when (settings.usbOutputMethod) {
-            UsbOutputMethod.AUTOMATIC ->
-                "Inami's USB engine, Android's driver as backup"
-            UsbOutputMethod.INAMI_ENGINE ->
-                "Inami's USB engine only"
-            UsbOutputMethod.ANDROID_DRIVER ->
-                "Android's USB driver. Volume and effects work as usual."
-        },
-        options = UsbOutputMethod.entries,
-        selected = settings.usbOutputMethod,
-        label = UsbOutputMethod::label,
-        onSelect = actions::setUsbOutputMethod,
-    )
     val diagnostics = state.live.diagnostics
     if (diagnostics.androidUsbDriver) {
         val driver = state.androidDriver
@@ -340,6 +354,118 @@ private fun UsbDacSettings(
     if (settings.volumeMode == UsbVolumeMode.HARDWARE) {
         SettingsNote("DAC volume isn't available, so Software volume is used instead.", MaterialTheme.colorScheme.error)
     }
+    SettingsSubheader("DSD")
+    val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
+    SwitchRow(
+        title = "Native DSD (DoP)",
+        subtitle = profile.dopUnavailableReason ?: if (profile.checked) {
+            "On $name: " + DacSupportProfile.DOP_DSD_RATES.joinToString { dsd ->
+                "${Dsd.label(dsd)} ${if (dsd in dopRates) "native" else "as PCM"}"
+            }
+        } else {
+            "The DAC decodes DSD itself"
+        },
+        checked = settings.dsdNativeDop && profile.dopUnavailableReason == null,
+        onCheckedChange = { enable ->
+            if (enable && !settings.fixedOutputWarningAccepted) {
+                fullLevelRequest = FullLevelRequest.NATIVE_DSD
+            } else {
+                actions.setDsdNativeDop(enable)
+            }
+        },
+        enabled = profile.dopUnavailableReason == null,
+    )
+    if (profile.dopUnavailableReason == null) {
+        SettingsExplainer(
+            "DoP sends DSD untouched so the DAC decodes it itself, always at full level. " +
+                "DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz; other DSD is converted to PCM.",
+        )
+    }
+    if (settings.dsdNativeDop && !settings.fixedOutputWarningAccepted && profile.dopUnavailableReason == null) {
+        FullLevelWarning(
+            text = "Native DSD has no volume control, so DSD is converted to PCM until full-level output is confirmed.",
+            onConfirm = { fullLevelRequest = FullLevelRequest.NATIVE_DSD },
+        )
+    }
+    fullLevelRequest?.let { request ->
+        AlertDialog(
+            onDismissRequest = { fullLevelRequest = null },
+            title = { Text("Full-level output") },
+            text = {
+                Text(
+                    when (request) {
+                        FullLevelRequest.NATIVE_DSD ->
+                            "Native DSD reaches $name at full level with no volume control in Inami. Turn your amplifier or headphones down before playing."
+                        else ->
+                            "$name will receive full-scale audio with no volume control in Inami. Turn your amplifier or headphones down before playing."
+                    },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        actions.acceptFixedOutput()
+                        when (request) {
+                            FullLevelRequest.FIXED_VOLUME -> actions.setVolumeMode(UsbVolumeMode.FIXED)
+                            FullLevelRequest.NATIVE_DSD -> actions.setDsdNativeDop(true)
+                            FullLevelRequest.BIT_PERFECT -> Unit
+                        }
+                        fullLevelRequest = null
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("I've turned it down") }
+            },
+            dismissButton = {
+                TextButton(onClick = { fullLevelRequest = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+private val UsbAdvancedTitles = setOf(
+    "Output method",
+    "Sample rate",
+    "Highest rate",
+    "Resample rates the DAC can't play",
+    "Resampler quality",
+    "Full-resolution decoding",
+    "Float decoding for lossy formats",
+    "Convert DSD to",
+    "SACD reference level (+6 dB)",
+    "Buffer",
+    "Stay connected while paused",
+    "If the DAC stops working",
+    "Formats the DAC can't play",
+)
+
+/** USB DAC tuning that most people never touch; the safety rows and warnings stay outside the fold. */
+@Composable
+private fun UsbDacAdvancedSettings(
+    state: ExternalAudioUiState,
+    actions: ExternalAudioActions,
+) {
+    val settings = state.settings
+    val profile = state.profile
+    val name = profile.deviceName
+    val fixedRate = profile.effectivePreferredRate(
+        settings.preferredSampleRate.takeIf { settings.sampleRateMode == UsbSampleRateMode.PREFERRED_RATE },
+    )
+    SettingsSubheader("USB engine")
+    ChoiceRow(
+        title = "Output method",
+        subtitle = when (settings.usbOutputMethod) {
+            UsbOutputMethod.AUTOMATIC ->
+                "Inami's USB engine, Android's driver as backup"
+            UsbOutputMethod.INAMI_ENGINE ->
+                "Inami's USB engine only"
+            UsbOutputMethod.ANDROID_DRIVER ->
+                "Android's USB driver. Volume and effects work as usual."
+        },
+        options = UsbOutputMethod.entries,
+        selected = settings.usbOutputMethod,
+        label = UsbOutputMethod::label,
+        onSelect = actions::setUsbOutputMethod,
+    )
     ChoiceRow(
         title = "Sample rate",
         subtitle = null,
@@ -410,39 +536,7 @@ private fun UsbDacSettings(
         onFloatLossyChange = actions::setFloatLossyDecoding,
     )
 
-    SettingsSubheader("DSD")
-    val dopRates = DacSupportProfile.DOP_DSD_RATES.filter(profile::dopAvailable)
-    SwitchRow(
-        title = "Native DSD (DoP)",
-        subtitle = profile.dopUnavailableReason ?: if (profile.checked) {
-            "On $name: " + DacSupportProfile.DOP_DSD_RATES.joinToString { dsd ->
-                "${Dsd.label(dsd)} ${if (dsd in dopRates) "native" else "as PCM"}"
-            }
-        } else {
-            "The DAC decodes DSD itself"
-        },
-        checked = settings.dsdNativeDop && profile.dopUnavailableReason == null,
-        onCheckedChange = { enable ->
-            if (enable && !settings.fixedOutputWarningAccepted) {
-                fullLevelRequest = FullLevelRequest.NATIVE_DSD
-            } else {
-                actions.setDsdNativeDop(enable)
-            }
-        },
-        enabled = profile.dopUnavailableReason == null,
-    )
-    if (profile.dopUnavailableReason == null) {
-        SettingsExplainer(
-            "DoP sends DSD untouched so the DAC decodes it itself, always at full level. " +
-                "DSD64, DSD128 and DSD256 need 176.4, 352.8 and 705.6 kHz; other DSD is converted to PCM.",
-        )
-    }
-    if (settings.dsdNativeDop && !settings.fixedOutputWarningAccepted && profile.dopUnavailableReason == null) {
-        FullLevelWarning(
-            text = "Native DSD has no volume control, so DSD is converted to PCM until full-level output is confirmed.",
-            onConfirm = { fullLevelRequest = FullLevelRequest.NATIVE_DSD },
-        )
-    }
+    SettingsSubheader("DSD conversion")
     DsdConversionRows(
         rate = settings.dsdPcmRate,
         boost = settings.dsdBoost,
@@ -487,40 +581,6 @@ private fun UsbDacSettings(
         label = UnsupportedUsbFormatPolicy::label,
         onSelect = actions::setUnsupportedPolicy,
     )
-
-    fullLevelRequest?.let { request ->
-        AlertDialog(
-            onDismissRequest = { fullLevelRequest = null },
-            title = { Text("Full-level output") },
-            text = {
-                Text(
-                    when (request) {
-                        FullLevelRequest.NATIVE_DSD ->
-                            "Native DSD reaches $name at full level with no volume control in Inami. Turn your amplifier or headphones down before playing."
-                        else ->
-                            "$name will receive full-scale audio with no volume control in Inami. Turn your amplifier or headphones down before playing."
-                    },
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        actions.acceptFixedOutput()
-                        when (request) {
-                            FullLevelRequest.FIXED_VOLUME -> actions.setVolumeMode(UsbVolumeMode.FIXED)
-                            FullLevelRequest.NATIVE_DSD -> actions.setDsdNativeDop(true)
-                            FullLevelRequest.BIT_PERFECT -> Unit
-                        }
-                        fullLevelRequest = null
-                    },
-                    shapes = ButtonDefaults.shapes(),
-                ) { Text("I've turned it down") }
-            },
-            dismissButton = {
-                TextButton(onClick = { fullLevelRequest = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
-        )
-    }
 }
 
 @Composable

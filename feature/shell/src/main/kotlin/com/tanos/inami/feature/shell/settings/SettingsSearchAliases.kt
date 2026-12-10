@@ -1,9 +1,5 @@
 package com.tanos.inami.feature.shell.settings
 
-// Sections (top-level declarations, file order — search the name):
-//   baseSettingsSearchAliases
-//   logicalSettingsSearchAliases
-//   settingsSearchAliases
 
 /**
  * Hidden intent phrases for settings search. These are never rendered in the UI.
@@ -46,6 +42,9 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "what the like button does",
     ),
     SettingsSearchId.VISIONOS_FALLBACK to listOf(
+        "visionos client",
+        "visionos client",
+        "vision os",
         "sign in to confirm you are not a bot error",
         "youtube bot check blocks playback",
         "login required newpipe refused",
@@ -108,6 +107,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "playback halted with could not resolve",
     ),
     SettingsSearchId.CUSTOMIZE_ENRICHER to listOf(
+        "customize enricher",
         "fix missing cover art album artwork lyrics tags metadata providers song information",
         "choose sources for automatic music information",
         "repair incomplete song details fetch missing covers words genres dates credits",
@@ -174,6 +174,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "app color changes when track changes",
     ),
     SettingsSearchId.EXPRESSIVE_VIBRATIONS to listOf(
+        "expressive vibrations",
         "haptics vibration touch feedback buzz tactile",
         "phone vibrates on tap",
         "disable rumble clicking controls physical feedback",
@@ -242,6 +243,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "backup player style",
     ),
     SettingsSearchId.MINIMAL_QUICK_FILTER to listOf(
+        "minimal quick filter",
         "clean artist names remove ep single suffix corrupted metadata",
         "simplify library labels",
         "hide broken artists trim release type text",
@@ -311,6 +313,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "where are downloaded songs stored",
     ),
     SettingsSearchId.EXTRA_SEARCH_INFORMATION to listOf(
+        "show search activity status",
         "debug resolution playback status details online results",
         "show search diagnostics",
         "display resolver state technical matching information",
@@ -370,6 +373,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "remove duplicate copies automatically",
     ),
     SettingsSearchId.PROCESS_LYRICS to listOf(
+        "process lyrics",
         "clean lyrics remove credits section headers markers",
         "hide verse chorus labels",
         "strip lyric contributor lines",
@@ -397,6 +401,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "online only metadata enrichment",
     ),
     SettingsSearchId.PRE_INDEX_LYRICS to listOf(
+        "pre-index lyrics",
         "lyrics index faster word search build cache",
         "speed up search by song words",
         "scan all lyrics before searching",
@@ -445,6 +450,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "song on repeat suggestion",
     ),
     SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS to listOf(
+        "download all playlist songs",
         "download every youtube music playlist song automatically",
         "sync linked playlists offline",
         "queue all playlist tracks for download",
@@ -452,6 +458,7 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "automatic ytm playlist downloads",
     ),
     SettingsSearchId.AUTO_DOWNLOAD_LIKED to listOf(
+        "download all liked songs",
         "download all youtube music liked songs automatically",
         "save liked music offline",
         "sync favorites to device",

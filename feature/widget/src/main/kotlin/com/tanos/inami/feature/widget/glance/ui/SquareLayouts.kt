@@ -38,11 +38,11 @@ internal fun WidgetScope.DiscLayout() = Frame {
     Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Art(disc)
     }
-    Box(GlanceModifier.fillMaxSize().padding(side * 0.02f), contentAlignment = Alignment.BottomStart) {
+    Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.BottomStart) {
         PlayControl(side * 0.36f, primary = true)
     }
     if (shows(NEXT)) {
-        Box(GlanceModifier.fillMaxSize().padding(side * 0.02f), contentAlignment = Alignment.TopEnd) {
+        Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopEnd) {
             Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), side * 0.28f, "Next", shape = ButtonShape.CIRCLE)
         }
     }
@@ -81,10 +81,6 @@ internal fun WidgetScope.CardLayout() = Frame {
     }
 }
 
-/**
- * Vertical room of a stacked square layout. Small or large-font widgets drop the badge, then the
- * progress line, then shrink the play button, so the song always keeps a line and nothing clips.
- */
 private class StackBudget(scope: WidgetScope, play: Dp, badge: Dp, progress: Dp) {
     val play: Dp
     val badge: Dp
@@ -227,7 +223,6 @@ internal fun WidgetScope.PosterLayout() = Frame {
     }
 }
 
-/** Skip buttons shrink toward [MIN_SIDE] before the previous button is dropped. */
 private fun WidgetScope.sideFor(play: Dp): Dp = minOf(36.dp, play, (innerWidth - play - 16.dp) / 2)
 
 private val MIN_SIDE = 24.dp

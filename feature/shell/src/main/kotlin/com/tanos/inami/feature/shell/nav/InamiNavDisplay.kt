@@ -486,7 +486,6 @@ fun InamiNavDisplay(
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
-                    onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
@@ -503,6 +502,9 @@ fun InamiNavDisplay(
                     selectedSettingId = key.targetSettingId,
                     onNavigateUp = { onNavigateBack() },
                     onOpenCategory = { category, targetSettingId ->
+                        backStack.add(SettingsCategoryDetail(category, targetSettingId))
+                    },
+                    onSelectCategory = { category, targetSettingId ->
                         if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -517,14 +519,10 @@ fun InamiNavDisplay(
                     onOpenTranslationProgress = { backStack.add(TranslationProgress) },
                     onOpenNotificationStyle = { backStack.add(NotificationStyle) },
                     onOpenDownloads = onOpenDownloads,
-                    onOpenRecyclingBin = { backStack.add(RecyclingBin) },
                     onOpenPlayerLook = { backStack.add(PlayerLook) },
                     onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
-                    onOpenHeadGestures = {
-                        if (backStack.currentTop is SettingsCategoryDetail) backStack.removeLast()
-                        backStack.add(HeadGestures(it))
-                    },
+                    onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
                 )
             }
             entry<HeadGestures> { key ->
@@ -564,7 +562,10 @@ fun InamiNavDisplay(
                 EqualizerRoute(onNavigateUp = { onNavigateBack() })
             }
             entry<StorageSense> {
-                StorageRoute(onNavigateUp = { onNavigateBack() })
+                StorageRoute(
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenRecyclingBin = { backStack.add(RecyclingBin) },
+                )
             }
             entry<DeviceCapabilities> {
                 DeviceCapabilitiesRoute(

@@ -93,11 +93,9 @@ class LastFmSettingsActions(
     val onSignOut: () -> Unit,
     val onTrackingChange: (Boolean) -> Unit,
     val onScrobblingChange: (Boolean) -> Unit,
-    val onRecommendationChange: (Boolean) -> Unit,
     val onReplaceSettingsWithProfileChange: (Boolean) -> Unit,
 )
 
-/** Emits direct children of [SettingsGroupedColumn]: headers end a card group, plain rows join one. */
 @Composable
 internal fun LastFmSettingsContent(
     settings: AppSettings,
@@ -187,14 +185,7 @@ internal fun LastFmSettingsContent(
         LastFmLibraryImportSettings(connected = profile.isLoggedIn && settings.networking.lastFmTrackingEnabled)
     }
 
-    SettingsSubheader("Recommendations & profile")
-    SwitchRow(
-        title = "Improve Song Radio with Last.fm",
-        subtitle = "Reorder radio picks with your profile",
-        checked = settings.lastFmRecommendationImprovementEnabled,
-        enabled = profile.isLoggedIn,
-        onCheckedChange = actions.onRecommendationChange,
-    )
+    SettingsSubheader("Profile")
     SwitchRow(
         title = "Profile picture in top bar",
         subtitle = "Replaces the settings button",
@@ -202,7 +193,7 @@ internal fun LastFmSettingsContent(
         onCheckedChange = actions.onReplaceSettingsWithProfileChange,
     )
 
-    SettingsSubheader("Listening history")
+    SettingsSubheader("Import history")
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { historyContent() }
 }
 
@@ -392,7 +383,6 @@ private fun ScrobbleMasterSwitch(enabled: Boolean, connected: Boolean, onChange:
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            // The whole card toggles; a second click target on the switch would double-fire.
             InamiSwitch(checked = enabled, onCheckedChange = null)
         }
     }
@@ -461,25 +451,15 @@ private fun LastFmSliderRow(
     enabled: Boolean,
     onCommit: (Float) -> Unit,
 ) {
-    var draft by remember(value) { mutableFloatStateOf(value.coerceIn(range)) }
-    val haptic = LocalHapticController.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Text(label(draft), style = MaterialTheme.typography.titleMediumEmphasized, color = MaterialTheme.colorScheme.primary)
-        }
-        Slider(
-            value = draft,
-            onValueChange = {
-                draft = it
-                haptic.microDialPrecision()
-            },
-            onValueChangeFinished = { onCommit(draft) },
-            valueRange = range,
-            steps = steps,
-            enabled = enabled,
-        )
-    }
+    SettingsSliderRow(
+        title = title,
+        value = value,
+        valueRange = range,
+        steps = steps,
+        valueLabel = label,
+        onValueCommit = onCommit,
+        enabled = enabled,
+    )
 }
 
 private fun scrobblePreview(preferences: LastFmPreferences): String {

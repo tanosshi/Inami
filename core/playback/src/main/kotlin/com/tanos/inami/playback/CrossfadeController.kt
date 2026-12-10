@@ -9,7 +9,6 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.exoplayer.analytics.AnalyticsListener
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.playback.queue.MediaItemMapper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -17,9 +16,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.pow
 
 @UnstableApi
 class CrossfadeController(
@@ -33,8 +29,6 @@ class CrossfadeController(
 ) {
     @Volatile private var enabled = false
     @Volatile private var durationMs = DEFAULT_DURATION_MS
-    @Volatile private var curve = CrossfadeCurve.EQUAL_POWER
-    @Volatile private var customCurveStrength = 1.5f
 
     private var tickerJob: Job? = null
     private var secondaryCleanupJob: Job? = null
@@ -68,10 +62,8 @@ class CrossfadeController(
     private var expectedPrimarySeekIndex = C.INDEX_UNSET
     private var expectedPrimarySeekPositionMs = C.TIME_UNSET
 
-    /** Written on the playback thread when the primary's own audio starts reaching the output. */
     @Volatile private var primaryOutputStartedAtMs = 0L
 
-    /** How long the primary takes to start sounding after a handoff seek; reused as the next seek's lead. */
     @Volatile private var cachedSeekLeadMs = 0L
     @Volatile private var handoffSeekIssuedAtMs = 0L
 
@@ -97,11 +89,9 @@ class CrossfadeController(
         primary.addAnalyticsListener(audioOutputListener)
     }
 
-    fun configure(enabled: Boolean, durationMs: Int, curve: CrossfadeCurve, customCurveStrength: Float = 1.5f) {
+    fun configure(enabled: Boolean, durationMs: Int) {
         this.enabled = enabled
         this.durationMs = durationMs.toLong().coerceIn(MIN_DURATION_MS, MAX_DURATION_MS)
-        this.curve = curve
-        this.customCurveStrength = customCurveStrength.coerceIn(0.25f, 4f)
         if (enabled) {
             startTicker()
         } else {
@@ -192,14 +182,9 @@ class CrossfadeController(
         tickerJob = null
     }
 
-    /** True while the crossfade has effectively taken over track advancement. */
     val isAdvancing: Boolean
         get() = handoff || handoffTransitionRequested
 
-    /**
-     * Where "next" should land while a fade is audible. The listener already hears the upcoming song, so skipping
-     * means leaving it too: returns the item after the fade target, or null when the normal skip is right.
-     */
     fun skipPastFadeTargetIndex(): Int? {
         if (!fading || handoffTransitionRequested || handoff) return null
         val target = primedIndex.takeIf { isPrimedTargetValid() } ?: return null
@@ -215,8 +200,6 @@ class CrossfadeController(
         if (!enabled) return
 
         if (isSuppressed()) {
-            // Let the current track run to its natural end (AUTO transition) so features
-            // like the end-of-track sleep timer keep working; discard any primed overlap.
             stopOverlap(restorePrimaryVolume = fading || handoff)
             return
         }
@@ -283,7 +266,6 @@ class CrossfadeController(
             overlap.volume = 0f
             overlap.setMediaItem(item)
             overlap.prepare()
-            // Prepare and buffer without silently consuming the start of the next song.
             overlap.playWhenReady = false
         }
 
@@ -347,17 +329,13 @@ class CrossfadeController(
             return
         }
 
-        // Re-anchor once audio actually flows so the app's clock excludes the overlap's start-up latency.
         if (!announcedWhilePlaying && overlap.isPlaying) announceTarget(overlap)
 
         val elapsedMs = (SystemClock.elapsedRealtime() - fadeStartedAtMs).coerceAtLeast(0L)
         val fraction = CrossfadeTrigger.progress(elapsedMs, activeFadeDurationMs)
-        primary.volume = (primaryBaseVolume * fadeOutVolume(curve, fraction, customCurveStrength)).coerceIn(0f, 1f)
-        overlap.volume = (primaryBaseVolume * fadeInVolume(curve, fraction, customCurveStrength)).coerceIn(0f, 1f)
+        primary.volume = (primaryBaseVolume * fadeOutVolume(fraction)).coerceIn(0f, 1f)
+        overlap.volume = (primaryBaseVolume * fadeInVolume(fraction)).coerceIn(0f, 1f)
 
-        // Do not wait indefinitely for the primary player's natural boundary. Once the
-        // requested fade duration is complete, make the next item current at the exact
-        // position already being heard from the overlap player.
         if (fraction >= 1f && !handoffTransitionRequested) {
             val targetIndex = primedIndex
             if (targetIndex == C.INDEX_UNSET || targetIndex >= primary.mediaItemCount) {
@@ -434,9 +412,6 @@ class CrossfadeController(
         val primaryPositionMs = primary.currentPosition.coerceAtLeast(0L)
         val secondaryPositionMs = overlap.currentPosition.coerceAtLeast(0L)
         val driftMs = primaryPositionMs - secondaryPositionMs
-        // A restarted sink sounds its seek target from the moment it starts, but its reported position only
-        // begins to move one restart late while the overlap keeps running, so the reported difference is the
-        // audible offset. Seeking to the overlap position plus the measured restart lead cancels it.
         val alignmentDriftMs = driftMs
         val primaryReady = primary.playbackState == Player.STATE_READY
         val primaryPlaying = primary.isPlaying
@@ -445,8 +420,6 @@ class CrossfadeController(
         } else {
             primaryPositionMs - lastHandoffPrimaryPositionMs
         }
-        // A restarted sink holds its position at the seek target until it really plays, then catches up.
-        // Only a clock that moves with wall time can say where the audio is.
         val primaryAdvanced = positionDeltaMs != C.TIME_UNSET && positionDeltaMs > 0L
         handoffPrimaryAdvanceTicks = if (primaryReady && primaryPlaying && primaryAdvanced) {
             handoffPrimaryAdvanceTicks + 1
@@ -454,8 +427,6 @@ class CrossfadeController(
             0
         }
         lastHandoffPrimaryPositionMs = primaryPositionMs
-        // The sink holds the position at the seek target while it restarts, then moves again as it catches
-        // up. How much media it has played since the target is the only stable sign that it is really running.
         val playedSinceSeekMs = if (handoffSeekTargetMs == C.TIME_UNSET) {
             HANDOFF_SETTLE_MEDIA_MS
         } else {
@@ -468,9 +439,6 @@ class CrossfadeController(
         } else {
             0
         }
-        // A freshly sought player reports READY and a moving clock while its AudioTrack is still silent, then
-        // moves its reported position again as the sink catches up. Ramping on either state cuts the music or
-        // lands at the wrong place, so the overlap carries the song until the sink plays and the clock settles.
         val clockSettled = playedSinceSeekMs >= HANDOFF_SETTLE_MEDIA_MS
         val primaryAdvancing = handoffPrimaryAdvanceTicks >= PRIMARY_ADVANCE_TICKS_REQUIRED &&
             (hasPrimaryOutputStarted() && clockSettled || nowMs - handoffSeekAtMs >= PRIMARY_OUTPUT_WAIT_MS)
@@ -496,7 +464,6 @@ class CrossfadeController(
                 }
 
                 CrossfadeHandoffAction.RETRY_EXACT_SEEK -> {
-                    // Correct the seek target by the measured offset: the new bias lands on the restart lead,
                     // so this retry puts the primary's first sample exactly where the overlap's audio is.
                     handoffSeekBiasMs = (handoffSeekBiasMs - driftMs)
                         .coerceIn(-MAX_HANDOFF_SEEK_BIAS_MS, MAX_HANDOFF_SEEK_BIAS_MS)
@@ -638,7 +605,6 @@ class CrossfadeController(
         primary.seekTo(index, positionMs)
     }
 
-    /** True once the primary's own audio is playing; the sink reports playout only after a seek restarts it. */
     private fun hasPrimaryOutputStarted(): Boolean {
         if (handoffPrimaryOutputStarted) return true
         if (primaryOutputStartedAtMs < handoffOutputEpochMs) return false
@@ -720,7 +686,6 @@ class CrossfadeController(
     }
 }
 
-/** Pure transition rules kept separate so timing regressions can be unit tested. */
 internal object CrossfadeTrigger {
     private const val PRELOAD_LEAD_MS = 3_000L
 
@@ -733,7 +698,6 @@ internal object CrossfadeTrigger {
         overlapReady: Boolean,
     ): Boolean {
         if (remainingMs !in 1L..fadeDurationMs || !overlapReady) return false
-        // READY already means Media3 has its configured startup buffer. Requiring a
         // second, larger threshold here can permanently deadlock a paused preload.
         return true
     }
@@ -742,10 +706,6 @@ internal object CrossfadeTrigger {
         (elapsedMs.coerceAtLeast(0L).toFloat() / fadeDurationMs.coerceAtLeast(1L)).coerceIn(0f, 1f)
 }
 
-/**
- * Maps Media3's wall-clock playout start onto the elapsed clock. The callback can arrive well after playout
- * began, and using the arrival time would shift the anchor by exactly that lag.
- */
 private fun playoutStartElapsedMs(nowElapsedMs: Long, playoutStartSystemTimeMs: Long): Long =
     (nowElapsedMs - (System.currentTimeMillis() - playoutStartSystemTimeMs)).coerceAtMost(nowElapsedMs)
 
@@ -832,18 +792,8 @@ internal fun handoffPrimaryVolume(baseVolume: Float, fraction: Float): Float =
 internal fun handoffSecondaryVolume(baseVolume: Float, fraction: Float): Float =
     (baseVolume.coerceIn(0f, 1f) * (1f - fraction.coerceIn(0f, 1f))).coerceIn(0f, 1f)
 
-internal fun fadeOutVolume(curve: CrossfadeCurve, fraction: Float, customStrength: Float = 1.5f): Float = when (curve) {
-    CrossfadeCurve.LINEAR -> 1f - fraction
-    CrossfadeCurve.EQUAL_POWER -> cos(fraction * (Math.PI / 2.0)).toFloat()
-    CrossfadeCurve.SMOOTH -> 1f - smoothstep(fraction)
-    CrossfadeCurve.CUSTOM -> (1f - fraction).coerceIn(0f, 1f).pow(customStrength.coerceIn(0.25f, 4f))
-}
+internal fun fadeOutVolume(fraction: Float): Float = 1f - smoothstep(fraction)
 
-internal fun fadeInVolume(curve: CrossfadeCurve, fraction: Float, customStrength: Float = 1.5f): Float = when (curve) {
-    CrossfadeCurve.LINEAR -> fraction
-    CrossfadeCurve.EQUAL_POWER -> sin(fraction * (Math.PI / 2.0)).toFloat()
-    CrossfadeCurve.SMOOTH -> smoothstep(fraction)
-    CrossfadeCurve.CUSTOM -> fraction.coerceIn(0f, 1f).pow(customStrength.coerceIn(0.25f, 4f))
-}
+internal fun fadeInVolume(fraction: Float): Float = smoothstep(fraction)
 
-private fun smoothstep(fraction: Float): Float = fraction * fraction * (3f - 2f * fraction)
+private fun smoothstep(fraction: Float): Float = fraction.coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }

@@ -18,12 +18,10 @@ import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.ListeningHabitsSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
 import com.tanos.inami.model.LyricsIndexSnapshot
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
@@ -73,10 +71,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-// Sections (top-level declarations, file order — search the name):
-//   SettingsDataStore
-//   settingsJson
-//   toSoulseekHiddenUploaders()
 
 internal class SettingsDataStore(
     private val dataStore: DataStore<Preferences>,
@@ -93,7 +87,6 @@ internal class SettingsDataStore(
             .let { settings -> if (vendorLooks || settings.uiPreset == UiPreset.DEFAULT) settings else settings.copy(uiPreset = UiPreset.DEFAULT) }
     }
 
-    /** Sources stay off until a source plugin installs them, whatever an older install or a backup enabled. */
     private fun AppSettings.onlyInstalledSources(): AppSettings = copy(
         metadataEnricherOptions = metadataEnricherOptions intersect installedSources.options,
         translationProvidersEnabled = translationProvidersEnabled intersect installedSources.translations,
@@ -135,10 +128,8 @@ internal class SettingsDataStore(
         Keys.INSTALLED_SOURCES.name,
     )
 
-    /** SAF trees the user persisted (`takePersistableUriPermission`); managed by the library repo. */
     val safTrees: Flow<Set<String>> = data.map { it[Keys.SAF_TREES] ?: emptySet() }
 
-    /** SAF trees whose songs should be excluded from library scans. */
     val ignoredSafTrees: Flow<Set<String>> =
         data.map { it[Keys.IGNORED_SAF_TREES] ?: emptySet() }
 
@@ -163,10 +154,8 @@ internal class SettingsDataStore(
         dataStore.edit { prefs -> block(MutablePreferencesScope(prefs)) }
     }
 
-    /** Every stored key as written, for backups. */
     suspend fun rawSnapshot(): Preferences = data.first()
 
-    /** Writes backed-up keys straight into the store; [SettingsBackupKeys] guards names and types. */
     suspend fun editRaw(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         dataStore.edit { prefs -> block(prefs) }
     }
@@ -278,9 +267,7 @@ internal class SettingsDataStore(
         fun setSmartShuffleEnabled(enabled: Boolean) { prefs[Keys.SMART_SHUFFLE_ENABLED] = enabled }
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
-        fun setCrossfadeCurve(curve: CrossfadeCurve) { prefs[Keys.CROSSFADE_CURVE] = curve.name }
         fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
-        fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) { prefs[Keys.VOLUME_NORM_STRENGTH] = strength.name }
         fun setEqualizer(settings: EqualizerAppSettings) {
             prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
         }
@@ -335,10 +322,6 @@ internal class SettingsDataStore(
         fun setCrossSyncStrategy(strategy: CrossSyncStrategy) { prefs[Keys.CROSS_SYNC_STRATEGY] = strategy.name }
         fun setCrossSyncTrigger(trigger: CrossSyncTrigger) { prefs[Keys.CROSS_SYNC_TRIGGER] = trigger.name }
         fun setCrossSyncMethod(method: CrossSyncMethod) { prefs[Keys.CROSS_SYNC_METHOD] = method.name }
-        fun setCustomCrossfadeCurveStrength(strength: Float) {
-            prefs[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH] = strength.coerceIn(0.25f, 4f)
-        }
-
         fun setImproveStreamedAlbumCovers(enabled: Boolean) { prefs[Keys.IMPROVE_STREAMED_COVERS] = enabled }
         fun setAutoEnrich(enabled: Boolean) { prefs[Keys.AUTO_ENRICH] = enabled }
         fun setAutoEnrichOnlineOnly(enabled: Boolean) { prefs[Keys.AUTO_ENRICH_ONLINE_ONLY] = enabled }
@@ -633,10 +616,7 @@ internal class SettingsDataStore(
         val SMART_SHUFFLE_ENABLED = booleanPreferencesKey("smart_shuffle_enabled")
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
-        val CROSSFADE_CURVE = stringPreferencesKey("crossfade_curve")
-        val CUSTOM_CROSSFADE_CURVE_STRENGTH = floatPreferencesKey("custom_crossfade_curve_strength")
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
-        val VOLUME_NORM_STRENGTH = stringPreferencesKey("volume_normalization_strength")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
@@ -891,11 +871,7 @@ internal class SettingsDataStore(
             smartShuffleEnabled = this[Keys.SMART_SHUFFLE_ENABLED] ?: defaults.smartShuffleEnabled,
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
-            crossfadeCurve = enumOrDefault(this[Keys.CROSSFADE_CURVE], defaults.crossfadeCurve),
-            customCrossfadeCurveStrength = this[Keys.CUSTOM_CROSSFADE_CURVE_STRENGTH]
-                ?: defaults.customCrossfadeCurveStrength,
             volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
-            volumeNormalizationStrength = enumOrDefault(this[Keys.VOLUME_NORM_STRENGTH], defaults.volumeNormalizationStrength),
             equalizer = this[Keys.EQUALIZER_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
                 ?: defaults.equalizer,

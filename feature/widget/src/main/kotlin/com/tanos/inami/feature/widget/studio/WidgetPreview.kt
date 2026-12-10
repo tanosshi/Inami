@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
@@ -70,7 +71,7 @@ internal fun WidgetPreview(
     BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
         val heightScale = if (constraints.hasBoundedHeight) maxHeight / size.height else 1f
         val scale = minOf(1f, maxWidth / size.width, heightScale)
-        Box(Modifier.size(size.width * scale, size.height * scale).clipToBounds(), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size.width * scale, size.height * scale).clipToBounds(), contentAlignment = Alignment.TopStart) {
             AndroidView(
                 factory = ::PreviewHost,
                 update = { host ->
@@ -86,6 +87,7 @@ internal fun WidgetPreview(
                     .graphicsLayer {
                         scaleX = scale
                         scaleY = scale
+                        transformOrigin = TransformOrigin(0f, 0f)
                     },
             )
             AnimatedVisibility(visible = views == null && !failed, enter = fadeIn(InamiMotion.current.effects()), exit = fadeOut(InamiMotion.current.effects())) {

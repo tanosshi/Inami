@@ -63,9 +63,10 @@ class YouTubeMusicSettingsActions(
     val onStartDownloads: () -> Unit,
     val onNeedDownloadFolder: () -> Unit,
     val onOpenCrossSync: () -> Unit,
+    val onOpenDownloads: () -> Unit,
+    val onOpenPlayback: () -> Unit,
 )
 
-/** Emits direct children of [SettingsGroupedColumn]. */
 @Composable
 internal fun YouTubeMusicSettingsContent(
     settings: AppSettings,
@@ -74,8 +75,6 @@ internal fun YouTubeMusicSettingsContent(
     actions: YouTubeMusicSettingsActions,
 ) {
     val connected = connection is YouTubeMusicConnection.Connected
-    val hasFolder = !settings.downloadTreeUri.isNullOrBlank()
-    val manualActivity = autoDownload.manual
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         AnimatedContent(
@@ -86,29 +85,44 @@ internal fun YouTubeMusicSettingsContent(
         ) { state -> AccountCard(state, actions) }
     }
 
-    SettingsSubheader("Listening")
-    SwitchRow(
-        title = "Autoplay online recommendations",
-        subtitle = "Similar songs when the queue ends",
-        checked = settings.autoplaySimilarSongs,
-        onCheckedChange = actions.onAutoplaySimilarChange,
-    )
-    SwitchRow(
-        title = "Fresh mix suggestions",
-        subtitle = if (settings.autoplaySimilarSongs) {
-            "Offer a new mix after a few skips or a long break"
-        } else {
-            "Needs online recommendations"
+    SettingsSubheader("More")
+    SettingsNavigationRow(
+        icon = Icons.Rounded.CloudDownload,
+        title = "Offline downloads",
+        subtitle = when {
+            !connected -> "Available once your account is linked"
+            settings.youtubeMusicAutoDownloadPlaylists || settings.youtubeMusicAutoDownloadLiked -> "On · in Downloads"
+            else -> "Off · in Downloads"
         },
-        checked = settings.freshMixSuggestions && settings.autoplaySimilarSongs,
-        enabled = settings.autoplaySimilarSongs,
-        onCheckedChange = actions.onFreshMixSuggestionsChange,
+        onClick = actions.onOpenDownloads,
     )
+    SettingsNavigationRow(
+        icon = Icons.Rounded.PlayCircle,
+        title = "Autoplay and mixes",
+        subtitle = if (settings.autoplaySimilarSongs) "On · in Playback" else "Off · in Playback",
+        onClick = actions.onOpenPlayback,
+    )
+    SettingsNavigationRow(
+        icon = Icons.Rounded.Sync,
+        title = "Playlist sync",
+        subtitle = if (settings.crossSyncEnabled) "On" else "Off",
+        onClick = actions.onOpenCrossSync,
+    )
+}
 
-    SettingsSubheader("Offline downloads")
+@Composable
+internal fun YouTubeMusicAutoDownloadRows(
+    settings: AppSettings,
+    connection: YouTubeMusicConnection,
+    autoDownload: YouTubeMusicAutoDownloadState,
+    actions: YouTubeMusicSettingsActions,
+) {
+    val connected = connection is YouTubeMusicConnection.Connected
+    val hasFolder = !settings.downloadTreeUri.isNullOrBlank()
+    val manualActivity = autoDownload.manual
     SwitchRow(
-        title = "Download all playlist songs",
-        subtitle = autoDownloadSubtitle(connected, autoDownload.playlists, "Keep playlists offline"),
+        title = "Keep YouTube Music playlists offline",
+        subtitle = autoDownloadSubtitle(connected, autoDownload.playlists, "Download every playlist song"),
         checked = settings.youtubeMusicAutoDownloadPlaylists,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -116,8 +130,8 @@ internal fun YouTubeMusicSettingsContent(
         },
     )
     SwitchRow(
-        title = "Download liked songs",
-        subtitle = autoDownloadSubtitle(connected, autoDownload.liked, "Keep Liked songs offline"),
+        title = "Keep YouTube Music likes offline",
+        subtitle = autoDownloadSubtitle(connected, autoDownload.liked, "Download your Liked songs playlist"),
         checked = settings.youtubeMusicAutoDownloadLiked,
         enabled = connected,
         onCheckedChange = { enabled ->
@@ -127,27 +141,19 @@ internal fun YouTubeMusicSettingsContent(
     SettingsActionRow(
         title = "Download everything now",
         subtitle = when {
-            !connected -> "Available once your account is linked."
-            !hasFolder -> "Choose a download folder in Downloads first."
+            !connected -> "Needs a linked YouTube Music account"
+            !hasFolder -> "Choose a download folder first"
             manualActivity is AutoDownloadActivity.Preparing -> manualActivity.progressLabel()
             else -> "Queue missing playlist songs"
         },
         actionLabel = when {
-            manualActivity is AutoDownloadActivity.Preparing -> "Working"
             hasFolder || !connected -> "Start"
             else -> "Pick folder"
         },
         onClick = { if (!hasFolder && connected) actions.onNeedDownloadFolder() else actions.onStartDownloads() },
         enabled = connected && manualActivity is AutoDownloadActivity.Idle,
+        busy = manualActivity is AutoDownloadActivity.Preparing,
         icon = Icons.Rounded.CloudDownload,
-    )
-
-    SettingsSubheader("Playlists")
-    SettingsNavigationRow(
-        icon = Icons.Rounded.Sync,
-        title = "Cross-syncing",
-        subtitle = if (settings.crossSyncEnabled) "On" else "Off",
-        onClick = actions.onOpenCrossSync,
     )
 }
 

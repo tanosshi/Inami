@@ -49,7 +49,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -541,11 +540,7 @@ internal fun LyricsLivePreview(
 ) {
     val playback = rememberPreviewPlayback()
     val colors = MaterialTheme.colorScheme
-    Box(
-        modifier.background(
-            Brush.verticalGradient(listOf(colors.primaryContainer.copy(alpha = 0.45f), colors.surfaceContainerLow)),
-        ),
-    ) {
+    Box(modifier.background(colors.surface)) {
         EmbeddedLyricsContent(
             state = PreviewLyricsState,
             positionMs = playback.position.value.positionMs,

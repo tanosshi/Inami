@@ -1,30 +1,34 @@
 package com.tanos.inami.playback
 
-import com.tanos.inami.model.CrossfadeCurve
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CrossfadeControllerTest {
     @Test
-    fun `linear curve has expected endpoints`() {
-        assertEquals(1f, fadeOutVolume(CrossfadeCurve.LINEAR, 0f), 0.0001f)
-        assertEquals(0f, fadeOutVolume(CrossfadeCurve.LINEAR, 1f), 0.0001f)
-        assertEquals(0f, fadeInVolume(CrossfadeCurve.LINEAR, 0f), 0.0001f)
-        assertEquals(1f, fadeInVolume(CrossfadeCurve.LINEAR, 1f), 0.0001f)
-    }
-
-    @Test
-    fun `equal power curve maintains power through midpoint`() {
-        val outgoing = fadeOutVolume(CrossfadeCurve.EQUAL_POWER, 0.5f)
-        val incoming = fadeInVolume(CrossfadeCurve.EQUAL_POWER, 0.5f)
-
-        assertEquals(1f, outgoing * outgoing + incoming * incoming, 0.0001f)
+    fun `smooth curve has expected endpoints`() {
+        assertEquals(1f, fadeOutVolume(0f), 0.0001f)
+        assertEquals(0f, fadeOutVolume(1f), 0.0001f)
+        assertEquals(0f, fadeInVolume(0f), 0.0001f)
+        assertEquals(1f, fadeInVolume(1f), 0.0001f)
     }
 
     @Test
     fun `smooth curve meets at half volume`() {
-        assertEquals(0.5f, fadeOutVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
-        assertEquals(0.5f, fadeInVolume(CrossfadeCurve.SMOOTH, 0.5f), 0.0001f)
+        assertEquals(0.5f, fadeOutVolume(0.5f), 0.0001f)
+        assertEquals(0.5f, fadeInVolume(0.5f), 0.0001f)
+    }
+
+    @Test
+    fun `fractions outside the range are clamped`() {
+        assertEquals(1f, fadeOutVolume(-0.5f), 0.0001f)
+        assertEquals(1f, fadeInVolume(1.5f), 0.0001f)
+    }
+
+    @Test
+    fun `fade in and fade out always add up to full volume`() {
+        listOf(0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1f).forEach { fraction ->
+            assertEquals(1f, fadeInVolume(fraction) + fadeOutVolume(fraction), 0.0001f)
+        }
     }
 
     @Test
@@ -36,11 +40,5 @@ class CrossfadeControllerTest {
 
             assertEquals(baseVolume, primary + secondary, 0.0001f)
         }
-    }
-
-    @Test
-    fun `custom curve uses configured strength`() {
-        assertEquals(0.25f, fadeInVolume(CrossfadeCurve.CUSTOM, 0.5f, 2f), 0.0001f)
-        assertEquals(0.25f, fadeOutVolume(CrossfadeCurve.CUSTOM, 0.5f, 2f), 0.0001f)
     }
 }

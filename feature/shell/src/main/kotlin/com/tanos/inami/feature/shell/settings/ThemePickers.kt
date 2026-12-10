@@ -34,8 +34,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -64,7 +62,6 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -131,26 +128,6 @@ private fun themeModeDescription(mode: ThemeMode): String = when (mode) {
     ThemeMode.DARK -> "Always uses dark surfaces, easier on the eyes at night."
 }
 
-@Composable
-internal fun searchTargetModifier(title: String): Modifier {
-    val isTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
-    val requester = remember { BringIntoViewRequester() }
-    LaunchedEffect(isTarget) {
-        if (isTarget) requester.bringIntoView()
-    }
-    val tint by animateColorAsState(
-        targetValue = if (isTarget) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = InamiMotion.current.effects(),
-        label = "themePickerSearchTarget",
-    )
-    return Modifier
-        .bringIntoViewRequester(requester)
-        .background(tint, RoundedCornerShape(16.dp))
-}
 
 @Composable
 private fun PickerHeader(

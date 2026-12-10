@@ -24,7 +24,6 @@ data class NetworkingSettings(
     /** Live device connectivity, never stored. */
     @Transient val connected: Boolean = true,
 ) {
-    /** Offline mode is on or the device has no internet; gate every online feature on this. */
     val isOffline: Boolean get() = offlineMode || !connected
 }
 
@@ -35,18 +34,14 @@ data class NetworkingSettings(
 @Serializable
 data class StreamingFallbackSettings(
     val directClientFallback: Boolean = true,
-    /** Repeats a refused YouTube search on YouTube Music. */
     val youTubeMusicSearchFallback: Boolean = true,
     /** Streams YouTube through Invidious instances, so YouTube never sees this device's address. Off by default
      *  because the chosen instance learns what is played. */
     val invidiousFallback: Boolean = false,
-    /** Invidious instance URLs separated by commas or new lines; blank uses the public instance directory. */
     val invidiousInstances: String = "",
-    /** Plays the closest SoundCloud upload of a song no YouTube source can play. */
     val soundCloudFallback: Boolean = true,
     /** Looks for a SoundCloud song on YouTube when SoundCloud cannot stream it. */
     val youTubeFallbackForSoundCloud: Boolean = true,
-    /** Moves on to the next song quietly when no source can play the current one. */
     val skipUnplayable: Boolean = true,
     val parallelFallbacks: Int = 1,
     /** Off turns every fallback source off at once while keeping each choice for when it comes back on. */
@@ -117,10 +112,7 @@ data class AppSettings(
     val listeningHabits: ListeningHabitsSettings = ListeningHabitsSettings(),
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
-    val crossfadeCurve: CrossfadeCurve = CrossfadeCurve.EQUAL_POWER,
-    val customCrossfadeCurveStrength: Float = 1.5f,
     val volumeNormalizationEnabled: Boolean = false,
-    val volumeNormalizationStrength: VolumeNormalizationStrength = VolumeNormalizationStrength.SOFTLY,
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
     val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
     val headGestures: HeadGestureSettings = HeadGestureSettings(),
@@ -148,11 +140,9 @@ data class AppSettings(
     val floatingLyricsAutoContrast: Boolean = false,
     val lyricsSource: LyricsSource = LyricsSource.LOCAL_ONLY,
     val lyricsLooseFileMatching: Boolean = true,
-    /** Positive values show lines earlier, negative values later. */
     val lyricsTimingOffsetMs: Int = 0,
     val translationProvidersEnabled: Set<TranslationProvider> = emptySet(),
     val translationProviderOrder: List<TranslationProvider> = TranslationProvider.DEFAULT_ORDER,
-    /** ISO-639-1 target language; empty = follow the device language. */
     val translationTargetLanguage: String = "",
     val autoTranslateLyrics: Boolean = false,
     val autoTranslateComments: Boolean = false,
@@ -214,7 +204,6 @@ data class AppSettings(
     val streamLikeDownloadSource: StreamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC,
     val resolveImportDownloadsEnabled: Boolean = false,
     val likeActions: Set<LikeAction> = setOf(LikeAction.DOWNLOAD),
-    /** [Long.MAX_VALUE] until unmuted; 0 when shown. */
     val activityIndicatorMutedUntilMs: Long = 0L,
     val allowLossyToFlac: Boolean = false,
     val maxConcurrentDownloads: Int = DEFAULT_MAX_CONCURRENT_DOWNLOADS,
@@ -293,12 +282,6 @@ enum class AutomaticSleepTimerInactivityCheck {
 }
 
 @Serializable
-enum class VolumeNormalizationStrength {
-    SOFTLY,
-    ROUGH,
-}
-
-@Serializable
 enum class SyncProvider {
     YOUTUBE_MUSIC,
     SPOTIFY,
@@ -345,14 +328,6 @@ data class LyricsIndexSnapshot(
 )
 
 @Serializable
-enum class CrossfadeCurve {
-    LINEAR,
-    EQUAL_POWER,
-    SMOOTH,
-    CUSTOM,
-}
-
-@Serializable
 enum class FloatingLyricAnimation {
     CAROUSEL,
     MORPH,
@@ -389,7 +364,6 @@ enum class MetadataEnricherOption {
     COMMENTS_SOUNDCLOUD,
     COMMENTS_LAST_FM,
 
-    /** An artist's Tumblr avatar when their metadata links a blog. */
     ARTIST_IMAGES_TUMBLR,
 }
 
@@ -404,12 +378,10 @@ enum class AppFont {
     INTER,
     ROBOTO,
 
-    /** The font in [AppSettings.customFont]: imported by the user or picked from the phone's own fonts. */
     CUSTOM,
     ;
 
     companion object {
-        /** Reads a stored name, including the names older versions saved before the bundled fonts were replaced. */
         fun fromStored(name: String?): AppFont? = when (name) {
             null -> null
             "GOOGLE_SANS" -> GOOGLE_SANS_FLEX
@@ -441,12 +413,9 @@ data class CustomFont(
 )
 
 @Serializable
-/** Where a horizontal song-change swipe is recognized in the full player. */
 enum class PlayerSwipeMode {
-    /** Only the album art / lyrics pane reacts to the swipe. */
     ARTWORK,
 
-    /** The whole player page reacts to the swipe. */
     FULL_PAGE,
 }
 
@@ -539,10 +508,6 @@ enum class PlayerCustomAction {
     AMBIENCE,
 }
 
-/**
- * Bottom-row order: lyrics opens the row and the queue closes it, so the queue sits at the right edge or right beside
- * an output device placed there, following the device wherever it moves.
- */
 fun List<PlayerCustomAction>.withEdgeActions(): List<PlayerCustomAction> = sortedBy {
     when (it) {
         PlayerCustomAction.LYRICS -> 0

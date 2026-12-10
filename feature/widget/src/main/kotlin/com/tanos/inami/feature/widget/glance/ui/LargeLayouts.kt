@@ -83,7 +83,6 @@ internal fun WidgetScope.PixelLayout() = Frame {
     }
 }
 
-/** Skips, times, progress and toggles; on narrow widgets times go first, then repeat, then shuffle. */
 @Composable
 private fun WidgetScope.TransportRow() {
     val button = TRANSPORT_BUTTON
@@ -123,9 +122,12 @@ internal fun WidgetScope.ExpressiveLayout() = Frame {
     var header = if (shows(APP_BADGE) || shows(OUTPUT)) HEADER_HEIGHT else 0.dp
     var times = shows(TIMES) && shows(PROGRESS) && bar >= MIN_BAR
     fun middle(): Dp = innerHeight - header - groupButton - (if (times) timesHeight else 0.dp) - 8.dp
+    fun artRoom(): Dp = min(middle(), innerWidth * 0.4f)
+    if (shows(ARTWORK) && artRoom() < 40.dp) times = false
+    if (shows(ARTWORK) && artRoom() < 40.dp) header = 0.dp
     if (middle() < titleLine) times = false
     if (middle() < titleLine) header = 0.dp
-    val art = if (shows(ARTWORK)) min(middle(), innerWidth * 0.4f).takeIf { it >= 40.dp } ?: 0.dp else 0.dp
+    val art = if (shows(ARTWORK)) artRoom().takeIf { it >= 40.dp } ?: 0.dp else 0.dp
     val artEnd = style.art() == ArtSide.END
     val top = style.controls() == ControlsPosition.TOP
     Column(GlanceModifier.fillMaxSize().padding(pad)) {

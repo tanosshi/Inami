@@ -13,7 +13,7 @@ private const val ENGINES_EXHAUSTED_MESSAGE = "No streaming engine could open th
 private const val STREAM_FALLBACK_MESSAGE =
     "The service didn't return a playable stream. Try again, or switch the streaming engine in Providers."
 private const val BOT_CHECK_MESSAGE =
-    "YouTube asked for a sign-in check. Try again, or turn on the visionOS client in Providers."
+    "YouTube asked for a sign-in check. Try again, or turn on Alternate YouTube client in Settings › Music sources › Advanced."
 private const val SABR_MESSAGE =
     "YouTube offered only its newer stream type, which Inami can't play yet. Try another version."
 private const val DRM_MESSAGE = "This SoundCloud track is DRM protected and cannot be played."

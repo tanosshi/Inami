@@ -81,44 +81,53 @@ private const val MaxCustomRadius = 48
 private const val DefaultRadius = 16
 
 @Composable
-internal fun PersonalizationSettingsContent(
+internal fun LookAndFeelSettingsContent(
     appFont: AppFont,
     allowAutomaticFont: Boolean,
     cornerRadiusDp: Int?,
-    navMode: NavMode,
-    bottomBarStyle: BottomBarStyle,
-    bottomBarLabels: Boolean,
-    bottomBarAlbumBackdrop: Boolean,
-    syncThemeToAlbum: Boolean,
-    miniPlayerSkipButton: Boolean,
-    miniPlayerPlayButtonFilled: Boolean,
-    tabIndicatorStyle: TabIndicatorStyle,
-    activityIndicatorStyle: ActivityIndicatorStyle,
     expressiveVibrations: Boolean,
     reduceMotion: ReduceMotion,
     onAppFontChange: (AppFont) -> Unit,
     onCornerRadiusChange: (Int?) -> Unit,
+    onExpressiveVibrationsChange: (Boolean) -> Unit,
+    onReduceMotionChange: (ReduceMotion) -> Unit,
+) {
+    SettingsSubheader("Type & shape")
+    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
+    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
+    LauncherIdentitySettings()
+
+    SettingsSubheader("Motion & haptics")
+    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
+    SwitchRow(
+        title = "Rich haptics",
+        subtitle = "Detailed vibrations on most taps",
+        checked = expressiveVibrations,
+        onCheckedChange = onExpressiveVibrationsChange,
+    )
+}
+
+@Composable
+internal fun NavigationSettingsContent(
+    navMode: NavMode,
+    bottomBarStyle: BottomBarStyle,
+    bottomBarLabels: Boolean,
+    miniPlayerSkipButton: Boolean,
+    miniPlayerPlayButtonFilled: Boolean,
+    tabIndicatorStyle: TabIndicatorStyle,
+    activityIndicatorStyle: ActivityIndicatorStyle,
     onNavModeChange: (NavMode) -> Unit,
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onBottomBarLabelsChange: (Boolean) -> Unit,
-    onBottomBarAlbumBackdropChange: (Boolean) -> Unit,
-    onOpenThemeSettings: () -> Unit,
     onMiniPlayerSkipButtonChange: (Boolean) -> Unit,
     onMiniPlayerPlayButtonFilledChange: (Boolean) -> Unit,
     onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
     onActivityIndicatorStyleChange: (ActivityIndicatorStyle) -> Unit,
     onManageTabs: () -> Unit,
-    onExpressiveVibrationsChange: (Boolean) -> Unit,
-    onReduceMotionChange: (ReduceMotion) -> Unit,
     activityMutedUntilMs: Long = 0L,
     onUnmuteActivity: () -> Unit = {},
 ) {
-    SettingsSubheader("Appearance")
-    AppFontRow(selected = appFont, allowAutomatic = allowAutomaticFont, onSelect = onAppFontChange)
-    CornerRadiusCard(valueDp = cornerRadiusDp, onChange = onCornerRadiusChange)
-    LauncherIdentitySettings()
-
-    SettingsSubheader("Navigation")
+    SettingsSubheader("Tabs")
     NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
     val motion = InamiMotion.current
     AnimatedContent(
@@ -148,26 +157,6 @@ internal fun PersonalizationSettingsContent(
             onCheckedChange = onBottomBarLabelsChange,
         )
     }
-    // Every layout draws a mini player, so this stays visible whatever the tabs are.
-    Column {
-        SwitchRow(
-            title = "Match album cover",
-            subtitle = when {
-                navMode != NavMode.BOTTOM -> "Mini player takes the colours of the playing song's cover"
-                bottomBarStyle == BottomBarStyle.FLOATING -> "Mini player and floating bar take the colours of the playing song's cover"
-                else -> "Mini player and bar take the colours of the playing song's cover"
-            },
-            checked = bottomBarAlbumBackdrop,
-            onCheckedChange = onBottomBarAlbumBackdropChange,
-        )
-        AnimatedVisibility(
-            visible = bottomBarAlbumBackdrop && !syncThemeToAlbum,
-            enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-            exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
-        ) {
-            AlbumCoverHintRow(onClick = onOpenThemeSettings)
-        }
-    }
     SettingsNavigationRow(
         icon = Icons.Filled.Tab,
         title = "Manage tabs",
@@ -176,16 +165,15 @@ internal fun PersonalizationSettingsContent(
     )
 
     SettingsSubheader("Mini player")
-    MiniPlayerLookPreview(skipButton = miniPlayerSkipButton, playButtonFilled = miniPlayerPlayButtonFilled)
     SwitchRow(
         title = "Skip button",
-        subtitle = "Next button beside play; swiping the song still skips",
+        subtitle = "Next to the play button",
         checked = miniPlayerSkipButton,
         onCheckedChange = onMiniPlayerSkipButtonChange,
     )
     SwitchRow(
-        title = "Play button background",
-        subtitle = "Round tonal circle behind play and pause",
+        title = "Play circle",
+        subtitle = "Round circle behind the play button",
         checked = miniPlayerPlayButtonFilled,
         onCheckedChange = onMiniPlayerPlayButtonFilledChange,
     )
@@ -198,43 +186,6 @@ internal fun PersonalizationSettingsContent(
             subtitle = com.tanos.inami.feature.shell.activity.activityMuteSummary(activityMutedUntilMs),
             actionLabel = "Unmute",
             onClick = onUnmuteActivity,
-        )
-    }
-
-    SettingsSubheader("Motion & haptics")
-    ReduceMotionCard(selected = reduceMotion, onSelect = onReduceMotionChange)
-    SwitchRow(
-        title = "Expressive vibrations",
-        checked = expressiveVibrations,
-        onCheckedChange = onExpressiveVibrationsChange,
-    )
-}
-
-@Composable
-private fun AlbumCoverHintRow(onClick: () -> Unit) {
-    val haptic = LocalHapticController.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                haptic.quickClick()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            "Works best with \u201CSync theme to album cover\u201D",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            Icons.Filled.ChevronRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp),
         )
     }
 }
@@ -294,8 +245,6 @@ private fun AppFontRow(selected: AppFont, allowAutomatic: Boolean, onSelect: (Ap
         title = "Font",
         subtitle = "Built-in typefaces, your own fonts, or the phone's",
         onClick = { haptic.quickClick(); showSheet = true },
-        iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
-        iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -364,7 +313,6 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                 draft = raw
                 if (raw.roundToInt() != previous) haptic.infiniteScrollTick()
             },
-            // The whole theme rebuilds on a radius change, so it is written once the drag ends.
             onValueChangeFinished = {
                 draft?.let { onChange(it.roundToInt()) }
                 draft = null

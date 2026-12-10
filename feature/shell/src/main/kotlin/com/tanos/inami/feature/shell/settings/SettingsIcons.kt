@@ -109,71 +109,46 @@ import androidx.compose.material.icons.automirrored.filled.ManageSearch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.NightsStay
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import kotlin.math.absoluteValue
 
 internal fun settingsIconFor(title: String): ImageVector = SettingsIcons[title]?.invoke() ?: Icons.Filled.Tune
 
 @Composable
 internal fun SettingsRowIcon(title: String, icon: ImageVector? = null, enabled: Boolean = true) {
     val resolved = remember(title, icon) { icon ?: settingsIconFor(title) }
-    val (container, tint) = settingsIconColors(title)
-    Box(Modifier.alpha(if (enabled) 1f else DisabledIconAlpha)) {
+    val (container, tint) = settingsToneColors()
+    Box(Modifier.alpha(if (enabled) 1f else SettingsDisabledAlpha)) {
         SettingsIconTile(resolved, container, tint)
     }
 }
 
-private const val DisabledIconAlpha = 0.38f
-
 @Composable
 internal fun SettingsTitleRow(title: String, subtitle: String? = null, icon: ImageVector? = null) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().then(searchTargetModifier(title)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SettingsRowIcon(title = title, icon = icon)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            subtitle?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        SettingsRowText(title = title, subtitle = subtitle, modifier = Modifier.weight(1f))
     }
 }
 
-@Composable
-@ReadOnlyComposable
-internal fun settingsIconColors(title: String): Pair<Color, Color> =
-    MaterialTheme.colorScheme.iconTone(title.hashCode().absoluteValue % 3)
 
-private fun ColorScheme.iconTone(index: Int): Pair<Color, Color> = when (index) {
-    0 -> primaryContainer to onPrimaryContainer
-    1 -> secondaryContainer to onSecondaryContainer
-    else -> tertiaryContainer to onTertiaryContainer
-}
-
-// Lambdas keep icon construction lazy: only rows that are actually shown build their vector.
 private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
-    "AMOLED dark (pure black)" to { Icons.Filled.Contrast },
+    "AMOLED dark" to { Icons.Filled.Contrast },
     "Use fallbacks" to { Icons.Filled.AltRoute },
-    "visionOS client" to { Icons.Filled.ViewInAr },
+    "Alternate YouTube client" to { Icons.Filled.ViewInAr },
     "YouTube Music search fallback" to { Icons.AutoMirrored.Filled.ManageSearch },
     "SoundCloud fallback" to { Icons.Filled.Cloud },
     "Invidious fallback" to { Icons.Filled.Shield },
@@ -183,7 +158,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Skip songs that can't play" to { Icons.Filled.SkipNext },
     "Material You dynamic color" to { Icons.Filled.ColorLens },
     "Sync theme to album cover" to { Icons.Filled.Album },
-    "Expressive vibrations" to { Icons.Filled.Vibration },
+    "Rich haptics" to { Icons.Filled.Vibration },
     "Reduce motion" to { Icons.Filled.Animation },
     "Gapless playback" to { Icons.Filled.LinearScale },
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
@@ -191,23 +166,23 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Volume normalization" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },
-    "Process lyrics" to { Icons.Filled.Lyrics },
+    "Clean up lyrics" to { Icons.Filled.Lyrics },
     "Word-by-word lyrics" to { Icons.Filled.Lyrics },
     "Predictive word-by-word" to { Icons.Filled.AutoAwesome },
     "Auto-enrich metadata" to { Icons.Filled.AutoFixHigh },
     "Only enrich online songs" to { Icons.Filled.Cloud },
-    "Minimal quick filter" to { Icons.Filled.FilterList },
+    "Tidy artist list" to { Icons.Filled.FilterList },
     "Improve streamed album covers" to { Icons.Filled.Image },
     "Deezer artist search" to { Icons.Filled.PersonSearch },
     "Strict search" to { Icons.Filled.SavedSearch },
     "Ensure results are music" to { Icons.Filled.MusicNote },
     "Search by lyrics" to { Icons.Filled.FindInPage },
-    "Pre-index lyrics" to { Icons.Filled.Inventory2 },
-    "Show search activity status" to { Icons.Filled.Insights },
+    "Faster lyrics search" to { Icons.Filled.Inventory2 },
+    "Show resolving status" to { Icons.Filled.Insights },
     "Show album covers" to { Icons.Filled.PhotoLibrary },
     "Autoplay online recommendations" to { Icons.Filled.Recommend },
-    "Download all playlist songs" to { Icons.Filled.DownloadForOffline },
-    "Download all liked songs" to { Icons.Filled.Favorite },
+    "Keep YouTube Music playlists offline" to { Icons.Filled.DownloadForOffline },
+    "Keep YouTube Music likes offline" to { Icons.Filled.Favorite },
     "Improve Song Radio with Last.fm" to { Icons.Filled.Radio },
     "Last.fm scrobbling" to { Icons.Filled.History },
     "Profile picture in top bar" to { Icons.Filled.ManageAccounts },
@@ -302,7 +277,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Show tab labels" to { Icons.AutoMirrored.Filled.Label },
     "Match album cover" to { Icons.Filled.Image },
     "Skip button" to { Icons.Filled.SkipNext },
-    "Play button background" to { Icons.Filled.PlayCircle },
+    "Play circle" to { Icons.Filled.PlayCircle },
     "Activity indicator" to { Icons.Filled.Pending },
     "Translation engines" to { Icons.Filled.Translate },
     "Language to translate to" to { Icons.Filled.Language },

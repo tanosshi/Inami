@@ -5,7 +5,6 @@ import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
@@ -13,7 +12,6 @@ import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CrossSyncMethod
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
@@ -51,7 +49,6 @@ import kotlinx.coroutines.flow.first
 interface SettingsRepository {
     fun observeSettings(): Flow<AppSettings>
     
-    /** Emits raw preference snapshots for telemetry and diagnostic tracking. */
     fun observeRawPreferences(): Flow<Map<String, Any?>> = kotlinx.coroutines.flow.emptyFlow()
 
     suspend fun setNavMode(mode: NavMode)
@@ -63,15 +60,12 @@ interface SettingsRepository {
     suspend fun setSyncThemeToAlbum(enabled: Boolean)
     suspend fun setLauncherIdentity(iconId: String, nameId: String)
 
-    /** Keeps a launcher entry when the stored icon is no longer shipped by this build. */
     suspend fun repairLauncherEntry() = Unit
     suspend fun setUiPreset(preset: UiPreset)
     suspend fun setAppFont(font: AppFont)
 
-    /** Uses [font] as the app font, or drops the custom font (falling back to Automatic) when null. */
     suspend fun applyCustomFont(font: com.tanos.inami.model.CustomFont?) = Unit
 
-    /** Replaces the sources source plugins switched on, and turns on the ones in [added] right away. */
     suspend fun applyInstalledSources(
         installed: com.tanos.inami.model.InstalledSources,
         added: com.tanos.inami.model.InstalledSources,
@@ -111,7 +105,6 @@ interface SettingsRepository {
     suspend fun setSmartShuffleEnabled(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
-    suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
     suspend fun setExternalAudio(settings: ExternalAudioSettings)
 
@@ -120,7 +113,6 @@ interface SettingsRepository {
         setExternalAudio(transform(observeSettings().first().externalAudio))
     suspend fun setHeadGestures(settings: HeadGestureSettings)
 
-    /** Read-modify-write inside one DataStore transaction. */
     suspend fun updateHeadGestures(transform: (HeadGestureSettings) -> HeadGestureSettings) =
         setHeadGestures(transform(observeSettings().first().headGestures))
     suspend fun setNetworking(settings: NetworkingSettings)
@@ -140,8 +132,6 @@ interface SettingsRepository {
     suspend fun setCrossSyncTrigger(trigger: CrossSyncTrigger)
     suspend fun setCrossSyncMethod(method: CrossSyncMethod)
     suspend fun setCrossfadeDurationMs(ms: Int)
-    suspend fun setCrossfadeCurve(curve: CrossfadeCurve)
-    suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
 
     suspend fun setImproveStreamedAlbumCovers(enabled: Boolean) = Unit
 

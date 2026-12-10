@@ -317,12 +317,6 @@ internal fun SkipAwareRankingRow(viewModel: ListeningHabitsSettingsViewModel = h
         enabled = state.loaded,
         onCheckedChange = viewModel::setSkipAwareRanking,
     )
-    if (state.habits.skipAwareRanking) {
-        SettingsExplainer(
-            "Songs you skip in the first 30 seconds rank lower in Most played, Usually played now, " +
-                "Smart Shuffle and auto playlists.",
-        )
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -449,7 +443,6 @@ private val AutoPlaylistKind.noMatchDetail: String
 private sealed interface AutoPlaylistLine {
     data object Off : AutoPlaylistLine
     data object Updating : AutoPlaylistLine
-    /** Switched on, but no run has finished since, so there is nothing to report yet. */
     data object Pending : AutoPlaylistLine
     data class Failed(val message: String) : AutoPlaylistLine
     data class Empty(val gap: AutoPlaylistGap) : AutoPlaylistLine
@@ -463,7 +456,6 @@ private sealed interface AutoPlaylistGap {
     data class AllExcluded(val found: Int) : AutoPlaylistGap
 }
 
-/** Enabled, settled, and still without a list: the row has something to explain. */
 private val AutoPlaylistStatus.needsListening: Boolean
     get() = !refreshing && (failure != null || updatedAtMs == null || songCount == 0)
 
@@ -526,7 +518,6 @@ private fun AutoPlaylistGap.detail(kind: AutoPlaylistKind, lastFmMissing: Boolea
         "All $found songs it found are left out by the artists or genres below. Remove one to fill this list."
 }
 
-/** One auto playlist: a compact switch row, and a full-width explanation under it when the list came up short. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutoPlaylistCard(
@@ -686,7 +677,6 @@ private fun SupportingLine(text: String, color: androidx.compose.ui.graphics.Col
 
 private enum class AutoPlaylistNoticeTone { QUIET, GUIDE, CAUTION, ERROR }
 
-/** A contained explanation under a row: left aligned, full width, toned by how much it matters. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun AutoPlaylistNotice(
@@ -757,7 +747,6 @@ private enum class ExclusionKind(val title: String, val addLabel: String, val em
     GENRES("Genres", "Add genre", "No genres left out"),
 }
 
-/** Where an artist and genre exclusion list reads its suggestions and saves its picks. */
 interface ExclusionSource {
     val artistSuggestions: StateFlow<List<String>>
     val genreSuggestions: StateFlow<List<String>>
@@ -778,7 +767,6 @@ private fun AutoPlaylistExclusions(artists: Set<String>, genres: Set<String>, vi
     )
 }
 
-/** Artists and genres to leave out, as removable chips with an add button that opens a searchable picker. */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExclusionChips(
@@ -1045,7 +1033,6 @@ private fun MixNotice(icon: ImageVector, text: String, warning: Boolean = false)
     }
 }
 
-/** A stepped slider with its value on the right; the draft holds the thumb until the stored value catches up. */
 @Composable
 private fun MixStepSlider(
     title: String,

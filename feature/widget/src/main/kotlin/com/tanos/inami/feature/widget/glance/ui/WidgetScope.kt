@@ -89,10 +89,16 @@ internal class WidgetScope(
         return fits.coerceIn(MIN_TITLE_SP.coerceAtMost(style.titleSizeSp), style.titleSizeSp)
     }
 
+    /** Title size that keeps the whole [text] on one line in [width]; used where the title can't wrap. */
+    fun titleSizeForLine(width: Dp, text: String): Int {
+        if (text.isEmpty() || width.value <= 0f) return style.titleSizeSp
+        val fits = (width.value / (text.length * GLYPH_WIDTH * fontScale)).toInt()
+        return fits.coerceIn(MIN_TITLE_SP.coerceAtMost(style.titleSizeSp), style.titleSizeSp)
+    }
+
     fun fitLines(available: Dp, sizeSp: Int, max: Int): Int =
         (available.value / lineHeight(sizeSp).value).toInt().coerceIn(1, max.coerceAtLeast(1))
 
-    /** Lean renders halve every bitmap so a launcher with many size buckets stays under the RemoteViews bitmap budget. */
     fun px(dp: Dp, cap: Int = 480): Int = WidgetArtwork.cappedPx(dp.value, density, if (lean) cap / 2 else cap)
 
     fun command(command: WidgetCommand, queueIndex: Int = -1): Action? = interactiveOnly {
@@ -134,7 +140,6 @@ private const val LINE_SPACING = 1.22f
 internal const val GLYPH_WIDTH = 0.6f
 private const val MIN_TITLE_SP = 12
 
-/** CJK and later blocks wrap between characters, so no word there can be split badly. */
 private const val WRAP_ANYWHERE_SCRIPTS = 0x2E80
 
 internal fun GlanceModifier.onTap(action: Action?): GlanceModifier = if (action == null) this else clickable(action)

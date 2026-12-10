@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -83,10 +84,15 @@ internal fun DuplicateRulesSettings(
         onCheckedChange = { viewModel.setDuplicateRules(rules.copy(mergeArtists = it)) },
     )
     SettingsExplainer(
-        "\"Song (Remastered)\", \"Song - 2024 Remaster\" and \"Song\" count as one when their lengths match. " +
-            "\"abc\" and \"ABC\", or \"Artist (feat. X)\" and \"Artist as X\", show as one artist; the one with the most songs stays.",
+        "\"abc\" and \"ABC\", or \"Artist (feat. X)\" and \"Artist as X\", show as one artist; the one with the most songs stays.",
     )
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        Modifier
+            .settingsRole(SettingsItemRole.CARD_FILL)
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         Text("Keep the copy with", style = MaterialTheme.typography.bodyLarge)
         InamiConnectedChoiceGroup(
             options = DuplicateKeepPreference.entries,

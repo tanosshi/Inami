@@ -102,7 +102,7 @@ fun CrossSyncingScreen(
     val scrollState = rememberScrollState()
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Cross-syncing", onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = "Playlist sync", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         CrossSyncingSettingsContent(
             modifier = Modifier

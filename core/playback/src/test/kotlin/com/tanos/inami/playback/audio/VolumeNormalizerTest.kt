@@ -1,6 +1,5 @@
 package com.tanos.inami.playback.audio
 
-import com.tanos.inami.model.VolumeNormalizationStrength
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,47 +29,30 @@ class VolumeNormalizerTest {
 
     @Test
     fun `quiet songs are left untouched`() {
-        assertEquals(0.0, targetGainDb(-20.0, VolumeNormalizationStrength.SOFTLY), 0.0001)
-        assertEquals(0.0, targetGainDb(-20.0, VolumeNormalizationStrength.ROUGH), 0.0001)
+        assertEquals(0.0, targetGainDb(-20.0), 0.0001)
     }
 
     @Test
     fun `loud songs are attenuated`() {
-        assertTrue(targetGainDb(-6.0, VolumeNormalizationStrength.SOFTLY) < 0.0)
-        assertTrue(targetGainDb(-6.0, VolumeNormalizationStrength.ROUGH) < 0.0)
+        assertTrue(targetGainDb(-6.0) < 0.0)
     }
 
     @Test
-    fun `rough normalizes harder than softly`() {
-        val softly = targetGainDb(-8.0, VolumeNormalizationStrength.SOFTLY)
-        val rough = targetGainDb(-8.0, VolumeNormalizationStrength.ROUGH)
-        assertTrue(rough < softly)
-    }
-
-    @Test
-    fun `attenuation is clamped to the strength maximum`() {
-        val rough = targetGainDb(6.0, VolumeNormalizationStrength.ROUGH)
-        assertEquals(
-            -normalizationProfile(VolumeNormalizationStrength.ROUGH).maxAttenuationDb,
-            rough,
-            0.0001,
-        )
+    fun `attenuation is clamped to the profile maximum`() {
+        assertEquals(-NormalizationProfile.maxAttenuationDb, targetGainDb(6.0), 0.0001)
     }
 
     @Test
     fun `gain is never boosted above unity`() {
         for (db in -120..6) {
-            assertTrue(targetGainDb(db.toDouble(), VolumeNormalizationStrength.SOFTLY) <= 0.0)
-            assertTrue(targetGainDb(db.toDouble(), VolumeNormalizationStrength.ROUGH) <= 0.0)
+            assertTrue(targetGainDb(db.toDouble()) <= 0.0)
         }
     }
 
     @Test
-    fun `rough has a lower ceiling and a larger range than softly`() {
-        val softly = normalizationProfile(VolumeNormalizationStrength.SOFTLY)
-        val rough = normalizationProfile(VolumeNormalizationStrength.ROUGH)
-        assertTrue(rough.ceilingDbFs < softly.ceilingDbFs)
-        assertTrue(rough.maxAttenuationDb > softly.maxAttenuationDb)
+    fun `the profile sits just under the old soft setting`() {
+        assertEquals(-10.0, NormalizationProfile.ceilingDbFs, 0.0001)
+        assertEquals(8.0, NormalizationProfile.maxAttenuationDb, 0.0001)
     }
 
     @Test

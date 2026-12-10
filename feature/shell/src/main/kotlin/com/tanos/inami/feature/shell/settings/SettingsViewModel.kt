@@ -39,12 +39,10 @@ import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CrossSyncMethod
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ClassicPlayerStyle
@@ -726,17 +724,8 @@ class SettingsViewModel @Inject constructor(
     fun setCrossfadeDurationMs(ms: Int) =
         launchUpdate { settingsRepository.setCrossfadeDurationMs(ms) }
 
-    fun setCrossfadeCurve(curve: CrossfadeCurve) =
-        launchUpdate { settingsRepository.setCrossfadeCurve(curve) }
-
-    fun setCustomCrossfadeCurveStrength(strength: Float) =
-        launchUpdate { settingsRepository.setCustomCrossfadeCurveStrength(strength) }
-
     fun setVolumeNormalizationEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
-
-    fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) =
-        launchUpdate { settingsRepository.setVolumeNormalizationStrength(strength) }
 
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }

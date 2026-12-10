@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -14,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlin.math.roundToInt
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
@@ -69,3 +71,35 @@ internal fun RecycleBinToggle(viewModel: LibraryDisplaySettingsViewModel = hiltV
         )
     }
 }
+
+@Composable
+internal fun RecyclingBinSettingsBlock(
+    onOpenRecyclingBin: () -> Unit,
+    viewModel: LibraryDisplaySettingsViewModel = hiltViewModel(),
+) {
+    val display by viewModel.display.collectAsStateWithLifecycle()
+    val retention by viewModel.recycleBinRetentionDays.collectAsStateWithLifecycle()
+    SettingsGroupedColumn {
+        SettingsSubheader("Recycling bin")
+        SettingsNavigationRow(
+            icon = Icons.Filled.Delete,
+            title = "Open recycling bin",
+            subtitle = "Restore or remove deleted songs",
+            onClick = onOpenRecyclingBin,
+        )
+        RecycleBinToggle(viewModel)
+        FallbackRowVisibility(display?.recycleBinEnabled ?: true) {
+            SettingsSliderRow(
+                title = "Keep deleted songs for",
+                value = (retention ?: RecycleBinDefaultDays).coerceIn(1, 14).toFloat(),
+                valueRange = 1f..14f,
+                steps = 12,
+                valueLabel = { days -> days.roundToInt().let { if (it == 1) "1 day" else "$it days" } },
+                onValueCommit = { viewModel.setRecycleBinRetentionDays(it.roundToInt()) },
+                enabled = retention != null,
+            )
+        }
+    }
+}
+
+private const val RecycleBinDefaultDays = 3

@@ -24,7 +24,16 @@ class LibraryDisplaySettingsViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val recycleBinRetentionDays: StateFlow<Int?> = settingsRepository.observeSettings()
+        .map { it.recycleBinRetentionDays }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     fun update(transform: (LibraryDisplaySettings) -> LibraryDisplaySettings) {
         viewModelScope.launch { settingsRepository.updateLibraryDisplay(transform) }
+    }
+
+    fun setRecycleBinRetentionDays(days: Int) {
+        viewModelScope.launch { settingsRepository.setRecycleBinRetentionDays(days) }
     }
 }

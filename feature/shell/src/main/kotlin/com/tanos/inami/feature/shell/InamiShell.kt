@@ -258,6 +258,14 @@ private fun InamiShellContent(
     var settingsSearchActive by rememberSaveable { mutableStateOf(false) }
     var selectedSettingsCategory by rememberSaveable { mutableStateOf<SettingsCategory?>(null) }
     var selectedSettingsTargetId by rememberSaveable { mutableStateOf<String?>(null) }
+    var settingsCategoryTrail by rememberSaveable { mutableStateOf(listOf<String>()) }
+    fun closeSettingsCategory() {
+        val previous = settingsCategoryTrail.lastOrNull()
+        settingsCategoryTrail = settingsCategoryTrail.dropLast(1)
+        val parts = previous?.split('|', limit = 2)
+        selectedSettingsCategory = parts?.let { SettingsCategory.fromName(it[0]) }
+        selectedSettingsTargetId = parts?.getOrNull(1)?.takeIf(String::isNotEmpty)
+    }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
@@ -494,6 +502,7 @@ private fun InamiShellContent(
             settingsSearchActive = false
             selectedSettingsCategory = null
             selectedSettingsTargetId = null
+            settingsCategoryTrail = emptyList()
         }
     }
     // An offer shown over the full player is seen; swiping the player away must not pop the same
@@ -685,10 +694,7 @@ private fun InamiShellContent(
                         // A settings sub-page sits above this page: collapse it instead of the page beneath it.
                         settingsSubpageOpen -> closeSettingsSubpages()
                         settingsSearchActive -> settingsSearchActive = false
-                        selectedSettingsCategory != null -> {
-                            selectedSettingsCategory = null
-                            selectedSettingsTargetId = null
-                        }
+                        selectedSettingsCategory != null -> closeSettingsCategory()
                         else -> showSettings = false
                     }
                 },
@@ -717,13 +723,18 @@ private fun InamiShellContent(
                     selectedCategory = selectedSettingsCategory,
                     selectedSettingId = selectedSettingsTargetId,
                     onOpenCategory = { category, targetSettingId ->
+                        selectedSettingsCategory?.let { current ->
+                            settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
+                        }
                         selectedSettingsCategory = category
                         selectedSettingsTargetId = targetSettingId
                     },
-                    onNavigateUp = {
-                        selectedSettingsCategory = null
-                        selectedSettingsTargetId = null
+                    onSelectCategory = { category, targetSettingId ->
+                        settingsCategoryTrail = emptyList()
+                        selectedSettingsCategory = category
+                        selectedSettingsTargetId = targetSettingId
                     },
+                    onNavigateUp = ::closeSettingsCategory,
                     onOpenLibrarySources = { showLibrarySources = true },
                     onOpenProgressStyles = { returnToPlayerLook = false; showProgressStyles = true },
                     onOpenNotificationStyle = { showNotificationStyle = true },
@@ -752,15 +763,7 @@ private fun InamiShellContent(
                     onOpenAudioIndex = { showAudioIndex = true },
                     onOpenTelemetry = { showTelemetry = true },
                     onOpenFloatingLyricsCustomizer = { showFloatingLyricsCustomizer = true },
-                    onOpenRecyclingBin = { showRecyclingBin = true },
                 )
-            }
-        }
-
-        AnimatedScreen(visible = showRecyclingBin) {
-            BackHandler { showRecyclingBin = false }
-            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
             }
         }
 
@@ -804,7 +807,17 @@ private fun InamiShellContent(
         AnimatedScreen(visible = showStorage) {
             BackHandler { showStorage = false }
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                StorageRoute(onNavigateUp = { showStorage = false })
+                StorageRoute(
+                    onNavigateUp = { showStorage = false },
+                    onOpenRecyclingBin = { showRecyclingBin = true },
+                )
+            }
+        }
+
+        AnimatedScreen(visible = showRecyclingBin) {
+            BackHandler { showRecyclingBin = false }
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                RecyclingBinScreen(onNavigateUp = { showRecyclingBin = false })
             }
         }
 
@@ -815,6 +828,7 @@ private fun InamiShellContent(
                     onNavigateUp = { showDeviceCapabilities = false },
                     onOpenExternalAudio = {
                         showDeviceCapabilities = false
+                        settingsCategoryTrail = emptyList()
                         selectedSettingsCategory = SettingsCategory.EXTERNAL_AUDIO
                         selectedSettingsTargetId = null
                         showSettings = true

@@ -81,7 +81,7 @@ fun AmbiencePanel(
     val haptic = LocalHapticController.current
     val available = !state.blockedByDirectOutput
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("Ambience", style = MaterialTheme.typography.headlineSmall)
@@ -149,12 +149,12 @@ fun AmbiencePanel(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Timer, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                Text("Stop after", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 8.dp))
+                Text("Stop after", style = MaterialTheme.typography.titleSmallEmphasized, modifier = Modifier.padding(start = 8.dp))
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 timerPresetMinutes.forEach { minutes ->
                     AssistChip(
                         shape = MaterialTheme.shapes.extraLargeIncreased,

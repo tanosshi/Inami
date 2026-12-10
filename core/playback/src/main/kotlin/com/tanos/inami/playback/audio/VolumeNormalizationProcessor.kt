@@ -5,7 +5,6 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.BaseAudioProcessor
 import androidx.media3.common.util.UnstableApi
-import com.tanos.inami.model.VolumeNormalizationStrength
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.log10
@@ -16,7 +15,6 @@ import kotlin.math.sqrt
 class VolumeNormalizationProcessor : BaseAudioProcessor() {
 
     @Volatile private var enabled = false
-    @Volatile private var strength = VolumeNormalizationStrength.SOFTLY
     @Volatile private var resetRequested = false
 
     private val quantizer = PcmSampleQuantizer()
@@ -32,14 +30,13 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
 
     val isTransparent: Boolean get() = !enabled
 
-    fun configure(enabled: Boolean, strength: VolumeNormalizationStrength) {
+    fun configure(enabled: Boolean) {
         this.enabled = enabled
-        this.strength = strength
         resetRequested = true
     }
 
     fun copyConfigurationFrom(source: VolumeNormalizationProcessor) {
-        configure(source.enabled, source.strength)
+        configure(source.enabled)
     }
 
     fun onNewSong() {
@@ -84,7 +81,7 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
             return
         }
         inputBuffer.order(ByteOrder.LITTLE_ENDIAN)
-        val rampCoefficient = (1f / (normalizationProfile(strength).rampSeconds * samplesPerSecond))
+        val rampCoefficient = (1f / (NormalizationProfile.rampSeconds * samplesPerSecond))
             .coerceIn(MIN_RAMP, 1f)
         val sampleCount = size / pcmBytesPerSample(encoding)
         var channel = 0
@@ -96,7 +93,7 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
                 windowSampleCount++
                 if (windowSampleCount >= windowCapacity) {
                     val measuredDbFs = rmsDbFs(windowSumSquares, windowSampleCount)
-                    targetFactor = normalizationGainFactor(targetGainDb(measuredDbFs, strength))
+                    targetFactor = normalizationGainFactor(targetGainDb(measuredDbFs))
                     measured = true
                 }
             }
@@ -114,19 +111,11 @@ class VolumeNormalizationProcessor : BaseAudioProcessor() {
     }
 }
 
-internal data class NormalizationProfile(
-    val ceilingDbFs: Double,
-    val maxAttenuationDb: Double,
-    val rampSeconds: Float,
-)
-
-internal fun normalizationProfile(strength: VolumeNormalizationStrength): NormalizationProfile =
-    when (strength) {
-        VolumeNormalizationStrength.SOFTLY ->
-            NormalizationProfile(ceilingDbFs = -9.0, maxAttenuationDb = 6.0, rampSeconds = 0.6f)
-        VolumeNormalizationStrength.ROUGH ->
-            NormalizationProfile(ceilingDbFs = -14.0, maxAttenuationDb = 14.0, rampSeconds = 0.2f)
-    }
+internal object NormalizationProfile {
+    const val ceilingDbFs = -10.0
+    const val maxAttenuationDb = 8.0
+    const val rampSeconds = 0.5f
+}
 
 internal fun rmsDbFs(sumSquares: Double, sampleCount: Int): Double {
     if (sampleCount <= 0) return SILENCE_DB
@@ -135,12 +124,11 @@ internal fun rmsDbFs(sumSquares: Double, sampleCount: Int): Double {
     return (20.0 * log10(rms / FULL_SCALE)).coerceAtLeast(SILENCE_DB)
 }
 
-internal fun targetGainDb(measuredDbFs: Double, strength: VolumeNormalizationStrength): Double {
+internal fun targetGainDb(measuredDbFs: Double): Double {
     if (measuredDbFs <= SILENCE_DB) return 0.0
-    val profile = normalizationProfile(strength)
-    if (measuredDbFs <= profile.ceilingDbFs) return 0.0
-    val overBy = measuredDbFs - profile.ceilingDbFs
-    return (-overBy).coerceAtLeast(-profile.maxAttenuationDb)
+    if (measuredDbFs <= NormalizationProfile.ceilingDbFs) return 0.0
+    val overBy = measuredDbFs - NormalizationProfile.ceilingDbFs
+    return (-overBy).coerceAtLeast(-NormalizationProfile.maxAttenuationDb)
 }
 
 internal fun normalizationGainFactor(db: Double): Float = 10.0.pow(db / 20.0).toFloat()

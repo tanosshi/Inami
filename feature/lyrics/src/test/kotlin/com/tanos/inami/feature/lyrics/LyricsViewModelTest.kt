@@ -179,7 +179,6 @@ class LyricsViewModelTest {
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
         override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
-        override suspend fun setVolumeNormalizationStrength(strength: com.tanos.inami.model.VolumeNormalizationStrength) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
         override suspend fun updateListeningHabits(
             transform: (com.tanos.inami.model.ListeningHabitsSettings) -> com.tanos.inami.model.ListeningHabitsSettings,
@@ -219,7 +218,6 @@ class LyricsViewModelTest {
         override suspend fun setCrossSyncTrigger(trigger: com.tanos.inami.model.CrossSyncTrigger) = Unit
         override suspend fun setCrossSyncMethod(method: com.tanos.inami.model.CrossSyncMethod) = Unit
         override suspend fun setCrossfadeDurationMs(ms: Int) = Unit
-        override suspend fun setCrossfadeCurve(curve: com.tanos.inami.model.CrossfadeCurve) = Unit
         override suspend fun setLauncherIdentity(iconId: String, nameId: String) = Unit
         override suspend fun setUiPreset(preset: com.tanos.inami.model.UiPreset) = Unit
         override suspend fun setAppFont(font: com.tanos.inami.model.AppFont) = Unit
@@ -328,7 +326,6 @@ class LyricsViewModelTest {
         override suspend fun setProgressBarStateStyles(
             styles: com.tanos.inami.model.ProgressBarStateStyles,
         ) = Unit
-        override suspend fun setCustomCrossfadeCurveStrength(strength: Float) = Unit
         override suspend fun setAutoEnrichOnlineOnly(enabled: Boolean) = Unit
         override suspend fun setMinimalQuickFilterEnabled(enabled: Boolean) = Unit
         override suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit

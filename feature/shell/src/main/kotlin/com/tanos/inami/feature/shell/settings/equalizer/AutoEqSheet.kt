@@ -51,10 +51,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
@@ -73,11 +71,6 @@ import kotlinx.coroutines.launch
 
 private const val AUTO_EQ_SITE = "https://autoeq.app/"
 
-/**
- * Browses AutoEq's measurement catalogue and hands the chosen parametric profile back to the equalizer.
- * The sheet only downloads text; applying it is the editor's job, so the draft, undo stack and save
- * dialog keep working exactly as they do for an imported profile.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun AutoEqSheet(
@@ -119,18 +112,6 @@ internal fun AutoEqSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = Color(0xFFFBFAFA),
-                    modifier = Modifier.size(width = 68.dp, height = 28.dp),
-                ) {
-                    androidx.compose.foundation.Image(
-                        painter = painterResource(R.drawable.ic_autoeq_logo),
-                        contentDescription = null,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
                 Column(Modifier.weight(1f)) {
                     Text("AutoEq profiles", style = MaterialTheme.typography.headlineSmallEmphasized)
                     Text(
@@ -249,7 +230,7 @@ internal fun AutoEqSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    "Profiles from AutoEq · autoeq.app",
+                    "Profiles from AutoEq",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),

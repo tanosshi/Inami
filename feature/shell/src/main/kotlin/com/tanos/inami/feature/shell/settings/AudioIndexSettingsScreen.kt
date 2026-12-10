@@ -24,6 +24,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -322,7 +324,6 @@ private fun AudioIndexStatus.stages(): List<SignalStage> {
     )
 }
 
-/** One line in the settings list: the pass state and a live indicator, without opening the screen. */
 @Composable
 internal fun AudioIndexSummaryRow(
     onOpen: () -> Unit,
@@ -337,26 +338,35 @@ internal fun AudioIndexSummaryRow(
         status!!.passActive -> "${status!!.remaining} songs queued"
         else -> "${status!!.remaining} of ${status!!.total} songs left"
     }
-    Column(Modifier.fillMaxWidth()) {
-        SettingsActionRow(
-            title = "Audio analysis",
-            subtitle = subtitle,
-            actionLabel = "Manage",
-            onClick = onOpen,
-            busy = status?.running == true,
-            icon = Icons.Filled.GraphicEq,
-        )
-        if (status?.passActive == true) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                val fraction = status!!.fraction
-                if (fraction > 0f) {
-                    LinearWavyProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                } else {
-                    LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
+    val running = status?.running == true
+    SettingsNavigationRow(
+        icon = Icons.Filled.GraphicEq,
+        title = "Audio analysis",
+        subtitle = subtitle,
+        onClick = onOpen,
+        trailing = {
+            if (running) {
+                LoadingIndicator(Modifier.size(24.dp))
+            } else {
+                Icon(Icons.Filled.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+    )
+    if (status?.passActive == true) {
+        Box(
+            Modifier
+                .settingsRole(SettingsItemRole.ATTACHED)
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            val fraction = status!!.fraction
+            if (fraction > 0f) {
+                LinearWavyProgressIndicator(
+                    progress = { fraction },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
         }
     }

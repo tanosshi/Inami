@@ -18,40 +18,80 @@ class SettingsCategoryTest {
     fun `directory keeps all audited categories in order`() {
         assertEquals(
             listOf(
-                "Theme",
-                "Personalization",
+                "Look & feel",
+                "Navigation",
                 "Home",
                 "Widgets",
+                "Notifications",
                 "Playback",
                 "Player",
                 "Lyrics",
-                "Notifications",
-                "External Audio",
                 "Ambience",
-                "Head gestures",
-                "Device capabilities",
+                "Audio output",
                 "Library",
-                "Playlists",
                 "Metadata",
-                "Search",
-                "Plugins",
-                "Providers",
-                "YouTube Music",
-                "Cross-syncing",
-                "Last.fm",
-                "Translation",
-                "Networking",
-                "Downloads",
-                "Remote",
                 "Storage",
+                "Music sources",
+                "YouTube Music",
+                "Downloads",
+                "Last.fm",
+                "Data & offline",
                 "Backup & sync",
-                "Recycling bin",
-                "Enrichment progress",
+                "Remote",
                 "Diagnostics",
                 "About",
+                "Translation",
+                "Playlist sync",
+                "Head gestures",
+                "Device capabilities",
+                "Plugins",
+                "Enrichment progress",
             ),
             SettingsCategory.entries.map(SettingsCategory::title),
         )
+    }
+
+    @Test
+    fun `directory shows 22 rows in groups of at most five`() {
+        val grouped = SettingsCategoryGroup.entries.flatMap { it.members }
+        assertEquals(22, grouped.size)
+        assertEquals(grouped.size, grouped.toSet().size)
+        SettingsCategoryGroup.entries.forEach { group ->
+            assertTrue(group.name, group.members.size <= 5)
+        }
+    }
+
+    @Test
+    fun `retired categories still resolve to their new home`() {
+        mapOf(
+            "THEME" to SettingsCategory.PERSONALIZATION,
+            "PLAYLISTS" to SettingsCategory.LIBRARY,
+            "RECYCLING_BIN" to SettingsCategory.STORAGE,
+            "SEARCH" to SettingsCategory.PROVIDERS,
+            "LIBRARY" to SettingsCategory.LIBRARY,
+        ).forEach { (name, category) -> assertEquals(name, category, SettingsCategory.fromName(name)) }
+        mapOf(
+            "Theme" to SettingsCategory.PERSONALIZATION,
+            "Personalization" to SettingsCategory.PERSONALIZATION,
+            "External Audio" to SettingsCategory.EXTERNAL_AUDIO,
+            "Playlists" to SettingsCategory.LIBRARY,
+            "Recycling bin" to SettingsCategory.STORAGE,
+            "Search" to SettingsCategory.PROVIDERS,
+            "Providers" to SettingsCategory.PROVIDERS,
+            "Networking" to SettingsCategory.NETWORKING,
+            "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
+        ).forEach { (title, category) -> assertEquals(title, category, SettingsCategory.fromTitle(title)) }
+        assertNull(SettingsCategory.fromName("NOT_A_CATEGORY"))
+    }
+
+    @Test
+    fun `renamed settings are still found by their old names`() {
+        mapOf(
+            "visionos client" to SettingsSearchId.VISIONOS_FALLBACK,
+            "minimal quick filter" to SettingsSearchId.MINIMAL_QUICK_FILTER,
+            "expressive vibrations" to SettingsSearchId.EXPRESSIVE_VIBRATIONS,
+            "customize enricher" to SettingsSearchId.CUSTOMIZE_ENRICHER,
+        ).forEach { (query, id) -> assertEquals(query, id, searchSettings(query).first().id) }
     }
 
     @Test
@@ -92,6 +132,8 @@ class SettingsCategoryTest {
             "revoke a device" to SettingsCategory.REMOTE,
             "change the notification icon" to SettingsCategory.NOTIFICATIONS,
             "choose notification buttons" to SettingsCategory.NOTIFICATIONS,
+            "load comments automatically" to SettingsCategory.NETWORKING,
+            "offline mode" to SettingsCategory.NETWORKING,
         )
 
         cases.forEach { (query, category) ->

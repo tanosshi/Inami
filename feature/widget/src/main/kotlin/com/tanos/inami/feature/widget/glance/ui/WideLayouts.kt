@@ -99,10 +99,6 @@ internal fun WidgetScope.CompactLayout() = Frame { MediaRow(titleLines = style.t
 @Composable
 internal fun WidgetScope.PillLayout() = Frame { MediaRow(titleLines = 1, maxButton = innerHeight, title = size.width > 180.dp) }
 
-/**
- * Cover, song and controls. Beside keeps one row; below/above stacks the song over the controls when
- * the widget is tall enough and quietly falls back to one row when it is not.
- */
 @Composable
 private fun WidgetScope.MediaRow(titleLines: Int, maxButton: Dp, title: Boolean = true) {
     val art = if (shows(ARTWORK)) min(innerHeight, innerWidth * 0.34f) else 0.dp
@@ -194,25 +190,32 @@ internal fun WidgetScope.BubbleLayout() {
 
 @Composable
 internal fun WidgetScope.SplitLayout() {
-    val height = minOf(size.height, 64.dp, size.width * 0.2f)
+    val height = minOf(size.height, 56.dp, size.width * 0.2f)
+    val art = shows(ARTWORK) && size.width >= 260.dp
+    val next = shows(NEXT)
+    val pieces = 1 + (if (art) 1 else 0) + (if (next) 1 else 0)
+    val panel = size.width - height * pieces - 6.dp * pieces
+    val text = if (shows(ARTIST) && snapshot.artist.isNotBlank()) "$title • ${snapshot.artist}" else title
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         PlayControl(height, primary = false)
-        if (shows(ARTWORK) && size.width >= 260.dp) {
+        if (art) {
             Gap(6.dp)
-            Art(min(height * 1.6f, size.width * 0.26f), height)
+            Art(height)
         }
         Gap(6.dp)
         Row(
             GlanceModifier.defaultWeight().height(height)
                 .fill(this@SplitLayout, Fill.Corner(height / 2), { it.container }, style.backgroundOpacity / 100f)
-                .padding(horizontal = 18.dp)
+                .padding(horizontal = 14.dp)
                 .onTap(tap(style.tapAction)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            val text = if (shows(ARTIST) && snapshot.artist.isNotBlank()) "$title • ${snapshot.artist}" else title
-            WText(text, TextRole.TITLE, GlanceModifier.fillMaxWidth(), maxLines = 1, center = true)
+            WText(
+                text, TextRole.TITLE, GlanceModifier.fillMaxWidth(), maxLines = 1, center = true,
+                sizeSp = titleSizeForLine(panel - 28.dp, text),
+            )
         }
-        if (shows(NEXT)) {
+        if (next) {
             Gap(6.dp)
             Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), height, "Next", primary = true, shape = ButtonShape.CIRCLE)
         }
@@ -238,7 +241,11 @@ internal fun WidgetScope.QueueLayout() = Frame {
                 Art(art)
                 Gap(artGap)
             }
-            TitleBlock(GlanceModifier.defaultWeight(), titleLines = 1, width = if (position == ControlsPosition.BESIDE) inlineRoom else innerWidth - art - artGap)
+            TitleBlock(
+                GlanceModifier.defaultWeight(), titleLines = 1,
+                width = if (position == ControlsPosition.BESIDE) inlineRoom else innerWidth - art - artGap,
+                oneLine = true,
+            )
             if (position == ControlsPosition.BESIDE) {
                 TransportControls(44.dp, GlanceModifier, side = 40.dp, gap = 0.dp, sidePlain = true, alignment = ControlsAlignment.END)
             }
@@ -263,7 +270,6 @@ internal fun WidgetScope.QueueLayout() = Frame {
                 items(snapshot.upNext, itemId = { it.index.toLong() }) { entry -> QueueRow(entry) }
             }
         } else {
-            // Collection views only fill inside a launcher's widget host, so previews lay out the rows that fit.
             val labelLine = lineHeight((style.bodySizeSp - 3).coerceAtLeast(9))
             val controlsRow = if (position == ControlsPosition.BESIDE) 0.dp else 48.dp
             val header = 70.dp + labelLine + controlsRow

@@ -33,7 +33,6 @@ import com.tanos.inami.model.UsbVolumeMode
 import com.tanos.inami.playback.external.ExternalAudioOutputCoordinator
 import com.tanos.inami.playback.external.ExternalAudioRouting
 import com.tanos.inami.model.AppSettings
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.ExternalAudioMode
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.DEFAULT_NOTIFICATION_PLAYER_ACTIONS
@@ -601,10 +600,10 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private fun observeVolumeNormalization() {
         combine(settingsRepository.observeSettings(), externalAudioManager.state) { settings, externalState ->
             val bypass = settings.shouldBypassProcessingForDirectBitPerfect(externalState)
-            (!bypass && settings.volumeNormalizationEnabled) to settings.volumeNormalizationStrength
+            !bypass && settings.volumeNormalizationEnabled
         }
             .distinctUntilChanged()
-            .onEach { (enabled, strength) -> volumeNormalizer?.configure(enabled, strength) }
+            .onEach { enabled -> volumeNormalizer?.configure(enabled) }
             .launchIn(serviceScope)
     }
 
@@ -639,18 +638,11 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
                     enabled = it.crossfadeEnabled &&
                         it.externalAudio.mode == ExternalAudioMode.ANDROID_AUDIO,
                     durationMs = it.crossfadeDurationMs,
-                    curve = it.crossfadeCurve,
-                    customStrength = it.customCrossfadeCurveStrength,
                 )
             }
             .distinctUntilChanged()
             .onEach { config ->
-                crossfade?.configure(
-                    config.enabled,
-                    config.durationMs,
-                    config.curve,
-                    config.customStrength,
-                )
+                crossfade?.configure(config.enabled, config.durationMs)
             }
             .launchIn(serviceScope)
     }
@@ -682,8 +674,6 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private data class CrossfadeConfig(
         val enabled: Boolean,
         val durationMs: Int,
-        val curve: CrossfadeCurve,
-        val customStrength: Float,
     )
 
     private fun applyGainFor(item: MediaItem?) {

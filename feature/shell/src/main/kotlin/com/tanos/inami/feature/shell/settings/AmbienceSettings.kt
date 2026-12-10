@@ -52,10 +52,14 @@ internal fun AmbienceCategoryContent(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AmbiencePanel(viewModel = viewModel, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-
-        SettingsSubheader("Playback")
+    AmbiencePanel(
+        viewModel = viewModel,
+        modifier = Modifier
+            .settingsRole(SettingsItemRole.PLAIN)
+            .fillMaxWidth()
+            .padding(bottom = 8.dp),
+    )
+    SettingsSubheader("Playback")
         SwitchRow(
             title = "Keep playing with media",
             subtitle = "Quieter under music and videos",
@@ -95,14 +99,16 @@ internal fun AmbienceCategoryContent(
             onClick = onOpenNotificationStyle,
         )
 
-        Text(
-            "Rain, ocean and stream are CC0 field recordings from Freesound by speakwithanimals, pblzr, be-steele, " +
-                "SKrafft and klau78. The noises are generated for Inami.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-        )
-    }
+    Text(
+        "Rain, ocean and stream are CC0 field recordings from Freesound by speakwithanimals, pblzr, be-steele, " +
+            "SKrafft and klau78. The noises are generated for Inami.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier
+            .settingsRole(SettingsItemRole.PLAIN)
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 12.dp),
+    )
 }
 
 @Composable
@@ -131,7 +137,6 @@ private fun QuickSettingsTileRow(context: Context) {
     }
 }
 
-/** Same layout as [SwitchRow] so tappable rows line up with the switches around them. */
 @Composable
 private fun AmbienceLinkRow(
     icon: ImageVector,

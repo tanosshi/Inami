@@ -212,7 +212,7 @@ fun resolveKey(id: String): NavKey? = when {
     id == "progressStyles" -> ProgressBarStyles
     id.startsWith("headGestures:") -> HeadGestures(decodeOptionalRoutePart(id.removePrefix("headGestures:")))
     id.startsWith("settingsCategory:") -> id.removePrefix("settingsCategory:").split('|').let { parts ->
-        SettingsCategory.entries.firstOrNull { it.name == parts[0] }?.let { category ->
+        SettingsCategory.fromName(parts[0])?.let { category ->
             SettingsCategoryDetail(category, decodeOptionalRoutePart(parts.getOrNull(1)))
         }
     }

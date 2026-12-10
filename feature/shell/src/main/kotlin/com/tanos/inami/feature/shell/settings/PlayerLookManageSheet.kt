@@ -234,14 +234,14 @@ internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var open by rememberSaveable { mutableStateOf(false) }
     val savedCount = settings.savedPlayerLooks.size
-    SettingsActionRow(
+    SettingsNavigationRow(
+        icon = settingsIconFor("Manage current player style"),
         title = "Manage current player style",
         subtitle = when (savedCount) {
             0 -> "Save, reset or import"
             1 -> "1 saved preset"
             else -> "$savedCount saved presets"
         },
-        actionLabel = "Manage",
         onClick = { open = true },
     )
     if (open) {

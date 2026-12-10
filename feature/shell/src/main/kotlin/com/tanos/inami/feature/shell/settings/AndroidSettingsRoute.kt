@@ -167,8 +167,6 @@ import com.tanos.inami.model.StreamLikeDownloadSource
 import com.tanos.inami.model.TabIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
-import com.tanos.inami.model.CrossfadeCurve
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.playback.SleepTimerState
 import com.tanos.inami.feature.shell.settings.remote.AndroidRemoteSettings
 import kotlin.math.roundToInt
@@ -177,17 +175,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// Sections (top-level declarations, file order — search the name):
-//   SettingsRoute()
-//   BackupSelectionSheet()
-//   ExportBackupContent()
-//   ImportBackupContent()
-//   BackupSheetFrame()
-//   BackupAllControls()
-//   BackupGroup()
-//   BackupChoice()
-//   EmptyBackupGroup()
-//   toggle()
 
 @Composable
 fun SettingsRoute(
@@ -219,12 +206,12 @@ fun SettingsRoute(
     onOpenRecommendationAnalysis: () -> Unit = {},
     onOpenTelemetry: () -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
-    onOpenRecyclingBin: () -> Unit = {},
     onOpenHeadGestures: (String?) -> Unit = {},
     openYouTubeMusicLoginInitially: Boolean = false,
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
     onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
+    onSelectCategory: (SettingsCategory, String?) -> Unit = onOpenCategory,
     onNavigateUp: () -> Unit = {},
     allowTwoPane: Boolean = supportsTwoPane(),
     viewModel: SettingsViewModel = hiltViewModel(),
@@ -387,6 +374,19 @@ fun SettingsRoute(
         CompositionLocalProvider(
             LocalSettingsSectionTelemetry provides viewModel::recordSectionOpened,
         ) {
+        fun openSettingsCategory(
+            category: SettingsCategory,
+            targetSettingId: String?,
+            open: (SettingsCategory, String?) -> Unit,
+        ) {
+            when (category) {
+                SettingsCategory.HEAD_GESTURES -> onOpenHeadGestures(targetSettingId)
+                SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
+                SettingsCategory.STORAGE -> onOpenStorage()
+                SettingsCategory.DEVICE_CAPABILITIES -> onOpenDeviceCapabilities()
+                else -> open(category, targetSettingId)
+            }
+        }
         SettingsScreen(
             settings = settings,
             profile = profileState,
@@ -401,13 +401,10 @@ fun SettingsRoute(
             selectedCategory = selectedCategory,
             selectedSettingId = selectedSettingId,
             onOpenCategory = { category, targetSettingId ->
-                when (category) {
-                    SettingsCategory.HEAD_GESTURES -> onOpenHeadGestures(targetSettingId)
-                    SettingsCategory.WIDGETS -> context.startActivity(WidgetIntents.studio(context))
-                    SettingsCategory.STORAGE -> onOpenStorage()
-                    SettingsCategory.DEVICE_CAPABILITIES -> onOpenDeviceCapabilities()
-                    else -> onOpenCategory(category, targetSettingId)
-                }
+                openSettingsCategory(category, targetSettingId, onOpenCategory)
+            },
+            onSelectCategory = { category, targetSettingId ->
+                openSettingsCategory(category, targetSettingId, onSelectCategory)
             },
             onNavigateUp = onNavigateUp,
             allowTwoPane = allowTwoPane,
@@ -449,10 +446,7 @@ fun SettingsRoute(
             onSmartShuffleEnabledChange = viewModel::setSmartShuffleEnabled,
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
-            onCrossfadeCurveChange = viewModel::setCrossfadeCurve,
-            onCustomCrossfadeCurveStrengthChange = viewModel::setCustomCrossfadeCurveStrength,
             onVolumeNormalizationEnabledChange = viewModel::setVolumeNormalizationEnabled,
-            onVolumeNormalizationStrengthChange = viewModel::setVolumeNormalizationStrength,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,
@@ -518,8 +512,6 @@ fun SettingsRoute(
             onSignOutLastFm = { showLastFmLogout = true },
             onFloatingLyricsChange = onFloatingLyricsToggle,
             onOpenFloatingLyricsCustomizer = { haptic.quickClick(); onOpenFloatingLyricsCustomizer() },
-            onOpenRecyclingBin = { haptic.quickClick(); onOpenRecyclingBin() },
-            onRecycleBinRetentionChange = viewModel::setRecycleBinRetentionDays,
             onPlaylistShowCoversChange = viewModel::setPlaylistShowCovers,
             onLyricsSourceChange = viewModel::setLyricsSource,
             onLyricsLookChange = viewModel::setLyricsLook,

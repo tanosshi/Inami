@@ -102,7 +102,6 @@ fun NotificationsSettingsRoute(
     }
 }
 
-/** Emits direct children of [SettingsGroupedColumn] inside the settings category page. */
 @Composable
 internal fun NotificationsCategoryContent(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
@@ -121,9 +120,9 @@ private fun NotificationsSettingsContent(
     onIconChange: (NotificationSmallIcon) -> Unit,
     onActionsChange: (List<NotificationPlayerAction>) -> Unit,
 ) {
-    SettingsSubheader("Status bar icon")
+    SettingsSubheader("Notification icon")
     NotificationIconPicker(selected = settings.notificationSmallIcon, onSelect = onIconChange)
-    SettingsSubheader("Buttons")
+    SettingsSubheader("Notification buttons")
     SettingsNote("${settings.notificationPlayerActions.size} of $MAX_ACTIONS · shown around play and pause")
     NotificationButtonsEditor(
         actions = settings.notificationPlayerActions,

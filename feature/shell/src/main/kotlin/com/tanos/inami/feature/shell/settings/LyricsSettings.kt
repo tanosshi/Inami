@@ -78,6 +78,7 @@ internal fun LyricsSettingsContent(
     onClearLyricsIndex: () -> Unit,
     onExportSyncedLyrics: () -> Unit,
     onCancelLyricsExport: () -> Unit,
+    onOpenTranslation: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -124,12 +125,11 @@ internal fun LyricsSettingsContent(
             },
         )
     }
-    SettingsActionRow(
-        title = "Customize lyrics look",
-        subtitle = "Text, colours, background, position, motion and blur.",
-        actionLabel = "Customize",
-        onClick = onOpenLyricsAppearance,
+    SettingsNavigationRow(
         icon = settingsIconFor("Lyrics look"),
+        title = "Customize lyrics",
+        subtitle = "Fonts, colours, spacing and motion",
+        onClick = onOpenLyricsAppearance,
     )
 
     SettingsSubheader("Timing")
@@ -138,17 +138,6 @@ internal fun LyricsSettingsContent(
         subtitle = "Highlight words as they're sung",
         checked = settings.wordSyncedLyrics,
         onCheckedChange = onWordSyncedLyricsChange,
-    )
-    SwitchRow(
-        title = "Predictive word-by-word",
-        subtitle = if (settings.wordSyncedLyrics) "Guess word timing for line-synced lyrics" else "Needs Word-by-word lyrics",
-        checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
-        onCheckedChange = onPredictiveWordLyricsChange,
-        enabled = settings.wordSyncedLyrics,
-    )
-    LyricsTimingOffsetRow(
-        offsetMs = settings.lyricsTimingOffsetMs,
-        onOffsetChange = onTimingOffsetChange,
     )
 
     SettingsSubheader("Sources")
@@ -159,31 +148,30 @@ internal fun LyricsSettingsContent(
     AnimatedVisibility(
         visible = settings.lyricsSource == LyricsSource.PREFER_LOCAL ||
             settings.lyricsSource == LyricsSource.PREFER_ONLINE,
+        modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
         enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Lyrics providers"),
             title = "Lyrics providers",
-            subtitle = "Online lyrics sources",
-            actionLabel = "Change",
+            subtitle = "Online lyrics sources · part of Metadata",
             onClick = onOpenLyricsProviders,
         )
     }
-    SwitchRow(
-        title = "Match similar file names",
-        subtitle = if (settings.lyricsSource == LyricsSource.NONE) "Lyrics are off" else "Use .lrc and .txt files with similar names",
-        checked = settings.lyricsLooseFileMatching,
-        onCheckedChange = onLooseFileMatchingChange,
-        enabled = settings.lyricsSource != LyricsSource.NONE,
-    )
-    if (settings.lyricsLooseFileMatching && settings.lyricsSource != LyricsSource.NONE) {
-        SettingsExplainer("Finds files like \"Title - Artist.lrc\" or \"Title (Lyrics).txt\" next to the song.")
-    }
-    SwitchRow(
-        title = "Process lyrics",
-        subtitle = "Remove credits and section markers",
-        checked = settings.processLyrics,
-        onCheckedChange = onProcessLyricsChange,
+
+    SettingsSubheader("Translation")
+    val translations = settings.networking.translationsEnabled && !settings.networking.offlineMode
+    SettingsNavigationRow(
+        icon = settingsIconFor("Online translations"),
+        title = "Translation",
+        subtitle = when {
+            settings.networking.offlineMode -> "Off while offline mode is on"
+            !translations -> "Off"
+            settings.autoTranslateLyrics -> "On · translates lyrics automatically"
+            else -> "On"
+        },
+        onClick = onOpenTranslation,
     )
 
     SettingsSubheader("Floating lyrics")
@@ -195,67 +183,98 @@ internal fun LyricsSettingsContent(
     )
     AnimatedVisibility(
         visible = settings.floatingLyricsEnabled,
+        modifier = Modifier.settingsRole(SettingsItemRole.CARD_FILL),
         enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
         exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
     ) {
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Customize floating lyrics"),
             title = "Customize floating lyrics",
             subtitle = "Look, size and behaviour",
-            actionLabel = "Customize",
             onClick = onOpenFloatingLyricsCustomizer,
         )
     }
 
-    SettingsSubheader("Search & export")
+    SettingsSubheader("Search")
     SwitchRow(
         title = "Search by lyrics",
         subtitle = "Find songs by their words",
         checked = settings.searchByLyricsEnabled,
         onCheckedChange = onSearchByLyricsChange,
     )
-    AnimatedVisibility(
-        visible = settings.searchByLyricsEnabled,
-        enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+
+    SettingsAdvancedSection(
+        stateKey = "lyrics",
+        titles = setOf(
+            "Predictive word-by-word",
+            "Timing offset",
+            "Match similar file names",
+            "Clean up lyrics",
+            "Faster lyrics search",
+            "Export synced lyrics",
+        ),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SwitchRow(
-                title = "Pre-index lyrics",
-                subtitle = "Faster lyrics search, uses more storage",
-                checked = settings.lyricsPreIndexEnabled,
-                onCheckedChange = onLyricsPreIndexChange,
+        SwitchRow(
+            title = "Predictive word-by-word",
+            subtitle = if (settings.wordSyncedLyrics) "Guess word timing for line-synced lyrics" else "Needs Word-by-word lyrics",
+            checked = settings.predictiveWordLyrics && settings.wordSyncedLyrics,
+            onCheckedChange = onPredictiveWordLyricsChange,
+            enabled = settings.wordSyncedLyrics,
+        )
+        LyricsTimingOffsetRow(
+            offsetMs = settings.lyricsTimingOffsetMs,
+            onOffsetChange = onTimingOffsetChange,
+        )
+        SwitchRow(
+            title = "Match similar file names",
+            subtitle = if (settings.lyricsSource == LyricsSource.NONE) "Lyrics are off" else "Use .lrc and .txt files with similar names",
+            checked = settings.lyricsLooseFileMatching,
+            onCheckedChange = onLooseFileMatchingChange,
+            enabled = settings.lyricsSource != LyricsSource.NONE,
+        )
+        SwitchRow(
+            title = "Clean up lyrics",
+            subtitle = "Remove credits and section markers",
+            checked = settings.processLyrics,
+            onCheckedChange = onProcessLyricsChange,
+        )
+        SwitchRow(
+            title = "Faster lyrics search",
+            subtitle = if (settings.searchByLyricsEnabled) "Index lyrics ahead of time; uses more storage" else "Needs Search by lyrics",
+            checked = settings.lyricsPreIndexEnabled && settings.searchByLyricsEnabled,
+            enabled = settings.searchByLyricsEnabled,
+            onCheckedChange = onLyricsPreIndexChange,
+        )
+        AnimatedVisibility(visible = settings.lyricsPreIndexEnabled && settings.searchByLyricsEnabled) {
+            LyricsIndexCard(
+                state = lyricsIndexState,
+                onStart = onStartLyricsIndex,
+                onPause = onPauseLyricsIndex,
+                onResume = onResumeLyricsIndex,
+                onCancel = onCancelLyricsIndex,
+                onClear = onClearLyricsIndex,
             )
-            AnimatedVisibility(visible = settings.lyricsPreIndexEnabled) {
-                LyricsIndexCard(
-                    state = lyricsIndexState,
-                    onStart = onStartLyricsIndex,
-                    onPause = onPauseLyricsIndex,
-                    onResume = onResumeLyricsIndex,
-                    onCancel = onCancelLyricsIndex,
-                    onClear = onClearLyricsIndex,
-                )
-            }
         }
+        val exporting = lyricsExportState is LyricsExportUiState.Exporting
+        SettingsActionRow(
+            title = "Export synced lyrics",
+            subtitle = when (lyricsExportState) {
+                LyricsExportUiState.Exporting -> "Exporting synced lyrics…"
+                is LyricsExportUiState.Success -> lyricsExportState.message
+                is LyricsExportUiState.Failed -> lyricsExportState.message
+                LyricsExportUiState.Idle -> "Save as .lrc files"
+            },
+            subtitleColor = when (lyricsExportState) {
+                is LyricsExportUiState.Success -> MaterialTheme.colorScheme.primary
+                is LyricsExportUiState.Failed -> MaterialTheme.colorScheme.error
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            actionLabel = if (exporting) "Cancel" else "Export",
+            onClick = if (exporting) onCancelLyricsExport else onExportSyncedLyrics,
+            enabled = !exporting || canCancelLyricsExport,
+            busy = exporting,
+        )
     }
-    val exporting = lyricsExportState is LyricsExportUiState.Exporting
-    SettingsActionRow(
-        title = "Export synced lyrics",
-        subtitle = when (lyricsExportState) {
-            LyricsExportUiState.Exporting -> "Exporting synced lyrics…"
-            is LyricsExportUiState.Success -> lyricsExportState.message
-            is LyricsExportUiState.Failed -> lyricsExportState.message
-            LyricsExportUiState.Idle -> "Save as .lrc files"
-        },
-        subtitleColor = when (lyricsExportState) {
-            is LyricsExportUiState.Success -> MaterialTheme.colorScheme.primary
-            is LyricsExportUiState.Failed -> MaterialTheme.colorScheme.error
-            else -> MaterialTheme.colorScheme.onSurfaceVariant
-        },
-        actionLabel = if (exporting) "Cancel" else "Export",
-        onClick = if (exporting) onCancelLyricsExport else onExportSyncedLyrics,
-        enabled = !exporting || canCancelLyricsExport,
-        busy = exporting,
-    )
 }
 
 @Composable

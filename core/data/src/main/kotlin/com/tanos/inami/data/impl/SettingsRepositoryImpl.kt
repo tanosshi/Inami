@@ -10,7 +10,6 @@ import com.tanos.inami.model.ReduceMotion
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.EqualizerAppSettings
 import com.tanos.inami.model.ExternalAudioSettings
 import com.tanos.inami.model.HeadGestureSettings
@@ -18,7 +17,6 @@ import com.tanos.inami.model.SyncProvider
 import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.CrossSyncMethod
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.NetworkingSettings
@@ -128,7 +126,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
         launcherAliasSwitcher.apply(icon, name)
     }
 
-    /** An install that picked an icon this build no longer ships falls back to the default entry. */
     override suspend fun repairLauncherEntry() {
         val current = settings.first()
         if (LauncherIcon.entries.any { it.id == current.launcherIconId }) return
@@ -204,13 +201,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
         store.edit { it.setSmartShuffleEnabled(enabled) }
     override suspend fun setCrossfadeEnabled(enabled: Boolean) = store.edit { it.setCrossfadeEnabled(enabled) }
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
-    override suspend fun setCrossfadeCurve(curve: CrossfadeCurve) = store.edit { it.setCrossfadeCurve(curve) }
-    override suspend fun setCustomCrossfadeCurveStrength(strength: Float) =
-        store.edit { it.setCustomCrossfadeCurveStrength(strength) }
     override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) =
         store.edit { it.setVolumeNormalizationEnabled(enabled) }
-    override suspend fun setVolumeNormalizationStrength(strength: VolumeNormalizationStrength) =
-        store.edit { it.setVolumeNormalizationStrength(strength) }
     override suspend fun setEqualizer(settings: EqualizerAppSettings) =
         store.edit { it.setEqualizer(settings) }
     override suspend fun setExternalAudio(settings: ExternalAudioSettings) =

@@ -77,6 +77,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.PhoneAndroid
 import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Science
 import com.tanos.inami.common.diagnostics.TestersBuild
@@ -163,7 +164,6 @@ import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.CrossfadeCurve
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.LibraryTab
 import com.tanos.inami.model.LyricsLook
@@ -177,58 +177,9 @@ import com.tanos.inami.model.ActivityIndicatorStyle
 import com.tanos.inami.model.ThemeMode
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.TranslationProvider
-import com.tanos.inami.model.VolumeNormalizationStrength
 import com.tanos.inami.playback.SleepTimerState
 import kotlin.math.roundToInt
 
-// Sections (top-level declarations, file order — search the name):
-//   LyricsIndexCard()
-//   readableTreeUri()
-//   formatDurationMs()
-//   SettingsScreen()
-//   PullSearchHint()
-//   FontPicker()
-//   appFontLabel()
-//   appFontDisplayName()
-//   settingsSection()
-//   rootSettingsWarning()
-//   activeDownloads()
-//   TelemetrySettingRow()
-//   LocalSettingsSectionTelemetry
-//   LocalSettingsSearchTargetTitle
-//   SettingsCategoryHeader()
-//   SettingsCategoryPlaceholder()
-//   SwitchRow()
-//   SwitchRowStandaloneShape
-//   PlayerSwipeModeSelector()
-//   AutomaticSleepTimerSettings()
-//   CheckboxSettingRow()
-//   automaticSleepTimerCheckLabel()
-//   formatSleepTimerClockTime()
-//   StreamLikeDownloadSourceSelector()
-//   LyricsSourceSelector()
-//   LyricsSourceOption
-//   LyricsSourceOptions
-//   LyricsSourceOptionRow()
-//   ManageTabs()
-//   segmentShape()
-//   SegmentRow()
-//   fadeThroughSpec()
-//   fadeThroughEnter()
-//   fadeThroughTransition()
-//   StreamingFallbackSettingsRows()
-//   FallbackRowVisibility()
-//   InvidiousInstancesField()
-//   NewPipeResolveAmountControl()
-//   VolumeNormalizationSettings()
-//   CustomCrossfadeCurveEditor()
-//   AccentPicker()
-//   colorAtFraction()
-//   resolvedAccentColor()
-//   hueFraction()
-//   ytDlpArgumentsError()
-//   toggle()
-//   RgbSliderBox()
 
 @Composable
 internal fun LyricsIndexCard(
@@ -344,7 +295,6 @@ internal fun LyricsIndexCard(
     }
 }
 
-/** "content://…/tree/primary%3AMusic%2FInami" → "Music/Inami". */
 private fun readableTreeUri(uri: String): String {
     val documentId = android.net.Uri.decode(uri.substringAfter("/tree/", uri).substringBefore("/document/"))
     val volume = documentId.substringBefore(':', missingDelimiterValue = "")
@@ -385,13 +335,13 @@ fun SettingsScreen(
     selectedCategory: SettingsCategory? = null,
     selectedSettingId: String? = null,
     onOpenCategory: (SettingsCategory, String?) -> Unit = { _, _ -> },
+    onSelectCategory: (SettingsCategory, String?) -> Unit = onOpenCategory,
     onNavigateUp: () -> Unit = {},
     allowTwoPane: Boolean = true,
     dynamicColorSupported: Boolean = false,
     allowAutomaticFont: Boolean = true,
     deviceLanguage: String = "en",
     crossSyncingContent: @Composable () -> Unit = {},
-    /** The Remote page (FOCUS §125-126); platforms pass their client/host controllers into it. */
     remoteContent: @Composable () -> Unit = {},
     lastFmHistoryContent: @Composable () -> Unit = {},
     enrichmentProgressContent: @Composable () -> Unit = {},
@@ -410,10 +360,7 @@ fun SettingsScreen(
     onOpenAudioIndex: () -> Unit = {},
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
-    onCrossfadeCurveChange: (CrossfadeCurve) -> Unit = {},
-    onCustomCrossfadeCurveStrengthChange: (Float) -> Unit = {},
     onVolumeNormalizationEnabledChange: (Boolean) -> Unit = {},
-    onVolumeNormalizationStrengthChange: (VolumeNormalizationStrength) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
@@ -476,8 +423,6 @@ fun SettingsScreen(
     onSignOutLastFm: () -> Unit = {},
     onFloatingLyricsChange: (Boolean) -> Unit = {},
     onOpenFloatingLyricsCustomizer: () -> Unit = {},
-    onOpenRecyclingBin: () -> Unit = {},
-    onRecycleBinRetentionChange: (Int) -> Unit = {},
     onPlaylistShowCoversChange: (Boolean) -> Unit = {},
     onLyricsSourceChange: (LyricsSource) -> Unit = {},
     onLyricsLookChange: (LyricsLook) -> Unit = {},
@@ -536,7 +481,6 @@ fun SettingsScreen(
     var showManageTabs by rememberSaveable { mutableStateOf(false) }
     var showStreamingDialog by remember { mutableStateOf(false) }
     var settingsSearchQuery by rememberSaveable { mutableStateOf("") }
-    // Lives above the category AnimatedContent, so opening a category and going back keeps the directory's place.
     val directoryListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val haptic = LocalHapticController.current
 
@@ -678,7 +622,7 @@ fun SettingsScreen(
                                     },
                                     onOpenCategory = { category ->
                                         onSectionOpened(category.title)
-                                        onOpenCategory(category, null)
+                                        onSelectCategory(category, null)
                                     },
                                 )
                             }
@@ -692,11 +636,11 @@ fun SettingsScreen(
                                 )
                             }
                         }
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Theme") {
-        SettingsSubheader("App theme")
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Look & feel") {
+        SettingsSubheader("Colours")
         ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
         SwitchRow(
-            title = "AMOLED dark (pure black)",
+            title = "AMOLED dark",
             subtitle = "True black in dark mode",
             checked = settings.amoledDark,
             enabled = settings.themeMode != ThemeMode.LIGHT,
@@ -715,6 +659,12 @@ fun SettingsScreen(
             checked = settings.syncThemeToAlbum,
             onCheckedChange = onSyncThemeToAlbumChange,
         )
+        SwitchRow(
+            title = "Match album cover",
+            subtitle = "Mini player takes the cover's colours",
+            checked = settings.bottomBarAlbumBackdrop,
+            onCheckedChange = onBottomBarAlbumBackdropChange,
+        )
         SettingsSubheader("Accent")
         val pluginThemesViewModel: PluginThemesViewModel = hiltViewModel()
         val pluginThemes by pluginThemesViewModel.themes.collectAsStateWithLifecycle()
@@ -726,62 +676,63 @@ fun SettingsScreen(
             pluginThemes = pluginThemes,
             onSelectPluginTheme = pluginThemesViewModel::apply,
         )
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Personalization") {
-        PersonalizationSettingsContent(
+        LookAndFeelSettingsContent(
             appFont = settings.appFont,
             allowAutomaticFont = allowAutomaticFont,
             cornerRadiusDp = settings.cornerRadiusDp,
-            navMode = settings.navMode,
-            bottomBarStyle = settings.bottomBarStyle,
-            bottomBarLabels = settings.bottomBarLabels,
-            bottomBarAlbumBackdrop = settings.bottomBarAlbumBackdrop,
-            syncThemeToAlbum = settings.syncThemeToAlbum,
-            miniPlayerSkipButton = settings.miniPlayerSkipButton,
-            miniPlayerPlayButtonFilled = settings.miniPlayerPlayButtonFilled,
-            tabIndicatorStyle = settings.tabIndicatorStyle,
-            activityIndicatorStyle = settings.activityIndicatorStyle,
             expressiveVibrations = settings.expressiveVibrationsEnabled,
             reduceMotion = settings.reduceMotion,
             onAppFontChange = onAppFontChange,
             onCornerRadiusChange = onCornerRadiusChange,
+            onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
+            onReduceMotionChange = onReduceMotionChange,
+        )
+        AdaptiveSettingsSection()
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Navigation") {
+        NavigationSettingsContent(
+            navMode = settings.navMode,
+            bottomBarStyle = settings.bottomBarStyle,
+            bottomBarLabels = settings.bottomBarLabels,
+            miniPlayerSkipButton = settings.miniPlayerSkipButton,
+            miniPlayerPlayButtonFilled = settings.miniPlayerPlayButtonFilled,
+            tabIndicatorStyle = settings.tabIndicatorStyle,
+            activityIndicatorStyle = settings.activityIndicatorStyle,
             onNavModeChange = onNavModeChange,
             onBottomBarStyleChange = onBottomBarStyleChange,
             onBottomBarLabelsChange = onBottomBarLabelsChange,
-            onBottomBarAlbumBackdropChange = onBottomBarAlbumBackdropChange,
-            onOpenThemeSettings = { onOpenCategory(SettingsCategory.THEME, null) },
             onMiniPlayerSkipButtonChange = onMiniPlayerSkipButtonChange,
             onMiniPlayerPlayButtonFilledChange = onMiniPlayerPlayButtonFilledChange,
             onTabIndicatorStyleChange = onTabIndicatorStyleChange,
             onActivityIndicatorStyleChange = onActivityIndicatorStyleChange,
             onManageTabs = { showManageTabs = true },
-            onExpressiveVibrationsChange = onExpressiveVibrationsEnabledChange,
-            onReduceMotionChange = onReduceMotionChange,
             activityMutedUntilMs = settings.activityIndicatorMutedUntilMs,
             onUnmuteActivity = onUnmuteActivity,
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Home") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Home") {
         HomeSettingsContent(onOpenCategory = onOpenCategory)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Widgets") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Widgets") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playback") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Notifications") {
+        NotificationsCategoryContent()
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Playback") {
         SettingsSubheader("Sound")
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Equalizer"),
             title = "Equalizer",
             subtitle = if (settings.equalizer.enabled) "On" else "Off",
-            actionLabel = "Open",
             onClick = onOpenEqualizer,
         )
         VolumeNormalizationSettings(
             enabled = settings.volumeNormalizationEnabled,
-            strength = settings.volumeNormalizationStrength,
             onEnabledChange = onVolumeNormalizationEnabledChange,
-            onStrengthChange = onVolumeNormalizationStrengthChange,
         )
         SettingsSubheader("Transitions")
         SwitchRow(
@@ -804,69 +755,16 @@ fun SettingsScreen(
             exit = fadeOut(InamiMotion.current.effects()) +
                 shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
         ) {
-            // Dragging edits a local draft and saves once on release; saving per frame made the thumb trail the finger.
-            var crossfadeDraft by remember { mutableStateOf<Float?>(null) }
-            LaunchedEffect(settings.crossfadeDurationMs) { crossfadeDraft = null }
-            val crossfadeTicks = rememberSliderDetentHaptics(1000f..12000f, detents = 11)
-            val crossfadeShownMs = crossfadeDraft?.roundToInt() ?: settings.crossfadeDurationMs
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    "Crossfade duration: ${crossfadeShownMs / 1000}s",
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Slider(
-                    value = crossfadeDraft ?: settings.crossfadeDurationMs.toFloat().coerceIn(1000f, 12000f),
-                    onValueChange = {
-                        crossfadeTicks(it)
-                        crossfadeDraft = it
-                    },
-                    onValueChangeFinished = {
-                        crossfadeDraft?.let { draft ->
-                            if (draft.roundToInt() == settings.crossfadeDurationMs) crossfadeDraft = null
-                            else onCrossfadeDurationChange(draft.roundToInt())
-                        }
-                    },
-                    valueRange = 1000f..12000f,
-                    steps = 10,
-                )
-                Text("Curve", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(CrossfadeCurve.EQUAL_POWER, CrossfadeCurve.SMOOTH, CrossfadeCurve.CUSTOM).forEach { option ->
-                        FilterChip(
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
-                            selected = settings.crossfadeCurve == option,
-                            onClick = { 
-                                haptic.quickClick()
-                                onCrossfadeCurveChange(option) 
-                            },
-                            label = {
-                                Text(
-                                    when (option) {
-                                        CrossfadeCurve.LINEAR -> "Linear"
-                                        CrossfadeCurve.EQUAL_POWER -> "Equal power"
-                                        CrossfadeCurve.SMOOTH -> "Smooth"
-                                        CrossfadeCurve.CUSTOM -> "Custom"
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
-                AnimatedVisibility(
-                    visible = settings.crossfadeCurve == CrossfadeCurve.CUSTOM,
-                    enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
-                        expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
-                    exit = fadeOut(InamiMotion.current.effects()) +
-                        shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
-                ) {
-                    CustomCrossfadeCurveEditor(
-                        strength = settings.customCrossfadeCurveStrength,
-                        onStrengthChange = onCustomCrossfadeCurveStrengthChange,
-                    )
-                }
-            }
+            SettingsSliderRow(
+                title = "Crossfade duration",
+                value = settings.crossfadeDurationMs.toFloat(),
+                valueRange = 1000f..12000f,
+                steps = 10,
+                valueLabel = { "${(it / 1000f).roundToInt()} s" },
+                onValueCommit = { onCrossfadeDurationChange(it.roundToInt()) },
+            )
         }
-        SettingsSubheader("Shuffle")
+        SettingsSubheader("Shuffle & radio")
         SwitchRow(
             title = "Smart shuffle",
             subtitle = "Shuffle songs that fit together",
@@ -874,10 +772,34 @@ fun SettingsScreen(
             onCheckedChange = onSmartShuffleEnabledChange,
         )
         SmartShuffleOnlineMixSettings()
-        AudioIndexSummaryRow(onOpen = onOpenAudioIndex)
-        if (settings.smartShuffleEnabled) {
-            SettingsExplainer("Smart shuffle orders songs by measured energy: loudness, tempo, impact, brightness and density. Works offline.")
+        if (providers.has(ProviderIds.YOUTUBE)) {
+            val online = settings.streamingEnabled
+            SwitchRow(
+                title = "Autoplay online recommendations",
+                subtitle = if (online) "Similar songs when the queue ends" else "Needs YouTube in Music sources",
+                checked = settings.autoplaySimilarSongs && online,
+                enabled = online,
+                onCheckedChange = onAutoplaySimilarSongsChange,
+            )
+            SwitchRow(
+                title = "Fresh mix suggestions",
+                subtitle = when {
+                    !online -> "Needs YouTube in Music sources"
+                    settings.autoplaySimilarSongs -> "Offer a new mix after a few skips or a long break"
+                    else -> "Needs online recommendations"
+                },
+                checked = settings.freshMixSuggestions && settings.autoplaySimilarSongs && online,
+                enabled = online && settings.autoplaySimilarSongs,
+                onCheckedChange = onFreshMixSuggestionsChange,
+            )
         }
+        SwitchRow(
+            title = "Improve Song Radio with Last.fm",
+            subtitle = if (profile.isLoggedIn) "Reorder radio picks with your profile" else "Needs Last.fm",
+            checked = settings.lastFmRecommendationImprovementEnabled && profile.isLoggedIn,
+            enabled = profile.isLoggedIn,
+            onCheckedChange = onLastFmRecommendationImprovementChange,
+        )
         SettingsSubheader("Sleep timer")
         SettingsActionRow(
             title = "Sleep timer",
@@ -897,21 +819,24 @@ fun SettingsScreen(
             onBedtimeMinutesChange = onAutomaticSleepTimerBedtimeMinutesChange,
             onInactivityChecksChange = onAutomaticSleepTimerInactivityChecksChange,
         )
+        SettingsAdvancedSection(stateKey = "playback", titles = setOf("Audio analysis")) {
+            AudioIndexSummaryRow(onOpen = onOpenAudioIndex)
+        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Player") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Player") {
         SettingsSubheader("Appearance")
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Player look"),
             title = "Player look",
             subtitle = "Style, layout and controls",
-            actionLabel = "Customize",
             onClick = onOpenPlayerLook,
         )
         ManagePlayerStyleRow()
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Progress bar style"),
             title = "Progress bar style",
             subtitle = settings.progressBarStyle.displayName(),
-            actionLabel = "Change",
             onClick = onOpenProgressStyles,
         )
         SettingsSubheader("Gestures")
@@ -926,19 +851,26 @@ fun SettingsScreen(
         SettingsSubheader("Like button")
         if (providers.supports(ProviderCapability.DOWNLOAD)) SwitchRow(
             title = "Download liked songs",
-            subtitle = "Online songs only",
+            subtitle = "Save online songs you like to your library",
             checked = com.tanos.inami.model.LikeAction.DOWNLOAD in settings.likeActions,
             onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.DOWNLOAD, it) },
         )
         SwitchRow(
             title = "Love on Last.fm",
-            subtitle = "While scrobbling",
+            subtitle = "Also add to Last.fm",
             checked = com.tanos.inami.model.LikeAction.LAST_FM_LOVE in settings.likeActions,
             onCheckedChange = { onLikeActionChange(com.tanos.inami.model.LikeAction.LAST_FM_LOVE, it) },
         )
+        SettingsSubheader("Notification")
+        SettingsNavigationRow(
+            icon = settingsCategoryIcon(SettingsCategory.NOTIFICATIONS),
+            title = "Notifications",
+            subtitle = "Status bar icon and notification buttons",
+            onClick = { onOpenCategory(SettingsCategory.NOTIFICATIONS, null) },
+        )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Lyrics") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Lyrics") {
         LyricsSettingsContent(
             settings = settings,
             lyricsExportState = lyricsExportState,
@@ -964,44 +896,51 @@ fun SettingsScreen(
             onClearLyricsIndex = onClearLyricsIndex,
             onExportSyncedLyrics = onExportSyncedLyrics,
             onCancelLyricsExport = onCancelLyricsExport,
+            onOpenTranslation = { onOpenCategory(SettingsCategory.TRANSLATION, null) },
         )
     }
 
-    settingsSection(
-        providers = providers,
-        visibleCategory = visibleCategory,
-        onOpenCategory = onOpenCategory,
-        title = "Notifications",
-    ) {
-        NotificationsCategoryContent()
-    }
-
-    settingsSection(
-        providers = providers,
-        visibleCategory = visibleCategory,
-        onOpenCategory = onOpenCategory,
-        title = "External Audio",
-    ) {
-        ExternalAudioCategoryContent()
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Ambience") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Ambience") {
         AmbienceCategoryContent(onOpenNotificationStyle = onOpenNotificationStyle)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Head gestures") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Audio output") {
+        SettingsNavigationRow(
+            icon = settingsCategoryIcon(SettingsCategory.DEVICE_CAPABILITIES),
+            title = "Device capabilities",
+            subtitle = "Formats, outputs and hi-res readiness on this phone",
+            onClick = { onOpenCategory(SettingsCategory.DEVICE_CAPABILITIES, null) },
+        )
+        SettingsNavigationRow(
+            icon = settingsCategoryIcon(SettingsCategory.HEAD_GESTURES),
+            title = "Head gestures",
+            subtitle = "Nod or tilt with Galaxy Buds to control music",
+            onClick = { onOpenCategory(SettingsCategory.HEAD_GESTURES, null) },
+        )
+        ExternalAudioCategoryContent()
+    }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Device capabilities") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Head gestures") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Library") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Device capabilities") {}
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Library") {
         SettingsSubheader("Folders")
-        SettingsActionRow(
+        SettingsNavigationRow(
+            icon = settingsIconFor("Music folders"),
             title = "Music folders",
             subtitle = "Folders Inami scans",
-            actionLabel = "Manage",
             onClick = onOpenLibrarySources,
         )
         TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
+        SettingsSubheader("Look")
+        LibraryLayoutSettings()
+        SettingsSubheader("Playlists")
+        PlaylistDisplaySettings(
+            showCovers = settings.playlistShowCovers,
+            onShowCoversChange = onPlaylistShowCoversChange,
+        )
+        AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SettingsSubheader("Cleanup")
         SwitchRow(
             title = "Remove duplicates",
@@ -1010,74 +949,77 @@ fun SettingsScreen(
             onCheckedChange = onHideDuplicatesChange,
         )
         if (settings.hideDuplicatesEnabled) DuplicateRulesSettings(rules = settings.duplicateRules)
-        if (LocalProviders.current.supports(ProviderCapability.LIBRARY_UPGRADE)) {
-            SettingsActionRow(
+        if (providers.supports(ProviderCapability.LIBRARY_UPGRADE)) {
+            SettingsNavigationRow(
+                icon = settingsIconFor("Upgrade to lossless"),
                 title = "Upgrade to lossless",
                 subtitle = "Replace lossy files with Soulseek copies",
-                actionLabel = "Open",
                 onClick = onOpenHigherQualitySongs,
             )
         }
-        SettingsSubheader("Look")
-        LibraryLayoutSettings()
-        SwitchRow(
-            title = "Minimal quick filter",
-            subtitle = "Hide broken artists and '- EP' suffixes",
-            checked = settings.minimalQuickFilterEnabled,
-            onCheckedChange = onMinimalQuickFilterChange,
-        )
+        if (providers.supports(ProviderCapability.SEARCH)) {
+            SettingsSubheader("Search")
+            SwitchRow(
+                title = "Deezer artist search",
+                subtitle = "Up to three online artist matches",
+                checked = settings.deezerArtistSearchEnabled,
+                onCheckedChange = onDeezerArtistSearchEnabledChange,
+            )
+            SwitchRow(
+                title = "Show resolving status",
+                subtitle = "What Search is resolving or playing",
+                checked = settings.showExtraSearchInformation,
+                onCheckedChange = onShowExtraSearchInformationChange,
+            )
+        }
         SettingsSubheader("Listening habits")
         UsuallyPlayedNowStatus(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
-        SkipAwareRankingRow()
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Playlists") {
-        SettingsSubheader("Look")
-        PlaylistDisplaySettings(
-            showCovers = settings.playlistShowCovers,
-            onShowCoversChange = onPlaylistShowCoversChange,
+        SettingsSubheader("Tools")
+        SettingsNavigationRow(
+            icon = Icons.Filled.Speed,
+            title = "Predict song BPM",
+            subtitle = "Estimate the tempo of your songs",
+            onClick = onOpenBpmPredictor,
         )
-        SettingsSubheader("Auto playlists")
-        AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
+        SettingsAdvancedSection(
+            stateKey = "library",
+            titles = setOf("Tidy artist list", "Skip-aware ranking"),
+        ) {
+            SwitchRow(
+                title = "Tidy artist list",
+                subtitle = "Hide broken artists and '- EP' suffixes in quick filters",
+                checked = settings.minimalQuickFilterEnabled,
+                onCheckedChange = onMinimalQuickFilterChange,
+            )
+            SkipAwareRankingRow()
+        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Metadata") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Metadata") {
         val selectedEnricherCount = settings.metadataEnricherOptions.size +
             settings.customMetadataProviders.count { it.enabled }
         val hasEnricherSources = selectedEnricherCount > 0
-        SettingsSubheader("Enrichment")
+        val enrichmentContexts = com.tanos.inami.model.EnrichmentContext.entries.size
+        SettingsSubheader("Song info")
         SettingsNavigationRow(
             icon = Icons.Filled.Tune,
-            title = "Customize enricher",
-            subtitle = if (hasEnricherSources) "$selectedEnricherCount options selected" else "Nothing selected",
+            title = "Info sources",
+            subtitle = if (hasEnricherSources) "$selectedEnricherCount sources selected" else "Nothing selected",
             onClick = onOpenEnricherSettings,
         )
         var showEnricherBehavior by rememberSaveable { mutableStateOf(false) }
         SettingsNavigationRow(
-            icon = Icons.Filled.Tune,
-            title = "Enricher behaviour",
+            icon = Icons.Filled.Schedule,
+            title = "When to look up info",
             subtitle = settings.enricherBehavior.contexts.size.let { on ->
-                if (on == com.tanos.inami.model.EnrichmentContext.entries.size) {
-                    "Runs everywhere"
-                } else {
-                    "Runs in $on of ${com.tanos.inami.model.EnrichmentContext.entries.size} places"
-                }
+                if (on == enrichmentContexts) "Everywhere" else "In $on of $enrichmentContexts places"
             },
             onClick = { showEnricherBehavior = true },
         )
         if (showEnricherBehavior) EnricherBehaviorDialog(onDismiss = { showEnricherBehavior = false })
-        var showEnricherTest by rememberSaveable { mutableStateOf(false) }
-        SettingsNavigationRow(
-            icon = Icons.Filled.NetworkCheck,
-            title = "Test enricher",
-            subtitle = if (hasEnricherSources) "Check each source responds" else "No sources selected",
-            onClick = { showEnricherTest = true },
-            enabled = hasEnricherSources,
-        )
-        if (showEnricherTest) EnricherTestDialog(onDismiss = { showEnricherTest = false })
         SwitchRow(
             title = "Auto-enrich metadata",
-            subtitle = "Fetch missing artwork, lyrics and tags after a scan.",
+            subtitle = "Fetch missing artwork, lyrics and tags after a scan",
             checked = settings.autoEnrichEnabled,
             onCheckedChange = onAutoEnrichChange,
         )
@@ -1101,20 +1043,6 @@ fun SettingsScreen(
             checked = settings.improveStreamedAlbumCovers,
             onCheckedChange = onImproveStreamedAlbumCoversChange,
         )
-
-        SettingsSubheader("Actions")
-        SettingsActionRow(
-            title = "Enrich specific category",
-            subtitle = "Enrich chosen categories only",
-            actionLabel = "Enrich",
-            onClick = onOpenSpecificEnrichment,
-            enabled = enricherGroups(providers.metadataLabels).any { group: EnricherGroup ->
-                group.options.any { it.first in settings.metadataEnricherOptions } ||
-                    settings.customMetadataProviders.any {
-                        it.enabled && it.category == group.customProviderCategory
-                    }
-            },
-        )
         SettingsNavigationRow(
             icon = Icons.Filled.Sync,
             title = "Enrichment progress",
@@ -1122,23 +1050,67 @@ fun SettingsScreen(
             onClick = onOpenEnrichmentProgress,
             enabled = hasEnricherSources,
         )
-        SettingsActionRow(
-            title = "Apply metadata",
-            subtitle = "Write enriched tags, artwork and lyrics to files",
-            actionLabel = "Apply",
-            onClick = onApplyEnrichedFiles,
+        SettingsNavigationRow(
+            icon = settingsCategoryIcon(SettingsCategory.PLUGINS),
+            title = "Plugins",
+            subtitle = "Add your own info and lyrics sources",
+            onClick = { onOpenCategory(SettingsCategory.PLUGINS, null) },
         )
+        SettingsAdvancedSection(
+            stateKey = "metadata",
+            titles = setOf("Test sources", "Enrich specific category", "Apply metadata"),
+        ) {
+            var showEnricherTest by rememberSaveable { mutableStateOf(false) }
+            SettingsNavigationRow(
+                icon = Icons.Filled.NetworkCheck,
+                title = "Test sources",
+                subtitle = if (hasEnricherSources) "Check each source responds" else "No sources selected",
+                onClick = { showEnricherTest = true },
+                enabled = hasEnricherSources,
+            )
+            if (showEnricherTest) EnricherTestDialog(onDismiss = { showEnricherTest = false })
+            SettingsActionRow(
+                title = "Enrich specific category",
+                subtitle = "Enrich chosen categories only",
+                actionLabel = "Enrich",
+                onClick = onOpenSpecificEnrichment,
+                enabled = enricherGroups(providers.metadataLabels).any { group: EnricherGroup ->
+                    group.options.any { it.first in settings.metadataEnricherOptions } ||
+                        settings.customMetadataProviders.any {
+                            it.enabled && it.category == group.customProviderCategory
+                        }
+                },
+            )
+            SettingsActionRow(
+                title = "Apply metadata",
+                subtitle = "Write enriched tags, artwork and lyrics to files",
+                actionLabel = "Apply",
+                onClick = onApplyEnrichedFiles,
+            )
+        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Search") {
-        SettingsSubheader("Online results")
-        SwitchRow(
-            title = "Deezer artist search",
-            subtitle = "Up to three online artist matches",
-            checked = settings.deezerArtistSearchEnabled,
-            onCheckedChange = onDeezerArtistSearchEnabledChange,
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Storage") {}
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Plugins") {
+        PluginsSettings()
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Music sources") {
+        val hasYouTube = providers.has(ProviderIds.YOUTUBE)
+        val youTubeOn = hasYouTube && settings.streamingEnabled
+        if (hasYouTube) SwitchRow(
+            title = "YouTube",
+            subtitle = "Search, stream and download",
+            checked = settings.streamingEnabled,
+            onCheckedChange = { wantOn ->
+                if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
+            },
+            optimistic = false,
         )
-        if (settings.streamingEnabled) {
+        LocalProviders.current.uis.forEach { it.ProviderSettings() }
+        if (youTubeOn) {
+            SettingsSubheader("Search results")
             SwitchRow(
                 title = "Strict search",
                 subtitle = "Stricter matching after the top 3 results",
@@ -1151,85 +1123,135 @@ fun SettingsScreen(
                 checked = settings.ensureYouTubeMusicResults,
                 onCheckedChange = onEnsureYouTubeMusicResultsChange,
             )
+            SponsorBlockSettingsRows(settings.sponsorBlock)
         }
-        SettingsSubheader("Display")
-        SwitchRow(
-            title = "Show search activity status",
-            subtitle = "Resolving and playback status on Search",
-            checked = settings.showExtraSearchInformation,
-            onCheckedChange = onShowExtraSearchInformationChange,
-        )
+        val showFallbacks = hasYouTube && (settings.streamingEnabled || settings.soundCloudSearchEnabled)
+        if (youTubeOn || showFallbacks) {
+            SettingsAdvancedSection(
+                stateKey = "musicSources",
+                titles = buildSet {
+                    if (youTubeOn) addAll(listOf("yt-dlp", "yt-dlp flags", "NewPipe resolve amount"))
+                    if (showFallbacks) {
+                        addAll(
+                            listOf(
+                                "Use fallbacks",
+                                "Alternate YouTube client",
+                                "YouTube Music search fallback",
+                                "SoundCloud fallback",
+                                "Invidious fallback",
+                                "YouTube fallback for SoundCloud",
+                                "Skip songs that can't play",
+                            ),
+                        )
+                    }
+                },
+            ) {
+                if (youTubeOn) {
+                    YtDlpUpdateRow()
+                    YtDlpCustomFlagsRow(
+                        value = settings.ytDlpCustomArguments,
+                        onValueChange = onYtDlpCustomArgumentsChange,
+                    )
+                    NewPipeResolveAmountControl(
+                        value = settings.newPipeResolveAmount,
+                        onChange = onNewPipeResolveAmountChange,
+                    )
+                }
+                if (showFallbacks) {
+                    StreamingFallbackSettingsRows(
+                        settings = settings,
+                        onChange = onStreamingFallbacksChange,
+                    )
+                }
+            }
+        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Plugins") {
-        PluginsSettings()
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Providers") {
-        val hasYouTube = providers.has(ProviderIds.YOUTUBE)
-        if (hasYouTube) SwitchRow(
-            title = "YouTube",
-            subtitle = "Search, stream and download",
-            checked = settings.streamingEnabled,
-            onCheckedChange = { wantOn ->
-                if (wantOn) showStreamingDialog = true else onStreamingEnabledChange(false)
-            },
-            optimistic = false,
-        )
-        if (hasYouTube && settings.streamingEnabled) {
-            YtDlpUpdateRow()
-            YtDlpCustomFlagsRow(
-                value = settings.ytDlpCustomArguments,
-                onValueChange = onYtDlpCustomArgumentsChange,
-            )
-            NewPipeResolveAmountControl(
-                value = settings.newPipeResolveAmount,
-                onChange = onNewPipeResolveAmountChange,
-            )
-        }
-        LocalProviders.current.uis.forEach { it.ProviderSettings() }
-        if (hasYouTube && settings.streamingEnabled) SponsorBlockSettingsRows(settings.sponsorBlock)
-        if (hasYouTube && (settings.streamingEnabled || settings.soundCloudSearchEnabled)) {
-            StreamingFallbackSettingsRows(
-                settings = settings,
-                onChange = onStreamingFallbacksChange,
-            )
-        }
-    }
+    val youTubeMusicActions = YouTubeMusicSettingsActions(
+        onBrowserLogin = onYouTubeMusicBrowserLogin,
+        onCookieFile = onYouTubeMusicCookieFile,
+        onRefresh = onYouTubeMusicRefresh,
+        onDisconnect = onYouTubeMusicDisconnect,
+        onAutoplaySimilarChange = onAutoplaySimilarSongsChange,
+        onFreshMixSuggestionsChange = onFreshMixSuggestionsChange,
+        onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
+        onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
+        onStartDownloads = onYouTubeMusicStartDownloads,
+        onNeedDownloadFolder = onNeedDownloadFolder,
+        onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
+        onOpenDownloads = { onOpenCategory(SettingsCategory.DOWNLOADS, SettingsSearchId.AUTO_DOWNLOAD_PLAYLISTS.name) },
+        onOpenPlayback = { onOpenCategory(SettingsCategory.PLAYBACK, SettingsSearchId.AUTOPLAY_ONLINE_RECOMMENDATIONS.name) },
+    )
 
     settingsSection(
         providers = providers,
         visibleCategory = visibleCategory,
-        onOpenCategory = onOpenCategory,
+        onOpenCategory = onSelectCategory,
         title = "YouTube Music",
         enabled = settings.streamingEnabled,
-        description = if (settings.streamingEnabled) null else "YouTube Music engine is not enabled",
+        description = if (settings.streamingEnabled) null else "Turn on YouTube in Music sources first",
     ) {
         YouTubeMusicSettingsContent(
             settings = settings,
             connection = youtubeMusicConnection,
             autoDownload = youtubeMusicAutoDownloadState,
-            actions = YouTubeMusicSettingsActions(
-                onBrowserLogin = onYouTubeMusicBrowserLogin,
-                onCookieFile = onYouTubeMusicCookieFile,
-                onRefresh = onYouTubeMusicRefresh,
-                onDisconnect = onYouTubeMusicDisconnect,
-                onAutoplaySimilarChange = onAutoplaySimilarSongsChange,
-                onFreshMixSuggestionsChange = onFreshMixSuggestionsChange,
-                onAutoDownloadPlaylistsChange = onYouTubeMusicAutoDownloadPlaylistsChange,
-                onAutoDownloadLikedChange = onYouTubeMusicAutoDownloadLikedChange,
-                onStartDownloads = onYouTubeMusicStartDownloads,
-                onNeedDownloadFolder = onNeedDownloadFolder,
-                onOpenCrossSync = { onOpenCategory(SettingsCategory.CROSS_SYNCING, null) },
-            ),
+            actions = youTubeMusicActions,
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Cross-syncing") {
-        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { crossSyncingContent() }
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Downloads") {
+        SettingsActionRow(
+            title = "Download folder",
+            subtitle = settings.downloadTreeUri?.let(::readableTreeUri) ?: "No folder chosen",
+            subtitleColor = if (settings.downloadTreeUri == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            actionLabel = "Choose",
+            onClick = onPickDownloadFolder,
+            icon = settingsIconFor("Download folder"),
+        )
+        SwitchRow(
+            title = "Download on Wi-Fi only",
+            subtitle = "Queued downloads wait for Wi-Fi",
+            checked = settings.downloadOnWifiOnly,
+            onCheckedChange = onDownloadOnWifiOnlyChange,
+        )
+        SettingsSubheader("Download source")
+        StreamLikeDownloadSourceSelector(
+            selected = settings.streamLikeDownloadSource,
+            soulseekEnabled = settings.soulseekSearchEnabled,
+            streamingEnabled = settings.streamingEnabled,
+            onSelect = onStreamLikeDownloadSourceChange,
+        )
+        SettingsSubheader("Automatic downloads")
+        SwitchRow(
+            title = "Download resolved songs",
+            subtitle = "Save resolved online songs to your library",
+            checked = settings.resolveImportDownloadsEnabled,
+            onCheckedChange = onResolveImportDownloadsChange,
+        )
+        if (providers.has(ProviderIds.YOUTUBE)) {
+            YouTubeMusicAutoDownloadRows(
+                settings = settings,
+                connection = youtubeMusicConnection,
+                autoDownload = youtubeMusicAutoDownloadState,
+                actions = youTubeMusicActions,
+            )
+        }
+        SettingsAdvancedSection(stateKey = "downloads", titles = setOf("Concurrent downloads")) {
+            SettingsSliderRow(
+                title = "Concurrent downloads",
+                value = settings.maxConcurrentDownloads.toFloat(),
+                valueRange = com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS.toFloat()..
+                    com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS.toFloat(),
+                steps = com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS -
+                    com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS - 1,
+                valueLabel = { "${it.roundToInt()} at once" },
+                onValueCommit = { onMaxConcurrentDownloadsChange(it.roundToInt()) },
+                icon = settingsIconFor("Concurrent downloads"),
+            )
+        }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Last.fm") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Last.fm") {
         LastFmSettingsContent(
             settings = settings,
             profile = profile,
@@ -1238,14 +1260,68 @@ fun SettingsScreen(
                 onSignOut = onSignOutLastFm,
                 onTrackingChange = onLastFmTrackingChange,
                 onScrobblingChange = onScrobblingChange,
-                onRecommendationChange = onLastFmRecommendationImprovementChange,
                 onReplaceSettingsWithProfileChange = onReplaceSettingsWithProfileChange,
             ),
             historyContent = lastFmHistoryContent,
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Translation") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Data & offline") {
+        SwitchRow(
+            title = "Offline mode",
+            subtitle = if (settings.networking.offlineMode) "All network access blocked" else "Block all network access",
+            checked = settings.networking.offlineMode,
+            onCheckedChange = onOfflineModeChange,
+        )
+        SettingsExplainer(
+            "Local music, cached artwork and downloads stay available offline. " +
+                "The settings below are kept for when you go back online.",
+        )
+        val online = !settings.networking.offlineMode
+        val offlineNote = "Off while offline mode is on"
+        val hasComments = providers.supports(ProviderCapability.COMMENTS)
+        val hasStreaming = providers.supports(ProviderCapability.STREAM)
+        if (hasStreaming) {
+            SettingsSubheader("Streaming")
+            SwitchRow(
+                title = "Preload upcoming online songs",
+                subtitle = if (online) "Faster transitions, uses data ahead of time" else offlineNote,
+                checked = settings.networking.onlineSongPreloadingEnabled,
+                enabled = online,
+                onCheckedChange = onOnlineSongPreloadingChange,
+            )
+        }
+        if (hasComments || hasStreaming) SettingsSubheader("Background activity")
+        if (hasStreaming) SwitchRow(
+            title = "Show missing album songs",
+            subtitle = if (online) "Check albums for songs you don't have" else offlineNote,
+            checked = settings.findMissingAlbumSongs,
+            enabled = online,
+            onCheckedChange = onFindMissingAlbumSongsChange,
+        )
+        if (hasComments) {
+            SwitchRow(
+                title = "Automatic comment fetching",
+                subtitle = if (online) "Load comments when an online song starts" else offlineNote,
+                checked = settings.networking.automaticCommentFetchEnabled,
+                enabled = online,
+                onCheckedChange = onAutomaticCommentFetchChange,
+            )
+            SwitchRow(
+                title = "Comment profile pictures",
+                subtitle = if (online) "Initials when off" else offlineNote,
+                checked = settings.networking.commentProfilePicturesEnabled,
+                enabled = online,
+                onCheckedChange = onCommentProfilePicturesChange,
+            )
+        }
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Playlist sync") {
+        Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { crossSyncingContent() }
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Translation") {
         TranslationSettingsSection(
             settings = settings,
             deviceLanguage = deviceLanguage,
@@ -1266,164 +1342,17 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Networking") {
-        val networking = settings.networking
-        val onlineControlsEnabled = !networking.offlineMode
-
-        SwitchRow(
-            title = "Offline mode",
-            subtitle = if (networking.offlineMode) "All network access blocked" else "Block all network access",
-            checked = networking.offlineMode,
-            onCheckedChange = onOfflineModeChange,
-        )
-        SettingsExplainer(
-            "Local music, cached artwork and downloads stay available offline. " +
-                "Your network settings below are kept for when you go back online.",
-        )
-        val hasComments = providers.supports(ProviderCapability.COMMENTS)
-        val hasStreaming = providers.supports(ProviderCapability.STREAM)
-        if (hasComments || hasStreaming) SettingsSubheader("Background activity")
-        if (hasStreaming) SwitchRow(
-            title = "Show missing album songs",
-            subtitle = "Check albums for songs you don't have",
-            checked = settings.findMissingAlbumSongs,
-            enabled = onlineControlsEnabled,
-            onCheckedChange = onFindMissingAlbumSongsChange,
-        )
-        if (hasComments) SwitchRow(
-            title = "Automatic comment fetching",
-            subtitle = "Load comments when an online song starts",
-            checked = networking.automaticCommentFetchEnabled,
-            enabled = onlineControlsEnabled,
-            onCheckedChange = onAutomaticCommentFetchChange,
-        )
-        if (hasComments) SwitchRow(
-            title = "Comment profile pictures",
-            subtitle = "Initials when off",
-            checked = networking.commentProfilePicturesEnabled,
-            enabled = onlineControlsEnabled,
-            onCheckedChange = onCommentProfilePicturesChange,
-        )
-
-        if (hasStreaming) {
-            SettingsSubheader("Streaming")
-            SwitchRow(
-                title = "Preload upcoming online songs",
-                subtitle = "Faster transitions for online songs",
-                checked = networking.onlineSongPreloadingEnabled,
-                enabled = onlineControlsEnabled,
-                onCheckedChange = onOnlineSongPreloadingChange,
-            )
-        }
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Backup & sync") {
+        SettingsNote("Back up settings, playlists and stats to a file")
+        BackupButtonGroup(onExport = onExportBackup, onImport = onImportBackup)
+        LoginTransferSettings()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Downloads") {
-        var concurrencySlider by remember(settings.maxConcurrentDownloads) {
-            mutableFloatStateOf(settings.maxConcurrentDownloads.toFloat())
-        }
-        Column {
-        SettingsTitleRow(
-            title = "Concurrent downloads",
-            subtitle = "${concurrencySlider.roundToInt()} at once",
-        )
-        Slider(
-            value = concurrencySlider,
-            onValueChange = { concurrencySlider = it },
-            valueRange = com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS.toFloat()..
-                com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS.toFloat(),
-            steps = com.tanos.inami.model.MAX_CONCURRENT_DOWNLOADS -
-                com.tanos.inami.model.MIN_CONCURRENT_DOWNLOADS - 1,
-            onValueChangeFinished = {
-                haptic.quickClick()
-                onMaxConcurrentDownloadsChange(concurrencySlider.roundToInt())
-            },
-        )
-        }
-        SwitchRow(
-            title = "Download on Wi-Fi only",
-            subtitle = "Queued downloads wait for Wi-Fi",
-            checked = settings.downloadOnWifiOnly,
-            onCheckedChange = onDownloadOnWifiOnlyChange,
-        )
-        SettingsSubheader("Download source")
-        StreamLikeDownloadSourceSelector(
-            selected = settings.streamLikeDownloadSource,
-            soulseekEnabled = settings.soulseekSearchEnabled,
-            streamingEnabled = settings.streamingEnabled,
-            onSelect = onStreamLikeDownloadSourceChange,
-        )
-        SwitchRow(
-            title = "Download resolved songs",
-            subtitle = "Save resolved online songs to your library",
-            checked = settings.resolveImportDownloadsEnabled,
-            onCheckedChange = onResolveImportDownloadsChange,
-        )
-        SettingsActionRow(
-            title = "Download folder",
-            subtitle = settings.downloadTreeUri?.let(::readableTreeUri) ?: "No folder chosen",
-            actionLabel = "Choose",
-            onClick = onPickDownloadFolder,
-        )
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Remote") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Remote") {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Storage") {}
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Backup & sync") {
-        SettingsNote("Back up settings, playlists and stats to a file")
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Button(onClick = { haptic.quickClick(); onExportBackup() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
-                Text("Export", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-            }
-            OutlinedButton(onClick = { haptic.quickClick(); onImportBackup() }, modifier = Modifier.weight(1f), shapes = ButtonDefaults.shapes()) {
-                Text("Import", modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center)
-            }
-        }
-        LoginTransferSettings()
-        SettingsActionRow(
-            title = "Setup guide",
-            subtitle = "Run the welcome setup again",
-            actionLabel = "Start",
-            modifier = searchTargetModifier("Setup guide"),
-            onClick = onRunSetupAgain,
-        )
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Recycling bin") {
-        SettingsNavigationRow(
-            icon = Icons.Filled.Delete,
-            title = "Open recycling bin",
-            subtitle = "Restore or remove deleted songs",
-            onClick = onOpenRecyclingBin,
-        )
-        RecycleBinToggle()
-        FallbackRowVisibility(settings.libraryDisplay.recycleBinEnabled) {
-            Column {
-                Text(
-                    "Keep deleted songs for ${settings.recycleBinRetentionDays} " +
-                        if (settings.recycleBinRetentionDays == 1) "day" else "days",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Slider(
-                    value = settings.recycleBinRetentionDays.toFloat().coerceIn(1f, 14f),
-                    onValueChange = {
-                        if (it.toInt() != settings.recycleBinRetentionDays) haptic.infiniteScrollTick()
-                        onRecycleBinRetentionChange(it.toInt())
-                    },
-                    valueRange = 1f..14f,
-                    steps = 12,
-                )
-            }
-        }
-    }
-
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "Diagnostics") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Diagnostics") {
         SettingsSubheader("Telemetry")
         TelemetrySettingRow(
             checked = settings.telemetryEnabled,
@@ -1435,7 +1364,6 @@ fun SettingsScreen(
             subtitle = "Local usage data",
             onClick = onOpenTelemetry,
         )
-        AdaptiveSettingsSection()
         SettingsSubheader("Inspect")
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.ManageSearch,
@@ -1451,12 +1379,6 @@ fun SettingsScreen(
                 onClick = onOpenRecommendationAnalysis,
             )
         }
-        SettingsNavigationRow(
-            icon = Icons.Filled.Speed,
-            title = "Predict song BPM",
-            subtitle = "Estimate the tempo of your songs",
-            onClick = onOpenBpmPredictor,
-        )
         if (TestersBuild.enabled) {
             SettingsSubheader("Testers")
             SettingsNavigationRow(
@@ -1486,8 +1408,8 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onOpenCategory, title = "About") {
-        AboutSettings()
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "About") {
+        AboutSettings(onRunSetupAgain = onRunSetupAgain)
     }
                 }
                     PullSearchHint(
@@ -1705,6 +1627,7 @@ private fun LazyListScope.settingsSection(
     }
     if (!category.isAvailable(providers)) return
     when {
+        visibleCategory == null && SettingsCategoryGroup.of(category) == null -> Unit
         visibleCategory == null -> item(key = title) {
             val onSectionOpened = LocalSettingsSectionTelemetry.current
             InamiSettingsCategoryRow(
@@ -1718,12 +1641,13 @@ private fun LazyListScope.settingsSection(
             )
         }
         visibleCategory == category -> item(key = "content-${category.name}") {
-            SettingsGroupedColumn { content() }
+            CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {
+                SettingsGroupedColumn { content() }
+            }
         }
     }
 }
 
-/** The root card only exists for a real warning; nothing inert sits above the directory. */
 private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
     val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
     val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
@@ -1775,7 +1699,6 @@ private fun TelemetrySettingRow(
     }
 }
 
-/** "Most opened settings section" telemetry hook; a no-op unless the route provides it. */
 val LocalSettingsSectionTelemetry = staticCompositionLocalOf<(String) -> Unit> { {} }
 internal val LocalSettingsSearchTargetTitle = staticCompositionLocalOf<String?> { null }
 
@@ -1801,19 +1724,8 @@ private fun SettingsCategoryHeader(
                 }
             }
         }
-        Surface(
-            modifier = Modifier.size(44.dp),
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = settingsCategoryIcon(category),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                )
-            }
-        }
+        val (tileContainer, tileTint) = settingsToneColors(category.groupTint())
+        SettingsIconTile(settingsCategoryIcon(category), tileContainer, tileTint)
         Column(Modifier.weight(1f)) {
             Text(
                 text = category.title,
@@ -1842,11 +1754,10 @@ private fun SettingsCategoryPlaceholder(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Icon(
-            imageVector = Icons.Filled.Tune,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.primary,
+        SettingsIconTile(
+            Icons.Filled.Settings,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
         )
         Text(
             text = "Choose a settings category",
@@ -1873,20 +1784,6 @@ fun SwitchRow(
     icon: ImageVector? = null,
 ) {
     val haptic = LocalHapticController.current
-    val isSearchTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
-    val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    val targetContainerColor by animateColorAsState(
-        targetValue = if (isSearchTarget) {
-            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-        } else {
-            Color.Transparent
-        },
-        animationSpec = InamiMotion.current.effects(),
-        label = "Settings search target",
-    )
-    LaunchedEffect(isSearchTarget) {
-        if (isSearchTarget) bringIntoViewRequester.bringIntoView()
-    }
     var pending by remember { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(checked) {
         if (pending == checked) pending = null
@@ -1899,14 +1796,11 @@ fun SwitchRow(
     }
     val shown = pending ?: checked
     val surface = rememberSettingsCardSurface()
-    val textColor = MaterialTheme.colorScheme.onSurface
-    val subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .bringIntoViewRequester(bringIntoViewRequester)
             .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, SwitchRowStandaloneShape)
-            .background(targetContainerColor)
+            .then(searchTargetModifier(title, SwitchRowStandaloneShape))
             .toggleable(
                 value = shown,
                 interactionSource = surface.interactionSource,
@@ -1918,29 +1812,12 @@ fun SwitchRow(
                 if (optimistic) pending = value
                 onCheckedChange(value)
             }
-            .settingsCardPadding(surface)
-            .padding(
-                horizontal = if (isSearchTarget) 10.dp else 0.dp,
-                vertical = if (isSearchTarget) 8.dp else 0.dp,
-            ),
+            .settingsCardPadding(surface),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SettingsRowIcon(title = title, icon = icon, enabled = enabled)
-        Column(Modifier.weight(1f)) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (enabled) textColor else textColor.copy(alpha = DisabledSwitchRowTextAlpha),
-            )
-            if (subtitle != null) {
-                Text(
-                    subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (enabled) subtitleColor else subtitleColor.copy(alpha = DisabledSwitchRowTextAlpha),
-                )
-            }
-        }
+        SettingsRowText(title = title, subtitle = subtitle, enabled = enabled, modifier = Modifier.weight(1f))
         InamiSwitch(
             checked = shown,
             onCheckedChange = null,
@@ -1951,7 +1828,6 @@ fun SwitchRow(
 
 private val SwitchRowStandaloneShape: Shape
     @Composable get() = MaterialTheme.shapes.small
-private const val DisabledSwitchRowTextAlpha = 0.38f
 
 private const val PendingSwitchTimeoutMillis = 2_000L
 
@@ -2401,7 +2277,6 @@ fun <S> fadeThroughSpec(): AnimatedContentTransitionScope<S>.() -> ContentTransf
     return { fadeThroughTransition(motion) }
 }
 
-// Fade-through: the incoming fade waits until the outgoing content is gone.
 internal fun InamiMotion.fadeThroughEnter(): FiniteAnimationSpec<Float> = effects<Float>().delayedBy(FADE_THROUGH_DELAY_MS)
 
 fun fadeThroughTransition(motion: InamiMotion): ContentTransform =
@@ -2425,11 +2300,10 @@ private fun StreamingFallbackSettingsRows(
         checked = on,
         onCheckedChange = { enabled -> onChange { it.copy(enabled = enabled) } },
     )
-    // Each row folds on its own so the rest of the group keeps its connected corners.
     if (settings.streamingEnabled) {
         FallbackRowVisibility(on) {
             SwitchRow(
-                title = "visionOS client",
+                title = "Alternate YouTube client",
                 subtitle = "Faster starts, skips bot checks",
                 checked = fallbacks.directClientFallback,
                 onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
@@ -2490,7 +2364,7 @@ private fun StreamingFallbackSettingsRows(
     )
     if (on && settings.streamingEnabled) {
         SettingsExplainer(
-            "The visionOS client asks YouTube once, without a bot check; NewPipe and yt-dlp take over when it's refused. " +
+            "The alternate YouTube client asks YouTube once, without a bot check; NewPipe and yt-dlp take over when it's refused. " +
                 "SoundCloud fallback only plays uploads with the same title, artist and length. " +
                 "Parallel fallbacks start alongside the song's own source, which still wins if it answers within two seconds.",
         )
@@ -2498,7 +2372,7 @@ private fun StreamingFallbackSettingsRows(
 }
 
 @Composable
-private fun FallbackRowVisibility(visible: Boolean, content: @Composable () -> Unit) {
+internal fun FallbackRowVisibility(visible: Boolean, content: @Composable () -> Unit) {
     val motion = InamiMotion.current
     AnimatedVisibility(
         visible = visible,
@@ -2581,70 +2455,14 @@ private fun NewPipeResolveAmountControl(
 @Composable
 private fun VolumeNormalizationSettings(
     enabled: Boolean,
-    strength: VolumeNormalizationStrength,
     onEnabledChange: (Boolean) -> Unit,
-    onStrengthChange: (VolumeNormalizationStrength) -> Unit,
 ) {
-    val haptic = LocalHapticController.current
-    val motion = InamiMotion.current
     SwitchRow(
         title = "Volume normalization",
         subtitle = "Even out loudness between songs",
         checked = enabled,
         onCheckedChange = onEnabledChange,
     )
-    AnimatedVisibility(
-        visible = enabled,
-        enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
-        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Strength", style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                VolumeNormalizationStrength.entries.forEach { option ->
-                    FilterChip(
-                        shape = MaterialTheme.shapes.extraLargeIncreased,
-                        selected = strength == option,
-                        onClick = {
-                            haptic.quickClick()
-                            onStrengthChange(option)
-                        },
-                        label = {
-                            Text(
-                                when (option) {
-                                    VolumeNormalizationStrength.SOFTLY -> "Softly"
-                                    VolumeNormalizationStrength.ROUGH -> "Rough"
-                                },
-                            )
-                        },
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CustomCrossfadeCurveEditor(
-    strength: Float,
-    onStrengthChange: (Float) -> Unit,
-) {
-    val haptic = LocalHapticController.current
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            "Shape: ${String.format("%.2f", strength)}",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Slider(
-            value = strength.coerceIn(0.25f, 4f),
-            onValueChange = { 
-                if (it != strength) haptic.infiniteScrollTick()
-                onStrengthChange(it) 
-            },
-            valueRange = 0.25f..4f,
-            steps = 14,
-        )
-    }
 }
 
 @Composable

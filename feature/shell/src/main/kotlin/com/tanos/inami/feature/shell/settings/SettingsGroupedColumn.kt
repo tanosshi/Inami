@@ -1,8 +1,13 @@
 package com.tanos.inami.feature.shell.settings
 
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,72 +20,94 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.addOutline
-import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.unit.offset
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.rememberSliderDetentHaptics
+import kotlinx.coroutines.delay
+import kotlin.math.abs
 
-/** How [SettingsGroupedColumn] treats a direct child; set with [Modifier.settingsRole]. */
 internal enum class SettingsItemRole {
-    /** Padded inside a connected card. Default for unmarked children. */
     CARD,
 
-    /** Card spanning the full item so its own click ripple reaches the card edges; pads itself. */
     CARD_FILL,
 
-    /** Group label; ends the current card group. */
     HEADER,
 
-    /** Free-standing text or a self-styled block; ends the current card group. */
     PLAIN,
 
-    /** Self-styled block that sits close under the card above it; ends the current card group. */
     ATTACHED,
 }
 
 internal fun Modifier.settingsRole(role: SettingsItemRole): Modifier = layoutId(role)
 
+internal val LocalSettingsGroupTint = staticCompositionLocalOf { SettingsGroupTint.SECONDARY }
+
+@Composable
+@ReadOnlyComposable
+internal fun settingsToneColors(tint: SettingsGroupTint = LocalSettingsGroupTint.current): Pair<Color, Color> {
+    val colors = MaterialTheme.colorScheme
+    return when (tint) {
+        SettingsGroupTint.PRIMARY -> colors.primaryContainer to colors.onPrimaryContainer
+        SettingsGroupTint.SECONDARY -> colors.secondaryContainer to colors.onSecondaryContainer
+        SettingsGroupTint.TERTIARY -> colors.tertiaryContainer to colors.onTertiaryContainer
+    }
+}
+
 private val CardOuterCorner = 28.dp
-private val CardInnerCorner = 6.dp
+private val CardInnerCorner = 4.dp
 private val CardGap = 3.dp
 private val CardPaddingHorizontal = 16.dp
 private val CardPaddingVertical = 14.dp
@@ -90,6 +117,8 @@ private val BlockSpacing = 16.dp
 private val AttachedGap = 6.dp
 
 private val PressedInnerCorner = 20.dp
+internal const val SettingsDisabledAlpha = 0.38f
+private const val SearchHighlightHoldMs = 1_600L
 
 private enum class GroupSlot { Content }
 
@@ -123,7 +152,7 @@ internal fun rememberSettingsCardSurface(): SettingsCardSurface {
     val pressed by interactionSource.collectIsPressedAsState()
     val innerCorner = animateDpAsState(
         targetValue = if (pressed) PressedInnerCorner else CardInnerCorner,
-        animationSpec = InamiMotion.current.tuned(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow),
+        animationSpec = InamiMotion.current.fastSpatial(),
         label = "settingsCardInnerCorner",
     )
     return remember(interactionSource, innerCorner) { SettingsCardSurface(interactionSource, innerCorner) }
@@ -164,6 +193,32 @@ internal fun Modifier.settingsCardPadding(surface: SettingsCardSurface): Modifie
             constraints.constrainHeight(placeable.height + vertical * 2),
         ) { placeable.place(horizontal, vertical) }
     }
+
+@Composable
+internal fun searchTargetModifier(title: String, shape: Shape = MaterialTheme.shapes.large): Modifier {
+    val isTarget = title.equals(LocalSettingsSearchTargetTitle.current, ignoreCase = true)
+    val requester = remember { BringIntoViewRequester() }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(isTarget) {
+        if (!isTarget) {
+            lit = false
+            return@LaunchedEffect
+        }
+        requester.bringIntoView()
+        lit = true
+        delay(SearchHighlightHoldMs)
+        lit = false
+    }
+    val highlight = MaterialTheme.colorScheme.secondaryContainer
+    val fill by animateColorAsState(
+        targetValue = if (lit) highlight else highlight.copy(alpha = 0f),
+        animationSpec = InamiMotion.current.effects(),
+        label = "settingsSearchTarget",
+    )
+    return Modifier
+        .bringIntoViewRequester(requester)
+        .background(fill, shape)
+}
 
 /**
  * Lays out a settings category the same way the settings root lists its categories: consecutive
@@ -289,7 +344,6 @@ internal fun SettingsNote(
     )
 }
 
-/** Explains what a setting above it does, so the row itself can stay short. */
 @Composable
 internal fun SettingsExplainer(text: String, modifier: Modifier = Modifier) {
     val colors = MaterialTheme.colorScheme
@@ -325,6 +379,35 @@ private val ExplainerShape: Shape
     @Composable get() = MaterialTheme.shapes.largeIncreased
 
 @Composable
+internal fun SettingsRowText(
+    title: String,
+    subtitle: String?,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    subtitleColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+) {
+    val alpha = if (enabled) 1f else SettingsDisabledAlpha
+    Column(modifier) {
+        Text(
+            title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (subtitle != null) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = subtitleColor.copy(alpha = subtitleColor.alpha * alpha),
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
 internal fun SettingsActionRow(
     title: String,
     subtitle: String,
@@ -338,19 +421,18 @@ internal fun SettingsActionRow(
 ) {
     val haptic = LocalHapticController.current
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().then(searchTargetModifier(title)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         SettingsRowIcon(title = title, icon = icon, enabled = enabled)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = subtitleColor,
-            )
-        }
+        SettingsRowText(
+            title = title,
+            subtitle = subtitle,
+            enabled = enabled,
+            subtitleColor = subtitleColor,
+            modifier = Modifier.weight(1f),
+        )
         OutlinedButton(
             onClick = {
                 haptic.quickClick()
@@ -371,11 +453,9 @@ internal fun SettingsActionRow(
     }
 }
 
-private const val DisabledContentAlpha = 0.38f
 private val IconTileShape: Shape
     @Composable get() = MaterialTheme.shapes.large
 
-/** Full-bleed tappable row with the same icon tile, text and chevron as the settings root rows. */
 @Composable
 internal fun SettingsNavigationRow(
     icon: ImageVector,
@@ -383,8 +463,8 @@ internal fun SettingsNavigationRow(
     subtitle: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    iconContainer: Color = MaterialTheme.colorScheme.secondaryContainer,
-    iconTint: Color = MaterialTheme.colorScheme.onSecondaryContainer,
+    iconContainer: Color = settingsToneColors().first,
+    iconTint: Color = settingsToneColors().second,
     trailing: @Composable () -> Unit = {
         Icon(
             Icons.Filled.ChevronRight,
@@ -399,6 +479,7 @@ internal fun SettingsNavigationRow(
         modifier = Modifier
             .fillMaxWidth()
             .settingsCardSurface(surface, MaterialTheme.colorScheme.surfaceContainer, RectangleShape)
+            .then(searchTargetModifier(title, RectangleShape))
             .clickable(
                 interactionSource = surface.interactionSource,
                 indication = LocalIndication.current,
@@ -407,23 +488,15 @@ internal fun SettingsNavigationRow(
                 haptic.quickClick()
                 onClick()
             }
-            .alpha(if (enabled) 1f else DisabledContentAlpha)
             .padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        SettingsIconTile(icon, iconContainer, iconTint)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Box(Modifier.alpha(if (enabled) 1f else SettingsDisabledAlpha)) {
+            SettingsIconTile(icon, iconContainer, iconTint)
         }
-        trailing()
+        SettingsRowText(title = title, subtitle = subtitle, enabled = enabled, modifier = Modifier.weight(1f))
+        Box(Modifier.alpha(if (enabled) 1f else SettingsDisabledAlpha)) { trailing() }
     }
 }
 
@@ -439,5 +512,131 @@ internal fun SettingsIconTile(
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp), tint = tint)
+    }
+}
+
+@Composable
+internal fun SettingsSliderRow(
+    title: String,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    valueLabel: (Float) -> String,
+    onValueCommit: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    icon: ImageVector? = null,
+    enabled: Boolean = true,
+) {
+    var draft by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(value) { draft = null }
+    val ticks = rememberSliderDetentHaptics(valueRange, detents = if (steps > 0) steps + 1 else ContinuousDetents)
+    val sameValueTolerance = if (steps > 0) (valueRange.endInclusive - valueRange.start) / (steps + 1) / 2f else 0f
+    val shown = draft ?: value.coerceIn(valueRange)
+    Column(
+        modifier = modifier.fillMaxWidth().then(searchTargetModifier(title)),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            SettingsRowIcon(title = title, icon = icon, enabled = enabled)
+            SettingsRowText(title = title, subtitle = subtitle, enabled = enabled, modifier = Modifier.weight(1f))
+            Text(
+                text = valueLabel(shown),
+                style = MaterialTheme.typography.labelLargeEmphasized,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = if (enabled) 1f else SettingsDisabledAlpha),
+            )
+        }
+        Slider(
+            value = shown,
+            onValueChange = {
+                ticks(it)
+                draft = it
+            },
+            onValueChangeFinished = {
+                draft?.let { committed ->
+                    if (abs(committed - value) <= sameValueTolerance) draft = null else onValueCommit(committed)
+                }
+            },
+            valueRange = valueRange,
+            steps = steps,
+            enabled = enabled,
+        )
+    }
+}
+
+private const val ContinuousDetents = 20
+
+private val AdvancedRestCorner = 28.dp
+private val AdvancedPressedCorner = 20.dp
+
+/**
+ * Folds the expert half of a page behind one row. It opens by itself when settings search jumps to
+ * one of [titles], and stays open per page across rotation and process death. The folded rows get
+ * their own grouped column, because [SettingsGroupedColumn] only joins its direct children into cards.
+ */
+@Composable
+internal fun SettingsAdvancedSection(
+    stateKey: String,
+    titles: Set<String>,
+    content: @Composable () -> Unit,
+) {
+    val target = LocalSettingsSearchTargetTitle.current
+    val holdsTarget = target != null && titles.any { it.equals(target, ignoreCase = true) }
+    var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
+    LaunchedEffect(holdsTarget) { if (holdsTarget) expanded = true }
+    val motion = InamiMotion.current
+    val haptic = LocalHapticController.current
+    val colors = MaterialTheme.colorScheme
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val corner by animateDpAsState(
+        targetValue = if (pressed) AdvancedPressedCorner else AdvancedRestCorner,
+        animationSpec = motion.fastSpatial(),
+        label = "advancedCorner",
+    )
+    val chevronTurn by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = motion.fastSpatial(),
+        label = "advancedChevron",
+    )
+    val countLabel = if (titles.size == 1) "1 more setting" else "${titles.size} more settings"
+    Column(Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth()) {
+        Surface(
+            onClick = {
+                haptic.quickClick()
+                expanded = !expanded
+            },
+            shape = RoundedCornerShape(corner),
+            color = colors.surfaceContainer,
+            interactionSource = interactionSource,
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 14.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                SettingsIconTile(Icons.Filled.Tune, colors.tertiaryContainer, colors.onTertiaryContainer)
+                SettingsRowText(title = "Advanced", subtitle = countLabel, modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Filled.ExpandMore,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronTurn },
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = fadeIn(motion.fadeThroughEnter()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+            exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+        ) {
+            SettingsGroupedColumn(Modifier.padding(top = 16.dp)) { content() }
+        }
     }
 }

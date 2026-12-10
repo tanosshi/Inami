@@ -10,13 +10,13 @@ enum class SettingsCategory(
     val title: String,
     val description: String,
 ) {
-    THEME(
-        title = "Theme",
-        description = "Colours, accents and album themes",
-    ),
     PERSONALIZATION(
-        title = "Personalization",
-        description = "Fonts, shapes, library tabs, motion and haptics",
+        title = "Look & feel",
+        description = "Colours, fonts, shapes, motion and haptics",
+    ),
+    NAVIGATION(
+        title = "Navigation",
+        description = "Tabs, bottom bar and mini player",
     ),
     HOME(
         title = "Home",
@@ -26,29 +26,85 @@ enum class SettingsCategory(
         title = "Widgets",
         description = "Music widgets for your home screen",
     ),
+    NOTIFICATIONS(
+        title = "Notifications",
+        description = "Status bar icon and notification buttons",
+    ),
     PLAYBACK(
         title = "Playback",
-        description = "Equalizer, timers, transitions and volume",
+        description = "Equalizer, transitions, shuffle and sleep timer",
     ),
     PLAYER(
         title = "Player",
-        description = "Now-playing layout, notification and gestures",
+        description = "Now-playing look, gestures and like button",
     ),
     LYRICS(
         title = "Lyrics",
-        description = "Look, timing, sources and floating lyrics",
-    ),
-    NOTIFICATIONS(
-        title = "Notifications",
-        description = "Status bar icon and player buttons",
-    ),
-    EXTERNAL_AUDIO(
-        title = "External Audio",
-        description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
+        description = "Look, timing, sources and translation",
     ),
     AMBIENCE(
         title = "Ambience",
         description = "Background sounds",
+    ),
+    EXTERNAL_AUDIO(
+        title = "Audio output",
+        description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
+    ),
+    LIBRARY(
+        title = "Library",
+        description = "Folders, duplicates, playlists and layout",
+    ),
+    METADATA(
+        title = "Metadata",
+        description = "Song info, tags and plugins",
+    ),
+    STORAGE(
+        title = "Storage",
+        description = "Footprint, caches and deleted songs",
+    ),
+    PROVIDERS(
+        title = "Music sources",
+        description = "Streaming sources, search and fallbacks",
+    ),
+    YOUTUBE_MUSIC(
+        title = "YouTube Music",
+        description = "Account, playlists and recommendations",
+    ),
+    DOWNLOADS(
+        title = "Downloads",
+        description = "Folder, source and automatic downloads",
+    ),
+    LAST_FM(
+        title = "Last.fm",
+        description = "Scrobbling, history and profile",
+    ),
+    NETWORKING(
+        title = "Data & offline",
+        description = "Offline mode, comments and preloading",
+    ),
+    BACKUP_SYNC(
+        title = "Backup & sync",
+        description = "Backup, restore and login transfer",
+    ),
+    REMOTE(
+        title = "Remote",
+        description = "Control other Inami devices or let them control this one",
+    ),
+    DIAGNOSTICS(
+        title = "Diagnostics",
+        description = "Inspectors, telemetry and logs",
+    ),
+    ABOUT(
+        title = "About",
+        description = "Version, setup guide, updates and source code",
+    ),
+    TRANSLATION(
+        title = "Translation",
+        description = "Engines, language and auto-translate",
+    ),
+    CROSS_SYNCING(
+        title = "Playlist sync",
+        description = "Keep local and YouTube Music playlists in step",
     ),
     HEAD_GESTURES(
         title = "Head gestures",
@@ -58,94 +114,48 @@ enum class SettingsCategory(
         title = "Device capabilities",
         description = "Formats, outputs and hi-res readiness",
     ),
-    LIBRARY(
-        title = "Library",
-        description = "Folders, duplicates and layout",
-    ),
-    PLAYLISTS(
-        title = "Playlists",
-        description = "Look and auto playlists",
-    ),
-    METADATA(
-        title = "Metadata",
-        description = "Enrichment and tags",
-    ),
-    SEARCH(
-        title = "Search",
-        description = "Online results",
-    ),
     PLUGINS(
         title = "Plugins",
         description = "Extra sources and themes",
     ),
-    PROVIDERS(
-        title = "Providers",
-        description = "Streaming sources and fallbacks",
-    ),
-    YOUTUBE_MUSIC(
-        title = "YouTube Music",
-        description = "Account, autoplay and downloads",
-    ),
-    CROSS_SYNCING(
-        title = "Cross-syncing",
-        description = "Keep local and YouTube Music playlists in step",
-    ),
-    LAST_FM(
-        title = "Last.fm",
-        description = "Scrobbling, history and profile",
-    ),
-    TRANSLATION(
-        title = "Translation",
-        description = "Engines, language and auto-translate",
-    ),
-    NETWORKING(
-        title = "Networking",
-        description = "Offline mode and background data",
-    ),
-    DOWNLOADS(
-        title = "Downloads",
-        description = "Source, folder and concurrency",
-    ),
-    REMOTE(
-        title = "Remote",
-        description = "Control other Inami devices or let them control this one",
-    ),
-    STORAGE(
-        title = "Storage",
-        description = "Inami's footprint, caches and forgotten tracks",
-    ),
-    BACKUP_SYNC(
-        title = "Backup & sync",
-        description = "Backup, restore and login transfer",
-    ),
-    RECYCLING_BIN(
-        title = "Recycling bin",
-        description = "Deleted songs",
-    ),
     METADATA_PROGRESS(
         title = "Enrichment progress",
         description = "Status of artwork, lyrics and metadata updates",
-    ),
-    DIAGNOSTICS(
-        title = "Diagnostics",
-        description = "Inspectors, telemetry and logs",
-    ),
-    ABOUT(
-        title = "About",
-        description = "Version, DAC driver, updates and source code",
     ),
     ;
 
     companion object {
         private val byTitle = entries.associateBy(SettingsCategory::title)
 
-        fun fromTitle(title: String): SettingsCategory? = byTitle[title]
+        fun fromTitle(title: String): SettingsCategory? = byTitle[title] ?: SettingsCategoryAliases.byTitle[title]
+
+        fun fromName(name: String): SettingsCategory? =
+            entries.firstOrNull { it.name == name } ?: SettingsCategoryAliases.byName[name]
     }
 }
 
-/** Online categories only exist when a provider in this build can use them; the play build hides them all. */
+internal object SettingsCategoryAliases {
+    val byName: Map<String, SettingsCategory> = mapOf(
+        "THEME" to SettingsCategory.PERSONALIZATION,
+        "PLAYLISTS" to SettingsCategory.LIBRARY,
+        "RECYCLING_BIN" to SettingsCategory.STORAGE,
+        "SEARCH" to SettingsCategory.PROVIDERS,
+    )
+
+    val byTitle: Map<String, SettingsCategory> = mapOf(
+        "Theme" to SettingsCategory.PERSONALIZATION,
+        "Personalization" to SettingsCategory.PERSONALIZATION,
+        "External Audio" to SettingsCategory.EXTERNAL_AUDIO,
+        "Playlists" to SettingsCategory.LIBRARY,
+        "Recycling bin" to SettingsCategory.STORAGE,
+        "Search" to SettingsCategory.PROVIDERS,
+        "Providers" to SettingsCategory.PROVIDERS,
+        "Networking" to SettingsCategory.NETWORKING,
+        "Cross-syncing" to SettingsCategory.CROSS_SYNCING,
+    )
+}
+
 fun SettingsCategory.isAvailable(providers: ProviderEnvironment): Boolean = when (this) {
-    SettingsCategory.SEARCH -> providers.supports(ProviderCapability.SEARCH)
     SettingsCategory.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
     SettingsCategory.PROVIDERS -> providers.hasProviders
     SettingsCategory.CROSS_SYNCING -> providers.supports(ProviderCapability.CROSS_SYNC)
