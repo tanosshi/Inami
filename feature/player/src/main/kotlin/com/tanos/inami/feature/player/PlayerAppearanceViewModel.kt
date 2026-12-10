@@ -4,6 +4,7 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.util.UnstableApi
+import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.metadata.ArtworkColorRepository
@@ -34,6 +35,7 @@ class PlayerAppearanceViewModel @Inject constructor(
     playerController: PlayerController,
     settingsRepository: SettingsRepository,
     private val artworkColors: ArtworkColorRepository,
+    private val musicRepository: MusicRepository,
     pipelineMonitor: AudioPipelineMonitor,
     routeMonitor: AndroidOutputRouteMonitor,
 ) : ViewModel() {
@@ -58,6 +60,23 @@ class PlayerAppearanceViewModel @Inject constructor(
         currentSong.map { it?.artworkUri }
             .distinctUntilChanged()
             .mapLatest(artworkColors::paletteFor)
+            .catch { emit(null) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private var librarySample: String? = null
+
+    val sampleArtworkUri: StateFlow<String?> =
+        currentSong.map { it?.artworkUri }
+            .distinctUntilChanged()
+            .mapLatest { playing ->
+                playing ?: librarySample ?: runCatching { musicRepository.sampleArtworkUri() }.getOrNull()
+                    .also { librarySample = it }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val samplePalette: StateFlow<ArtworkPalette?> =
+        sampleArtworkUri
+            .mapLatest { uri -> uri?.let { artworkColors.paletteFor(it) } }
             .catch { emit(null) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 

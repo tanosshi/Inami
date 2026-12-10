@@ -19,7 +19,6 @@ interface MusicRepository {
 
     fun observeRecentlyAddedSongs(limit: Int): Flow<List<Song>>
 
-    /** Songs in the library; screens that only need the count should not load every song. */
     fun observeSongCount(): Flow<Int> = observeSongs().map { it.size }
 
     fun observeSongs(songIds: List<Long>): Flow<List<Song>>
@@ -35,7 +34,6 @@ interface MusicRepository {
 
     suspend fun songIds(request: SongPagingRequest): List<Long> = queueSongs(request).map(Song::id)
 
-    /** Folders under [parentId] (null for the top level); empty for backends without folders. */
     fun pagedFolders(parentId: Long?): Flow<PagingData<LibraryFolder>> = flowOf(PagingData.empty())
 
     fun observeFolder(folderId: Long): Flow<LibraryFolder?> = flowOf(null)
@@ -66,6 +64,8 @@ interface MusicRepository {
 
     suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics>
 
+    suspend fun sampleArtworkUri(): String? = null
+
     suspend fun getSong(songId: Long): Song?
 
     suspend fun getSongs(songIds: List<Long>): List<Song>
@@ -82,5 +82,4 @@ data class SongWithMatchedLyrics(
     val matchedLyrics: List<String>,
 )
 
-/** The most songs one play action queues (FOCUS §168). */
 const val MAX_QUEUE_SONGS = 10_000

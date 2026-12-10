@@ -53,6 +53,18 @@ enum class PlayerPreviewTarget {
     CONTROLS,
     BOTTOM,
     ACTIONS,
+    COMMENT,
+    AMBIENT,
+    VOLUME,
+    LYRIC,
+    OUTPUT,
+    SEPARATOR,
+    LIKE,
+    SHUFFLE,
+    REPEAT,
+    QUEUE,
+    SHARE,
+    VENDOR_LYRICS,
 }
 
 val LocalPlayerRegionReporter = staticCompositionLocalOf<(PlayerPreviewTarget, Rect) -> Unit> { { _, _ -> } }

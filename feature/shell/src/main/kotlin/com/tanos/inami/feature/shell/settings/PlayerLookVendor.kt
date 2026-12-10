@@ -10,11 +10,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -71,6 +73,8 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.ThemePresetId
 import com.tanos.inami.model.UiPreset
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.feature.player.reportPlayerRegion
 
 /** Visibility switches each vendor sheet honours; they share storage with the Inami player's actions. */
 internal enum class VendorPlayerToggle(val title: String, val icon: ImageVector) {
@@ -140,7 +144,7 @@ internal fun VendorPlayerPreview(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Column(Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
                     Text(
@@ -152,7 +156,7 @@ internal fun VendorPlayerPreview(
                     )
                     Icon(Icons.Filled.MoreVert, contentDescription = null)
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(12.dp))
                 val coverShape = RoundedCornerShape(
                     when (vendor) {
                         UiPreset.DISCOD -> 24.dp
@@ -160,13 +164,19 @@ internal fun VendorPlayerPreview(
                         else -> 8.dp
                     },
                 )
-                ArtworkImage(
-                    model = artworkUri,
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxWidth().aspectRatio(1f),
-                    shape = coverShape,
-                )
-                Spacer(Modifier.height(20.dp))
+                BoxWithConstraints(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val side = minOf(maxWidth, maxHeight)
+                    ArtworkImage(
+                        model = artworkUri,
+                        contentDescription = null,
+                        modifier = Modifier.size(side),
+                        shape = coverShape,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(songTitle, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -179,9 +189,11 @@ internal fun VendorPlayerPreview(
                         )
                     }
                     if (vendor == UiPreset.CLASSIC) {
-                        ClassicPreviewTrackButton(settings.classicPlayerStyle.trackButton)
+                        Box(Modifier.reportPlayerRegion(PlayerPreviewTarget.LIKE)) {
+                            ClassicPreviewTrackButton(settings.classicPlayerStyle.trackButton)
+                        }
                     } else {
-                        PreviewAction(settings.playerShowLike, Icons.Filled.FavoriteBorder)
+                        PreviewAction(settings.playerShowLike, Icons.Filled.FavoriteBorder, target = PlayerPreviewTarget.LIKE)
                     }
                 }
                 Spacer(Modifier.height(16.dp))
@@ -194,16 +206,20 @@ internal fun VendorPlayerPreview(
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    PreviewAction(settings.playerShowShuffle, Icons.Filled.Shuffle)
+                    PreviewAction(settings.playerShowShuffle, Icons.Filled.Shuffle, target = PlayerPreviewTarget.SHUFFLE)
                     Icon(Icons.Filled.SkipPrevious, contentDescription = null, modifier = Modifier.size(32.dp))
                     VendorPlayButton(vendor)
                     Icon(Icons.Filled.SkipNext, contentDescription = null, modifier = Modifier.size(32.dp))
-                    PreviewAction(settings.playerShowRepeat && VendorPlayerToggle.REPEAT in vendor.vendorToggles(), Icons.Filled.Repeat)
+                    PreviewAction(
+                        settings.playerShowRepeat && VendorPlayerToggle.REPEAT in vendor.vendorToggles(),
+                        Icons.Filled.Repeat,
+                        target = PlayerPreviewTarget.REPEAT,
+                    )
                 }
                 Spacer(Modifier.height(12.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)) {
                     BottomExtras.filter { it in vendor.vendorToggles() }.forEach { toggle ->
-                        PreviewAction(settings.isShown(toggle), toggle.icon, size = 20.dp)
+                        PreviewAction(settings.isShown(toggle), toggle.icon, size = 20.dp, target = toggle.region())
                     }
                 }
             }
@@ -281,17 +297,38 @@ private val BottomExtras = listOf(
 )
 
 @Composable
-private fun PreviewAction(visible: Boolean, icon: ImageVector, size: Dp = 24.dp) {
+private fun PreviewAction(
+    visible: Boolean,
+    icon: ImageVector,
+    size: Dp = 24.dp,
+    target: PlayerPreviewTarget? = null,
+) {
     val motion = InamiMotion.current
     AnimatedVisibility(
         visible = visible,
         enter = fadeIn(motion.fastEffects()) + expandHorizontally(motion.fastSpatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkHorizontally(motion.fastSpatial()),
     ) {
-        Box(Modifier.padding(horizontal = 8.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .then(if (target == null) Modifier else Modifier.reportPlayerRegion(target))
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(size))
         }
     }
+}
+
+private fun VendorPlayerToggle.region(): PlayerPreviewTarget = when (this) {
+    VendorPlayerToggle.LYRICS -> PlayerPreviewTarget.VENDOR_LYRICS
+    VendorPlayerToggle.QUEUE -> PlayerPreviewTarget.QUEUE
+    VendorPlayerToggle.COMMENTS -> PlayerPreviewTarget.COMMENT
+    VendorPlayerToggle.SHARE -> PlayerPreviewTarget.SHARE
+    VendorPlayerToggle.LIKE -> PlayerPreviewTarget.LIKE
+    VendorPlayerToggle.SHUFFLE -> PlayerPreviewTarget.SHUFFLE
+    VendorPlayerToggle.REPEAT -> PlayerPreviewTarget.REPEAT
+    VendorPlayerToggle.DOWNLOAD -> PlayerPreviewTarget.ACTIONS
 }
 
 @Composable

@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.TopAppBarScrollBehavior
 import com.tanos.inami.designsystem.component.abovePlayerArtwork
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.designsystem.component.predictiveBack
@@ -845,9 +846,18 @@ private fun InamiShellContent(
         }
 
         AnimatedScreen(visible = showPlayerLook) {
-            FullScreenOverlay(title = "Player look", onBack = { showPlayerLook = false }) { padding ->
+            var simpleLook by rememberSaveable { mutableStateOf(false) }
+            FullScreenOverlay(
+                title = "Player look",
+                onBack = {
+                    if (simpleLook) simpleLook = false else showPlayerLook = false
+                },
+                showTopBar = !simpleLook,
+            ) { padding ->
                 PlayerLookRoute(
                     contentPadding = padding,
+                    onSimpleModeChange = { simpleLook = it },
+                    onDone = { showPlayerLook = false },
                     onOpenProgressStyles = {
                         showPlayerLook = false
                         returnToPlayerLook = true
@@ -1324,6 +1334,7 @@ private fun FullScreenOverlay(
     onBack: () -> Unit,
     centeredTitle: Boolean = false,
     largeTitle: Boolean = false,
+    showTopBar: Boolean = true,
     actions: @Composable () -> Unit = {},
     content: @Composable (PaddingValues) -> Unit,
 ) {
@@ -1333,6 +1344,31 @@ private fun FullScreenOverlay(
         Scaffold(
             modifier = if (largeTitle) Modifier.nestedScroll(collapse.nestedScrollConnection) else Modifier,
             topBar = {
+                if (showTopBar) TopBarContent(
+                    title = title,
+                    onBack = onBack,
+                    centeredTitle = centeredTitle,
+                    largeTitle = largeTitle,
+                    collapse = collapse,
+                    actions = actions,
+                )
+            },
+        ) { padding ->
+            content(padding)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopBarContent(
+    title: String,
+    onBack: () -> Unit,
+    centeredTitle: Boolean,
+    largeTitle: Boolean,
+    collapse: TopAppBarScrollBehavior,
+    actions: @Composable () -> Unit,
+) {
                 val navIcon: @Composable () -> Unit = {
                     InamiTooltip("Back") {
                         IconButton(onClick = onBack, shapes = IconButtonDefaults.shapes()) {
@@ -1360,11 +1396,6 @@ private fun FullScreenOverlay(
                         actions = { actions() },
                     )
                 }
-            },
-        ) { padding ->
-            content(padding)
-        }
-    }
 }
 
 private const val WIDGET_PLAYER_WAIT_MS = 4_000L

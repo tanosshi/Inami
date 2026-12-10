@@ -116,6 +116,7 @@ class SwitchingMusicRepository(private val active: StateFlow<InamiBackendService
     override fun observeGenreTracks(genreId: Long) = active.follow { it.music.observeGenreTracks(genreId) }
     override fun search(query: String) = active.follow { it.music.search(query) }
     override suspend fun searchByLyrics(query: String) = current.searchByLyrics(query)
+    override suspend fun sampleArtworkUri() = current.sampleArtworkUri()
     override suspend fun getSong(songId: Long) = current.getSong(songId)
     override suspend fun getSongs(songIds: List<Long>) = current.getSongs(songIds)
     override suspend fun recycleSongs(songIds: List<Long>) = current.recycleSongs(songIds)
@@ -203,13 +204,11 @@ class SwitchingListeningHistory(
 }
 
 class SwitchingHomeStatsRepository(private val active: StateFlow<InamiBackendServices>, scope: CoroutineScope) : HomeStatsRepository {
-    // Home's play-history aggregates are heavy; held eagerly they re-ran on every library write on every screen.
     override val state: StateFlow<HomeStats> =
         active.followState(scope, SharingStarted.WhileSubscribed(STATS_STOP_TIMEOUT_MS)) { it.homeStats.state }
 
     override fun rangedStats(sinceSec: Long?): Flow<HomeStats> = active.follow { it.homeStats.rangedStats(sinceSec) }
 
-    /** Each backend's statistics belong to its owner. */
     override fun close() = Unit
 }
 

@@ -1,9 +1,15 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -36,6 +42,8 @@ fun PlayerLookRoute(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenProgressStyles: () -> Unit = {},
+    onSimpleModeChange: (Boolean) -> Unit = {},
+    onDone: (() -> Unit)? = null,
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     playerViewModel: PlayerViewModel = hiltViewModel(),
     appearanceViewModel: PlayerAppearanceViewModel = hiltViewModel(),
@@ -55,7 +63,52 @@ fun PlayerLookRoute(
     val play = LocalProviders.current.channel == DistributionChannel.PLAY
     val presets = remember(play) { availablePlayerLooks(play) }
 
-    PlayerLookScreen(
+    var mode by rememberSaveable { mutableStateOf(PlayerLookMode.CHOOSER) }
+    var simplePage by rememberSaveable { mutableStateOf(0) }
+    BackHandler(enabled = mode != PlayerLookMode.CHOOSER) { mode = PlayerLookMode.CHOOSER }
+    LaunchedEffect(mode) { onSimpleModeChange(mode == PlayerLookMode.SIMPLE) }
+    DisposableEffect(Unit) { onDispose { onSimpleModeChange(false) } }
+
+    when (mode) {
+        PlayerLookMode.CHOOSER -> PlayerLookModeChooser(
+            onSimple = { mode = PlayerLookMode.SIMPLE },
+            onAdvanced = { mode = PlayerLookMode.ADVANCED },
+            modifier = modifier,
+            contentPadding = contentPadding,
+        )
+
+        PlayerLookMode.SIMPLE -> {
+            val sampleArtwork by appearanceViewModel.sampleArtworkUri.collectAsStateWithLifecycle()
+            val samplePalette by appearanceViewModel.samplePalette.collectAsStateWithLifecycle()
+            PlayerLookSimpleScreen(
+                look = session.look,
+                active = active,
+                canUndo = session.canUndo,
+                canRedo = session.canRedo,
+                presets = presets,
+                savedLooks = settings.savedPlayerLooks,
+                customLook = customLook?.toPlayerLook(),
+                settings = settings,
+                artworkUri = sampleArtwork,
+                palette = samplePalette,
+                onEdit = settingsViewModel::editPlayerLook,
+                onUndo = settingsViewModel::undoPlayerLook,
+                onRedo = settingsViewModel::redoPlayerLook,
+                onApplyPreset = settingsViewModel::applyPlayerLookPreset,
+                onApplySaved = settingsViewModel::applySavedPlayerLook,
+                onApplyCustom = { look -> settingsViewModel.applyPlayerLookSnapshot(look) },
+                onSaveCurrent = settingsViewModel::saveCurrentPlayerLook,
+                onOpenAdvanced = { mode = PlayerLookMode.ADVANCED },
+                onBack = { mode = PlayerLookMode.CHOOSER },
+                onDone = onDone ?: { mode = PlayerLookMode.CHOOSER },
+                modifier = modifier,
+                contentPadding = contentPadding,
+                initialTopic = simplePage,
+                onTopicChange = { simplePage = it },
+            )
+        }
+
+        PlayerLookMode.ADVANCED -> PlayerLookScreen(
         settings = settings,
         look = session.look,
         active = active,
@@ -84,7 +137,9 @@ fun PlayerLookRoute(
         onRenameSaved = settingsViewModel::renameSavedPlayerLook,
         onDeleteSaved = settingsViewModel::deleteSavedPlayerLook,
         onOpenProgressStyles = onOpenProgressStyles,
+        onSwitchToSimple = { mode = PlayerLookMode.SIMPLE },
         modifier = modifier,
         contentPadding = contentPadding,
-    )
+        )
+    }
 }

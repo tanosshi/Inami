@@ -63,10 +63,6 @@ import kotlinx.coroutines.launch
 
 private enum class ManageLookDialog { SAVE, IMPORT, IMPORT_FAILED, RESET, CLEAR }
 
-/**
- * Saves the current look under a name, resets the look to the default, deletes every saved look, or imports a
- * shared one. Each action asks first, since a reset or a clear replaces what the user built.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun PlayerLookManageSheet(
@@ -120,7 +116,6 @@ internal fun PlayerLookManageSheet(
             Spacer(Modifier.size(4.dp))
             ManageAction(
                 title = "Save as a preset",
-                supporting = "Adds it to the presets under a name you pick",
                 icon = Icons.Rounded.BookmarkAdd,
                 kind = ManageActionKind.PRIMARY,
             ) {
@@ -129,7 +124,6 @@ internal fun PlayerLookManageSheet(
             }
             ManageAction(
                 title = "Reset player look",
-                supporting = "Back to Artwork first, the default look",
                 icon = Icons.Rounded.RestartAlt,
                 kind = ManageActionKind.TONAL,
             ) {
@@ -138,7 +132,6 @@ internal fun PlayerLookManageSheet(
             }
             ManageAction(
                 title = "Clear saved presets",
-                supporting = if (savedNames.isEmpty()) "No saved presets yet" else "Built-in looks always stay",
                 icon = Icons.Rounded.DeleteSweep,
                 kind = ManageActionKind.DESTRUCTIVE,
                 enabled = savedNames.isNotEmpty(),
@@ -236,7 +229,6 @@ internal fun PlayerLookManageSheet(
     }
 }
 
-/** The row under Player look in Player settings that opens [PlayerLookManageSheet]. */
 @Composable
 internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -269,43 +261,33 @@ internal fun ManagePlayerStyleRow(viewModel: SettingsViewModel = hiltViewModel()
 
 private enum class ManageActionKind { PRIMARY, TONAL, DESTRUCTIVE }
 
-/** A full-width action button with an icon and a one-line explanation under it. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ManageAction(
     title: String,
-    supporting: String,
     icon: ImageVector,
     kind: ManageActionKind,
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        val content: @Composable RowScope.() -> Unit = {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-            Text(title)
-        }
-        val modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-        when (kind) {
-            ManageActionKind.PRIMARY ->
-                Button(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = modifier, content = content)
-            ManageActionKind.TONAL ->
-                FilledTonalButton(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = modifier, content = content)
-            ManageActionKind.DESTRUCTIVE -> OutlinedButton(
-                onClick = onClick,
-                enabled = enabled,
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                modifier = modifier,
-                content = content,
-            )
-        }
-        Text(
-            supporting,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp),
+    val content: @Composable RowScope.() -> Unit = {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
+        Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+        Text(title)
+    }
+    val modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+    when (kind) {
+        ManageActionKind.PRIMARY ->
+            Button(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = modifier, content = content)
+        ManageActionKind.TONAL ->
+            FilledTonalButton(onClick = onClick, enabled = enabled, shapes = ButtonDefaults.shapes(), modifier = modifier, content = content)
+        ManageActionKind.DESTRUCTIVE -> OutlinedButton(
+            onClick = onClick,
+            enabled = enabled,
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            modifier = modifier,
+            content = content,
         )
     }
 }

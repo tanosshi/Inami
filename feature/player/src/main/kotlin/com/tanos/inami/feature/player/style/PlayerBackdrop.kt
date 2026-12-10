@@ -199,6 +199,26 @@ internal fun PlayerBackdropLayer(
 }
 
 @Composable
+fun PlayerBackdropSample(
+    style: PlayerStyle,
+    artworkUri: String?,
+    palette: ArtworkPalette?,
+    modifier: Modifier = Modifier,
+) {
+    val still = remember(style) { style.copy(controlStyle = PlayerControlStyle.MATERIAL) }
+    PlayerBackdropLayer(
+        style = still,
+        artworkUri = artworkUri,
+        colors = rememberBackdropColors(palette),
+        focusLyrics = false,
+        animate = false,
+        heroBottom = 0.dp,
+        modifier = modifier,
+        running = false,
+    )
+}
+
+@Composable
 private fun ContrastScrim() {
     Box(
         Modifier.fillMaxSize().drawBehind {

@@ -85,7 +85,9 @@ fun PlaybackProgressBar(
     val enabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
     val fraction = progress.coerceIn(0f, 1f)
     val interactionHeight = maxOf(canvasHeight, MinimumProgressBarTouchHeight)
-    var isPointerHeld by remember { mutableStateOf(false) }
+    var tapHeld by remember { mutableStateOf(false) }
+    var dragHeld by remember { mutableStateOf(false) }
+    val isPointerHeld = tapHeld || dragHeld
     val effectiveStyle = stateStyles.resolve(
         defaultStyle = style,
         isDragging = isPointerHeld,
@@ -117,7 +119,6 @@ fun PlaybackProgressBar(
         previousModelFraction = fraction
     }
 
-    // The finger owns the bar while it is down: the player only moves after the release, so the
     // still-stale model position must never clear the held value and yank the bar back mid-scrub.
     val holdingScrub = isPointerHeld || isScrubbing
 
@@ -141,7 +142,6 @@ fun PlaybackProgressBar(
         animationSpec = InamiMotion.current.fastSpatial(),
         label = "slimExpansion",
     )
-    // The bar thickens under the finger and settles back on release, the drag cue from the seek bar doc.
     val pressExpansion by animateFloatAsState(
         targetValue = if (microTransitions && (isPointerHeld || isScrubbing)) 1f else 0f,
         animationSpec = InamiMotion.current.tuned<Float>(
@@ -208,11 +208,11 @@ fun PlaybackProgressBar(
                 if (!enabled) return@pointerInput
                 detectTapGestures(
                     onPress = {
-                        isPointerHeld = true
+                        tapHeld = true
                         try {
                             tryAwaitRelease()
                         } finally {
-                            isPointerHeld = false
+                            tapHeld = false
                         }
                     },
                     onTap = { offset ->
@@ -228,7 +228,7 @@ fun PlaybackProgressBar(
                 if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { offset ->
-                        isPointerHeld = true
+                        dragHeld = true
                         lastDragFraction = (offset.x / size.width).coerceIn(0f, 1f)
                         interactionFraction = lastDragFraction
                         onProgressChange(lastDragFraction)
@@ -245,12 +245,12 @@ fun PlaybackProgressBar(
                         onProgressChange(lastDragFraction)
                     },
                     onDragEnd = {
-                        isPointerHeld = false
+                        dragHeld = false
                         haptics.quickClick()
                         onProgressChangeFinished(lastDragFraction)
                     },
                     onDragCancel = {
-                        isPointerHeld = false
+                        dragHeld = false
                     },
                 )
             },
@@ -265,15 +265,12 @@ fun PlaybackProgressBar(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(vertical = (interactionHeight - canvasHeight) / 2)
-                    // Cutting gaps and dimming need the bar drawn on its own layer first.
                     .graphicsLayer {
                         compositingStrategy = if (skippedRanges.isEmpty()) CompositingStrategy.Auto else CompositingStrategy.Offscreen
                     },
             ) {
         val centerY = size.height / 2f
         val activeX = size.width * animatedFraction
-        // The doc lifts the unplayed side's opacity while the bar is held; on an opaque track that
-        // reads as a slight brightening toward the played colour.
         val pressInactive = if (pressExpansion > 0f) {
             androidx.compose.ui.graphics.lerp(inactiveColor, activeColor, PressInactiveLift * pressExpansion)
         } else {
@@ -284,7 +281,6 @@ fun PlaybackProgressBar(
                 val stroke = lerp(roundedTrackWidth, PressedRoundedTrack, pressExpansion).toPx()
                 val thumbHalfWidth = lerp(roundedThumbRadius, PressedRoundedThumbHalfWidth, pressExpansion).toPx()
                 val thumbHalfHeight = lerp(roundedThumbRadius, PressedRoundedThumbHalfHeight, pressExpansion).toPx()
-                // Pressed, the fill pulls back from the thumb so the handle reads as its own piece.
                 val thumbGap = PressedThumbGap.toPx() * pressExpansion
                 drawLine(
                     pressInactive,
@@ -336,7 +332,6 @@ fun PlaybackProgressBar(
                     wavePath.moveTo(x, centerY)
                     while (x < activeEnd) {
                         x = (x + step).coerceAtMost(activeEnd)
-                        // Ramp the wave in over the first wavelength so it leaves the start cap flat.
                         val ramp = ((x - halfStroke) / wavelength).coerceIn(0f, 1f)
                         val angle = ((x / wavelength) - phase) * 2f * PI.toFloat()
                         wavePath.lineTo(x, centerY + sin(angle) * amplitude * ramp)
@@ -545,7 +540,6 @@ private val MinimumProgressBarTouchHeight = 48.dp
 private val SlimTrackHeight = 6.dp
 private val SlimTrackHeightActive = 12.dp
 
-/** Full press dimensions the bar grows into; at rest each of these is replaced by the style's own size. */
 private val PressedRoundedTrack = 18.dp
 private val PressedRoundedThumbHalfWidth = 5.5.dp
 private val PressedRoundedThumbHalfHeight = 13.dp
@@ -572,7 +566,6 @@ data class WavyProgressMetrics(
 ) {
     companion object {
         // From M3 wavy progress tokens: 40dp wavelength, 4dp track gap. Stroke, amplitude and thumb are
-        // enlarged for a touch seek bar; that sizing is Inami's own decision, not an M3 value.
         val Default = WavyProgressMetrics(
             wavelength = 40.dp,
             amplitude = 4.dp,

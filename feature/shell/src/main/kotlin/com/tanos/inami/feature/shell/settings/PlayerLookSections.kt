@@ -561,6 +561,24 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportIcons = Defaults.playerStyle.transportIcons)) }
             },
         )
+        LookChoice(
+            title = "Button style",
+            options = PlayerControlStyle.entries,
+            selected = style.controlStyle,
+            label = {
+                when (it) {
+                    PlayerControlStyle.MATERIAL -> "Material"
+                    PlayerControlStyle.PLAIN -> "Plain"
+                    PlayerControlStyle.GLASS -> "Glass"
+                }
+            },
+            onSelect = { control -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = control)) } },
+            supporting = "Material uses the theme's buttons; Plain and Glass give the player its own skin",
+            modified = style.controlStyle != Defaults.playerStyle.controlStyle,
+            onReset = {
+                editor.commit { it.copy(playerStyle = it.playerStyle.copy(controlStyle = Defaults.playerStyle.controlStyle)) }
+            },
+        )
         LookSwitch(
             title = "Volume slider",
             supporting = "Media volume under the controls",

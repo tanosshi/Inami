@@ -133,7 +133,6 @@ internal class MusicRepositoryImpl @Inject constructor(
 
     override fun observeFolder(folderId: Long): Flow<LibraryFolder?> = folderIndex.snapshots.map { it.tree.folder(folderId) }
 
-    /** Songs of the open folder; a folder that no longer exists matches none rather than every song. */
     private suspend fun folderSongIds(folderId: Long?): List<Long>? =
         folderId?.let { id -> folderIndex.snapshots.first().songIds(id) }
 
@@ -280,6 +279,8 @@ internal class MusicRepositoryImpl @Inject constructor(
         deviceDeleteRequests.delete(songIds)
         return songIds.isNotEmpty()
     }
+    override suspend fun sampleArtworkUri(): String? = songDao.randomArtworkUri()
+
     override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = withContext(defaultDispatcher) {
         if (query.isBlank()) return@withContext emptyList()
 

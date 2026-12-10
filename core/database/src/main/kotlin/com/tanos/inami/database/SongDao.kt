@@ -33,7 +33,6 @@ interface SongDao {
         JOIN genres g ON g.id=sg.genreId WHERE sg.songId IN (:ids) ORDER BY sg.songId,g.id""")
     suspend fun remoteGenres(ids: List<Long>): List<RemoteHostGenreLink>
 
-    /** Bounded host folder-resolution input; no URI-to-path arithmetic and no history joins. */
     @Query("SELECT * FROM songs WHERE isDeleted=0 AND id > :afterId ORDER BY id LIMIT :limit")
     suspend fun remoteFolderSongs(afterId: Long, limit: Int): List<SongEntity>
 
@@ -44,6 +43,12 @@ interface SongDao {
 
     @Query("SELECT * FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 ORDER BY dateAddedSec DESC, id DESC LIMIT :limit")
     fun observeRecentlyAdded(limit: Int): Flow<List<SongEntity>>
+
+    @Query(
+        "SELECT artworkUri FROM songs WHERE isDeleted = 0 AND isUnavailable = 0 " +
+            "AND artworkUri IS NOT NULL AND trim(artworkUri) != '' ORDER BY RANDOM() LIMIT 1",
+    )
+    suspend fun randomArtworkUri(): String?
 
     @Query("SELECT * FROM songs WHERE id IN (:songIds) AND isDeleted = 0 AND isUnavailable = 0")
     fun observeByIds(songIds: List<Long>): Flow<List<SongEntity>>
@@ -58,7 +63,6 @@ interface SongDao {
     )
     fun pagingSource(query: RoomRawQuery): PagingSource<Int, SongListRow>
 
-    /** The rows of a bounded [pagingSource] query, e.g. to play what a screen shows. */
     @RawQuery(observedEntities = [SongEntity::class, PlayEventEntity::class])
     suspend fun rows(query: RoomRawQuery): List<SongListRow>
 
@@ -174,11 +178,9 @@ interface SongDao {
     @Query("UPDATE songs SET isDeleted = 1 WHERE id IN (:songIds)")
     suspend fun softDelete(songIds: List<Long>)
 
-    /** Hides duplicate rows without recycling them (dateDeletedSec stays NULL → not in the bin). */
     @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = NULL, duplicateOfId = :keeperId WHERE id IN (:songIds)")
     suspend fun markDuplicates(songIds: List<Long>, keeperId: Long)
 
-    /** Un-hides every duplicate-hidden row (recycled rows are untouched). */
     @Query("UPDATE songs SET isDeleted = 0, duplicateOfId = NULL WHERE duplicateOfId IS NOT NULL AND dateDeletedSec IS NULL")
     suspend fun clearAllDuplicates()
 
@@ -209,7 +211,6 @@ interface SongDao {
     @Query("SELECT id FROM songs WHERE isDeleted = 0 AND id IN (:songIds)")
     suspend fun liveIds(songIds: List<Long>): List<Long>
 
-    /** Songs in the recycle bin; songs merged away as duplicates are deleted too but have no bin date. */
     @Query("SELECT id FROM songs WHERE isDeleted = 1 AND dateDeletedSec IS NOT NULL AND id IN (:songIds)")
     suspend fun recycledIds(songIds: List<Long>): List<Long>
 
@@ -241,14 +242,12 @@ interface SongDao {
     @Query("UPDATE songs SET isUnavailable = 0")
     suspend fun markAllAvailable(): Int
 
-    /** Online library rows (`inami-stream:` URIs), recycled and duplicate-hidden ones included. */
     @Query("SELECT * FROM songs WHERE mediaUri >= :uriLow AND mediaUri < :uriHigh")
     suspend fun getByUriRange(uriLow: String, uriHigh: String): List<SongEntity>
 
     @Query("SELECT DISTINCT songId FROM playlist_songs WHERE songId IN (:songIds)")
     suspend fun playlistedIds(songIds: List<Long>): List<Long>
 
-    /** Points playlist entries at another song; entries whose playlist already holds it stay and cascade away later. */
     @Query("UPDATE OR IGNORE playlist_songs SET songId = :toId WHERE songId = :fromId")
     suspend fun movePlaylistEntries(fromId: Long, toId: Long)
 

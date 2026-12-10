@@ -46,6 +46,7 @@ import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Compare
@@ -58,6 +59,7 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -108,6 +110,8 @@ import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
+import androidx.compose.animation.core.Animatable
+import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.model.SavedPlayerLook
@@ -158,6 +162,7 @@ internal fun PlayerLookScreen(
     onRenameSaved: (String, String) -> Unit,
     onDeleteSaved: (String) -> Unit,
     onOpenProgressStyles: () -> Unit,
+    onSwitchToSimple: () -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -232,6 +237,7 @@ internal fun PlayerLookScreen(
                 onOpenGallery = { haptic.quickClick(); gallery = true },
                 onSave = { haptic.quickClick(); saveAsNew = false; savePrompt = true },
                 onSaveAsNew = { haptic.quickClick(); saveAsNew = true; savePrompt = true },
+                onSwitchToSimple = onSwitchToSimple,
             )
             LookSectionChips(sections = sections, selected = section, onSelect = ::select)
         }
@@ -475,6 +481,7 @@ private fun LookHeader(
     onOpenGallery: () -> Unit,
     onSave: () -> Unit,
     onSaveAsNew: () -> Unit,
+    onSwitchToSimple: () -> Unit,
 ) {
     Column {
         Row(
@@ -502,6 +509,17 @@ private fun LookHeader(
                     },
                 )
             }
+            FilledTonalIconButton(
+                onClick = onSwitchToSimple,
+                modifier = Modifier.size(40.dp),
+            ) {
+                Icon(
+                    Icons.Rounded.AutoAwesome,
+                    contentDescription = "Simple editor",
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Spacer(Modifier.width(4.dp))
             FilledTonalButton(
                 onClick = onOpenGallery,
                 contentPadding = PaddingValues(horizontal = 12.dp),
@@ -965,7 +983,7 @@ private fun LookBody(
 }
 
 @Composable
-private fun PreviewFrame(
+internal fun PreviewFrame(
     look: PlayerLookSnapshot,
     settings: AppSettings,
     title: String,
@@ -977,6 +995,10 @@ private fun PreviewFrame(
     zoom: Boolean,
     onTarget: (PlayerLookSection) -> Unit,
     modifier: Modifier = Modifier,
+    frameFallback: Boolean = false,
+    highlight: PlayerPreviewTarget? = null,
+    frameRing: Boolean = false,
+    ringToken: Int = 0,
 ) {
     val configuration = LocalConfiguration.current
     val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -987,6 +1009,7 @@ private fun PreviewFrame(
     // scaled report from the zoomed player cannot feed back into the scale itself.
     var frameRect by remember { mutableStateOf(Rect.Zero) }
     val density = LocalDensity.current
+    val motion = InamiMotion.current
     val frameWpx = with(density) { frameWidth.toPx() }
     val frameHpx = with(density) { frameHeight.toPx() }
 
@@ -1064,16 +1087,134 @@ private fun PreviewFrame(
                     )
                 }
             } else {
-                VendorPlayerPreview(
-                    settings = settings,
-                    songTitle = title,
-                    songArtist = artist,
-                    artworkUri = artworkUri,
-                    modifier = Modifier.fillMaxSize(),
+                // The vendor stand-in is laid out at the same reference size as the real player, then scaled,
+                // so its text never wraps or truncates inside a small preview.
+                Box(
+                    modifier = Modifier
+                        .requiredSize(frameWidth, frameHeight)
+                        .graphicsLayer {
+                            scaleX = fit
+                            scaleY = fit
+                        },
+                ) {
+                    VendorPlayerPreview(
+                        settings = settings,
+                        songTitle = title,
+                        songArtist = artist,
+                        artworkUri = artworkUri,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        val ringPad = with(density) { 4.dp.toPx() }
+        val simpleRing = when {
+            frameRing && frameRect.width > 0f -> {
+                val room = with(density) { 3.dp.toPx() }
+                Rect(
+                    frameRect.left + room,
+                    frameRect.top + room,
+                    frameRect.right - room,
+                    frameRect.bottom - room,
+                )
+            }
+            highlight != null -> regions[highlight]?.takeIf { it.width > 0f && it.height > 0f }?.let { r ->
+                Rect(
+                    left = maxOf(r.left - ringPad, frameRect.left + ringPad),
+                    top = maxOf(r.top - ringPad, frameRect.top + ringPad),
+                    right = minOf(r.right + ringPad, frameRect.right - ringPad),
+                    bottom = minOf(r.bottom + ringPad, frameRect.bottom - ringPad),
+                )
+            }
+            else -> null
+        }
+        val ringCorner = with(density) { (if (frameRing) 30.dp else 14.dp).toPx() }
+        val ringDraw = remember { Animatable(0f) }
+        LaunchedEffect(ringToken, simpleRing != null) {
+            if (simpleRing != null) {
+                ringDraw.snapTo(0f)
+                ringDraw.animateTo(1f, motion.spatial())
+            } else {
+                ringDraw.snapTo(0f)
+            }
+        }
+        if (simpleRing != null) {
+            val tint = MaterialTheme.colorScheme.primary
+            Canvas(
+                modifier = Modifier
+                    .matchParentSize()
+                    .onGloballyPositioned { coordinates ->
+                        frameOrigin = coordinates.boundsInWindow().topLeft
+                    },
+            ) {
+                val grow = (1f - ringDraw.value) * with(density) { 12.dp.toPx() }
+                val box = Rect(
+                    simpleRing.left - grow,
+                    simpleRing.top - grow,
+                    simpleRing.right + grow,
+                    simpleRing.bottom + grow,
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = 0.06f * ringDraw.value),
+                    topLeft = box.topLeft - frameOrigin,
+                    size = box.size,
+                    cornerRadius = CornerRadius(ringCorner),
+                )
+                drawRoundRect(
+                    color = tint.copy(alpha = ringDraw.value),
+                    topLeft = box.topLeft - frameOrigin,
+                    size = box.size,
+                    cornerRadius = CornerRadius(ringCorner),
+                    style = Stroke(width = with(density) { 2.5.dp.toPx() }),
                 )
             }
         }
-        val outlined = if (zoomed) null else outline?.target()?.let { regions[it] }
+        // sits just inside the phone edge instead of being clamped away at it.
+        val edgeCover = outline == PlayerLookSection.COVER &&
+            look.playerStyle.coverStyle == PlayerCoverStyle.FULL_BLEED &&
+            frameRect.width > 0f && frameRect.height > 0f
+        val edgeRing = if (edgeCover) {
+            val room = with(LocalDensity.current) { 6.dp.toPx() }
+            Rect(
+                left = frameRect.left + room,
+                top = frameRect.top + room,
+                right = frameRect.right - room,
+                bottom = frameRect.bottom - room,
+            )
+        } else {
+            null
+        }
+        // empty, so the simple editor asks for a geometric fallback that always shows the cover area.
+        val fallback = if (frameFallback && !zoomed &&
+            frameRect.width > 0f && frameRect.height > 0f
+        ) {
+            val w = frameRect.width
+            val h = frameRect.height
+            fun band(from: Float, to: Float) = Rect(
+                left = frameRect.left + w * 0.04f,
+                top = frameRect.top + h * from,
+                right = frameRect.right - w * 0.04f,
+                bottom = frameRect.top + h * to,
+            )
+            when (outline) {
+                PlayerLookSection.COVER -> if (look.playerStyle.coverStyle == PlayerCoverStyle.FULL_BLEED) {
+                    band(0.01f, 0.99f)
+                } else {
+                    band(0.05f, 0.48f)
+                }
+                PlayerLookSection.TOP_BAR -> band(0.02f, 0.12f)
+                PlayerLookSection.DETAILS -> band(0.56f, 0.75f)
+                PlayerLookSection.PROGRESS -> band(0.74f, 0.82f)
+                else -> null
+            }
+        } else {
+            null
+        }
+        val outlined = if (simpleRing != null) {
+            null
+        } else {
+            fallback ?: if (zoomed) null else outline?.target()?.let { regions[it] } ?: edgeRing
+        }
         if (outlined != null) {
             val corner = with(LocalDensity.current) { 16.dp.toPx() }
             val stroke = with(LocalDensity.current) { 2.dp.toPx() }
@@ -1132,6 +1273,7 @@ private fun PlayerLookSection.target(): PlayerPreviewTarget? = when (this) {
     PlayerLookSection.ACTIONS, PlayerLookSection.OPTIONS -> null
 }
 
+
 private fun PlayerPreviewTarget.toSection(): PlayerLookSection = when (this) {
     PlayerPreviewTarget.TOP_BAR -> PlayerLookSection.TOP_BAR
     PlayerPreviewTarget.COVER -> PlayerLookSection.COVER
@@ -1140,4 +1282,5 @@ private fun PlayerPreviewTarget.toSection(): PlayerLookSection = when (this) {
     PlayerPreviewTarget.CONTROLS -> PlayerLookSection.CONTROLS
     PlayerPreviewTarget.BOTTOM -> PlayerLookSection.BOTTOM
     PlayerPreviewTarget.ACTIONS -> PlayerLookSection.ACTIONS
+    else -> PlayerLookSection.OPTIONS
 }

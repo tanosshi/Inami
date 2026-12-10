@@ -334,6 +334,15 @@ fun NowPlayingScreen(
         com.tanos.inami.model.PlayerCoverShape.CIRCLE -> CircleShape
     }
     val styledActionButton: @Composable (PlayerCustomAction, ActionButtonVariant, Modifier) -> Unit = { action, variant, buttonModifier ->
+        val region = when (action) {
+            PlayerCustomAction.COMMENTS -> PlayerPreviewTarget.COMMENT
+            PlayerCustomAction.AMBIENCE -> PlayerPreviewTarget.AMBIENT
+            PlayerCustomAction.LIKE -> PlayerPreviewTarget.LIKE
+            PlayerCustomAction.SHUFFLE -> PlayerPreviewTarget.SHUFFLE
+            PlayerCustomAction.REPEAT -> PlayerPreviewTarget.REPEAT
+            PlayerCustomAction.QUEUE -> PlayerPreviewTarget.QUEUE
+            else -> null
+        }
         PlayerActionButton(
             action = action,
             state = state,
@@ -347,7 +356,7 @@ fun NowPlayingScreen(
                 PlayerCustomAction.SHUFFLE -> shuffleLongPress
                 else -> null
             },
-            modifier = buttonModifier,
+            modifier = if (region == null) buttonModifier else buttonModifier.reportPlayerRegion(region),
             variant = variant,
         )
     }
@@ -372,19 +381,21 @@ fun NowPlayingScreen(
     }
     val outputDevice: @Composable (OutputDevicePosition, Boolean) -> Unit = { position, disc ->
         outputRoute.placedAt(style, position)?.let { route ->
-            OutputDevice(
-                route = route,
-                look = style.resolvedOutputDeviceLook,
-                iconButton = { open ->
-                    StyledIconButton(
-                        icon = route.icon(),
-                        contentDescription = "Audio output: ${route.name}",
-                        onClick = { haptic.raindropSplashClean(); open() },
-                        disc = disc,
-                    )
-                },
-                position = position,
-            )
+            Box(Modifier.reportPlayerRegion(PlayerPreviewTarget.OUTPUT)) {
+                OutputDevice(
+                    route = route,
+                    look = style.resolvedOutputDeviceLook,
+                    iconButton = { open ->
+                        StyledIconButton(
+                            icon = route.icon(),
+                            contentDescription = "Audio output: ${route.name}",
+                            onClick = { haptic.raindropSplashClean(); open() },
+                            disc = disc,
+                        )
+                    },
+                    position = position,
+                )
+            }
         }
     }
     val trackInfoTrailing: @Composable () -> Unit = {
@@ -456,7 +467,7 @@ fun NowPlayingScreen(
         }
         if (style.showVolumeSlider) {
             Spacer(Modifier.height(14.dp))
-            PlayerVolumeBar()
+            Box(Modifier.reportPlayerRegion(PlayerPreviewTarget.VOLUME)) { PlayerVolumeBar() }
         }
     }
     if (showLyricsSources) {
@@ -987,6 +998,7 @@ fun NowPlayingScreen(
                 val lyricSlot: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
+                            .reportPlayerRegion(PlayerPreviewTarget.LYRIC)
                             .fillMaxWidth()
                             .then(
                                 if (collapseSlot) {
