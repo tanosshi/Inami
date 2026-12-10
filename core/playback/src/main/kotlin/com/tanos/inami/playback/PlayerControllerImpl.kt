@@ -87,10 +87,6 @@ import kotlinx.coroutines.plus
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// Sections (top-level declarations, file order — search the name):
-//   PlayerControllerImpl
-//   resolveDisplayedMediaItemIndex()
-//   resolveDisplayedCrossfadeTarget()
 
 @UnstableApi
 @Singleton
@@ -144,7 +140,6 @@ class PlayerControllerImpl @Inject constructor(
     private var pendingStreamMediaId: String? = null
     /** Play here's resolver; another device's songs never open without it (I01). */
     @Volatile private var remoteSources: PlaybackSourceResolver? = null
-    /** Where a handed-over remote song starts once it has a source (`Continue here`). */
     private var remoteStartAt: Pair<String, Long>? = null
     private var smartFallbackJob: Job? = null
     private var smartFallbackAnchorMediaId: String? = null
@@ -189,9 +184,7 @@ class PlayerControllerImpl @Inject constructor(
     )
     @Volatile private var onlineMixSettings = com.tanos.inami.model.OnlineMixSettings()
     private var onlineRadioJob: Job? = null
-    /** The running Song Radio was started by "Only add unknown songs", so its refills skip library songs too. */
     private var onlineRadioSession = false
-    /** Shuffle was turned on by holding the button, for "Hold shuffle to start". Ends when shuffle turns off. */
     private var onlineRadioArmed = false
     private var onlineRadioRetryAtMs = 0L
 
@@ -248,8 +241,11 @@ class PlayerControllerImpl @Inject constructor(
     private val reResolvingStream: Boolean get() = streamResolveJob?.isActive == true
     private var streamRecoveryMediaId: String? = null
     private var streamRecoveries = 0
+    private var streamRecoveryLastAtMs = 0L
+    private var streamHealthySinceMs = 0L
+    private var streamRefreshMediaId: String? = null
+    private var streamRefreshAtMs = 0L
 
-    /** Saved copies waiting to replace a song that still plays from its stream; main thread only. */
     private val silentSwaps = HashMap<String, MediaItemSpec>()
 
     private val listener = object : Player.Listener {
@@ -257,6 +253,9 @@ class PlayerControllerImpl @Inject constructor(
             if (player.playbackState == Player.STATE_READY) {
                 streamRecoveryMediaId = null
                 consecutiveUnplayableSkips = 0
+                if (streamHealthySinceMs == 0L) streamHealthySinceMs = SystemClock.elapsedRealtime()
+            } else {
+                streamHealthySinceMs = 0L
             }
             applySilentSwaps(player)
             pushState(player)
@@ -301,18 +300,28 @@ class PlayerControllerImpl @Inject constructor(
                 smartFallbackSession.rejectLocal(failedId)
                 insertedFallbackLocalSongId = null
             }
-            // A remote song's session can end (idle, host restart): ask its resolver once for a new one.
             if (mediaId != streamRecoveryMediaId && MediaItemMapper.sourceOf(mediaItem) == SongSource.REMOTE &&
                 pendingStreamMediaId != mediaId) {
                 streamRecoveryMediaId = mediaId
                 reloadCurrentRemote()
                 return
             }
-            // Each refresh skips the client whose URL was refused, so a second one reaches the next client in line.
+            val nowMs = SystemClock.elapsedRealtime()
+            if (streamHealthySinceMs != 0L && nowMs - streamHealthySinceMs >= STREAM_HEALTHY_RESET_MS) {
+                streamRecoveries = 0
+                streamRecoveryMediaId = null
+            }
             val recoveriesSoFar = if (mediaId == streamRecoveryMediaId) streamRecoveries else 0
-            if (recoveriesSoFar < MAX_STREAM_RECOVERIES && shouldReResolveStream(error)) {
+            val budget = if (MediaItemMapper.streamBackendOf(mediaItem) == StreamSource.SOUNDCLOUD.name) {
+                MAX_SOUNDCLOUD_RECOVERIES
+            } else {
+                MAX_STREAM_RECOVERIES
+            }
+            val tooSoon = nowMs - streamRecoveryLastAtMs < STREAM_RECOVERY_MIN_GAP_MS
+            if (recoveriesSoFar < budget && !tooSoon && shouldReResolveStream(error)) {
                 streamRecoveryMediaId = mediaId
                 streamRecoveries = recoveriesSoFar + 1
+                streamRecoveryLastAtMs = nowMs
                 reResolveCurrentStream()
                 return
             }
@@ -354,8 +363,6 @@ class PlayerControllerImpl @Inject constructor(
                 (MediaItemMapper.isPendingStream(mediaItem) || MediaItemMapper.isPendingRemote(mediaItem))
             ) {
                 val transitionIndex = controller?.currentMediaItemIndex ?: C.INDEX_UNSET
-                // Swapping a resolved URL into the playing item briefly makes the next item current; only an item
-                // that is still current once the swap has settled is one the user is waiting for.
                 mainHandler.post { startPendingItem(mediaItem, transitionIndex) }
             }
             controller?.let(::polishUpcomingMetadata)
@@ -455,7 +462,6 @@ class PlayerControllerImpl @Inject constructor(
     override fun setQueueAt(items: List<MediaItemSpec>, startIndex: Int, startPositionMs: Long) {
         val start = items.getOrNull(startIndex)
         if (start?.source != SongSource.REMOTE || startPositionMs <= 0) return super.setQueueAt(items, startIndex, startPositionMs)
-        // The song first needs a source; it starts there once it has one.
         remoteStartAt = start.id to startPositionMs
         setQueue(items, startIndex)
     }
@@ -558,7 +564,7 @@ class PlayerControllerImpl @Inject constructor(
         ensureConnected { c ->
             val mediaItems = items.map(MediaItemMapper::fromSpec)
             val safeIndex = startIndex.coerceIn(0, (mediaItems.size - 1).coerceAtLeast(0))
-            c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
+            c.setMediaItems(mediaItems, safeIndex,  0L)
             c.prepare()
             c.play()
         }
@@ -761,7 +767,6 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    /** Streams seed straight from their page; library songs go through the same YouTube match fresh mixes use. */
     private suspend fun Song.similarSongsSeed(): RecommendationSeed = if (source == SongSource.STREAM) {
         RecommendationSeed(
             videoId = null,
@@ -821,7 +826,6 @@ class PlayerControllerImpl @Inject constructor(
         val index = player.currentMediaItemIndex
         val previousIndex = streakItemIndex
         streakItemIndex = index
-        // Swapping a resolved URL into an item reports a playlist change; it is not a listening decision.
         if (mediaItem == null || reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) return
         val maskedAutoSkip = mediaItem.mediaId == skippedToMediaId
         val kind = when (reason) {
@@ -845,10 +849,6 @@ class PlayerControllerImpl @Inject constructor(
         if (kind == ListeningStreakTracker.Transition.FORWARD_SKIP) offerFreshMix(streak)
     }
 
-    /**
-     * [to] is the next item in play order, or the one after it: a skip during an audible crossfade lands
-     * past the already primed fade target.
-     */
     private fun forwardInPlayOrder(player: Player, from: Int, to: Int): Boolean {
         if (player.previousMediaItemIndex == from) return true
         val timeline = player.currentTimeline.takeUnless { it.isEmpty } ?: return false
@@ -877,7 +877,6 @@ class PlayerControllerImpl @Inject constructor(
         if (!visible) hideFreshMixOffer()
     }
 
-    /** The songs around the current one: whatever the user was tired of. */
     private fun recentQueueSongs(): List<Song> {
         val state = _state.value
         val current = state.currentIndex.takeIf { it >= 0 } ?: return listOfNotNull(state.currentSong)
@@ -947,12 +946,9 @@ class PlayerControllerImpl @Inject constructor(
             playbackError = null,
         )
         ensureConnected { c ->
-            // Stop first: on a prepared player, setMediaItems immediately starts
-            // loading the placeholder watch-page URI, which is not parseable media.
-            // In IDLE nothing loads until the resolved URL replaces the item.
             c.stop()
             val mediaItems = items.map(MediaItemMapper::fromSpec)
-            c.setMediaItems(mediaItems, safeIndex, /* startPositionMs = */ 0L)
+            c.setMediaItems(mediaItems, safeIndex,  0L)
             c.playWhenReady = true
         }
     }
@@ -1020,7 +1016,6 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun seekToExact(positionMs: Long) = ensureConnected {
-        // Sent ahead of the seek on the same session, so the service switches to exact seeking before it lands.
         it.sendCustomCommand(InamiCommands.EXACT_NEXT_SEEK, Bundle.EMPTY)
         seekTo(positionMs)
     }
@@ -1216,7 +1211,6 @@ class PlayerControllerImpl @Inject constructor(
                     val track = rawTrack.applyMinimalQuickFilter(minimalQuickFilterEnabled) ?: rawTrack
                     // Names already cleaned up (also before the app was closed) are reused instead of looked up again.
                     val alreadyPolished = MediaItemMapper.isPolished(item)
-                    // Not a child of this resolve: playback starts without waiting for it, and its names land afterwards.
                     val enriched = if (autoEnrichMetadataEnabled && !alreadyPolished) {
                         scope.async {
                             runCatching { streamingRepository.cleanTrackMetadata(track) }.getOrDefault(track)
@@ -1245,15 +1239,20 @@ class PlayerControllerImpl @Inject constructor(
                             enrichedNow != null -> MediaItemMapper.markPolished(resolvedItem)
                             else -> resolvedItem
                         }
-                        if (
-                            forceRefresh &&
+                        val sameUri = forceRefresh &&
                             item.localConfiguration?.uri == newItem.localConfiguration?.uri &&
                             item.localConfiguration?.mimeType == newItem.localConfiguration?.mimeType
-                        ) {
-                            _state.value = _state.value.copy(
-                                playbackError = "Stream refresh returned the same unplayable media URL.",
-                            )
-                            controller?.let { liveController -> skipUnplayableStream(liveController, item) }
+                        if (sameUri) {
+                            val expired = item.localConfiguration?.uri?.toString()
+                                ?.let { com.tanos.inami.network.expiryFromUrl(it) }
+                                ?.let { it <= System.currentTimeMillis() }
+                                ?: false
+                            if (expired) {
+                                _state.value = _state.value.copy(
+                                    playbackError = "Stream refresh returned the same unplayable media URL.",
+                                )
+                                controller?.let { liveController -> skipUnplayableStream(liveController, item) }
+                            }
                             return@launch
                         }
                         controller?.let { ctrl ->
@@ -1356,7 +1355,6 @@ class PlayerControllerImpl @Inject constructor(
             val current = c.currentMediaItem ?: c.getMediaItemAt(index)
             if (current.mediaId != mediaId) return@ensureConnected
             // The controller may have resolved and started this item itself while the caller was still
-            // identifying it; swapping the URL then restarts the song, so only the names and cover change.
             val alreadyPlayable = !MediaItemMapper.isPendingStream(current) &&
                 c.playbackState != Player.STATE_IDLE && c.playerError == null
             if (alreadyPlayable) {
@@ -1474,7 +1472,6 @@ class PlayerControllerImpl @Inject constructor(
 
     private var loggedQueueSignature: String? = null
 
-    /** Logs the order the queue list renders whenever it changes, so a queue that moves can be traced to a cause. */
     private fun logQueueChange(order: List<Int>, current: Int, size: Int, shuffling: Boolean, smart: Boolean) {
         val signature = "$size|$current|$shuffling|$smart|" + order.take(10) + "|" + order.hashCode()
         if (signature == loggedQueueSignature) return
@@ -1493,8 +1490,6 @@ class PlayerControllerImpl @Inject constructor(
         val pendingId = pendingStreamMediaId
         if (pendingId != null && player.playbackState == Player.STATE_IDLE) {
             resetBufferingIndicator()
-            // Keep the optimistic buffering state while the stream URL resolves,
-            // even if the controller hasn't applied the pending timeline yet.
             val pendingSong = displayedItem?.takeIf { it.mediaId == pendingId }?.toSong()
                 ?: _state.value.currentSong
             val queue = if (items.isNotEmpty()) items else _state.value.queue
@@ -1531,8 +1526,6 @@ class PlayerControllerImpl @Inject constructor(
             isBuffering = isBufferingNow,
         )
         val publishedBuffering = if (isStream) visibleStreamBuffering else isBufferingNow
-        // The incoming song keeps its own clock through the whole fade, including the handoff where the
-        // primary adopts it: its fresh item reports position 0 and no duration until the exact seek lands.
         val fadeTarget = player.crossfadeDisplayedTarget()
 
         _state.value = _state.value.copy(
@@ -1562,11 +1555,9 @@ class PlayerControllerImpl @Inject constructor(
             artworkJob = null
             artworkItem = item
         }
-        // As soon as the song's stream is known, not once it plays, so the right cover is up before the first note.
         if (!player.playWhenReady || item == null || artworkJob != null ||
             MediaItemMapper.sourceOf(item) != SongSource.STREAM || MediaItemMapper.isPendingStream(item)) return
         if (MediaItemMapper.streamBackendOf(item) == StreamSource.SOULSEEK.name && item.mediaMetadata.artworkUri != null) return
-        // Online library songs already carry their enriched cover; a second search here swapped it after a few seconds.
         if (com.tanos.inami.common.LibraryStreams.isLibraryId(item.mediaId.toLongOrNull()) && item.mediaMetadata.artworkUri != null) return
         artworkJob = scope.launch {
             val song = item.toSong()
@@ -1624,16 +1615,11 @@ class PlayerControllerImpl @Inject constructor(
         bufferingIndicatorVisible = false
     }
 
-    /** Index of the crossfade's incoming song while it plays on the service's overlap player, not this one. */
     private fun Player.audibleCrossfadeTargetIndex(): Int? {
         val target = crossfadeTarget?.takeIf { currentMediaItem?.mediaId != it.mediaId } ?: return null
         return displayedMediaItemIndex(target.mediaId).takeIf { it != currentMediaItemIndex }
     }
 
-    /**
-     * The clock of the song the listener actually hears. While a fade is audible that is the incoming song on the
-     * overlap player, and it stays authoritative after the primary takes it over until the fade reports its end.
-     */
     private fun Player.crossfadeDisplayedTarget(): CrossfadeTarget? = resolveDisplayedCrossfadeTarget(
         target = crossfadeTarget,
         currentIndex = currentMediaItemIndex,
@@ -1656,6 +1642,7 @@ class PlayerControllerImpl @Inject constructor(
                 while (isActive) {
                     delay(POSITION_POLL_MS)
                     publishPosition(player)
+                    maybeRefreshExpiringStream(player)
                     maybePreloadUpcomingStreams(player)
                     onlineMixer.onTick(player, player.currentPosition, onlineMixSettings, isOnlineMixActive(player))
                     maybeStartOnlineRadio(player)
@@ -1669,8 +1656,6 @@ class PlayerControllerImpl @Inject constructor(
 
     private fun publishPosition(player: Player, explicitPositionMs: Long? = null) {
         val nowMs = SystemClock.elapsedRealtime()
-        // The session keeps reporting the pre-seek position for a poll or two after a seek, so the ticker would
-        // drag the bar back to where the listener seeked from. Hold the target until the player agrees.
         val requested = pendingSeekMs
         val heldPositionMs = if (explicitPositionMs != null || requested == null) {
             null
@@ -1697,6 +1682,25 @@ class PlayerControllerImpl @Inject constructor(
         )
     }
 
+    /**
+     * A signed stream URL dies before a long song ends. Refreshing shortly before it expires keeps the player on a
+     * live URL instead of waiting for the 403 that would stop the song.
+     */
+    private fun maybeRefreshExpiringStream(player: Player) {
+        if (reResolvingStream) return
+        val item = player.currentMediaItem ?: return
+        if (MediaItemMapper.sourceOf(item) != SongSource.STREAM) return
+        val uri = item.localConfiguration?.uri?.toString() ?: return
+        val expiresAt = com.tanos.inami.network.expiryFromUrl(uri) ?: return
+        val remaining = expiresAt - System.currentTimeMillis()
+        if (remaining !in 1..STREAM_REFRESH_AHEAD_MS) return
+        val now = SystemClock.elapsedRealtime()
+        if (item.mediaId == streamRefreshMediaId && now - streamRefreshAtMs < STREAM_REFRESH_RETRY_MS) return
+        streamRefreshMediaId = item.mediaId
+        streamRefreshAtMs = now
+        reResolveCurrentStream()
+    }
+
     private fun maybePreloadUpcomingStreams(player: Player) {
         if (!onlineSongPreloadingEnabled || offlineMode) return
         if (isSmartFallbackActive(player)) {
@@ -1704,7 +1708,6 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
         val currentItem = player.currentMediaItem ?: return
-        // Adapted for users whose online songs start slowly: resolve sooner, and behind local songs too.
         val early = earlyStreamPreload
         if (
             player.currentPosition < (if (early) EARLY_STREAM_PRELOAD_DELAY_MS else STREAM_PRELOAD_DELAY_MS) ||
@@ -1730,6 +1733,7 @@ class PlayerControllerImpl @Inject constructor(
                 val pendingItem = liveController.getMediaItemAt(index)
                 if (!MediaItemMapper.isPendingStream(pendingItem)) return@forEachIndexed
                 val track = pendingItem.toRemoteTrack() ?: return@forEachIndexed
+                if (track.backend == StreamSource.SOUNDCLOUD) return@forEachIndexed
                 val resolved = streamingRepository.prefetchToSpec(track)
                 if (resolved is InamiResult.Success) {
                     if (
@@ -1779,11 +1783,6 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
-    /**
-     * "Only add unknown songs" turns the queue into a Song Radio of the playing song: one YouTube Music request
-     * brings a page of songs, so nothing is searched song by song. The library queue stays until the page arrives.
-     */
-    /** A new queue gets its own radio once it plays. */
     private fun endOnlineRadio() {
         onlineRadioJob?.cancel()
         onlineRadioJob = null
@@ -1892,7 +1891,6 @@ class PlayerControllerImpl @Inject constructor(
             )
             return
         }
-        // The song always gets its own lookup before a stand-in reserved for it can play.
         if (
             smartFallbackAnchorMediaId == remoteItem.mediaId &&
             smartFallbackJob?.isActive == true
@@ -2010,7 +2008,6 @@ class PlayerControllerImpl @Inject constructor(
         if (player.getMediaItemAt(liveIndex).localConfiguration?.uri != expectedItem.localConfiguration?.uri) return
         val wasCurrent = liveIndex == player.currentMediaItemIndex
         val resolvedItem = MediaItemMapper.fromSpec(resolvedSpec)
-        // Replacing the playing entry moves the player on in shuffle order, so this is read before the replace.
         player.replaceMediaItem(liveIndex, resolvedItem)
         if (wasCurrent) {
             player.seekTo(liveIndex, 0L)
@@ -2389,7 +2386,6 @@ class PlayerControllerImpl @Inject constructor(
                     null
                 }
                 val artwork = matchedArtwork ?: polished.thumbnailUrl
-                // Only the next few covers are worth downloading now; the rest load when the queue shows them.
                 if (position < PREFETCHED_POLISHED_COVERS) artworkPrefetcher.prefetch(artwork)
                 val live = controller ?: return@launch
                 if (index !in 0 until live.mediaItemCount || index == live.currentMediaItemIndex) continue
@@ -2445,7 +2441,7 @@ class PlayerControllerImpl @Inject constructor(
             title = md.title?.toString().orEmpty(),
             artist = md.artist?.toString().orEmpty(),
             album = md.albumTitle?.toString().orEmpty(),
-            durationMs = 0L, // authoritative duration comes from the player, not the item.
+            durationMs = 0L,
             trackNumber = md.trackNumber ?: 0,
             year = md.recordingYear ?: 0,
             artworkUri = md.artworkUri?.toString(),
@@ -2540,7 +2536,12 @@ class PlayerControllerImpl @Inject constructor(
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 30
         const val PREFETCHED_POLISHED_COVERS = 3
-        const val MAX_STREAM_RECOVERIES = 1
+        const val MAX_STREAM_RECOVERIES = 2
+        const val MAX_SOUNDCLOUD_RECOVERIES = 12
+        const val STREAM_RECOVERY_MIN_GAP_MS = 2_000L
+        const val STREAM_HEALTHY_RESET_MS = 30_000L
+        const val STREAM_REFRESH_AHEAD_MS = 90_000L
+        const val STREAM_REFRESH_RETRY_MS = 60_000L
         const val SECOND_TRY_DELAY_MS = 1_500L
         const val RADIO_LOW_WATER_MARK = 8
         const val RADIO_TARGET_SIZE = 25
@@ -2564,10 +2565,6 @@ internal fun resolveDisplayedMediaItemIndex(
     crossfadeMediaId: String?,
 ): Int = crossfadeMediaId?.let(mediaIds::indexOf)?.takeIf { it >= 0 } ?: currentIndex
 
-/**
- * The fade target whose clock describes the displayed song: it is the one being heard both while the overlap player
- * plays it and once the primary has adopted it, since a newly adopted item reports no usable position yet.
- */
 internal fun resolveDisplayedCrossfadeTarget(
     target: CrossfadeTarget?,
     currentIndex: Int,

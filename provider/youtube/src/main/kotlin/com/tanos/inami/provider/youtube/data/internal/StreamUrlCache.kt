@@ -67,14 +67,16 @@ internal class StreamUrlCache @Inject constructor(
         diskWrites.trySend { dao.upsert(stream.toEntity(sourceUrl, expiresAt, now)) }
     }
 
-    fun invalidate(sourceUrl: String): StreamResult? {
+    fun invalidate(sourceUrl: String): StreamResult? = invalidateWithAge(sourceUrl)?.stream
+
+    fun invalidateWithAge(sourceUrl: String): InvalidatedStream? {
         val removed = synchronized(memory) { memory.remove(sourceUrl) }
         diskWrites.trySend { dao.delete(sourceUrl) }
-        return removed?.stream
+        return removed?.let { InvalidatedStream(it.stream, it.storedAtMillis) }
     }
 
     private fun isUsable(entry: Entry, now: Long, playForMs: Long): Boolean =
-        isStreamUrlFresh(entry.stream.expiresAtMillis, entry.storedAtMillis, now, playForMs) &&
+        isStreamUrlFresh(entry.stream.expiresAtMillis, entry.storedAtMillis, now, playForMs, entry.stream.backend) &&
             isStreamAddressCurrent(streamClientIpOf(entry.stream.url), learnedAddress, networkTracker.generation)
 
     private fun housekeepOnce(now: Long) {
@@ -131,14 +133,31 @@ internal class StreamUrlCache @Inject constructor(
     }
 }
 
+internal data class InvalidatedStream(val stream: StreamResult, val storedAtMillis: Long)
+
 internal data class LearnedStreamAddress(val ip: String, val networkGeneration: Long)
 
-internal fun isStreamUrlFresh(expiresAtMillis: Long?, storedAtMillis: Long, nowMillis: Long, playForMs: Long): Boolean =
-    if (expiresAtMillis != null) {
+internal fun isStreamUrlFresh(
+    expiresAtMillis: Long?,
+    storedAtMillis: Long,
+    nowMillis: Long,
+    playForMs: Long,
+    backend: StreamSource? = null,
+): Boolean {
+    if (nowMillis - storedAtMillis > maxCacheAgeMs(backend)) return false
+    return if (expiresAtMillis != null) {
         expiresAtMillis >= nowMillis + STREAM_URL_EXPIRY_MARGIN_MS + playForMs.coerceAtLeast(0L)
     } else {
-        nowMillis - storedAtMillis < UNKNOWN_EXPIRY_TTL_MS
+        nowMillis - storedAtMillis < unknownExpiryTtlMs(backend)
     }
+}
+
+/** SoundCloud's CDN signature lives about five minutes, so an older URL is never worth trusting. */
+internal fun maxCacheAgeMs(backend: StreamSource?): Long =
+    if (backend == StreamSource.SOUNDCLOUD) SOUNDCLOUD_MAX_AGE_MS else Long.MAX_VALUE
+
+private fun unknownExpiryTtlMs(backend: StreamSource?): Long =
+    if (backend == StreamSource.SOUNDCLOUD) SOUNDCLOUD_UNKNOWN_EXPIRY_TTL_MS else UNKNOWN_EXPIRY_TTL_MS
 
 internal fun isStreamAddressCurrent(urlIp: String?, learned: LearnedStreamAddress?, generation: Long): Boolean = when {
     urlIp == null -> true
@@ -148,3 +167,5 @@ internal fun isStreamAddressCurrent(urlIp: String?, learned: LearnedStreamAddres
 
 private const val STREAM_URL_EXPIRY_MARGIN_MS = 60_000L
 private const val UNKNOWN_EXPIRY_TTL_MS = 20 * 60_000L
+private const val SOUNDCLOUD_MAX_AGE_MS = 4 * 60_000L
+private const val SOUNDCLOUD_UNKNOWN_EXPIRY_TTL_MS = 3 * 60_000L

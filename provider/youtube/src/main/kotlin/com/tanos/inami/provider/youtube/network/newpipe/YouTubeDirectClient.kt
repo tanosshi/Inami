@@ -35,10 +35,13 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.services.youtube.YoutubeParsingHelper
 
+class SabrOnlyException(client: String) : IOException("YouTube $client: SABR-only response (no direct audio URL)")
+
 /**
- * Asks YouTube for a video's audio as its web embedded player, then its mobile web client, both with the shared PO
- * token and visitor identity. Anonymous innertube clients that YouTube no longer serves audio to (visionOS, the
- * shorts reel endpoint) are not tried: each one only adds a round trip before the bot check.
+ * Asks YouTube for a video's audio as its visionOS app first: that client is still served without a PO token and
+ * without a bot check. The TV embedded player follows (its HLS is exempt from the streaming token), then YouTube
+ * Music's web client and the plain web client with the shared token. Clients that only answer with SABR are skipped
+ * by name instead of being reported as "no audio".
  */
 @Singleton
 class YouTubeDirectClient @Inject constructor(
@@ -51,7 +54,6 @@ class YouTubeDirectClient @Inject constructor(
         runCatching { visitors.current() }
     }
 
-    /** The visitor identity this client asks YouTube as; PO tokens bound to it work for any client sent with it. */
     suspend fun currentVisitorData(): String = visitors.current()
 
     suspend fun resolve(videoId: String, preferredItag: Int? = null): StreamResult = withContext(ioDispatcher) {
@@ -74,11 +76,18 @@ class YouTubeDirectClient @Inject constructor(
                     Log.i(TAG, "${clientKind.clientName} refused $videoId: ${response.refusalReason()}")
                     continue
                 }
-                runCatching { response.toStreamResult(videoId, clientKind, response.userAgent, preferredItag) }
-                    .onSuccess { return@withContext it }
+                val stream = runCatching {
+                    response.toStreamResult(videoId, clientKind, response.userAgent, preferredItag)
+                }.getOrElse { error ->
+                    lastFailure = error
+                    Log.i(TAG, "${clientKind.clientName} returned no audio for $videoId: ${error.message}")
+                    continue
+                }
+                runCatching { validateMediaUrl(stream.url, response.userAgent, clientKind.clientName) }
+                    .onSuccess { return@withContext stream }
                     .onFailure { error ->
                         lastFailure = error
-                        Log.i(TAG, "${clientKind.clientName} returned no audio for $videoId: ${error.message}")
+                        Log.i(TAG, "${clientKind.clientName} URL refused for $videoId: ${error.message}")
                     }
             }
             if (mintedToken) break
@@ -104,7 +113,6 @@ class YouTubeDirectClient @Inject constructor(
             put("racyCheckOk", true)
         }
         val url = "$GAPIS_ENDPOINT/player?prettyPrint=false&t=${randomToken(T_PARAMETER_LENGTH)}&id=$videoId"
-        // The web family asks under the identity the token was minted with; MWEB keeps its own mobile UA.
         val userAgent = token?.userAgent
             ?.takeIf { clientKind.usesTokenIdentity }
             ?: clientKind.userAgent
@@ -130,6 +138,12 @@ class YouTubeDirectClient @Inject constructor(
                 put("hl", "en")
                 put("gl", "US")
                 put("visitorData", visitorData)
+                clientKind.device?.let { device ->
+                    put("deviceMake", device.make)
+                    put("deviceModel", device.model)
+                    put("osName", device.osName)
+                    put("osVersion", device.osVersion)
+                }
             }
             putJsonObject("thirdParty") { put("embedUrl", EMBED_URL) }
             if (!poToken.isNullOrBlank()) {
@@ -166,6 +180,19 @@ class YouTubeDirectClient @Inject constructor(
         }
     }
 
+    private fun validateMediaUrl(url: String, userAgent: String, clientName: String) {
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", userAgent)
+            .header("Range", "bytes=0-2047")
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code != 200 && response.code != 206) {
+                throw IOException("YouTube $clientName: media URL answered HTTP ${response.code}")
+            }
+        }
+    }
+
     /** Any playability answer other than OK is that client's own failure; the next client gets its turn. */
     private fun PlayerResponse.identityRefused(): Boolean =
         root.obj("playabilityStatus")?.string("status")
@@ -183,11 +210,15 @@ class YouTubeDirectClient @Inject constructor(
         val playability = root.obj("playabilityStatus")
         val status = playability?.string("status")
         if (status != null && !status.equals("OK", ignoreCase = true)) {
-            // Keep YouTube's wording: callers recognise "not a bot", "private" and "unavailable" in it.
             error("YouTube ${clientKind.clientName}: $status: ${playability.string("reason") ?: "no reason given"}")
         }
-        val formats = (root.obj("streamingData")?.get("adaptiveFormats") as? JsonArray).orEmpty()
+        val streamingData = root.obj("streamingData")
+        val formats = (streamingData?.get("adaptiveFormats") as? JsonArray).orEmpty()
             .mapNotNull { (it as? JsonObject)?.toDirectAudioFormat() }
+        if (formats.isEmpty()) {
+            if (streamingData?.string("serverAbrStreamingUrl") != null) throw SabrOnlyException(clientKind.clientName)
+            error("YouTube ${clientKind.clientName}: no audio stream for $videoId")
+        }
         val best = selectDirectAudioFormat(formats, preferredItag)
             ?: error("YouTube ${clientKind.clientName}: no audio stream for $videoId")
         val url = "${best.url}&cpn=$cpn"
@@ -212,48 +243,57 @@ class YouTubeDirectClient @Inject constructor(
         val userAgent: String,
     )
 
-    /**
-     * Anonymous clients that still answer a player request. WEB is the one the minted PO token is issued for; the
-     * embedded and mobile web clients stay as fallbacks when a song is only served to them.
-     */
     private enum class InnertubeClient(
         val clientName: String,
         val clientScreen: String?,
         val numericId: Int,
+        private val fixedVersion: String?,
         val userAgent: String,
+        val device: ClientDevice? = null,
     ) {
+        VISIONOS(
+            clientName = "VISIONOS",
+            clientScreen = "WATCH",
+            numericId = 101,
+            fixedVersion = VISIONOS_CLIENT_VERSION,
+            userAgent = visionOsUserAgent(),
+            device = VISIONOS_DEVICE,
+        ),
+        TVHTML5_SIMPLY(
+            clientName = "TVHTML5_SIMPLY_EMBEDDED_PLAYER",
+            clientScreen = "EMBED",
+            numericId = 85,
+            fixedVersion = TV_SIMPLY_CLIENT_VERSION,
+            userAgent = BotGuardProtocol.USER_AGENT,
+        ),
+        WEB_REMIX(
+            clientName = "WEB_REMIX",
+            clientScreen = null,
+            numericId = 67,
+            fixedVersion = WEB_REMIX_CLIENT_VERSION,
+            userAgent = BotGuardProtocol.USER_AGENT,
+        ),
         WEB(
             clientName = "WEB",
             clientScreen = null,
             numericId = 1,
-            userAgent = BotGuardProtocol.USER_AGENT,
-        ),
-        WEB_EMBEDDED_PLAYER(
-            clientName = "WEB_EMBEDDED_PLAYER",
-            clientScreen = "EMBED",
-            numericId = 56,
+            fixedVersion = null,
             userAgent = BotGuardProtocol.USER_AGENT,
         ),
         MWEB(
             clientName = "MWEB",
             clientScreen = "WATCH",
             numericId = 2,
-            userAgent = runCatching { YoutubeParsingHelper.getAndroidUserAgent(Localization.DEFAULT) }
-                .getOrNull()
-                ?: BotGuardProtocol.USER_AGENT,
+            fixedVersion = null,
+            userAgent = MWEB_USER_AGENT,
         );
 
-        /** WEB and the embedded player share the BotGuard identity the token is minted for. */
-        val usesTokenIdentity: Boolean
-            get() = this == WEB || this == WEB_EMBEDDED_PLAYER
-
         val version: String
-            get() = when (this) {
-                WEB -> WEB_CLIENT_VERSION
-                WEB_EMBEDDED_PLAYER -> EMBEDDED_CLIENT_VERSION
-                MWEB -> runCatching { YoutubeParsingHelper.getClientVersion() }
-                    .getOrElse { WEB_CLIENT_VERSION }
-            }
+            get() = fixedVersion
+                ?: runCatching { YoutubeParsingHelper.getClientVersion() }.getOrElse { WEB_CLIENT_VERSION }
+
+        val usesTokenIdentity: Boolean
+            get() = this == WEB || this == WEB_REMIX
     }
 
     companion object {
@@ -264,19 +304,47 @@ class YouTubeDirectClient @Inject constructor(
         private const val CPN_LENGTH = 16
         private const val T_PARAMETER_LENGTH = 12
         private const val TOKEN_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
-        private val CLIENT_ORDER = listOf(InnertubeClient.WEB, InnertubeClient.WEB_EMBEDDED_PLAYER, InnertubeClient.MWEB)
+        private val CLIENT_ORDER = listOf(
+            InnertubeClient.VISIONOS,
+            InnertubeClient.TVHTML5_SIMPLY,
+            InnertubeClient.WEB_REMIX,
+            InnertubeClient.WEB,
+            InnertubeClient.MWEB,
+        )
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()
         private val json = Json { ignoreUnknownKeys = true }
         private val random = SecureRandom()
 
         private fun randomToken(length: Int): String =
             buildString(length) { repeat(length) { append(TOKEN_ALPHABET[random.nextInt(TOKEN_ALPHABET.length)]) } }
+
+        private fun visionOsUserAgent(): String =
+            runCatching { YoutubeParsingHelper.getVisionOsUserAgent(Localization.DEFAULT) }
+                .getOrNull()
+                ?: BotGuardProtocol.USER_AGENT
     }
 }
 
-// NewPipe's ClientsConstants carries the web embedded version; MWEB follows the current web version.
-private const val EMBEDDED_CLIENT_VERSION = "1.20260122.01.00"
-private const val WEB_CLIENT_VERSION = "2.20260120.01.00"
+private const val VISIONOS_CLIENT_VERSION = "1.04"
+private const val TV_SIMPLY_CLIENT_VERSION = "2.0"
+private const val WEB_REMIX_CLIENT_VERSION = "1.20260804.16.00"
+private const val WEB_CLIENT_VERSION = "2.20260805.01.00"
+private const val MWEB_USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
+        "Chrome/131.0.0.0 Mobile Safari/537.36"
+private val VISIONOS_DEVICE = ClientDevice(
+    make = "Apple",
+    model = "RealityDevice17,1",
+    osName = "visionOS",
+    osVersion = "26.6.0.23O770",
+)
+
+internal data class ClientDevice(
+    val make: String,
+    val model: String,
+    val osName: String,
+    val osVersion: String,
+)
 
 internal data class DirectAudioFormat(
     val url: String,
@@ -287,10 +355,6 @@ internal data class DirectAudioFormat(
     val isDefaultTrack: Boolean,
 )
 
-/**
- * The best plain audio format: full dynamic range over DRC, the default dub over others, then highest bitrate.
- * [preferredItag] wins when offered in full range, so a refreshed URL keeps serving the file already cached.
- */
 internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>, preferredItag: Int? = null): DirectAudioFormat? {
     val ranked = formats.sortedWith(
         compareByDescending<DirectAudioFormat> { !it.isDrc }.thenByDescending { it.isDefaultTrack }.thenByDescending { it.bitrate },

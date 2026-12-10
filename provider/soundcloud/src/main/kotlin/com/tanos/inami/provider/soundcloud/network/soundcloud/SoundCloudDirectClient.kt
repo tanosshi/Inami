@@ -7,8 +7,9 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamDeliveryMethod
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.network.SOUNDCLOUD_ORIGIN
 import com.tanos.inami.network.expiryFromUrl
-import com.tanos.inami.network.streamPlaybackHeaders
+import com.tanos.inami.network.soundCloudPlaybackHeaders
 import java.io.IOException
 import java.net.URLEncoder
 import javax.inject.Inject
@@ -28,11 +29,16 @@ import kotlinx.serialization.json.contentOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
-/**
- * SoundCloud's own v2 API, used when NewPipe's extractor finds no stream: a public track resolves fine there but its
- * transcoding list is sometimes unreadable to the extractor. The client id is the one SoundCloud embeds in its web
- * player, scraped from the site and reused until it expires.
- */
+class SoundCloudUnplayableException(message: String) : IOException(message)
+
+internal class SoundCloudHttpException(
+    val code: Int,
+    val endpoint: String,
+    retryAfterSeconds: Long?,
+) : IOException(
+    "SoundCloud: HTTP $code for $endpoint" + (retryAfterSeconds?.let { " (retry after ${it}s)" } ?: ""),
+)
+
 @Singleton
 class SoundCloudDirectClient @Inject constructor(
     private val client: OkHttpClient,
@@ -41,10 +47,24 @@ class SoundCloudDirectClient @Inject constructor(
     private val idLock = Mutex()
     @Volatile private var clientId: String? = null
     @Volatile private var clientIdFetchedAtMs = 0L
+    @Volatile private var rateLimitedUntilMs = 0L
 
     suspend fun resolve(track: RemoteTrack): StreamResult {
+        val waitMs = rateLimitedUntilMs - System.currentTimeMillis()
+        if (waitMs > 0) {
+            throw IOException("SoundCloud is limiting requests; try again in ${(waitMs / 1000).coerceAtLeast(1)} s")
+        }
         val id = clientId()
-        return runInterruptible(ioDispatcher) { resolveWith(track, id) }
+        return try {
+            runInterruptible(ioDispatcher) { resolveWith(track, id) }
+        } catch (error: SoundCloudHttpException) {
+            // A refused id is the one failure a fresh scrape fixes; anything else keeps its own meaning.
+            if (error.code != 401 && error.code != 403) throw error
+            Log.i(TAG, "SoundCloud refused client id (HTTP ${error.code}); scraping a new one")
+            invalidateClientId()
+            val fresh = clientId(forceScrape = true)
+            runInterruptible(ioDispatcher) { resolveWith(track, fresh) }
+        }
     }
 
     private fun resolveWith(track: RemoteTrack, id: String): StreamResult {
@@ -52,30 +72,33 @@ class SoundCloudDirectClient @Inject constructor(
         val json = getJson("$API/resolve?url=${urlEncode(trackUrl)}&client_id=$id")
         val policy = json.string("policy")
         val streamable = json.boolean("streamable") != false
-        if (!streamable || policy.equals("BLOCK", ignoreCase = true)) {
-            throw IOException("SoundCloud: \\\"$trackUrl\\\" is not streamable (policy=${policy ?: "none"})")
+        // SNIP is a 30 s Go+ preview: playing it looks like a broken song, so it takes the stand-in path instead.
+        if (!streamable || policy.equals("BLOCK", ignoreCase = true) || policy.equals("SNIP", ignoreCase = true)) {
+            throw SoundCloudUnplayableException(
+                "SoundCloud: \"$trackUrl\" is not streamable (policy=${policy ?: "none"}, streamable=$streamable)",
+            )
         }
         val transcodings = (json["media"] as? JsonObject)?.get("transcodings") as? JsonArray ?: JsonArray(emptyList())
         val candidates = transcodings.mapNotNull { (it as? JsonObject)?.toTranscoding() }
-        val chosen = selectTranscoding(candidates)
-            ?: throw IOException(
-                "SoundCloud: no audio transcoding in \\\"$trackUrl\\\" " +
+        val chosen = selectSoundCloudTranscoding(candidates)
+            ?: throw SoundCloudUnplayableException(
+                "SoundCloud: no playable transcoding in \"$trackUrl\" " +
                     "(${transcodings.size} offered, policy=${policy ?: "none"}, streamable=$streamable)",
             )
-        val media = getJson("${chosen.url}${if ('?' in chosen.url) '&' else '?'}client_id=$id")
+        val media = getJson(mediaEndpoint(chosen, id, json.string("track_authorization")))
         val streamUrl = media.string("url")?.takeIf { it.startsWith("http") }
-            ?: throw IOException("SoundCloud: transcoding returned no media URL for \\\"$trackUrl\\\"")
+            ?: throw IOException("SoundCloud: transcoding returned no media URL for \"$trackUrl\"")
         Log.i(
             TAG,
             "Resolved ${track.sourceId} directly: preset=${chosen.preset} protocol=${chosen.protocol} " +
-                "mime=${chosen.mimeType}",
+                "mime=${chosen.mimeType} snipped=${chosen.snipped}",
         )
         return StreamResult(
             url = streamUrl,
             mimeType = chosen.mimeType,
             deliveryMethod = if (chosen.protocol == "hls") StreamDeliveryMethod.HLS else StreamDeliveryMethod.PROGRESSIVE_HTTP,
             bitrateKbps = chosen.bitrateKbps,
-            httpHeaders = streamPlaybackHeaders(),
+            httpHeaders = soundCloudPlaybackHeaders(),
             expiresAtMillis = expiryFromUrl(streamUrl),
             backend = StreamSource.SOUNDCLOUD,
             artist = (json["user"] as? JsonObject)?.string("username"),
@@ -85,15 +108,28 @@ class SoundCloudDirectClient @Inject constructor(
         )
     }
 
-    private suspend fun clientId(): String {
+    private fun mediaEndpoint(chosen: SoundCloudTranscoding, id: String, trackAuthorization: String?): String =
+        buildString {
+            append(chosen.url)
+            append(if ('?' in chosen.url) '&' else '?')
+            append("client_id=").append(id)
+            if (!trackAuthorization.isNullOrBlank()) {
+                append("&track_authorization=").append(urlEncode(trackAuthorization))
+            }
+        }
+
+    private suspend fun clientId(forceScrape: Boolean = false): String {
         freshClientId()?.let { return it }
         return idLock.withLock {
             freshClientId()?.let { return@withLock it }
-            // NewPipe already keeps a working id (the same one its resolve call uses); scraping is the last resort.
-            val fromNewPipe = runCatching {
-                NewPipeInitializer.ensureInitialized(client)
-                SoundcloudParsingHelper.clientId()
-            }.getOrNull()
+            val fromNewPipe = if (forceScrape) {
+                null
+            } else {
+                runCatching {
+                    NewPipeInitializer.ensureInitialized(client)
+                    SoundcloudParsingHelper.clientId()
+                }.getOrNull()
+            }
             val id = fromNewPipe?.takeIf { it.isNotBlank() } ?: scrapeClientId()
             if (id == null) {
                 throw IOException("SoundCloud: could not obtain an API client id")
@@ -108,12 +144,26 @@ class SoundCloudDirectClient @Inject constructor(
     private fun freshClientId(): String? =
         clientId?.takeIf { System.currentTimeMillis() - clientIdFetchedAtMs < CLIENT_ID_TTL_MS }
 
+    private fun invalidateClientId() {
+        clientId = null
+        clientIdFetchedAtMs = 0L
+    }
+
+    /**
+     * The id lives in the page's hydration blob or, when that is absent, in one of the player's JS bundles. The
+     * homepage alone does not carry it, and a bundle is read as a bounded range so a 2 MB file is not downloaded.
+     */
     private fun scrapeClientId(): String? {
-        val pages = listOf("https://soundcloud.com/", "https://soundcloud.com/discover")
-        for (page in pages) {
-            val html = runCatching { getText(page) }.getOrNull() ?: continue
-            CLIENT_ID_PATTERNS.firstNotNullOfOrNull { pattern -> pattern.find(html)?.groupValues?.get(1) }
-                ?.let { return it }
+        val html = runCatching { getText(HOME) }.getOrNull()
+        if (html != null) {
+            HYDRATION_ID.find(html)?.groupValues?.getOrNull(1)?.let { return it }
+            val scripts = SCRIPT_SRC.findAll(html).map { it.groupValues[1] }.toList().asReversed()
+            for (src in scripts) {
+                val absolute = if (src.startsWith("//")) "https:$src" else src
+                val js = runCatching { getText(absolute, range = "bytes=0-50000") }.getOrNull() ?: continue
+                CLIENT_ID_PATTERNS.firstNotNullOfOrNull { pattern -> pattern.find(js)?.groupValues?.getOrNull(1) }
+                    ?.let { return it }
+            }
         }
         return null
     }
@@ -124,76 +174,65 @@ class SoundCloudDirectClient @Inject constructor(
             ?: throw IOException("SoundCloud: unexpected response for ${url.substringBefore('?')}")
     }
 
-    private fun getText(url: String): String {
-        val request = Request.Builder()
+    private fun getText(url: String, range: String? = null): String {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Accept", "application/json, text/html;q=0.9")
             .header("Accept-Language", "en-US,en;q=0.9")
-            .build()
-        return client.newCall(request).execute().use { response ->
+            .header("Referer", "$SOUNDCLOUD_ORIGIN/")
+        if (range != null) builder.header("Range", range)
+        return client.newCall(builder.build()).execute().use { response ->
             if (!response.isSuccessful) {
-                if (response.code == 401 || response.code == 403) {
-                    clientId = null
-                    clientIdFetchedAtMs = 0L
+                if (response.code == 401 || response.code == 403) invalidateClientId()
+                val retryAfter = response.header("Retry-After")?.toLongOrNull()
+                if (response.code == 429) {
+                    rateLimitedUntilMs = System.currentTimeMillis() + (retryAfter ?: DEFAULT_RATE_LIMIT_SECONDS) * 1000L
                 }
-                throw IOException("SoundCloud: HTTP ${response.code} for ${url.substringBefore('?')}")
+                throw SoundCloudHttpException(response.code, url.substringBefore('?'), retryAfter)
             }
             response.body?.string().orEmpty()
         }
     }
 
-    private data class Transcoding(
-        val url: String,
-        val preset: String,
-        val protocol: String,
-        val mimeType: String?,
-        val bitrateKbps: Int?,
-    )
-
-    private fun JsonObject.toTranscoding(): Transcoding? {
+    private fun JsonObject.toTranscoding(): SoundCloudTranscoding? {
         val url = string("url") ?: return null
         val format = this["format"] as? JsonObject ?: return null
         val protocol = format.string("protocol") ?: return null
+        if (protocol.contains("encrypted", ignoreCase = true)) return null
         if (protocol != "progressive" && protocol != "hls") return null
         val preset = string("preset").orEmpty()
         val quality = string("quality").orEmpty()
-        return Transcoding(
+        return SoundCloudTranscoding(
             url = url,
             preset = preset,
             protocol = protocol,
             mimeType = format.string("mime_type")?.substringBefore(';')?.trim(),
-            bitrateKbps = quality.takeIf { it.equals("sq", true) }?.let { 128 }
-                ?: quality.takeIf { it.equals("hq", true) }?.let { 256 },
+            bitrateKbps = when {
+                quality.equals("sq", ignoreCase = true) -> 128
+                quality.equals("hq", ignoreCase = true) -> 256
+                preset.contains("aac_160k") -> 160
+                preset.contains("aac_96k") -> 96
+                else -> null
+            },
+            snipped = boolean("snipped") == true,
         )
-    }
-
-    /** Progressive MP3 first (seeks without playlist parsing), then HLS; higher preset quality inside each. */
-    private fun selectTranscoding(candidates: List<Transcoding>): Transcoding? {
-        if (candidates.isEmpty()) return null
-        return candidates.sortedWith(
-            compareByDescending<Transcoding> { it.protocol == "progressive" }
-                .thenByDescending { presetRank(it.preset) }
-                .thenByDescending { it.mimeType == "audio/mpeg" },
-        ).firstOrNull()
-    }
-
-    private fun presetRank(preset: String): Int = when (preset) {
-        "mp3_1_0" -> 5
-        "mp3_0_0" -> 4
-        "mp3_0_1" -> 3
-        "aac_160k" -> 2
-        "opus_0_0" -> 1
-        else -> 0
     }
 
     companion object {
         private const val TAG = "SoundCloudDirect"
         private const val API = "https://api-v2.soundcloud.com"
+        private const val HOME = "$SOUNDCLOUD_ORIGIN/"
         private const val CLIENT_ID_TTL_MS = 6 * 60 * 60_000L
+        private const val DEFAULT_RATE_LIMIT_SECONDS = 60L
         private const val USER_AGENT =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Safari/537.36"
+        private val HYDRATION_ID = Regex(
+            """"apiClient".{0,200}?"id"\s*:\s*"([A-Za-z0-9]{32})"""",
+            RegexOption.DOT_MATCHES_ALL,
+        )
+        private val SCRIPT_SRC = Regex("""<script[^>]+src="((?:https?:)?//[^"]*sndcdn\.com/assets/[^"]+\.js)"""")
         private val CLIENT_ID_PATTERNS = listOf(
             Regex("""client_id\s*[:=]\s*"([A-Za-z0-9]{32})""""),
             Regex("""client_id=([A-Za-z0-9]{32})"""),
@@ -205,8 +244,8 @@ class SoundCloudDirectClient @Inject constructor(
             if (trimmed.isBlank()) return trimmed
             val absolute = when {
                 trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
-                trimmed.startsWith("/") -> "https://soundcloud.com$trimmed"
-                else -> "https://soundcloud.com/$trimmed"
+                trimmed.startsWith("/") -> "$SOUNDCLOUD_ORIGIN$trimmed"
+                else -> "$SOUNDCLOUD_ORIGIN/$trimmed"
             }
             return absolute.replace("m.soundcloud.com", "soundcloud.com").substringBefore('?').trimEnd('/')
         }
@@ -219,4 +258,38 @@ class SoundCloudDirectClient @Inject constructor(
 
         private fun JsonObject.long(key: String): Long? = (this[key] as? JsonPrimitive)?.contentOrNull?.toLongOrNull()
     }
+}
+
+internal data class SoundCloudTranscoding(
+    val url: String,
+    val preset: String,
+    val protocol: String,
+    val mimeType: String?,
+    val bitrateKbps: Int?,
+    val snipped: Boolean,
+)
+
+/**
+ * Progressive first (it seeks without playlist parsing), then the best preset. A snipped transcoding is a Go+
+ * preview, so it only counts when the track offers nothing else.
+ */
+internal fun selectSoundCloudTranscoding(candidates: List<SoundCloudTranscoding>): SoundCloudTranscoding? {
+    val full = candidates.filterNot { it.snipped }
+    if (full.isEmpty()) return null
+    return full.sortedWith(
+        compareByDescending<SoundCloudTranscoding> { it.protocol == "progressive" }
+            .thenByDescending { presetRank(it.preset) }
+            .thenByDescending { it.mimeType == "audio/mpeg" },
+    ).firstOrNull()
+}
+
+/** SoundCloud dropped MP3 and Opus URLs at the end of 2025; AAC HLS is what remains. */
+internal fun presetRank(preset: String): Int = when {
+    preset.contains("aac_160k") -> 6
+    preset.contains("aac_96k") -> 5
+    preset.contains("mp3_1_0") -> 4
+    preset.contains("mp3_0_0") -> 3
+    preset.contains("mp3_0_1") -> 2
+    preset.contains("opus") -> 1
+    else -> 0
 }

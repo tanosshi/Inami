@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.model.StreamSource
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,25 @@ class StreamUrlCacheRulesTest {
     fun `a URL without an expiry only lives a short while`() {
         assertTrue(isStreamUrlFresh(null, storedAtMillis = 0L, nowMillis = 60_000L, playForMs = 0L))
         assertFalse(isStreamUrlFresh(null, storedAtMillis = 0L, nowMillis = 60 * 60_000L, playForMs = 0L))
+    }
+
+    @Test
+    fun `a soundcloud URL without an expiry is only trusted for three minutes`() {
+        assertTrue(isStreamUrlFresh(null, storedAtMillis = 0L, nowMillis = 60_000L, playForMs = 0L, StreamSource.SOUNDCLOUD))
+        assertFalse(isStreamUrlFresh(null, storedAtMillis = 0L, nowMillis = 5 * 60_000L, playForMs = 0L, StreamSource.SOUNDCLOUD))
+    }
+
+    @Test
+    fun `a soundcloud URL older than four minutes is stale even with a long expiry`() {
+        assertFalse(
+            isStreamUrlFresh(
+                expiresAtMillis = 60 * 60_000L,
+                storedAtMillis = 0L,
+                nowMillis = 5 * 60_000L,
+                playForMs = 0L,
+                backend = StreamSource.SOUNDCLOUD,
+            ),
+        )
     }
 
     @Test

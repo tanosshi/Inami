@@ -58,7 +58,7 @@ serialization = "1.7.3"
 # --- Metadata / tags / extractors ---
 jaudiotagger = "2.3.15"
 youtubedl = "0.18.1"
-newpipe = "v0.26.3"
+newpipe = "v0.27.1"
 
 # --- Optional (gated, off by default) ---
 aboutLibraries = "15.3.0"

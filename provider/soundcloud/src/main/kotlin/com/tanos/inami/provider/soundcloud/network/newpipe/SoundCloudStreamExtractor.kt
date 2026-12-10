@@ -9,8 +9,9 @@ import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.visibleTextOrNull
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.provider.soundcloud.network.soundcloud.SoundCloudDirectClient
+import com.tanos.inami.provider.soundcloud.network.soundcloud.SoundCloudUnplayableException
 import com.tanos.inami.network.expiryFromUrl
-import com.tanos.inami.network.streamPlaybackHeaders
+import com.tanos.inami.network.soundCloudPlaybackHeaders
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
 import okhttp3.OkHttpClient
@@ -62,6 +63,9 @@ class SoundCloudStreamExtractor @Inject constructor(
         // The v2 API reads the same public track, but keeps every transcoding the extractor may drop.
         try {
             return directClient.resolve(track)
+        } catch (unplayable: SoundCloudUnplayableException) {
+            // NewPipe reads the same policy and fails the same way; the stand-in should start now, not after it.
+            throw unplayable
         } catch (cancel: kotlinx.coroutines.CancellationException) {
             throw cancel
         } catch (error: Exception) {
@@ -69,6 +73,9 @@ class SoundCloudStreamExtractor @Inject constructor(
         }
         return runInterruptible(ioDispatcher) { resolveWithNewPipe(track) }
     }
+
+    override suspend fun resolveFallback(track: RemoteTrack): StreamResult =
+        runInterruptible(ioDispatcher) { resolveWithNewPipe(track) }
 
     private fun resolveWithNewPipe(track: RemoteTrack): StreamResult {
         NewPipeInitializer.ensureInitialized(client)
@@ -83,7 +90,7 @@ class SoundCloudStreamExtractor @Inject constructor(
             deliveryMethod = best.deliveryMethod,
             bitrateKbps = best.bitrateKbps,
             isLossless = best.isLossless,
-            httpHeaders = streamPlaybackHeaders(),
+            httpHeaders = soundCloudPlaybackHeaders(),
             expiresAtMillis = expiryFromUrl(best.url),
             backend = StreamSource.SOUNDCLOUD,
             artist = info.uploaderName?.visibleTextOrNull(),
@@ -138,7 +145,6 @@ private fun isHttpUrl(value: String): Boolean =
 
 private const val BITRATE_QUALITY_BUCKET_KBPS = 32
 
-/** The uploader and track path, "artist/track": a track name alone repeats across uploaders. */
 private fun String.soundCloudId(): String =
     substringBefore('?')
         .trimEnd('/')
