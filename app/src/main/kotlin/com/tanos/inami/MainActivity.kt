@@ -36,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.feature.shell.InamiAppContent
+import com.tanos.inami.playback.UserInteractionClock
 import com.tanos.inami.remote.android.RemoteHostController
 import com.tanos.inami.remote.android.pairingAccessDescription
 import androidx.compose.runtime.CompositionLocalProvider
@@ -76,7 +77,13 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var externalPlayback: Lazy<ExternalPlayback>
     @Inject lateinit var qrScanner: Optional<QrCodeScanner>
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var interactionClock: UserInteractionClock
     private val notificationAction = mutableStateOf<String?>(null)
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        interactionClock.mark()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(

@@ -20,5 +20,9 @@ class SleepTimerViewModel @Inject constructor(
 
     fun extend(extraMs: Long) = controller.extend(extraMs)
 
+    fun pause() = controller.pause()
+
+    fun resume() = controller.resume()
+
     fun cancel() = controller.cancel()
 }

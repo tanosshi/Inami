@@ -45,6 +45,7 @@ class AutomaticSleepTimerEngine(
     private val sleepTimer: SleepTimerController,
     private val settingsRepository: SettingsRepository,
     private val scope: CoroutineScope,
+    private val interactionClock: UserInteractionClock,
     private val isCrossfadeAdvance: () -> Boolean = { false },
 ) {
     private data class Config(
@@ -77,6 +78,9 @@ class AutomaticSleepTimerEngine(
     private var lastAutoTriggerAtMs = 0L
     private var cooldownUntilMs = 0L
     private var lastTriggeredWindowKey = Long.MIN_VALUE
+    private var lastTransitionMediaId: String? = null
+    private var lastTransitionAtMs = 0L
+    private val prefs by lazy { context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE) }
 
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -108,6 +112,12 @@ class AutomaticSleepTimerEngine(
 
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+            val now = SystemClock.elapsedRealtime()
+            val mediaId = mediaItem?.mediaId
+            val duplicate = mediaId != null && mediaId == lastTransitionMediaId && now - lastTransitionAtMs < DUPLICATE_TRANSITION_MS
+            lastTransitionMediaId = mediaId
+            lastTransitionAtMs = now
+            if (duplicate) return
             when (reason) {
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> autoStreak++
                 Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> autoStreak++
@@ -164,6 +174,7 @@ class AutomaticSleepTimerEngine(
         val keyguardManager = context.getSystemService(KeyguardManager::class.java)
         if (keyguardManager?.isKeyguardLocked == true) lockedSinceMs = now
 
+        lastTriggeredWindowKey = prefs.getLong(KEY_BEDTIME_WINDOW, Long.MIN_VALUE)
         player.addListener(playerListener)
         settingsJob = settingsRepository.observeSettings()
             .map {
@@ -251,6 +262,7 @@ class AutomaticSleepTimerEngine(
         )
         if (windowKey == lastTriggeredWindowKey) return
         lastTriggeredWindowKey = windowKey
+        prefs.edit().putLong(KEY_BEDTIME_WINDOW, windowKey).apply()
         trigger(current, "bedtime window (bedtime=${current.bedtimeMinutes}min)")
     }
 
@@ -289,9 +301,8 @@ class AutomaticSleepTimerEngine(
         AutomaticSleepTimerInactivityCheck.SCREEN_OFF_10_MIN ->
             screenOffSinceMs != 0L && now - screenOffSinceMs >= 10 * MINUTE_MS
         AutomaticSleepTimerInactivityCheck.NO_TOUCH_INPUT_15_MIN ->
-            // Proxy: global touch monitoring needs an accessibility service; use the latest
-            // screen-on/unlock/manual-playback interaction instead.
-            now - lastInteractionMs >= 15 * MINUTE_MS
+            // Touches outside Inami need an accessibility service; screen-on, unlock and manual
+            now - maxOf(lastInteractionMs, interactionClock.lastInteractionMs) >= 15 * MINUTE_MS
         AutomaticSleepTimerInactivityCheck.LOW_MOTION ->
             sensorRegistered && now - stillSinceMs >= 10 * MINUTE_MS
         AutomaticSleepTimerInactivityCheck.DO_NOT_DISTURB_ON ->
@@ -308,7 +319,7 @@ class AutomaticSleepTimerEngine(
     private fun trigger(current: Config, reason: String) {
         Log.i(TAG, "automatic sleep timer pausing playback: $reason")
         lastAutoTriggerAtMs = SystemClock.elapsedRealtime()
-        sleepTimer.start(durationMs = 0L, fadeOut = current.fadeOut)
+        sleepTimer.pauseNow(fadeOut = current.fadeOut)
     }
 
     private fun registerReceivers() {
@@ -372,6 +383,9 @@ class AutomaticSleepTimerEngine(
         const val RESUME_COOLDOWN_MS = 30 * MINUTE_MS
         const val GRAVITY_MS2 = 9.81f
         const val MOTION_THRESHOLD_MS2 = 1.2f
+        const val DUPLICATE_TRANSITION_MS = 2_000L
+        const val PREFS_NAME = "automatic_sleep_timer"
+        const val KEY_BEDTIME_WINDOW = "last_bedtime_window"
 
         val HEADPHONE_DEVICE_TYPES: Set<Int> = buildSet {
             add(AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
@@ -379,6 +393,10 @@ class AutomaticSleepTimerEngine(
             add(AudioDeviceInfo.TYPE_USB_HEADSET)
             add(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
             add(AudioDeviceInfo.TYPE_BLUETOOTH_SCO)
+            add(AudioDeviceInfo.TYPE_USB_DEVICE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                add(AudioDeviceInfo.TYPE_HEARING_AID)
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 add(AudioDeviceInfo.TYPE_BLE_HEADSET)
             }

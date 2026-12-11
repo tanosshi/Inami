@@ -409,6 +409,10 @@ class PlayerViewModel @Inject constructor(
         sleepTimerController.extend(extraMs)
     }
 
+    fun pauseSleepTimer() = sleepTimerController.pause()
+
+    fun resumeSleepTimer() = sleepTimerController.resume()
+
     fun cancelSleepTimer() {
         telemetryRepository.record("sleepTimer", "cancel")
         sleepTimerController.cancel()

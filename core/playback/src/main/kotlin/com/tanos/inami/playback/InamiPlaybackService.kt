@@ -78,6 +78,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
 
     @Inject lateinit var playerFactory: InamiPlayerFactory
     @Inject lateinit var sleepTimer: SleepTimerControllerImpl
+    @Inject lateinit var interactionClock: UserInteractionClock
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
     @Inject lateinit var loudnessProbe: LoudnessProbe
@@ -221,6 +222,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             sleepTimer = sleepTimer,
             settingsRepository = settingsRepository,
             scope = serviceScope,
+            interactionClock = interactionClock,
             isCrossfadeAdvance = { crossfade?.isAdvancing == true },
         ).also { it.start() }
         observeWindDown()

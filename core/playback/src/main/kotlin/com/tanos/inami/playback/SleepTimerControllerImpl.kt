@@ -31,6 +31,7 @@ class SleepTimerControllerImpl @Inject constructor(
     @Volatile private var endAtUptimeMs: Long = 0L
     @Volatile private var fadeOut: Boolean = true
     @Volatile private var pauseAtEndOfTrack: Boolean = false
+    @Volatile private var pausing: Boolean = false
 
     private val _state = MutableStateFlow<SleepTimerState>(SleepTimerState.Inactive)
     override val state = _state.asStateFlow()
@@ -65,6 +66,15 @@ class SleepTimerControllerImpl @Inject constructor(
         }
     }
 
+    override fun pauseNow(fadeOut: Boolean) {
+        if (pausing) return
+        cancel()
+        this.fadeOut = fadeOut
+        job = scope.launch {
+            withContext(mainDispatcher) { if (fadeOut) fadeAndPause() else player?.pause() }
+        }
+    }
+
     /** A song that ends within a few minutes is played to its end instead of being cut off mid-phrase. */
     private fun shouldFinishSong(): Boolean {
         val active = player ?: return false
@@ -79,9 +89,23 @@ class SleepTimerControllerImpl @Inject constructor(
         _state.value = SleepTimerState.EndOfTrack
     }
 
+    override fun pause() {
+        if (_state.value !is SleepTimerState.Running) return
+        job?.cancel()
+        job = null
+        _state.value = SleepTimerState.Paused((endAtUptimeMs - System.currentTimeMillis()).coerceAtLeast(0L))
+    }
+
+    override fun resume() {
+        val paused = _state.value as? SleepTimerState.Paused ?: return
+        start(paused.remainingMs, fadeOut)
+    }
+
     override fun extend(extraMs: Long) {
         val current = _state.value
-        if (current is SleepTimerState.Running) {
+        if (current is SleepTimerState.Paused) {
+            _state.value = SleepTimerState.Paused(current.remainingMs + extraMs)
+        } else if (current is SleepTimerState.Running) {
             endAtUptimeMs += extraMs
             _state.value = SleepTimerState.Running(
                 endAtUptimeMs,
@@ -123,14 +147,19 @@ class SleepTimerControllerImpl @Inject constructor(
 
     private suspend fun fadeAndPause() {
         val p = player ?: return
-        var v = p.volume
-        while (v > FADE_STEP) {
-            v -= FADE_STEP
-            p.volume = v.coerceAtLeast(0f)
-            delay(FADE_INTERVAL_MS)
+        pausing = true
+        try {
+            var v = p.volume
+            while (v > FADE_STEP) {
+                v -= FADE_STEP
+                p.volume = v.coerceAtLeast(0f)
+                delay(FADE_INTERVAL_MS)
+            }
+            p.pause()
+        } finally {
+            p.volume = 1f
+            pausing = false
         }
-        p.pause()
-        p.volume = 1f
     }
 
     private companion object {

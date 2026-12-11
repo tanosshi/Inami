@@ -690,6 +690,8 @@ fun SettingsRoute(
             onStartDuration = { sleepTimerViewModel.start(it); showSleepSheet = false },
             onStartEndOfTrack = { sleepTimerViewModel.startEndOfTrack(); showSleepSheet = false },
             onExtend = sleepTimerViewModel::extend,
+            onPause = sleepTimerViewModel::pause,
+            onResume = sleepTimerViewModel::resume,
             onCancel = { sleepTimerViewModel.cancel(); showSleepSheet = false },
             onDismiss = { showSleepSheet = false },
         )

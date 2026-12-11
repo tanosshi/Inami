@@ -60,6 +60,28 @@ class SleepTimerControllerImplTest {
     }
 
     @Test
+    fun pause_freezesRemainingAndResumeRunsItOut() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val timer = controller(dispatcher)
+
+        timer.start(durationMs = 60_000, fadeOut = false)
+        runCurrent()
+        timer.pause()
+        val paused = timer.state.value as SleepTimerState.Paused
+        assertTrue(paused.remainingMs in 1..60_000)
+
+        timer.extend(5_000)
+        assertEquals(paused.remainingMs + 5_000, (timer.state.value as SleepTimerState.Paused).remainingMs)
+
+        timer.resume()
+        runCurrent()
+        assertTrue("expected Running", timer.state.value is SleepTimerState.Running)
+
+        timer.cancel()
+        assertEquals(SleepTimerState.Inactive, timer.state.value)
+    }
+
+    @Test
     fun extend_isNoOpWhenInactive() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val timer = controller(dispatcher)
