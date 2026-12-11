@@ -76,14 +76,6 @@ class AndroidMetadataService @Inject constructor(
         fileApplyController.start()
     }
 
-    override fun scanHigherQuality() {
-        // Not implemented on Android yet
-    }
-
-    override fun refreshInspector() {
-        // Not implemented on Android yet
-    }
-
     override fun skipCurrent() {
         repository.skipCurrent()
     }
@@ -115,6 +107,5 @@ class AndroidMetadataService @Inject constructor(
     }
 
     override fun close() {
-        // No-op
     }
 }

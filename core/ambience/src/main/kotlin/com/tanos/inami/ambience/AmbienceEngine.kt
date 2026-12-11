@@ -32,10 +32,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.PI
@@ -53,6 +55,7 @@ internal class AmbienceEngine @Inject constructor(
     private val settingsRepository: SettingsRepository,
     externalAudioManager: ExternalAudioManager,
     private val telemetry: TelemetryRepository,
+    private val shortcuts: AmbienceShortcuts,
 ) : AmbienceController, AmbienceToggle, PlaybackSessionListener {
 
     private class Deck(val player: ExoPlayer) {
@@ -81,6 +84,12 @@ internal class AmbienceEngine @Inject constructor(
 
     init {
         scope.launch { state.collect(::recordTransition) }
+        scope.launch {
+            state.map { current -> current.sound.takeIf { current.status == AmbienceStatus.PLAYING } }
+                .distinctUntilChanged()
+                .filterNotNull()
+                .collect { sound -> withContext(Dispatchers.IO) { shortcuts.record(sound) } }
+        }
     }
 
     private fun recordTransition(state: AmbienceState) {
@@ -314,7 +323,6 @@ internal class AmbienceEngine @Inject constructor(
         if (active && _state.value.status != AmbienceStatus.STOPPED) stop()
     }
 
-    /** Applies media, call and settings changes while Ambience is on: hold, resume, or move between volume levels. */
     private fun reconcile() {
         val current = _state.value
         if (!current.isOn) return
@@ -498,7 +506,6 @@ internal class AmbienceEngine @Inject constructor(
         }
     }
 
-    /** One step of fades and clip scheduling; null once there is nothing left to do. */
     private fun tick(): Long? {
         val now = SystemClock.elapsedRealtime()
         val elapsed = (now - lastTickMs).coerceIn(0L, MAX_TICK_GAP_MS)

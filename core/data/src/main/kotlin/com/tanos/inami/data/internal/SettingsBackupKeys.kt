@@ -58,11 +58,10 @@ internal object SettingsBackupKeys {
         add(player, Kind.STRING_SET, "like_actions")
 
         val playback = BackupSettingsGroup.PLAYBACK
-        add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "crossfade_curve",
-            "volume_normalization_strength", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience")
+        add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience")
         add(playback, Kind.BOOLEAN, "skip_silence", "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
             "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")
-        add(playback, Kind.FLOAT, "pre_amp_db", "custom_crossfade_curve_strength")
+        add(playback, Kind.FLOAT, "pre_amp_db")
         add(playback, Kind.INT, "auto_sleep_timer_bedtime_minutes", "crossfade_duration_ms")
         add(playback, Kind.STRING_SET, "auto_sleep_timer_inactivity_checks")
 

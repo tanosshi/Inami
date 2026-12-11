@@ -107,11 +107,11 @@ class SettingsSearchIndexTest {
     }
 
     @Test
-    fun `missing album check is listed under networking`() {
+    fun `missing album check is listed under data and offline`() {
         val result = searchSettings("disable checking for missing album songs").first()
 
         assertEquals(SettingsSearchId.FIND_MISSING_ALBUM_SONGS, result.id)
-        assertEquals("Networking", result.section)
+        assertEquals("Data & offline", result.section)
     }
 
     @Test
@@ -120,7 +120,10 @@ class SettingsSearchIndexTest {
             SettingsSearchId.entries.toSet(),
             settingsSearchEntries.map { it.id }.toSet(),
         )
-        assertTrue(settingsSearchAliases.values.all { it.size >= MINIMUM_ALIAS_COUNT })
+        assertEquals(
+            emptyMap<SettingsSearchId, Int>(),
+            settingsSearchAliases.filterValues { it.size < MINIMUM_ALIAS_COUNT }.mapValues { it.value.size },
+        )
     }
 
     @Test

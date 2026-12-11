@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="102" height="36" viewBox="0 0 102 36">
+  <rect width="102" height="36" rx="18" fill="#EADDFF" />
+  <g transform="translate(14, 9) scale(0.75)">
+    <path fill="#21005D" d="M24 24H0V0h24L12 12Z" />
+  </g>
+  <text x="40" y="23" font-family="system-ui, -apple-system, &#39;Segoe UI&#39;, Roboto, sans-serif" font-size="14" font-weight="600" fill="#21005D" letter-spacing="0.2">Kotlin</text>
+</svg>

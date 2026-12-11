@@ -445,17 +445,21 @@ private fun InamiShellContent(
             // Time counts only while the app is on screen; leaving it closes the running tab span.
             var lastTab: String? = null
             var lastAt = SystemClock.elapsedRealtime()
-            combine(
-                snapshotFlow { backStack.topLevelRoute::class.simpleName ?: "Tab" },
-                lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
-            ) { tab, visible -> tab.takeIf { visible } }
-                .distinctUntilChanged()
-                .collect { tab ->
-                    val now = SystemClock.elapsedRealtime()
-                    lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
-                    lastTab = tab
-                    lastAt = now
-                }
+            try {
+                combine(
+                    snapshotFlow { backStack.topLevelRoute::class.simpleName ?: "Tab" },
+                    lifecycle.currentStateFlow.map { it.isAtLeast(Lifecycle.State.STARTED) }.distinctUntilChanged(),
+                ) { tab, visible -> tab.takeIf { visible } }
+                    .distinctUntilChanged()
+                    .collect { tab ->
+                        val now = SystemClock.elapsedRealtime()
+                        lastTab?.let { telemetryViewModel.tabTime(it, now - lastAt) }
+                        lastTab = tab
+                        lastAt = now
+                    }
+            } finally {
+                lastTab?.let { telemetryViewModel.tabTime(it, SystemClock.elapsedRealtime() - lastAt) }
+            }
         }
         LaunchedEffect(telemetryViewModel) {
             snapshotFlow { backStack.currentTop }.collect { top ->

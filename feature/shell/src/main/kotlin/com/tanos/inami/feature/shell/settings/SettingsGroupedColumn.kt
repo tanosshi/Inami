@@ -465,6 +465,7 @@ internal fun SettingsNavigationRow(
     enabled: Boolean = true,
     iconContainer: Color = settingsToneColors().first,
     iconTint: Color = settingsToneColors().second,
+    leading: (@Composable () -> Unit)? = null,
     trailing: @Composable () -> Unit = {
         Icon(
             Icons.Filled.ChevronRight,
@@ -493,7 +494,7 @@ internal fun SettingsNavigationRow(
         horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Box(Modifier.alpha(if (enabled) 1f else SettingsDisabledAlpha)) {
-            SettingsIconTile(icon, iconContainer, iconTint)
+            if (leading != null) leading() else SettingsIconTile(icon, iconContainer, iconTint)
         }
         SettingsRowText(title = title, subtitle = subtitle, enabled = enabled, modifier = Modifier.weight(1f))
         Box(Modifier.alpha(if (enabled) 1f else SettingsDisabledAlpha)) { trailing() }
@@ -581,6 +582,9 @@ private val AdvancedPressedCorner = 20.dp
 internal fun SettingsAdvancedSection(
     stateKey: String,
     titles: Set<String>,
+    title: String = "Advanced",
+    subtitle: String? = null,
+    icon: ImageVector = Icons.Filled.Tune,
     content: @Composable () -> Unit,
 ) {
     val target = LocalSettingsSearchTargetTitle.current
@@ -602,7 +606,7 @@ internal fun SettingsAdvancedSection(
         animationSpec = motion.fastSpatial(),
         label = "advancedChevron",
     )
-    val countLabel = if (titles.size == 1) "1 more setting" else "${titles.size} more settings"
+    val countLabel = subtitle ?: if (titles.size == 1) "1 more setting" else "${titles.size} more settings"
     Column(Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth()) {
         Surface(
             onClick = {
@@ -621,8 +625,8 @@ internal fun SettingsAdvancedSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                SettingsIconTile(Icons.Filled.Tune, colors.tertiaryContainer, colors.onTertiaryContainer)
-                SettingsRowText(title = "Advanced", subtitle = countLabel, modifier = Modifier.weight(1f))
+                SettingsIconTile(icon, colors.tertiaryContainer, colors.onTertiaryContainer)
+                SettingsRowText(title = title, subtitle = countLabel, modifier = Modifier.weight(1f))
                 Icon(
                     Icons.Filled.ExpandMore,
                     contentDescription = null,

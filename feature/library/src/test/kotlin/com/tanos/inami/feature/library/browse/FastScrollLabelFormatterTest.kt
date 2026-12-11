@@ -4,6 +4,8 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongPlayCount
 import java.util.Locale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FastScrollLabelFormatterTest {
@@ -47,9 +49,19 @@ class FastScrollLabelFormatterTest {
         assertEquals(0f, fastScrollFraction(0, 100), 0f)
         assertEquals(1f, fastScrollFraction(99, 100), 0f)
         assertEquals(4, closestItemIndex(lazyIndex = 5, itemCount = 10) { it + 1 })
-        assertEquals(0f, fastScrollThumbX(4f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
-        assertEquals(-14f, fastScrollThumbX(28f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
-        assertEquals(-36f, fastScrollThumbX(200f, laneWidthPx = 56f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(0f, fastScrollThumbX(4f, trackWidthPx = 400f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(-22f, fastScrollThumbX(28f, trackWidthPx = 400f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(-244f, fastScrollThumbX(250f, trackWidthPx = 400f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+        assertEquals(-388f, fastScrollThumbX(900f, trackWidthPx = 400f, thumbWidthPx = 8f, insetPx = 2f), 0f)
+
+        assertFalse(fastScrollPreviewFlipped(100f, 120f, 40f, 400f, 8f, 16f, flipped = false))
+        assertTrue(fastScrollPreviewFlipped(250f, 120f, 40f, 400f, 8f, 16f, flipped = false))
+        assertTrue(fastScrollPreviewFlipped(230f, 120f, 40f, 400f, 8f, 16f, flipped = true))
+        assertFalse(fastScrollPreviewFlipped(200f, 120f, 40f, 400f, 8f, 16f, flipped = true))
+
+        assertEquals(-46f, fastScrollPreviewX(0f, 6f, 120f, 40f, side = 0f), 0f)
+        assertEquals(0f, fastScrollPreviewX(0f, 6f, 120f, 40f, side = 1f), 0f)
+        assertEquals(-140f, fastScrollPreviewX(-294f, 6f, 120f, 40f, side = 1f), 0f)
     }
 
     private fun label(

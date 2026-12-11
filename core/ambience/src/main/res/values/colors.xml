@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ambience_shortcut_background">#EEE7C9</color>
+    <color name="ambience_shortcut_glyph">#3A3420</color>
+</resources>

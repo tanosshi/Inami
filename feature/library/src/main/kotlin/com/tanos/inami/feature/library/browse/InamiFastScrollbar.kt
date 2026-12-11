@@ -74,6 +74,9 @@ private const val HapticMinIntervalMillis = 40L
 private val FastScrollEdgeWidth = 56.dp
 private val FastScrollThumbInset = 2.dp
 private val FastScrollThumbDragWidth = 8.dp
+private val FastScrollPreviewFingerGap = 40.dp
+private val FastScrollPreviewEdgeMargin = 8.dp
+private val FastScrollPreviewFlipHysteresis = 16.dp
 
 private data class FastScrollPreview(
     val index: Int,
@@ -169,7 +172,8 @@ private fun <T> FastScrollbarEngine(
     var dragX by remember { mutableFloatStateOf(0f) }
     val settleX = remember { Animatable(0f) }
     var trackHeightPx by remember { mutableFloatStateOf(0f) }
-    var laneWidthPx by remember { mutableFloatStateOf(0f) }
+    var previewWidthPx by remember { mutableFloatStateOf(0f) }
+    var previewFlipped by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<FastScrollPreview?>(null) }
     var isDragging by remember { mutableStateOf(false) }
     var lastDragIndex by remember { mutableIntStateOf(currentItemIndex) }
@@ -265,9 +269,19 @@ private fun <T> FastScrollbarEngine(
     val bottomPadding = contentPadding.calculateBottomPadding()
     val topPaddingPx = with(density) { topPadding.toPx() }
     val edgeWidthPx = with(density) { FastScrollEdgeWidth.toPx() }
+    val previewGapPx = with(density) { FastScrollPreviewFingerGap.toPx() }
+    val previewMarginPx = with(density) { FastScrollPreviewEdgeMargin.toPx() }
+    val previewHysteresisPx = with(density) { FastScrollPreviewFlipHysteresis.toPx() }
+    val thumbRestCenterPx = thumbInsetPx + thumbDragWidthPx / 2f
+    val previewSide by animateFloatAsState(
+        targetValue = if (previewFlipped) 1f else 0f,
+        animationSpec = motion.fastSpatial(),
+        label = "fast scroll preview side",
+    )
     val gestureModifier = if (isActive) {
         Modifier.pointerInput(items.size, firstKey, lastKey, layoutDirection, topPadding, motion.speed, motion.calm) {
-            val trailingEdgeStart = size.width.toFloat() - edgeWidthPx
+            val trackWidthPx = size.width.toFloat()
+            val trailingEdgeStart = trackWidthPx - edgeWidthPx
             val touchSlop = viewConfiguration.touchSlop
             awaitEachGesture {
                 val down = awaitFirstDown(
@@ -304,13 +318,22 @@ private fun <T> FastScrollbarEngine(
                             LayoutDirection.Ltr -> size.width - change.position.x
                             LayoutDirection.Rtl -> change.position.x
                         }
-                        val laneOffset = fastScrollThumbX(
+                        dragX = fastScrollThumbX(
                             fingerXFromEdge = fingerXFromEdge,
-                            laneWidthPx = laneWidthPx.takeIf { it > 0f } ?: edgeWidthPx,
+                            trackWidthPx = trackWidthPx,
                             thumbWidthPx = thumbDragWidthPx,
                             insetPx = thumbInsetPx,
                         )
-                        dragX = if (layoutDirection == LayoutDirection.Ltr) laneOffset else -laneOffset
+                        val flipped = fastScrollPreviewFlipped(
+                            thumbCenterFromEdge = thumbRestCenterPx - dragX,
+                            previewWidthPx = previewWidthPx,
+                            gapPx = previewGapPx,
+                            trackWidthPx = trackWidthPx,
+                            marginPx = previewMarginPx,
+                            hysteresisPx = previewHysteresisPx,
+                            flipped = previewFlipped,
+                        )
+                        if (flipped != previewFlipped) previewFlipped = flipped
                         scrollFromY(change.position.y - topPaddingPx, fromDrag = true)
                     }
                 } finally {
@@ -336,10 +359,7 @@ private fun <T> FastScrollbarEngine(
                 .padding(top = topPadding, bottom = bottomPadding)
                 .width(FastScrollEdgeWidth)
                 .fillMaxHeight()
-                .onSizeChanged {
-                    trackHeightPx = it.height.toFloat()
-                    laneWidthPx = it.width.toFloat()
-                }
+                .onSizeChanged { trackHeightPx = it.height.toFloat() }
                 .semantics {
                     contentDescription = "Fast scroll"
                     stateDescription = previewLabel ?: items.getOrNull(currentItemIndex)?.let {
@@ -393,12 +413,18 @@ private fun <T> FastScrollbarEngine(
                     },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .offset(x = (-16).dp)
+                    .onSizeChanged { previewWidthPx = it.width.toFloat() }
                     .offset {
                         val previewHeight = with(density) { 44.dp.toPx() }
                         val centered = thumbOffset + (thumbHeightPx - previewHeight) / 2f
                         IntOffset(
-                            thumbOffsetX(),
+                            fastScrollPreviewX(
+                                thumbX = thumbOffsetX().toFloat(),
+                                thumbRestCenterPx = thumbRestCenterPx,
+                                previewWidthPx = previewWidthPx,
+                                gapPx = previewGapPx,
+                                side = previewSide,
+                            ).roundToInt(),
                             centered.coerceIn(0f, (trackHeightPx - previewHeight).coerceAtLeast(0f)).roundToInt(),
                         )
                     },
@@ -448,18 +474,48 @@ fun fastScrollFraction(index: Int, itemCount: Int): Float {
     return index.coerceIn(0, itemCount - 1).toFloat() / (itemCount - 1)
 }
 
-/** Offset of the pill from its resting trailing position while a finger holds it; never positive. */
+/**
+ * Offset of the pill from its resting trailing spot so its centre sits under the finger anywhere across the track;
+ * never positive. Negative moves toward the start edge; `Modifier.offset` mirrors it in RTL.
+ */
 fun fastScrollThumbX(
     fingerXFromEdge: Float,
-    laneWidthPx: Float,
+    trackWidthPx: Float,
     thumbWidthPx: Float,
     insetPx: Float,
 ): Float {
-    if (laneWidthPx <= 0f) return 0f
-    val restingLeft = insetPx + thumbWidthPx
-    val maxLeft = (laneWidthPx - insetPx - thumbWidthPx).coerceAtLeast(restingLeft)
-    val left = (fingerXFromEdge - thumbWidthPx / 2f).coerceIn(restingLeft, maxLeft)
-    return restingLeft - left
+    if (trackWidthPx <= 0f) return 0f
+    val restingCenter = insetPx + thumbWidthPx / 2f
+    val maxCenter = (trackWidthPx - restingCenter).coerceAtLeast(restingCenter)
+    return restingCenter - fingerXFromEdge.coerceIn(restingCenter, maxCenter)
+}
+
+/** Whether the preview sits on the edge side of the finger because the start side has no room; [hysteresisPx] stops flicker at the boundary. */
+fun fastScrollPreviewFlipped(
+    thumbCenterFromEdge: Float,
+    previewWidthPx: Float,
+    gapPx: Float,
+    trackWidthPx: Float,
+    marginPx: Float,
+    hysteresisPx: Float,
+    flipped: Boolean,
+): Boolean {
+    val needed = thumbCenterFromEdge + gapPx + previewWidthPx
+    val limit = trackWidthPx - marginPx
+    return if (flipped) needed > limit - hysteresisPx else needed > limit
+}
+
+fun fastScrollPreviewX(
+    thumbX: Float,
+    thumbRestCenterPx: Float,
+    previewWidthPx: Float,
+    gapPx: Float,
+    side: Float,
+): Float {
+    val center = thumbRestCenterPx - thumbX
+    val startSide = -(center + gapPx)
+    val edgeSide = minOf(0f, -(center - gapPx - previewWidthPx))
+    return startSide + (edgeSide - startSide) * side
 }
 
 fun closestItemIndex(

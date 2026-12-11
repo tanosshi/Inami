@@ -33,8 +33,6 @@ interface MetadataService : AutoCloseable {
     fun cancel()
     fun endEnrichment() {}
     fun applyToFiles()
-    fun scanHigherQuality()
-    fun refreshInspector()
     
     fun skipCurrent() {}
     fun restartEnrichment() {}

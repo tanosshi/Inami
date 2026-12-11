@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.appFontFamily
@@ -272,6 +273,10 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
     val motion = InamiMotion.current
     var draft by remember { mutableStateOf<Float?>(null) }
     var showCustomDialog by remember { mutableStateOf(false) }
+    // The stored value arrives after the write, so keep the draft until it lands instead of flicking back.
+    LaunchedEffect(valueDp) {
+        if (draft != null && draft?.roundToInt() == valueDp) draft = null
+    }
     val shown = draft?.roundToInt() ?: valueDp
     val sampleCorner by animateDpAsState((shown ?: DefaultRadius).coerceIn(0, MaxCustomRadius).dp, motion.fastSpatial(), label = "radiusSample")
 
@@ -313,10 +318,7 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
                 draft = raw
                 if (raw.roundToInt() != previous) haptic.infiniteScrollTick()
             },
-            onValueChangeFinished = {
-                draft?.let { onChange(it.roundToInt()) }
-                draft = null
-            },
+            onValueChangeFinished = { draft?.let { onChange(it.roundToInt()) } },
             valueRange = 0f..MaxSliderRadius.toFloat(),
             steps = MaxSliderRadius / 4 - 1,
             modifier = Modifier.padding(top = 4.dp).semantics { contentDescription = "Corner radius" },

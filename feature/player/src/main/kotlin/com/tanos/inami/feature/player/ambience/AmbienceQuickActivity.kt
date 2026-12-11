@@ -15,7 +15,6 @@ import com.tanos.inami.model.AppSettings
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
-/** The Ambience quick panel: opened by holding the Quick Settings tile or tapping the Ambience notification. */
 @AndroidEntryPoint
 class AmbienceQuickActivity : ComponentActivity() {
 
@@ -49,8 +48,8 @@ class AmbienceQuickActivity : ComponentActivity() {
         handleStart(intent)
     }
 
-    // The tile lands here when Android refused to start playback from the background; the app is visible now.
+    // The tile lands here when Android refused a background start, and launcher shortcuts land here with a sound.
     private fun handleStart(intent: Intent) {
-        if (intent.getBooleanExtra(AmbienceIntents.EXTRA_START_PLAYING, false)) viewModel.play()
+        if (intent.getBooleanExtra(AmbienceIntents.EXTRA_START_PLAYING, false)) viewModel.play(AmbienceIntents.soundOf(intent))
     }
 }

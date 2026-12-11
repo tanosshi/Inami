@@ -103,7 +103,6 @@ class LastFmLibraryImportViewModel @Inject constructor(
     }
 }
 
-/** Emits direct children of [SettingsGroupedColumn]. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun LastFmLibraryImportSettings(
@@ -162,7 +161,8 @@ internal fun LastFmLibraryImportSettings(
     ImportReveal(shown) {
         SongCountRange(config) { min, max -> viewModel.update { it.copy(minSongs = min, maxSongs = max) } }
     }
-    ImportReveal(shown) {
+    // Its rows are their own connected list, so it sits outside the settings card instead of nesting in one.
+    ImportReveal(shown, Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         ExclusionChips(
             title = "Leave out",
             description = "Never brought in",
@@ -187,10 +187,11 @@ internal fun LastFmLibraryImportSettings(
 }
 
 @Composable
-private fun ImportReveal(visible: Boolean, content: @Composable () -> Unit) {
+private fun ImportReveal(visible: Boolean, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     val motion = InamiMotion.current
     AnimatedVisibility(
         visible = visible,
+        modifier = modifier,
         enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
         exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
     ) {

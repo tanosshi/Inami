@@ -31,11 +31,10 @@ class AmbienceViewModel @Inject constructor(
         controller.toggleOrOpen()
     }
 
-    fun play() {
-        controller.play()
+    fun play(sound: AmbienceSound? = null) {
+        controller.play(sound)
     }
 
-    /** Tapping a sound plays it, like Apple's list: switching while on crossfades to it. */
     fun select(sound: AmbienceSound) {
         controller.select(sound)
         if (!controller.state.value.isOn) controller.play(sound)
