@@ -38,9 +38,9 @@ import com.tanos.inami.feature.widget.sync.WidgetCommand
 
 @Composable
 internal fun WidgetScope.StripLayout() = Frame {
-    val button = min(innerHeight, 64.dp)
     val buttons = 1 + listOf(PREVIOUS, NEXT).count(::shows)
     val gap = 10.dp
+    val button = minOf(innerHeight, 64.dp, (innerWidth - gap * buttons) / buttons)
     val artWidth = innerWidth - (button + gap) * buttons
     Row(GlanceModifier.fillMaxSize().padding(pad), verticalAlignment = Alignment.CenterVertically) {
         if (shows(ARTWORK) && artWidth > 48.dp) {
@@ -66,6 +66,10 @@ internal fun WidgetScope.BarLayout() = Frame {
     val inset = 6.dp
     val inner = size.width - inset * 2
     val corner = (style.cornerRadiusDp.dp - inset).coerceAtLeast(4.dp)
+    val badge = shows(APP_BADGE) && size.width >= 220.dp
+    val timesWidth = ((formatTime(snapshot.durationMs.coerceAtLeast(0L)).length * 2 + 1) * style.bodySizeSp * fontScale * GLYPH_WIDTH).dp + 8.dp
+    val times = shows(TIMES) && inner - 32.dp - (if (badge) 38.dp else 0.dp) - timesWidth >= MIN_TITLE_WIDTH
+    val secondaryFits = size.height - inset * 2 >= lineHeight(style.titleSizeSp) + lineHeight((style.bodySizeSp - 2).coerceAtLeast(9))
     Box(GlanceModifier.fillMaxSize().padding(inset)) {
         Box(GlanceModifier.fillMaxSize().fill(this@BarLayout, Fill.Corner(corner), { it.tonal })) {}
         val filled = inner * snapshot.progress()
@@ -73,7 +77,7 @@ internal fun WidgetScope.BarLayout() = Frame {
             Box(GlanceModifier.width(max(filled, corner * 2)).fillMaxHeight().fill(this@BarLayout, Fill.Corner(corner), { it.accentSoft })) {}
         }
         Row(GlanceModifier.fillMaxSize().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (shows(APP_BADGE) && size.width >= 220.dp) {
+            if (badge) {
                 AppBadge(26.dp, tone = OnContainer)
                 Gap(12.dp)
             }
@@ -83,9 +87,9 @@ internal fun WidgetScope.BarLayout() = Frame {
                     snapshot.artist.takeIf { shows(ARTIST) && it.isNotBlank() },
                     snapshot.album.takeIf { shows(ALBUM) && it.isNotBlank() },
                 ).joinToString(" • ")
-                if (secondary.isNotEmpty()) WText(secondary, TextRole.CAPTION, GlanceModifier.fillMaxWidth(), center = false)
+                if (secondary.isNotEmpty() && secondaryFits) WText(secondary, TextRole.CAPTION, GlanceModifier.fillMaxWidth(), center = false)
             }
-            if (shows(TIMES)) {
+            if (times) {
                 Gap(8.dp)
                 TimeText(TimeKind.ELAPSED_OF_TOTAL, tone = OnContainer, sizeSp = style.bodySizeSp)
             }
@@ -97,37 +101,60 @@ internal fun WidgetScope.BarLayout() = Frame {
 internal fun WidgetScope.CompactLayout() = Frame { MediaRow(titleLines = style.titleMaxLines, maxButton = 64.dp) }
 
 @Composable
-internal fun WidgetScope.PillLayout() = Frame { MediaRow(titleLines = 1, maxButton = innerHeight, title = size.width > 180.dp) }
+internal fun WidgetScope.PillLayout() = Frame { MediaRow(titleLines = 1, maxButton = innerHeight, titleOptional = true) }
 
+/**
+ * Cover, song and controls. Beside keeps one row; below/above stacks the song over the controls when
+ * the widget is tall enough. When one row can't keep [MIN_TITLE_WIDTH] for the song, the row stacks if
+ * it is tall enough, else the buttons shrink to 40dp and then the cover gives way. A pill only drops
+ * its title instead, since the cover and play button are the whole point.
+ */
 @Composable
-private fun WidgetScope.MediaRow(titleLines: Int, maxButton: Dp, title: Boolean = true) {
-    val art = if (shows(ARTWORK)) min(innerHeight, innerWidth * 0.34f) else 0.dp
-    val artGap = if (art > 0.dp) 12.dp else 0.dp
-    val column = innerWidth - art - artGap
-    val titleLine = lineHeight(titleSizeFor(column))
-    val stackedButton = min(innerHeight - titleLine - STACK_GAP, 48.dp)
-    val stacked = style.controls() != ControlsPosition.BESIDE && title && stackedButton >= MIN_STACKED_BUTTON
+private fun WidgetScope.MediaRow(titleLines: Int, maxButton: Dp, titleOptional: Boolean = false) {
+    var art = if (shows(ARTWORK)) min(innerHeight, innerWidth * 0.34f) else 0.dp
+    fun column() = innerWidth - art - if (art > 0.dp) ART_GAP else 0.dp
+    val stackedButton = min(innerHeight - lineHeight(titleSizeFor(column())) - STACK_GAP, 48.dp)
+    val canStack = stackedButton >= MIN_STACKED_BUTTON
+    var button = min(innerHeight, maxButton)
+    fun inlineRoom() = column() - 8.dp - transportWidth(button, inlineSide(button), 6.dp, previous = false)
+    var title = true
+    var stacked = style.controls() != ControlsPosition.BESIDE && canStack
+    if (!stacked && inlineRoom() < MIN_TITLE_WIDTH) {
+        when {
+            titleOptional -> title = false
+            canStack -> stacked = true
+            else -> {
+                button = min(button, COMPACT_BUTTON)
+                if (inlineRoom() < MIN_TITLE_WIDTH) {
+                    art = (art - (MIN_TITLE_WIDTH - inlineRoom())).takeIf { it >= MIN_ART } ?: 0.dp
+                }
+            }
+        }
+    }
     val artEnd = style.art() == ArtSide.END
     Row(GlanceModifier.fillMaxSize().padding(pad), verticalAlignment = Alignment.CenterVertically) {
         if (art > 0.dp && !artEnd) {
             Art(art)
-            Gap(artGap)
+            Gap(ART_GAP)
         }
         if (stacked) {
-            StackedSongAndControls(GlanceModifier.defaultWeight(), stackedButton, column, titleLines)
+            StackedSongAndControls(GlanceModifier.defaultWeight(), stackedButton, column(), titleLines)
         } else {
-            InlineSongAndControls(GlanceModifier.defaultWeight(), min(innerHeight, maxButton), column, titleLines, title)
+            InlineSongAndControls(GlanceModifier.defaultWeight(), button, column(), titleLines, title)
         }
         if (art > 0.dp && artEnd) {
-            Gap(artGap)
+            Gap(ART_GAP)
             Art(art)
         }
     }
 }
 
+/** Skip buttons beside play stay at least 32dp so they remain tappable on a one-row widget. */
+private fun inlineSide(button: Dp): Dp = max(button * 0.62f, min(button, 32.dp))
+
 @Composable
 private fun WidgetScope.InlineSongAndControls(modifier: GlanceModifier, button: Dp, column: Dp, titleLines: Int, title: Boolean) {
-    val side = button * 0.62f
+    val side = inlineSide(button)
     val roomWith = { previous: Boolean -> column - 8.dp - transportWidth(button, side, 6.dp, previous = previous) }
     // The previous button goes first when the song would otherwise shrink to a sliver.
     val previous = shows(PREVIOUS) && (!title || roomWith(true) >= MIN_TITLE_WIDTH)
@@ -171,7 +198,10 @@ private fun WidgetScope.StackedSongAndControls(modifier: GlanceModifier, button:
 
 @Composable
 internal fun WidgetScope.BubbleLayout() {
-    val art = size.height
+    val art = min(size.height, size.width * 0.4f)
+    val titleLine = lineHeight(style.titleSizeSp)
+    val vertical = min(10.dp, ((size.height - titleLine) / 2).coerceAtLeast(2.dp))
+    val showArtist = shows(ARTIST) && size.height - vertical * 2 >= titleLine + lineHeight(style.bodySizeSp)
     Row(GlanceModifier.fillMaxSize().onTap(tap(style.tapAction)), verticalAlignment = Alignment.CenterVertically) {
         Art(art, shape = if (style.artShape == ArtShape.ROUNDED) ArtShape.CIRCLE else style.artShape)
         Gap(4.dp)
@@ -179,11 +209,11 @@ internal fun WidgetScope.BubbleLayout() {
         Gap(4.dp)
         Column(
             GlanceModifier.defaultWeight().fill(this@BubbleLayout, Fill.Corner(min(28.dp, art / 2)), { it.container }, style.backgroundOpacity / 100f)
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 18.dp, vertical = vertical),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             WText(title, TextRole.TITLE, maxLines = 1)
-            if (shows(ARTIST)) WText(artist, TextRole.BODY)
+            if (showArtist) WText(artist, TextRole.BODY)
         }
     }
 }
@@ -231,7 +261,17 @@ internal fun WidgetScope.QueueLayout() = Frame {
     // A narrow widget stacks the controls under the song instead of crushing the title.
     val position = if (style.controls() == ControlsPosition.BESIDE && inlineRoom < MIN_TITLE_WIDTH) ControlsPosition.BOTTOM else style.controls()
     val artEnd = style.art() == ArtSide.END
-    Column(GlanceModifier.fillMaxSize().padding(pad)) {
+    val labelLine = lineHeight((style.bodySizeSp - 3).coerceAtLeast(9))
+    val song = max(art, lineHeight(style.titleSizeSp) + if (shows(ARTIST)) lineHeight(style.bodySizeSp) + 2.dp else 0.dp)
+    val controlsRow = if (position == ControlsPosition.BESIDE) 0.dp else 48.dp
+    val queueRow = 22.dp + lineHeight(style.bodySizeSp) + labelLine
+    // A short widget keeps the song and controls centred instead of squeezing the queue to a sliver.
+    val queueRows = ((innerHeight - song - controlsRow - 14.dp - labelLine).value / queueRow.value).toInt()
+    val withQueue = queueRows >= 1
+    Column(
+        GlanceModifier.fillMaxSize().padding(pad),
+        verticalAlignment = if (withQueue) Alignment.Top else Alignment.CenterVertically,
+    ) {
         if (position == ControlsPosition.TOP) {
             QueueControls()
             Gap(8.dp)
@@ -258,6 +298,7 @@ internal fun WidgetScope.QueueLayout() = Frame {
             Gap(8.dp)
             QueueControls()
         }
+        if (!withQueue) return@Column
         Gap(10.dp)
         WText("Up next", TextRole.LABEL, center = false)
         Gap(4.dp)
@@ -270,13 +311,8 @@ internal fun WidgetScope.QueueLayout() = Frame {
                 items(snapshot.upNext, itemId = { it.index.toLong() }) { entry -> QueueRow(entry) }
             }
         } else {
-            val labelLine = lineHeight((style.bodySizeSp - 3).coerceAtLeast(9))
-            val controlsRow = if (position == ControlsPosition.BESIDE) 0.dp else 48.dp
-            val header = 70.dp + labelLine + controlsRow
-            val row = 22.dp + lineHeight(style.bodySizeSp) + labelLine
-            val fitting = ((innerHeight - header).value / row.value).toInt().coerceIn(1, MAX_PREVIEW_QUEUE_ROWS)
             Column(GlanceModifier.fillMaxWidth().defaultWeight()) {
-                snapshot.upNext.take(fitting).forEach { entry -> QueueRow(entry) }
+                snapshot.upNext.take(queueRows.coerceAtMost(MAX_PREVIEW_QUEUE_ROWS)).forEach { entry -> QueueRow(entry) }
             }
         }
     }
@@ -309,5 +345,8 @@ private fun WidgetScope.QueueRow(entry: QueueEntry) {
 private const val MAX_PREVIEW_QUEUE_ROWS = 8
 
 private val STACK_GAP = 6.dp
-private val MIN_STACKED_BUTTON = 24.dp
+private val ART_GAP = 12.dp
+private val MIN_ART = 32.dp
+private val COMPACT_BUTTON = 40.dp
+private val MIN_STACKED_BUTTON = 32.dp
 internal val MIN_TITLE_WIDTH = 72.dp

@@ -404,8 +404,8 @@ internal fun WidgetScope.TransportControls(
 }
 
 @Composable
-internal fun WidgetScope.AppBadge(size: Dp, modifier: GlanceModifier = GlanceModifier, tone: Tone = AccentTone) {
-    Glyph(R.drawable.ic_widget_inami, size, tone, modifier.onTap(badgeAction()), "Inami")
+internal fun WidgetScope.AppBadge(size: Dp, modifier: GlanceModifier = GlanceModifier, tone: Tone = AccentTone, clickable: Boolean = true) {
+    Glyph(R.drawable.ic_widget_inami, size, tone, if (clickable) modifier.onTap(badgeAction()) else modifier, "Inami")
 }
 
 @Composable
@@ -430,6 +430,12 @@ internal fun WidgetScope.OutputChip(
     }
 }
 
+/** Width a [TimeChip] needs for the current song, so a tight layout can leave it out instead of clipping it. */
+internal fun WidgetScope.timeChipWidth(): Dp {
+    val chars = formatTime(snapshot.durationMs.coerceAtLeast(0L)).length * 2 + 1
+    return (chars * textSize(TextRole.CAPTION) * fontScale * GLYPH_WIDTH).dp + 20.dp
+}
+
 @Composable
 internal fun WidgetScope.TimeChip(modifier: GlanceModifier = GlanceModifier) {
     val height = 26.dp
@@ -446,7 +452,8 @@ internal fun WidgetScope.Frame(modifier: GlanceModifier = GlanceModifier, conten
     val corner = style.cornerRadiusDp.dp
     val opacity = style.backgroundOpacity / 100f
     val dim = style.artworkDim / 100f
-    val root = GlanceModifier.fillMaxSize().let { if (isS && corner.value > 0f) it.cornerRadius(corner) else it }
+    val clip = isS && corner.value > 0f && style.background != WidgetBackground.TRANSPARENT
+    val root = GlanceModifier.fillMaxSize().let { if (clip) it.cornerRadius(corner) else it }
     Box(modifier = root.then(modifier).onTap(tap(style.tapAction))) {
         when (style.background) {
             WidgetBackground.SOLID -> Box(GlanceModifier.fillMaxSize().fill(this@Frame, Fill.Corner(corner), { it.container }, opacity)) {}

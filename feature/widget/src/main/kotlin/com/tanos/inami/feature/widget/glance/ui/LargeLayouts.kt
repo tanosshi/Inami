@@ -23,6 +23,8 @@ import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
 import androidx.glance.layout.width
+import androidx.glance.semantics.contentDescription
+import androidx.glance.semantics.semantics
 import com.tanos.inami.feature.widget.R
 import com.tanos.inami.feature.widget.glance.WidgetPanel
 import com.tanos.inami.feature.widget.model.ArtSide
@@ -120,7 +122,7 @@ internal fun WidgetScope.ExpressiveLayout() = Frame {
     val timesHeight = captionLine + 4.dp
     val titleLine = lineHeight(style.titleSizeSp)
     var header = if (shows(APP_BADGE) || shows(OUTPUT)) HEADER_HEIGHT else 0.dp
-    var times = shows(TIMES) && shows(PROGRESS) && bar >= MIN_BAR
+    var times = shows(TIMES) && shows(PROGRESS) && bar >= MIN_BAR && bar - 8.dp >= timeWidth() * 2 + 8.dp
     fun middle(): Dp = innerHeight - header - groupButton - (if (times) timesHeight else 0.dp) - 8.dp
     fun artRoom(): Dp = min(middle(), innerWidth * 0.4f)
     if (shows(ARTWORK) && artRoom() < 40.dp) times = false
@@ -211,8 +213,11 @@ internal fun WidgetScope.NowPlayingLayout() = Frame {
     if (wide) {
         val art = if (shows(ARTWORK)) min(innerHeight, innerWidth * 0.4f) else 0.dp
         val column = innerWidth - art - if (art > 0.dp) 16.dp else 0.dp
-        val header = if (shows(LABEL) || shows(APP_BADGE)) 26.dp else 0.dp
-        val progress = if (shows(PROGRESS)) progressHeight() + 6.dp else 0.dp
+        var header = if (shows(LABEL) || shows(APP_BADGE)) 26.dp else 0.dp
+        var progress = if (shows(PROGRESS)) progressHeight() + 6.dp else 0.dp
+        fun songRoom() = innerHeight - header - progress - pill - 8.dp
+        if (songRoom() < lineHeight(style.titleSizeSp)) header = 0.dp
+        if (songRoom() < lineHeight(style.titleSizeSp)) progress = 0.dp
         Row(GlanceModifier.fillMaxSize().padding(pad), verticalAlignment = Alignment.CenterVertically) {
             if (art > 0.dp) {
                 Art(art)
@@ -229,7 +234,7 @@ internal fun WidgetScope.NowPlayingLayout() = Frame {
                         if (shows(APP_BADGE)) AppBadge(24.dp, tone = OnContainerVariant)
                     }
                 }
-                TitleBlock(GlanceModifier.fillMaxWidth(), titleLines = 2, available = innerHeight - header - progress - pill - 8.dp, width = column)
+                TitleBlock(GlanceModifier.fillMaxWidth(), titleLines = 2, available = songRoom(), width = column)
                 if (progress > 0.dp) {
                     Gap(6.dp)
                     ProgressLine(column, fillTone = OnContainer)
@@ -287,7 +292,7 @@ private fun WidgetScope.PillButton() {
 
 @Composable
 internal fun WidgetScope.GlassLayout() = Frame {
-    val art = if (shows(ARTWORK)) min(innerHeight, innerWidth * 0.42f) else 0.dp
+    val art = if (shows(ARTWORK)) minOf(innerHeight, innerWidth * 0.42f, innerWidth - 14.dp - GLASS_MIN_COLUMN).takeIf { it >= 40.dp } ?: 0.dp else 0.dp
     val artGap = if (art > 0.dp) 14.dp else 0.dp
     val column = innerWidth - art - artGap
     val output = if (shows(OUTPUT)) (if (column >= 160.dp) 40.dp else 32.dp) else 0.dp
@@ -296,8 +301,8 @@ internal fun WidgetScope.GlassLayout() = Frame {
     val timesHeight = captionLine + 6.dp
     val times = shows(TIMES) && innerHeight >= titleRow + progress + timesHeight + 40.dp
     val controlsRoom = innerHeight - titleRow - progress - (if (times) timesHeight else 0.dp) - 8.dp
-    val play = minOf(52.dp, column * 0.3f, controlsRoom).coerceAtLeast(28.dp)
-    val side = play * 0.85f
+    val play = minOf(52.dp, column * 0.3f, controlsRoom).coerceAtLeast(36.dp)
+    val side = max(play * 0.85f, 32.dp)
     val gap = ((column - play - side * 2) / 4).coerceIn(4.dp, 16.dp)
     val previous = shows(PREVIOUS) && transportWidth(play, side, gap) <= column
     val artEnd = style.art() == ArtSide.END
@@ -445,7 +450,7 @@ private fun WidgetScope.QueuePanel() {
 
 @Composable
 internal fun WidgetScope.TiltLayout() {
-    val cluster = min(size.height, size.width * 0.5f)
+    val cluster = minOf(size.height, size.width * 0.5f, size.width - 8.dp - pad * 2 - TILT_MIN_CARD).coerceAtLeast(TILT_MIN_CLUSTER)
     Row(GlanceModifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
         Column(
             GlanceModifier.defaultWeight().fillMaxHeight()
@@ -487,15 +492,15 @@ private fun WidgetScope.CornerButton(size: Dp, topLeft: Boolean) {
     Box(
         GlanceModifier.size(size)
             .background(ImageProvider(artwork.cornerTriangle(px(size), topLeft)), colorFilter = ColorFilter.tint(colors.provider { it.accentSoft }))
+            .semantics { contentDescription = if (topLeft) "Previous" else "Next" }
             .onTap(command(if (topLeft) WidgetCommand.PREVIOUS else WidgetCommand.NEXT)),
         contentAlignment = if (topLeft) Alignment.TopStart else Alignment.BottomEnd,
     ) {
         Glyph(
             if (topLeft) R.drawable.ic_widget_previous else R.drawable.ic_widget_next,
-            size * 0.3f,
+            max(size * 0.32f, 16.dp),
             OnContainer,
             if (topLeft) GlanceModifier.padding(start = inset, top = inset) else GlanceModifier.padding(end = inset, bottom = inset),
-            if (topLeft) "Previous" else "Next",
         )
     }
 }
@@ -546,3 +551,11 @@ internal fun WidgetScope.LyricsLayout() = Frame {
 }
 
 private val MIN_BAR = 24.dp
+private val GLASS_MIN_COLUMN = 140.dp
+private val TILT_MIN_CARD = 80.dp
+private val TILT_MIN_CLUSTER = 72.dp
+
+private fun WidgetScope.timeWidth(): Dp {
+    val chars = formatTime(snapshot.durationMs.coerceAtLeast(0L)).length.coerceAtLeast(5)
+    return (chars * (style.bodySizeSp - 2).coerceAtLeast(9) * fontScale * GLYPH_WIDTH).dp
+}

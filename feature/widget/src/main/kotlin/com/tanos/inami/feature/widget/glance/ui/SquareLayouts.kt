@@ -33,18 +33,27 @@ import com.tanos.inami.feature.widget.sync.WidgetCommand
 
 @Composable
 internal fun WidgetScope.DiscLayout() = Frame {
-    val side = min(size.width, size.height)
-    val disc = side * 0.86f
-    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        Art(disc)
-    }
-    Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.BottomStart) {
-        PlayControl(side * 0.36f, primary = true)
-    }
-    if (shows(NEXT)) {
-        Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopEnd) {
-            Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), side * 0.28f, "Next", shape = ButtonShape.CIRCLE)
+    DiscCluster { side ->
+        val disc = side * 0.86f
+        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Art(disc)
         }
+        Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.BottomStart) {
+            PlayControl(max(side * 0.36f, MIN_PLAY), primary = true)
+        }
+        if (shows(NEXT)) {
+            Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopEnd) {
+                Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), max(side * 0.28f, MIN_SKIP), "Next", shape = ButtonShape.CIRCLE)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetScope.DiscCluster(content: @Composable (side: Dp) -> Unit) {
+    val side = min(size.width, size.height)
+    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(GlanceModifier.size(side)) { content(side) }
     }
 }
 
@@ -52,6 +61,7 @@ internal fun WidgetScope.DiscLayout() = Frame {
 internal fun WidgetScope.CardLayout() = Frame {
     val art = min(innerWidth, innerHeight) * 0.46f
     val footer = if (shows(ARTIST) || shows(TIMES)) 30.dp else 0.dp
+    val beside = !shows(ARTWORK) || innerWidth - art - 16.dp >= MIN_TITLE_WIDTH
     Column(GlanceModifier.fillMaxSize().padding(pad)) {
         Row(GlanceModifier.fillMaxWidth()) {
             if (shows(ARTWORK)) {
@@ -59,15 +69,22 @@ internal fun WidgetScope.CardLayout() = Frame {
                     Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopStart) { Art(art) }
                     if (shows(APP_BADGE)) {
                         Box(GlanceModifier.size(24.dp).fill(this@CardLayout, Fill.Corner(12.dp), { it.container }), contentAlignment = Alignment.Center) {
-                            AppBadge(20.dp, tone = OnContainer)
+                            AppBadge(20.dp, tone = OnContainer, clickable = false)
                         }
                     }
                 }
-                Gap(10.dp)
+                if (beside) Gap(10.dp)
             }
-            val titleWidth = innerWidth - if (shows(ARTWORK)) art + 16.dp else 0.dp
-            val titleSp = titleSizeFor(titleWidth)
-            WText(title, TextRole.TITLE, GlanceModifier.defaultWeight(), maxLines = fitLines(innerHeight - footer, titleSp, style.titleMaxLines), sizeSp = titleSp)
+            if (beside) {
+                val titleWidth = innerWidth - if (shows(ARTWORK)) art + 16.dp else 0.dp
+                val titleSp = titleSizeFor(titleWidth)
+                WText(title, TextRole.TITLE, GlanceModifier.defaultWeight(), maxLines = fitLines(innerHeight - footer, titleSp, style.titleMaxLines), sizeSp = titleSp)
+            }
+        }
+        if (!beside) {
+            val titleSp = titleSizeFor(innerWidth)
+            Gap(8.dp)
+            WText(title, TextRole.TITLE, GlanceModifier.fillMaxWidth(), maxLines = fitLines(innerHeight - footer - art - 14.dp, titleSp, style.titleMaxLines), sizeSp = titleSp)
         }
         Spacer(GlanceModifier.defaultWeight())
         Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -76,7 +93,7 @@ internal fun WidgetScope.CardLayout() = Frame {
             } else {
                 Spacer(GlanceModifier.defaultWeight())
             }
-            if (shows(TIMES) && innerWidth >= 120.dp) TimeChip()
+            if (shows(TIMES) && innerWidth >= timeChipWidth() + 48.dp) TimeChip()
         }
     }
 }
@@ -107,7 +124,7 @@ private class StackBudget(scope: WidgetScope, play: Dp, badge: Dp, progress: Dp)
 internal fun WidgetScope.SquareLayout() = Frame {
     val budget = StackBudget(
         this,
-        play = (innerHeight * 0.3f).coerceIn(MIN_PLAY, 64.dp),
+        play = fittedPlay((innerHeight * 0.3f).coerceIn(MIN_PLAY, 64.dp)),
         badge = if (shows(APP_BADGE)) 30.dp else 0.dp,
         progress = if (shows(PROGRESS)) progressHeight() + 8.dp else 0.dp,
     )
@@ -137,16 +154,19 @@ internal fun WidgetScope.SquareLayout() = Frame {
 @Composable
 internal fun WidgetScope.MiniLayout() = Frame {
     val play = (innerHeight * 0.36f).coerceIn(MIN_PLAY, 56.dp)
-    val header = if ((shows(APP_BADGE) || shows(TIMES)) && innerHeight >= play + 34.dp + lineHeight(style.titleSizeSp)) 34.dp else 0.dp
+    val chip = shows(TIMES) && innerWidth >= timeChipWidth() + if (shows(APP_BADGE)) 36.dp else 0.dp
+    val header = if ((shows(APP_BADGE) || chip) && innerHeight >= play + 34.dp + lineHeight(style.titleSizeSp)) 34.dp else 0.dp
+    // A narrow tile can't fit the song beside the button, so it stacks them instead.
+    val controls = style.controls().takeUnless { it == ControlsPosition.BESIDE && innerWidth - play - 8.dp < MIN_TITLE_WIDTH } ?: ControlsPosition.BOTTOM
     Column(GlanceModifier.fillMaxSize().padding(pad)) {
         if (header > 0.dp) {
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (shows(APP_BADGE)) AppBadge(28.dp, tone = OnContainer)
                 Spacer(GlanceModifier.defaultWeight())
-                if (shows(TIMES)) TimeChip()
+                if (chip) TimeChip()
             }
         }
-        when (style.controls()) {
+        when (controls) {
             ControlsPosition.BESIDE -> {
                 Spacer(GlanceModifier.defaultWeight())
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -173,17 +193,18 @@ internal fun WidgetScope.MiniLayout() = Frame {
 
 @Composable
 internal fun WidgetScope.VinylLayout() = Frame {
-    val side = min(size.width, size.height)
-    val disc = side * 0.9f
-    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        SpinningImage(artwork.vinyl(art, artKey, px(disc)), disc, disc, GlanceModifier, tap(style.artTapAction), spin = style.spin)
-    }
-    Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.BottomEnd) {
-        PlayControl(side * 0.32f, shape = style.buttonShape)
-    }
-    if (shows(NEXT)) {
-        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.TopEnd) {
-            Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), side * 0.24f, "Next", shape = ButtonShape.CIRCLE)
+    DiscCluster { side ->
+        val disc = side * 0.9f
+        Box(GlanceModifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            SpinningImage(artwork.vinyl(art, artKey, px(disc)), disc, disc, GlanceModifier, tap(style.artTapAction), spin = style.spin)
+        }
+        Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.BottomEnd) {
+            PlayControl(max(side * 0.32f, MIN_PLAY), shape = style.buttonShape)
+        }
+        if (shows(NEXT)) {
+            Box(GlanceModifier.fillMaxSize().padding(pad), contentAlignment = Alignment.TopEnd) {
+                Control(R.drawable.ic_widget_next, command(WidgetCommand.NEXT), max(side * 0.28f, MIN_SKIP), "Next", shape = ButtonShape.CIRCLE)
+            }
         }
     }
 }
@@ -192,7 +213,7 @@ internal fun WidgetScope.VinylLayout() = Frame {
 internal fun WidgetScope.PosterLayout() = Frame {
     val budget = StackBudget(
         this,
-        play = (innerHeight * 0.28f).coerceIn(MIN_PLAY, 44.dp),
+        play = fittedPlay((innerHeight * 0.28f).coerceIn(MIN_PLAY, 44.dp)),
         badge = 0.dp,
         progress = if (shows(PROGRESS)) progressHeight() + 8.dp else 0.dp,
     )
@@ -225,6 +246,10 @@ internal fun WidgetScope.PosterLayout() = Frame {
 
 private fun WidgetScope.sideFor(play: Dp): Dp = minOf(36.dp, play, (innerWidth - play - 16.dp) / 2)
 
-private val MIN_SIDE = 24.dp
+private fun WidgetScope.fittedPlay(play: Dp): Dp =
+    if (shows(NEXT)) min(play, max(MIN_PLAY, innerWidth - CONTROLS_GAP - MIN_SKIP)) else play
+
+private val MIN_SIDE = 32.dp
+private val MIN_SKIP = 32.dp
 private val MIN_PLAY = 36.dp
 private val CONTROLS_GAP = 8.dp

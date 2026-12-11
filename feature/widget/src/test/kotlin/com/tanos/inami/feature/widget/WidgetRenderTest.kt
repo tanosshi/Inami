@@ -2,11 +2,7 @@ package com.tanos.inami.feature.widget
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
 import android.graphics.Rect
-import android.graphics.Typeface
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +19,8 @@ import com.tanos.inami.feature.widget.model.WidgetLayout
 import com.tanos.inami.feature.widget.model.WidgetStyle
 import com.tanos.inami.feature.widget.model.WidgetPresets
 import com.tanos.inami.feature.widget.render.WidgetArtwork
+import com.tanos.inami.feature.widget.render.WidgetFitAudit
+import com.tanos.inami.feature.widget.render.WidgetSizeMatrix
 import com.tanos.inami.feature.widget.studio.StylePreviewWidget
 import com.tanos.inami.feature.widget.studio.typicalSize
 import kotlinx.coroutines.Dispatchers
@@ -75,98 +73,46 @@ class WidgetRenderTest {
     }
 
     @Test
-    fun dumpsEveryPresetAsPng() = runBlocking {
-        RuntimeEnvironment.setQualifiers("+xhdpi")
+    fun everyPresetFitsEverySizeLight() = assertFitsMatrix()
+
+    @Test
+    fun everyPresetFitsEverySizeDarkLargeFont() {
+        RuntimeEnvironment.setQualifiers("+night")
+        RuntimeEnvironment.setFontScale(1.3f)
+        assertFitsMatrix()
+    }
+
+    private fun assertFitsMatrix() = runBlocking {
         val context: Context = RuntimeEnvironment.getApplication()
         val artwork = WidgetArtwork(context, ImageLoader(context), Dispatchers.IO)
         val density = context.resources.displayMetrics.density
-        val outDir = File(System.getProperty("inami.widget.screens") ?: "build/widget-screenshots").apply { mkdirs() }
-        val snapshot = SampleSnapshot
-        val rendered = WidgetPresets.all.map { style ->
-            async(Dispatchers.Default) {
-                style to runCatching { StylePreviewWidget(style, snapshot, artwork).render(context, style.layout.family.typicalSize()) }
-            }
-        }.awaitAll()
-        val shots = rendered.map { (style, result) -> draw(context, style, result.getOrThrow(), density) }
-        shots.forEachIndexed { index, shot ->
-            val slot = "%02d_%s_%s".format(index + 1, shot.style.id.substringAfter("builtin:"), shot.style.layout.name.lowercase())
-            val framed = Bitmap.createBitmap(shot.bitmap.width, shot.bitmap.height, Bitmap.Config.ARGB_8888)
-            Canvas(framed).apply {
-                drawBitmap(checker(shot.bitmap.width, shot.bitmap.height), 0f, 0f, null)
-                drawBitmap(shot.bitmap, 0f, 0f, null)
-            }
-            framed.toFile(File(outDir, "$slot.png"))
+        val cases = listOf("sample" to SampleSnapshot, "long" to LongSnapshot).flatMap { snapshot ->
+            WidgetPresets.all.flatMap { style -> WidgetSizeMatrix.sizesFor(style.layout.family).map { Triple(snapshot, style, it) } }
         }
-        contactSheet(shots, density).toFile(File(outDir, "contact-sheet.png"))
-        println("Widget screenshots: ${shots.size} presets + contact-sheet.png in ${outDir.absolutePath}")
+        val rendered = cases.map { (snapshot, style, case) ->
+            async(Dispatchers.Default) { runCatching { StylePreviewWidget(style, snapshot.second, artwork).render(context, case.size) } }
+        }.awaitAll()
+        val failures = cases.zip(rendered).flatMap { (case, result) ->
+            val (snapshot, style, size) = case
+            val label = "${style.displayName()} @${size.label} ${snapshot.first}"
+            result.fold(
+                onSuccess = { views -> WidgetFitAudit.audit(layoutAt(context, views, size.size, density), density).filter { it.failure }.map { "$label: $it" } },
+                onFailure = { listOf("$label: ${it::class.simpleName}: ${it.message}") },
+            )
+        }
+        assertTrue("${failures.size} fit failures\n" + failures.joinToString("\n"), failures.isEmpty())
     }
 
-    private fun draw(context: Context, style: WidgetStyle, views: android.widget.RemoteViews, density: Float): Shot {
-        val size = style.layout.family.typicalSize()
+    private fun layoutAt(context: Context, views: android.widget.RemoteViews, size: DpSize, density: Float): FrameLayout {
         val width = (size.width.value * density).roundToInt()
         val height = (size.height.value * density).roundToInt()
         val parent = FrameLayout(context)
         parent.addView(views.apply(context, parent))
         parent.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
         parent.layout(0, 0, width, height)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        parent.draw(Canvas(bitmap))
-        val pixels = IntArray(width * height)
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-        val visible = pixels.count { (it ushr 24) > 8 }
-        assertTrue("${style.displayName()} rendered nothing", visible > pixels.size * 0.02f)
-        return Shot(style, bitmap, size)
+        return parent
     }
 
-    private fun contactSheet(shots: List<Shot>, density: Float): Bitmap {
-        val pad = 18
-        val labelHeight = 30
-        val columns = 3
-        val cellWidth = shots.maxOf { it.bitmap.width } + pad * 2
-        val cellHeight = shots.maxOf { it.bitmap.height } + labelHeight + pad * 2
-        val rows = (shots.size + columns - 1) / columns
-        val sheet = Bitmap.createBitmap(cellWidth * columns, cellHeight * rows, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(sheet)
-        canvas.drawColor(0xFF111114.toInt())
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFE8E6F0.toInt()
-            textSize = 17f * density
-            typeface = Typeface.DEFAULT_BOLD
-        }
-        shots.forEachIndexed { index, shot ->
-            val left = (index % columns) * cellWidth + pad
-            val top = (index / columns) * cellHeight + pad
-            canvas.save()
-            canvas.translate(left.toFloat(), top.toFloat())
-            canvas.drawBitmap(checker(shot.bitmap.width, shot.bitmap.height), 0f, 0f, null)
-            canvas.drawBitmap(shot.bitmap, 0f, 0f, null)
-            canvas.restore()
-            val label = "${shot.style.displayName()}  ${shot.style.layout.name}  " +
-                "${shot.size.width.value.roundToInt()}x${shot.size.height.value.roundToInt()}dp"
-            canvas.drawText(label, left.toFloat(), top + shot.bitmap.height + 22f * density, text)
-        }
-        return sheet
-    }
-
-    private fun checker(width: Int, height: Int): Bitmap {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        val paint = Paint()
-        val square = 16
-        for (y in 0 until height step square) {
-            for (x in 0 until width step square) {
-                paint.color = if ((x / square + y / square) % 2 == 0) 0xFF2A2A30.toInt() else 0xFF3A3A42.toInt()
-                canvas.drawRect(x.toFloat(), y.toFloat(), (x + square).toFloat(), (y + square).toFloat(), paint)
-            }
-        }
-        return bitmap
-    }
-
-    private fun Bitmap.toFile(file: File) {
-        file.outputStream().use { compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    private data class Shot(val style: WidgetStyle, val bitmap: Bitmap, val size: DpSize)
 
     private fun assertAllRender(snapshotFor: (Context) -> NowPlayingSnapshot) =
         assertAllRender(WidgetPresets.all.map { it to it.layout.family.typicalSize() }, snapshotFor)
@@ -221,6 +167,14 @@ class WidgetRenderTest {
 
     private companion object {
         val CONTROL_LABELS = setOf("Previous", "Next", "Play", "Pause")
+
+        val LongSnapshot = SampleSnapshot.copy(
+            title = "Factory Must Grow (Extended Version) Remastered 2024",
+            artist = "The Very Long Named Orchestra and Friends",
+            album = "Collected Works, Volume Twelve",
+            positionMs = 3_725_000L,
+            durationMs = 4_312_000L,
+        )
 
         /** Narrow launcher grids (about 320-360 dp wide screens) and the smallest resize steps. */
         val thinSizes = mapOf(

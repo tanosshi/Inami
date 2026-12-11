@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Debug-only sizing lab, started from adb; exported so `am start` from the shell can reach it. -->
+        <activity
+            android:name=".lab.WidgetLabActivity"
+            android:exported="true" />
+    </application>
+</manifest>
