@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import android.appwidget.AppWidgetManager
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
 import com.tanos.inami.feature.widget.glance.WidgetPanel
@@ -26,12 +27,15 @@ internal fun WidgetContent(
     artwork: WidgetArtwork,
     interactive: Boolean,
     lean: Boolean = false,
+    appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+    loadArtwork: Boolean = false,
 ) {
     val context = LocalContext.current
     val uri = snapshot.artworkUri
     var loaded by remember(uri) { mutableStateOf<Bitmap?>(null) }
     val cached = artwork.peek(uri) ?: loaded
-    if (cached == null && !artwork.isMissing(uri)) {
+    // and an effect there would wait for a frame that never comes.
+    if (loadArtwork && cached == null && !artwork.isMissing(uri)) {
         LaunchedEffect(uri) { loaded = artwork.load(uri) }
     }
     val colors = remember(style.colors, snapshot.artSeed) { WidgetPalette.resolve(context, style.colors, snapshot.artSeed) }
@@ -47,6 +51,7 @@ internal fun WidgetContent(
         panel = panel,
         interactive = interactive,
         lean = lean,
+        appWidgetId = appWidgetId,
     )
     scope.Layout()
 }

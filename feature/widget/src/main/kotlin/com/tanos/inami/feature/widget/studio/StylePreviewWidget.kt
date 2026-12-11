@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.compose
+import com.tanos.inami.feature.widget.glance.DirectWidgetRenderer
 import androidx.glance.appwidget.provideContent
 import androidx.glance.state.GlanceStateDefinition
 import com.tanos.inami.feature.widget.glance.WidgetPanel
@@ -35,6 +35,6 @@ internal class StylePreviewWidget(
 
     suspend fun render(context: Context, size: DpSize): RemoteViews {
         artwork.load(snapshot.artworkUri)
-        return compose(context, size = size)
+        return DirectWidgetRenderer.renderAt(context, size) { WidgetContent(style, snapshot, panel, artwork, interactive = false) }
     }
 }

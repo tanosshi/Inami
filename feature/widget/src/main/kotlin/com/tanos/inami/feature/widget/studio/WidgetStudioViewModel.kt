@@ -24,6 +24,7 @@ import com.tanos.inami.feature.widget.sync.WidgetSyncEngine
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -86,6 +87,8 @@ class WidgetStudioViewModel @Inject constructor(
     private val undoStack = ArrayDeque<WidgetStyle>()
     private val redoStack = ArrayDeque<WidgetStyle>()
     private var saveJob: Job? = null
+    private var applyJob: Job? = null
+    private val mutableApplying = MutableStateFlow(false)
     private var editorReturn: StudioScreen = StudioScreen.Home
 
     private var lastEditAt = 0L
@@ -126,8 +129,15 @@ class WidgetStudioViewModel @Inject constructor(
         }
     }
 
+    /** True while a picked look is still being written; Done waits for it so a quick exit never drops the choice. */
+    val applying: StateFlow<Boolean> = mutableApplying.asStateFlow()
+
     fun applyToWidget(appWidgetId: Int, style: WidgetStyle) {
-        viewModelScope.launch {
+        val previous = applyJob
+        mutableApplying.value = true
+        // App scope: the configure activity may finish the moment Done is tapped, and the pick must still land.
+        val job = appScope.launch(start = CoroutineStart.LAZY) {
+            previous?.join()
             repository.setInstanceStyle(appWidgetId, style.copy(name = ""))
             engine.requestPush()
             val target = mutableEditor.value?.target
@@ -136,6 +146,9 @@ class WidgetStudioViewModel @Inject constructor(
             }
             mutableMessages.tryEmit(StudioMessage.Applied(style.displayName()))
         }
+        applyJob = job
+        job.invokeOnCompletion { if (applyJob === job) mutableApplying.value = false }
+        job.start()
     }
 
     fun customizeWidget(appWidgetId: Int) {
@@ -180,6 +193,13 @@ class WidgetStudioViewModel @Inject constructor(
         redoStack.clear()
         mutableScreen.value = editorReturn
         editorReturn = StudioScreen.Home
+    }
+
+    fun finishChooser(onDone: () -> Unit) {
+        viewModelScope.launch {
+            applyJob?.join()
+            onDone()
+        }
     }
 
     fun closeChooser() {
@@ -239,7 +259,6 @@ class WidgetStudioViewModel @Inject constructor(
             val height = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT) ?: 0
             if (width > 0 && height > 0) return DpSize(width.dp, height.dp)
         }
-        // Templates preview at the width this phone's launcher would give them, so thin screens see the real fit.
         val typical = family.typicalSize()
         val available = (context.resources.configuration.screenWidthDp - LAUNCHER_MARGIN_DP).dp
         return if (available < typical.width) DpSize(available, typical.height) else typical

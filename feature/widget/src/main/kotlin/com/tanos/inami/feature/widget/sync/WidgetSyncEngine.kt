@@ -12,7 +12,15 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import android.widget.RemoteViews
 import androidx.glance.appwidget.compose
+import androidx.glance.appwidget.state.getAppWidgetState
+import androidx.glance.state.PreferencesGlanceStateDefinition
+import com.tanos.inami.feature.widget.glance.DirectWidgetRenderer
+import com.tanos.inami.feature.widget.glance.WidgetPanel
+import com.tanos.inami.feature.widget.glance.decodeSnapshot
+import com.tanos.inami.feature.widget.glance.panel
+import com.tanos.inami.feature.widget.glance.ui.WidgetContent
 import androidx.glance.appwidget.state.updateAppWidgetState
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.data.LyricsRepository
@@ -67,7 +75,9 @@ import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
@@ -132,12 +142,20 @@ class WidgetSyncEngine @Inject constructor(
         pushRequests.tryEmit(Unit)
     }
 
-    /** Redraws one widget now, for state only that widget holds (its open panel). */
     suspend fun redraw(appWidgetId: Int) = pushMutex.withLock {
         lastPushed.remove(appWidgetId)
         val glanceId = runCatching { GlanceAppWidgetManager(context).getGlanceIdBy(appWidgetId) }.getOrNull() ?: return@withLock
         val family = installed.value[appWidgetId] ?: WidgetReceivers.familyOf(context, appWidgetId)
-        runSafely("redraw") { publish(appWidgetId, glanceId, family, repository.styleFor(appWidgetId, family)) }
+        runSafely("redraw") {
+            val prefs = getAppWidgetState(context, PreferencesGlanceStateDefinition, glanceId)
+            val frame = Frame(
+                style = repository.styleFor(appWidgetId, family),
+                snapshot = decodeSnapshot(prefs[WidgetStateKeys.Snapshot]) ?: live.value,
+                panel = prefs.panel(),
+                lean = prefs[WidgetStateKeys.Lean] == true,
+            )
+            publish(appWidgetId, glanceId, family, frame)
+        }
     }
 
     /**
@@ -229,7 +247,7 @@ class WidgetSyncEngine @Inject constructor(
     }
 
     private suspend fun renderLoop(input: RenderInputs) {
-        push(input, installed.value.keys)
+        withContext(NonCancellable) { push(input, installed.value.keys) }
         val progressIds = installed.value.keys.filter { id -> input.styleFor(id).needsProgressTicks() }
         val lyricIds = installed.value.keys.filter { id -> input.styleFor(id).layout.needsLyrics }
         val interval = input.settings.progressRefreshSec * 1000L
@@ -260,24 +278,33 @@ class WidgetSyncEngine @Inject constructor(
         artwork.load(base.artworkUri)
         val manager = GlanceAppWidgetManager(context)
         val families = installed.value
-        for (appWidgetId in targets) {
-            val style = input.styleFor(appWidgetId)
-            val snapshot = base.trimmedFor(style, input, position)
-            val snapshotJson = encodeSnapshot(snapshot)
-            val styleJson = encodeStyle(style)
-            val key = 31 * snapshotJson.hashCode() + styleJson.hashCode()
-            if (lastPushed[appWidgetId] == key) continue
-            val glanceId = runCatching { manager.getGlanceIdBy(appWidgetId) }.getOrNull() ?: continue
-            try {
-                updateAppWidgetState(context, glanceId) { prefs ->
-                    if (prefs.writeRender(snapshotJson, styleJson)) leanRetries.remove(appWidgetId)
+        // Widgets render side by side so a tap reaches every one of them at once, not one after another.
+        coroutineScope {
+            for (appWidgetId in targets) {
+                val style = input.styleFor(appWidgetId)
+                val snapshot = base.trimmedFor(style, input, position)
+                val snapshotJson = encodeSnapshot(snapshot)
+                val styleJson = encodeStyle(style)
+                val key = 31 * snapshotJson.hashCode() + styleJson.hashCode()
+                if (lastPushed[appWidgetId] == key) continue
+                val glanceId = runCatching { manager.getGlanceIdBy(appWidgetId) }.getOrNull() ?: continue
+                launch {
+                    try {
+                        var panel = WidgetPanel.NONE
+                        var lean = false
+                        updateAppWidgetState(context, glanceId) { prefs ->
+                            if (prefs.writeRender(snapshotJson, styleJson)) leanRetries.remove(appWidgetId)
+                            panel = prefs.panel()
+                            lean = prefs[WidgetStateKeys.Lean] == true
+                        }
+                        publish(appWidgetId, glanceId, families[appWidgetId] ?: WidgetFamily.LARGE, Frame(style, snapshot, panel, lean))
+                        lastPushed[appWidgetId] = key
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Widget $appWidgetId update failed", error)
+                    }
                 }
-                publish(appWidgetId, glanceId, families[appWidgetId] ?: WidgetFamily.LARGE, style)
-                lastPushed[appWidgetId] = key
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                Log.w(TAG, "Widget $appWidgetId update failed", error)
             }
         }
     }
@@ -287,16 +314,21 @@ class WidgetSyncEngine @Inject constructor(
      * a WorkManager job, which Android defers in the background, so a pause or a song change could sit
      * unseen for minutes. Pre-12 list widgets still need a session to serve their rows.
      */
-    private suspend fun publish(appWidgetId: Int, glanceId: GlanceId, family: WidgetFamily, style: WidgetStyle?) {
+    private suspend fun publish(appWidgetId: Int, glanceId: GlanceId, family: WidgetFamily, frame: Frame) {
         val widget = InamiMusicWidget(family)
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && style?.layout == WidgetLayout.QUEUE) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && frame.style.layout == WidgetLayout.QUEUE) {
             widget.update(context, glanceId)
             return
         }
         val manager = AppWidgetManager.getInstance(context) ?: return widget.update(context, glanceId)
         val options = manager.getAppWidgetOptions(appWidgetId)
+        artwork.load(frame.snapshot.artworkUri)
+        suspend fun views(lean: Boolean): RemoteViews =
+            DirectWidgetRenderer.render(context, options) {
+                WidgetContent(frame.style, frame.snapshot, frame.panel, artwork, interactive = true, lean = lean, appWidgetId = appWidgetId)
+            } ?: widget.compose(context, glanceId, options)
         try {
-            manager.updateAppWidget(appWidgetId, widget.compose(context, glanceId, options))
+            manager.updateAppWidget(appWidgetId, views(frame.lean))
         } catch (tooLarge: IllegalArgumentException) {
             // The launcher's bitmap budget scales with its screen and size buckets; halve the bitmaps once and retry.
             var leanApplied = false
@@ -306,7 +338,7 @@ class WidgetSyncEngine @Inject constructor(
             }
             if (!leanApplied) throw tooLarge
             Log.w(TAG, "Widget $appWidgetId too large, rendering lean", tooLarge)
-            manager.updateAppWidget(appWidgetId, widget.compose(context, glanceId, options))
+            manager.updateAppWidget(appWidgetId, views(lean = true))
         }
     }
 
@@ -362,6 +394,8 @@ class WidgetSyncEngine @Inject constructor(
             Log.w(TAG, "Widget $label failed", error)
         }
     }
+
+    private class Frame(val style: WidgetStyle, val snapshot: NowPlayingSnapshot, val panel: WidgetPanel, val lean: Boolean)
 
     private data class RenderInputs(
         val snapshot: NowPlayingSnapshot,

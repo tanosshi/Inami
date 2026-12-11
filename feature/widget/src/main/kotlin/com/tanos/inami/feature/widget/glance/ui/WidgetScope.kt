@@ -1,24 +1,24 @@
 package com.tanos.inami.feature.widget.glance.ui
 
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import androidx.glance.GlanceModifier
 import androidx.glance.action.Action
-import androidx.glance.action.actionParametersOf
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.action.actionRunCallback
+import androidx.glance.appwidget.action.actionSendBroadcast
 import androidx.glance.appwidget.action.actionStartActivity
 import com.tanos.inami.feature.widget.R
 import com.tanos.inami.feature.widget.WidgetIntents
-import com.tanos.inami.feature.widget.glance.OutputSwitcherAction
-import com.tanos.inami.feature.widget.glance.PanelAction
-import com.tanos.inami.feature.widget.glance.PlayerCommandAction
-import com.tanos.inami.feature.widget.glance.QuickToggleAction
-import com.tanos.inami.feature.widget.glance.WidgetActionKeys
+import com.tanos.inami.feature.widget.glance.WidgetActionHandler
+import com.tanos.inami.feature.widget.glance.WidgetActionKind
+import com.tanos.inami.feature.widget.glance.WidgetActionReceiver
 import com.tanos.inami.feature.widget.glance.WidgetPanel
 import com.tanos.inami.feature.widget.model.NowPlayingSnapshot
 import com.tanos.inami.feature.widget.model.OutputKind
@@ -42,6 +42,7 @@ internal class WidgetScope(
     val panel: WidgetPanel,
     val interactive: Boolean,
     val lean: Boolean = false,
+    val appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
 ) {
     val density: Float = context.resources.displayMetrics.density
 
@@ -50,7 +51,22 @@ internal class WidgetScope(
 
     val tones: WidgetTones get() = colors.current(night)
 
-    val pad: Dp = style.paddingDp.dp
+    /**
+     * A one-row widget in landscape is about 53dp tall and a 2x2 on a dense grid about 98dp wide; padding
+     * gives way on such sizes so content keeps a 40dp row and room for a play and a skip button.
+     */
+    val pad: Dp = run {
+        val room = ((min(size.width, size.height) - MIN_CONTENT) / 2).coerceAtLeast(MIN_PAD)
+        val base = minOf(
+            style.paddingDp.dp,
+            room,
+            if (size.width < NARROW_WIDTH) (size.width * 0.1f).coerceAtLeast(MIN_PAD) else Dp.Infinity,
+        )
+        // Content in a corner must clear the rounded clip: a corner of radius r bites about 0.3r inward
+        // along the diagonal. Still never squeezes the content row below its minimum.
+        val radius = min(style.cornerRadiusDp.dp, min(size.width, size.height) / 2)
+        max(base, min(radius * CORNER_BITE, room))
+    }
 
     val innerWidth: Dp get() = (size.width - pad * 2).coerceAtLeast(0.dp)
 
@@ -101,11 +117,8 @@ internal class WidgetScope(
 
     fun px(dp: Dp, cap: Int = 480): Int = WidgetArtwork.cappedPx(dp.value, density, if (lean) cap / 2 else cap)
 
-    fun command(command: WidgetCommand, queueIndex: Int = -1): Action? = interactiveOnly {
-        actionRunCallback<PlayerCommandAction>(
-            actionParametersOf(WidgetActionKeys.Command to command.name, WidgetActionKeys.QueueIndex to queueIndex),
-        )
-    }
+    fun command(command: WidgetCommand, queueIndex: Int = -1): Action? =
+        broadcast(WidgetActionKind.COMMAND, command.name, queueIndex)
 
     fun toggle(): Action? = command(WidgetCommand.TOGGLE)
 
@@ -117,27 +130,31 @@ internal class WidgetScope(
         TapAction.NOTHING -> null
     }
 
-    fun panelAction(target: WidgetPanel): Action? = interactiveOnly {
-        actionRunCallback<PanelAction>(actionParametersOf(WidgetActionKeys.Panel to target.ordinal))
-    }
+    fun panelAction(target: WidgetPanel): Action? = broadcast(WidgetActionKind.PANEL, index = target.ordinal)
 
-    fun badgeAction(): Action? = if (style.quickToggles) quickToggle(QuickToggleAction.TOGGLE_TINT) else tap(TapAction.OPEN_APP)
+    fun badgeAction(): Action? = if (style.quickToggles) quickToggle(WidgetActionHandler.TOGGLE_TINT) else tap(TapAction.OPEN_APP)
 
     fun outputAction(allowToggle: Boolean): Action? =
-        if (allowToggle && style.quickToggles) quickToggle(QuickToggleAction.TOGGLE_BACKGROUND) else outputSwitcher()
+        if (allowToggle && style.quickToggles) quickToggle(WidgetActionHandler.TOGGLE_BACKGROUND) else outputSwitcher()
 
-    fun outputSwitcher(): Action? = interactiveOnly { actionRunCallback<OutputSwitcherAction>() }
+    fun outputSwitcher(): Action? = broadcast(WidgetActionKind.OUTPUT)
 
-    private fun quickToggle(key: String): Action? = interactiveOnly {
-        actionRunCallback<QuickToggleAction>(actionParametersOf(WidgetActionKeys.Toggle to key))
+    private fun quickToggle(key: String): Action? = broadcast(WidgetActionKind.TOGGLE, key)
+
+    private fun broadcast(kind: WidgetActionKind, argument: String = "", index: Int = -1): Action? = interactiveOnly {
+        actionSendBroadcast(WidgetActionReceiver.intent(context, kind, appWidgetId, argument, index))
     }
 
     private inline fun interactiveOnly(block: () -> Action): Action? = if (interactive) block() else null
 }
 
-private const val LINE_SPACING = 1.22f
+private const val LINE_SPACING = 1.3f
+private val MIN_CONTENT = 40.dp
+private val MIN_PAD = 6.dp
+private const val CORNER_BITE = 0.3f
+private val NARROW_WIDTH = 110.dp
 
-internal const val GLYPH_WIDTH = 0.6f
+internal const val GLYPH_WIDTH = 0.64f
 private const val MIN_TITLE_SP = 12
 
 private const val WRAP_ANYWHERE_SCRIPTS = 0x2E80

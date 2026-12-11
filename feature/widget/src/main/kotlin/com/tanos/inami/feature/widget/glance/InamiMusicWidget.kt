@@ -32,7 +32,8 @@ class InamiMusicWidget(private val family: WidgetFamily) : GlanceAppWidget() {
         val stored = getAppWidgetState<Preferences>(context, id)
         val storedStyle = decodeStyle(stored[WidgetStateKeys.Style])
         val storedSnapshot = decodeSnapshot(stored[WidgetStateKeys.Snapshot])
-        val initialStyle = storedStyle ?: entryPoint.repository().styleFor(GlanceAppWidgetManager(context).getAppWidgetId(id), family)
+        val appWidgetId = GlanceAppWidgetManager(context).getAppWidgetId(id)
+        val initialStyle = storedStyle ?: entryPoint.repository().styleFor(appWidgetId, family)
         val initialSnapshot = storedSnapshot ?: engine.currentSnapshot()
         // Loaded before composing so the first frame already has the cover and never recomposes on its own with stale state.
         artwork.load(initialSnapshot.artworkUri)
@@ -42,7 +43,7 @@ class InamiMusicWidget(private val family: WidgetFamily) : GlanceAppWidget() {
             val snapshotJson = prefs[WidgetStateKeys.Snapshot]
             val style = remember(styleJson) { decodeStyle(styleJson) } ?: initialStyle
             val snapshot = remember(snapshotJson) { decodeSnapshot(snapshotJson) } ?: initialSnapshot
-            WidgetContent(style, snapshot, prefs.panel(), artwork, interactive = true, lean = prefs[WidgetStateKeys.Lean] == true)
+            WidgetContent(style, snapshot, prefs.panel(), artwork, interactive = true, lean = prefs[WidgetStateKeys.Lean] == true, appWidgetId = appWidgetId, loadArtwork = true)
         }
     }
 

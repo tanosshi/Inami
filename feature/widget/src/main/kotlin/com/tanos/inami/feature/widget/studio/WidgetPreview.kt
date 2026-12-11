@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
@@ -82,7 +83,9 @@ internal fun WidgetPreview(
                         }
                     }
                 },
+                // Pinned top-start: an oversized child is otherwise centred, shifting the scaled widget off its box.
                 modifier = Modifier
+                    .wrapContentSize(Alignment.TopStart, unbounded = true)
                     .requiredSize(size)
                     .graphicsLayer {
                         scaleX = scale

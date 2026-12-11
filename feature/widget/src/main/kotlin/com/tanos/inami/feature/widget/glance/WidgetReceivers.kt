@@ -3,6 +3,11 @@ package com.tanos.inami.feature.widget.glance
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.os.Bundle
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.tanos.inami.feature.widget.di.widgetEntryPoint
@@ -11,9 +16,27 @@ import com.tanos.inami.feature.widget.model.WidgetFamily
 abstract class InamiWidgetReceiver(private val family: WidgetFamily) : GlanceAppWidgetReceiver() {
     override val glanceAppWidget: GlanceAppWidget = InamiMusicWidget(family)
 
+    /*
+     * Glance's own update and resize start a session that reads the widget's state once and keeps it,
+     * so a resize redrew whatever look the widget had when that session began. Every frame comes from
+     * the sync engine instead, which reads the stored style each time.
+     */
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        super.onUpdate(context, appWidgetManager, appWidgetIds)
-        context.widgetEntryPoint().engine().onWidgetsChanged()
+        val engine = context.widgetEntryPoint().engine()
+        engine.onWidgetsChanged()
+        engine.requestPush()
+    }
+
+    override fun onAppWidgetOptionsChanged(context: Context, appWidgetManager: AppWidgetManager, appWidgetId: Int, newOptions: Bundle) {
+        val engine = context.widgetEntryPoint().engine().also { it.start() }
+        val pending = goAsync()
+        redrawScope.launch {
+            try {
+                engine.redraw(appWidgetId)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
@@ -31,6 +54,8 @@ abstract class InamiWidgetReceiver(private val family: WidgetFamily) : GlanceApp
         context.widgetEntryPoint().engine().onWidgetsChanged()
     }
 }
+
+private val redrawScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
 class SquareWidgetReceiver : InamiWidgetReceiver(WidgetFamily.SQUARE)
 
