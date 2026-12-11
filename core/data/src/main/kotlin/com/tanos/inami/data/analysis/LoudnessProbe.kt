@@ -1,8 +1,6 @@
 package com.tanos.inami.data.analysis
 
 import android.content.Context
-import android.media.MediaExtractor
-import android.media.MediaFormat
 import android.net.Uri
 import android.os.PowerManager
 import android.util.Log
@@ -49,7 +47,6 @@ class LoudnessProbe @Inject constructor(
     fun cached(songId: Long, uri: Uri): Double? =
         estimates[songId]?.takeIf { it.uriHash == uri.hashCode() }?.loudnessLufs?.toDouble()
 
-    /** Measures every target not known yet, one at a time. Returns whether anything new became known. */
     /** A definition change or a reset must not be answered from the old cache. */
     suspend fun forgetAll() = withContext(ioDispatcher) {
         measureLock.withLock {
@@ -113,21 +110,12 @@ class LoudnessProbe @Inject constructor(
         }
     }
 
-    private fun durationUs(uri: Uri): Long? {
-        val extractor = MediaExtractor()
-        return try {
-            extractor.setDataSource(context, uri, null)
-            (0 until extractor.trackCount)
-                .map(extractor::getTrackFormat)
-                .firstOrNull { it.getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true }
-                ?.takeIf { it.containsKey(MediaFormat.KEY_DURATION) }
-                ?.getLong(MediaFormat.KEY_DURATION)
-                ?.takeIf { it > 0L }
-        } catch (_: Exception) {
-            null
-        } finally {
-            runCatching { extractor.release() }
-        }
+    private suspend fun durationUs(uri: Uri): Long? = try {
+        decoder.durationUs(uri).takeIf { it > 0L }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
     }
 
     private fun isPowerSaving(): Boolean =
@@ -222,7 +210,7 @@ class LoudnessProbe @Inject constructor(
     private companion object {
         const val TAG = "LoudnessProbe"
         const val CACHE_FILE = "smart_shuffle_loudness.bin"
-        const val MAGIC = 0x494C5031 // "ILP1"
+        const val MAGIC = 0x494C5031
         const val MAX_ENTRIES = 20_000
         val SAMPLE_POSITIONS = listOf(0.2, 0.45, 0.7)
         const val SAMPLE_WINDOW_US = 4_000_000L
@@ -230,7 +218,7 @@ class LoudnessProbe @Inject constructor(
         const val MIN_SAMPLED_DURATION_US = 30_000_000L
         const val BLOCK_SECONDS = 0.4
         const val PCM_FULL_SCALE = 32_768.0
-        const val SILENCE_POWER = 1e-5 // -50 dBFS
+        const val SILENCE_POWER = 1e-5
         const val SILENT_LUFS = -60f
     }
 }

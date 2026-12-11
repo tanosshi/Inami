@@ -8,7 +8,7 @@ import org.junit.Test
 
 class TempoAnalyzerTest {
     @Test
-    fun `android and desktop shared analyzer finds 120 bpm pulse train`() {
+    fun `a mono pulse train at a low sample rate reads 120 bpm`() {
         val sampleRate = 11_025
         val seconds = 35
         val samples = ShortArray(sampleRate * seconds)
@@ -17,10 +17,9 @@ class TempoAnalyzerTest {
             for (index in start until (start + 256).coerceAtMost(samples.size)) samples[index] = 24_000
         }
 
-        val result = TempoAnalyzer.analyzePcm16(samples, sampleRate, channels = 1)
+        val envelope = TempoTracker.Envelope(sampleRate).apply { accept(samples, samples.size, channels = 1) }
 
-        assertTrue(result.windows.isNotEmpty())
-        assertEquals(120f, result.dominantBpm, 2f)
+        assertEquals(120f, TempoTracker.estimate(listOf(envelope)).bpm, 1f)
     }
 
     @Test
@@ -43,8 +42,6 @@ class TempoAnalyzerTest {
 
     @Test
     fun `density keeps one scale across windows of different loudness`() {
-        // Two windows of equal steadiness, the second 20 dB quieter: a shared percentile calls the quiet one sparse,
-        // a percentile per window would call both dense. That is the difference the probe depends on.
         val loud = frameEnergies(ShortArray(8_192) { index -> (14_000 * sin(2.0 * PI * 440.0 * index / 22_050)).toInt().toShort() }, 22_050)
         val quiet = frameEnergies(ShortArray(8_192) { index -> (1_400 * sin(2.0 * PI * 440.0 * index / 22_050)).toInt().toShort() }, 22_050)
 

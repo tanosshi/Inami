@@ -3,7 +3,6 @@ package com.tanos.inami.database
 import androidx.room.Entity
 import androidx.room.PrimaryKey
 
-/** Loudness measured once per song, so a queue can be ordered without decoding anything mid-session. */
 @Entity(tableName = "song_loudness")
 data class SongLoudnessEntity(
     @PrimaryKey val songId: Long,
@@ -15,4 +14,30 @@ data class MediaTargetRow(
     val songId: Long,
     val mediaUri: String,
     val durationMs: Long,
+)
+
+data class SongAnalysisRow(
+    val songId: Long,
+    val bpm: Double,
+    val confidence: Double,
+    val impact: Double?,
+    val brightness: Double?,
+    val density: Double?,
+    val introLevels: ByteArray?,
+    val outroLevels: ByteArray?,
+    val beatAnchors: ByteArray?,
+    val analysisVersion: Int,
+    val loudness: Double?,
+    val durationMs: Long,
+)
+
+data class SongSignalRow(
+    val songId: Long,
+    val bpm: Double,
+    val confidence: Double,
+    val impact: Double?,
+    val brightness: Double?,
+    val density: Double?,
+    val loudness: Double?,
+    val artist: String = "",
 )

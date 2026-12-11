@@ -31,6 +31,92 @@ if(NOT soxr_source_POPULATED)
     set_target_properties(soxr PROPERTIES VERSION "" SOVERSION "")
 endif()
 
+# libogg 1.3.5, libvorbis 1.3.7 and libopus 1.5.2 (BSD), pinned by hash, for in-process decoding of Ogg audio
+# during library analysis. Only decoding sources are compiled; they link statically into libinami_codecs.so.
+FetchContent_Declare(
+    ogg_source
+    URL https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz
+    URL_HASH SHA256=0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+)
+FetchContent_Declare(
+    vorbis_source
+    URL https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz
+    URL_HASH SHA256=0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+)
+FetchContent_Declare(
+    opus_source
+    URL https://downloads.xiph.org/releases/opus/opus-1.5.2.tar.gz
+    URL_HASH SHA256=65c1d2f78b9f2fb20082c38cbe47c951ad5839345876e46941612ee87f9a7ce1
+)
+FetchContent_GetProperties(ogg_source)
+if(NOT ogg_source_POPULATED)
+    FetchContent_Populate(ogg_source)
+endif()
+FetchContent_GetProperties(vorbis_source)
+if(NOT vorbis_source_POPULATED)
+    FetchContent_Populate(vorbis_source)
+endif()
+FetchContent_GetProperties(opus_source)
+if(NOT opus_source_POPULATED)
+    FetchContent_Populate(opus_source)
+    # soxr forces BUILD_SHARED_LIBS on in the cache; libopus must stay static inside libinami_codecs.so.
+    set(BUILD_SHARED_LIBS OFF)
+    set(OPUS_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(OPUS_BUILD_PROGRAMS OFF CACHE BOOL "" FORCE)
+    set(OPUS_BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(OPUS_INSTALL_PKG_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    set(OPUS_INSTALL_CMAKE_CONFIG_MODULE OFF CACHE BOOL "" FORCE)
+    set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+    add_subdirectory("${opus_source_SOURCE_DIR}" "${opus_source_BINARY_DIR}" EXCLUDE_FROM_ALL)
+    set(BUILD_SHARED_LIBS ON)
+endif()
+
+set(INAMI_OGG_GENERATED "${CMAKE_CURRENT_BINARY_DIR}/ogg_generated")
+file(WRITE "${INAMI_OGG_GENERATED}/ogg/config_types.h"
+    "#ifndef __CONFIG_TYPES_H__\n#define __CONFIG_TYPES_H__\n#include <stdint.h>\n"
+    "typedef int16_t ogg_int16_t;\ntypedef uint16_t ogg_uint16_t;\ntypedef int32_t ogg_int32_t;\n"
+    "typedef uint32_t ogg_uint32_t;\ntypedef int64_t ogg_int64_t;\ntypedef uint64_t ogg_uint64_t;\n#endif\n")
+
+set(INAMI_VORBIS_LIB "${vorbis_source_SOURCE_DIR}/lib")
+add_library(
+    inami_codecs
+    SHARED
+    codecs/xiph_decoder_jni.cpp
+    "${ogg_source_SOURCE_DIR}/src/bitwise.c"
+    "${ogg_source_SOURCE_DIR}/src/framing.c"
+    "${INAMI_VORBIS_LIB}/analysis.c"
+    "${INAMI_VORBIS_LIB}/bitrate.c"
+    "${INAMI_VORBIS_LIB}/block.c"
+    "${INAMI_VORBIS_LIB}/codebook.c"
+    "${INAMI_VORBIS_LIB}/envelope.c"
+    "${INAMI_VORBIS_LIB}/floor0.c"
+    "${INAMI_VORBIS_LIB}/floor1.c"
+    "${INAMI_VORBIS_LIB}/info.c"
+    "${INAMI_VORBIS_LIB}/lookup.c"
+    "${INAMI_VORBIS_LIB}/lpc.c"
+    "${INAMI_VORBIS_LIB}/lsp.c"
+    "${INAMI_VORBIS_LIB}/mapping0.c"
+    "${INAMI_VORBIS_LIB}/mdct.c"
+    "${INAMI_VORBIS_LIB}/psy.c"
+    "${INAMI_VORBIS_LIB}/registry.c"
+    "${INAMI_VORBIS_LIB}/res0.c"
+    "${INAMI_VORBIS_LIB}/sharedbook.c"
+    "${INAMI_VORBIS_LIB}/smallft.c"
+    "${INAMI_VORBIS_LIB}/synthesis.c"
+    "${INAMI_VORBIS_LIB}/window.c"
+)
+target_include_directories(
+    inami_codecs
+    PRIVATE
+    "${INAMI_OGG_GENERATED}"
+    "${ogg_source_SOURCE_DIR}/include"
+    "${vorbis_source_SOURCE_DIR}/include"
+    "${INAMI_VORBIS_LIB}"
+)
+target_compile_options(inami_codecs PRIVATE -O2 -w)
+target_compile_options(opus PRIVATE -O2 -w)
+target_link_libraries(inami_codecs PRIVATE opus m)
+
 add_library(
     inami_external_audio
     SHARED

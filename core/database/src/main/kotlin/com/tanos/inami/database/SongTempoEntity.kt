@@ -17,7 +17,10 @@ data class SongTempoEntity(
     val impact: Double? = null,
     val brightness: Double? = null,
     val density: Double? = null,
-    // A SQL default keeps the added columns identical between a migrated database and a fresh one.
     @ColumnInfo(defaultValue = "0") val analysisVersion: Int = 0,
     @ColumnInfo(defaultValue = "0") val analysisAttempts: Int = 0,
+    val levels: ByteArray? = null,
+    val introLevels: ByteArray? = null,
+    val outroLevels: ByteArray? = null,
+    val beatAnchors: ByteArray? = null,
 )

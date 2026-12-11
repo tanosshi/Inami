@@ -9,7 +9,7 @@ data class WaveformData(
     val complete: Boolean = true,
 )
 
-fun placeholderWaveform(buckets: Int = 96): FloatArray =
+fun placeholderWaveform(buckets: Int = WAVEFORM_BUCKETS): FloatArray =
     FloatArray(buckets) { index ->
         0.25f + 0.5f * abs(sin(index * 0.37f))
     }

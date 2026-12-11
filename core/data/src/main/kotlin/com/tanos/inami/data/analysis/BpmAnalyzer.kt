@@ -7,13 +7,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-/**
- * Experiment-grade tempo estimation, pure Kotlin (no FFT):
- * decode → mono energy frames (~86 Hz envelope) → half-wave-rectified log-energy flux
- * onsets → autocorrelation over 60–200 BPM lags with harmonic reinforcement and a mild
- * 120 BPM prior → per-30-second windows (tempo can change mid-song) → confidence-weighted
- * dominant BPM with octave folding.
- */
 class BpmAnalyzer @Inject constructor(
     private val decoder: PcmDecoder,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
@@ -23,7 +16,6 @@ class BpmAnalyzer @Inject constructor(
         val endMs: Long,
         val bpm: Float,
         val confidence: Float,
-        /** Absolute song position of a beat inside this window — the metronome anchors here. */
         val beatPhaseMs: Long,
     )
 
@@ -42,64 +34,64 @@ class BpmAnalyzer @Inject constructor(
         onProgress: (Float) -> Unit = {},
     ): Result = withContext(defaultDispatcher) {
         val startedAt = System.currentTimeMillis()
-        val energies = ArrayList<Float>(INITIAL_FRAMES)
+        val origin = startMs.coerceAtLeast(0L)
+        val envelopes = ArrayList<TempoTracker.Envelope>()
         var sampleRate = 44_100
-        var interleavedFrame = FRAME_SIZE * 2
-        var acc = 0.0
-        var accCount = 0
+        var channels = 2
+        var windowFrames = sampleRate.toLong() * WINDOW_SECONDS
+        var framesInWindow = 0L
+        var framesTotal = 0L
 
         decoder.decode(
             uri = uri,
-            startUs = startMs.coerceAtLeast(0L) * 1_000,
-            endUs = if (spanMs == Long.MAX_VALUE) Long.MAX_VALUE else (startMs.coerceAtLeast(0L) + spanMs) * 1_000,
+            startUs = origin * 1_000,
+            endUs = if (spanMs == Long.MAX_VALUE) Long.MAX_VALUE else (origin + spanMs) * 1_000,
             onFormat = { format ->
                 sampleRate = format.sampleRate
-                interleavedFrame = FRAME_SIZE * format.channels.coerceAtLeast(1)
+                channels = format.channels.coerceAtLeast(1)
+                windowFrames = sampleRate.toLong() * WINDOW_SECONDS
             },
             onSamples = { samples, count ->
-                for (i in 0 until count) {
-                    val value = samples[i] / 32768.0
-                    acc += value * value
-                    accCount++
-                    if (accCount == interleavedFrame) {
-                        energies.add((acc / accCount).toFloat())
-                        acc = 0.0
-                        accCount = 0
+                var offset = 0
+                while (offset + channels <= count) {
+                    if (envelopes.isEmpty() || framesInWindow == windowFrames) {
+                        envelopes += TempoTracker.Envelope(sampleRate)
+                        framesInWindow = 0L
                     }
+                    val frames = minOf((count - offset) / channels.toLong(), windowFrames - framesInWindow).toInt()
+                    envelopes.last().accept(samples, frames * channels, channels, offset)
+                    offset += frames * channels
+                    framesInWindow += frames
+                    framesTotal += frames
                 }
                 if (durationMs > 0) {
-                    val analyzedMs = energies.size.toLong() * FRAME_SIZE * 1_000 / sampleRate
-                    onProgress((analyzedMs.toFloat() / durationMs).coerceIn(0f, 1f))
+                    onProgress((framesTotal * 1_000f / sampleRate / durationMs).coerceIn(0f, 1f))
                 }
             },
         )
 
-        val analysis = TempoAnalyzer.analyzeEnergies(energies.toFloatArray(), sampleRate, FRAME_SIZE)
-        val windows = analysis.windows.map { window ->
+        val windows = envelopes.mapIndexedNotNull { index, envelope ->
+            val tempo = TempoTracker.estimate(listOf(envelope))
+            if (tempo.bpm <= 0f) return@mapIndexedNotNull null
+            val windowStartMs = origin + index * WINDOW_SECONDS * 1_000L
             WindowBpm(
-                startMs = window.startMs,
-                endMs = window.endMs,
-                bpm = window.bpm,
-                confidence = window.confidence,
-                beatPhaseMs = window.beatPhaseMs,
+                startMs = windowStartMs,
+                endMs = windowStartMs + (envelope.hops * 1_000f / envelope.rate).toLong(),
+                bpm = tempo.bpm,
+                confidence = tempo.confidence,
+                beatPhaseMs = windowStartMs + (TempoTracker.beatPhaseSeconds(envelope, tempo.bpm) * 1_000).toLong(),
             )
         }
 
         Result(
             windows = windows,
-            dominantBpm = analysis.dominantBpm,
+            dominantBpm = TempoTracker.estimate(envelopes).bpm,
             sampleRate = sampleRate,
             analysisTimeMs = System.currentTimeMillis() - startedAt,
         )
     }
 
-    companion object {
-        const val FRAME_SIZE = 512
-        private const val INITIAL_FRAMES = 32_768
+    private companion object {
+        const val WINDOW_SECONDS = 30
     }
 }
-
-/** Confidence-weighted median of the octave-folded window tempos. */
-fun dominantBpm(windows: List<BpmAnalyzer.WindowBpm>): Float =
-    weightedMedianBpm(windows.map { foldBpm(it.bpm) to it.confidence })
-

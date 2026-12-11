@@ -226,6 +226,11 @@ internal interface DataModule {
 
     fun bindPerfLab(impl: com.tanos.inami.data.perflab.PerfLabImpl): com.tanos.inami.data.PerfLab
 
+    @Binds @Singleton
+    fun bindSongLevels(
+        impl: com.tanos.inami.data.analysis.SongLevelsRepositoryImpl,
+    ): com.tanos.inami.data.analysis.SongLevelsRepository
+
 
 
     @Binds @Singleton

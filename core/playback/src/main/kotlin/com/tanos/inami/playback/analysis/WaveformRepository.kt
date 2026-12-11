@@ -9,6 +9,7 @@ import android.util.Log
 import android.util.LruCache
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.data.analysis.SongLevelsRepository
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -28,7 +29,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 interface WaveformRepository {
-    /** Emits null immediately, then partial and final waveform data. Stays null for streams. */
+    /**
+     * The audio index's level profile when the song has been analysed; otherwise null immediately, then partial and
+     * final data decoded from the file. Stays null for streams.
+     */
     fun waveformFor(song: Song): Flow<WaveformData?>
 }
 
@@ -36,6 +40,7 @@ interface WaveformRepository {
 class WaveformRepositoryImpl @Inject constructor(
     @ApplicationContext private val context: Context,
     private val extractor: WaveformExtractor,
+    private val songLevels: SongLevelsRepository,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : WaveformRepository {
 
@@ -47,6 +52,12 @@ class WaveformRepositoryImpl @Inject constructor(
     override fun waveformFor(song: Song): Flow<WaveformData?> {
         if (song.source == SongSource.STREAM || song.sourceUri.isBlank()) return flowOf(null)
         return channelFlow {
+            if (song.source == SongSource.LOCAL) {
+                songLevels.levels(song.id)?.let { levels ->
+                    send(WaveformData(normalizeWaveform(levels)))
+                    return@channelFlow
+                }
+            }
             val identity = cacheIdentity(song)
             memoryCache.get(identity)?.let {
                 send(WaveformData(it))
@@ -159,8 +170,8 @@ class WaveformRepositoryImpl @Inject constructor(
     internal companion object {
         private const val TAG = "WaveformRepository"
         const val CACHE_DIR = "waveforms"
-        const val MAGIC = 0x49574631 // "IWF1"
-        const val CACHE_FORMAT_VERSION = 2
+        const val MAGIC = 0x49574631
+        const val CACHE_FORMAT_VERSION = 3
         const val MAX_CACHE_BYTES = 8L * 1024L * 1024L
         const val MAX_CACHE_AGE_MS = 30L * 24L * 60L * 60L * 1_000L
     }

@@ -227,7 +227,7 @@ internal fun ProgressBarStyle.displayName(): String = when (this) {
 }
 
 private val DemoWaveform = WaveformData(
-    amplitudes = FloatArray(96) { index ->
+    amplitudes = FloatArray(com.tanos.inami.playback.analysis.WAVEFORM_BUCKETS) { index ->
         val base = 0.35f + 0.45f * kotlin.math.abs(kotlin.math.sin(index * 0.23f))
         val accent = if (index % 16 < 3) 0.2f else 0f
         (base + accent).coerceIn(0.1f, 1f)

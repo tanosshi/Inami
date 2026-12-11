@@ -19,11 +19,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/**
- * The audio index as the rest of the app sees it: how many songs are measured, which signal is still missing, and whether
- * a run is in flight. Scheduling lives here as well, so a library scan, a startup and the settings screen all ask for the
- * same unique work under the same rules.
- */
 @Singleton
 class AudioIndexController @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -73,11 +68,22 @@ class AudioIndexController @Inject constructor(
         }
     }
 
-    private suspend fun pendingSongs(): Int = smartShuffleDao.audioIndexPending(
-        AudioIndexVersion.CURRENT,
-        AudioIndexWorker.MAX_ATTEMPTS,
-        AudioIndexProbe.MIN_DURATION_MS,
-    )
+    private suspend fun pendingSongs(): Int {
+        retryGivenUpOnceAfterUpgrade()
+        return smartShuffleDao.audioIndexPending(
+            AudioIndexVersion.CURRENT,
+            AudioIndexWorker.MAX_ATTEMPTS,
+            AudioIndexProbe.MIN_DURATION_MS,
+        )
+    }
+
+    /** Once per analyzer version, so files it still cannot read are given up on again instead of looping. */
+    private suspend fun retryGivenUpOnceAfterUpgrade() {
+        val preferences = context.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+        if (preferences.getInt(KEY_RETRIED_VERSION, 0) >= AudioIndexVersion.CURRENT) return
+        smartShuffleDao.clearStaleAnalysisAttempts(AudioIndexVersion.CURRENT)
+        preferences.edit().putInt(KEY_RETRIED_VERSION, AudioIndexVersion.CURRENT).apply()
+    }
 
     fun stop() {
         WorkManager.getInstance(context).cancelUniqueWork(AudioIndexWorker.WORK_NAME)
@@ -95,8 +101,9 @@ class AudioIndexController @Inject constructor(
     }
 
     private companion object {
-        /** Four decodes right after a cold start would compete with the first frame; the pass can wait for that. */
         const val AUTO_DELAY_SECONDS = 20L
+        const val PREFERENCES = "audio_index"
+        const val KEY_RETRIED_VERSION = "retried_version"
     }
 
     private fun enqueue(policy: ExistingWorkPolicy, delaySeconds: Long) {
@@ -125,6 +132,5 @@ data class AudioIndexStatus(
     /** True only when a pass is in flight *and* songs are behind it: a queued no-op is not worth a row or a bar. */
     val passActive: Boolean get() = isWorking && remaining > 0
 
-    /** One sentence for the queued state, shared by the settings row and the screen. */
     val queuedLabel: String get() = "$remaining songs to measure"
 }

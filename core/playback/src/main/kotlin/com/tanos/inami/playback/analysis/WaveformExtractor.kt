@@ -5,7 +5,6 @@ import android.net.Uri
 import javax.inject.Inject
 import kotlin.math.sqrt
 
-/** Extracts a coarse per-song amplitude envelope for the waveform seekbar. */
 class WaveformExtractor @Inject constructor(private val decoder: PcmDecoder) {
 
     suspend fun extract(
@@ -82,7 +81,6 @@ class WaveformAccumulator(private val buckets: Int) {
     }
 }
 
-/** Scales the envelope so the 95th-percentile bucket hits 1.0; everything clamps to 0..1. */
 fun normalizeWaveform(rms: FloatArray): FloatArray {
     if (rms.isEmpty()) return rms
     val sorted = rms.sorted()
@@ -92,4 +90,4 @@ fun normalizeWaveform(rms: FloatArray): FloatArray {
     return FloatArray(rms.size) { index -> (rms[index] / reference).coerceIn(0f, 1f) }
 }
 
-const val WAVEFORM_BUCKETS = 96
+const val WAVEFORM_BUCKETS = com.tanos.inami.data.analysis.AudioIndexProbe.DENSITY_WINDOWS

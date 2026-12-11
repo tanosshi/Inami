@@ -15,6 +15,7 @@ dependencies {
     api(project(":core:metadata"))
     implementation(project(":core:database"))
     implementation(project(":core:network"))
+    implementation(project(":core:external-audio"))
 
     api(libs.paging.common)
     implementation(libs.coroutines.android)
@@ -27,9 +28,10 @@ dependencies {
 
     implementation(libs.datastore.preferences)
     implementation(libs.security.crypto)
-    // SAF DocumentFile tree walk (LibraryScanner) + download copy target.
     implementation(libs.documentfile)
     implementation(libs.jaudiotagger)
+    implementation(libs.media3.ffmpeg.decoder)
+    implementation(libs.media3.exoplayer)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
     implementation(libs.bundles.network)

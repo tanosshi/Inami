@@ -240,7 +240,7 @@ interface SmartShuffleDao {
         FROM songs song
         LEFT JOIN song_tempo tempo ON tempo.songId = song.id
         WHERE song.isDeleted = 0 AND song.isUnavailable = 0
-          AND song.durationMs >= :minDurationMs
+          AND (song.durationMs >= :minDurationMs OR song.durationMs <= 0)
           AND COALESCE(tempo.analysisAttempts, 0) < :maxAttempts
           AND (
               COALESCE(tempo.analysisVersion, 0) < :version
@@ -264,7 +264,7 @@ interface SmartShuffleDao {
         FROM songs song
         LEFT JOIN song_tempo tempo ON tempo.songId = song.id
         WHERE song.isDeleted = 0 AND song.isUnavailable = 0
-          AND song.durationMs >= :minDurationMs
+          AND (song.durationMs >= :minDurationMs OR song.durationMs <= 0)
           AND COALESCE(tempo.analysisAttempts, 0) < :maxAttempts
           AND (
               COALESCE(tempo.analysisVersion, 0) < :version
@@ -274,11 +274,6 @@ interface SmartShuffleDao {
     )
     suspend fun audioIndexPending(version: Int, maxAttempts: Int, minDurationMs: Long): Int
 
-    /**
-     * One definition of "settled": measured under this version with both tables written, or given up on after three
-     * attempts, or too short to have any contrast. Targets, the progress numbers and the screen all read the same rules,
-     * so the index can always reach its own total.
-     */
     @Query(
         """
         SELECT
@@ -289,11 +284,11 @@ interface SmartShuffleDao {
                       (COALESCE(tempo.analysisVersion, 0) >= :version
                           AND EXISTS (SELECT 1 FROM song_loudness loudness WHERE loudness.songId = song.id))
                       OR COALESCE(tempo.analysisAttempts, 0) >= :maxAttempts
-                      OR song.durationMs < :minDurationMs
+                      OR (song.durationMs > 0 AND song.durationMs < :minDurationMs)
                   )) AS done,
             (SELECT COUNT(*) FROM songs song LEFT JOIN song_tempo tempo ON tempo.songId = song.id
                 WHERE song.isDeleted = 0 AND song.isUnavailable = 0
-                  AND (COALESCE(tempo.analysisAttempts, 0) >= :maxAttempts OR song.durationMs < :minDurationMs)) AS skipped,
+                  AND (COALESCE(tempo.analysisAttempts, 0) >= :maxAttempts OR (song.durationMs > 0 AND song.durationMs < :minDurationMs))) AS skipped,
             (SELECT COUNT(*) FROM songs song JOIN song_loudness loudness ON loudness.songId = song.id
                 WHERE song.isDeleted = 0 AND song.isUnavailable = 0) AS loudness,
             (SELECT COUNT(*) FROM songs song JOIN song_tempo tempo ON tempo.songId = song.id
@@ -319,6 +314,37 @@ interface SmartShuffleDao {
     @Query("SELECT * FROM song_tempo WHERE songId IN (:songIds)")
     suspend fun tempoRows(songIds: List<Long>): List<SongTempoEntity>
 
+    @Query("SELECT levels FROM song_tempo WHERE songId = :songId")
+    suspend fun levels(songId: Long): ByteArray?
+
+    /** Everything the audio index measured for these songs; a song never measured has no row. */
+    @Query(
+        """
+        SELECT tempo.songId AS songId, tempo.bpm AS bpm, tempo.confidence AS confidence, tempo.impact AS impact,
+            tempo.brightness AS brightness, tempo.density AS density, tempo.introLevels AS introLevels,
+            tempo.outroLevels AS outroLevels, tempo.beatAnchors AS beatAnchors, tempo.analysisVersion AS analysisVersion,
+            loudness.lufs AS loudness, song.durationMs AS durationMs
+        FROM song_tempo tempo
+        JOIN songs song ON song.id = tempo.songId
+        LEFT JOIN song_loudness loudness ON loudness.songId = tempo.songId
+        WHERE tempo.songId IN (:songIds) AND tempo.impact IS NOT NULL
+        """,
+    )
+    suspend fun analysisRows(songIds: List<Long>): List<SongAnalysisRow>
+
+    @Query(
+        """
+        SELECT tempo.songId AS songId, tempo.bpm AS bpm, tempo.confidence AS confidence, tempo.impact AS impact,
+            tempo.brightness AS brightness, tempo.density AS density, loudness.lufs AS loudness, song.artist AS artist
+        FROM song_tempo tempo
+        JOIN songs song ON song.id = tempo.songId
+        LEFT JOIN song_loudness loudness ON loudness.songId = tempo.songId
+        WHERE song.isDeleted = 0 AND song.isUnavailable = 0 AND song.duplicateOfId IS NULL
+          AND tempo.impact IS NOT NULL AND tempo.density IS NOT NULL
+        """,
+    )
+    suspend fun librarySignals(): List<SongSignalRow>
+
     @Query("SELECT songId, lufs FROM song_loudness WHERE songId IN (:songIds)")
     suspend fun loudnessRows(songIds: List<Long>): List<SongLoudnessRow>
 
@@ -327,6 +353,14 @@ interface SmartShuffleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun recordTempo(rows: List<SongTempoEntity>)
+
+    /** Fills a length the library never learned, from the file itself; a known length is never overwritten. */
+    @Query("UPDATE songs SET durationMs = :durationMs WHERE id = :songId AND durationMs <= 0")
+    suspend fun fillUnknownDuration(songId: Long, durationMs: Long)
+
+    /** Gives songs that failed under an older analyzer a fresh set of attempts: the new one may read them. */
+    @Query("UPDATE song_tempo SET analysisAttempts = 0 WHERE analysisVersion < :version AND analysisAttempts > 0")
+    suspend fun clearStaleAnalysisAttempts(version: Int)
 
     @Query(
         """

@@ -11,6 +11,7 @@ import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.hilt.work.HiltWorker
 import androidx.work.BackoffPolicy
@@ -21,7 +22,9 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.tanos.inami.data.analysis.AudioIndexProbe
-import com.tanos.inami.data.analysis.LoudnessProbe
+import com.tanos.inami.data.SoundPlaylistRepository
+import com.tanos.inami.data.analysis.SongAnalysisRepository
+import com.tanos.inami.data.analysis.UnsupportedAudioException
 import com.tanos.inami.database.AudioIndexVersion
 import com.tanos.inami.database.MediaTargetRow
 import com.tanos.inami.database.SmartShuffleDao
@@ -52,7 +55,8 @@ class AudioIndexWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val smartShuffleDao: SmartShuffleDao,
     private val audioIndexProbe: AudioIndexProbe,
-    private val loudnessProbe: LoudnessProbe,
+    private val songAnalysisRepository: SongAnalysisRepository,
+    private val soundPlaylists: SoundPlaylistRepository,
 ) : CoroutineWorker(appContext, params) {
 
     private val notificationManager =
@@ -74,7 +78,8 @@ class AudioIndexWorker @AssistedInject constructor(
         var foreground = false
         // Battery saver is a preference, not a stop: the pass keeps going one song at a time instead of four.
         val slots = if (isPowerSaveMode()) Semaphore(1) else decodeSlots
-        while (!isStopped && measured < MAX_SONGS_PER_RUN) {
+        val runStarted = SystemClock.elapsedRealtime()
+        while (!isStopped && SystemClock.elapsedRealtime() - runStarted < RUN_TIME_BUDGET_MS) {
             val batch = attempt {
                 smartShuffleDao.audioIndexTargets(version, MAX_ATTEMPTS, AudioIndexProbe.MIN_DURATION_MS, BATCH_SIZE)
             }.orEmpty()
@@ -83,32 +88,22 @@ class AudioIndexWorker @AssistedInject constructor(
             val previous = attempt {
                 smartShuffleDao.tempoRows(batch.map { it.songId }).associateBy { it.songId }
             }.orEmpty()
-            val loudness = loudnessFor(batch)
-            val measuredLoudness = batch.mapNotNull { target -> loudness[target.songId]?.let { target.songId to it } }
-            if (measuredLoudness.isNotEmpty()) attempt {
-                val now = System.currentTimeMillis()
-                smartShuffleDao.recordLoudness(
-                    measuredLoudness.map { (songId, lufs) -> SongLoudnessEntity(songId, lufs, now) },
-                )
+            val knownLoudness = attempt { smartShuffleDao.loudnessRows(batch.map { it.songId }) }
+                .orEmpty()
+                .associate { it.songId to it.lufs }
+            // of memory, and a batch written only at its end lost every song in it, so the index never moved.
+            val outcomes = batch.mapMeasured { target ->
+                indexSong(target, previous[target.songId], version, knownLoudness[target.songId], slots)
             }
-            val rows = batch.mapMeasured { target ->
-                measureSong(target, previous[target.songId], version, loudness.containsKey(target.songId), slots)
-            }
-            val done = rows.filterNotNull()
-            // A refused write is not the songs' fault: ending the run lets the retry budget decide, instead of counting
-            // three failures against files that decoded fine.
-            if (done.isNotEmpty() && attempt { smartShuffleDao.recordTempo(done) } == null) {
+            measured += outcomes.count { it == SongOutcome.MEASURED }
+            failed += outcomes.count { it == SongOutcome.FAILED }
+            // A refused write is not the songs' fault: ending the run lets the retry budget decide.
+            if (SongOutcome.WRITE_FAILED in outcomes) {
                 writeFailed = true
                 break
             }
-            val measuredIds = done.mapTo(mutableSetOf()) { it.songId }
-            batch.filter { it.songId !in measuredIds }.forEach { target ->
-                failed++
-                recordFailure(target, previous[target.songId])
-            }
-            measured += done.size
             // Nothing in this batch could be read: their attempts are counted, so move on instead of spinning.
-            if (done.isEmpty()) break
+            if (SongOutcome.MEASURED !in outcomes) break
         }
         val end = progressOrNull() ?: run {
             Log.w(TAG, "could not read the index after measuring")
@@ -120,7 +115,6 @@ class AudioIndexWorker @AssistedInject constructor(
             "measured=$measured failed=$failed in ${System.currentTimeMillis() - startedAt} ms, " +
                 "done=${end.done}/${end.songs} skipped=${end.skipped}",
         )
-        // A run that settled songs hands the rest straight back: the budget is wide enough for a library of any size, so a
         // big import is never abandoned at a fixed count. A run that only burned attempts (files that cannot be read) gets
         // the stall budget instead, and its songs drop out after MAX_ATTEMPTS, so that chain always ends.
         val workLeft = end.done < end.songs
@@ -131,76 +125,99 @@ class AudioIndexWorker @AssistedInject constructor(
             else -> runAttemptCount < TRANSIENT_ATTEMPTS
         }
         if (workLeft && !retry) Log.w(TAG, "stopped with ${end.songs - end.done} songs left; the next scan or launch resumes")
+        if (measured > 0 && !retry) soundPlaylists.refreshInBackground()
         return if (retry) Result.retry() else Result.success()
     }
 
     private suspend fun progressOrNull() =
         attempt { smartShuffleDao.audioIndexProgress(AudioIndexVersion.CURRENT, MAX_ATTEMPTS, AudioIndexProbe.MIN_DURATION_MS).first() }
 
-    /**
-     * One song, one codec session. A song without a loudness value is not settled: it would rank on tempo and texture
-     * alone, so the attempt is counted and the song comes back on a later run rather than being stamped complete.
-     */
-    private suspend fun measureSong(
+    private enum class SongOutcome { MEASURED, FAILED, WRITE_FAILED }
+
+    private suspend fun indexSong(
         target: MediaTargetRow,
         previous: SongTempoEntity?,
         version: Int,
-        hasLoudness: Boolean,
+        knownLoudness: Double?,
         slots: Semaphore,
-    ): SongTempoEntity? {
-        if (!hasLoudness) return null
-        val uri = uriOf(target) ?: return null
-        val analysis = attempt {
-            // The slot is taken before the timeout starts: queueing behind other decodes is not a slow file.
-            slots.withPermit {
-                withTimeoutOrNull(ANALYSIS_TIMEOUT_MS) { audioIndexProbe.measure(uri, target.durationMs) }
+    ): SongOutcome {
+        val uri = uriOf(target) ?: return failed(target, previous, giveUp = true, "unparseable uri", 0L)
+        val startedAt = SystemClock.elapsedRealtime()
+        val outcome: kotlin.Result<AudioIndexProbe.Measurement?>? = slots.withPermit {
+            withTimeoutOrNull(ANALYSIS_TIMEOUT_MS) {
+                try {
+                    kotlin.Result.success(audioIndexProbe.measure(uri, target.durationMs))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
+                    kotlin.Result.failure(failure)
+                }
             }
-        } ?: return null
-        return SongTempoEntity(
+        }
+        val elapsed = SystemClock.elapsedRealtime() - startedAt
+        val analysis = outcome?.getOrNull() ?: return failed(
+            target,
+            previous,
+            giveUp = outcome?.exceptionOrNull() is UnsupportedAudioException,
+            when {
+                outcome == null -> "timed out after ${ANALYSIS_TIMEOUT_MS / 1_000} s"
+                outcome.isFailure -> outcome.exceptionOrNull().toString()
+                else -> "too little audio decoded"
+            },
+            elapsed,
+        )
+        val now = System.currentTimeMillis()
+        val row = SongTempoEntity(
             songId = target.songId,
             bpm = analysis.bpm,
             confidence = analysis.confidence,
-            measuredAtEpochMs = System.currentTimeMillis(),
+            measuredAtEpochMs = now,
             impact = analysis.impact,
             brightness = analysis.brightness,
             density = analysis.density,
+            levels = analysis.levels,
+            introLevels = analysis.introLevels,
+            outroLevels = analysis.outroLevels,
+            beatAnchors = analysis.beatAnchors,
             analysisVersion = version,
             analysisAttempts = 0,
         )
+        val written = attempt {
+            if (knownLoudness == null) {
+                smartShuffleDao.recordLoudness(listOf(SongLoudnessEntity(target.songId, analysis.loudnessDbfs, now)))
+            }
+            smartShuffleDao.recordTempo(listOf(row))
+            if (target.durationMs <= 0L) smartShuffleDao.fillUnknownDuration(target.songId, analysis.durationMs)
+        }
+        songAnalysisRepository.invalidate(target.songId)
+        Log.d(TAG, "song=${target.songId} ${target.durationMs / 1_000} s audio indexed in $elapsed ms")
+        return if (written == null) SongOutcome.WRITE_FAILED else SongOutcome.MEASURED
     }
 
-    /**
-     * Loudness already in the database is final: only a song without a row is decoded for it. The probe runs missing
-     * songs in parallel under its own cap; the database and cache merge stay on this thread.
-     */
-    private suspend fun loudnessFor(batch: List<MediaTargetRow>): Map<Long, Double> {
-        val known = LinkedHashMap<Long, Double>(batch.size)
-        attempt { smartShuffleDao.loudnessRows(batch.map { it.songId }) }
-            .orEmpty()
-            .forEach { row -> known[row.songId] = row.lufs }
-        val missing = batch
-            .filter { it.songId !in known }
-            .mapNotNull { target -> uriOf(target)?.let { uri -> LoudnessProbe.Target(target.songId, uri) } }
-        if (missing.isEmpty()) return known
-        val measured = withTimeoutOrNull(LOUDNESS_TIMEOUT_MS) {
-            attempt { loudnessProbe.measure(missing) }
-        } ?: return known
-        if (measured == null) return known
-        missing.forEach { target ->
-            loudnessProbe.cached(target.songId, target.uri)?.let { known[target.songId] = it }
-        }
-        return known
+    /** [giveUp] skips the remaining attempts for a file that will never be readable, so it cannot cost more runs. */
+    private suspend fun failed(
+        target: MediaTargetRow,
+        previous: SongTempoEntity?,
+        giveUp: Boolean,
+        reason: String,
+        elapsedMs: Long,
+    ): SongOutcome {
+        Log.w(TAG, "song=${target.songId} failed after $elapsedMs ms (attempt ${(previous?.analysisAttempts ?: 0) + 1}): $reason")
+        recordFailure(target, previous, giveUp)
+        return SongOutcome.FAILED
     }
+
 
     /** Counts a failed song, so a file that never decodes cannot keep the whole index busy. */
-    private suspend fun recordFailure(target: MediaTargetRow, previous: SongTempoEntity?) {
+    private suspend fun recordFailure(target: MediaTargetRow, previous: SongTempoEntity?, giveUp: Boolean) {
         val base = previous ?: SongTempoEntity(
             songId = target.songId,
             bpm = 0.0,
             confidence = 0.0,
             measuredAtEpochMs = 0L,
         )
-        attempt { smartShuffleDao.recordTempo(listOf(base.copy(analysisAttempts = base.analysisAttempts + 1))) }
+        val attempts = if (giveUp) MAX_ATTEMPTS else base.analysisAttempts + 1
+        attempt { smartShuffleDao.recordTempo(listOf(base.copy(analysisAttempts = attempts))) }
     }
 
     private fun uriOf(target: MediaTargetRow): Uri? = runCatching { Uri.parse(target.mediaUri) }.getOrNull()
@@ -292,16 +309,19 @@ class AudioIndexWorker @AssistedInject constructor(
 
         private const val TAG = "AudioIndex"
         private const val BATCH_SIZE = 8
-        private const val MAX_SONGS_PER_RUN = 96
+        /**
+         * A run hands the rest back before JobScheduler's ten-minute limit, which applies whenever Android refuses the
+         * foreground service. A song count capped runs instead, and each hand-back can wait minutes for the job's turn.
+         */
+        private const val RUN_TIME_BUDGET_MS = 8 * 60_000L
         private const val CHANNEL_ID = "audio_index"
         private const val NOTIFICATION_ID = 0x4149
         private const val MAX_PARALLEL_DECODES = 4
         private const val LOW_RAM_DECODES = 2
         const val MAX_ATTEMPTS = 3
         private const val ANALYSIS_TIMEOUT_MS = 45_000L
-        private const val LOUDNESS_TIMEOUT_MS = 90_000L
 
-        /** One request may hand the rest back this many times: 96 songs each, so a whole large library fits in one chain. */
+        /** One request may hand the rest back this many times, so a whole large library fits in one chain. */
         private const val LIBRARY_RUN_BUDGET = 200
         private const val STALL_RUN_BUDGET = 4
         private const val TRANSIENT_ATTEMPTS = 2
