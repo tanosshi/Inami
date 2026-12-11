@@ -27,7 +27,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.data.AvailablePlugin
 import com.tanos.inami.model.InstalledPlugin
@@ -56,7 +55,6 @@ private fun Footnote(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
-/** What a plugin contacts and sends, worded the same before install and after. */
 @Composable
 private fun HostConsent(type: PluginType, hosts: List<String>) {
     when {
@@ -70,9 +68,9 @@ private fun HostConsent(type: PluginType, hosts: List<String>) {
     }
 }
 
-private fun metaLine(version: Int, author: String?, license: String?, repository: String?): String =
+private fun metaLine(version: Int, updated: String, author: String?, license: String?, repository: String?): String =
     listOfNotNull(
-        "v$version",
+        formatPluginDate(updated)?.let { "Updated $it" } ?: "Version $version",
         author?.takeIf { it.isNotBlank() }?.let { "by $it" },
         license?.takeIf { it.isNotBlank() },
         repository,
@@ -84,14 +82,14 @@ internal fun InstallPluginDialog(plugin: AvailablePlugin, onConfirm: () -> Unit,
     val entry = plugin.entry
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(pluginIcon(entry.type), contentDescription = null) },
+        icon = { PluginAvatar(remember(entry) { entry.look() }, installed = plugin.installed != null) },
         title = { Text(if (plugin.installed == null) "Install ${entry.name}?" else "Update ${entry.name}?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (entry.description.isNotBlank()) Text(entry.description, style = MaterialTheme.typography.bodyMedium)
                 HostConsent(entry.type, entry.hosts)
                 if (entry.hosts.isNotEmpty()) Footnote("Nothing is sent until you install it. Uninstall it any time to stop.")
-                Footnote(metaLine(entry.version, entry.author, entry.license, plugin.repository.name))
+                Footnote(metaLine(entry.version, entry.updated, entry.author, entry.license, plugin.repository.name))
             }
         },
         confirmButton = {
@@ -145,7 +143,6 @@ internal fun DownloadEverythingDialog(
     )
 }
 
-/** What the user agreed to when installing: the servers it contacts, what it turns on and where it came from. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun InstalledPluginDialog(
@@ -165,7 +162,7 @@ internal fun InstalledPluginDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(pluginIcon(installed.type), contentDescription = null) },
+        icon = { PluginAvatar(remember(installed, entry) { entry?.look() ?: installed.look() }, installed = true) },
         title = { Text(installed.name) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -177,7 +174,7 @@ internal fun InstalledPluginDialog(
                     ChipFlow(turnsOn)
                 }
                 installed.theme?.let { theme ->
-                    val seed = remember(theme.seedColor) { parseHexColor(theme.seedColor) }
+                    val seed = remember(theme.seedColor) { parsePluginColor(theme.seedColor) }
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         if (seed != null) Box(Modifier.size(20.dp).background(seed, CircleShape))
                         Text(
@@ -194,7 +191,7 @@ internal fun InstalledPluginDialog(
                     SectionLabel("Credit")
                     Text(credit.text, style = MaterialTheme.typography.bodyMedium)
                 }
-                Footnote(metaLine(installed.version, entry?.author, entry?.license, repositoryName))
+                Footnote(metaLine(installed.version, entry?.updated ?: installed.updated, entry?.author, entry?.license, repositoryName))
                 Footnote("Uninstall it any time to stop.")
             }
         },
@@ -216,8 +213,3 @@ internal fun InstalledPluginDialog(
     )
 }
 
-private fun parseHexColor(value: String): Color? {
-    val hex = value.trim().removePrefix("#")
-    if (hex.length != 6) return null
-    return hex.toLongOrNull(16)?.takeIf { it >= 0 }?.let { Color(0xFF000000L or it) }
-}

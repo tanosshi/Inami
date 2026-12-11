@@ -153,7 +153,7 @@ internal class PluginRepositoryImpl @Inject constructor(
             val text = bytes.decodeToString()
             val fields = runCatching { lenientJson.parseToJsonElement(text).jsonObject }.getOrNull()
                 ?: error("That link isn't a plugin file")
-            val (type, id, name, hosts) = describeLinked(fields, text)
+            val (type, id, name, hosts, accent) = describeLinked(fields, text)
             val entry = PluginIndexEntry(
                 id = id,
                 type = type,
@@ -163,6 +163,7 @@ internal class PluginRepositoryImpl @Inject constructor(
                 hosts = hosts,
                 sha256 = PluginValidation.sha256(bytes),
                 path = "",
+                accent = accent,
             )
             mutex.withLock { ensureLoaded() }
             val installed = stored.installed.firstOrNull { it.repositoryUrl == fileUrl && it.id == id }
@@ -191,7 +192,7 @@ internal class PluginRepositoryImpl @Inject constructor(
                 PluginType.METADATA -> installMetadata(plugin.repository, entry, text)
                 PluginType.THEME -> installTheme(plugin.repository, entry, text)
                 PluginType.SOURCE -> installSource(plugin.repository, entry, text)
-            }.copy(credit = entry.credit)
+            }.copy(credit = entry.credit, icon = entry.icon, accent = entry.accent, updated = entry.updated, tags = entry.tags)
             mutex.withLock {
                 ensureLoaded()
                 stored = stored.copy(
@@ -222,7 +223,6 @@ internal class PluginRepositoryImpl @Inject constructor(
         }
         mutex.withLock {
             ensureLoaded()
-            // Covers, photos and tags it fetched stay in the library, so its credit stays too.
             val retained = installed.credit?.takeIf { installed.type == PluginType.SOURCE }
                 ?.let { RetainedCredit(installed.id, installed.name, it) }
             stored = stored.copy(
@@ -277,7 +277,6 @@ internal class PluginRepositoryImpl @Inject constructor(
         )
     }
 
-    /** A source plugin naming an option this build doesn't know comes from a newer Inami. */
     private fun decodeSource(text: String): SourcePluginDefinition = try {
         strictJson.decodeFromString<SourcePluginDefinition>(text)
     } catch (error: SerializationException) {
@@ -292,9 +291,14 @@ internal class PluginRepositoryImpl @Inject constructor(
         )
     }
 
-    private data class LinkedPlugin(val type: PluginType, val id: String, val name: String, val hosts: List<String>)
+    private data class LinkedPlugin(
+        val type: PluginType,
+        val id: String,
+        val name: String,
+        val hosts: List<String>,
+        val accent: String = "",
+    )
 
-    /** Recognises a plugin file by its fields and checks it the same way an installed one is checked. */
     private fun describeLinked(fields: JsonObject, text: String): LinkedPlugin = when {
         "urlTemplate" in fields -> {
             val definition = decode<MetadataPluginDefinition>(text)
@@ -303,7 +307,8 @@ internal class PluginRepositoryImpl @Inject constructor(
         }
         "seedColor" in fields -> {
             val definition = decode<ThemePluginDefinition>(text)
-            LinkedPlugin(PluginType.THEME, definition.id, definition.name, emptyList())
+            val accent = definition.seedColor.takeIf { PluginValidation.parseColor(it) != null }.orEmpty()
+            LinkedPlugin(PluginType.THEME, definition.id, definition.name, emptyList(), accent)
         }
         "options" in fields || "translations" in fields -> {
             val definition = decodeSource(text)
@@ -322,7 +327,7 @@ internal class PluginRepositoryImpl @Inject constructor(
         val bytes = download("${source.url}/index.json", MAX_INDEX_BYTES)
         val index = lenientJson.decodeFromString<PluginRepositoryIndex>(bytes.decodeToString())
         if (index.formatVersion > SUPPORTED_FORMAT) error("This repository needs a newer version of Inami")
-        index
+        index.copy(plugins = index.plugins.map(PluginValidation::sanitize))
     }
 
     private fun download(url: String, limit: Long): ByteArray {
@@ -373,7 +378,6 @@ internal class PluginRepositoryImpl @Inject constructor(
                     val url = state.source.url
                     val listed = indexes[url]?.plugins.orEmpty()
                     val listedIds = listed.mapTo(hashSetOf()) { it.id }
-                    // Installed plugins stay visible while their repository is unreachable or no longer lists them.
                     val unlisted = installed.filter { it.repositoryUrl == url && it.id !in listedIds }.map(::toIndexEntry)
                     state.copy(
                         plugins = (listed + unlisted).map { entry ->
@@ -399,6 +403,10 @@ internal class PluginRepositoryImpl @Inject constructor(
         sha256 = installed.sha256,
         path = installed.id,
         credit = installed.credit,
+        icon = installed.icon,
+        accent = installed.accent,
+        updated = installed.updated,
+        tags = installed.tags,
     )
 
     private fun ensureLoaded() {
@@ -408,7 +416,6 @@ internal class PluginRepositoryImpl @Inject constructor(
         runCatching { lenientJson.decodeFromString(INDEX_CACHE_SERIALIZER, indexCacheFile.readText()) }
             .getOrNull()
             ?.forEach { (url, index) -> indexes.putIfAbsent(url, index) }
-        // The full build adds its default repository once; removing it afterwards sticks.
         if (policy.customRepositories && !stored.defaultAdded) {
             stored = stored.copy(
                 repositories = listOf(policy.defaultRepository) + stored.repositories.filterNot { it.url == policy.defaultRepository.url },
@@ -423,7 +430,6 @@ internal class PluginRepositoryImpl @Inject constructor(
         AtomicFiles.write(stateFile.toPath(), stateJson.encodeToString(StoredPlugins.serializer(), stored).encodeToByteArray())
     }
 
-    /** The last index each repository served, so its listing survives a restart without network. */
     private fun saveIndexCache() {
         val urls = sources().mapTo(hashSetOf()) { it.url }
         val kept = indexes.filterKeys { it in urls }

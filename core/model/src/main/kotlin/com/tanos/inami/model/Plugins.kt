@@ -14,7 +14,6 @@ enum class PluginType {
     @SerialName("source") SOURCE,
 }
 
-/** `index.json` at the root of a plugin repository. */
 @Serializable
 data class PluginRepositoryIndex(
     val name: String,
@@ -33,18 +32,20 @@ data class PluginIndexEntry(
     /** Every host the plugin may contact; shown before install and enforced against its URLs. */
     val hosts: List<String> = emptyList(),
     val sha256: String,
-    /** Plugin file relative to the repository root. */
     val path: String,
     val author: String = "",
     val license: String = "",
-    /** The wording the source's terms ask for; shown under Data sources while it is installed. */
     val credit: PluginCredit? = null,
+    val icon: String = "",
+    val accent: String = "",
+    /** `YYYY-MM-DD` of the last change to the plugin file; shown instead of the bare version number. */
+    val updated: String = "",
+    val tags: List<String> = emptyList(),
 )
 
 @Serializable
 data class PluginCredit(val text: String, val url: String)
 
-/** The credit of a source plugin that was uninstalled while its data stayed in the library. */
 @Serializable
 data class RetainedCredit(val id: String, val name: String, val credit: PluginCredit)
 
@@ -61,7 +62,6 @@ data class MetadataPluginDefinition(
     val rootPath: String = "",
     val mappings: Map<String, String> = emptyMap(),
     val mappingAttributes: Map<String, String> = emptyMap(),
-    /** Shown next to the source, e.g. the wording a service's terms ask for. */
     val attribution: String = "",
 )
 
@@ -69,16 +69,11 @@ data class MetadataPluginDefinition(
 data class ThemePluginDefinition(
     val id: String,
     val name: String,
-    /** `#RRGGBB` seed the dynamic palette is built from. */
     val seedColor: String,
     val amoledDark: Boolean = false,
     val cornerRadiusDp: Int? = null,
 )
 
-/**
- * Switches on sources that are already part of the app, by name: enricher options and translation engines. It
- * carries no URLs and no code, so a build can only ever turn on what it was shipped with.
- */
 @Serializable
 data class SourcePluginDefinition(
     val id: String,
@@ -109,9 +104,12 @@ data class InstalledPlugin(
     val version: Int,
     val hosts: List<String>,
     val sha256: String,
-    /** The id of the custom provider (metadata) or the stored theme (theme) this plugin became. */
     val targetId: String,
     val theme: ThemePluginDefinition? = null,
     val source: SourcePluginDefinition? = null,
     val credit: PluginCredit? = null,
+    val icon: String = "",
+    val accent: String = "",
+    val updated: String = "",
+    val tags: List<String> = emptyList(),
 )

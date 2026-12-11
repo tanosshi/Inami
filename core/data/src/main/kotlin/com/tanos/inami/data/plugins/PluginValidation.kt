@@ -28,7 +28,6 @@ internal object PluginValidation {
 
     fun hashMatches(bytes: ByteArray, expected: String): Boolean = sha256(bytes).equals(expected.trim(), ignoreCase = true)
 
-    /** The host of an `https://` URL, or null when it is missing or built from a template variable. */
     fun hostOf(url: String): String? {
         if (!url.startsWith("https://")) return null
         val host = url.removePrefix("https://").substringBefore('/').substringBefore('?').substringBefore('#')
@@ -53,6 +52,13 @@ internal object PluginValidation {
         return null
     }
 
+    fun sanitize(entry: PluginIndexEntry): PluginIndexEntry = entry.copy(
+        icon = entry.icon.trim().takeIf { it.length <= MAX_ICON_LENGTH && ICON_PATH.matches(it) }.orEmpty(),
+        accent = entry.accent.trim().takeIf { parseColor(it) != null }.orEmpty(),
+        updated = entry.updated.trim().takeIf { DATE.matches(it) }.orEmpty(),
+        tags = entry.tags.map(String::trim).filter { it.isNotEmpty() && it.length <= MAX_TAG_LENGTH }.distinct().take(MAX_TAGS),
+    )
+
     fun parseColor(value: String): Long? {
         val hex = value.trim().removePrefix("#")
         if (hex.length != 6 || !hex.all { it.isDigit() || it.lowercaseChar() in 'a'..'f' }) return null
@@ -74,4 +80,10 @@ internal object PluginValidation {
             mappingAttributes = definition.mappingAttributes,
             enabled = enabled,
         )
+
+    private const val MAX_ICON_LENGTH = 4_096
+    private const val MAX_TAG_LENGTH = 24
+    private const val MAX_TAGS = 3
+    private val ICON_PATH = Regex("[MmLlHhVvCcSsQqTtAaZz0-9eE.,+\\- \\n]+")
+    private val DATE = Regex("\\d{4}-\\d{2}-\\d{2}")
 }

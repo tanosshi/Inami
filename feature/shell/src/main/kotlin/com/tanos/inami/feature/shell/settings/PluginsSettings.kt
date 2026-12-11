@@ -91,7 +91,6 @@ private enum class PluginFilter(val label: String, val types: Set<PluginType>, v
     THEMES("Themes", setOf(PluginType.THEME), "No themes available yet."),
 }
 
-/** Plugin repositories, and the sources, metadata providers and themes they offer. All of it is data; nothing runs. */
 @Composable
 internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
@@ -158,27 +157,33 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
     if (plugins.isNotEmpty() || loading) {
         SettingsSubheader("Browse")
         PluginFilterRow(selected = filter, onSelect = { filter = it })
-        val visible = remember(plugins, filter) {
-            plugins.filter { filter.types.isEmpty() || it.entry.type in filter.types }.sortedBy { it.entry.type.ordinal }
+        val groups = remember(plugins, filter) {
+            plugins.filter { filter.types.isEmpty() || it.entry.type in filter.types }
+                .groupBy { pluginGroup(it.entry) }
+                .toList()
+                .sortedWith(compareBy({ pluginGroupRank(it.first) }, { it.first }))
         }
         when {
-            visible.isEmpty() && loading -> Box(
+            groups.isEmpty() && loading -> Box(
                 Modifier.settingsRole(SettingsItemRole.PLAIN).fillMaxWidth().padding(vertical = 24.dp),
                 contentAlignment = Alignment.Center,
             ) { LoadingIndicator() }
-            visible.isEmpty() -> SettingsNote(filter.empty)
-            else -> visible.forEach { plugin ->
-                key(viewModel.key(plugin)) {
-                    PluginRow(
-                        plugin = plugin,
-                        busy = viewModel.key(plugin) in state.busyIds,
-                        onInstall = { confirm = viewModel.key(plugin) },
-                        onDetails = { details = viewModel.key(plugin) },
-                        onRemove = { plugin.installed?.let(viewModel::uninstall) },
-                        onApply = plugin.installed
-                            ?.takeIf { it.type == PluginType.THEME }
-                            ?.let { installed -> { viewModel.applyTheme(installed) } },
-                    )
+            groups.isEmpty() -> SettingsNote(filter.empty)
+            else -> groups.forEach { (group, members) ->
+                if (groups.size > 1) key(group) { PluginGroupHeader(group, members) }
+                members.forEach { plugin ->
+                    key(viewModel.key(plugin)) {
+                        PluginRow(
+                            plugin = plugin,
+                            busy = viewModel.key(plugin) in state.busyIds,
+                            onInstall = { confirm = viewModel.key(plugin) },
+                            onDetails = { details = viewModel.key(plugin) },
+                            onRemove = { plugin.installed?.let(viewModel::uninstall) },
+                            onApply = plugin.installed
+                                ?.takeIf { it.type == PluginType.THEME }
+                                ?.let { installed -> { viewModel.applyTheme(installed) } },
+                        )
+                    }
                 }
             }
         }
@@ -190,8 +195,10 @@ internal fun PluginsSettings(viewModel: PluginsViewModel = hiltViewModel()) {
         linked.forEach { installed ->
             key(installed.repositoryUrl, installed.id) {
                 val busy = "${installed.repositoryUrl}/${installed.id}" in state.busyIds
+                val look = remember(installed) { installed.look() }
                 SettingsNavigationRow(
                     icon = pluginIcon(installed.type),
+                    leading = { PluginAvatar(look, installed = true) },
                     title = installed.name,
                     subtitle = "Installed · ${installed.repositoryUrl.removePrefix("https://")}",
                     onClick = { details = "${installed.repositoryUrl}/${installed.id}" },
@@ -573,14 +580,17 @@ private fun PluginRow(
     val colors = MaterialTheme.colorScheme
     val entry = plugin.entry
     val installed = plugin.installed
+    val updated = remember(entry.updated) { formatPluginDate(entry.updated) }
+    val look = remember(entry) { entry.look() }
     val subtitle = when {
         !plugin.compatible -> "Needs a newer Inami"
         installed == null -> entry.description.ifBlank { entry.hosts.joinToString().ifBlank { "Built into Inami" } }
-        plugin.updatable -> "Installed · v${installed.version} → v${entry.version}"
-        else -> "Installed · v${installed.version}"
+        plugin.updatable -> updated?.let { "Update ready · $it" } ?: "Update ready"
+        else -> updated?.let { "Installed · updated $it" } ?: "Installed"
     }
     SettingsNavigationRow(
         icon = pluginIcon(entry.type),
+        leading = { PluginAvatar(look, installed = installed != null) },
         title = entry.name,
         subtitle = subtitle,
         onClick = { if (installed == null) onInstall() else onDetails() },
@@ -602,6 +612,27 @@ private fun PluginRow(
             }
         },
     )
+}
+
+@Composable
+private fun PluginGroupHeader(group: String, members: List<AvailablePlugin>) {
+    val installed = members.count { it.installed != null }
+    Row(
+        modifier = Modifier.settingsRole(SettingsItemRole.HEADER).fillMaxWidth().padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            group,
+            style = MaterialTheme.typography.labelLargeEmphasized,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            if (installed == 0) "${members.size}" else "$installed of ${members.size} installed",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
