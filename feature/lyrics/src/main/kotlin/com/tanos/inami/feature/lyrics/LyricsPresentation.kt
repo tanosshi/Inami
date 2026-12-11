@@ -52,7 +52,6 @@ internal class LyricsPresentation(
     val maxBlur: Dp,
     val blurReachLines: Int,
     val wordStyle: com.tanos.inami.model.LyricsWordStyle,
-    /** How far past their usual left edge the lyrics reach; only with no background, where there is no card to keep inside. */
     val leftShift: Dp,
 ) {
     val fadeEdges: Boolean get() = surfaceColor.alpha == 0f
@@ -106,18 +105,14 @@ internal fun rememberLyricsPresentation(
                 else -> TextAlign.Start
             }
         }
-        val (activeWeight, inactiveWeight) = when (style.weight) {
-            LyricsWeight.REGULAR -> FontWeight.Normal to FontWeight.Normal
-            LyricsWeight.MEDIUM -> FontWeight.Medium to FontWeight.Medium
-            LyricsWeight.BOLD -> FontWeight.Bold to FontWeight.Bold
-            LyricsWeight.BLACK -> FontWeight.Black to FontWeight.Black
-            LyricsWeight.PRESET -> when (look) {
-                LyricsLook.KARAOKE -> FontWeight.ExtraBold to FontWeight.ExtraBold
-                LyricsLook.SCROLLING -> FontWeight.Bold to FontWeight.Bold
-                LyricsLook.STATIC -> FontWeight.Bold to FontWeight.Medium
-                else -> FontWeight.Bold to FontWeight.Normal
-            }
+        val (presetActiveWeight, presetInactiveWeight) = when (look) {
+            LyricsLook.KARAOKE -> FontWeight.ExtraBold to FontWeight.ExtraBold
+            LyricsLook.SCROLLING -> FontWeight.Bold to FontWeight.Bold
+            LyricsLook.STATIC -> FontWeight.Bold to FontWeight.Medium
+            else -> FontWeight.Bold to FontWeight.Normal
         }
+        val activeWeight = style.weight.fontWeight() ?: presetActiveWeight
+        val inactiveWeight = style.inactiveWeight.fontWeight() ?: presetInactiveWeight
         val baseColor = when (style.textColor) {
             LyricsTextColor.PLAYER -> textColor
             LyricsTextColor.ACCENT -> accentColor
@@ -192,6 +187,15 @@ internal fun rememberLyricsPresentation(
     }
 }
 
+private fun LyricsWeight.fontWeight(): FontWeight? = when (this) {
+    LyricsWeight.PRESET -> null
+    LyricsWeight.REGULAR -> FontWeight.Normal
+    LyricsWeight.MEDIUM -> FontWeight.Medium
+    LyricsWeight.BOLD -> FontWeight.Bold
+    LyricsWeight.EXTRA_BOLD -> FontWeight.ExtraBold
+    LyricsWeight.BLACK -> FontWeight.Black
+}
+
 internal fun TextStyle.scaledLyrics(scale: Float): TextStyle {
     val safeScale = scale.coerceIn(0.7f, 1.6f)
     return copy(
@@ -200,7 +204,6 @@ internal fun TextStyle.scaledLyrics(scale: Float): TextStyle {
     )
 }
 
-/** When a line stops being sung: the next line's start, capped so a long instrumental gap doesn't stall the fill. */
 internal fun lineEndMs(lines: List<LyricLine>, index: Int): Long {
     val line = lines[index]
     val cap = line.startMs + MinLineFillMs + line.text.length * FillMsPerChar

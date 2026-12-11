@@ -1,13 +1,8 @@
-package com.tanos.inami.provider.scrapers.fetchers
+package com.tanos.inami.common
 
-internal data class ConvertedLyrics(val lyrics: String, val durationMs: Long?)
+data class ConvertedLyrics(val lyrics: String, val durationMs: Long?)
 
-/**
- * Apple-style TTML (Apple Music, BetterLyrics, lrc.red) into enhanced LRC. Word-timed `<span>`s become word stamps,
- * line-timed `<p>`s plain LRC lines, untimed documents plain text. Background vocals (`ttm:role="x-bg"`) stay in
- * their line when they keep the word order; translations and transliterations are dropped.
- */
-internal object TtmlLyrics {
+object TtmlLyrics {
 
     private val TAG = Regex("""<(/?)([A-Za-z][\w:.-]*)((?:\s+[^>]*?)?)\s*(/?)>""")
     private val ATTRIBUTE = Regex("""([\w:.-]+)\s*=\s*"([^"]*)"""")

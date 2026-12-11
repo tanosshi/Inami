@@ -1,13 +1,16 @@
 package com.tanos.inami.feature.shell.settings
 
 import com.tanos.inami.designsystem.component.InamiTooltip
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
@@ -45,6 +49,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -234,7 +239,10 @@ internal fun LyricsPresetPicker(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     val listState = rememberLazyListState()
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val arrow by animateFloatAsState(if (expanded) 180f else 0f, motion.fastSpatial(), label = "presetsArrow")
     LaunchedEffect(Unit) { listState.scrollToItem(selected.ordinal) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -276,23 +284,45 @@ internal fun LyricsPresetPicker(
                     Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = "Undo last change")
                 }
             }
-        }
-        LazyRow(
-            state = listState,
-            contentPadding = contentPadding,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            items(LyricsLook.entries, key = { it.name }) { look ->
-                LyricsPresetCard(
-                    look = look,
-                    selected = look == selected,
+            val toggleLabel = if (expanded) "Hide lyrics looks" else "Show lyrics looks"
+            InamiTooltip(toggleLabel) {
+                FilledTonalIconButton(
                     onClick = {
-                        if (look != selected) {
-                            haptic.successPulse()
-                            onSelect(look)
-                        }
+                        haptic.quickClick()
+                        expanded = !expanded
                     },
-                )
+                    shapes = IconButtonDefaults.shapes(),
+                ) {
+                    Icon(
+                        Icons.Filled.KeyboardArrowDown,
+                        contentDescription = toggleLabel,
+                        modifier = Modifier.graphicsLayer { rotationZ = arrow },
+                    )
+                }
+            }
+        }
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(motion.fastSpatial(), expandFrom = Alignment.Top) + fadeIn(motion.fastEffects()),
+            exit = shrinkVertically(motion.fastSpatial(), shrinkTowards = Alignment.Top) + fadeOut(motion.fastEffects()),
+        ) {
+            LazyRow(
+                state = listState,
+                contentPadding = contentPadding,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                items(LyricsLook.entries, key = { it.name }) { look ->
+                    LyricsPresetCard(
+                        look = look,
+                        selected = look == selected,
+                        onClick = {
+                            if (look != selected) {
+                                haptic.successPulse()
+                                onSelect(look)
+                            }
+                        },
+                    )
+                }
             }
         }
     }

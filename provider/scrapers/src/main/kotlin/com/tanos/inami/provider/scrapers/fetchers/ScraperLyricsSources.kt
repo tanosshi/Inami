@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.scrapers.fetchers
 
+import com.tanos.inami.common.TtmlLyrics
 import com.tanos.inami.data.metadata.cleanLyricsText
 import com.tanos.inami.data.metadata.lastLyricsTimestampMs
 import com.tanos.inami.data.metadata.metaEncoded
@@ -55,7 +56,6 @@ internal class QqLyricsSource : LyricsSource {
         val searchBody = http.getText(searchUrl, headers, LYRIC_CALL_TIMEOUT_MS) ?: return null
         val searchJson = runCatching { JSONObject(searchBody.stripJsonpWrapper()) }.getOrNull() ?: return null
         val list = searchJson.optJSONObject("data")?.optJSONObject("song")?.optJSONArray("list") ?: return null
-        // QQ's ranking mixes covers/live cuts — pick the best of the first few by title similarity.
         var picked: JSONObject? = null
         var bestSimilarity = -1.0
         for (i in 0 until minOf(list.length(), 5)) {
@@ -143,7 +143,6 @@ internal class LrcRedLyricsSource : LyricsSource {
         val track = request.track
         if (track.isBlank()) return null
         val headers = mapOf("User-Agent" to request.userAgent)
-        // lrc.red files are named by ISRC, so a known recording needs no search.
         request.recording()?.let { known ->
             http.getText("https://lrc.red/s/${known.isrc}.ttml", headers, LYRIC_CALL_TIMEOUT_MS)
                 ?.let(TtmlLyrics::toEnhancedLrc)
@@ -174,7 +173,6 @@ internal class LrcRedLyricsSource : LyricsSource {
                     durationCloseness * 0.3
             } ?: return null
         val isrc = hit.optStr("isrc")
-        // The TTML carries lrc.red's word timings; the LRC is only line-timed.
         val lrc = http.getText("https://lrc.red/s/$isrc.ttml", headers, LYRIC_CALL_TIMEOUT_MS)
             ?.let(TtmlLyrics::toEnhancedLrc)?.lyrics
             ?: http.getText("https://lrc.red/s/$isrc.lrc", headers, LYRIC_CALL_TIMEOUT_MS)
@@ -240,7 +238,6 @@ internal class MusixmatchLyricsSource(private val session: MusixmatchSession) : 
         return attempt(request, ua, fresh, isrc, http).first
     }
 
-    /** Returns lyrics + whether the body-level status was 401 (expired/blocked token). */
     private fun attempt(
         request: LyricsRequest,
         ua: String,
@@ -318,10 +315,8 @@ internal class AppleMusicLyricsSource(private val wordSynced: WordSyncedSources)
 
 private fun SourceLyrics.toFound() = FoundLyrics(lyrics, title, durationMs, artist)
 
-/** Per-HTTP-call timeout for lyric providers (OkHttp watchdog aborts hung blocking calls). */
 internal const val LYRIC_CALL_TIMEOUT_MS = 10_000L
 
-/** QQ returns this text as the "lyric" of instrumental tracks. */
 private const val QQ_INSTRUMENTAL_MARKER = "此歌曲为没有填词的纯音乐，请您欣赏"
 
 private const val LRC_RED_HIT_LIMIT = 10
@@ -330,7 +325,6 @@ private val ISRC = Regex("[A-Z]{2}[A-Z0-9]{3}\\d{7}")
 
 private val KUGOU_INSTRUMENTAL_MARKERS = listOf("纯音乐，请欣赏", "纯音乐,请欣赏", "此歌曲为没有填词的纯音乐")
 
-/** Genius hosts community translations under accounts like "Genius Traducciones al Español". */
 private const val GENIUS_TRANSLATION_ACCOUNT_PREFIX = "Genius "
 
 private const val GENIUS_LYRICS_MARKER = "data-lyrics-container=\"true\""
@@ -340,7 +334,6 @@ private val BR_TAG = Regex("<br\\s*/?>", RegexOption.IGNORE_CASE)
 private val ANY_TAG = Regex("<[^>]+>")
 private val SECTION_HEADER = Regex("^\\[[^\\]]*]$")
 
-/** Genius splits lyrics across several `data-lyrics-container` divs with nested divs inside. */
 internal fun extractGeniusLyrics(html: String): String? {
     val parts = mutableListOf<String>()
     var index = html.indexOf(GENIUS_LYRICS_MARKER)
@@ -371,7 +364,6 @@ private fun String.withoutExcludedBlocks(): String {
     }
 }
 
-/** Inner start, inner end, and the index after the matching `</div>` of the div opening at [start]. */
 private fun String.balancedDivRange(start: Int): Triple<Int, Int, Int>? {
     if (start < 0) return null
     val innerStart = indexOf('>', start).takeIf { it >= 0 }?.plus(1) ?: return null
@@ -385,7 +377,6 @@ private fun String.balancedDivRange(start: Int): Triple<Int, Int, Int>? {
     return null
 }
 
-/** client_search_cp with format=json returns pure JSON, but strip a jsonp `callback(...)` wrapper defensively. */
 private fun String.stripJsonpWrapper(): String {
     val trimmed = trim()
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) return trimmed

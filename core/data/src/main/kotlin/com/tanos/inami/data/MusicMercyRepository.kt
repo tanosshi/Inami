@@ -6,6 +6,8 @@ interface MusicMercyRepository {
     suspend fun dismiss(username: String, trackKey: String, untilEpochSec: Long)
     suspend fun block(username: String, trackKey: String)
     suspend fun rebuild(username: String)
+
+    suspend fun libraryRevivals(nowEpochSec: Long = System.currentTimeMillis() / 1_000L): List<Long>
 }
 
 data class MusicMercySelection(

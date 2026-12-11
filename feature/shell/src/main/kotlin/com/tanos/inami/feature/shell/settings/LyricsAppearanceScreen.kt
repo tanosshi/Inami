@@ -357,7 +357,16 @@ private fun ColumnScope.LyricsSectionControls(
                 valueLabel = { LyricsWeight.entries[it].label() },
                 onDraft = { step -> onStyleDraft { it.copy(weight = LyricsWeight.entries[step]) } },
                 onCommit = { step -> onStyleChange { it.copy(weight = LyricsWeight.entries[step]) } },
-                supporting = "Auto lets ${look.label} choose",
+                supporting = "Auto follows ${look.label}",
+            )
+            LookStepSlider(
+                title = "Other lines weight",
+                value = style.inactiveWeight.ordinal,
+                range = LyricsWeight.entries.indices,
+                valueLabel = { LyricsWeight.entries[it].label() },
+                onDraft = { step -> onStyleDraft { it.copy(inactiveWeight = LyricsWeight.entries[step]) } },
+                onCommit = { step -> onStyleChange { it.copy(inactiveWeight = LyricsWeight.entries[step]) } },
+                supporting = "Lines that aren't playing go by this. Auto follows ${look.label}",
             )
             LookChoice(
                 title = "Alignment",
@@ -603,6 +612,7 @@ private fun LyricsWeight.label(): String = when (this) {
     LyricsWeight.REGULAR -> "Regular"
     LyricsWeight.MEDIUM -> "Medium"
     LyricsWeight.BOLD -> "Bold"
+    LyricsWeight.EXTRA_BOLD -> "Extra bold"
     LyricsWeight.BLACK -> "Black"
 }
 

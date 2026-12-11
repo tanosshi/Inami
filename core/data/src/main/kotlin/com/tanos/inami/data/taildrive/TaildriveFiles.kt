@@ -1,7 +1,6 @@
 package com.tanos.inami.data.taildrive
 
 internal object TaildriveFiles {
-    // Formats Media3 plays without extra decoders, plus the DSD files Inami's own extractor handles.
     private val AUDIO_EXTENSIONS = setOf(
         "mp3", "flac", "m4a", "aac", "ogg", "oga", "opus", "wav", "aif", "aiff", "mka", "dsf", "dff",
     )
@@ -31,7 +30,7 @@ internal object TaildriveFiles {
     }
 
     fun isLyricsSidecar(name: String, songBaseNames: Set<String>): Boolean = when (extensionOf(name)) {
-        "lrc" -> true
+        "lrc", "ttml" -> true
         "txt" -> baseNameOf(name).lowercase() in songBaseNames
         else -> false
     }

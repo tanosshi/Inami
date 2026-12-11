@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.scrapers.fetchers
 
+import com.tanos.inami.common.EnhancedLrc
+import com.tanos.inami.common.TtmlLyrics
 import com.tanos.inami.data.metadata.cleanLyricsText
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.data.metadata.metaSimilarity
@@ -96,7 +98,6 @@ internal class WordSyncedSources {
         private const val APPLE_CANDIDATES = 10
         private const val DURATION_WINDOW_MS = 20_000.0
 
-        /** LyricsPlus v2: `type` Word/Syllable carries `syllabus` timings, Line only line times, None plain text. */
         fun parseLyricsPlus(json: JSONObject, requestedTitle: String): SourceLyrics? {
             val lines = json.optJSONArray("lyrics")?.objects().orEmpty()
             if (lines.isEmpty()) return null

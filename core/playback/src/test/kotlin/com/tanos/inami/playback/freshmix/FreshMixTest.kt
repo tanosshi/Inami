@@ -81,7 +81,7 @@ class FreshMixTest {
     @Test
     fun `paused time does not count as listening`() {
         val subject = tracker(graceSkips = 0)
-        subject.onIsPlayingChanged(false, 10_000)
+        subject.onIsPlayingChanged(false, 5_000)
         subject.onIsPlayingChanged(true, 200_000)
         assertEquals(1, subject.skip(207_000).skipsInWindow)
     }

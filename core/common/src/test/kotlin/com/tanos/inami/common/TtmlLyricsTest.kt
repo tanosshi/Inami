@@ -1,4 +1,4 @@
-package com.tanos.inami.provider.scrapers.fetchers
+package com.tanos.inami.common
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

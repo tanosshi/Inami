@@ -4,6 +4,7 @@ import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.MusicMercyResult
 import com.tanos.inami.data.MusicMercySelection
 import com.tanos.inami.data.history.LastFmHistoryAggregator
+import com.tanos.inami.data.history.LastFmSongLinker
 import com.tanos.inami.data.history.LastFmTrackIdentity
 import com.tanos.inami.data.history.MercyEvaluation
 import com.tanos.inami.data.history.MusicMercyScorer
@@ -25,6 +26,7 @@ import kotlinx.serialization.json.Json
 internal class MusicMercyRepositoryImpl @Inject constructor(
     private val dao: LastFmHistoryDao,
     private val aggregator: LastFmHistoryAggregator,
+    private val linker: LastFmSongLinker,
 ) : MusicMercyRepository {
     private val json = Json
 
@@ -90,6 +92,14 @@ internal class MusicMercyRepositoryImpl @Inject constructor(
 
     override suspend fun rebuild(username: String) {
         aggregator.rebuild(username)
+    }
+
+    override suspend fun libraryRevivals(nowEpochSec: Long): List<Long> {
+        val username = linker.activeAccount() ?: return emptyList()
+        return dailySelection(username, nowEpochSec).results
+            .filter { !it.localUnavailable }
+            .sortedByDescending(MusicMercyResult::confidence)
+            .mapNotNull(MusicMercyResult::localSongId)
     }
 
     private suspend fun calculate(username: String, nowEpochSec: Long, seed: Long): MusicMercySelection {

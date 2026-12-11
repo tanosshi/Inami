@@ -26,7 +26,7 @@ class MusicMercyRepositoryImplTest {
         coEvery { dao.mercyState(USERNAME, any()) } returns null
         coJustRun { dao.upsertMercyState(any()) }
         coJustRun { dao.upsertMercyFeedback(any()) }
-        val repository = MusicMercyRepositoryImpl(dao, aggregator)
+        val repository = MusicMercyRepositoryImpl(dao, aggregator, mockk())
 
         val first = repository.dailySelection(USERNAME, NOW)
         val second = repository.dailySelection(USERNAME, NOW)
@@ -43,7 +43,7 @@ class MusicMercyRepositoryImplTest {
         coEvery { dao.aggregates(USERNAME) } returns List(8) { aggregate(it) }
         coEvery { dao.localTrackActivity() } returns emptyList()
         coEvery { dao.mercyFeedback(USERNAME) } returns emptyList()
-        val repository = MusicMercyRepositoryImpl(dao, mockk())
+        val repository = MusicMercyRepositoryImpl(dao, mockk(), mockk())
 
         val result = repository.gamble(USERNAME, NOW)
 

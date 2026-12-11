@@ -7,6 +7,7 @@ data class LyricsStyle(
     val alignment: LyricsAlignment = LyricsAlignment.PRESET,
     val anchor: LyricsAnchor = LyricsAnchor.UPPER,
     val weight: LyricsWeight = LyricsWeight.PRESET,
+    val inactiveWeight: LyricsWeight = LyricsWeight.PRESET,
     val spacing: LyricsSpacing = LyricsSpacing.REGULAR,
     val textColor: LyricsTextColor = LyricsTextColor.PLAYER,
     val customTextColor: Long? = null,
@@ -20,7 +21,6 @@ data class LyricsStyle(
     val blurStrengthPercent: Int = DEFAULT_LYRICS_BLUR_STRENGTH_PERCENT,
     val blurReachLines: Int = DEFAULT_LYRICS_BLUR_REACH_LINES,
     val wordStyle: LyricsWordStyle = LyricsWordStyle.SWEEP,
-    /** With no background behind them, how far the lyrics reach left past their usual edge, in dp. */
     val leftShiftDp: Int = DEFAULT_LYRICS_LEFT_SHIFT_DP,
 ) {
     fun normalized(): LyricsStyle = copy(
@@ -46,7 +46,7 @@ enum class LyricsAnchor(val fraction: Float) {
 }
 
 @Serializable
-enum class LyricsWeight { PRESET, REGULAR, MEDIUM, BOLD, BLACK }
+enum class LyricsWeight { PRESET, REGULAR, MEDIUM, BOLD, EXTRA_BOLD, BLACK }
 
 @Serializable
 enum class LyricsSpacing { COMPACT, REGULAR, RELAXED }
@@ -60,19 +60,14 @@ enum class LyricsBackground { PRESET, CARD, TINTED, NONE }
 @Serializable
 enum class LyricsAnimation { PRESET, SMOOTH, BOUNCY, SNAPPY, NONE }
 
-/** How each word of a word-timed line comes alive as it is sung. */
 @Serializable
 enum class LyricsWordStyle {
-    /** A soft edge fills the words in reading order. */
     SWEEP,
 
-    /** Each word springs up while it is sung and lands with a small bounce. */
     BOUNCE,
 
-    /** Each word swells from its baseline while it is sung and settles back. */
     POP,
 
-    /** Each word fades in whole. */
     FADE,
 }
 

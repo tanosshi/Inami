@@ -1,5 +1,6 @@
 package com.tanos.inami.data.internal
 
+import com.tanos.inami.common.TtmlLyrics
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.WordTiming
 import org.junit.Assert.assertEquals
@@ -181,5 +182,17 @@ class LrcParserTest {
         val parsed = LrcParser.parse(raw) as Lyrics.Synced
 
         assertEquals(listOf("Written in the stars"), parsed.lines.map { it.text })
+    }
+
+    @Test
+    fun `ttml word timing survives conversion and is never replaced by estimates`() {
+        val ttml = """<tt><body><p begin="1.0" end="3.0"><span begin="1.0" end="1.5">hey</span> <span begin="2.0" end="3.0">you</span></p><p begin="4.0" end="6.0">plain line here</p></body></tt>"""
+        val raw = TtmlLyrics.toEnhancedLrc(ttml)?.lyrics
+
+        val parsed = LrcParser.parse(raw, wordTiming = true, predictWords = true) as Lyrics.Synced
+
+        assertEquals(listOf(1_000L, 2_000L), parsed.lines[0].words.map(WordTiming::startMs))
+        assertEquals(false, parsed.lines[0].wordsEstimated)
+        assertEquals(true, parsed.lines[1].wordsEstimated)
     }
 }

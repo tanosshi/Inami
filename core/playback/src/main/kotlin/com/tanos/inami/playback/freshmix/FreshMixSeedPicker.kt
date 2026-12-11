@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
 import com.tanos.inami.data.FavoritesRepository
+import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.MusicRepository
 import com.tanos.inami.data.PlayStatsRepository
 import com.tanos.inami.data.StreamingRepository
@@ -15,6 +16,7 @@ import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
 import javax.inject.Inject
 import kotlin.random.Random
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -22,15 +24,12 @@ import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/**
- * Finds a song the user already likes, by an artist they weren't just tired of, to start a fresh
- * Song Radio from.
- */
 class FreshMixSeedPicker @Inject constructor(
     private val playStats: PlayStatsRepository,
     @param:LocalBackend private val favorites: FavoritesRepository,
     @param:LocalBackend private val music: MusicRepository,
     private val streaming: StreamingRepository,
+    private val mercy: MusicMercyRepository,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
 
@@ -41,6 +40,7 @@ class FreshMixSeedPicker @Inject constructor(
     ): Song? = withContext(ioDispatcher) {
         val avoidArtists = recentArtists.mapTo(hashSetOf(), ::artistKey)
         val loved = buildList {
+            addAll(revivals().take(MERCY_SEEDS))
             addAll(playStats.observeTopSongs(TOP_SONGS).first().map { it.songId })
             addAll(favorites.observeFavorites().first().shuffled().take(FAVOURITES))
         }.distinct()
@@ -53,10 +53,12 @@ class FreshMixSeedPicker @Inject constructor(
             )
     }
 
-    /** Most played and favourite library songs, most loved first, for the user to start a mix from. */
     suspend fun suggestions(limit: Int): List<Song> = withContext(ioDispatcher) {
+        val top = playStats.observeTopSongs(TOP_SONGS).first().map { it.songId }
         val loved = buildList {
-            addAll(playStats.observeTopSongs(TOP_SONGS).first().map { it.songId })
+            addAll(top.take(MERCY_SUGGESTION_OFFSET))
+            addAll(revivals().take(MERCY_SEEDS))
+            addAll(top.drop(MERCY_SUGGESTION_OFFSET))
             addAll(favorites.observeFavorites().first())
         }.distinct()
         music.getPlayableSongs(loved)
@@ -69,13 +71,20 @@ class FreshMixSeedPicker @Inject constructor(
         music.search(query).first().filter { it.source == SongSource.LOCAL }.take(limit)
     }
 
+    private suspend fun revivals(): List<Long> = try {
+        withTimeoutOrNull(MERCY_TIMEOUT_MS) { mercy.libraryRevivals() }.orEmpty()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        emptyList()
+    }
+
     /** The Song Radio seed for [song]: its YouTube match when one is found, title and artist otherwise. */
     suspend fun radioSeed(song: Song): RecommendationSeed =
         radioSeed(song.title, song.artist, song.album.takeIf { it.isNotBlank() }, song.id)
 
     suspend fun radioSeed(title: String, artist: String, album: String?, localSongId: Long?): RecommendationSeed {
         val match = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-            // Search emits once per backend; SoundCloud or Soulseek can answer before YouTube does.
             streaming.search("$artist $title", SEARCH_LIMIT)
                 .mapNotNull { (it as? InamiResult.Success<List<RemoteTrack>>)?.data?.firstOrNull(::isYouTube) }
                 .firstOrNull()
@@ -101,6 +110,9 @@ class FreshMixSeedPicker @Inject constructor(
         private const val FAVOURITES = 60
         private const val RECENTLY_ADDED = 100
         private const val SHORTLIST = 12
+        private const val MERCY_SEEDS = 3
+        private const val MERCY_SUGGESTION_OFFSET = 3
+        private const val MERCY_TIMEOUT_MS = 1_500L
         private const val SEARCH_LIMIT = 5
         private const val SEARCH_TIMEOUT_MS = 12_000L
         private val VIDEO_ID = Regex("""[A-Za-z0-9_-]{11}""")
@@ -110,10 +122,6 @@ class FreshMixSeedPicker @Inject constructor(
         internal fun artistKey(artist: String): String =
             ArtistCredit.leadOn(artist, ARTIST_SEPARATORS).lowercase()
 
-        /**
-         * Keeps the order it is given (most loved first) and picks at random from the best few. An artist the user
-         * has been looping is allowed back in and preferred: repeats are an affinity signal, not boredom.
-         */
         internal fun choose(
             candidates: List<Song>,
             avoidArtists: Set<String>,

@@ -56,11 +56,6 @@ import kotlinx.coroutines.delay
 
 private const val OFFER_VISIBLE_MS = 12_000L
 
-/**
- * "Want something different?" above the mini player or over the full player. Offers and failures that are ignored
- * while on screen dismiss themselves; one raised while [hidden] waits until it can be seen. A build in progress
- * stays until it finishes, and tapping it brings the picker back.
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun FreshMixChip(
@@ -100,6 +95,7 @@ internal fun FreshMixChip(
         val shown = lastShown
         val failed = shown is FreshMixPrompt.Failed
         Surface(
+            enabled = !(shown is FreshMixPrompt.Starting && shown.similar),
             onClick = {
                 haptic.quickClick()
                 onOpenPicker()
@@ -191,7 +187,7 @@ private fun ChipBadge(prompt: FreshMixPrompt) {
 }
 
 private fun FreshMixPrompt.title(): String = when (this) {
-    is FreshMixPrompt.Starting -> "Building a fresh mix"
+    is FreshMixPrompt.Starting -> if (similar) "Queueing similar songs" else "Building a fresh mix"
     is FreshMixPrompt.Failed -> "Couldn't build a mix"
     else -> "Want something different?"
 }
@@ -201,7 +197,11 @@ private fun FreshMixPrompt.reason(): String = when (this) {
         BoredSignal.CONSECUTIVE_SKIPS -> "You've skipped a few in a row"
         BoredSignal.NONE -> "Start a mix from a song you like"
     }
-    is FreshMixPrompt.Starting -> seedTitle?.let { "Finding songs that go with “$it”" } ?: "Picking a song you love to start from"
+    is FreshMixPrompt.Starting -> when {
+        similar -> "Finding songs like “$seedTitle”"
+        seedTitle != null -> "Finding songs that go with “$seedTitle”"
+        else -> "Picking a song you love to start from"
+    }
     is FreshMixPrompt.Failed -> message
     FreshMixPrompt.Hidden -> ""
 }

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import com.tanos.inami.common.LyricsFileMatching
+import com.tanos.inami.common.TtmlLyrics
 import dagger.hilt.android.qualifiers.ApplicationContext
 import org.jaudiotagger.audio.AudioFileIO
 import org.jaudiotagger.tag.FieldKey
@@ -25,7 +26,10 @@ class LocalLyricsReader @Inject constructor(
 
     fun read(sourceUri: String?): LocalLyrics? = read(sourceUri, title = null, artist = null, looseMatch = false)
 
-    fun read(sourceUri: String?, title: String?, artist: String?, looseMatch: Boolean): LocalLyrics? {
+    fun read(sourceUri: String?, title: String?, artist: String?, looseMatch: Boolean): LocalLyrics? =
+        readRaw(sourceUri, title, artist, looseMatch)?.let { it.copy(text = it.text.asLyricsText()) }
+
+    private fun readRaw(sourceUri: String?, title: String?, artist: String?, looseMatch: Boolean): LocalLyrics? {
         if (sourceUri.isNullOrBlank()) return null
         val uri = runCatching { Uri.parse(sourceUri) }.getOrNull()
         val sidecar = uri?.let(::readContentSidecar)
@@ -249,7 +253,12 @@ class LocalLyricsReader @Inject constructor(
     }
 
     private companion object {
-        val SIDECAR_EXTENSIONS = listOf("lrc", "txt")
+        val SIDECAR_EXTENSIONS = listOf("ttml", "lrc", "txt")
+        val TTML_ROOT = Regex("""<tt[\s>]""", RegexOption.IGNORE_CASE)
+
+        fun String.asLyricsText(): String =
+            if (TTML_ROOT.containsMatchIn(this)) TtmlLyrics.toEnhancedLrc(this)?.lyrics?.takeIf(String::isNotBlank) ?: this
+            else this
         const val LISTING_TTL_MS = 30_000L
         const val MAX_CACHED_LISTINGS = 16
     }
