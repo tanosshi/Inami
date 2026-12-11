@@ -17,7 +17,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Date
 
-/** Pure rules behind [com.tanos.inami.data.impl.AdaptiveRepositoryImpl]; no IO, no clocks of its own. */
 internal object AdaptivePolicy {
 
     /**
@@ -29,14 +28,11 @@ internal object AdaptivePolicy {
     const val SLOW_AFTER = 30
     const val OFF_AFTER_SLOWED_ATTEMPTS = 25
 
-    /** Turning a source off needs answers that really came back empty, not lookups that were cut short. */
     const val EMPTY_ANSWERS_BEFORE_OFF = 3
     const val RECOVER_USEFUL_IN_LAST = 20
     const val RECOVER_USEFUL = 3
-    /** Nothing Inami decides is permanent: after three weeks a verdict, pin or learned tuning lapses. */
     const val VERDICT_LIFETIME_MS = 21 * 24 * 60 * 60 * 1000L
 
-    /** A lapsed tuning is re-applied only once the 14-day evidence window holds nothing from before the lapse. */
     const val RECONSIDER_MS = 14 * 24 * 60 * 60 * 1000L
     const val RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
     const val DECLINE_FOR_MS = 30 * 24 * 60 * 60 * 1000L
@@ -62,7 +58,8 @@ internal object AdaptivePolicy {
 
     fun key(area: String, source: String) = "$area:$source"
 
-    /** Applies one lookup's outcomes; returns the new state with any status change logged. */
+    const val TAG_AREA_PREFIX = "tags."
+
     fun applyRace(
         state: AdaptiveState,
         area: String,
@@ -114,7 +111,6 @@ internal object AdaptivePolicy {
         }
     }
 
-    /** Nothing useful in the last [SLOW_AFTER] counted lookups, or mostly failures. */
     fun shouldSlow(recent: String): Boolean {
         if (recent.length < SLOW_AFTER) return false
         val window = recent.takeLast(SLOW_AFTER)
@@ -122,7 +118,11 @@ internal object AdaptivePolicy {
             window.count { it == SourceOutcome.FAILED.code } * 10 >= window.length * 6
     }
 
-    /** A source is only slowed or turned off while at least two others in its area still run at full speed. */
+    /**
+     * A source is only slowed or turned off while at least two others in its area still run at full speed. A tag
+     * field has two or three sources and gating only drops the source from that one field, so there one other
+     * healthy source is enough.
+     */
     private fun canDegrade(
         sources: Map<String, SourceHealth>,
         area: String,
@@ -132,6 +132,7 @@ internal object AdaptivePolicy {
         val others = sources.filterKeys { it.startsWith("$area:") && it != key }.values
         val healthy = others.count { it.status == SourceHealthStatus.HEALTHY }
         val running = others.count { it.status != SourceHealthStatus.OFF }
+        if (area.startsWith(TAG_AREA_PREFIX)) return healthy >= 1
         return if (to == SourceHealthStatus.OFF) running >= 2 && healthy >= 1 else healthy >= 2
     }
 
@@ -271,10 +272,6 @@ internal object AdaptivePolicy {
         return copy(changes = (added.sortedByDescending { it.atMs } + changes).filter { nowMs - it.atMs < CHANGE_KEEP_MS }.take(MAX_CHANGES))
     }
 
-    /**
-     * Drops source verdicts saved before [AdaptiveState.HEALTH_VERSION]: races that were cut off by their deadline or
-     * refused by a rate limiter used to be recorded as empty answers, which slowed and then switched sources off.
-     */
     fun migratedHealth(state: AdaptiveState, nowMs: Long): AdaptiveState {
         if (state.healthVersion >= AdaptiveState.HEALTH_VERSION) return state
         return state.copy(
@@ -288,7 +285,6 @@ internal object AdaptivePolicy {
 
     fun declined(state: AdaptiveState, name: String, nowMs: Long): Boolean = (state.declinedUntil[name] ?: 0L) > nowMs
 
-    /** Average online song start, when there are enough noticeable loads over enough separate days to judge. */
     fun slowStreamStartMs(loads: Long, totalMs: Long, days: Int): Long? =
         if (loads >= SLOW_STREAM_LOADS && days >= SLOW_STREAM_MIN_DAYS && totalMs / loads >= SLOW_STREAM_AVERAGE_MS) {
             totalMs / loads
@@ -306,7 +302,6 @@ internal object AdaptivePolicy {
             "two seconds into a song instead of ten, also after local songs.",
     )
 
-    /** One sleep-timer start: local epoch day it happened on and minutes since local midnight. */
     data class BedtimeStart(val day: Long, val minutesOfDay: Int)
 
     private const val BEDTIME_MIN_STARTS = 4
@@ -452,7 +447,6 @@ internal object AdaptivePolicy {
 
     data class HabitSlot(val day: Long, val part: DayPart)
 
-    /** Night hours after midnight belong to the evening before, so a Tuesday night stays a Tuesday. */
     fun slotOf(epochDay: Long, hour: Int): HabitSlot =
         if (hour < 5) HabitSlot(epochDay - 1, DayPart.NIGHT) else HabitSlot(epochDay, DayPart.ofHour(hour))
 
@@ -553,7 +547,6 @@ internal object AdaptivePolicy {
         return (slowStarts + stallHours).sorted()
     }
 
-    /** Online library songs finished most within an hour of the slow hours, best first. */
     fun warmPicks(plays: List<Pair<Long, Int>>, roughHours: List<Int>, limit: Int = WARM_SONGS): List<Long> {
         if (roughHours.isEmpty()) return emptyList()
         fun near(hour: Int) = roughHours.any { rough -> ((hour - rough + 24) % 24).let { it <= 1 || it == 23 } }
@@ -597,6 +590,9 @@ internal object AdaptivePolicy {
         "covers" -> "covers"
         "comments" -> "comments"
         "search" -> "search results"
+        "tags.identity" -> "song identification"
+        "tags.genres" -> "genre"
+        "tags.dates" -> "release date"
         else -> area
     }
 

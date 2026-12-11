@@ -160,6 +160,36 @@ class AdaptivePolicyTest {
     }
 
     @Test
+    fun `a tag field with two sources can slow the one that keeps failing`() {
+        var state = AdaptiveState()
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            state = AdaptivePolicy.applyRace(
+                state,
+                "tags.genres",
+                mapOf("Last.fm" to SourceOutcome.USEFUL, "Discogs" to SourceOutcome.FAILED),
+                0L,
+            )
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.sources["tags.genres:Discogs"]?.status)
+        assertEquals(SourceHealthStatus.HEALTHY, state.sources["tags.genres:Last.fm"]?.status)
+        assertTrue(state.changes.single().detail.isNotBlank())
+    }
+
+    @Test
+    fun `a tag field never slows its last healthy source`() {
+        var state = AdaptiveState()
+        repeat(60) {
+            state = AdaptivePolicy.applyRace(
+                state,
+                "tags.identity",
+                mapOf("iTunes" to SourceOutcome.FAILED, "MusicBrainz" to SourceOutcome.FAILED),
+                0L,
+            )
+        }
+        assertTrue(state.sources.values.any { it.status == SourceHealthStatus.HEALTHY })
+    }
+
+    @Test
     fun `pinned sources stay at full speed`() {
         var state = AdaptiveState()
         state = race(state, useful = setOf("LRCLIB"))

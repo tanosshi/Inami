@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ThumbDown
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
@@ -92,7 +93,11 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.AssistChip
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.InputChipDefaults
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -341,8 +346,12 @@ internal fun AutoPlaylistsSettings(
         shortKinds == enabledKinds.size -> "Every list explains what it is waiting for."
         else -> "$shortKinds of ${enabledKinds.size} explain what they are waiting for."
     }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier = Modifier.settingsRole(SettingsItemRole.PLAIN), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             Text(
                 summary,
                 style = MaterialTheme.typography.bodySmall,
@@ -421,6 +430,7 @@ private val AutoPlaylistKind.icon: ImageVector
         AutoPlaylistKind.ON_REPEAT -> Icons.Rounded.Repeat
         AutoPlaylistKind.FORGOTTEN_FAVOURITES -> Icons.Rounded.Restore
         AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> Icons.Rounded.CalendarMonth
+        AutoPlaylistKind.DISLIKED -> Icons.Rounded.ThumbDown
     }
 
 private val AutoPlaylistKind.noMatchHeadline: String
@@ -428,6 +438,7 @@ private val AutoPlaylistKind.noMatchHeadline: String
         AutoPlaylistKind.ON_REPEAT -> "Nothing on repeat yet"
         AutoPlaylistKind.FORGOTTEN_FAVOURITES -> "Nothing has gone quiet yet"
         AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> "No memories for this week yet"
+        AutoPlaylistKind.DISLIKED -> "Nothing you keep skipping"
     }
 
 private val AutoPlaylistKind.noMatchDetail: String
@@ -438,6 +449,8 @@ private val AutoPlaylistKind.noMatchDetail: String
             "Songs need a few plays, then 3 months without one, before they come back here."
         AutoPlaylistKind.THIS_WEEK_PAST_YEARS ->
             "Needs plays from this same week in an earlier year, at least a year back."
+        AutoPlaylistKind.DISLIKED ->
+            "A song lands here after 3 or more skips in its first 30 seconds, outnumbering its plays, in the last 60 days."
     }
 
 private sealed interface AutoPlaylistLine {
@@ -742,9 +755,9 @@ private fun AutoPlaylistNotice(
     }
 }
 
-private enum class ExclusionKind(val title: String, val addLabel: String, val emptyLabel: String) {
-    ARTISTS("Artists", "Add artist", "No artists left out"),
-    GENRES("Genres", "Add genre", "No genres left out"),
+private enum class ExclusionKind(val title: String, val addLabel: String, val emptyLabel: String, val icon: ImageVector) {
+    ARTISTS("Artists", "Add artist", "No artists left out", Icons.Rounded.Person),
+    GENRES("Genres", "Add genre", "No genres left out", Icons.Rounded.MusicNote),
 }
 
 interface ExclusionSource {
@@ -767,6 +780,10 @@ private fun AutoPlaylistExclusions(artists: Set<String>, genres: Set<String>, vi
     )
 }
 
+/**
+ * Artists and genres to leave out: one connected row per list with a tonal add button, and the picks as 8dp input
+ * chips under it. The square chips sit against the row's 28dp outer corners on purpose; tapping a chip removes it.
+ */
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ExclusionChips(
@@ -776,54 +793,81 @@ internal fun ExclusionChips(
     genres: Set<String>,
     source: ExclusionSource,
 ) {
-    val viewModel = source
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     var picking by remember { mutableStateOf<ExclusionKind?>(null) }
-    Column(
-        modifier = Modifier.padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 2.dp))
-        Text(
-            description,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(bottom = 6.dp),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+        Column(
+            modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = SegmentedListDefaults.SectionSpacing, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         ExclusionKind.entries.forEachIndexed { index, kind ->
             val values = if (kind == ExclusionKind.ARTISTS) artists else genres
-            SegmentedListItem(index = index, count = ExclusionKind.entries.size) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(kind.title, style = MaterialTheme.typography.titleMedium)
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        values.sortedBy { it.lowercase() }.forEach { value ->
-                            InputChip(
-                                selected = true,
-                                onClick = {
-                                    haptic.quickClick()
-                                    viewModel.removeExclusion(kind == ExclusionKind.ARTISTS, value)
-                                },
-                                label = { Text(value) },
-                                trailingIcon = {
-                                    Icon(Icons.Rounded.Close, contentDescription = "Stop leaving out $value", modifier = Modifier.size(18.dp))
-                                },
-                                shape = MaterialTheme.shapes.extraLargeIncreased,
+            val sorted = remember(values) { values.sortedBy { it.lowercase() } }
+            SegmentedListItem(
+                index = index,
+                count = ExclusionKind.entries.size,
+                contentPadding = PaddingValues(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f).animateContentSize(motion.spatial()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                kind.icon,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp),
                             )
                         }
-                        AssistChip(
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                            SupportingLine(if (values.isEmpty()) kind.emptyLabel else "${values.size} left out")
+                        }
+                        FilledTonalIconButton(
                             onClick = {
                                 haptic.sectionOpen()
                                 picking = kind
                             },
-                            label = { Text(kind.addLabel) },
-                            leadingIcon = { Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                            shape = MaterialTheme.shapes.extraLargeIncreased,
-                        )
+                            shapes = IconButtonDefaults.shapes(),
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = kind.addLabel)
+                        }
                     }
-                    if (values.isEmpty()) SupportingLine(kind.emptyLabel)
+                    if (sorted.isNotEmpty()) {
+                        FlowRow(
+                            modifier = Modifier.padding(start = 54.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            sorted.forEach { value ->
+                                InputChip(
+                                    selected = false,
+                                    onClick = {
+                                        haptic.quickClick()
+                                        source.removeExclusion(kind == ExclusionKind.ARTISTS, value)
+                                    },
+                                    label = { Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    trailingIcon = {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = "Stop leaving out $value",
+                                            modifier = Modifier.size(InputChipDefaults.IconSize),
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -832,7 +876,7 @@ internal fun ExclusionChips(
         ExclusionPickerSheet(
             kind = kind,
             excluded = if (kind == ExclusionKind.ARTISTS) artists else genres,
-            viewModel = viewModel,
+            viewModel = source,
             onDismiss = { picking = null },
         )
     }
@@ -1087,3 +1131,4 @@ private fun MixChip(label: String, selected: Boolean, onClick: () -> Unit, enabl
         },
     )
 }
+

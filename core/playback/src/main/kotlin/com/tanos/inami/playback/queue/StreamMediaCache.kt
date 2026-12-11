@@ -12,6 +12,7 @@ import androidx.media3.datasource.cache.SimpleCache
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.network.streamContentLengthOf
+import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.playback.di.PlaybackHttpClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
@@ -86,6 +87,36 @@ class StreamMediaCache @Inject constructor(
         }
     }
 
+    /**
+     * A YouTube song held complete on disk, as a URL playback can read entirely from the cache. The host is never
+     * contacted: the URL only carries what [stableStreamCacheKey] needs to name the cached bytes. Null when no format
+     * of the video is complete, because a partial copy would stop where its bytes end.
+     */
+    fun cachedCopy(sourceUrl: String): CachedStreamCopy? {
+        val videoId = youtubeVideoIdOf(sourceUrl) ?: return null
+        val prefix = "yt:$videoId:"
+        return cache.keys.asSequence()
+            .filter { it.startsWith(prefix) }
+            .mapNotNull { key ->
+                val (itag, length) = key.removePrefix(prefix).split(':').takeIf { it.size == 2 } ?: return@mapNotNull null
+                val itagNumber = itag.toIntOrNull() ?: return@mapNotNull null
+                val bytes = length.toLongOrNull()?.takeIf { it > 0 } ?: return@mapNotNull null
+                if (!cache.isCached(key, 0L, bytes)) return@mapNotNull null
+                CachedStreamCopy(
+                    uri = "https://$CACHE_ONLY_HOST/videoplayback?id=$videoId&itag=$itagNumber&clen=$bytes",
+                    mimeType = mimeTypeOfItag(itagNumber),
+                    bytes = bytes,
+                )
+            }
+            .maxByOrNull { it.bytes }
+    }
+
+    private fun mimeTypeOfItag(itag: Int): String? = when (itag) {
+        139, 140, 141 -> MimeTypes.AUDIO_MP4
+        249, 250, 251 -> MimeTypes.AUDIO_WEBM
+        else -> null
+    }
+
     private fun dataSpecFor(spec: MediaItemSpec, length: Long?): DataSpec =
         DataSpec.Builder()
             .setUri(Uri.parse(spec.uri))
@@ -107,5 +138,8 @@ class StreamMediaCache @Inject constructor(
         const val STREAM_CACHE_BYTES = 512L * 1024L * 1024L
         private const val HEAD_SECONDS = 12
         private const val HEAD_WRITES_AT_ONCE = 2
+        private const val CACHE_ONLY_HOST = "cached.googlevideo.com"
     }
 }
+
+data class CachedStreamCopy(val uri: String, val mimeType: String?, val bytes: Long)

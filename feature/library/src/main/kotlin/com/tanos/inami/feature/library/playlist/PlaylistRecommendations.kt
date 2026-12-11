@@ -65,8 +65,6 @@ import com.tanos.inami.model.RecommendationSeed
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
 
-/** Below this the playlist is too short to describe a taste worth continuing. */
-internal const val MIN_PLAYLIST_TRACKS_FOR_RECOMMENDATIONS = 2
 
 internal const val MAX_PLAYLIST_RECOMMENDATIONS = 12
 
@@ -74,7 +72,6 @@ internal const val MAX_PLAYLIST_RECOMMENDATIONS = 12
 data class PlaylistRecommendationsUi(
     val status: PlaylistRecommendationStatus = PlaylistRecommendationStatus.Hidden,
     val items: List<RemoteTrack> = emptyList(),
-    /** Songs whose add is already applied or in flight; their card shows a check. */
     val addedIds: Set<String> = emptySet(),
     val message: String? = null,
 )
@@ -82,9 +79,10 @@ data class PlaylistRecommendationsUi(
 enum class PlaylistRecommendationStatus { Hidden, Loading, Ready, Failed }
 
 /**
- * The artists a playlist repeats most, one song each, as search seeds for related online songs.
- * Ties keep playlist order, so a re-open asks for the same suggestions; [offset] walks that order so a refresh
- * starts from artists the previous round did not use.
+ * The artists a playlist repeats most, as search seeds for related online songs. Ties keep playlist order, so a
+ * re-open asks for the same suggestions. [offset] walks a round-robin over the artists that moves to each artist's
+ * next song once every artist was used, so a refresh of a one- or two-artist playlist still seeds new songs instead
+ * of asking the same radio again.
  */
 internal fun playlistRecommendationSeeds(
     tracks: List<Song>,
@@ -93,19 +91,11 @@ internal fun playlistRecommendationSeeds(
     offset: Int = 0,
 ): List<RecommendationSeed> {
     if (tracks.isEmpty() && onlineTracks.isEmpty()) return emptyList()
-    val frequency = LinkedHashMap<String, Int>()
-    fun count(credit: String?) {
-        val key = ArtistCredit.primary(credit.orEmpty()).trim().lowercase()
-        if (key.isNotEmpty()) frequency[key] = (frequency[key] ?: 0) + 1
-    }
-    tracks.forEach { count(it.artist) }
-    onlineTracks.forEach { count(it.artist) }
-
-    val seeds = LinkedHashMap<String, RecommendationSeed>()
+    val byArtist = LinkedHashMap<String, MutableList<RecommendationSeed>>()
     tracks.forEach { song ->
         val key = ArtistCredit.primary(song.artist).trim().lowercase()
-        if (key.isEmpty() || key in seeds) return@forEach
-        seeds[key] = RecommendationSeed(
+        if (key.isEmpty()) return@forEach
+        byArtist.getOrPut(key) { mutableListOf() } += RecommendationSeed(
             videoId = null,
             title = song.title,
             artist = song.artist,
@@ -117,23 +107,25 @@ internal fun playlistRecommendationSeeds(
     onlineTracks.forEach { track ->
         val key = ArtistCredit.primary(track.artist.orEmpty()).trim().lowercase()
         if (key.isEmpty()) return@forEach
-        // A song the app already knows the provider id of seeds the radio without a search.
-        val seed = RecommendationSeed(
+        byArtist.getOrPut(key) { mutableListOf() } += RecommendationSeed(
             videoId = track.youtubeInfo?.videoId,
             title = track.title,
             artist = track.artist.orEmpty(),
             album = track.album,
             sourceUrl = track.sourceUrl,
         )
-        val existing = seeds[key]
-        if (existing == null || (existing.videoId == null && seed.videoId != null)) seeds[key] = seed
     }
-    val ordered = seeds.entries
-        .sortedByDescending { frequency[it.key] ?: 0 }
-        .map { it.value }
-    if (ordered.size <= limit) return ordered
-    val start = Math.floorMod(offset, ordered.size)
-    return List(limit) { ordered[(start + it) % ordered.size] }
+    val artists = byArtist.values
+        .sortedByDescending { it.size }
+        .map { songs -> songs.sortedBy { if (it.videoId != null) 0 else 1 } }
+    if (artists.isEmpty()) return emptyList()
+    val start = offset.coerceAtLeast(0)
+    return (start until start + limit)
+        .map { position ->
+            val songs = artists[position % artists.size]
+            songs[(position / artists.size) % songs.size]
+        }
+        .distinctBy { recommendationIdentityKey(it.artist, it.title) }
 }
 
 /** Identity of a song regardless of provider, so a playlist's own songs are never suggested back. */

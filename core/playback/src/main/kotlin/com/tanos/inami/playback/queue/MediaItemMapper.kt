@@ -6,6 +6,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import com.tanos.inami.model.EXTERNAL_MEDIA_ID_PREFIX
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
@@ -15,7 +16,6 @@ import com.tanos.inami.remote.backend.RemoteUris
 internal fun MediaItemSpec.playbackMimeType(): String? =
     if (deliveryMethod == StreamDeliveryMethod.HLS || isHlsPlaylistUri(uri)) MimeTypes.APPLICATION_M3U8 else mimeType
 
-/** SoundCloud and others hand out HLS playlists without saying so; the .m3u8 path gives them away. */
 internal fun isHlsPlaylistUri(uri: String): Boolean =
     uri.substringBefore('#').substringBefore('?').endsWith(".m3u8", ignoreCase = true)
 
@@ -128,8 +128,14 @@ object MediaItemMapper {
             )
             .build()
 
-    /** The [Song.id] a queue item maps to; online items have no numeric id, so their media id hashes. */
-    fun songIdOf(mediaId: String): Long = mediaId.toLongOrNull() ?: mediaId.hashCode().toLong()
+    /**
+     * The [Song.id] a queue item maps to; online items have no numeric id, so their media id hashes. Files opened
+     * from another app hash below zero, so they can never be taken for a library song.
+     */
+    fun songIdOf(mediaId: String): Long = mediaId.toLongOrNull() ?: when {
+        mediaId.startsWith(EXTERNAL_MEDIA_ID_PREFIX) -> -(mediaId.hashCode().toLong() and Int.MAX_VALUE.toLong()) - 1L
+        else -> mediaId.hashCode().toLong()
+    }
 
     fun sourceOf(item: MediaItem): SongSource =
         item.mediaMetadata.extras?.getString(EXTRA_SOURCE)
@@ -141,7 +147,6 @@ object MediaItemMapper {
     fun isPendingStream(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_STREAM, false) == true
 
-    /** Another device's song that hasn't been given a playable source yet (Play here, D1). */
     fun isPendingRemote(item: MediaItem): Boolean =
         item.mediaMetadata.extras?.getBoolean(EXTRA_PENDING_REMOTE, false) == true
 

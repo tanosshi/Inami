@@ -108,6 +108,22 @@ interface ListeningHabitsDao {
         """,
     )
     suspend fun skipStats(songIds: List<Long>): List<SkipStatsRow>
+
+    @Query(
+        """
+        SELECT p.songId AS songId,
+               SUM(CASE WHEN p.completed = 1 OR p.msPlayed >= ${ListeningHabitsSql.EARLY_SKIP_MS} THEN 1 ELSE 0 END) AS plays,
+               SUM(CASE WHEN p.completed = 0 AND p.msPlayed < ${ListeningHabitsSql.EARLY_SKIP_MS} THEN 1 ELSE 0 END) AS earlySkips
+        FROM play_events p
+        JOIN songs s ON s.id = p.songId AND s.isDeleted = 0 AND s.isUnavailable = 0
+        WHERE p.playedAtSec >= :sinceSec
+        GROUP BY p.songId
+        HAVING earlySkips >= :minSkips AND earlySkips > plays
+        ORDER BY earlySkips - plays DESC, earlySkips DESC, MAX(p.playedAtSec) DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun dislikedCandidates(sinceSec: Long, minSkips: Int, limit: Int): List<SkipStatsRow>
 }
 
 private const val INSERT_BATCH = 500

@@ -380,6 +380,8 @@ class PlayerControllerImpl @Inject constructor(
             return
         }
         val current = liveController.currentMediaItem ?: return
+        // A caller holding the URL already (a playlist's resolved cache) may have swapped it in before this posted
+        if (!MediaItemMapper.isPendingStream(current) && !MediaItemMapper.isPendingRemote(current)) return
         pendingStreamMediaId = current.mediaId
         liveController.stop()
         liveController.playWhenReady = true
@@ -744,8 +746,7 @@ class PlayerControllerImpl @Inject constructor(
         freshMixJob?.cancel()
         freshMixJob = scope.launch {
             _state.value = _state.value.copy(
-                freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri),
-                playbackNotice = "Finding songs similar to “${song.title}”",
+                freshMixPrompt = FreshMixPrompt.Starting(song.title, song.artworkUri, similar = true),
             )
             val radio = try {
                 freshMixRadio(song.similarSongsSeed())
@@ -1181,6 +1182,52 @@ class PlayerControllerImpl @Inject constructor(
         }
     }
 
+    /**
+     * Every resolver failed (offline, YouTube refusing): a song already complete in the media cache still plays,
+     * with a notice saying it is the saved copy. Partial copies never play, since they would stop mid-song.
+     */
+    private suspend fun playCachedCopy(
+        index: Int,
+        item: MediaItem,
+        sourceUrl: String,
+        positionMs: Long,
+        playAfter: Boolean,
+    ): Boolean {
+        val copy = withContext(ioDispatcher) { runCatching { streamMediaCache.cachedCopy(sourceUrl) }.getOrNull() }
+            ?: return false
+        val ctrl = controller ?: return false
+        if (index !in 0 until ctrl.mediaItemCount || ctrl.getMediaItemAt(index).mediaId != item.mediaId) return false
+        val title = item.mediaMetadata.title?.toString().orEmpty()
+        val spec = MediaItemSpec(
+            id = item.mediaId,
+            uri = copy.uri,
+            title = title,
+            artist = item.mediaMetadata.artist?.toString().orEmpty(),
+            album = item.mediaMetadata.albumTitle?.toString().orEmpty(),
+            artworkUri = item.mediaMetadata.artworkUri?.toString(),
+            source = SongSource.STREAM,
+            mimeType = copy.mimeType,
+            sourceUrl = sourceUrl,
+            sourceBackend = MediaItemMapper.streamBackendOf(item),
+        )
+        val cachedItem = MediaItemMapper.fromSpec(spec).let { if (MediaItemMapper.isPolished(item)) it.keepingPolishOf(item) else it }
+        if (pendingStreamMediaId == item.mediaId) pendingStreamMediaId = null
+        ctrl.replaceMediaItem(index, cachedItem)
+        ctrl.seekTo(index, positionMs)
+        ctrl.prepare()
+        if (playAfter) ctrl.play()
+        _state.value = _state.value.copy(
+            playbackError = null,
+            streamErrors = emptyList(),
+            playbackNotice = if (title.isNotBlank()) {
+                "Playing the saved copy of \u201c$title\u201d: its stream couldn't load."
+            } else {
+                "Playing a saved copy: the stream couldn't load."
+            },
+        )
+        return true
+    }
+
     private fun resolveStreamItem(
         index: Int,
         item: MediaItem,
@@ -1279,6 +1326,7 @@ class PlayerControllerImpl @Inject constructor(
                             playbackError = "Stream URL refresh failed: ${resolved.throwable.userFacingMessage()}",
                             streamErrors = resolved.throwable.streamFailures(),
                         )
+                        if (playCachedCopy(index, item, sourceUrl, positionMs, playAfter)) return@launch
                         controller?.let { liveController ->
                             if (skipUnplayableStream(liveController, item)) return@let
                             recoverFailedRemote(
@@ -1300,6 +1348,7 @@ class PlayerControllerImpl @Inject constructor(
                         playbackError = "Stream URL refresh failed: ${error.userFacingMessage()}",
                         streamErrors = error.streamFailures(),
                     )
+                    if (playCachedCopy(index, item, sourceUrl, positionMs, playAfter)) return@launch
                     controller?.let { liveController ->
                         if (skipUnplayableStream(liveController, item)) return@let
                         recoverFailedRemote(

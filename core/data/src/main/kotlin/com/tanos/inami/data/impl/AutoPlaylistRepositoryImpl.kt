@@ -15,6 +15,7 @@ import com.tanos.inami.data.AutoPlaylistRepository
 import com.tanos.inami.data.AutoPlaylistReport
 import com.tanos.inami.data.AutoPlaylistStatus
 import com.tanos.inami.data.ListeningMemoriesRepository
+import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.HistoryTrack
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.SettingsRepository
@@ -71,6 +72,7 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private val historyDao: LastFmHistoryDao,
     private val playlistDao: PlaylistDao,
     private val memories: ListeningMemoriesRepository,
+    private val mercy: MusicMercyRepository,
     private val linker: LastFmSongLinker,
     private val settingsRepository: SettingsRepository,
     private val historyStreams: HistoryTrackStreams,
@@ -87,7 +89,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     @Volatile private var ownGeneration = -1L
 
     init {
-        // Rediscover redrawn on Home: the Forgotten favourites playlist follows, unless it caused the redraw.
         appScope.launch {
             memories.rediscoverGeneration.drop(1).collect { generation ->
                 if (generation == ownGeneration) return@collect
@@ -112,12 +113,10 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
                 .also { updated = it }
         }
         if (enabled) {
-            // The settings flow can still replay the old value here, so refresh this kind explicitly.
             appScope.launch { withContext(ioDispatcher) { refreshTargets(setOf(kind), updated, redraw = false) } }
         }
         syncSchedule()
         if (!enabled) {
-            // Finish removing the playlist even if the screen that asked goes away.
             withContext(ioDispatcher + NonCancellable) {
                 writeMutex.withLock {
                     playlistIdFor(kind)?.let { id ->
@@ -148,7 +147,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         appScope.launch { refresh(kinds, redraw) }
     }
 
-    /** The daily refresh keeps the current draw, so nothing on screen changes behind the user's back. */
     override suspend fun refresh(kinds: Set<AutoPlaylistKind>?, redraw: Boolean) = withContext(ioDispatcher) {
         val settings = settingsRepository.observeSettings().first().listeningHabits
         val targets = (kinds ?: settings.autoPlaylists).intersect(settings.autoPlaylists)
@@ -158,7 +156,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
     private suspend fun refreshTargets(targets: Set<AutoPlaylistKind>, habits: ListeningHabitsSettings, redraw: Boolean) {
         if (targets.isEmpty()) return
         targets.forEach { publish(it, current(it).copy(refreshing = true, failure = null)) }
-        // A refresh the user asked for counts the scrobbles made since the last catch-up too.
         if (redraw) catchUpScrobbles()
         if (redraw && AutoPlaylistKind.FORGOTTEN_FAVOURITES in targets) {
             // Claimed before the redraw publishes it, so the follower above never redraws this playlist twice.
@@ -183,11 +180,10 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         if (prefs.getBoolean(KEY_LAST_FM_AUTO_ENABLED, false)) return@withContext
         if (historyDao.aggregatedScrobbleCount(username) < MIN_LAST_FM_SCROBBLES) return@withContext
         prefs.edit { putBoolean(KEY_LAST_FM_AUTO_ENABLED, true) }
-        // A user who already picked kinds keeps their choice.
         if (settingsRepository.observeSettings().first().listeningHabits.autoPlaylists.isNotEmpty()) return@withContext
         var updated = ListeningHabitsSettings()
         settingsRepository.updateListeningHabits { habits ->
-            habits.copy(autoPlaylists = AutoPlaylistKind.entries.toSet()).also { updated = it }
+            habits.copy(autoPlaylists = habits.autoPlaylists + AutoPlaylistKind.entries.filterNot { it.isNegative }).also { updated = it }
         }
         syncSchedule()
         appScope.launch { withContext(ioDispatcher) { refreshTargets(updated.autoPlaylists, updated, redraw = false) } }
@@ -210,7 +206,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         )
     }
 
-    /** Off-library songs use their negative [HistoryTrack.songId]; more than fit are ranked since unstreamable ones drop out. */
     private class Ranked(
         val ids: List<Long>,
         val tracks: Map<Long, HistoryTrack>,
@@ -223,14 +218,25 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         val offLibrary: MutableMap<Long, HistoryTrack>? = null
         val ranked = when (kind) {
             AutoPlaylistKind.ON_REPEAT -> onRepeat(nowSec, skipAware, offLibrary)
-            AutoPlaylistKind.FORGOTTEN_FAVOURITES ->
-                memories.rediscoveries(nowSec, LastFmSurface.LISTENING_HABITS, PLAYLIST_SIZE * 2).map { pick ->
-                    pick.songId
-                }
+            AutoPlaylistKind.FORGOTTEN_FAVOURITES -> forgottenFavourites(nowSec)
             AutoPlaylistKind.THIS_WEEK_PAST_YEARS -> thisWeekInPastYears(nowSec, offLibrary)
+            AutoPlaylistKind.DISLIKED -> disliked(nowSec)
         }.distinct().filter { it > 0L }
-        val kept = if (skipAware) withoutUsuallySkipped(ranked) else ranked.take(PLAYLIST_SIZE * 2)
-        return Ranked(kept, emptyMap(), found = ranked.size, skipped = if (skipAware) ranked.size - kept.size else 0)
+        val filterSkips = skipAware && !kind.isNegative
+        val kept = if (filterSkips) withoutUsuallySkipped(ranked) else ranked.take(PLAYLIST_SIZE * 2)
+        return Ranked(kept, emptyMap(), found = ranked.size, skipped = if (filterSkips) ranked.size - kept.size else 0)
+    }
+
+    private suspend fun forgottenFavourites(nowSec: Long): List<Long> {
+        val mercyPicks = try {
+            mercy.libraryRevivals(nowSec)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            emptyList()
+        }
+        val rediscovered = memories.rediscoveries(nowSec, LastFmSurface.LISTENING_HABITS, PLAYLIST_SIZE * 2).map { it.songId }
+        return mercyPicks + rediscovered
     }
 
     private suspend fun onRepeat(nowSec: Long, skipAware: Boolean, offLibrary: MutableMap<Long, HistoryTrack>?): List<Long> {
@@ -238,7 +244,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         val baselineSince = nowSec - BASELINE_DAYS * SECONDS_PER_DAY
         val baselineDays = (BASELINE_DAYS - RECENT_DAYS).toDouble()
         val local = habitsDao.repeatCandidates(recentSince, baselineSince, 0).associateBy { it.songId }
-        // Streamed songs and songs removed from the library repeat too, counted under their off-library id.
         val offLocal = offLibrary?.let { into ->
             playStatsDao.offLibraryRepeatCandidates(recentSince, baselineSince, MIN_REPEAT_PLAYS).associate { row ->
                 val track = HistoryTrack(row.title, row.artist.orEmpty(), row.durationMs ?: 0L, row.sourceUrl)
@@ -268,7 +273,6 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             .map { it.first }
     }
 
-    /** Scrobbles of songs not in the library count under their [HistoryTrack.songId] when [offLibrary] collects them. */
     private suspend fun lastFmPlaysBySong(
         sinceDay: Long,
         recentFromDay: Long,
@@ -364,6 +368,10 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         return scores.entries.sortedByDescending { it.value }.map { it.key }
     }
 
+    private suspend fun disliked(nowSec: Long): List<Long> =
+        habitsDao.dislikedCandidates(nowSec - DISLIKED_DAYS * SECONDS_PER_DAY, MIN_DISLIKED_SKIPS, PLAYLIST_SIZE * 2)
+            .map { it.songId }
+
     private suspend fun withoutUsuallySkipped(ranked: List<Long>): List<Long> {
         val pool = ranked.take(PLAYLIST_SIZE * 2)
         val stats = pool.chunked(MAX_SQL_ARGS).flatMap { habitsDao.skipStats(it) }.associateBy { it.songId }
@@ -392,12 +400,16 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
             !artistExcluded && !genreExcluded
         }
         val removedByExclusions = ranked.ids.size - available.size
-        val entries = spreadByArtist(
-            ranked = available,
-            artistOf = { id -> (libraryArtists[id] ?: streams[id]?.artist)?.let(LastFmTrackIdentity::primaryArtistKey) },
-            maxPerArtist = MAX_PER_ARTIST,
-            limit = PLAYLIST_SIZE,
-        )
+        val entries = if (kind.isNegative) {
+            available.take(PLAYLIST_SIZE)
+        } else {
+            spreadByArtist(
+                ranked = available,
+                artistOf = { id -> (libraryArtists[id] ?: streams[id]?.artist)?.let(LastFmTrackIdentity::primaryArtistKey) },
+                maxPerArtist = MAX_PER_ARTIST,
+                limit = PLAYLIST_SIZE,
+            )
+        }
         val songIds = entries.filter { it > 0L }
         val onlineBySong = entries.mapNotNull { id -> streams[id]?.toRemoteTrack()?.let { id to it } }
         val online = onlineBySong.map { it.second }
@@ -578,6 +590,8 @@ internal class AutoPlaylistRepositoryImpl @Inject constructor(
         const val LAST_FM_PLAY_WEIGHT = 0.6
         const val MAX_SQL_ARGS = 900
         const val MIN_PLAYS_FOR_SKIP_RATE = 3
+        const val DISLIKED_DAYS = 60L
+        const val MIN_DISLIKED_SKIPS = 3
         const val CATCH_UP_TIMEOUT_MS = 20_000L
         const val ENTRY_SEPARATOR = "\u0001"
         const val VALUE_SEPARATOR = "\u0002"

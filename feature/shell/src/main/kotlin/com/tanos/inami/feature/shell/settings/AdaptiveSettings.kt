@@ -66,7 +66,6 @@ import com.tanos.inami.model.SourceHealthStatus
 
 internal const val AdaptiveSearchTitle = "Adapt Inami to me"
 
-/** Settings → Diagnostics → Adapts to you: the switch, open suggestions, what changed and how lyrics sources are doing. */
 @Composable
 internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewModel()) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
@@ -104,66 +103,79 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
         )
     }
 
-    SettingsSubheader("What changed")
-    if (current.changes.isEmpty()) {
-        Text(
-            text = "Nothing yet. As you listen, Inami watches how lookups and playback go and tunes itself here.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        current.changes.forEach { change ->
-            AdaptiveChangeRow(
-                change = change,
-                isNew = newSinceMs?.let { change.atMs > it } == true && !change.reverted,
-                busy = change.id in current.busy,
-                onUndo = { viewModel.revert(change) },
+    val newChanges = current.changes.count { newSinceMs?.let { since -> it.atMs > since } == true && !it.reverted }
+    SettingsAdvancedSection(
+        stateKey = "adaptive",
+        titles = setOf("What changed", "Weekly habits", "Slow hours") + current.sourceAreas.map { it.title },
+        title = "What's changed?",
+        subtitle = when {
+            newChanges > 0 -> "$newChanges new since you last looked"
+            current.changes.isEmpty() -> "Changes, habits and source checks"
+            else -> "${current.changes.size} changes, habits and source checks"
+        },
+        icon = Icons.Rounded.AutoAwesome,
+    ) {
+        SettingsSubheader("What changed")
+        if (current.changes.isEmpty()) {
+            Text(
+                text = "Nothing yet. As you listen, Inami watches how lookups and playback go and tunes itself here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            current.changes.forEach { change ->
+                AdaptiveChangeRow(
+                    change = change,
+                    isNew = newSinceMs?.let { change.atMs > it } == true && !change.reverted,
+                    busy = change.id in current.busy,
+                    onUndo = { viewModel.revert(change) },
+                )
+            }
+        }
+
+        SettingsSubheader("Weekly habits")
+        if (current.habits.isEmpty()) {
+            Text(
+                text = "None yet. A playlist you open on the same weekday and time for at least four weeks, and rarely at " +
+                    "that time on other days, is offered right when you open Inami then.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            current.habits.forEach { habit ->
+                AdaptiveHabitRow(habit = habit, busy = habit.key in current.busy, onStop = { viewModel.stopHabit(habit) })
+            }
+        }
+
+        if (current.roughHours.isNotEmpty()) {
+            SettingsSubheader("Slow hours")
+            AdaptiveSlowHoursRow(
+                roughHours = current.roughHours,
+                warming = current.cacheWarming,
+                report = current.lastCacheWarm,
             )
         }
-    }
 
-    SettingsSubheader("Weekly habits")
-    if (current.habits.isEmpty()) {
-        Text(
-            text = "None yet. A playlist you open on the same weekday and time for at least four weeks, and rarely at " +
-                "that time on other days, is offered right when you open Inami then.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    } else {
-        current.habits.forEach { habit ->
-            AdaptiveHabitRow(habit = habit, busy = habit.key in current.busy, onStop = { viewModel.stopHabit(habit) })
+        current.sourceAreas.forEach { area ->
+            SettingsSubheader(area.title)
+            area.sources.forEach { source ->
+                AdaptiveSourceRow(
+                    source = source,
+                    busy = source.key in current.busy,
+                    onKeepOn = { viewModel.restoreSource(source, keepOn = true) },
+                    onLetInamiDecide = { viewModel.restoreSource(source, keepOn = false) },
+                )
+            }
         }
-    }
-
-    if (current.roughHours.isNotEmpty()) {
-        SettingsSubheader("Slow hours")
-        AdaptiveSlowHoursRow(
-            roughHours = current.roughHours,
-            warming = current.cacheWarming,
-            report = current.lastCacheWarm,
-        )
-    }
-
-    current.sourceAreas.forEach { area ->
-        SettingsSubheader(area.title)
-        area.sources.forEach { source ->
-            AdaptiveSourceRow(
-                source = source,
-                busy = source.key in current.busy,
-                onKeepOn = { viewModel.restoreSource(source, keepOn = true) },
-                onLetInamiDecide = { viewModel.restoreSource(source, keepOn = false) },
+        if (current.sourceAreas.isNotEmpty()) {
+            SettingsExplainer(
+                "A source that keeps coming back empty while others in its group answer starts later than they do, once " +
+                    "it has missed about 30 lookups. If it still finds nothing after 25 more, it sits out for a week and then gets " +
+                    "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. No verdict is " +
+                    "permanent: after three weeks every source starts fresh, including \"Always use\", so things that " +
+                    "broke or got fixed are noticed again.",
             )
         }
-    }
-    if (current.sourceAreas.isNotEmpty()) {
-        SettingsExplainer(
-            "A source that keeps coming back empty while others in its group answer starts later than they do, once " +
-                "it has missed about 30 lookups. If it still finds nothing after 25 more, it sits out for a week and then gets " +
-                "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. No verdict is " +
-                "permanent: after three weeks every source starts fresh, including \"Always use\", so things that " +
-                "broke or got fixed are noticed again.",
-        )
     }
 }
 
@@ -419,10 +431,6 @@ private fun AdaptiveSourceRow(
     }
 }
 
-/**
- * Settings root: a card when Inami changed something unseen or has a suggestion, and shortcuts to the sections
- * the user opens most. Both stay out of the way when there is nothing to show.
- */
 @Composable
 internal fun AdaptiveDirectoryItems(
     showPendingCard: Boolean = true,

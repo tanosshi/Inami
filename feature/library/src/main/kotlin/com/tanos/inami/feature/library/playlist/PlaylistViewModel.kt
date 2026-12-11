@@ -165,7 +165,16 @@ class PlaylistViewModel @Inject constructor(
     private val prefetchJobs = mutableListOf<Job>()
     private val activeResolves = mutableMapOf<String, Deferred<InamiResult<MediaItemSpec>>>()
 
+    /** Null until the stored settings are read, so the rail never mistakes the default "streaming off" for the real one. */
+    private var railStreamingEnabled: Boolean? = null
+
     init {
+        viewModelScope.launch {
+            settingsRepository.observeSettings().map { it.streamingEnabled }.distinctUntilChanged().collect { enabled ->
+                railStreamingEnabled = enabled
+                loadRecommendations()
+            }
+        }
         viewModelScope.launch { youtubeMusicRepository.refreshLibrary() }
         viewModelScope.launch {
             playlistEdits.onlineChanged.collect { remoteId ->
@@ -1085,12 +1094,12 @@ class PlaylistViewModel @Inject constructor(
     fun loadRecommendations() {
         val playlistId = _detail.value.playlistId ?: return
         val detail = _detail.value
-        if (detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) return
-        if (detail.tracks.size + detail.onlineTracks.size + detail.pendingTracks.size <= MIN_PLAYLIST_TRACKS_FOR_RECOMMENDATIONS) {
-            resetRecommendations()
+        if (detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) {
+            if (detail.loaded) resetRecommendations()
             return
         }
-        if (!settings.value.streamingEnabled) {
+        val streaming = railStreamingEnabled ?: return
+        if (!streaming) {
             resetRecommendations()
             return
         }
@@ -1110,6 +1119,10 @@ class PlaylistViewModel @Inject constructor(
         val detail = _detail.value
         val fresh = recommendationRound > 0
         recommendationJob = viewModelScope.launch {
+            if (autoPlaylistRepository.kindFor(detail.playlistId ?: return@launch)?.isNegative == true) {
+                _recommendations.value = PlaylistRecommendationsUi()
+                return@launch
+            }
             val loadStartedAt = android.os.SystemClock.elapsedRealtime()
             val seeds = playlistRecommendationSeeds(
                 tracks = detail.tracks,
@@ -1326,10 +1339,7 @@ class PlaylistViewModel @Inject constructor(
                 completedInitialSyncs
             ) { playlist, tracks, links, onlineTracks, completedSyncs ->
                 val link = links.firstOrNull { it.localPlaylistId == playlistId }
-                val activeOnlineTracks = if (
-                    settings.value.streamingEnabled &&
-                    link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE
-                ) {
+                val activeOnlineTracks = if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
                     onlineTracks
                 } else {
                     emptyList()
@@ -1350,16 +1360,20 @@ class PlaylistViewModel @Inject constructor(
                     link = link
                 )
             }
+            val onlineFilters = settings
+                .map { it.streamingEnabled to it.minimalQuickFilterEnabled }
+                .distinctUntilChanged()
             combine(
                 baseUpdates,
                 playlistRepository.observeResolvedOnlineTracks(playlistId),
                 playlistRepository.observePendingCrossSyncDownloads(playlistId),
                 downloadRepository.observeAllDownloads(),
-            ) { update, resolved, pending, downloads ->
-                val extras = if (settings.value.streamingEnabled) {
-                    resolved.filterNot { candidate ->
-                        update.onlineTracks.any { it.sourceId == candidate.sourceId }
-                    }
+                onlineFilters,
+            ) { update, resolved, pending, downloads, (streaming, minimal) ->
+                val linked = if (streaming) update.onlineTracks else emptyList()
+                val extras = if (streaming) {
+                    val linkedIds = linked.mapTo(HashSet()) { it.sourceId }
+                    resolved.filterNot { it.sourceId in linkedIds }
                 } else {
                     emptyList()
                 }
@@ -1373,9 +1387,8 @@ class PlaylistViewModel @Inject constructor(
                                 ?: association.fallbackDownloadState(),
                         )
                     }
-                val minimal = settings.value.minimalQuickFilterEnabled
                 update.copy(
-                    onlineTracks = (update.onlineTracks + extras).mapNotNull { it.applyMinimalQuickFilter(minimal) },
+                    onlineTracks = (linked + extras).mapNotNull { it.applyMinimalQuickFilter(minimal) },
                     pendingTracks = pendingItems,
                 )
             }

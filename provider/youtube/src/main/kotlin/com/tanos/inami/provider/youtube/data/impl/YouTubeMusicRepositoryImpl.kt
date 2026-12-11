@@ -74,39 +74,6 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import com.tanos.inami.network.YtDlpEngine
 import com.tanos.inami.network.YtDlpResult
 
-// Sections (top-level declarations, file order — search the name):
-//   YouTubeMusicRepositoryImpl
-//   RequestDiagnostic
-//   CachedRadioPage
-//   youtubeMusicAccountKey()
-//   requireCompleteLibrary()
-//   isYouTubeMusicLibraryCacheFresh()
-//   isYouTubeMusicAuthenticationFailure()
-//   normalizeCookies()
-//   extractAuthUser()
-//   buildSearchBody()
-//   buildTrackLookupBody()
-//   radioPlaylistId()
-//   buildRadioBody()
-//   buildRadioContinuationBody()
-//   buildPlaylistSearchBody()
-//   buildDeletePlaylistBody()
-//   buildEditPlaylistAddBody()
-//   buildEditPlaylistRemoveBody()
-//   parseSetVideoIds()
-//   CachedPlaylistTracks
-//   CachedPlaylistTrack
-//   mergeSetCookies()
-//   buildSapisidAuthorization()
-//   cookiePairs()
-//   authCookieValue()
-//   webRemixVersion()
-//   toRecommendationFailure()
-//   preserveCachedValue()
-//   runCatchingCancellable()
-//   string()
-//   ytmJson
-//   YOUTUBE_VIDEO_ID
 
 @Singleton
 internal class YouTubeMusicRepositoryImpl @Inject constructor(
@@ -153,8 +120,6 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
 
     init {
         if (!savedCookies().isNullOrBlank()) {
-            // The owning view models call refreshLibrary; keeping construction side-effect free
-            // makes this repository deterministic in tests and background workers.
         }
     }
 
@@ -437,20 +402,25 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         if (videoId.isBlank()) return@withContext null
         synchronized(trackArtistCache) { trackArtistCache[videoId] }
             ?.let { return@withContext it.ifBlank { null } }
-        val artist = runCatchingCancellable {
-            val root = postInnertube(
-                savedCookies().orEmpty(),
-                "next",
-                buildTrackLookupBody(videoId),
-                "innertube_track_artist",
-            )
-            YouTubeMusicParser.parseTracks(root).firstOrNull { it.sourceId == videoId }?.artist
-        }.getOrElse { error ->
+        val artist = runCatchingCancellable { lookupTrack(videoId)?.artist }.getOrElse { error ->
             Log.w(TAG, "trackArtist: lookup failed for $videoId", error)
             return@withContext null
         }
         synchronized(trackArtistCache) { trackArtistCache[videoId] = artist.orEmpty() }
         artist
+    }
+
+    override suspend fun trackInfo(videoId: String): RemoteTrack? = withContext(ioDispatcher) {
+        if (videoId.isBlank()) return@withContext null
+        runCatchingCancellable { lookupTrack(videoId) }.getOrElse { error ->
+            Log.w(TAG, "trackInfo: lookup failed for $videoId", error)
+            null
+        }?.also { track -> track.artist?.let { synchronized(trackArtistCache) { trackArtistCache[videoId] = it } } }
+    }
+
+    private suspend fun lookupTrack(videoId: String): RemoteTrack? {
+        val root = postInnertube(savedCookies().orEmpty(), "next", buildTrackLookupBody(videoId), "innertube_track_lookup")
+        return YouTubeMusicParser.parseTracks(root).firstOrNull { it.sourceId == videoId }
     }
 
     private suspend fun List<RemoteTrack>.withMissingArtists(): List<RemoteTrack> {

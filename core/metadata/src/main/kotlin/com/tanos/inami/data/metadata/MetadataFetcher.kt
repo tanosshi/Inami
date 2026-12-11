@@ -33,20 +33,6 @@ import com.tanos.inami.data.EnrichmentLogEntry
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.withSpeedTagsFrom
 
-// Sections (top-level declarations, file order — search the name):
-//   MetadataFetcher
-//   LyricsLookup
-//   TrackIdentity
-//   SourceFailure
-//   serviceAndField()
-//   MetadataEnrichmentException
-//   MetadataNetworkException
-//   MetadataOverloadedException
-//   CommentsFetchException
-//   ParallelResults
-//   cleanTitle()
-//   splitTitle()
-//   slotFor()
 
 class MetadataFetcher(
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -58,11 +44,8 @@ class MetadataFetcher(
     private val artistSearchService: ArtistSearchService? = null,
     private val behavior: () -> EnricherBehavior = { EnricherBehavior() },
     private val extensions: MetadataExtensions = MetadataExtensions.None,
-    /** Sources switched on by source plugins, or null to allow everything this build has (tests, tools). */
     private val installedSources: () -> InstalledSources? = { null },
-    /** Local telemetry sink (category, key); records which providers answer, manual or automatic. */
     private val telemetry: (String, String) -> Unit = { _, _ -> },
-    /** Slows or sits out online sources (lyrics, covers, comments) that keep failing this user. */
     private val sourceHealth: com.tanos.inami.data.SourceHealthGate = com.tanos.inami.data.SourceHealthGate.None,
 ) {
     private val http = MetadataHttp(client)
@@ -94,7 +77,6 @@ class MetadataFetcher(
         extensions = extensions,
     )
 
-    /** What this build can enrich with; the settings and setup lists only offer these. */
     val availableOptions: Set<MetadataEnricherOption> get() = extensions.availableOptions
 
     val availableTranslations: Set<TranslationProvider> get() = extensions.availableTranslations
@@ -124,7 +106,6 @@ class MetadataFetcher(
         customProviderFetcher.fetch(provider, input)
     }
 
-    /** Tests the given providers in parallel against a known song, emitting each result as soon as it lands. */
     fun testProviders(
         options: Set<MetadataEnricherOption>,
         customProviders: List<CustomMetadataProvider>,
@@ -247,6 +228,9 @@ class MetadataFetcher(
         val useMusicBrainz = MetadataEnricherOption.TAGS_MUSICBRAINZ in options
         val useCoverArtArchive = MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options
         val useDiscogs = MetadataEnricherOption.TAGS_DISCOGS in options
+        val fieldHealth = TagFieldHealth(sourceHealth)
+        val identityItunes = useItunes && fieldHealth.runs(TagFieldHealth.IDENTITY, TagFieldHealth.ITUNES)
+        val identityMusicBrainz = useMusicBrainz && fieldHealth.runs(TagFieldHealth.IDENTITY, TagFieldHealth.MUSICBRAINZ)
         splitTitle(artist)?.let { (embeddedArtist, embeddedTitle) ->
             if (title.isLikelyArtistChannel(embeddedArtist)) {
                 artist = embeddedArtist
@@ -256,7 +240,7 @@ class MetadataFetcher(
         }
 
         onProgress("Identifying track...")
-        if (artist.isMetaUnknownArtist() && useItunes) {
+        if (artist.isMetaUnknownArtist() && identityItunes) {
             val split = splitTitle(title)
             if (split != null) {
                 val (p0, p1) = split
@@ -299,27 +283,31 @@ class MetadataFetcher(
         }
 
         val mainAlRes: AlbumFromTrack?
-        val resA = if (useItunes || useMusicBrainz) {
-            albumFromTrack.fetch(
-                artist = artist.ifBlank { " " },
-                track = title,
-                expectedDurationMs = input.durationMs,
-                allowItunes = useItunes,
-                allowMusicBrainzFallback = useMusicBrainz,
-            )
-        } else null
-        val resB = if (resA?.songResult != null && resA.confidence >= TRUSTED_ITUNES_CONFIDENCE) {
-            null
-        } else if (useItunes) {
-            albumFromTrack.fetch(
-                artist = title,
-                track = artist.ifBlank { " " },
-                expectedDurationMs = input.durationMs,
-                allowMusicBrainzFallback = false,
-            )
-        } else {
-            null
+        val identityLookup = http.withOutcome {
+            val first = if (identityItunes || identityMusicBrainz) {
+                albumFromTrack.fetch(
+                    artist = artist.ifBlank { " " },
+                    track = title,
+                    expectedDurationMs = input.durationMs,
+                    allowItunes = identityItunes,
+                    allowMusicBrainzFallback = identityMusicBrainz,
+                )
+            } else null
+            val swapped = if (first?.songResult != null && first.confidence >= TRUSTED_ITUNES_CONFIDENCE) {
+                null
+            } else if (identityItunes) {
+                albumFromTrack.fetch(
+                    artist = title,
+                    track = artist.ifBlank { " " },
+                    expectedDurationMs = input.durationMs,
+                    allowMusicBrainzFallback = false,
+                )
+            } else {
+                null
+            }
+            first to swapped
         }
+        val (resA, resB) = identityLookup.value
         val scoreA = resA?.confidence ?: 0.0
         val scoreB = resB?.confidence ?: 0.0
         if (scoreB > scoreA) {
@@ -360,16 +348,38 @@ class MetadataFetcher(
             }
         }
 
-        var releaseDate = songResult?.optStr("releaseDate")
+        val musicBrainzIdentified = songResult == null && mainAlRes != null && mainAlRes.confidence >= TRUSTED_ITUNES_CONFIDENCE
+        fieldHealth.report(
+            TagFieldHealth.IDENTITY,
+            TagFieldHealth.ITUNES to TagFieldHealth.Run(identityItunes, songResult != null, identityLookup.conclusive),
+            // MusicBrainz is only asked when iTunes found nothing, so it isn't judged on lookups it never saw.
+            TagFieldHealth.MUSICBRAINZ to TagFieldHealth.Run(
+                ran = identityMusicBrainz && (songResult == null || !identityItunes),
+                useful = musicBrainzIdentified,
+                conclusive = identityLookup.conclusive,
+            ),
+        )
+        val datesFromItunes = fieldHealth.runs(TagFieldHealth.DATES, TagFieldHealth.ITUNES)
+        var releaseDate = songResult?.optStr("releaseDate")?.takeIf { datesFromItunes }
         val itunesGenre = songResult?.optStr("primaryGenreName")
         val resolvedArtist = artist
         val resolvedTitle = title.withSpeedTagsFrom(requestedTitle)
         val resolvedAlbum = album
-        val normalTrackDurationMs = if (isSpeedVariant(requestedTitle) && useItunes) {
+        val normalTrackDurationMs = if (isSpeedVariant(requestedTitle) && identityItunes) {
             fetchNormalTrackDuration(resolvedArtist, requestedTitle)
         } else {
             null
         }
+
+        val genresLastFm = MetadataEnricherOption.TAGS_LAST_FM in options && fieldHealth.runs(TagFieldHealth.GENRES, TagFieldHealth.LAST_FM)
+        val genresItunes = MetadataEnricherOption.TAGS_ITUNES in options && fieldHealth.runs(TagFieldHealth.GENRES, TagFieldHealth.ITUNES)
+        val genresDiscogs = useDiscogs && fieldHealth.runs(TagFieldHealth.GENRES, TagFieldHealth.DISCOGS)
+        val datesDiscogs = useDiscogs && fieldHealth.runs(TagFieldHealth.DATES, TagFieldHealth.DISCOGS)
+        val genresMusicBrainz = fieldHealth.runs(TagFieldHealth.GENRES, TagFieldHealth.MUSICBRAINZ)
+        val discogsForGenres = genresDiscogs && (existing == null || existing.genres.isEmpty())
+        val discogsForDates = datesDiscogs && (existing == null || existing.releaseDate == null)
+        var genresConclusive = true
+        var discogsConclusive = true
 
         onProgress("Fetching metadata and lyrics...")
         val parallel = coroutineScope {
@@ -377,16 +387,18 @@ class MetadataFetcher(
                 if (existing?.genres?.isNotEmpty() == true) {
                     GenresOutcome(existing.genres, listOf("Existing cache"))
                 } else {
-                    if (MetadataEnricherOption.TAGS_LAST_FM in options ||
-                        MetadataEnricherOption.TAGS_ITUNES in options
-                    ) {
-                        genresFetcher.fetch(
-                            resolvedArtist,
-                            resolvedTitle,
-                            itunesGenre,
-                            useLastFm = MetadataEnricherOption.TAGS_LAST_FM in options,
-                            useItunes = MetadataEnricherOption.TAGS_ITUNES in options,
-                        )
+                    if (genresLastFm || genresItunes) {
+                        val lookup = http.withOutcome {
+                            genresFetcher.fetch(
+                                resolvedArtist,
+                                resolvedTitle,
+                                itunesGenre,
+                                useLastFm = genresLastFm,
+                                useItunes = genresItunes,
+                            )
+                        }
+                        genresConclusive = lookup.conclusive
+                        lookup.value
                     } else GenresOutcome(emptyList(), emptyList())
                 }
             }
@@ -460,8 +472,10 @@ class MetadataFetcher(
                 }
             }
             val discogsDeferred = async {
-                if (useDiscogs && (existing == null || existing.genres.isEmpty() || existing.releaseDate == null)) {
-                    discogsFetcher.fetch(resolvedArtist, resolvedTitle, resolvedAlbum)
+                if (discogsForGenres || discogsForDates) {
+                    val lookup = http.withOutcome { discogsFetcher.fetch(resolvedArtist, resolvedTitle, resolvedAlbum) }
+                    discogsConclusive = lookup.conclusive
+                    lookup.value
                 } else null
             }
             val listenersDeferred = async {
@@ -485,7 +499,6 @@ class MetadataFetcher(
                 }
             }
             val relationsDeferred = async {
-                // Cached relations carry no genres, so a song still without any asks MusicBrainz again.
                 val needsGenres = MetadataEnricherOption.TAGS_MUSICBRAINZ in options && existing?.genres.isNullOrEmpty()
                 if ((existing?.artistMbid != null || existing?.wikidataId != null) && !needsGenres) {
                     ArtistRelations(
@@ -539,7 +552,8 @@ class MetadataFetcher(
                 sources += if (genresFromCache) "Genres (Existing cache)" else "Genres (${parallel.genres.sources.joinToString("/")})"
             }
         }
-        val musicBrainzGenres = parallel.relations.genres.takeIf { MetadataEnricherOption.TAGS_MUSICBRAINZ in options && !genresFromCache }
+        val musicBrainzGenres = parallel.relations.genres
+            .takeIf { MetadataEnricherOption.TAGS_MUSICBRAINZ in options && !genresFromCache && genresMusicBrainz }
         if (!musicBrainzGenres.isNullOrEmpty()) {
             val merged = (resolvedGenres + musicBrainzGenres).distinctBy(String::lowercase).take(MAX_MERGED_GENRES)
             if (merged.size > resolvedGenres.size) {
@@ -547,7 +561,27 @@ class MetadataFetcher(
                 sources += "Genres (MusicBrainz)"
             }
         }
-        parallel.discogs?.let { discogs ->
+        if (!genresFromCache) {
+            fieldHealth.report(
+                TagFieldHealth.GENRES,
+                TagFieldHealth.LAST_FM to TagFieldHealth.Run(genresLastFm, "Last.fm" in parallel.genres.sources, genresConclusive),
+                TagFieldHealth.ITUNES to TagFieldHealth.Run(
+                    genresItunes && itunesGenre != null,
+                    "iTunes" in parallel.genres.sources,
+                    genresConclusive,
+                ),
+                TagFieldHealth.DISCOGS to TagFieldHealth.Run(
+                    discogsForGenres,
+                    parallel.discogs?.genres?.isNotEmpty() == true,
+                    discogsConclusive,
+                ),
+                TagFieldHealth.MUSICBRAINZ to TagFieldHealth.Run(
+                    ran = MetadataEnricherOption.TAGS_MUSICBRAINZ in options && genresMusicBrainz,
+                    useful = !musicBrainzGenres.isNullOrEmpty(),
+                ),
+            )
+        }
+        parallel.discogs?.takeIf { discogsForGenres }?.let { discogs ->
             if (resolvedGenres.isEmpty() && discogs.genres.isNotEmpty()) {
                 resolvedGenres = discogs.genres
                 sources += "Genres (Discogs)"
@@ -571,12 +605,22 @@ class MetadataFetcher(
                 if (label !in sources) sources += label
             }
         }
-        if (releaseDate == null && MetadataEnricherOption.TAGS_ITUNES in options) {
+        if (releaseDate == null && MetadataEnricherOption.TAGS_ITUNES in options && datesFromItunes) {
             releaseDate = parallel.artwork.releaseDate
         }
-        if (releaseDate == null) {
+        val itunesDated = releaseDate != null
+        if (releaseDate == null && discogsForDates) {
             releaseDate = parallel.discogs?.year?.also { sources += "Release year (Discogs)" }
         }
+        fieldHealth.report(
+            TagFieldHealth.DATES,
+            TagFieldHealth.ITUNES to TagFieldHealth.Run(
+                identityItunes && datesFromItunes && songResult != null,
+                itunesDated,
+                identityLookup.conclusive,
+            ),
+            TagFieldHealth.DISCOGS to TagFieldHealth.Run(discogsForDates, parallel.discogs?.year != null, discogsConclusive),
+        )
 
         val hasLyricsOption = options.any { it.name.startsWith("LYRICS_") }
         var lyrics = parallel.lyrics.lyrics?.also {
@@ -875,10 +919,6 @@ class MetadataFetcher(
         kind = "album",
     ) { findAlbumCover(artist, album, allowed(options), customProviders) }
 
-    /**
-     * Telemetry keeps real misses apart from skipped repeats of a remembered miss (no request made) and
-     * network failures, so the cover hit rate reflects lookups that actually ran.
-     */
     private suspend fun <T : Any> rememberingMiss(
         key: String?,
         kind: String,
@@ -1054,10 +1094,6 @@ class MetadataFetcher(
         )?.imageUrl
     }
 
-    /**
-     * One artist photo through the enabled artist-image sources: Deezer first (fast, no rate limit), then
-     * Wikimedia/Bandcamp/Tumblr through MusicBrainz relations. With neither source installed, nobody is asked.
-     */
     suspend fun fetchArtistImage(name: String, options: Set<MetadataEnricherOption>): String? = withContext(Dispatchers.IO) {
         val options = allowed(options)
         val artist = name.unescapeHtml().trim()
@@ -1156,7 +1192,6 @@ class CommentsFetchException(message: String) : MetadataEnrichmentException(mess
 
 private const val TRUSTED_ITUNES_CONFIDENCE = 0.70
 
-/** After the first fitting synced lyrics, how long slower providers get to beat them during enrichment. */
 private const val LYRICS_SETTLE_MS = 2_500L
 
 private const val COVER_MATCH_SIMILARITY = 0.5
@@ -1186,5 +1221,4 @@ private fun splitTitle(title: String): Pair<String, String>? {
     return parts[0] to parts[1]
 }
 
-/** Artist image lookups reuse the cover search; their order is kept by filling its slots front to back. */
 private fun slotFor(index: Int): CoverSource = CoverSource.entries[index]

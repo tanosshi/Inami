@@ -40,12 +40,34 @@
         android:theme="@style/Theme.Inami"
         tools:targetApi="34">
 
-        <!-- No launcher intent-filter here: the activity-alias entries below own the launcher entry. -->
+        <!-- No launcher intent-filter here: the activity-alias entries below own the launcher entry.
+             singleTask: files and links from other apps reach the one running Inami instead of a copy in the sender's task. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTask"
             android:theme="@style/Theme.Inami"
-            android:windowSoftInputMode="adjustResize" />
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
+                <data android:mimeType="application/ogg" />
+                <data android:mimeType="application/x-flac" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
         <!-- Launcher icon x name variants; LauncherAliasSwitcher keeps exactly one enabled. -->
         <activity-alias

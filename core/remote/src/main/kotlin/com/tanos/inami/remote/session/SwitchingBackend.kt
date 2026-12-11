@@ -52,6 +52,10 @@ class SwitchingPlayerController(private val active: StateFlow<InamiBackendServic
     override fun startFreshMix(choice: com.tanos.inami.model.FreshMixChoice) = current.startFreshMix(choice)
     override fun cancelFreshMix() = current.cancelFreshMix()
     override fun dismissFreshMix() = current.dismissFreshMix()
+    override fun queueSimilarSongs(song: Song) = current.queueSimilarSongs(song)
+    override fun consumePlaybackNotice() = current.consumePlaybackNotice()
+    override fun retryCurrent() = current.retryCurrent()
+    override fun removeRemoteSongs() = current.removeRemoteSongs()
     override fun setFreshMixSurfaceVisible(visible: Boolean) = current.setFreshMixSurfaceVisible(visible)
     override fun playNext(spec: MediaItemSpec) = current.playNext(spec)
     override fun setPendingStreamQueue(

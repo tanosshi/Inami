@@ -60,7 +60,7 @@ object ThemePresets {
             surfaceDim = black,
             surfaceBright = amoledTone(tint, 0.14f),
             surfaceContainerLowest = black,
-            surfaceContainerLow = amoledTone(tint, 0.08f),
+            surfaceContainerLow = black,
             surfaceContainer = amoledTone(tint, 0.07f),
             surfaceContainerHigh = amoledTone(tint, 0.10f),
             surfaceContainerHighest = amoledTone(tint, 0.14f),

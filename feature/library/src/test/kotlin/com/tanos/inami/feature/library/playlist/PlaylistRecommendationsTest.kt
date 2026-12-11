@@ -56,7 +56,7 @@ class PlaylistRecommendationsTest {
     }
 
     @Test
-    fun `seeds take one song per artist and skip blank credits`() {
+    fun `seeds skip blank credits and fill the round from the artists there are`() {
         val seeds = playlistRecommendationSeeds(
             tracks = listOf(
                 song(1, "One", ""),
@@ -66,7 +66,7 @@ class PlaylistRecommendationsTest {
             limit = 3,
         )
 
-        assertEquals(listOf("Two"), seeds.map { it.title })
+        assertEquals(listOf("Two", "Three"), seeds.map { it.title })
         assertNull(seeds.first().videoId)
     }
 
@@ -90,6 +90,24 @@ class PlaylistRecommendationsTest {
         val roundThree = playlistRecommendationSeeds(tracks = tracks, onlineTracks = emptyList(), limit = 2, offset = 6)
 
         assertEquals(listOf("Bonobo", "Nils Frahm"), roundThree.map { it.artist })
+    }
+
+    @Test
+    fun `a one-artist playlist seeds its next songs on every refresh`() {
+        val tracks = (1..5).map { song(it.toLong(), "Song $it", "Mongopsy") }
+
+        val rounds = (0..2).map { round ->
+            playlistRecommendationSeeds(tracks = tracks, onlineTracks = emptyList(), limit = 2, offset = round * 2).map { it.title }
+        }
+
+        assertEquals(listOf(listOf("Song 1", "Song 2"), listOf("Song 3", "Song 4"), listOf("Song 5", "Song 1")), rounds)
+    }
+
+    @Test
+    fun `a single song is never seeded twice in one round`() {
+        val seeds = playlistRecommendationSeeds(tracks = listOf(song(1, "Kiara", "Bonobo")), onlineTracks = emptyList(), limit = 2)
+
+        assertEquals(listOf("Kiara"), seeds.map { it.title })
     }
 
     @Test

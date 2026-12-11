@@ -17,9 +17,7 @@ data class OnlineMixSettings(
     val includeUnderplayed: Boolean = false,
     val includeForgotten: Boolean = false,
     val interval: Int = DEFAULT_ONLINE_MIX_INTERVAL,
-    /** How many online picks the queue keeps lined up ahead of the playing song. */
     val lookahead: Int = DEFAULT_ONLINE_MIX_LOOKAHEAD,
-    /** A long press on shuffle turns the queue into a Song Radio of unknown songs; a tap stays Smart Shuffle. */
     val holdToStart: Boolean = false,
 ) {
 
@@ -55,10 +53,17 @@ enum class AutoPlaylistKind(val playlistName: String, val title: String, val des
         title = "This week, years ago",
         description = "What you played this same week in earlier years",
     ),
+    DISLIKED(
+        playlistName = "Disliked",
+        title = "Disliked",
+        description = "Songs you've skipped more than played lately",
+    ),
     ;
 
-    /** Both past-looking lists widen with scrobbles; On repeat compares recent local plays alone. */
-    val usesLastFmHistory: Boolean get() = this != ON_REPEAT
+    val usesLastFmHistory: Boolean get() = this == FORGOTTEN_FAVOURITES || this == THIS_WEEK_PAST_YEARS
+
+    /** Built from what the user turns away from, so it never feeds "more like this" or skip filtering. */
+    val isNegative: Boolean get() = this == DISLIKED
 }
 
 val ONLINE_MIX_INTERVALS: List<Int> = listOf(2, 3, 4, 5)
@@ -66,5 +71,4 @@ const val DEFAULT_ONLINE_MIX_INTERVAL = 2
 val ONLINE_MIX_LOOKAHEAD_RANGE: IntRange = 1..10
 const val DEFAULT_ONLINE_MIX_LOOKAHEAD = 3
 
-/** Beyond this many picks lined up, most are found and downloaded long before they could play. */
 const val ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE = 6

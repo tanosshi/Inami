@@ -42,6 +42,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.tanos.inami.data.metadata.sources.MetadataExtensions
 import com.tanos.inami.designsystem.LocalLicenceDefinitions
 import com.tanos.inami.data.PluginLinkInbox
+import com.tanos.inami.data.external.ExternalPlayIntents
+import com.tanos.inami.data.external.ExternalPlayRequest
+import com.tanos.inami.data.external.ExternalPlayback
+import com.tanos.inami.feature.widget.WidgetIntents
 import com.tanos.inami.provider.InstalledProviders
 import com.tanos.inami.provider.ui.QrCodeScanner
 import java.util.Optional
@@ -69,6 +73,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var providerUis: Set<@JvmSuppressWildcards ProviderUi>
     @Inject lateinit var metadataExtensions: MetadataExtensions
     @Inject lateinit var pluginLinks: PluginLinkInbox
+    @Inject lateinit var externalPlayback: Lazy<ExternalPlayback>
     @Inject lateinit var qrScanner: Optional<QrCodeScanner>
     @Inject lateinit var settingsRepository: SettingsRepository
     private val notificationAction = mutableStateOf<String?>(null)
@@ -83,7 +88,7 @@ class MainActivity : ComponentActivity() {
             window.isNavigationBarContrastEnforced = false
         }
         super.onCreate(savedInstanceState)
-        notificationAction.value = actionFor(intent)
+        notificationAction.value = actionFor(intent, fresh = savedInstanceState == null)
         val baseProviders = ProviderEnvironment(
             installed = installedProviders,
             uis = providerUis.sortedBy { it.order },
@@ -97,7 +102,6 @@ class MainActivity : ComponentActivity() {
         setContent {
             var firstFrameReady by remember { mutableStateOf(false) }
             val sources by installedSources.collectAsStateWithLifecycle(InstalledSources())
-            // Settings and setup list only the sources a source plugin switched on.
             val providers = remember(sources) {
                 baseProviders.copy(
                     metadataLabels = baseProviders.metadataLabels.filterKeys { it in sources.options },
@@ -135,11 +139,22 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        notificationAction.value = actionFor(intent)
+        notificationAction.value = actionFor(intent, fresh = true)
     }
 
-    /** An inami.app/add-repo link opens the Plugins screen with the repository ready to confirm. */
-    private fun actionFor(intent: Intent?): String? {
+    private fun actionFor(intent: Intent?, fresh: Boolean): String? {
+        val fromHistory = (intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        ExternalPlayIntents.parse(intent)?.let { request ->
+            if (!fresh || fromHistory) return null
+            externalPlayback.get().handle(request)
+            val resumeOnly = request is ExternalPlayRequest.Search &&
+                request.query.isBlank() && request.artist.isNullOrBlank() && request.title.isNullOrBlank()
+            return if (resumeOnly) null else WidgetIntents.ACTION_OPEN_PLAYER
+        }
+        if (fresh && intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            android.widget.Toast.makeText(this, "Share a YouTube or YouTube Music song link to play it", android.widget.Toast.LENGTH_SHORT).show()
+            return null
+        }
         val repository = PluginLinkInbox.repositoryUrlFrom(intent?.data) ?: return intent?.action
         pluginLinks.offer(repository)
         return PluginLinkInbox.ACTION_OPEN_PLUGINS
@@ -149,7 +164,6 @@ class MainActivity : ComponentActivity() {
     private fun RemotePairingApproval(controller: RemoteHostController) {
         val settings by controller.settingsStore.settings.collectAsStateWithLifecycle()
         val pageOpen by com.tanos.inami.remote.ui.RemotePairingPromptOwner.shownOnPage.collectAsStateWithLifecycle()
-        // The Remote settings page shows the request itself while it is open (I12).
         val prompt by controller.pendingPairing.collectAsStateWithLifecycle()
         val scope = rememberCoroutineScope()
         var permissionHandled by rememberSaveable { mutableStateOf(false) }
@@ -165,7 +179,6 @@ class MainActivity : ComponentActivity() {
                     val preferences = getSharedPreferences("inami_remote_pairing_ui", MODE_PRIVATE)
                     if (preferences.getBoolean("notifications_explained", false)) false
                     else {
-                        // Remember the explanation across cold starts, including Later or a denial.
                         preferences.edit().putBoolean("notifications_explained", true).commit()
                         true
                     }
@@ -174,7 +187,6 @@ class MainActivity : ComponentActivity() {
             }
             if (!settings.enabled) explainNotifications = false
         }
-        // The prompt also works when notifications are unavailable or declined.
         MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
             val request = prompt?.takeIf { pageOpen == 0 }
             if (request != null && settings.enabled) {

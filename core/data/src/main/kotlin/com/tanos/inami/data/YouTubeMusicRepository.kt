@@ -18,12 +18,12 @@ interface YouTubeMusicRepository {
 
     suspend fun listeningHistory(preferCache: Boolean = true): Result<List<RemoteTrack>> = Result.success(emptyList())
 
-    /** Tracks how long the streaming engine has been off; purges cached playlists after 12h. */
     suspend fun onStreamingEngineState(enabled: Boolean)
     suspend fun searchTrack(query: String): Result<RemoteTrack?>
 
     suspend fun trackArtist(videoId: String): String? = null
-    /** [fresh] skips the in-memory page cache, for a refresh that wants songs not shown yet. */
+
+    suspend fun trackInfo(videoId: String): RemoteTrack? = null
     suspend fun startRadio(
         seedVideoId: String,
         limit: Int = 25,

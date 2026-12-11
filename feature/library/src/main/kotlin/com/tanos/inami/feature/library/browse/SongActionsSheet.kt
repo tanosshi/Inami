@@ -23,6 +23,7 @@ import android.widget.Toast
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.isOutsideLibrary
 import com.tanos.inami.model.SongSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -157,10 +158,8 @@ fun SongActionsSheet(
     onOpenAlbum: (Long) -> Unit,
     onOpenProperties: ((Long) -> Unit)?,
     onSelect: (() -> Unit)? = null,
-    /** Starts the song the way the calling screen does, like Home resolving an online pick. */
     onPlay: (() -> Unit)? = null,
     onOpenArtistByName: ((String) -> Unit)? = null,
-    /** Opened from the player's three-dot menu: "Play next" becomes "Queue similar online songs". */
     fromPlayer: Boolean = false,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
@@ -219,8 +218,7 @@ fun SongActionsSheet(
             haptic.screenTransition()
             if (online) shareLink(context, song) else shareSong(context, song)
         },
-        // Online songs have no library entry to open; their details show inside the sheet.
-        onOpenProperties = onOpenProperties?.takeUnless { online }?.let { open ->
+        onOpenProperties = onOpenProperties?.takeUnless { online || song.isOutsideLibrary }?.let { open ->
             {
                 haptic.screenTransition()
                 open(song.id)
