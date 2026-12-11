@@ -361,6 +361,7 @@ fun SettingsScreen(
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onVolumeNormalizationEnabledChange: (Boolean) -> Unit = {},
+    onBeatHapticsEnabledChange: (Boolean) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
@@ -734,6 +735,12 @@ fun SettingsScreen(
             enabled = settings.volumeNormalizationEnabled,
             onEnabledChange = onVolumeNormalizationEnabledChange,
         )
+        SwitchRow(
+            title = "Beat haptics",
+            subtitle = "Light taps on the beat in Now playing, for local songs",
+            checked = settings.beatHapticsEnabled,
+            onCheckedChange = onBeatHapticsEnabledChange,
+        )
         SettingsSubheader("Transitions")
         SwitchRow(
             title = "Gapless playback",
@@ -744,7 +751,7 @@ fun SettingsScreen(
         )
         SwitchRow(
             title = "Crossfade",
-            subtitle = "Fade between songs",
+            subtitle = "Fade between songs, shaped by how each one ends",
             checked = settings.crossfadeEnabled,
             onCheckedChange = onCrossfadeEnabledChange,
         )
@@ -941,6 +948,7 @@ fun SettingsScreen(
             onShowCoversChange = onPlaylistShowCoversChange,
         )
         AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
+        SoundPlaylistsSettings()
         SettingsSubheader("Cleanup")
         SwitchRow(
             title = "Remove duplicates",
@@ -1108,6 +1116,7 @@ fun SettingsScreen(
             },
             optimistic = false,
         )
+        if (youTubeOn) OpenYouTubeLinksRow()
         LocalProviders.current.uis.forEach { it.ProviderSettings() }
         if (youTubeOn) {
             SettingsSubheader("Search results")

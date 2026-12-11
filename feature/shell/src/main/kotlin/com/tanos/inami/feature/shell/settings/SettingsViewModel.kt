@@ -727,6 +727,9 @@ class SettingsViewModel @Inject constructor(
     fun setVolumeNormalizationEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
 
+    fun setBeatHapticsEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setBeatHapticsEnabled(enabled) }
+
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }
 

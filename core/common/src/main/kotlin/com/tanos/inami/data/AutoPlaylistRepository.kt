@@ -10,17 +10,12 @@ interface AutoPlaylistRepository {
 
     suspend fun kindFor(playlistId: Long): AutoPlaylistKind?
 
-    /**
-     * [redraw] is for a refresh the user asked for: Forgotten favourites is drawn anew (Rediscover on Home follows)
-     * and scrobbles made since the last catch-up count too.
-     */
     suspend fun refresh(kinds: Set<AutoPlaylistKind>? = null, redraw: Boolean = false)
 
     fun refreshInBackground(kinds: Set<AutoPlaylistKind>? = null, redraw: Boolean = true)
 
     suspend fun syncSchedule()
 
-    /** Switches every kind on once, the first time a finished Last.fm import brings enough history to fill them. */
     suspend fun enableAfterLastFmImport(username: String) = Unit
 }
 
@@ -30,9 +25,7 @@ data class AutoPlaylistStatus(
     val updatedAtMs: Long? = null,
     val refreshing: Boolean = false,
     val failure: String? = null,
-    /** All-time plays per entry for On repeat, keyed by [playCountKey]; the larger of local plays and scrobbles. */
     val playCounts: Map<String, Int> = emptyMap(),
-    /** What the last run found and dropped, so settings can explain a short or empty list. */
     val report: AutoPlaylistReport = AutoPlaylistReport(),
 ) {
     companion object {
@@ -51,6 +44,23 @@ data class AutoPlaylistReport(
     val skipped: Int = 0,
     val excluded: Int = 0,
     val counted: Boolean = false,
-    /** Songs would have qualified with scrobbles, but no Last.fm account is linked. */
     val lastFmMissing: Boolean = false,
 )
+
+interface SoundPlaylistRepository {
+    fun observePlaylists(): Flow<SoundPlaylistsStatus>
+
+    suspend fun setEnabled(enabled: Boolean)
+
+    suspend fun setLimit(limit: Int)
+
+    fun refreshInBackground()
+}
+
+data class SoundPlaylistsStatus(
+    val playlists: List<SoundPlaylistSummary> = emptyList(),
+    val refreshing: Boolean = false,
+    val analysedSongs: Int = 0,
+)
+
+data class SoundPlaylistSummary(val playlistId: Long, val name: String, val songCount: Int)

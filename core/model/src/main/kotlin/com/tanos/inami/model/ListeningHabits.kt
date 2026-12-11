@@ -9,7 +9,13 @@ data class ListeningHabitsSettings(
     val onlineMix: OnlineMixSettings = OnlineMixSettings(),
     val autoPlaylistExcludedArtists: Set<String> = emptySet(),
     val autoPlaylistExcludedGenres: Set<String> = emptySet(),
+    /** Playlists cut from how songs sound (energy, tempo, brightness), at most [soundPlaylistLimit] of them. */
+    val soundPlaylists: Boolean = false,
+    val soundPlaylistLimit: Int = DEFAULT_SOUND_PLAYLIST_LIMIT,
 )
+
+val SOUND_PLAYLIST_LIMIT_RANGE: IntRange = 1..6
+const val DEFAULT_SOUND_PLAYLIST_LIMIT = 3
 
 @Serializable
 data class OnlineMixSettings(

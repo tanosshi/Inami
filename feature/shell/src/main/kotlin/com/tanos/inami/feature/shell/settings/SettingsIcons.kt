@@ -164,6 +164,8 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Smart shuffle" to { Icons.Filled.ShuffleOn },
     "Crossfade" to { Icons.Filled.SwapHoriz },
     "Volume normalization" to { Icons.Filled.GraphicEq },
+    "Beat haptics" to { Icons.Filled.Vibration },
+    "Sound playlists" to { Icons.Filled.GraphicEq },
     "Floating lyrics" to { Icons.Filled.PictureInPicture },
     "Remove duplicates" to { Icons.Filled.FilterNone },
     "Clean up lyrics" to { Icons.Filled.Lyrics },

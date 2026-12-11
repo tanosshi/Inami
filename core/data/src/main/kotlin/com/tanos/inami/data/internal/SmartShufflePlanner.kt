@@ -52,7 +52,7 @@ internal object SmartShufflePlanner {
         val random = Random(request.seed)
         val intensities = HashMap<Int, SmartShuffleIntensity>()
         val intensityFor = { item: SmartShuffleQueueItem ->
-            intensities.getOrPut(item.queueIndex) { measureIntensity(item, item.localSongId?.let(signalsBySongId::get)) }
+            intensities.getOrPut(item.queueIndex) { measureIntensity(item, item.localSongId?.let(signalsBySongId::get), taste) }
         }
         val targetStep = taste.energyStep
         val recent = RecentContext(request.recentHistory)
@@ -64,10 +64,8 @@ internal object SmartShufflePlanner {
 
         // Loudness alone cannot separate a fast track from a slow one at the same level, and four levels leave most of
         // a library in one of them. Songs are ranked by measured loudness *and* measured tempo instead, and the queue
-        // walks outward from the current song's rank in short blocks: neighbours are always close in both, so a slow
         // song cannot follow a fast one just because the levels match. Unmeasured songs wait at the end.
         val unplayable = ArrayList<Int>()
-        // Two files of the same recording are one track as far as the listener is concerned: the copy waits at the end
         // of the queue instead of playing next to its twin.
         val knownTracks = HashSet<String>(request.queue.size * 2)
         played.mapNotNull(byIndex::get).forEach { trackKeys(it).forEach(knownTracks::add) }
@@ -97,9 +95,7 @@ internal object SmartShufflePlanner {
         val currentScore =
             energyScore(intensityFor(byIndex.getValue(request.currentQueueIndex)), tempoNeutral, impact, brightness, density)
         val anchor = anchorIndex(ranked, currentScore)
-        // A song in the quieter half of the library walks down first, one in the louder half walks up first: quiet
         // music stays with quiet music and loud music with loud music, instead of a calm song opening its queue with
-        // the loud end. The far half is taken on the way back, so the queue still changes energy in small steps.
         val here = currentScore ?: ranked.getOrNull(anchor)?.score ?: 0.0
         val belowGap = when {
             anchor <= 0 -> Double.MAX_VALUE
@@ -113,7 +109,6 @@ internal object SmartShufflePlanner {
             anchor >= ranked.size -> false
             anchor <= 0 -> true
             // Never open with a jump: the side whose neighbour is a real neighbour is taken first, even when the
-            // current song happens to sit in the other half of the library.
             belowGap > TIE_WINDOW && aboveGap > TIE_WINDOW -> belowGap > aboveGap
             else -> when {
                 belowGap > TIE_WINDOW -> true
@@ -121,15 +116,9 @@ internal object SmartShufflePlanner {
                 else -> anchor > ranked.size / 2
             }
         }
-        val expansion = IntArray(ranked.size)
-        var filled = 0
-        if (toHigherEnd) {
-            for (index in anchor until ranked.size) expansion[filled++] = index
-            for (index in 0 until anchor) expansion[filled++] = index
-        } else {
-            for (index in anchor - 1 downTo 0) expansion[filled++] = index
-            for (index in ranked.size - 1 downTo anchor) expansion[filled++] = index
-        }
+        val above = (anchor until ranked.size).toList()
+        val below = (anchor - 1 downTo 0).toList()
+        val expansion = if (toHigherEnd) outAndBack(above, ranked, here) + below else outAndBack(below, ranked, here) + above
 
         var scored = 0
         var position = 0
@@ -273,7 +262,6 @@ internal object SmartShufflePlanner {
         }
     }
 
-    /** Median tempo of the queue on the same scale, standing in for songs that have no tempo of their own. */
     private fun tempoNeutralTerm(
         items: List<SmartShuffleQueueItem>,
         signals: Map<Long, SmartShuffleSignalCandidate>,
@@ -284,11 +272,6 @@ internal object SmartShufflePlanner {
         return if (measured.isEmpty()) DEFAULT_TEMPO_TERM else measured[measured.size / 2]
     }
 
-    /** Beat rate on a log scale between a slow ballad and a fast track. No octave fold, so 82 BPM stays slow. */
-    /**
-     * Percussive impact spread over the queue itself, so the term needs no absolute units: a mix with a hit on every
-     * beat lands at the top of the scale and drifting ambient at the bottom, whatever the library's own range is.
-     */
     /**
      * Puts a measured signal on the queue's own 0..1 scale, between its 10th and 90th percentile. A song without a
      * measurement sits where the library's median sits, never above the middle: unknown is not "dense".
@@ -314,7 +297,6 @@ internal object SmartShufflePlanner {
     private fun logTempoTerm(bpm: Double): Double =
         ((ln(bpm) - ln(TEMPO_SLOW_BPM)) / (ln(TEMPO_FAST_BPM) - ln(TEMPO_SLOW_BPM))).coerceIn(0.0, 1.0)
 
-    /** First position whose score is not below [value], so songs of equal energy keep one anchor. */
     private fun lowerBound(size: Int, reached: (Int) -> Boolean): Int {
         var low = 0
         var high = size
@@ -325,7 +307,18 @@ internal object SmartShufflePlanner {
         return low
     }
 
-    /** Where the current song would sit among the ranked ones: the walk starts there and spreads both ways. */
+    private fun outAndBack(side: List<Int>, ranked: List<RankedSong>, here: Double): IntArray {
+        val near = side.indexOfFirst { abs(ranked[it].score - here) > NEAR_SCORE_SPAN }.let { if (it < 0) side.size else it }
+        val walk = IntArray(side.size)
+        var filled = 0
+        for (position in 0 until near) walk[filled++] = side[position]
+        val farCount = side.size - near
+        for (offset in 1 until farCount step 2) walk[filled++] = side[near + offset]
+        val lastEven = if (farCount % 2 == 0) farCount - 2 else farCount - 1
+        for (offset in lastEven downTo 0 step 2) walk[filled++] = side[near + offset]
+        return walk
+    }
+
     private fun anchorIndex(ranked: List<RankedSong>, score: Double?): Int {
         if (ranked.isEmpty()) return 0
         if (score == null) return ranked.size / 2
@@ -531,7 +524,6 @@ internal object SmartShufflePlanner {
     private fun normalizedArtist(item: SmartShuffleQueueItem): String? =
         item.primaryArtist()?.let(::normalized)?.takeIf(String::isNotEmpty)
 
-    /** The same recording whatever the file: same title with the same artist, or the same album line. */
     private fun sameRecording(first: SmartShuffleQueueItem, second: SmartShuffleQueueItem): Boolean {
         val title = normalized(first.title)
         if (title.isEmpty() || title != normalized(second.title)) return false
@@ -539,7 +531,6 @@ internal object SmartShufflePlanner {
         if (firstArtist != null && firstArtist == normalizedArtist(second)) return true
         val album = normalizedAlbum(first)
         if (album != null && album == normalizedAlbum(second)) return true
-        // A stream and a file of the same title are one song, even when the catalogue tags the artist differently.
         return first.sourceType != second.sourceType
     }
 
@@ -548,10 +539,8 @@ internal object SmartShufflePlanner {
 
     private fun normalized(text: String): String = text.trim().lowercase().replace(WHITESPACE, " ")
 
-    /** A song is known once any of its keys matched; every key is kept so a later copy still finds it. */
     private fun isKnownTrack(item: SmartShuffleQueueItem, known: MutableSet<String>): Boolean {
         val keys = trackKeys(item)
-        // Online catalogues romanise artists differently, so a stream only has its title to be recognised by.
         val duplicate = keys.any(known::contains) || titleKey(item) in known
         known += keys
         known += titleKey(item)
@@ -571,6 +560,7 @@ internal object SmartShufflePlanner {
     }
 
     private fun energyStep(intensity: SmartShuffleIntensity): Int? {
+        intensity.soundEnergy?.let { return (it * MAX_ENERGY_STEP).roundToInt().coerceIn(0, MAX_ENERGY_STEP) }
         intensity.loudnessLufs?.let { loudness ->
             return ((loudness - LOUDNESS_STEP_FLOOR_DB) / LOUDNESS_STEP_DB)
                 .roundToInt()
@@ -579,13 +569,16 @@ internal object SmartShufflePlanner {
         return intensity.energyTier?.roundToInt()?.coerceIn(0, MAX_ENERGY_STEP)
     }
 
-    /** The closest song in energy among the few that are left in the pool, so nothing leaps a whole genre away. */
     private fun nearestTo(pool: List<RankedSong>, from: Double?): RankedSong {
         if (from == null) return pool.first()
         return pool.minByOrNull { abs(it.score - from) } ?: pool.first()
     }
 
-    private fun measureIntensity(item: SmartShuffleQueueItem, signals: SmartShuffleSignalCandidate?): SmartShuffleIntensity {
+    private fun measureIntensity(
+        item: SmartShuffleQueueItem,
+        signals: SmartShuffleSignalCandidate?,
+        taste: SmartShuffleTaste = SmartShuffleTaste.NONE,
+    ): SmartShuffleIntensity {
         val loudness = item.loudnessLufs
             ?: signals?.loudnessLufs
             ?: signals?.trackGainDb?.let(SmartShuffleLoudness::fromReplayGain)
@@ -600,6 +593,7 @@ internal object SmartShufflePlanner {
             impact = signals?.tempoImpact,
             brightness = signals?.tempoBrightness,
             density = signals?.tempoDensity,
+            soundEnergy = item.localSongId?.let(taste.soundEnergyOf),
         )
     }
 
@@ -695,7 +689,6 @@ internal object SmartShufflePlanner {
         val sameAlbumPrevious: Boolean,
         val jarring: Boolean,
     ) {
-        // A jarring jump in loudness or energy is the last rule to give way.
         fun allowedAtRelaxation(level: Int): Boolean = when (level) {
             0 -> !jarring && !recentTrack && !sameArtistRecent && !sameAlbumPrevious
             1 -> !jarring && !recentTrack && !sameArtistRecent
@@ -801,6 +794,7 @@ internal object SmartShufflePlanner {
     private const val MIN_TEMPO_BPM = 40.0
     private const val PREFERENCE_POOL = 4
     private const val TIE_WINDOW = 0.015
+    private const val NEAR_SCORE_SPAN = 0.05
     private val WHITESPACE = Regex("\\s+")
     private const val TITLE_SEPARATOR = ""
     private const val ALBUM_SEPARATOR = ""
@@ -819,13 +813,11 @@ internal object SmartShufflePlanner {
     private const val TEMPO_SCORE_WEIGHT = 0.12
     private const val IMPACT_SCORE_WEIGHT = 0.04
     private const val BRIGHTNESS_SCORE_WEIGHT = 0.19
-    // How continuously a song fills the air separates a wall of guitars from single piano notes, which loudness,
     // tempo, impact and brightness all fail to do at the same level.
     private const val DENSITY_SCORE_WEIGHT = 0.20
     private const val SCALE_MIN_SAMPLES = 8
     private const val SCALE_LOW_PERCENTILE = 0.1
     private const val SCALE_HIGH_PERCENTILE = 0.9
-    // Brightness is compressed at the bottom of the library, so its own scale opens up the middle of the range.
     private const val BRIGHTNESS_LOW_PERCENTILE = 0.2
     private const val BRIGHTNESS_HIGH_PERCENTILE = 0.8
     private const val MIN_SCALE_SPAN = 1e-4
@@ -838,13 +830,10 @@ internal object SmartShufflePlanner {
     private val GENERIC_GENRES = setOf("music", "other", "unknown")
 }
 
-/**
- * What the listener's play history says: how energetic the library they actually play is, and whether they are
- * burning through tracks right now. A tired listener gets more exploration and less of the same shape.
- */
 internal data class SmartShuffleTaste(
     val energy: Double?,
     val tired: Boolean,
+    val soundEnergyOf: (Long) -> Double? = { null },
 ) {
     val energyStep: Int?
         get() = energy?.let { (it * ENERGY_STEPS).roundToInt().coerceIn(0, ENERGY_STEPS) }

@@ -80,4 +80,55 @@ class SleepTimerControllerImplTest {
         timer.cancel()
         assertEquals(SleepTimerState.Inactive, timer.state.value)
     }
+
+    @Test
+    fun timerEndingNearTheEndOfASong_letsTheSongFinish() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val timer = controller(dispatcher)
+        val player = StubPlayer(durationMs = 200_000, positionMs = 100_000)
+        timer.attach(player.proxy)
+
+        timer.start(durationMs = 0, fadeOut = false)
+        advanceUntilIdle()
+
+        assertEquals(SleepTimerState.EndOfTrack, timer.state.value)
+        assertEquals(0, player.pauses)
+    }
+
+    @Test
+    fun timerEndingFarFromTheEndOfASong_pausesNow() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val timer = controller(dispatcher)
+        val player = StubPlayer(durationMs = 600_000, positionMs = 100_000)
+        timer.attach(player.proxy)
+
+        timer.start(durationMs = 0, fadeOut = false)
+        advanceUntilIdle()
+
+        assertEquals(SleepTimerState.Inactive, timer.state.value)
+        assertEquals(1, player.pauses)
+    }
+
+    private class StubPlayer(private val durationMs: Long, private val positionMs: Long) {
+        var pauses = 0
+        val proxy: androidx.media3.common.Player = java.lang.reflect.Proxy.newProxyInstance(
+            androidx.media3.common.Player::class.java.classLoader,
+            arrayOf(androidx.media3.common.Player::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "isPlaying" -> true
+                "getDuration" -> durationMs
+                "getCurrentPosition" -> positionMs
+                "getRepeatMode" -> androidx.media3.common.Player.REPEAT_MODE_OFF
+                "pause" -> { pauses++; null }
+                else -> when (method.returnType) {
+                    java.lang.Boolean.TYPE -> false
+                    java.lang.Integer.TYPE -> 0
+                    java.lang.Long.TYPE -> 0L
+                    java.lang.Float.TYPE -> 0f
+                    else -> null
+                }
+            }
+        } as androidx.media3.common.Player
+    }
 }

@@ -38,11 +38,6 @@ import java.time.ZonedDateTime
 import kotlin.math.abs
 import kotlin.math.sqrt
 
-/**
- * Backend for the "Automatic sleep timer" settings: pauses playback at bedtime (MIDNIGHT mode)
- * or when every enabled inactivity signal holds (PHONE_INACTIVITY mode). Lives for the playback
- * service's lifetime — pausing only matters while music is playing.
- */
 @UnstableApi
 class AutomaticSleepTimerEngine(
     private val context: Context,
@@ -74,7 +69,6 @@ class AutomaticSleepTimerEngine(
     private var audioDeviceCallbackRegistered = false
     private var sensorRegistered = false
 
-    // Inactivity-signal state. All timestamps are SystemClock.elapsedRealtime(); 0 = not active.
     @Volatile private var screenOffSinceMs = 0L
     @Volatile private var lockedSinceMs = 0L
     @Volatile private var lastInteractionMs = 0L
@@ -118,7 +112,6 @@ class AutomaticSleepTimerEngine(
                 Player.MEDIA_ITEM_TRANSITION_REASON_AUTO -> autoStreak++
                 Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT -> autoStreak++
                 else -> {
-                    // Crossfade completes fades with a SEEK transition — that is not the user.
                     if (isCrossfadeAdvance()) {
                         autoStreak++
                     } else {
@@ -239,6 +232,14 @@ class AutomaticSleepTimerEngine(
         }
     }
 
+    fun isBedtimeApproaching(): Boolean {
+        val current = config
+        if (!current.enabled || current.schedule != AutomaticSleepTimerSchedule.MIDNIGHT) return false
+        val localNow = ZonedDateTime.now()
+        return AutomaticSleepRules.minutesUntilBedtime(localNow.hour * 60 + localNow.minute, current.bedtimeMinutes) <=
+            AutomaticSleepRules.WIND_DOWN_MINUTES
+    }
+
     private fun evaluateBedtime(current: Config) {
         val localNow = ZonedDateTime.now()
         val nowMinutesOfDay = localNow.hour * 60 + localNow.minute
@@ -307,7 +308,6 @@ class AutomaticSleepTimerEngine(
     private fun trigger(current: Config, reason: String) {
         Log.i(TAG, "automatic sleep timer pausing playback: $reason")
         lastAutoTriggerAtMs = SystemClock.elapsedRealtime()
-        // durationMs = 0 fires the existing sleep controller immediately (with its fade-out).
         sleepTimer.start(durationMs = 0L, fadeOut = current.fadeOut)
     }
 
@@ -386,15 +386,17 @@ class AutomaticSleepTimerEngine(
     }
 }
 
-/** Pure bedtime-window rules kept separate so timing regressions can be unit tested. */
 internal object AutomaticSleepRules {
     const val MINUTES_PER_DAY = 24 * 60
     const val BEDTIME_WINDOW_MINUTES = 180
+    const val WIND_DOWN_MINUTES = 15
+
+    fun minutesUntilBedtime(nowMinutesOfDay: Int, bedtimeMinutes: Int): Int =
+        (bedtimeMinutes - nowMinutesOfDay + MINUTES_PER_DAY) % MINUTES_PER_DAY
 
     fun shouldTriggerInactivity(signalStates: Collection<Boolean>): Boolean =
         signalStates.any { it }
 
-    /** True when now is within [BEDTIME_WINDOW_MINUTES] after the configured bedtime (with midnight wrap). */
     fun isWithinBedtimeWindow(nowMinutesOfDay: Int, bedtimeMinutes: Int): Boolean =
         ((nowMinutesOfDay - bedtimeMinutes + MINUTES_PER_DAY) % MINUTES_PER_DAY) < BEDTIME_WINDOW_MINUTES
 

@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.DistributionFeatures
 import com.tanos.inami.data.AutoPlaylistRepository
+import com.tanos.inami.data.SoundPlaylistRepository
+import com.tanos.inami.data.SoundPlaylistsStatus
 import com.tanos.inami.data.AutoPlaylistStatus
 import com.tanos.inami.data.HabitDataReadiness
 import com.tanos.inami.data.ListeningHabitsRepository
@@ -46,6 +48,7 @@ data class ListeningHabitsUiState(
 class ListeningHabitsSettingsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val autoPlaylistRepository: AutoPlaylistRepository,
+    private val soundPlaylistRepository: SoundPlaylistRepository,
     habitsRepository: ListeningHabitsRepository,
     musicRepository: MusicRepository,
     distributionFeatures: DistributionFeatures,
@@ -55,7 +58,6 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
 
     private var exclusionRefresh: Job? = null
 
-    /** Library artists, most songs first; only read while the picker is open. */
     override val artistSuggestions: StateFlow<List<String>> = musicRepository.observeArtists()
         .map { artists -> artists.sortedByDescending { it.trackCount }.map { it.name }.filter(String::isNotBlank).distinct() }
         .flowOn(Dispatchers.Default)
@@ -87,6 +89,17 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
                 autoPlaylists = statuses,
             )
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ListeningHabitsUiState())
+
+    val soundPlaylists: StateFlow<SoundPlaylistsStatus> = soundPlaylistRepository.observePlaylists()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SoundPlaylistsStatus())
+
+    fun setSoundPlaylistsEnabled(enabled: Boolean) {
+        viewModelScope.launch { soundPlaylistRepository.setEnabled(enabled) }
+    }
+
+    fun setSoundPlaylistLimit(limit: Int) {
+        viewModelScope.launch { soundPlaylistRepository.setLimit(limit) }
+    }
 
     fun setSkipAwareRanking(enabled: Boolean) = updateHabits { it.copy(skipAwareRanking = enabled) }
 
@@ -141,7 +154,6 @@ class ListeningHabitsSettingsViewModel @Inject constructor(
                     habits.copy(autoPlaylistExcludedGenres = transform(habits.autoPlaylistExcludedGenres).filterTo(LinkedHashSet(), String::isNotBlank))
                 }
             }
-            // A few quick picks redraw once, and keep the current Forgotten favourites draw.
             exclusionRefresh?.cancel()
             exclusionRefresh = launch {
                 delay(EXCLUSION_REFRESH_DELAY_MS)

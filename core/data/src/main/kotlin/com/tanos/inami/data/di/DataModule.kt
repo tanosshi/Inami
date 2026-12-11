@@ -51,6 +51,8 @@ import com.tanos.inami.data.ListeningMemoriesRepository
 import com.tanos.inami.data.ListeningHabitsRepository
 
 import com.tanos.inami.data.AutoPlaylistRepository
+import com.tanos.inami.data.SoundPlaylistRepository
+import com.tanos.inami.data.impl.SoundPlaylistRepositoryImpl
 
 import com.tanos.inami.data.OnlineMixRepository
 
@@ -346,6 +348,10 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindAutoPlaylistRepository(impl: AutoPlaylistRepositoryImpl): AutoPlaylistRepository
+
+    @Binds
+    @Singleton
+    fun bindSoundPlaylistRepository(impl: SoundPlaylistRepositoryImpl): SoundPlaylistRepository
 
 
 

@@ -5,6 +5,26 @@ package com.tanos.inami.feature.shell.settings
  * Hidden intent phrases for settings search. These are never rendered in the UI.
  */
 private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
+    SettingsSearchId.BEAT_HAPTICS to listOf(
+        "vibrate to the beat rhythm vibration tempo",
+        "feel the music phone vibrates with song",
+        "haptic feedback on each beat bpm",
+        "pulse in my hand with the music",
+        "metronome vibration while playing",
+        "tap along to the song",
+        "buzz on every beat",
+        "tactile music",
+    ),
+    SettingsSearchId.SOUND_PLAYLISTS to listOf(
+        "mood playlists energy calm upbeat late night",
+        "automatic playlists by tempo bpm brightness",
+        "playlists made from how songs sound audio analysis",
+        "workout playlist chill playlist",
+        "playlists by vibe",
+        "high energy songs list",
+        "relaxing songs playlist",
+        "sleep music collection",
+    ),
     SettingsSearchId.LIKE_DOWNLOADS to listOf(
         "like button downloads song",
         "stop downloading when i like a song",
@@ -22,6 +42,8 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "make the notification show the app icon",
         "white icon next to battery",
         "notification symbol",
+        "status bar glyph",
+        "pick inami mark for notifications",
     ),
     SettingsSearchId.NOTIFICATION_BUTTONS to listOf(
         "notification actions",
@@ -30,6 +52,8 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "ambience button in notification",
         "shuffle button in shade",
         "remove notification buttons",
+        "media controls in notification",
+        "reorder lock screen player buttons",
     ),
     SettingsSearchId.LIKE_LASTFM_LOVE to listOf(
         "like button loves on lastfm",

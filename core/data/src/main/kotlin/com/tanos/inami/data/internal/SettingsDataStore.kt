@@ -268,6 +268,7 @@ internal class SettingsDataStore(
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
+        fun setBeatHapticsEnabled(enabled: Boolean) { prefs[Keys.BEAT_HAPTICS_ENABLED] = enabled }
         fun setEqualizer(settings: EqualizerAppSettings) {
             prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
         }
@@ -617,6 +618,7 @@ internal class SettingsDataStore(
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
+        val BEAT_HAPTICS_ENABLED = booleanPreferencesKey("beat_haptics_enabled")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
@@ -872,6 +874,7 @@ internal class SettingsDataStore(
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
             volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
+            beatHapticsEnabled = this[Keys.BEAT_HAPTICS_ENABLED] ?: defaults.beatHapticsEnabled,
             equalizer = this[Keys.EQUALIZER_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
                 ?: defaults.equalizer,

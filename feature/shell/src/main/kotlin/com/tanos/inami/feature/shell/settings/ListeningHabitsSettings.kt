@@ -69,6 +69,9 @@ import com.tanos.inami.data.LastFmHabitSource
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.AutoPlaylistKind
+import com.tanos.inami.data.SoundPlaylistsStatus
+import com.tanos.inami.model.SOUND_PLAYLIST_LIMIT_RANGE
+import androidx.compose.material.icons.rounded.GraphicEq
 import com.tanos.inami.model.ONLINE_MIX_INTERVALS
 import kotlin.math.roundToInt
 import com.tanos.inami.model.ONLINE_MIX_LOOKAHEAD_WASTEFUL_ABOVE
@@ -1132,3 +1135,99 @@ private fun MixChip(label: String, selected: Boolean, onClick: () -> Unit, enabl
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SoundPlaylistsSettings(viewModel: ListeningHabitsSettingsViewModel = hiltViewModel()) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val status by viewModel.soundPlaylists.collectAsStateWithLifecycle()
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val enabled = state.habits.soundPlaylists
+    val iconContainer by animateColorAsState(
+        if (enabled) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+        motion.effects(),
+        label = "soundPlaylistIconContainer",
+    )
+    val iconColor by animateColorAsState(
+        if (enabled) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        motion.effects(),
+        label = "soundPlaylistIconColor",
+    )
+    val toggle = { checked: Boolean ->
+        haptic.toggleSwitch()
+        viewModel.setSoundPlaylistsEnabled(checked)
+    }
+    SegmentedListItem(
+        index = 0,
+        count = 1,
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
+        enabled = state.loaded,
+        onClick = { toggle(!enabled) },
+        onClickLabel = if (enabled) "Turn off" else "Turn on",
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().then(searchTargetModifier(SoundPlaylistsTitle)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .background(iconContainer, MaterialShapes.SoftBurst.toShape()),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.GraphicEq, contentDescription = null, tint = iconColor)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(SoundPlaylistsTitle, style = MaterialTheme.typography.titleMedium)
+                    SoundPlaylistsLine(enabled = enabled, status = status)
+                }
+                InamiSwitch(checked = enabled, onCheckedChange = null, enabled = state.loaded)
+            }
+            AnimatedVisibility(
+                visible = enabled,
+                enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+                exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+            ) {
+                Box(Modifier.pointerInput(Unit) { detectTapGestures { } }) {
+                    MixStepSlider(
+                        title = "Playlists",
+                        value = state.habits.soundPlaylistLimit.coerceIn(SOUND_PLAYLIST_LIMIT_RANGE),
+                        range = SOUND_PLAYLIST_LIMIT_RANGE,
+                        valueLabel = { if (it == 1) "Up to 1" else "Up to $it" },
+                        onCommit = viewModel::setSoundPlaylistLimit,
+                        below = {
+                            SupportingLine("The most distinct lists come first. Updated after new songs are analysed.")
+                        },
+                    )
+                }
+            }
+            if (enabled && status.refreshing) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
+}
+
+@Composable
+private fun SoundPlaylistsLine(enabled: Boolean, status: SoundPlaylistsStatus) {
+    when {
+        !enabled -> SupportingLine("Calm, Full energy, Upbeat and more, cut from how your songs sound")
+        status.refreshing -> SupportingLine("Building…")
+        status.playlists.isNotEmpty() -> SupportingLine(
+            status.playlists.joinToString(" · ") { "${it.name} ${it.songCount}" },
+        )
+        status.analysedSongs < SOUND_PLAYLIST_MIN_ANALYSED -> SupportingLine(
+            "Waiting for the audio index to analyse more songs",
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+        else -> SupportingLine(
+            "No group of songs stands out enough yet",
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+    }
+}
+
+private const val SOUND_PLAYLIST_MIN_ANALYSED = 30
+private const val SoundPlaylistsTitle = "Sound playlists"

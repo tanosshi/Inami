@@ -105,6 +105,7 @@ interface SettingsRepository {
     suspend fun setSmartShuffleEnabled(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
+    suspend fun setBeatHapticsEnabled(enabled: Boolean)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
     suspend fun setExternalAudio(settings: ExternalAudioSettings)
 

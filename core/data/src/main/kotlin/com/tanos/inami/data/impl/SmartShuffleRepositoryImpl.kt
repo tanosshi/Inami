@@ -13,6 +13,7 @@ import com.tanos.inami.data.SmartShuffleReason
 import com.tanos.inami.data.SmartShuffleRepository
 import com.tanos.inami.data.SmartShuffleTransitionEvent
 import com.tanos.inami.data.internal.BoredDetector
+import com.tanos.inami.data.analysis.SoundEnergyRepository
 import com.tanos.inami.data.internal.DailyScoreCalculator
 import com.tanos.inami.data.internal.SmartShuffleHabits
 import com.tanos.inami.data.internal.SmartShufflePlanner
@@ -35,6 +36,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
     private val habitsRepository: ListeningHabitsRepository,
     private val settingsRepository: SettingsRepository,
     private val playStatsDao: PlayStatsDao,
+    private val soundEnergy: SoundEnergyRepository,
 ) : SmartShuffleRepository {
     override suspend fun createPlan(request: SmartShufflePlanRequest): SmartShufflePlan {
         val current = request.queue.firstOrNull { it.queueIndex == request.currentQueueIndex }
@@ -47,7 +49,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
             .mapNotNull { it.localSongId }
             .take(MAX_HABIT_SONGS)
             .toList()
-        val plan = SmartShufflePlanner.plan(
+        val planned = SmartShufflePlanner.plan(
             request = request,
             signalsBySongId = signals,
             transitionsFromSeed = transitions,
@@ -55,6 +57,7 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
             habits = loadHabits(queueSongIds + signals.keys),
             taste = tasteProfile(request),
         )
+        val plan = if (request.windDown) windDown(planned, request) else planned
         val prefixTitles = plan.orderedQueueIndices.asSequence()
             .take(plan.smartPrefixLength)
             .mapNotNull { request.queue.getOrNull(it)?.title?.trim()?.lowercase() }
@@ -75,12 +78,23 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
         return plan
     }
 
-    /**
-     * The library's own energy, from the genres the listener actually plays, plus whether they are currently
-     * skipping in a burst. Both come from play history rather than from the seed track alone.
-     */
+    private suspend fun windDown(plan: SmartShufflePlan, request: SmartShufflePlanRequest): SmartShufflePlan {
+        val energies = runCatching { soundEnergy.snapshot() }.getOrNull() ?: return plan
+        val order = plan.orderedQueueIndices.copyOf()
+        val currentPosition = order.indexOf(request.currentQueueIndex)
+        if (currentPosition < 0) return plan
+        val pinned = request.pinnedNextIndices.toSet()
+        val positions = (currentPosition + 1 until minOf(order.size, currentPosition + 1 + WIND_DOWN_SONGS))
+            .filter { order[it] !in pinned }
+        val songIds = request.queue.associate { it.queueIndex to it.localSongId }
+        val calmerLast = positions.map { order[it] }
+            .sortedByDescending { index -> songIds[index]?.let(energies::energyOf) ?: UNMEASURED_ENERGY }
+        positions.forEachIndexed { slot, position -> order[position] = calmerLast[slot] }
+        return plan.copy(orderedQueueIndices = order)
+    }
+
     private suspend fun tasteProfile(request: SmartShufflePlanRequest): SmartShuffleTaste {
-        val energy = try {
+        val genreEnergy = try {
             playStatsDao.genreHistogram().first()
                 .let { rows -> DailyScoreCalculator.calculate(rows.map { it.toModel() }, skipRate = 0f).energy }
                 .takeIf { it > 0 }
@@ -90,10 +104,20 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
         } catch (_: Exception) {
             null
         }
-        return SmartShuffleTaste(energy = energy, tired = skipBurst(request.recentHistory))
+        val energies = runCatching { soundEnergy.snapshot() }.getOrNull()
+        val listener = runCatching { soundEnergy.listenerEnergy() }.getOrNull()
+        val energy = when {
+            listener == null -> genreEnergy
+            genreEnergy == null -> listener.energy / 100.0
+            else -> listener.energy / 100.0 * listener.measuredShare + genreEnergy * (1.0 - listener.measuredShare)
+        }
+        return SmartShuffleTaste(
+            energy = energy,
+            tired = skipBurst(request.recentHistory),
+            soundEnergyOf = { songId -> energies?.energyOf(songId)?.div(100.0) },
+        )
     }
 
-    /** Three transitions inside [BoredDetector.SKIP_WINDOW_MS] reads as "nothing is landing", so the plan explores. */
     private fun skipBurst(history: List<SmartShuffleHistoryItem>): Boolean {
         if (history.size < BoredDetector.MIN_SKIPS) return false
         val window = history.takeLast(SKIP_BURST_SAMPLE)
@@ -208,6 +232,8 @@ internal class SmartShuffleRepositoryImpl @Inject constructor(
 
     private companion object {
         const val MAX_HABIT_SONGS = 2_000
+        const val WIND_DOWN_SONGS = 6
+        const val UNMEASURED_ENERGY = 50.0
         const val MIN_PLAYS_FOR_SKIP_RATE = 3
         const val MAX_ENRICHED_QUEUE_SONGS = 600
         const val SKIP_BURST_SAMPLE = 5

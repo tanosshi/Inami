@@ -11,9 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
-/**
- * HapticController: Orchestrates physical simulation using Primitives and Waveforms.
- */
 class HapticController(context: Context) : InamiHapticFeedback {
     override var enabled: Boolean = true
 
@@ -32,7 +29,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
         }
     }
 
-    // --- Category 1: Interface Dynamics (Primitives) ---
 
     override fun pillTabSwitch() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -70,7 +66,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
 
     override fun dockIconMagnetismSoft(intensity: Float) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Softer version without the snap shut (click)
             play(
                 VibrationEffect.startComposition()
                     .addPrimitive(Composition.PRIMITIVE_SLOW_RISE, 0.25f * intensity)
@@ -99,7 +94,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
         }
     }
 
-    // --- Category 2: Granular Mechanics (Primitives) ---
 
     override fun microDialPrecision() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -122,7 +116,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
         }
     }
 
-    // --- Category 3: Organic Bio Rhythms (Primitives) ---
 
     override fun raindropSplashClean() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -135,7 +128,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
         }
     }
 
-    // --- General / Legacy UI Haptics ---
 
     override fun quickClick() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -178,7 +170,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
 
     override fun screenTransition() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // Quicker and faster transition haptic
             play(
                 VibrationEffect.startComposition()
                     .addPrimitive(Composition.PRIMITIVE_CLICK, 0.3f)
@@ -216,6 +207,15 @@ class HapticController(context: Context) : InamiHapticFeedback {
                     .addPrimitive(Composition.PRIMITIVE_CLICK, 1.0f)
                     .compose()
             )
+        }
+    }
+
+    /** One light tap per beat: short enough that a fast song never blurs into a buzz. */
+    override fun beatTick() {
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(Composition.PRIMITIVE_TICK) ->
+                play(VibrationEffect.startComposition().addPrimitive(Composition.PRIMITIVE_TICK, 0.5f).compose())
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> play(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
         }
     }
 

@@ -18,7 +18,6 @@ import kotlin.math.roundToInt
 
 /** Decides whether a stream should be resampled to its output's mixer rate before Android mixes it. */
 internal interface OutputRatePolicy {
-    /** Rate to deliver at, or null to keep the source rate. */
     fun targetRateHz(format: Format): Int?
     val quality: UsbResamplerQuality
     fun onPathChanged(sourceRateHz: Int?, deliveredRateHz: Int?, channelCount: Int?)
@@ -40,7 +39,6 @@ internal class DspAudioSink(
     private val processors: List<AudioProcessor>,
     private val ratePolicy: OutputRatePolicy? = null,
     private val reporter: PipelineReporter? = null,
-    /** Identifies the output path this stream should use; a change rebuilds the sink on the next buffer. */
     private val routeSignature: (() -> Long)? = null,
 ) : ForwardingAudioSink(delegate) {
     private val levelMeter = PlayheadLevelMeter()
@@ -64,10 +62,13 @@ internal class DspAudioSink(
     private var configured: Configured? = null
     private var appliedRouteSignature = 0L
 
+    private var streamOffsetUs = C.TIME_UNSET
+    private var flushedSinceStreamChange = true
+    private var streamBoundaryPending = false
+
     override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
         configured = Configured(inputFormat, specifiedBufferSize, outputChannels?.copyOf())
         appliedRouteSignature = routeSignature?.invoke() ?: 0L
-        // DoP is DSD wrapped in PCM frames: any gain, EQ or resampling would destroy it.
         processingEnabled = MimeTypes.AUDIO_RAW == inputFormat.sampleMimeType &&
             inputFormat.pcmEncoding in DSP_PCM_ENCODINGS &&
             inputFormat.codecs != Dsd.CODECS_DOP
@@ -109,6 +110,11 @@ internal class DspAudioSink(
         if (rerouteIfNeeded()) return false
         if (!processingEnabled) return super.handleBuffer(buffer, presentationTimeUs, encodedAccessUnitCount)
         if (pendingOutput == null || pendingInput !== buffer) {
+            if (streamBoundaryPending) {
+                streamBoundaryPending = false
+                processors.forEach { (it as? StreamBoundaryListener)?.onStreamBoundary() }
+            }
+            flushedSinceStreamChange = false
             pendingInput = buffer
             tailDrained = false
             val processed = process(buffer)
@@ -166,7 +172,17 @@ internal class DspAudioSink(
         super.setPlaybackParameters(playbackParameters)
     }
 
+    override fun setOutputStreamOffsetUs(outputStreamOffsetUs: Long) {
+        if (outputStreamOffsetUs != streamOffsetUs) {
+            if (!flushedSinceStreamChange && streamOffsetUs != C.TIME_UNSET) streamBoundaryPending = true
+            streamOffsetUs = outputStreamOffsetUs
+        }
+        super.setOutputStreamOffsetUs(outputStreamOffsetUs)
+    }
+
     override fun flush() {
+        flushedSinceStreamChange = true
+        streamBoundaryPending = false
         clearPending()
         levelMeter.clear()
         if (processingEnabled) processors.forEach(AudioProcessor::flush)
@@ -176,6 +192,9 @@ internal class DspAudioSink(
     }
 
     override fun reset() {
+        flushedSinceStreamChange = true
+        streamBoundaryPending = false
+        streamOffsetUs = C.TIME_UNSET
         clearPending()
         processingEnabled = false
         processors.forEach(AudioProcessor::reset)
@@ -188,7 +207,6 @@ internal class DspAudioSink(
         super.release()
     }
 
-    /** Returns the format handed to the delegate when resampling, or null to deliver at source rate. */
     private fun configureResampler(inputFormat: Format): Format? {
         val policy = ratePolicy
         val target = policy
@@ -200,7 +218,6 @@ internal class DspAudioSink(
             return null
         }
         val current = converter
-        // Gapless items with the same format keep the running filter so the joint stays seamless.
         if (current == null || current.inputRateHz != sourceRateHz || current.outputRateHz != target ||
             current.channelCount != channelCount
         ) {
@@ -294,10 +311,6 @@ internal class DspAudioSink(
         pendingInput = null
     }
 
-    /**
-     * Rebuilds the delegate under the current route so Media3 asks the output provider for the path to use. The
-     * buffer is left untouched and retried once the new output exists.
-     */
     private fun rerouteIfNeeded(): Boolean {
         val signature = routeSignature ?: return false
         val current = configured ?: return false

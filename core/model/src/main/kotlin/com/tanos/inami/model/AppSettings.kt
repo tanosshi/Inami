@@ -113,6 +113,7 @@ data class AppSettings(
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val volumeNormalizationEnabled: Boolean = false,
+    val beatHapticsEnabled: Boolean = false,
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
     val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
     val headGestures: HeadGestureSettings = HeadGestureSettings(),

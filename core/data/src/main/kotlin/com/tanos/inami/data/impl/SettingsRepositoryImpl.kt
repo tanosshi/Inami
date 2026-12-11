@@ -203,6 +203,9 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setCrossfadeDurationMs(ms: Int) = store.edit { it.setCrossfadeDurationMs(ms) }
     override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) =
         store.edit { it.setVolumeNormalizationEnabled(enabled) }
+
+    override suspend fun setBeatHapticsEnabled(enabled: Boolean) =
+        store.edit { it.setBeatHapticsEnabled(enabled) }
     override suspend fun setEqualizer(settings: EqualizerAppSettings) =
         store.edit { it.setEqualizer(settings) }
     override suspend fun setExternalAudio(settings: ExternalAudioSettings) =

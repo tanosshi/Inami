@@ -293,7 +293,6 @@ class SmartShufflePlannerTest {
 
     @Test
     fun loudTrackIsNotAnsweredByAQuietOneWithoutTempo() {
-        // Taswell-ish: quiet and unmeasured, surrounded by quiet songs, with one loud fast track in the queue.
         val queue = buildList {
             add(item(0, loudness = -17.7))
             (1..20).forEach { add(item(it, loudness = -19.5 - it * 0.25)) }
@@ -328,7 +327,6 @@ class SmartShufflePlannerTest {
 
     @Test
     fun brightnessKeepsShoegazeAwayFromAmbientAtTheSameLevel() {
-        // Twelve songs at one loudness, four of them bright like a wall of guitars, the rest dark like a piano.
         val queue = (0 until 12).map { item(it, loudness = -17.3) }
         val signals = buildMap<Long, SmartShuffleSignalCandidate> {
             queue.forEach { queueItem ->
@@ -361,7 +359,6 @@ class SmartShufflePlannerTest {
 
     @Test
     fun aWallOfGuitarsNeverPlaysNextToSparsePianoAtTheSameLevel() {
-        // Twelve songs at one loudness, tempo, impact and brightness: only how continuously they fill the air differs.
         val queue = (0 until 12).map { item(it, loudness = -17.3) }
         val signals = buildMap<Long, SmartShuffleSignalCandidate> {
             queue.forEach { queueItem ->
@@ -602,6 +599,20 @@ class SmartShufflePlannerTest {
             val crossings = order.zipWithNext().count { (left, right) -> (left % 3 == 0) != (right % 3 == 0) }
             assertTrue("seed $seed lost songs", fast.size + slow.size == order.size)
             assertTrue("seed $seed crossed between tempos $crossings times", crossings <= 1)
+        }
+    }
+
+    @Test
+    fun aLoudSongNeverLeapsToTheQuietEndWhenItsSideRunsOut() {
+        val loudness = { index: Int -> -30.0 + index * 1.5 }
+        val queue = List(20) { item(it, loudness = loudness(it)) }
+        listOf(17, 18, 2, 1).forEach { current ->
+            repeat(10) { seed ->
+                val order = SmartShufflePlanner.plan(request(queue, current = current, seed = seed.toLong()), emptyMap(), emptyMap(), NOW)
+                    .orderedQueueIndices.toList()
+                val worst = order.zipWithNext().maxOf { (left, right) -> kotlin.math.abs(loudness(left) - loudness(right)) }
+                assertTrue("current $current seed $seed stepped $worst dB in $order", worst <= 6.0)
+            }
         }
     }
 

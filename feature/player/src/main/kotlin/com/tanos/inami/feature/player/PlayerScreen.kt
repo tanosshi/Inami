@@ -115,6 +115,8 @@ fun PlayerScreen(
     }
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
     LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.screenTransition() }
+    val beatGrid by viewModel.beatGrid.collectAsStateWithLifecycle()
+    BeatHaptics(grid = beatGrid, livePositionMs = viewModel::livePositionMs)
 
     CompositionLocalProvider(LocalPlaybackPositionMs provides positionMs, LocalSkippedRanges provides skippedRanges) {
         PlayerScreenContent(

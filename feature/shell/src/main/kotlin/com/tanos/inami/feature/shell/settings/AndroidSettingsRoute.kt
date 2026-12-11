@@ -447,6 +447,7 @@ fun SettingsRoute(
             onCrossfadeEnabledChange = viewModel::setCrossfadeEnabled,
             onCrossfadeDurationChange = viewModel::setCrossfadeDurationMs,
             onVolumeNormalizationEnabledChange = viewModel::setVolumeNormalizationEnabled,
+            onBeatHapticsEnabledChange = viewModel::setBeatHapticsEnabled,
             onAppFontChange = viewModel::setAppFont,
             onAnimationSpeedChange = viewModel::setAnimationSpeed,
             onCornerRadiusChange = viewModel::setCornerRadiusDp,

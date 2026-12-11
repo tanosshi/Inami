@@ -179,6 +179,7 @@ class LyricsViewModelTest {
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
         override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
+        override suspend fun setBeatHapticsEnabled(enabled: Boolean) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
         override suspend fun updateListeningHabits(
             transform: (com.tanos.inami.model.ListeningHabitsSettings) -> com.tanos.inami.model.ListeningHabitsSettings,

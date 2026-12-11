@@ -19,6 +19,8 @@ internal enum class SettingsSearchId {
     SMART_SHUFFLE,
     CROSSFADE,
     VOLUME_NORMALIZING,
+    BEAT_HAPTICS,
+    SOUND_PLAYLISTS,
     PLAYER_LOOK,
     NOTIFICATION_ICON,
     NOTIFICATION_BUTTONS,
@@ -294,6 +296,18 @@ internal val settingsSearchEntries = listOf(
         "Playback",
         "Volume normalization",
         "Even out loudness between songs.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.BEAT_HAPTICS,
+        "Playback",
+        "Beat haptics",
+        "Light taps on the beat while Now playing is open.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.SOUND_PLAYLISTS,
+        "Library",
+        "Sound playlists",
+        "Calm, Full energy, Upbeat and more, cut from how your songs sound.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PLAYER_LOOK,

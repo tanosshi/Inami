@@ -18,7 +18,7 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 @UnstableApi
-class CrossfadeController(
+internal class CrossfadeController(
     private val primary: ExoPlayer,
     private val scope: CoroutineScope,
     private val secondaryFactory: () -> InamiPlayer,
@@ -26,6 +26,12 @@ class CrossfadeController(
     private val onTargetChanged: (CrossfadeTarget?) -> Unit = {},
     /** When true the crossfade must stand down (e.g. sleep timer armed for end of track). */
     private val isSuppressed: () -> Boolean = { false },
+    /**
+     * A crossfade shaped to these two songs from the audio index, or null to use the fixed one. Must only read cached
+     * data: it runs on every idle tick.
+     */
+    private val planFor: (outgoing: MediaItem, incoming: MediaItem, outgoingDurationMs: Long, fadeMs: Long) -> CrossfadePlan? =
+        { _, _, _, _ -> null },
 ) {
     @Volatile private var enabled = false
     @Volatile private var durationMs = DEFAULT_DURATION_MS
@@ -38,6 +44,9 @@ class CrossfadeController(
     private var handoffGeneration = 0L
     private var primedIndex = C.INDEX_UNSET
     private var primedMediaId: String? = null
+
+    private var planKey: String? = null
+    private var plan: CrossfadePlan? = null
 
     private var fading = false
     private var announcedMediaId: String? = null
@@ -236,18 +245,45 @@ class CrossfadeController(
         }
 
         val remainingMs = (trackDurationMs - primary.currentPosition).coerceAtLeast(0L)
-        if (CrossfadeTrigger.shouldPreload(remainingMs, durationMs)) {
-            prime(nextIndex)
+        val shaped = shapedPlan(nextIndex, trackDurationMs, remainingMs)
+        val startRemainingMs = shaped?.startRemainingMs ?: durationMs
+        if (CrossfadeTrigger.shouldPreload(remainingMs, startRemainingMs)) {
+            prime(nextIndex, shaped?.incomingStartMs ?: 0L)
         } else {
             unprime()
         }
 
-        if (primedIndex == nextIndex && canBeginFade(remainingMs)) {
-            beginFade(remainingMs)
+        if (primedIndex == nextIndex && canBeginFade(remainingMs, startRemainingMs)) {
+            beginFade(remainingMs, shaped?.fadeMs ?: durationMs)
         }
     }
 
-    private fun prime(nextIndex: Int) {
+    /**
+     * The shaped plan for the current pair, decided the first time it is asked for. A plan whose fade should already
+     * have started by the time the data is there is dropped for good, and the fixed crossfade runs instead.
+     */
+    private fun shapedPlan(nextIndex: Int, trackDurationMs: Long, remainingMs: Long): CrossfadePlan? {
+        val current = primary.currentMediaItem ?: return null
+        val next = runCatching { primary.getMediaItemAt(nextIndex) }.getOrNull() ?: return null
+        val key = "${current.mediaId}>${next.mediaId}@$durationMs"
+        if (key == planKey) return plan
+        val candidate = runCatching { planFor(current, next, trackDurationMs, durationMs) }.getOrNull()
+        val decided = candidate?.takeIf { remainingMs > it.startRemainingMs }
+        if (candidate == null && remainingMs > durationMs + PLAN_DECISION_LEAD_MS) {
+            return null
+        }
+        planKey = key
+        plan = decided
+        Log.i(TRACE_TAG, "plan $key -> ${decided?.let { "${it.fadeMs}ms from ${it.startRemainingMs}ms, ${it.reason}" } ?: "fixed"}")
+        return decided
+    }
+
+    /** New measurements: an undecided pair may now get a shaped fade. */
+    fun onAnalysisLoaded() {
+        if (plan == null && primedIndex == C.INDEX_UNSET && !fading && !handoff) planKey = null
+    }
+
+    private fun prime(nextIndex: Int, startPositionMs: Long) {
         val item = runCatching { primary.getMediaItemAt(nextIndex) }.getOrNull() ?: return
         if (!SmartShuffleFallbackPolicy.canCrossfadeInto(MediaItemMapper.isPendingStream(item))) {
             unprime()
@@ -264,7 +300,7 @@ class CrossfadeController(
         val prepareResult = runCatching {
             secondaryOwner?.let { onSecondaryPrepared(it, item) }
             overlap.volume = 0f
-            overlap.setMediaItem(item)
+            overlap.setMediaItem(item, startPositionMs)
             overlap.prepare()
             overlap.playWhenReady = false
         }
@@ -278,20 +314,20 @@ class CrossfadeController(
         }
     }
 
-    private fun canBeginFade(remainingMs: Long): Boolean {
+    private fun canBeginFade(remainingMs: Long, startRemainingMs: Long): Boolean {
         val overlap = secondary ?: return false
         val canStart = CrossfadeTrigger.canStart(
             remainingMs = remainingMs,
-            fadeDurationMs = durationMs,
+            fadeDurationMs = startRemainingMs,
             overlapReady = overlap.playbackState == Player.STATE_READY,
         )
         return canStart
     }
 
-    private fun beginFade(remainingMs: Long) {
+    private fun beginFade(remainingMs: Long, fadeMs: Long) {
         val overlap = secondary ?: return
         primaryBaseVolume = primary.volume.coerceIn(0f, 1f)
-        activeFadeDurationMs = minOf(durationMs, remainingMs).coerceAtLeast(1L)
+        activeFadeDurationMs = minOf(fadeMs, remainingMs).coerceAtLeast(1L)
         fadeStartedAtMs = SystemClock.elapsedRealtime()
         fading = true
         handoffTransitionRequested = false
@@ -668,6 +704,7 @@ class CrossfadeController(
 
     private companion object {
         const val DEFAULT_DURATION_MS = 6_000L
+        const val PLAN_DECISION_LEAD_MS = 25_000L
         const val MIN_DURATION_MS = 500L
         const val MAX_DURATION_MS = 20_000L
         const val IDLE_TICK_MS = 100L

@@ -2,10 +2,6 @@ package com.tanos.inami.data.internal
 
 import kotlin.math.abs
 
-/**
- * How loud and how energetic a song is, as far as local data can tell. Used to keep Smart
- * Shuffle from jumping between extremes, such as a loud rock song straight into ambient.
- */
 internal data class SmartShuffleIntensity(
     val loudnessLufs: Double?,
     val energyTier: Double?,
@@ -14,6 +10,7 @@ internal data class SmartShuffleIntensity(
     val impact: Double? = null,
     val brightness: Double? = null,
     val density: Double? = null,
+    val soundEnergy: Double? = null,
 ) {
     val isKnown: Boolean get() = loudnessLufs != null || energyTier != null || tempoBpm != null
 
@@ -49,7 +46,6 @@ internal object SmartShuffleIntensityRules {
         return IntensityShift(maxOf(loudnessPenalty, tierPenalty, tempoPenalty), jarring)
     }
 
-    /** Beat rate as a ratio, so 90 → 150 reads as a bigger jump than 90 → 105, octave errors aside. */
     private fun tempoRatio(reference: Double?, candidate: Double?): Double? {
         if (reference == null || candidate == null || reference <= 0.0 || candidate <= 0.0) return null
         val high = maxOf(reference, candidate)
@@ -57,10 +53,6 @@ internal object SmartShuffleIntensityRules {
         return high / low
     }
 
-    /**
-     * Coarse energy tier from genre names: 0 calm, 1 mellow, 2 moderate, 3 intense. Songs tagged
-     * across tiers land between them.
-     */
     fun energyTier(genres: Collection<String>): Double? {
         var total = 0.0
         var matched = 0
@@ -73,10 +65,6 @@ internal object SmartShuffleIntensityRules {
         return if (matched == 0) null else total / matched
     }
 
-    /**
-     * A calm tier for untagged songs whose title says what they are ("Piano Sonata", "Rain Sounds for Sleep").
-     * Only calm words count: a title with "rock" or "house" in it says nothing about the song.
-     */
     fun calmTierFromTitle(title: String): Double? {
         val padded = " " + title.lowercase().replace(NON_WORD, " ").trim() + " "
         return when {
@@ -97,7 +85,6 @@ internal object SmartShuffleIntensityRules {
 
     private val NON_WORD = Regex("[^a-z0-9&]+")
 
-    // Checked in order so compound names resolve to the more specific tier ("soft rock" before "rock").
     private val TIERS: List<Pair<Int, List<String>>> = listOf(
         0 to listOf(
             "ambient", "dark ambient", "drone", "new age", "meditation", "sleep", "healing", "relaxation",

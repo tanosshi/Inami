@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.player
 
+import kotlinx.coroutines.flow.mapLatest
+import com.tanos.inami.data.analysis.SongAnalysisRepository
+import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.NoSponsorBlock
@@ -54,6 +57,7 @@ class PlayerViewModel @Inject constructor(
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
     private val playlistRepository: PlaylistRepository,
+    private val songAnalysisRepository: SongAnalysisRepository,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
 ) : ViewModel() {
 
@@ -62,7 +66,6 @@ class PlayerViewModel @Inject constructor(
     private val _downloadMessages = MutableSharedFlow<String>(extraBufferCapacity = 1)
     private val likeDownloadJobs = ConcurrentHashMap<Long, Job>()
 
-    /** One-off notes about a download the user asked for, such as a missing download folder. */
     val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
 
     private val _sleepTimerHintMinutes = MutableStateFlow<Int?>(null)
@@ -70,7 +73,29 @@ class PlayerViewModel @Inject constructor(
     /** The sleep-timer minute picked most often lately; only tints that chip, it never starts anything. */
     val sleepTimerHintMinutes: StateFlow<Int?> = _sleepTimerHintMinutes.asStateFlow()
 
-    /** Amplitude envelope for any enabled WAVEFORM progress-bar state. */
+    /**
+     * The measured beat of the playing song while beat haptics are on; null whenever ticks must stop (paused, off,
+     * streamed, or no beat steady enough to trust).
+     */
+    val beatGrid: StateFlow<BeatGrid?> =
+        combine(
+            playerController.state.map { it.currentSong to it.isPlaying }.distinctUntilChanged(),
+            settingsRepository.observeSettings().map { it.beatHapticsEnabled }.distinctUntilChanged(),
+        ) { (song, playing), enabled -> song?.takeIf { enabled && playing && it.source == SongSource.LOCAL && it.id > 0L } }
+            .distinctUntilChanged()
+            .mapLatest { song ->
+                song?.let { songAnalysisRepository.analysis(it.id) }
+                    ?.takeIf { it.isCurrent && it.hasReliableBeat }
+                    ?.let { BeatGrid(it.songId, it.bpm, it.beatAnchorsMs) }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
+
+    fun livePositionMs(): Long {
+        val sample = playerController.positionState.value
+        if (!playerController.state.value.isPlaying || sample.sampledAtElapsedRealtimeMs <= 0L) return sample.positionMs
+        return sample.positionMs + (SystemClock.elapsedRealtime() - sample.sampledAtElapsedRealtimeMs).coerceAtLeast(0L)
+    }
+
     val waveform: StateFlow<WaveformData?> =
         combine(
             playerController.state.map { it.currentSong to it.isBuffering }.distinctUntilChanged(),
@@ -104,7 +129,6 @@ class PlayerViewModel @Inject constructor(
         .map { settings -> settings.minimalQuickFilterEnabled }
         .distinctUntilChanged()
 
-    /** Songs of the rail playlist that are already in it, so the like slot can show a check. */
     private val suggestionPlaylistTrackIds: StateFlow<Set<String>> = playerController.state
         .map { it.suggestionPlaylist?.playlistId }
         .distinctUntilChanged()
@@ -138,7 +162,6 @@ class PlayerViewModel @Inject constructor(
             initialValue = PlayerUiState(),
         )
 
-    // Eager: the player composes from `.value` on open, so a stopped upstream would flash the previous song.
     val screenState: StateFlow<PlayerUiState> =
         combine(
             playerController.state,
@@ -184,7 +207,6 @@ class PlayerViewModel @Inject constructor(
         )
     }
 
-    /** True whenever there is a current song; lets the host place the [MiniPlayer] unconditionally. */
     val hasNowPlaying: StateFlow<Boolean> =
         playerController.state
             .map { it.currentSong != null }
@@ -252,7 +274,6 @@ class PlayerViewModel @Inject constructor(
 
     private fun recordAction(action: String) = telemetryRepository.record("playerAction", action)
 
-    /** The YouTube id behind a queued stream song; it is how the rail knows its own queue. */
     internal fun youtubeVideoIdOf(song: Song): String? {
         val url = song.streamSourceUrl ?: song.sourceUri
         Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""").find(url)
@@ -302,7 +323,6 @@ class PlayerViewModel @Inject constructor(
         val job = viewModelScope.launch {
             val actions = settingsRepository.observeSettings().first().likeActions
             if (com.tanos.inami.model.LikeAction.DOWNLOAD !in actions) return@launch
-            // Liking and unliking straight away starts nothing.
             delay(LIKE_DOWNLOAD_SETTLE_MS)
             streamSongDownloader.downloadForLike(song).message(song.title)?.let(_downloadMessages::tryEmit)
         }
@@ -348,7 +368,6 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    /** Telemetry: what time of day the sleep timer sheet gets opened. */
     fun onSleepTimerOpened() {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         telemetryRepository.record("sleepTimer", "openHour:%02d".format(hour))
@@ -401,3 +420,5 @@ class PlayerViewModel @Inject constructor(
         const val SLEEP_TIMER_HINT_MIN_STARTS = 3L
     }
 }
+
+class BeatGrid(val songId: Long, val bpm: Double, val anchorsMs: LongArray)

@@ -187,6 +187,73 @@ class SmartShuffleControllerTest {
         }
     }
 
+    @Test(timeout = 20_000L)
+    fun `starting another song from the same list plans around that song`() = runTest {
+        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val repository = RecordingSmartShuffleRepository()
+        var seed = 40L
+        val controller = SmartShuffleController(
+            player = player,
+            repository = repository,
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { seed++ },
+        )
+        try {
+            player.setMediaItems(mediaItems(8), 0, 0L)
+            controller.start()
+            controller.setEnabled(true)
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+
+            player.setMediaItems(mediaItems(8), 5, 0L)
+            advanceUntilIdle()
+
+            assertEquals(2, repository.requests.size)
+            assertEquals(5, repository.requests.last().currentQueueIndex)
+            assertEquals(emptyList<Int>(), repository.requests.last().playedQueueIndices)
+            assertEquals(listOf(5, 0, 1, 2, 3, 4, 6, 7), traversal(player))
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
+    @Test(timeout = 20_000L)
+    fun `picking a far song from the queue replans while next and previous keep the plan`() = runTest {
+        val player = TestExoPlayerBuilder(ApplicationProvider.getApplicationContext()).build()
+        val repository = RecordingSmartShuffleRepository()
+        val controller = SmartShuffleController(
+            player = player,
+            repository = repository,
+            scope = this,
+            defaultDispatcher = StandardTestDispatcher(testScheduler),
+            nextSeed = { 7L },
+        )
+        try {
+            player.setMediaItems(mediaItems(8), 0, 0L)
+            controller.start()
+            controller.setEnabled(true)
+            player.shuffleModeEnabled = true
+            advanceUntilIdle()
+            player.seekToNextMediaItem()
+            advanceUntilIdle()
+            player.seekToPreviousMediaItem()
+            advanceUntilIdle()
+            assertEquals(1, repository.requests.size)
+
+            player.seekTo(6, 0L)
+            advanceUntilIdle()
+
+            assertEquals(2, repository.requests.size)
+            assertEquals(6, repository.requests.last().currentQueueIndex)
+            assertEquals(listOf(6, 0, 1, 2, 3, 4, 5, 7), traversal(player))
+        } finally {
+            controller.release()
+            player.release()
+        }
+    }
+
     private fun traversal(player: Player): List<Int> {
         val timeline = player.currentTimeline
         if (timeline.isEmpty) return emptyList()

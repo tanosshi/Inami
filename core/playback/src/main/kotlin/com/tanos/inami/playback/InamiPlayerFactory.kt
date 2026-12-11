@@ -56,7 +56,6 @@ import kotlin.math.log10
 
 private const val PLAYBACK_TAG = "InamiPlayback"
 
-/** Buffer windows one player keeps: startup, steady state and how much already-heard audio stays seekable. */
 internal data class PlaybackBufferProfile(
     val minBufferMs: Int,
     val maxBufferMs: Int,
@@ -75,13 +74,11 @@ internal fun playbackBufferProfile(lowRam: Boolean, crossfadeOverlap: Boolean): 
     else -> PlaybackBufferProfile(10_000, 180_000, 500, 1_000, 60_000)
 }
 
-/** A Wi-Fi wake lock only pays off while something is loaded over the network; local files stay on the cheap lock. */
 internal fun playbackWakeMode(current: MediaItem?, next: MediaItem?): Int =
     if (current.needsNetwork() || next.needsNetwork()) C.WAKE_MODE_NETWORK else C.WAKE_MODE_LOCAL
 
 private fun MediaItem?.needsNetwork(): Boolean {
     if (this == null) return false
-    // A queued item without a URI is a stream waiting for its resolver, which does need the radio.
     val uri = localConfiguration?.uri ?: return true
     return uri.scheme == "http" || uri.scheme == "https"
 }
@@ -192,10 +189,6 @@ class InamiPlayerFactory @Inject constructor(
         }
     }
 
-    /**
-     * Keeps the wake lock in step with what is queued: a streaming item (or the next one) needs the radio.
-     * Returns the mode now applied, so the caller can skip unchanged updates.
-     */
     private fun applyPlaybackWakeMode(player: ExoPlayer, applied: Int): Int {
         val next = player.nextMediaItemIndex.takeIf { it != C.INDEX_UNSET }?.let(player::getMediaItemAt)
         val mode = playbackWakeMode(player.currentMediaItem, next)
@@ -206,7 +199,7 @@ class InamiPlayerFactory @Inject constructor(
 
     fun create(handleAudioFocus: Boolean = true): InamiPlayer {
         val gainProcessor = GainAudioProcessor()
-        val volumeNormalizer = VolumeNormalizationProcessor()
+        val volumeNormalizer = VolumeNormalizationProcessor { android.util.Log.d("InamiNormalize", it) }
         val equalizerProcessor = ParametricEqualizerAudioProcessor(
             runtime = equalizerRuntime,
             analyzer = equalizerAnalyzer,
@@ -223,8 +216,6 @@ class InamiPlayerFactory @Inject constructor(
                 enableAudioTrackPlaybackParams: Boolean,
             ): AudioSink = DspAudioSink(
                 delegate = DefaultAudioSink.Builder(context)
-                    // Float output keeps 24/32-bit PCM intact; without it DefaultAudioSink narrows
-                    // every stream to 16 bits before it reaches AudioTrack or the USB DAC.
                     .setEnableFloatOutput(true)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                     .setAudioOutputProvider(
@@ -244,7 +235,6 @@ class InamiPlayerFactory @Inject constructor(
                         ),
                     )
                     .build(),
-                // Order: ReplayGain/preamp, normalization, user equalizer and its limiter, then the float peak guard.
                 processors = listOf(gainProcessor, volumeNormalizer, equalizerProcessor, peakGuard),
                 ratePolicy = mixerRatePolicy(reportPath = handleAudioFocus),
                 routeSignature = externalAudioOutputCoordinator::routeSignature,
@@ -311,7 +301,6 @@ class InamiPlayerFactory @Inject constructor(
             // Fall back to the next decoder only when a vendor codec fails to initialise.
             setEnableDecoderFallback(true)
             // FFmpeg decodes lossless sources at full depth and sidesteps vendor codec post-processing.
-            // Whether it is preferred is decided per track by ImmersiveAudioRenderer.
             setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_PREFER)
         }
 
@@ -332,7 +321,7 @@ class InamiPlayerFactory @Inject constructor(
             .setLoadControl(loadControl)
             .setAudioAttributes(MusicAudioAttributes, handleAudioFocus)
             .setHandleAudioBecomingNoisy(handleAudioFocus)
-            .setSkipSilenceEnabled(false) // toggled from settings by the service
+            .setSkipSilenceEnabled(false)
             // Raised to a network lock by [applyPlaybackWakeMode] only while a streaming item is queued.
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .setPauseAtEndOfMediaItems(false) // gapless: never pause between adjacent items

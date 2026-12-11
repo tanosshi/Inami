@@ -1,5 +1,6 @@
 package com.tanos.inami.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import com.tanos.inami.common.Dispatcher
@@ -50,11 +51,26 @@ class SleepTimerControllerImpl @Inject constructor(
                 _state.value = SleepTimerState.Running(endAtUptimeMs, remaining)
                 delay(TICK_MS)
             }
-            withContext(mainDispatcher) {
-                if (fadeOut) fadeAndPause() else player?.pause()
+            val finishingSong = withContext(mainDispatcher) {
+                if (shouldFinishSong()) {
+                    pauseAtEndOfTrack = true
+                    _state.value = SleepTimerState.EndOfTrack
+                    true
+                } else {
+                    if (fadeOut) fadeAndPause() else player?.pause()
+                    false
+                }
             }
-            _state.value = SleepTimerState.Inactive
+            if (!finishingSong) _state.value = SleepTimerState.Inactive
         }
+    }
+
+    /** A song that ends within a few minutes is played to its end instead of being cut off mid-phrase. */
+    private fun shouldFinishSong(): Boolean {
+        val active = player ?: return false
+        if (!active.isPlaying || active.repeatMode == Player.REPEAT_MODE_ONE) return false
+        val duration = active.duration.takeIf { it != C.TIME_UNSET && it > 0L } ?: return false
+        return (duration - active.currentPosition) in 1L..FINISH_SONG_WITHIN_MS
     }
 
     override fun startEndOfTrack() {
@@ -114,11 +130,12 @@ class SleepTimerControllerImpl @Inject constructor(
             delay(FADE_INTERVAL_MS)
         }
         p.pause()
-        p.volume = 1f // restore for the next play
+        p.volume = 1f
     }
 
     private companion object {
         const val TICK_MS = 1_000L
+        const val FINISH_SONG_WITHIN_MS = 3 * 60_000L
         const val FADE_STEP = 0.05f
         const val FADE_INTERVAL_MS = 100L
     }

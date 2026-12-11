@@ -45,6 +45,7 @@ import com.tanos.inami.playback.audio.SystemAudioEffectsBridge
 import com.tanos.inami.playback.audio.VolumeNormalizationProcessor
 import com.tanos.inami.playback.audio.equalizer.EqualizerRuntime
 import com.tanos.inami.data.analysis.LoudnessProbe
+import com.tanos.inami.data.analysis.SongAnalysisRepository
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.queue.PlaybackQueuePersistence
 import com.tanos.inami.playback.session.InamiLibrarySessionCallback
@@ -60,6 +61,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
@@ -79,6 +81,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var smartShuffleRepository: SmartShuffleRepository
     @Inject lateinit var loudnessProbe: LoudnessProbe
+    @Inject lateinit var songAnalysisRepository: SongAnalysisRepository
     @Inject lateinit var onlinePickSchedule: OnlinePickSchedule
     @Inject lateinit var smartShuffleReadiness: SmartShuffleReadiness
     @Inject lateinit var externalAudioManager: ExternalAudioManager
@@ -94,6 +97,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     @Inject @Dispatcher(InamiDispatcher.Default) lateinit var defaultDispatcher: CoroutineDispatcher
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val playbackAnalysis by lazy { PlaybackAnalysis(songAnalysisRepository, loudnessProbe, serviceScope) }
 
     private var player: ExoPlayer? = null
     private var crossfade: CrossfadeController? = null
@@ -159,13 +163,22 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             secondaryFactory = { playerFactory.create(handleAudioFocus = false) },
             onSecondaryPrepared = { secondary, item ->
                 volumeNormalizer?.let(secondary.volumeNormalizer::copyConfigurationFrom)
-                secondary.volumeNormalizer.onNewSong()
+                secondary.volumeNormalizer.plan(item.mediaId, playbackAnalysis.loudnessOf(item), null, null)
                 applyGainFor(item, secondary.gainProcessor, updateLoudnessEnhancer = false)
             },
             onTargetChanged = { target -> session?.setCrossfadeTarget(target) },
             // "End of current track" must pause at the natural track boundary — the next song
             // may not start playing early on the overlap player.
             isSuppressed = { sleepTimer.state.value is SleepTimerState.EndOfTrack },
+            planFor = { outgoing, incoming, outgoingDurationMs, fadeMs ->
+                CrossfadePlanner.plan(
+                    outgoing = playbackAnalysis.analysisOf(outgoing),
+                    incoming = playbackAnalysis.analysisOf(incoming),
+                    outgoingDurationMs = outgoingDurationMs,
+                    incomingDurationMs = incoming.mediaMetadata.durationMs ?: 0L,
+                    userFadeMs = fadeMs,
+                )
+            },
         )
 
         observeSettings(exo)
@@ -210,6 +223,24 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
             scope = serviceScope,
             isCrossfadeAdvance = { crossfade?.isAdvancing == true },
         ).also { it.start() }
+        observeWindDown()
+    }
+
+    private fun observeWindDown() {
+        val timerNear = sleepTimer.state.map { state ->
+            state is SleepTimerState.EndOfTrack ||
+                (state is SleepTimerState.Running && state.remainingMs <= WIND_DOWN_MS)
+        }
+        val bedtimeNear = flow {
+            while (true) {
+                emit(autoSleep?.isBedtimeApproaching() == true)
+                delay(WIND_DOWN_BEDTIME_CHECK_MS)
+            }
+        }
+        combine(timerNear, bedtimeNear) { timer, bedtime -> timer || bedtime }
+            .distinctUntilChanged()
+            .onEach { near -> smartShuffleController?.setWindDown(near) }
+            .launchIn(serviceScope)
     }
 
     // Decoder, resampling and USB stream plans are fixed at prepare; re-prepare in place so a change is heard at once.
@@ -276,6 +307,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         equalizerRuntime.setBitPerfectForcedBypass(false)
         smartShuffleController?.release()
         smartShuffleController = null
+        playbackAnalysis.release()
         serviceScope.cancel()
         becomingNoisy?.unregister()
         becomingNoisy = null
@@ -468,7 +500,7 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
     private val playerListener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             crossfade?.onPrimaryTransition(mediaItem, reason)
-            volumeNormalizer?.onNewSong()
+            planNormalization()
             applyGainFor(mediaItem)
         }
 
@@ -532,6 +564,20 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         override fun onEvents(player: Player, events: Player.Events) {
             if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
                 prefetchNextArtwork(player)
+            }
+            if (events.containsAny(
+                    Player.EVENT_TIMELINE_CHANGED,
+                    Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
+                    Player.EVENT_REPEAT_MODE_CHANGED,
+                )
+            ) {
+                planNormalization()
+            }
+            if (events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_TIMELINE_CHANGED)) {
+                playbackAnalysis.prefetchAround(player) {
+                    planNormalization()
+                    crossfade?.onAnalysisLoaded()
+                }
             }
         }
 
@@ -676,6 +722,19 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         val durationMs: Int,
     )
 
+    private fun planNormalization() {
+        val exo = player ?: return
+        val normalizer = volumeNormalizer ?: return
+        val current = exo.currentMediaItem
+        val next = playbackAnalysis.nextItem(exo)
+        normalizer.plan(
+            current?.mediaId,
+            playbackAnalysis.loudnessOf(current),
+            next?.mediaId,
+            playbackAnalysis.loudnessOf(next),
+        )
+    }
+
     private fun applyGainFor(item: MediaItem?) {
         val processor = gainProcessor ?: return
         applyGainFor(item, processor, updateLoudnessEnhancer = true)
@@ -723,6 +782,8 @@ class InamiPlaybackService : MediaLibraryService(), InamiLibrarySessionCallback.
         private const val RESUMPTION_LOOKBACK = 200
         private const val RESUMPTION_QUEUE_SIZE = 50
         private const val EXACT_SEEK_WINDOW_MS = 1_500L
+        private const val WIND_DOWN_MS = 15 * 60_000L
+        private const val WIND_DOWN_BEDTIME_CHECK_MS = 60_000L
         const val NOTIFICATION_CHANNEL_ID = "inami_playback"
         const val SESSION_ID = "inami_session"
     }

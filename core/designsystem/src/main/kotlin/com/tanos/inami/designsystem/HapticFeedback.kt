@@ -25,6 +25,7 @@ interface InamiHapticFeedback {
     fun infiniteScrollTick() = Unit
     fun fadeIn() = Unit
     fun dropletSplash() = Unit
+    fun beatTick() = Unit
 }
 
 object NoOpHapticFeedback : InamiHapticFeedback {

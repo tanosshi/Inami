@@ -1,64 +1,105 @@
 package com.tanos.inami.playback.audio
 
+import androidx.media3.common.C
+import androidx.media3.common.audio.AudioProcessor
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class VolumeNormalizerTest {
+    private val rate = 48_000
 
-    @Test
-    fun `rms of a full scale signal is zero dbfs`() {
-        val n = 1000
-        val sumSquares = n * (FULL_SCALE * FULL_SCALE)
-        assertEquals(0.0, rmsDbFs(sumSquares, n), 0.01)
+    private fun processor() = VolumeNormalizationProcessor().apply {
+        configure(true)
+        configure(AudioProcessor.AudioFormat(rate, 2, C.ENCODING_PCM_FLOAT))
+        flush()
+    }
+
+    private fun run(processor: VolumeNormalizationProcessor, level: Float, frames: Int): FloatArray {
+        val input = ByteBuffer.allocateDirect(frames * 2 * 4).order(ByteOrder.LITTLE_ENDIAN)
+        repeat(frames * 2) { input.putFloat(level) }
+        input.flip()
+        processor.queueInput(input)
+        val output = processor.getOutput().order(ByteOrder.LITTLE_ENDIAN)
+        return FloatArray(output.remaining() / 4) { output.getFloat(output.position() + it * 4) }
     }
 
     @Test
-    fun `rms of a half scale signal is about minus six dbfs`() {
-        val n = 1000
-        val amplitude = FULL_SCALE / 2.0
-        val sumSquares = n * (amplitude * amplitude)
-        assertEquals(-6.02, rmsDbFs(sumSquares, n), 0.05)
+    fun `a measured loud song is turned down from its very first sample`() {
+        val normalizer = processor()
+        normalizer.plan("a", -8.0, null, null)
+        val output = run(normalizer, 0.5f, 100)
+        assertEquals(0.5f * normalizationGainFactor(-6.0), output.first(), 1e-4f)
     }
 
     @Test
-    fun `silence reports the floor`() {
-        assertEquals(SILENCE_DB, rmsDbFs(0.0, 1000), 0.0001)
-        assertEquals(SILENCE_DB, rmsDbFs(123.0, 0), 0.0001)
+    fun `the next song's gain starts exactly at the stream boundary`() {
+        val normalizer = processor()
+        normalizer.plan("a", -8.0, "b", -20.0)
+        run(normalizer, 0.1f, 4_800)
+        normalizer.onStreamBoundary()
+        val output = run(normalizer, 0.1f, 100)
+        assertEquals(0.1f * normalizationGainFactor(6.0), output.first(), 1e-4f)
     }
 
     @Test
-    fun `quiet songs are left untouched`() {
-        assertEquals(0.0, targetGainDb(-20.0), 0.0001)
+    fun `a seek keeps the song's gain`() {
+        val normalizer = processor()
+        normalizer.plan("a", -8.0, null, null)
+        run(normalizer, 0.4f, 4_800)
+        normalizer.flush()
+        val output = run(normalizer, 0.4f, 100)
+        assertEquals(0.4f * normalizationGainFactor(-6.0), output.first(), 1e-4f)
     }
 
     @Test
-    fun `loud songs are attenuated`() {
-        assertTrue(targetGainDb(-6.0) < 0.0)
+    fun `a boundary right after a flush is not taken for the next song`() {
+        val normalizer = processor()
+        normalizer.plan("a", -8.0, "b", -20.0)
+        normalizer.onStreamBoundary()
+        val output = run(normalizer, 0.4f, 100)
+        assertEquals(0.4f * normalizationGainFactor(-6.0), output.first(), 1e-4f)
     }
 
     @Test
-    fun `attenuation is clamped to the profile maximum`() {
-        assertEquals(-NormalizationProfile.maxAttenuationDb, targetGainDb(6.0), 0.0001)
+    fun `boosting a quiet song never pushes peaks past the ceiling`() {
+        val normalizer = processor()
+        normalizer.plan("quiet", -30.0, null, null)
+        val output = run(normalizer, 0.9f, 4_800)
+        assertTrue(output.all { abs(it) <= 0.945f })
     }
 
     @Test
-    fun `gain is never boosted above unity`() {
-        for (db in -120..6) {
-            assertTrue(targetGainDb(db.toDouble()) <= 0.0)
-        }
+    fun `an unmeasured song is only ever turned down`() {
+        val normalizer = processor()
+        normalizer.plan("unknown", null, null, null)
+        val output = run(normalizer, 0.01f, rate * 7)
+        assertTrue(output.all { abs(it) <= 0.01f + 1e-6f })
     }
 
     @Test
-    fun `the profile sits just under the old soft setting`() {
-        assertEquals(-10.0, NormalizationProfile.ceilingDbFs, 0.0001)
-        assertEquals(8.0, NormalizationProfile.maxAttenuationDb, 0.0001)
+    fun `measured gain moves toward the target both ways within its limits`() {
+        assertEquals(6.0, measuredGainDb(-20.0), 1e-9)
+        assertEquals(-6.0, measuredGainDb(-8.0), 1e-9)
+        assertEquals(NormalizationProfile.maxBoostDb, measuredGainDb(-45.0), 1e-9)
+        assertEquals(-NormalizationProfile.maxAttenuationDb, measuredGainDb(0.0), 1e-9)
+        assertEquals(0.0, measuredGainDb(SILENCE_DB), 1e-9)
     }
 
     @Test
-    fun `gain factor matches decibels`() {
-        assertEquals(1.0f, normalizationGainFactor(0.0), 0.0001f)
-        assertEquals(0.5012f, normalizationGainFactor(-6.0), 0.001f)
-        assertEquals(0.1f, normalizationGainFactor(-20.0), 0.0001f)
+    fun `listened gain only attenuates`() {
+        assertEquals(0.0, listenedGainDb(-20.0), 1e-9)
+        assertTrue(listenedGainDb(-6.0) < 0.0)
+        assertEquals(-NormalizationProfile.listenedMaxAttenuationDb, listenedGainDb(6.0), 1e-9)
+    }
+
+    @Test
+    fun `rms of a full scale square wave is zero dbfs`() {
+        val n = 1_000
+        assertEquals(0.0, rmsDbFs(FULL_SCALE * FULL_SCALE * n, n), 0.01)
+        assertEquals(SILENCE_DB, rmsDbFs(0.0, n), 1e-9)
     }
 }
