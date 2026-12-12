@@ -43,7 +43,7 @@ internal class TrackNamer @Inject constructor(
         durationSeconds: Int?,
         itunes: suspend () -> CoverMatch?,
     ): CoverMatch? {
-        val query = listOfNotNull(info.artist, info.title).joinToString(" ").trim()
+        val query = catalogQuery(info)
         if (query.isEmpty()) return itunes()
         val lane = if (VERSIONED.containsMatchIn(info.title) && !spotifyBenched()) Lane.SPOTIFY else laneOf(key)
         val named = if (lane == Lane.LYRICS_PLUS) {
@@ -138,6 +138,8 @@ internal class TrackNamer @Inject constructor(
     private fun laneOf(key: String) = if (key.hashCode() and 1 == 0) Lane.LYRICS_PLUS else Lane.SPOTIFY
 
     internal companion object {
+        private val LABEL_CHANNEL = Regex("\\b(records|recordings|music|entertainment)\\b", RegexOption.IGNORE_CASE)
+        private const val LABEL_MIN_TITLE_WORDS = 3
         private const val TAG = "TrackNamer"
         private const val ITUNES_HEAD_START_MS = 1_000L
         private const val SOURCE_TIMEOUT_MS = 6_000L
@@ -162,6 +164,10 @@ internal class TrackNamer @Inject constructor(
          * upload, its artist appears in the uploader or the upload title (label channels credit the group in the
          * title), and its length agrees, allowing a music video to run longer than the song.
          */
+        // A label channel's name only misleads catalog search.
+        fun catalogQuery(info: SoulseekTrackInfo): String =
+            listOfNotNull(info.artist?.takeUnless { LABEL_CHANNEL.containsMatchIn(it) }, info.title).joinToString(" ").trim()
+
         fun accepts(info: SoulseekTrackInfo, durationSeconds: Int?, candidate: CoverMatch): Boolean {
             // Same versions only (remix, live, Japanese ver.); the upload's extra words (hangul name, "OFFICIAL MV") may stay unmatched.
             if (TrackMatching.variantsOf(info.title) != TrackMatching.variantsOf(candidate.title)) return false
@@ -171,7 +177,14 @@ internal class TrackNamer @Inject constructor(
             if (!coversUploadTitle(info, candidate)) return false
             val leadArtist = words(ArtistCredit.primary(candidate.artist))
             if (leadArtist.isEmpty() || leadArtist.count { uploadWords.containsLoosely(it) }.toDouble() / leadArtist.size < ARTIST_MATCH_RATIO) {
-                return false
+                // A label channel never names the act; the full title and the length must vouch instead.
+                val labelUpload = LABEL_CHANNEL.containsMatchIn(info.artist.orEmpty())
+                val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L)
+                if (!labelUpload || uploadMs == null || candidate.durationMs <= 0L || candidateTitle.size < LABEL_MIN_TITLE_WORDS ||
+                    !lengthsAgree(uploadMs, candidate.durationMs)
+                ) {
+                    return false
+                }
             }
             val uploadLead = words(ArtistCredit.primary(info.artist.orEmpty())).toSet()
             val fullCredit = words(candidate.artist).toSet()

@@ -69,6 +69,16 @@ class TrackNamerAcceptanceTest {
     }
 
     @Test
+    fun `a label upload takes the catalog act when title and length agree`() {
+        val upload = SoulseekTrackInfo(artist = "Milan Records USA", title = "KOMM, SUSSER TOD M-10 Director's Edit Version", album = null)
+        val spotify = match(bracketVersionSuffix("KOMM, SUSSER TOD - M-10 Director's Edit Version"), "ARIANNE", 467_000)
+        assertTrue(TrackNamer.accepts(upload, 473, spotify))
+        assertFalse(TrackNamer.accepts(upload, 300, spotify))
+        val fan = SoulseekTrackInfo(artist = "Some Fan", title = "KOMM, SUSSER TOD M-10 Director's Edit Version", album = null)
+        assertFalse(TrackNamer.accepts(fan, 473, spotify))
+    }
+
+    @Test
     fun `a misspelt upload takes the catalog spelling but never a shorter song or act`() {
         val upload = SoulseekTrackInfo(artist = "Sidney Gish", title = "Imposter Syndrome", album = null)
         assertTrue(TrackNamer.accepts(upload, 294, match("Impostor Syndrome", "Sidney Gish", 294_260)))

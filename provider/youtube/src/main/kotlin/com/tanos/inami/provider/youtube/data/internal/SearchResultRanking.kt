@@ -55,10 +55,17 @@ internal object SearchResultRanking {
     private fun sameSong(a: Entry, b: Entry): Boolean {
         if (a.titleKey.isEmpty() || a.titleKey != b.titleKey) return false
         if (a.artistKeys.isEmpty() || b.artistKeys.isEmpty()) return false
-        val artistsOverlap = a.artistKeys.first() in b.artistKeys || b.artistKeys.first() in a.artistKeys
+        val artistsOverlap = a.artistKeys.first() in b.artistKeys || b.artistKeys.first() in a.artistKeys ||
+            leadsNest(a.artistKeys.first(), b.artistKeys.first())
         val durationsAgree = a.track.durationMs <= 0L || b.track.durationMs <= 0L ||
             abs(a.track.durationMs - b.track.durationMs) <= DURATION_TOLERANCE_MS
         return artistsOverlap && durationsAgree
+    }
+
+    // "CA7RIEL & Paco Amoroso" splits in two alone but stays whole in a catalog list; either lead names the act.
+    private fun leadsNest(a: String, b: String): Boolean {
+        val (short, long) = if (a.length <= b.length) a to b else b to a
+        return long.split(' ').containsAll(short.split(' '))
     }
 
     private fun score(merged: Merged, query: String, queryTokens: List<String>): Double {
@@ -85,7 +92,11 @@ internal object SearchResultRanking {
         score += popularityBonus(merged.viewCount)
         if (primary == query || artist == query) score += ARTIST_EXACT_BONUS
         val titleKeyWords = merged.lead.titleKey.split(' ')
-        if (merged.lead.titleKey == query || searchPhrasesMatch(queryTokens, titleKeyWords)) score += TITLE_EXACT_BONUS
+        if (merged.lead.titleKey == query || searchPhrasesMatch(queryTokens, titleKeyWords) ||
+            isVersionOf(queryTokens, titleKeyWords)
+        ) {
+            score += TITLE_EXACT_BONUS
+        }
         if ("$primary $title" == query || "$title $primary" == query) score += FULL_EXACT_BONUS
         if (query.isNotEmpty() && (title.contains(query) || containsPhrase(title.split(' '), queryTokens))) {
             score += TITLE_CONTAINS_BONUS
@@ -105,6 +116,13 @@ internal object SearchResultRanking {
         return score
     }
 
+    // "KOMM, SUSSER TOD - M-10 Director's Edit Version" is still the song typed as "komm susser tod".
+    private fun isVersionOf(typed: List<String>, titleWords: List<String>): Boolean {
+        val tail = titleWords.size - typed.size
+        return typed.isNotEmpty() && tail in 1..VERSION_TAIL_MAX_WORDS && titleWords.last() in EDITION_WORDS &&
+            searchPhrasesMatch(typed, titleWords.take(typed.size))
+    }
+
     private fun containsPhrase(words: List<String>, phrase: List<String>): Boolean =
         phrase.isNotEmpty() && words.windowed(phrase.size).any { searchPhrasesMatch(phrase, it) }
 
@@ -122,9 +140,11 @@ internal object SearchResultRanking {
         val stripped = title.lowercase()
             .let { FEATURE_BRACKET.replace(it, " ") }
             .let { NOISE_BRACKET.replace(it, " ") }
+            .let { SOURCE_BRACKET.replace(it, " ") }
             .let { FEATURE_TAIL.replace(it, " ") }
         return normalize(stripped)
     }
+
 
     internal class Entry(val track: RemoteTrack, val position: Int) {
         val titleKey = titleKey(track.title)
@@ -174,6 +194,7 @@ internal object SearchResultRanking {
         "tv", "size", "ost", "cover", "remaster", "remastered", "radio", "sped", "slowed", "nightcore",
         "lyrics", "lyric", "official", "audio", "video", "mv",
     )
+    private val EDITION_WORDS = setOf("version", "ver", "edit", "remaster", "remastered", "extended", "radio")
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val MULTISPACE = Regex("\\s+")
     private val FEATURE_BRACKET = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]""")
@@ -181,6 +202,7 @@ internal object SearchResultRanking {
     private val NOISE_BRACKET = Regex(
         """[(\[][^)\]]*(?:official|video|audio|lyric|visuali[sz]er|\bhd\b|\b4k\b|\bm/?v\b|explicit|clean)[^)\]]*[)\]]""",
     )
+    private val SOURCE_BRACKET = Regex("""[(\[]\s*(?:from|taken from|as heard in)\s[^)\]]*[)\]]""")
     private val LONG_FORM_QUERY = Regex("""\b(?:mix|set|live|concert|album|hour)\b""")
     private val NOISE = listOf(
         Regex("""\b(?:full set|dj set|live set|livestream|live stream|full album|full concert|full show)\b""") to 30.0,
@@ -201,6 +223,7 @@ internal object SearchResultRanking {
     private const val TITLE_EXACT_BONUS = 25.0
     private const val FULL_EXACT_BONUS = 25.0
     private const val TITLE_CONTAINS_BONUS = 8.0
+    private const val VERSION_TAIL_MAX_WORDS = 6
     private const val POSITION_WEIGHT = 1.5
     private const val CORROBORATION_BONUS = 4.0
     private const val LOSSLESS_BONUS = 3.0

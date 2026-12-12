@@ -101,6 +101,7 @@ internal class SpotifyNameSource @Inject constructor(
             .header("Authorization", "Bearer ${token()}")
             .header("User-Agent", USER_AGENT)
             .header("app-platform", "WebPlayer")
+            .header("Accept-Language", "en")
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
         val body = try {

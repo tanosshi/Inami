@@ -109,7 +109,7 @@ class SearchSweepProbe {
     private suspend fun name(key: String, info: com.tanos.inami.data.internal.SoulseekTrackInfo, seconds: Int?): CoverMatch? =
         names.getOrPut(key) {
             runCatching {
-                val query = listOfNotNull(info.artist, info.title).joinToString(" ")
+                val query = TrackNamer.catalogQuery(info)
                 suspend fun ask(source: CatalogNameSource, q: String) =
                     runCatching { source.search(q) }.getOrDefault(emptyList()).firstOrNull { TrackNamer.accepts(info, seconds, it) }
                 val versioned = Regex("\\s[-–—]\\s|[(\\[]")

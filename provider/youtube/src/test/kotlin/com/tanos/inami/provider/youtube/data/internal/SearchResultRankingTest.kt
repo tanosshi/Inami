@@ -105,6 +105,30 @@ class SearchResultRankingTest {
         assertTrue(ranked.indexOfFirst { it.sourceId == "other" } <= 1)
     }
 
+    @Test
+    fun `one song credited, sourced and renamed differently is one row`() {
+        val ranked = SearchResultRanking.rank(
+            "sexy magic",
+            mapOf(
+                StreamSource.NEWPIPE to listOf(
+                    track("plain", "Sexy Magic", "CA7RIEL & Paco Amoroso", 196_000, StreamSource.NEWPIPE),
+                    track("sourced", "Sexy Magic (from GTAVI: The Album) (feat. Grand Theft Auto VI)", "CA7RIEL & Paco Amoroso", 196_000, StreamSource.NEWPIPE),
+                ),
+                StreamSource.SOUNDCLOUD to listOf(
+                    track(
+                        "label",
+                        "Sexy Magic (from GTAVI: The Album)",
+                        "CA7RIEL & Paco Amoroso, PinkPantheress, Fred again.., Etienne de Crécy, Grand Theft Auto VI",
+                        195_000,
+                        StreamSource.SOUNDCLOUD,
+                    ),
+                ),
+            ),
+        )
+
+        assertEquals(1, ranked.size)
+    }
+
     private fun track(
         id: String,
         title: String,
