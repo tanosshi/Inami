@@ -46,6 +46,7 @@ fun ProfileSheetContent(
     onConfigure: () -> Unit = {},
     onSignIn: () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
+    lastFmEnabled: Boolean = true,
     additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
@@ -162,10 +163,12 @@ fun ProfileSheetContent(
             }
         }
 
-        PoweredByAudioscrobbler(
-            url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME,
-            contentPadding = PaddingValues(start = 12.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
-        )
+        if (lastFmEnabled && state.isLoggedIn) {
+            PoweredByAudioscrobbler(
+                url = LastFmLinks.user(state.username) ?: LastFmLinks.HOME,
+                contentPadding = PaddingValues(start = 12.dp, end = 22.dp, top = 6.dp, bottom = 6.dp),
+            )
+        }
     }
 }
 

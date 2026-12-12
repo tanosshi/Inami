@@ -108,6 +108,7 @@ import com.tanos.inami.common.LastFmLinks
 import com.tanos.inami.common.toUserMessage
 import com.tanos.inami.data.AppUpdateCheck
 import com.tanos.inami.data.AppUpdateRepository
+import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.externalaudio.UsbDriverInfo
@@ -122,6 +123,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -162,11 +165,13 @@ internal sealed interface UpdateStatus {
 internal data class AboutUiState(
     val driver: DriverVersionState = DriverVersionState.Loading,
     val update: UpdateStatus = UpdateStatus.Idle,
+    val lastFmEnabled: Boolean = true,
 )
 
 @HiltViewModel
 class AboutViewModel @Inject constructor(
     private val appUpdateRepository: AppUpdateRepository,
+    settingsRepository: SettingsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AboutUiState())
@@ -180,6 +185,12 @@ class AboutViewModel @Inject constructor(
             _state.update {
                 it.copy(driver = version?.let(DriverVersionState::Loaded) ?: DriverVersionState.Unavailable)
             }
+        }
+        viewModelScope.launch {
+            settingsRepository.observeSettings()
+                .map { it.networking.lastFmTrackingEnabled }
+                .distinctUntilChanged()
+                .collect { enabled -> _state.update { it.copy(lastFmEnabled = enabled) } }
         }
     }
 
@@ -233,15 +244,17 @@ internal fun AboutSettings(
     OpenSourceTiles(onOpen = uriHandler::openSafely)
 
     SettingsSubheader("Credits & licences")
-    SettingsNavigationRow(
-        icon = Icons.Rounded.GraphicEq,
-        title = "Last.fm",
-        subtitle = "Powered by AudioScrobbler: scrobbles, charts, tags and listener counts",
-        onClick = { uriHandler.openSafely(LastFmLinks.HOME) },
-        iconContainer = MaterialTheme.colorScheme.primaryContainer,
-        iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
-        trailing = { OpenIcon() },
-    )
+    if (state.lastFmEnabled) {
+        SettingsNavigationRow(
+            icon = Icons.Rounded.GraphicEq,
+            title = "Last.fm",
+            subtitle = "Powered by AudioScrobbler: scrobbles, charts, tags and listener counts",
+            onClick = { uriHandler.openSafely(LastFmLinks.HOME) },
+            iconContainer = MaterialTheme.colorScheme.primaryContainer,
+            iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+            trailing = { OpenIcon() },
+        )
+    }
     if (providers.has(ProviderIds.YOUTUBE)) {
         SettingsNavigationRow(
             icon = Icons.Rounded.FastForward,

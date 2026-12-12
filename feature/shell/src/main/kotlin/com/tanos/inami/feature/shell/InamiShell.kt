@@ -585,6 +585,7 @@ private fun InamiShellContent(
             ProfileSheetContent(
                 state = profileState,
                 onOpenLastFm = {
+                lastFmEnabled = settings.networking.lastFmTrackingEnabled,
                     lastFmProfileUrl(profileState.username)?.let { url ->
                         showProfileSheet = false
                         uriHandler.openUri(url)

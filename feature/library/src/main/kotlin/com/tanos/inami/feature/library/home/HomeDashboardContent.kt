@@ -220,7 +220,7 @@ fun HomeDashboardContent(
                     homeSection(section, state, actions, lastFm, lastFmActions, localMemories)
                 }
             }
-            if (state.isLoaded) {
+            if (state.isLoaded && lastFm != null && lastFm.enabled && lastFm.connected) {
                 item(key = "home-audioscrobbler") {
                     Box(Modifier.homeSection(this).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         PoweredByAudioscrobbler(url = lastFm?.username?.let(LastFmLinks::user) ?: LastFmLinks.HOME)
