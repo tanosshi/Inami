@@ -81,6 +81,7 @@ import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.player.PlayerViewModel
+import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.player.blocksPlayerDrag
@@ -148,35 +149,37 @@ fun DiscodPlayerSheet(
     val tint = rememberArtworkTint(song?.artworkUri, MaterialTheme.colorScheme.surface)
     val isLyricsAvailable = rememberLyricsAvailable()
 
-    DiscodPlayerSheetContent(
-        state = state,
-        findingDownloadSources = findingDownloadSources,
-        tintColor = tint,
-        isLyricsAvailable = isLyricsAvailable && showLyrics,
-        onClose = onClose,
-        onToggleLike = viewModel::toggleLike,
-        onSeekFraction = viewModel::seekToFraction,
-        onToggleShuffle = viewModel::toggleShuffle,
-        onSkipToPrevious = viewModel::skipToPrevious,
-        onPlayPause = viewModel::playPause,
-        onSkipToNext = viewModel::skipToNext,
-        onCycleRepeatMode = viewModel::cycleRepeatMode,
-        onCancelSleepTimer = viewModel::cancelSleepTimer,
-        onStartSleepTimerEndOfTrack = viewModel::startSleepTimerEndOfTrack,
-        onOpenEqualizer = onOpenEqualizer,
-        modifier = modifier,
-        progressBarStyle = progressBarStyle,
-        progressBarStateStyles = progressBarStateStyles,
-        fluidProgressEnabled = fluidProgressEnabled,
-        showLike = showLike,
-        showShuffle = showShuffle,
-        showRepeat = showRepeat,
-        showLyrics = showLyrics,
-        showQueue = showQueue,
-        showSleepTimer = showSleepTimer,
-        shrinkCoverOnPause = shrinkCoverOnPause,
-        onOpenQueue = { showQueueSheet = true },
-    )
+    ProvidePlayerSeekData(viewModel) {
+        DiscodPlayerSheetContent(
+            state = state,
+            findingDownloadSources = findingDownloadSources,
+            tintColor = tint,
+            isLyricsAvailable = isLyricsAvailable && showLyrics,
+            onClose = onClose,
+            onToggleLike = viewModel::toggleLike,
+            onSeekFraction = viewModel::seekToFraction,
+            onToggleShuffle = viewModel::toggleShuffle,
+            onSkipToPrevious = viewModel::skipToPrevious,
+            onPlayPause = viewModel::playPause,
+            onSkipToNext = viewModel::skipToNext,
+            onCycleRepeatMode = viewModel::cycleRepeatMode,
+            onCancelSleepTimer = viewModel::cancelSleepTimer,
+            onStartSleepTimerEndOfTrack = viewModel::startSleepTimerEndOfTrack,
+            onOpenEqualizer = onOpenEqualizer,
+            modifier = modifier,
+            progressBarStyle = progressBarStyle,
+            progressBarStateStyles = progressBarStateStyles,
+            fluidProgressEnabled = fluidProgressEnabled,
+            showLike = showLike,
+            showShuffle = showShuffle,
+            showRepeat = showRepeat,
+            showLyrics = showLyrics,
+            showQueue = showQueue,
+            showSleepTimer = showSleepTimer,
+            shrinkCoverOnPause = shrinkCoverOnPause,
+            onOpenQueue = { showQueueSheet = true },
+        )
+    }
     if (showQueueSheet) PresetQueueSheet(state, viewModel) { showQueueSheet = false }
 }
 

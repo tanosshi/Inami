@@ -153,6 +153,7 @@ fun PlayerLookPreviewHost(
         LocalPlayerRegionReporter provides onRegion,
         LocalOutputDeviceOnlyWithDevices provides look.playerStyle.outputDeviceOnlyWithDevices,
         LocalOutputOpener provides { position -> onTarget(position.previewTarget()) },
+        LocalPlaybackWaveform provides waveform,
     ) {
         Box(modifier) {
         NowPlayingScreen(

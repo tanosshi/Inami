@@ -74,7 +74,7 @@ fun PlaybackProgressBar(
     canvasHeight: Dp = 36.dp,
     roundedTrackWidth: Dp = 7.dp,
     roundedThumbRadius: Dp = 7.dp,
-    waveform: WaveformData? = null,
+    waveform: WaveformData? = LocalPlaybackWaveform.current,
     ribbonColors: RibbonColors? = null,
     skippedRanges: List<ClosedFloatingPointRange<Float>> = LocalSkippedRanges.current,
     wavyMetrics: WavyProgressMetrics = WavyProgressMetrics.Default,

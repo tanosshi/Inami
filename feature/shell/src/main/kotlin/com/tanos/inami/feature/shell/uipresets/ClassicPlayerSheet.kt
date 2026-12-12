@@ -78,6 +78,7 @@ import com.tanos.inami.feature.lyrics.rememberLyricsAvailable
 import com.tanos.inami.feature.lyrics.rememberLyricsPlaybackClock
 import com.tanos.inami.feature.player.PlayerUiState
 import com.tanos.inami.feature.player.PlayerViewModel
+import com.tanos.inami.feature.player.ProvidePlayerSeekData
 import com.tanos.inami.feature.player.ambience.AmbienceSheet
 import com.tanos.inami.feature.shell.AlbumColorViewModel
 import com.tanos.inami.feature.shell.shells.BlurredCoverBackdrop
@@ -131,48 +132,50 @@ fun ClassicPlayerSheet(
     val lyricsAvailable = rememberLyricsAvailable(lyricsViewModel)
     var sheet by rememberSaveable { mutableStateOf(ClassicSheet.NONE) }
 
-    ClassicArtworkColors(enabled = style.colors == ClassicPlayerColors.ALBUM) {
-        ClassicPlayerSheetContent(
-            state = state,
-            style = style,
-            findingDownloadSources = findingDownloadSources,
-            commentsState = commentsState,
-            lyricsUiState = lyricsState,
-            lyricsPositionMs = lyricsPositionMs,
-            lyricsClock = lyricsClock,
-            isLyricsAvailable = lyricsAvailable && showLyrics,
-            onClose = onClose,
-            onToggleLike = viewModel::toggleLike,
-            onSeekFraction = viewModel::seekToFraction,
-            onToggleShuffle = viewModel::toggleShuffle,
-            onSkipToPrevious = viewModel::skipToPrevious,
-            onPlayPause = viewModel::playPause,
-            onSkipToNext = viewModel::skipToNext,
-            onCycleRepeatMode = viewModel::cycleRepeatMode,
-            onDownload = viewModel::downloadCurrentSong,
-            onLoadComments = commentsViewModel::load,
-            onLyricsTogglePlayPause = lyricsViewModel::onTogglePlayPause,
-            onLyricsSeek = lyricsViewModel::onSeek,
-            onLyricsLoad = lyricsViewModel::onLoad,
-            onOpenQueue = { sheet = ClassicSheet.QUEUE },
-            onOpenRelated = { sheet = ClassicSheet.RELATED },
-            onAddToPlaylist = { sheet = ClassicSheet.PLAYLIST },
-            onOpenComments = { sheet = ClassicSheet.COMMENTS },
-            modifier = modifier,
-            progressBarStyle = progressBarStyle,
-            progressBarStateStyles = progressBarStateStyles,
-            fluidProgressEnabled = fluidProgressEnabled,
-            showLike = showLike,
-            showComments = showComments,
-            autoLoadComments = autoLoadComments,
-            showShare = showShare,
-            showDownload = showDownload,
-            showShuffle = showShuffle,
-            showRepeat = showRepeat,
-            showLyrics = showLyrics,
-            showQueue = showQueue,
-            relatedEnabled = online,
-        )
+    ProvidePlayerSeekData(viewModel) {
+        ClassicArtworkColors(enabled = style.colors == ClassicPlayerColors.ALBUM) {
+            ClassicPlayerSheetContent(
+                state = state,
+                style = style,
+                findingDownloadSources = findingDownloadSources,
+                commentsState = commentsState,
+                lyricsUiState = lyricsState,
+                lyricsPositionMs = lyricsPositionMs,
+                lyricsClock = lyricsClock,
+                isLyricsAvailable = lyricsAvailable && showLyrics,
+                onClose = onClose,
+                onToggleLike = viewModel::toggleLike,
+                onSeekFraction = viewModel::seekToFraction,
+                onToggleShuffle = viewModel::toggleShuffle,
+                onSkipToPrevious = viewModel::skipToPrevious,
+                onPlayPause = viewModel::playPause,
+                onSkipToNext = viewModel::skipToNext,
+                onCycleRepeatMode = viewModel::cycleRepeatMode,
+                onDownload = viewModel::downloadCurrentSong,
+                onLoadComments = commentsViewModel::load,
+                onLyricsTogglePlayPause = lyricsViewModel::onTogglePlayPause,
+                onLyricsSeek = lyricsViewModel::onSeek,
+                onLyricsLoad = lyricsViewModel::onLoad,
+                onOpenQueue = { sheet = ClassicSheet.QUEUE },
+                onOpenRelated = { sheet = ClassicSheet.RELATED },
+                onAddToPlaylist = { sheet = ClassicSheet.PLAYLIST },
+                onOpenComments = { sheet = ClassicSheet.COMMENTS },
+                modifier = modifier,
+                progressBarStyle = progressBarStyle,
+                progressBarStateStyles = progressBarStateStyles,
+                fluidProgressEnabled = fluidProgressEnabled,
+                showLike = showLike,
+                showComments = showComments,
+                autoLoadComments = autoLoadComments,
+                showShare = showShare,
+                showDownload = showDownload,
+                showShuffle = showShuffle,
+                showRepeat = showRepeat,
+                showLyrics = showLyrics,
+                showQueue = showQueue,
+                relatedEnabled = online,
+            )
+        }
     }
 
     val song = state.currentSong
