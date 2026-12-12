@@ -969,9 +969,14 @@ fun SettingsScreen(
             SettingsSubheader("Search")
             SwitchRow(
                 title = "Deezer artist search",
-                subtitle = "Up to three online artist matches",
-                checked = settings.deezerArtistSearchEnabled,
+                subtitle = if (settings.hasPlayableOnlineSource) {
+                    "Up to three online artist matches"
+                } else {
+                    "Turn on YouTube, SoundCloud or Soulseek first"
+                },
+                checked = settings.deezerArtistSearchActive,
                 onCheckedChange = onDeezerArtistSearchEnabledChange,
+                enabled = settings.hasPlayableOnlineSource,
             )
             SwitchRow(
                 title = "Show resolving status",

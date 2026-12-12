@@ -64,15 +64,14 @@ open class ArtistDetailStateModel(
     private var loadedArtist: String? = null
     private var requestedLimit: Int = ONLINE_SONG_LIMIT
     private var artistScreensWereDisabled = false
+    private val enrichments = HashMap<String, Deferred<RemoteTrack?>>()
 
     init {
         viewModelScope.launch {
             settingsRepository.observeSettings().collectLatest { settings ->
                 val networkEnabled = !settings.networking.isOffline
-                val onlineSongsEnabled = networkEnabled &&
-                    (settings.streamingEnabled || settings.soundCloudSearchEnabled || settings.soulseekSearchEnabled)
-                val artistScreensEnabled = networkEnabled &&
-                    (onlineSongsEnabled || settings.deezerArtistSearchEnabled)
+                val onlineSongsEnabled = networkEnabled && settings.hasPlayableOnlineSource
+                val artistScreensEnabled = onlineSongsEnabled
                 _state.update {
                     it.copy(
                         settingsLoaded = true,
@@ -367,8 +366,6 @@ open class ArtistDetailStateModel(
         this?.takeIf { it.isCompleted && !it.isCancelled }?.getCompleted()
             ?: streamingRepository.normalizeTrackMetadata(track)
 
-    private val enrichments = HashMap<String, Deferred<RemoteTrack?>>()
-
     private fun prefetchStreams(songs: List<RemoteTrack>) {
         if (playerResolvesPending) return
         prefetchJob?.cancel()
@@ -383,10 +380,7 @@ open class ArtistDetailStateModel(
 
     /** Guards network lookups so a fully-local artist page never makes online requests. */
     private suspend fun anyOnlineProviderEnabled(): Boolean =
-        settingsRepository.observeSettings().first().let {
-            !it.networking.isOffline &&
-                (it.streamingEnabled || it.soundCloudSearchEnabled || it.soulseekSearchEnabled || it.deezerArtistSearchEnabled)
-        }
+        settingsRepository.observeSettings().first().let { !it.networking.isOffline && it.hasPlayableOnlineSource }
 
     private fun RemoteTrack.matchesArtist(expected: String): Boolean {
         val actual = artist.orEmpty().normalizedArtist()

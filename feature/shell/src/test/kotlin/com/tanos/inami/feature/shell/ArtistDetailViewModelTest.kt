@@ -12,10 +12,13 @@ import io.mockk.coEvery
 import io.mockk.verify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertEquals
@@ -87,5 +90,25 @@ class ArtistDetailViewModelTest {
         assertFalse(viewModel.state.value.onlineSongsEnabled)
         assertTrue(viewModel.state.value.songs.isEmpty())
         coVerify(exactly = 0) { streaming.canonicalizeArtistName(any()) }
+    }
+
+    @Test
+    fun `deezer alone does not enable artist screens and does not crash on init`() = runTest {
+        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+        val streaming = mockk<StreamingRepository>(relaxed = true)
+        val settings = mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings(deezerArtistSearchEnabled = true))
+        }
+        val model = ArtistDetailStateModel(streaming, settings, mockk(relaxed = true), { _, _ -> })
+        advanceUntilIdle()
+
+        model.load("Artist")
+        advanceUntilIdle()
+
+        assertTrue(model.state.value.settingsLoaded)
+        assertFalse(model.state.value.artistScreensEnabled)
+        assertFalse(model.state.value.onlineSongsEnabled)
+        coVerify(exactly = 0) { streaming.canonicalizeArtistName(any()) }
+        verify(exactly = 0) { streaming.searchArtists(any(), any()) }
     }
 }

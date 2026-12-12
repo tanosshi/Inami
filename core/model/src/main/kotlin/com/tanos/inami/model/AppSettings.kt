@@ -221,7 +221,7 @@ data class AppSettings(
     val freshMixSuggestions: Boolean = true,
     val lastFmRecommendationImprovementEnabled: Boolean = false,
     val strictYouTubeSearchEnabled: Boolean = true,
-    val ensureYouTubeMusicResults: Boolean = false,
+    val ensureYouTubeMusicResults: Boolean = true,
     val youtubeMusicLightMetadata: Boolean = false,
     val youtubeMusicAutoDownloadPlaylists: Boolean = false,
     val youtubeMusicAutoDownloadLiked: Boolean = false,
@@ -252,7 +252,13 @@ data class AppSettings(
     val crossSyncStrategy: CrossSyncStrategy = CrossSyncStrategy.MAIN_SOURCE,
     val crossSyncTrigger: CrossSyncTrigger = CrossSyncTrigger.MANUAL,
     val crossSyncMethod: CrossSyncMethod = CrossSyncMethod.METHOD_A,
-)
+) {
+    val hasPlayableOnlineSource: Boolean
+        get() = streamingEnabled || soundCloudSearchEnabled || soulseekSearchEnabled
+
+    val deezerArtistSearchActive: Boolean
+        get() = deezerArtistSearchEnabled && hasPlayableOnlineSource
+}
 
 @Serializable
 enum class AutomaticSleepTimerSchedule {

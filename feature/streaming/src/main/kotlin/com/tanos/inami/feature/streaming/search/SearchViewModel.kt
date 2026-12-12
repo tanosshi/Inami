@@ -121,12 +121,10 @@ class SearchViewModel @Inject constructor(
         .map { settings ->
             val online = !settings.networking.isOffline
             SearchProviders(
-                tracksEnabled = online && (settings.streamingEnabled ||
-                    settings.soundCloudSearchEnabled ||
-                    settings.soulseekSearchEnabled),
+                tracksEnabled = online && settings.hasPlayableOnlineSource,
                 soundCloudEnabled = online && settings.soundCloudSearchEnabled,
                 youtubeMusicEnabled = online && settings.streamingEnabled,
-                deezerArtistsEnabled = online && settings.deezerArtistSearchEnabled,
+                deezerArtistsEnabled = online && settings.deezerArtistSearchActive,
                 strictYouTubeSearchEnabled = settings.strictYouTubeSearchEnabled,
                 minimalQuickFilterEnabled = settings.minimalQuickFilterEnabled,
             )
@@ -501,10 +499,7 @@ class SearchViewModel @Inject constructor(
             settingsRepository.observeSettings().map { settings ->
                 SearchDisclosureState(
                     accepted = settings.legalDisclaimerAccepted,
-                    hasEnabledOnlineSearch = settings.streamingEnabled ||
-                        settings.soundCloudSearchEnabled ||
-                        settings.soulseekSearchEnabled ||
-                        settings.deezerArtistSearchEnabled,
+                    hasEnabledOnlineSearch = settings.hasPlayableOnlineSource,
                     soulseekFilterEnabled = settings.soulseekSearchEnabled && !settings.networking.isOffline,
                     soundCloudFilterEnabled = settings.soundCloudSearchEnabled && !settings.networking.isOffline,
                     youtubeMusicFilterEnabled = settings.streamingEnabled && !settings.networking.isOffline,
