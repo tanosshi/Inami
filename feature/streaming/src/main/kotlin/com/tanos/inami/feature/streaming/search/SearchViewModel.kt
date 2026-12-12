@@ -97,6 +97,7 @@ class SearchViewModel @Inject constructor(
     private val playStatsRepository: PlayStatsRepository,
     @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     private val lastFmRepositoryProvider: javax.inject.Provider<com.tanos.inami.data.LastFmRepository>,
+    private val connectivity: com.tanos.inami.network.http.ConnectivityMonitor,
 ) : ViewModel() {
     private val soulseekController = soulseekControllerSlot.getOrNull()
 
@@ -260,41 +261,63 @@ class SearchViewModel @Inject constructor(
         return copy(tracks = tracks.filterNot { it.soulseekItem?.username?.lowercase() in hidden })
     }
 
+    private val prefetchJobs = HashMap<String, Job>()
+    @Volatile private var prefetchHead: String? = null
+    @Volatile private var prefetchUnmetered = false
+
+    /**
+     * Resolves the rows on top. A row still on top keeps its running resolve; only rows that left are cancelled,
+     * so a reshuffle never throws away a request already sent. Called from one collector only.
+     */
+    private fun prefetchTop(scope: kotlinx.coroutines.CoroutineScope, tracks: List<RemoteTrack>, unmetered: Boolean) {
+        val wanted = tracks.associateBy { "${it.backend}:${it.sourceId}" }
+        prefetchHead = wanted.keys.firstOrNull()
+        prefetchUnmetered = unmetered
+        prefetchJobs.keys.retainAll { key ->
+            val keep = key in wanted
+            if (!keep) prefetchJobs[key]?.cancel()
+            keep
+        }
+        wanted.forEach { (key, track) ->
+            if (key in prefetchJobs) return@forEach
+            prefetchJobs[key] = scope.launch {
+                try {
+                    val resolved = streamingRepository.prefetchToSpec(track)
+                    if (track.artist == null && resolved is InamiResult.Success &&
+                        !resolved.data.artist.equals("Unknown", ignoreCase = true)
+                    ) {
+                        discoveredArtists.update { it + (track.sourceId to resolved.data.artist) }
+                    }
+                    if (resolved is InamiResult.Success && prefetchUnmetered && prefetchHead == key) {
+                        playerController.preloadStreamHead(resolved.data)
+                    }
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    Unit
+                }
+            }
+        }
+    }
+
     private val observedPhase: Flow<SearchPhase> = flow {
         coroutineScope {
             launch {
-                combine(phase, advancedSearchSettings) { current, advanced ->
-                    (current as? SearchPhase.Results)?.tracks
+                val prefetchScope = this
+                // and never download its opening.
+                combine(phase, advancedSearchSettings, connectivity.isUnmetered) { current, advanced, unmetered ->
+                    val count = if (unmetered) advanced.resolveAmount else minOf(advanced.resolveAmount, METERED_PRERESOLVE_COUNT)
+                    val tracks = (current as? SearchPhase.Results)?.tracks
                         .orEmpty()
                         .asSequence()
                         .filter { it.backend != StreamSource.SOULSEEK }
-                        .take(advanced.resolveAmount)
+                        .take(count)
                         .toList()
+                    tracks to unmetered
                 }
-                    .distinctUntilChangedBy { tracks -> tracks.map { it.backend to it.sourceId } }
-                    .collectLatest { tracks ->
-                        coroutineScope {
-                            tracks.forEachIndexed { index, track ->
-                                launch {
-                                    try {
-                                        val resolved = streamingRepository.prefetchToSpec(track)
-                                        if (track.artist == null && resolved is InamiResult.Success &&
-                                            !resolved.data.artist.equals("Unknown", ignoreCase = true)
-                                        ) {
-                                            discoveredArtists.update { it + (track.sourceId to resolved.data.artist) }
-                                        }
-                                        if (index == 0 && resolved is InamiResult.Success) {
-                                            playerController.preloadStreamHead(resolved.data)
-                                        }
-                                    } catch (error: CancellationException) {
-                                        throw error
-                                    } catch (_: Exception) {
-                                        Unit
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    .distinctUntilChangedBy { (tracks, unmetered) -> tracks.map { it.backend to it.sourceId } to unmetered }
+                    .debounce(PRERESOLVE_SETTLE_MS)
+                    .collect { (tracks, unmetered) -> prefetchTop(prefetchScope, tracks, unmetered) }
             }
 
             var loadingSince: TimeMark? = null
@@ -934,6 +957,8 @@ class SearchViewModel @Inject constructor(
         const val TRACK_RESULT_LIMIT = 12
         const val PLAYLIST_RESULT_LIMIT = 8
         const val MAX_PRERESOLVE_COUNT = 24
+        const val METERED_PRERESOLVE_COUNT = 1
+        const val PRERESOLVE_SETTLE_MS = 1_000L
         const val STOP_TIMEOUT_MS = 5_000L
         const val RESOLVE_TIMEOUT_MS = 75_000L
         const val SEARCH_FAILURE_MESSAGE = "Search isn't available right now. Try again."

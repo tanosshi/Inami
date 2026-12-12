@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.os.Build
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -23,6 +24,10 @@ class ConnectivityMonitor @Inject constructor(
     private val manager = context.getSystemService(ConnectivityManager::class.java)
     private val _isConnected = MutableStateFlow(initialState())
     val isConnected: StateFlow<Boolean> = _isConnected.asStateFlow()
+    private val _isUnmetered = MutableStateFlow(initialUnmetered())
+
+    /** Wi-Fi or Ethernet (or a carrier plan Android marks unmetered). Unknown counts as metered. */
+    val isUnmetered: StateFlow<Boolean> = _isUnmetered.asStateFlow()
 
     @Volatile private var hasInternet = _isConnected.value
     @Volatile private var blocked = false
@@ -33,6 +38,7 @@ class ConnectivityMonitor @Inject constructor(
                 object : ConnectivityManager.NetworkCallback() {
                     override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                         hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        _isUnmetered.value = capabilities.isUnmetered()
                         publish()
                     }
 
@@ -44,6 +50,7 @@ class ConnectivityMonitor @Inject constructor(
                     override fun onLost(network: Network) {
                         hasInternet = false
                         blocked = false
+                        _isUnmetered.value = false
                         publish()
                     }
                 },
@@ -54,6 +61,16 @@ class ConnectivityMonitor @Inject constructor(
     private fun publish() {
         _isConnected.value = hasInternet && !blocked
     }
+
+    private fun initialUnmetered(): Boolean {
+        val cm = manager ?: return false
+        return runCatching { cm.getNetworkCapabilities(cm.activeNetwork)?.isUnmetered() == true }.getOrDefault(false)
+    }
+
+    private fun NetworkCapabilities.isUnmetered(): Boolean =
+        hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                hasCapability(NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED))
 
     private fun initialState(): Boolean {
         val cm = manager ?: return true

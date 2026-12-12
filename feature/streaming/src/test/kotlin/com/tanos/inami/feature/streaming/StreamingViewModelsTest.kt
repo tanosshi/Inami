@@ -147,6 +147,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -244,6 +245,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
         viewModel.uiState.launchIn(backgroundScope)
 
@@ -313,6 +315,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -331,6 +334,75 @@ class StreamingViewModelsTest {
 
         coVerify(exactly = 1) { streaming.prefetchToSpec(match { it.sourceId == primary.sourceId }) }
         coVerify(exactly = 0) { streaming.resolveToSpec(any()) }
+    }
+
+    @Test
+    fun `on mobile data only the first row is pre-resolved and its opening is not downloaded`() = runTest {
+        val settings = MutableStateFlow(
+            AppSettings(
+                streamingEnabled = true,
+                soulseekSearchEnabled = true,
+                newPipeResolveAmount = 4,
+            ),
+        )
+        val trackResults = MutableSharedFlow<InamiResult<List<RemoteTrack>>>()
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns trackResults
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+            coEvery { prefetchToSpec(any()) } returns InamiResult.Success(mockk(relaxed = true))
+        }
+        val music = mockk<MusicRepository> {
+            stubIdleLibrary()
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns settings
+        }
+        val soulseek = soulseekControllerMock {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            Optional.of(soulseek),
+            mockk(relaxed = true),
+            youtubeMusic,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(unmetered = false),
+        )
+        viewModel.uiState.launchIn(backgroundScope)
+        viewModel.onQueryChange("query")
+        advanceTimeBy(351)
+        runCurrent()
+
+        val primary = track()
+        trackResults.emit(InamiResult.Success(listOf(primary)))
+        runCurrent()
+        trackResults.emit(
+            InamiResult.Success(
+                listOf(primary, track().copy(sourceId = "second"), track().copy(sourceId = "third")),
+            ),
+        )
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { streaming.prefetchToSpec(any()) }
+        coVerify(exactly = 1) { streaming.prefetchToSpec(match { it.sourceId == primary.sourceId }) }
+        verify(exactly = 0) { player.preloadStreamHead(any()) }
     }
 
     @Test
@@ -372,6 +444,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
         viewModel.onQueryChange("query")
         advanceTimeBy(351)
@@ -436,6 +509,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
 
         viewModel.play(track)
@@ -495,6 +569,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
 
         viewModel.play(track)
@@ -572,6 +647,7 @@ class StreamingViewModelsTest {
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
             { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
         )
         viewModel.uiState.launchIn(backgroundScope)
         viewModel.onQueryChange("query")
@@ -630,3 +706,7 @@ private fun soulseekControllerMock(block: SoulseekDownloadController.() -> Unit 
         every { soulseekAccount } returns flowOf("me")
         block()
     }
+
+private fun unmeteredNetwork(unmetered: Boolean = true) = mockk<com.tanos.inami.network.http.ConnectivityMonitor> {
+    every { isUnmetered } returns MutableStateFlow(unmetered)
+}
