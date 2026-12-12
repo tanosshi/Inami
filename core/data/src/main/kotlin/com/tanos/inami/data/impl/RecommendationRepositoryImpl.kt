@@ -83,7 +83,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
 ) : RecommendationRepository {
     private val relatedTracks = relatedTracksSource.getOrNull()
 
-    /** A library seed costs a provider search per rail load; the answer holds for the session. */
     private val seedVideoIds = LruCache<String, String>(SEED_VIDEO_ID_CACHE_SIZE)
 
     @Volatile private var listeningGuardAtMs = 0L
@@ -103,7 +102,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         _songRadioState.value = SongRadioState.Building(seed)
         return radioRequestMutex.withLock {
             if (generation != radioGeneration.get()) return@withLock null
-            val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: musicSearchVideoId(seed)
+            val seedVideoId = seed.videoId ?: youtubeVideoId(seed.sourceUrl) ?: searchSeedVideoId(seed)
             val primary = seedVideoId?.let {
                 youtubeMusicRepository.startRadio(it, limit.coerceIn(1, MAX_RADIO_PAGE_SIZE))
             } ?: RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
@@ -307,10 +306,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             ?: RecommendationProviderResult.Failure(RecommendationFailure.EMPTY)
     }
 
-    /**
-     * The first page of the seed's radio, or, on a refresh, the next page the radio has not handed out yet:
-     * continuing while the current page holds too few songs the rail is allowed to show.
-     */
     private suspend fun radioPage(
         seedVideoId: String,
         limit: Int,
@@ -335,10 +330,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         return result
     }
 
-    /**
-     * Songs the user heard recently or dropped early again and again, as identity keys. Reads the play log once
-     * per [LISTENING_GUARD_TTL_MS] so a rail load with several seeds queries it a single time.
-     */
     private suspend fun listeningGuardKeys(): Set<String> {
         val now = System.currentTimeMillis()
         if (now - listeningGuardAtMs < LISTENING_GUARD_TTL_MS) return listeningGuardKeys
@@ -541,7 +532,6 @@ internal class RecommendationRepositoryImpl @Inject constructor(
         )
     }
 
-    /** A seed the stream search could not place: YouTube Music's own search, when an account is linked. */
     private suspend fun musicSearchVideoId(seed: RecommendationSeed): String? =
         youtubeMusicRepository.searchTrack("${seed.artist} ${seed.title}").getOrNull()
             ?.let { track -> track.youtubeInfo?.videoId ?: youtubeVideoId(track.sourceUrl) }
@@ -580,7 +570,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             ?: youtubeVideoId(track.sourceUrl)
 
     private suspend fun loadNewPipeFallback(seed: RecommendationSeed, limit: Int): RadioPage? {
-        val seedUrl = seed.sourceUrl
+        val seedUrl = seed.sourceUrl?.takeIf { youtubeVideoId(it) != null }
             ?: seed.videoId?.let { "https://www.youtube.com/watch?v=$it" }
             ?: return null
         return try {
