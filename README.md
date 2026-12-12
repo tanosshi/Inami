@@ -51,7 +51,7 @@ _Merging everything that's perfect together_
         <img src=".github/icons/feat-customization.svg" width="40" height="40" alt="">
       </picture><br/>
       <b>REALLY deep customization</b><br/>
-      Built around Material 3 Expressive with dynamic color palettes, custom player presets, widgets, and fluid spring animations.
+      With more than 90+ layout, lyric and theme controls, what more could you want?
     </td>
     <td width="50%" valign="top">
       <picture>
@@ -59,7 +59,7 @@ _Merging everything that's perfect together_
         <img src=".github/icons/feat-earbuds.svg" width="40" height="40" alt="">
       </picture><br/>
       <b>Better earbud control</b><br/>
-      Hands-free head gestures and ambient sound mixing built directly into the player.
+      Hands-free head gestures and ambient sound mixing for your comfort
     </td>
   </tr>
 </table>
@@ -99,7 +99,7 @@ Inami is released under the **GNU General Public License v3.0 (GPLv3)**. See the
 
 <br>
 <div align="center">
-  <img src=".github/kotlin.svg" alt="Kotlin" height="36" />
-  <img src=".github/android.svg" alt="Android" height="36" />
-  <img src=".github/material3.svg" alt="Material 3" height="36" />
+  <img src=".github/Kotlin.svg" alt="Kotlin" height="36" />
+  <img src=".github/Android.svg" alt="Android" height="36" />
+  <img src=".github/Material3.svg" alt="Material 3" height="36" />
 </div>
