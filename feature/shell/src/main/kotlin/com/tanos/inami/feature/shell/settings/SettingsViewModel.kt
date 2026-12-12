@@ -52,6 +52,8 @@ import com.tanos.inami.model.DefaultPlayerLayout
 import com.tanos.inami.model.PlayerLookPreset
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.toPlayerLook
+import com.tanos.inami.model.normalized
+import kotlinx.coroutines.sync.withLock
 import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.withPlayerLookOf
 import com.tanos.inami.model.PlayerActionPosition
@@ -332,21 +334,37 @@ class SettingsViewModel @Inject constructor(
 
     val lookSession: StateFlow<com.tanos.inami.model.PlayerLookSession> = lookSessionFlow.asStateFlow()
 
+    private val lookWriteFailedFlow = MutableStateFlow(false)
+
+    /** True after a look write failed and the editor rolled back; the screen shows it once, then clears it. */
+    val lookWriteFailed: StateFlow<Boolean> = lookWriteFailedFlow.asStateFlow()
+
+    fun clearLookWriteFailed() {
+        lookWriteFailedFlow.value = false
+    }
+
+    // Look writes run one at a time, each storing the newest session; main-thread only, like the session.
+    private val lookWriteMutex = kotlinx.coroutines.sync.Mutex()
+    private var pendingLookWrites = 0
+
     init {
         viewModelScope.launch {
             settings.collect { current ->
                 val look = current.toPlayerLook()
                 val session = lookSessionFlow.value
-                // value must not rewind an undo or a redo that has just landed.
-                if (session.look != look && !session.canUndo && !session.canRedo) {
-                    lookSessionFlow.value = session.copy(look = look)
+                if (pendingLookWrites > 0 || session.look == look) return@collect
+                lookSessionFlow.value = if (!session.canUndo && !session.canRedo) {
+                    com.tanos.inami.model.PlayerLookSession.startingAt(look)
+                } else {
+                    // Changed elsewhere (the seek style page, sync): undo must not rewind it.
+                    session.copy(look = look, history = emptyList(), future = emptyList(), coalesceKey = null)
                 }
             }
         }
     }
 
     fun editPlayerLook(transform: (com.tanos.inami.model.PlayerLookSnapshot) -> com.tanos.inami.model.PlayerLookSnapshot) =
-        writeLook { it.edit(transform = transform) }
+        writeLook { session -> session.edit { transform(it).normalized() } }
 
     fun undoPlayerLook() = writeLook { it.undo() }
 
@@ -360,47 +378,63 @@ class SettingsViewModel @Inject constructor(
 
     private fun writeLook(
         transform: (com.tanos.inami.model.PlayerLookSession) -> com.tanos.inami.model.PlayerLookSession,
-    ) = launchUpdate {
+    ) {
         val current = lookSessionFlow.value
         val next = transform(current)
-        if (next === current) return@launchUpdate
+        if (next === current) return
         lookSessionFlow.value = next
-        settingsRepository.updatePlayerLook { it.withPlayerLook(next.look) }
+        persistLook { if (lookSessionFlow.value === next) lookSessionFlow.value = current }
     }
 
-    fun applyPlayerLookSnapshot(look: com.tanos.inami.model.PlayerLookSnapshot) = launchUpdate {
+    private fun startLookSession(look: com.tanos.inami.model.PlayerLookSnapshot) {
         keepCustomLook()
-        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(look)
-        settingsRepository.updatePlayerLook { it.withPlayerLook(look) }
+        val previous = lookSessionFlow.value
+        val next = com.tanos.inami.model.PlayerLookSession.startingAt(look.normalized())
+        lookSessionFlow.value = next
+        persistLook { if (lookSessionFlow.value === next) lookSessionFlow.value = previous }
     }
+
+    private fun persistLook(rollback: () -> Unit) {
+        pendingLookWrites++
+        viewModelScope.launch {
+            val stored = lookWriteMutex.withLock {
+                withContext(NonCancellable) {
+                    val look = lookSessionFlow.value.look
+                    runCatching { settingsRepository.updatePlayerLook { it.withPlayerLook(look) } }.isSuccess
+                }
+            }
+            pendingLookWrites--
+            if (!stored) {
+                rollback()
+                lookWriteFailedFlow.value = true
+            }
+        }
+    }
+
+    private val liveLookSettings: AppSettings
+        get() = settings.value.withPlayerLook(lookSessionFlow.value.look)
+
+    fun applyPlayerLookSnapshot(look: com.tanos.inami.model.PlayerLookSnapshot) = startLookSession(look)
 
     fun restorePlayerLook(snapshot: AppSettings) = launchUpdate {
         settingsRepository.updatePlayerLook { it.withPlayerLookOf(snapshot) }
     }
 
-    fun applyPlayerLookPreset(preset: PlayerLookPreset) = launchUpdate {
-        keepCustomLook()
-        lookSessionFlow.value =
-            com.tanos.inami.model.PlayerLookSession.startingAt(preset.applyTo(settings.value).toPlayerLook())
-        settingsRepository.updatePlayerLook(preset::applyTo)
+    fun applyPlayerLookPreset(preset: PlayerLookPreset) =
+        startLookSession(preset.applyTo(liveLookSettings).toPlayerLook())
+
+    fun applySavedPlayerLook(saved: com.tanos.inami.model.SavedPlayerLook) = startLookSession(saved.look)
+
+    fun resetPlayerLook() = startLookSession(AppSettings().toPlayerLook())
+
+    fun saveCurrentPlayerLook(name: String) = launchUpdate {
+        // Waits out queued writes so the saved copy is the look on screen, never a stale stored one.
+        val look = lookWriteMutex.withLock { lookSessionFlow.value.look }
+        storeSavedLook(name, look)
     }
 
-    fun applySavedPlayerLook(saved: com.tanos.inami.model.SavedPlayerLook) = launchUpdate {
-        keepCustomLook()
-        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(saved.look)
-        settingsRepository.updatePlayerLook { it.withPlayerLook(saved.look) }
-    }
-
-    fun resetPlayerLook() = launchUpdate {
-        keepCustomLook()
-        val fresh = AppSettings()
-        lookSessionFlow.value = com.tanos.inami.model.PlayerLookSession.startingAt(fresh.toPlayerLook())
-        settingsRepository.updatePlayerLook { it.withPlayerLookOf(fresh) }
-    }
-
-    fun saveCurrentPlayerLook(name: String) = saveLook(name, settings.value.toPlayerLook())
-
-    fun importPlayerLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) = saveLook(name, look)
+    fun importPlayerLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) =
+        launchUpdate { storeSavedLook(name, look.normalized()) }
 
     fun renameSavedPlayerLook(id: String, name: String) = launchUpdate {
         val trimmed = name.trim().take(com.tanos.inami.model.SAVED_PLAYER_LOOK_NAME_MAX)
@@ -415,19 +449,22 @@ class SettingsViewModel @Inject constructor(
         settingsRepository.updateSavedPlayerLooks { looks -> looks.filterNot { it.id == id } }
     }
 
-    private fun saveLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) = launchUpdate {
+    private suspend fun storeSavedLook(name: String, look: com.tanos.inami.model.PlayerLookSnapshot) {
         val trimmed = name.trim().take(com.tanos.inami.model.SAVED_PLAYER_LOOK_NAME_MAX)
-        if (trimmed.isEmpty()) return@launchUpdate
-        settingsRepository.updateSavedPlayerLooks { looks ->
-            val replaced = looks.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
-            val saved = com.tanos.inami.model.SavedPlayerLook(
-                id = replaced?.id ?: java.util.UUID.randomUUID().toString(),
-                name = trimmed,
-                look = look,
-                savedAtMs = System.currentTimeMillis(),
-            )
-            listOf(saved) + looks.filterNot { it.id == saved.id }
-        }
+        if (trimmed.isEmpty()) return
+        val stored = runCatching {
+            settingsRepository.updateSavedPlayerLooks { looks ->
+                val replaced = looks.firstOrNull { it.name.equals(trimmed, ignoreCase = true) }
+                val saved = com.tanos.inami.model.SavedPlayerLook(
+                    id = replaced?.id ?: java.util.UUID.randomUUID().toString(),
+                    name = trimmed,
+                    look = look,
+                    savedAtMs = System.currentTimeMillis(),
+                )
+                listOf(saved) + looks.filterNot { it.id == saved.id }
+            }
+        }.isSuccess
+        if (!stored) lookWriteFailedFlow.value = true
     }
 
     fun clearSavedPlayerLooks() = launchUpdate {
@@ -435,7 +472,7 @@ class SettingsViewModel @Inject constructor(
     }
 
     private fun keepCustomLook() {
-        val current = settings.value
+        val current = liveLookSettings
         val known = PlayerLookPreset.detect(current) != null || current.savedPlayerLooks.any { it.matches(current) }
         if (!known) customLook.value = current
     }
@@ -471,6 +508,9 @@ class SettingsViewModel @Inject constructor(
 
     fun setTabIndicatorStyle(style: TabIndicatorStyle) =
         launchUpdate { settingsRepository.setTabIndicatorStyle(style) }
+
+    fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =
+        launchUpdate { settingsRepository.setNavRailSide(side) }
 
     fun setNavMode(mode: com.tanos.inami.model.NavMode) =
         launchUpdate { settingsRepository.setNavMode(mode) }
@@ -508,9 +548,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setScrobblingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setScrobblingEnabled(enabled) }
-
-    fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =
-        launchUpdate { settingsRepository.setNavRailSide(side) }
 
     fun setReplaceSettingsWithProfile(enabled: Boolean) =
         launchUpdate { settingsRepository.setReplaceSettingsWithProfile(enabled) }

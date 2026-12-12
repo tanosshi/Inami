@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -78,6 +80,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.tanos.inami.model.PlayButtonStyle
+import com.tanos.inami.model.TransportIconStyle
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -322,7 +325,7 @@ internal fun AppleTransportRow(
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
-    seekGlyphs: Boolean,
+    icons: TransportIconStyle,
     playStyle: PlayButtonStyle,
     shapeCorner: Dp = 36.dp,
     shapeWide: Boolean = false,
@@ -330,14 +333,19 @@ internal fun AppleTransportRow(
     endAction: (@Composable () -> Unit)? = null,
 ) {
     val haptic = LocalHapticController.current
+    val seekTen = icons == TransportIconStyle.SEEK_10
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
         startAction?.invoke()
         TransportGlyph(
-            icon = if (seekGlyphs) ReferenceIcons.Previous else Icons.Rounded.SkipPrevious,
-            label = "Previous",
-            size = 40.dp,
+            icon = when (icons) {
+                TransportIconStyle.SEEK -> ReferenceIcons.Previous
+                TransportIconStyle.SEEK_10 -> Icons.Rounded.Replay10
+                TransportIconStyle.SKIP -> Icons.Rounded.SkipPrevious
+            },
+            label = if (seekTen) "Back 10 seconds" else "Previous",
+            size = if (seekTen) 34.dp else 40.dp,
             touch = 56.dp,
-            heightScale = 0.85f,
+            heightScale = if (seekTen) 1f else 0.85f,
             enabled = previousEnabled,
         ) {
             haptic.raindropSplashClean()
@@ -359,11 +367,15 @@ internal fun AppleTransportRow(
             )
         }
         TransportGlyph(
-            icon = if (seekGlyphs) ReferenceIcons.Next else Icons.Rounded.SkipNext,
-            label = "Next",
-            size = 40.dp,
+            icon = when (icons) {
+                TransportIconStyle.SEEK -> ReferenceIcons.Next
+                TransportIconStyle.SEEK_10 -> Icons.Rounded.Forward10
+                TransportIconStyle.SKIP -> Icons.Rounded.SkipNext
+            },
+            label = if (seekTen) "Forward 10 seconds" else "Next",
+            size = if (seekTen) 34.dp else 40.dp,
             touch = 56.dp,
-            heightScale = 0.85f,
+            heightScale = if (seekTen) 1f else 0.85f,
             enabled = nextEnabled,
         ) {
             haptic.raindropSplashClean()

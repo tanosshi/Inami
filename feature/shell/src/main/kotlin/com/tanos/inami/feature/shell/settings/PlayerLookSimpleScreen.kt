@@ -5,7 +5,6 @@
 
 package com.tanos.inami.feature.shell.settings
 
-import android.content.res.Configuration
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -70,7 +69,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -87,6 +85,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -98,6 +100,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -126,16 +129,24 @@ private val WidePanelMax = 480.dp
 private const val WidePanelShare = 0.52f
 private val ShortHeight = 700.dp
 
-internal val ReferenceWidth = 360.dp
-internal val ReferenceHeight = 780.dp
+/** The player always fills the window, so previews are laid out at this device's own window size and orientation. */
+@Composable
+internal fun playerReferenceSize(): DpSize {
+    val configuration = LocalConfiguration.current
+    return DpSize(configuration.screenWidthDp.dp, configuration.screenHeightDp.dp)
+}
+
+internal val DpSize.isLandscape: Boolean get() = width > height
 
 private val PreviewMinHeight = 160.dp
 private val PreviewMaxWidth = 280.dp
+private val WidePortraitPreviewMax = 460.dp
 private val TopicContentHeight = 288.dp
 private val ShortTopicContentHeight = 224.dp
 
 private const val PulseMillis = 1_200L
 private const val StillSettleMillis = 220L
+private const val StillScale = 0.25f
 
 private const val PreviewTitle = "The Disappearance"
 private const val PreviewArtist = "Hatsune Miku"
@@ -369,7 +380,8 @@ internal fun PlayerLookSimpleScreen(
         val keys = choices.mapTo(HashSet()) { it.key }
         thumbs.keys.retainAll(keys)
     }
-    LaunchedEffect(artworkUri) { thumbs.clear() }
+    val stillShape = playerReferenceSize()
+    LaunchedEffect(artworkUri, stillShape) { thumbs.clear() }
 
     val vendor = look.uiPreset != UiPreset.DEFAULT
     val lyricsFirst = !vendor &&
@@ -391,6 +403,12 @@ internal fun PlayerLookSimpleScreen(
             val wide = windowWidth >= WideBreakpoint
             val short = windowHeight < ShortHeight
             val metrics = if (short) SimpleMetrics.Short else SimpleMetrics.Regular
+            val landscapePlayer = playerReferenceSize().isLandscape
+            val previewMaxWidth = when {
+                landscapePlayer -> Dp.Unspecified
+                wide -> WidePortraitPreviewMax
+                else -> PreviewMaxWidth
+            }
             val preview: @Composable (Modifier) -> Unit = { previewModifier ->
                 Box(previewModifier, contentAlignment = Alignment.Center) {
                     LookPreview(
@@ -401,7 +419,7 @@ internal fun PlayerLookSimpleScreen(
                         highlight = pulse?.target,
                         frameRing = pulse != null && pulse?.target == null,
                         ringToken = pulse?.token ?: 0,
-                        modifier = Modifier.fillMaxHeight().widthIn(max = if (wide) 460.dp else PreviewMaxWidth),
+                        modifier = Modifier.fillMaxHeight().widthIn(max = previewMaxWidth),
                     )
                 }
             }
@@ -819,32 +837,23 @@ internal fun LookPreview(
     frameRing: Boolean = false,
     ringToken: Int = 0,
 ) {
-    val reference = remember {
-        Configuration().apply {
-            screenWidthDp = ReferenceWidth.value.toInt()
-            screenHeightDp = ReferenceHeight.value.toInt()
-            orientation = Configuration.ORIENTATION_PORTRAIT
-        }
-    }
-    CompositionLocalProvider(LocalConfiguration provides reference) {
-        PreviewFrame(
-            look = look,
-            settings = settings.withPlayerLook(look),
-            title = PreviewTitle,
-            artist = PreviewArtist,
-            artworkUri = artworkUri,
-            palette = palette,
-            playing = true,
-            outline = null,
-            frameFallback = false,
-            highlight = highlight,
-            frameRing = frameRing,
-            ringToken = ringToken,
-            zoom = false,
-            onTarget = {},
-            modifier = modifier,
-        )
-    }
+    PreviewFrame(
+        look = look,
+        settings = settings.withPlayerLook(look),
+        title = PreviewTitle,
+        artist = PreviewArtist,
+        artworkUri = artworkUri,
+        palette = palette,
+        playing = true,
+        outline = null,
+        frameFallback = false,
+        highlight = highlight,
+        frameRing = frameRing,
+        ringToken = ringToken,
+        zoom = false,
+        onTarget = {},
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -853,36 +862,32 @@ private fun LookStillContent(
     settings: AppSettings,
     artworkUri: String?,
     palette: ArtworkPalette?,
+    reference: DpSize,
 ) {
-    val reference = remember {
-        Configuration().apply {
-            screenWidthDp = ReferenceWidth.value.toInt()
-            screenHeightDp = ReferenceHeight.value.toInt()
-            orientation = Configuration.ORIENTATION_PORTRAIT
-        }
-    }
-    CompositionLocalProvider(LocalConfiguration provides reference) {
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-            if (look.uiPreset == UiPreset.DEFAULT) {
-                PlayerLookPreviewHost(
-                    look = look,
-                    title = PreviewTitle,
-                    artist = PreviewArtist,
-                    artworkUri = artworkUri,
-                    palette = palette,
-                    playing = true,
-                    onTarget = {},
-                    availableHeightDp = ReferenceHeight.value,
-                )
-            } else {
-                VendorPlayerPreview(
-                    settings = settings.withPlayerLook(look),
-                    songTitle = PreviewTitle,
-                    songArtist = PreviewArtist,
-                    artworkUri = artworkUri,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        if (look.uiPreset == UiPreset.DEFAULT) {
+            PlayerLookPreviewHost(
+                look = look,
+                title = PreviewTitle,
+                artist = PreviewArtist,
+                artworkUri = artworkUri,
+                palette = palette,
+                playing = true,
+                onTarget = {},
+                availableHeightDp = reference.height.value,
+                landscape = reference.isLandscape,
+                animationSpeed = settings.animationSpeed,
+                ambienceInPlayer = settings.ambience.showInPlayer,
+                progressBarStateStyles = settings.progressBarStateStyles,
+            )
+        } else {
+            VendorPlayerPreview(
+                settings = settings.withPlayerLook(look),
+                songTitle = PreviewTitle,
+                songArtist = PreviewArtist,
+                artworkUri = artworkUri,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 }
@@ -900,18 +905,26 @@ private fun LookStillRenderer(
     onRendered: (ImageBitmap?) -> Unit,
 ) {
     val layer = rememberGraphicsLayer()
+    val reference = playerReferenceSize()
     Box(
         modifier = Modifier
-            .requiredSize(ReferenceWidth, ReferenceHeight)
+            .requiredSize(reference)
             .graphicsLayer { alpha = 0f }
             .drawWithContent {
-                layer.record { this@drawWithContent.drawContent() }
+                // Recorded at tile scale: a full-size still per look costs ~10 MB, this one well under 1 MB.
+                val stillSize = IntSize(
+                    (size.width * StillScale).roundToInt().coerceAtLeast(1),
+                    (size.height * StillScale).roundToInt().coerceAtLeast(1),
+                )
+                layer.record(stillSize) {
+                    scale(StillScale, StillScale, pivot = Offset.Zero) { this@drawWithContent.drawContent() }
+                }
                 drawLayer(layer)
             },
     ) {
-        LookStillContent(look = choice.look, settings = settings, artworkUri = artworkUri, palette = palette)
+        LookStillContent(look = choice.look, settings = settings, artworkUri = artworkUri, palette = palette, reference = reference)
     }
-    LaunchedEffect(choice.key, choice.look, artworkUri) {
+    LaunchedEffect(choice.key, choice.look, artworkUri, reference) {
         withFrameNanos {}
         delay(StillSettleMillis)
         withFrameNanos {}

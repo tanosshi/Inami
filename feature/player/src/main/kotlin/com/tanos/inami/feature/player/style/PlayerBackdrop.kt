@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,7 +44,40 @@ import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerStyle
 
 @Immutable
-internal data class BackdropColors(val edges: List<Color>, val deep: Color, val accent: Color)
+internal data class BackdropColors(
+    val edges: List<Color>,
+    val deep: Color,
+    val accent: Color,
+    /** Brightest sampled artwork colour as relative luminance (0..1), before any deepening. */
+    val artLuminance: Float = 0f,
+)
+
+/**
+ * The least dim, in whole percent, that keeps the player's white text at 4.5:1 and its 62% secondary ink at 3:1 over
+ * blurred art of [artLuminance] under the backdrop's mid scrim stop. Blur alone never makes white art readable.
+ */
+internal fun readableDimFloor(artLuminance: Float): Int {
+    if (artLuminance <= 0.18f) return 0
+    for (percent in 0..MAX_READABLE_DIM_FLOOR) {
+        val transmission = (1f - BlurMidScrim) * (1f - percent / 100f)
+        val background = artLuminance * linearize(transmission)
+        val secondary = linearize(SecondaryInk + (1f - SecondaryInk) * delinearize(background))
+        if (contrast(1f, background) >= 4.5f && contrast(secondary, background) >= 3f) return percent
+    }
+    return MAX_READABLE_DIM_FLOOR
+}
+
+private fun linearize(c: Float): Float =
+    if (c <= 0.04045f) c / 12.92f else Math.pow(((c + 0.055f) / 1.055f).toDouble(), 2.4).toFloat()
+
+private fun delinearize(l: Float): Float =
+    if (l <= 0.0031308f) l * 12.92f else (1.055f * Math.pow(l.toDouble(), 1 / 2.4).toFloat() - 0.055f)
+
+private fun contrast(a: Float, b: Float): Float = (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+
+private const val BlurMidScrim = 0.48f
+private const val SecondaryInk = 0.62f
+private const val MAX_READABLE_DIM_FLOOR = 60
 
 @Composable
 internal fun rememberBackdropColors(palette: ArtworkPalette?): BackdropColors {
@@ -60,6 +94,7 @@ internal fun rememberBackdropColors(palette: ArtworkPalette?): BackdropColors {
             edges = edges ?: listOf(fallbackEdge, fallbackEdge, fallbackEdge),
             deep = palette?.deepColor?.let { Color(it).deepened(DeepMaxLuminance) } ?: lerp(seed, Color.Black, 0.86f),
             accent = palette?.accentColor?.let(::Color) ?: seed,
+            artLuminance = palette?.edgeColors?.maxOfOrNull { Color(it).luminance() } ?: 0f,
         )
     }
     return BackdropColors(
@@ -70,6 +105,7 @@ internal fun rememberBackdropColors(palette: ArtworkPalette?): BackdropColors {
         ),
         deep = animated(target.deep, "backdropDeep"),
         accent = animated(target.accent, "backdropAccent"),
+        artLuminance = target.artLuminance,
     )
 }
 
@@ -90,7 +126,8 @@ internal fun PlayerBackdropLayer(
     val heroAlpha by animateFloatAsState(if (fullBleed && !focusLyrics) 1f else 0f, InamiMotion.current.effects(), label = "heroAlpha")
     val heroBlur by animateDpAsState(if (focusLyrics) 32.dp else 0.dp, InamiMotion.current.effects(), label = "heroBlur")
     val veil by animateFloatAsState(if (focusLyrics) 1f else 0f, InamiMotion.current.effects(), label = "lyricsVeil")
-    val dim = style.dimPercent / 100f
+    val readableDim = if (style.backdrop == PlayerBackdrop.BLUR) maxOf(style.dimPercent, readableDimFloor(colors.artLuminance)) else style.dimPercent
+    val dim by animateFloatAsState(readableDim / 100f, InamiMotion.current.effects(), label = "backdropDim")
     val veilStrength = if (style.backdrop == PlayerBackdrop.FLUID) 0.4f else 1f
     val heroFade = style.coverFadePercent / 100f
     val composeBlur = isProgressiveBlurAvailable()

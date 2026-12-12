@@ -108,6 +108,9 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.UiPreset
 
 private val LookCardWidth = 140.dp
+private val LookCardMaxWidth = 320.dp
+private const val LookCardMaxShare = 0.62f
+private val SimpleLyricSizes = setOf(85, 115, 140)
 private val LookCardCorner = 16.dp
 private val LookCardSelectedCorner = 8.dp
 private val LookCardPadding = 6.dp
@@ -134,12 +137,19 @@ internal fun LookTopic(
     onSelect: (LookChoice) -> Unit,
 ) {
     val chosen = choices.firstOrNull { it.key == chosenKey }
+    val reference = playerReferenceSize()
     Column(Modifier.fillMaxSize()) {
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             val labelHeight = 20.dp
-            val cardHeight = (maxHeight - 16.dp).coerceIn(140.dp, 318.dp)
-            val imageHeight = (cardHeight - labelHeight - LookCardPadding * 3).coerceAtLeast(70.dp)
-            val imageWidth = minOf(LookCardWidth - LookCardPadding * 2, imageHeight * (ReferenceWidth / ReferenceHeight))
+            val aspect = reference.width / reference.height
+            val roomHeight = (maxHeight - 16.dp).coerceIn(140.dp, 318.dp)
+            val roomImageHeight = (roomHeight - labelHeight - LookCardPadding * 3).coerceAtLeast(70.dp)
+            // Stills keep the device's own shape: narrow cards on a phone, wide ones on a landscape tablet.
+            val cardWidth = (roomImageHeight * aspect + LookCardPadding * 2)
+                .coerceIn(LookCardWidth, minOf(maxWidth * LookCardMaxShare, LookCardMaxWidth))
+            val imageWidth = minOf(cardWidth - LookCardPadding * 2, roomImageHeight * aspect)
+            val imageHeight = minOf(roomImageHeight, imageWidth / aspect)
+            val cardHeight = imageHeight + labelHeight + LookCardPadding * 3
             val chosenIndex = choices.indexOfFirst { it.key == chosenKey }
             val state = rememberCarouselState(initialItem = maxOf(0, chosenIndex - 1)) { choices.size }
             var tappedKey by remember { mutableStateOf<String?>(null) }
@@ -149,7 +159,7 @@ internal fun LookTopic(
             }
             HorizontalMultiBrowseCarousel(
                 state = state,
-                preferredItemWidth = LookCardWidth,
+                preferredItemWidth = cardWidth,
                 itemSpacing = 8.dp,
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp),
                 modifier = Modifier.fillMaxWidth().height(cardHeight + 16.dp).padding(vertical = 8.dp),
@@ -159,6 +169,7 @@ internal fun LookTopic(
                         choice = choice,
                         position = "${index + 1} of ${choices.size}",
                         selected = choice.key == chosenKey,
+                        cardWidth = cardWidth,
                         imageWidth = imageWidth,
                         imageHeight = imageHeight,
                         labelHeight = labelHeight,
@@ -204,6 +215,7 @@ private fun LookCard(
     choice: LookChoice,
     position: String,
     selected: Boolean,
+    cardWidth: Dp,
     imageWidth: Dp,
     imageHeight: Dp,
     labelHeight: Dp,
@@ -229,7 +241,7 @@ private fun LookCard(
         shape = RoundedCornerShape(corner),
         color = container,
         modifier = modifier
-            .width(LookCardWidth)
+            .width(cardWidth)
             .fillMaxHeight()
             .semantics {
                 role = Role.RadioButton
@@ -648,7 +660,17 @@ internal fun coverGroups(
                                 },
                                 art = { LyricSizeMini(percent) },
                             )
-                        },
+                        } + listOfNotNull(
+                            // A size set in Advanced stays visible as its own tile instead of nothing being selected.
+                            look.playerOneLineLyricsFontScalePercent.takeIf { it !in SimpleLyricSizes }?.let { percent ->
+                                TileSpec(
+                                    label = "$percent%",
+                                    selected = true,
+                                    apply = {},
+                                    art = { LyricSizeMini(percent) },
+                                )
+                            },
+                        ),
                     ),
                 )
             } else {

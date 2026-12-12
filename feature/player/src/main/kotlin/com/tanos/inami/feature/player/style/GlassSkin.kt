@@ -219,6 +219,8 @@ internal fun GlassMainControls(
     shapeWide: Boolean = false,
     previousIcon: ImageVector = Icons.Filled.SkipPrevious,
     nextIcon: ImageVector = Icons.Filled.SkipNext,
+    previousLabel: String = "Previous",
+    nextLabel: String = "Next",
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
 ) {
@@ -238,15 +240,15 @@ internal fun GlassMainControls(
         ) {
             startAction?.invoke()
             if (bare) {
-                GlassGlyphButton(previousIcon, "Previous", 42.dp, enabled = hasPrevious) { haptic.raindropSplashClean(); onPrevious() }
+                GlassGlyphButton(previousIcon, previousLabel, 42.dp, enabled = hasPrevious) { haptic.raindropSplashClean(); onPrevious() }
             } else {
-                GlassCircleButton(previousIcon, "Previous", { haptic.raindropSplashClean(); onPrevious() }, size = side, iconSize = 28.dp, enabled = hasPrevious)
+                GlassCircleButton(previousIcon, previousLabel, { haptic.raindropSplashClean(); onPrevious() }, size = side, iconSize = 28.dp, enabled = hasPrevious)
             }
             GlassPlayButton(isPlaying, isBuffering, onPlayPause, playStyle, pillWidth, shapeCorner, shapeWide)
             if (bare) {
-                GlassGlyphButton(nextIcon, "Next", 42.dp, enabled = hasNext) { haptic.raindropSplashClean(); onNext() }
+                GlassGlyphButton(nextIcon, nextLabel, 42.dp, enabled = hasNext) { haptic.raindropSplashClean(); onNext() }
             } else {
-                GlassCircleButton(nextIcon, "Next", { haptic.raindropSplashClean(); onNext() }, size = side, iconSize = 28.dp, enabled = hasNext)
+                GlassCircleButton(nextIcon, nextLabel, { haptic.raindropSplashClean(); onNext() }, size = side, iconSize = 28.dp, enabled = hasNext)
             }
             endAction?.invoke()
         }

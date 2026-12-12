@@ -70,7 +70,6 @@ private val LocalLookGroupBounds = androidx.compose.runtime.staticCompositionLoc
 
 internal val LocalLookBottomInset = androidx.compose.runtime.compositionLocalOf { 0.dp }
 
-internal val LocalLookSliderDrag = androidx.compose.runtime.staticCompositionLocalOf<(Boolean) -> Unit> { {} }
 
 /** What the editor writes: one change callback for the whole screen instead of one per switch. */
 internal class LookEditor(
@@ -135,7 +134,7 @@ internal fun LookItem(
 }
 
 @Composable
-private fun RowTitle(title: String, modified: Boolean, onReset: (() -> Unit)?, enabled: Boolean = true) {
+internal fun RowTitle(title: String, modified: Boolean, onReset: (() -> Unit)?, enabled: Boolean = true) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             title,
@@ -349,7 +348,6 @@ internal fun LookSlider(
         range.first.toFloat()..range.last.toFloat(),
         detents = if (steps > 0) steps + 1 else 20,
     )
-    val onDrag = LocalLookSliderDrag.current
     LookItem(modifier) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -362,7 +360,6 @@ internal fun LookSlider(
         Slider(
             value = dragging ?: value.toFloat(),
             onValueChange = {
-                if (dragging == null) onDrag(true)
                 ticks(it)
                 dragging = it
                 onPreview(it.roundToInt())
@@ -370,11 +367,12 @@ internal fun LookSlider(
             onValueChangeFinished = {
                 val raw = dragging?.roundToInt()
                 if (raw != null) {
-                    val snapped = if (defaultValue != null && abs(raw - defaultValue) <= 2) defaultValue else raw
+                    // A light magnet on wide continuous ranges only; stepped and short ranges keep every value reachable.
+                    val magnet = if (steps == 0) (range.last - range.first) / 60 else 0
+                    val snapped = if (defaultValue != null && abs(raw - defaultValue) <= magnet) defaultValue else raw
                     released = true
                     onCommit(snapped)
                 }
-                onDrag(false)
             },
             valueRange = range.first.toFloat()..range.last.toFloat(),
             steps = steps,

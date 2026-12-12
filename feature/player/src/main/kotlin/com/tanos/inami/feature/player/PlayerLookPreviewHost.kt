@@ -30,7 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.tanos.inami.app.BackendUiPolicy
 import com.tanos.inami.app.LocalBackendUiPolicy
+import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.ArtworkPalette
+import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.LyricLine
 import com.tanos.inami.model.PlaybackState
 import com.tanos.inami.model.PlayerActionPosition
@@ -112,6 +114,9 @@ fun PlayerLookPreviewHost(
     availableHeightDp: Float = 640f,
     landscape: Boolean = false,
     onRegion: (PlayerPreviewTarget, Rect) -> Unit = { _, _ -> },
+    animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
+    ambienceInPlayer: Boolean = true,
+    progressBarStateStyles: ProgressBarStateStyles = ProgressBarStateStyles(),
 ) {
     val song = remember(title, artist, artworkUri) {
         Song(
@@ -190,7 +195,7 @@ fun PlayerLookPreviewHost(
             showRepeat = look.playerShowRepeat,
             showLike = look.playerShowLike,
             autoArtworkFallback = look.playerBottomPrefAutoArtworkFallback,
-            showAmbience = look.playerAmbiencePosition != PlayerActionPosition.HIDDEN,
+            showAmbience = ambienceInPlayer && look.playerAmbiencePosition != PlayerActionPosition.HIDDEN,
             ambiencePosition = look.playerAmbiencePosition,
             onOpenAmbience = { onTarget(PlayerPreviewTarget.ACTIONS) },
             topBarStyle = look.playerTopBarStyle,
@@ -214,7 +219,8 @@ fun PlayerLookPreviewHost(
             actionOrder = look.playerActionOrder,
             landscape = landscape,
             availableHeightDp = availableHeightDp,
-            animationSpeed = look.vendorAnimationSpeed,
+            animationSpeed = animationSpeed,
+            progressBarStateStyles = progressBarStateStyles,
             waveform = waveform,
             style = look.playerStyle,
             palette = palette,

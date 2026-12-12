@@ -97,6 +97,13 @@ internal fun PlayerActionPosition.supportsOrdering(): Boolean = when (this) {
 internal fun PlayerActionPosition.isTransportSide(): Boolean =
     this == PlayerActionPosition.TRANSPORT_START || this == PlayerActionPosition.TRANSPORT_END
 
+/** The board row that shows an action: both title sides share one row, both play sides share another. */
+internal fun PlayerActionPosition.boardSlot(): PlayerActionPosition = when (this) {
+    PlayerActionPosition.TRACK_INFO_START -> PlayerActionPosition.TRACK_INFO
+    PlayerActionPosition.TRANSPORT_END -> PlayerActionPosition.TRANSPORT_START
+    else -> this
+}
+
 internal val BoardSlots: List<PlayerActionPosition> = listOf(
     PlayerActionPosition.TOP_BAR,
     PlayerActionPosition.TRACK_INFO,
@@ -126,7 +133,7 @@ internal fun PlayerLookSnapshot.isActionOn(action: PlayerCustomAction): Boolean 
     PlayerCustomAction.AMBIENCE -> true
 }
 
-internal fun PlayerLookSnapshot.withActionEnabled(action: PlayerCustomAction, enabled: Boolean): PlayerLookSnapshot =
+private fun PlayerLookSnapshot.withFlag(action: PlayerCustomAction, enabled: Boolean): PlayerLookSnapshot =
     when (action) {
         PlayerCustomAction.LIKE -> copy(playerShowLike = enabled)
         PlayerCustomAction.SLEEP_TIMER -> copy(playerTopShowSleepTimer = enabled)
@@ -138,18 +145,8 @@ internal fun PlayerLookSnapshot.withActionEnabled(action: PlayerCustomAction, en
         PlayerCustomAction.AMBIENCE -> this
     }
 
-internal fun PlayerLookSnapshot.effectivePositionOf(action: PlayerCustomAction): PlayerActionPosition =
-    if (isActionOn(action)) positionOf(action) else PlayerActionPosition.HIDDEN
-
-/**
- * Puts [action] in [position]. A transport side draws one action each, so an action already there moves to
- * the bottom row instead of silently disappearing.
- */
-internal fun PlayerLookSnapshot.withPosition(
-    action: PlayerCustomAction,
-    position: PlayerActionPosition,
-): PlayerLookSnapshot {
-    val moved = when (action) {
+private fun PlayerLookSnapshot.withRawPosition(action: PlayerCustomAction, position: PlayerActionPosition): PlayerLookSnapshot =
+    when (action) {
         PlayerCustomAction.LIKE -> copy(playerLikePosition = position)
         PlayerCustomAction.SLEEP_TIMER -> copy(playerSleepTimerPosition = position)
         PlayerCustomAction.LYRICS -> copy(playerLyricsPosition = position)
@@ -159,9 +156,58 @@ internal fun PlayerLookSnapshot.withPosition(
         PlayerCustomAction.COMMENTS -> copy(playerCommentsPosition = position)
         PlayerCustomAction.AMBIENCE -> copy(playerAmbiencePosition = position)
     }
-    if (!position.isTransportSide()) return moved
-    val occupant = PlaceableActions.firstOrNull { it != action && moved.positionOf(it) == position }
-    return if (occupant == null) moved else moved.withPosition(occupant, PlayerActionPosition.BOTTOM)
+
+internal fun PlayerLookSnapshot.effectivePositionOf(action: PlayerCustomAction): PlayerActionPosition =
+    if (isActionOn(action)) positionOf(action) else PlayerActionPosition.HIDDEN
+
+private val FactoryLook = PlayerLookSnapshot()
+
+/** Where [action] lands when it comes back on: its last real place, else its factory place, else beside the title. */
+internal fun PlayerLookSnapshot.restingLaneOf(action: PlayerCustomAction): PlayerActionPosition =
+    positionOf(action).takeIf { it != PlayerActionPosition.HIDDEN }
+        ?: FactoryLook.positionOf(action).takeIf { it != PlayerActionPosition.HIDDEN }
+        ?: PlayerActionPosition.TRACK_INFO
+
+/** Off and "Hide it" are one state: the flag goes off and the last place is kept for the way back. */
+internal fun PlayerLookSnapshot.withActionEnabled(action: PlayerCustomAction, enabled: Boolean): PlayerLookSnapshot =
+    when {
+        action == PlayerCustomAction.AMBIENCE -> this
+        !enabled -> withFlag(action, false)
+        isActionOn(action) && positionOf(action) != PlayerActionPosition.HIDDEN -> this
+        else -> withPosition(action, restingLaneOf(action))
+    }
+
+private fun PlayerActionPosition.otherTransportSide(): PlayerActionPosition =
+    if (this == PlayerActionPosition.TRANSPORT_START) PlayerActionPosition.TRANSPORT_END else PlayerActionPosition.TRANSPORT_START
+
+private fun PlayerLookSnapshot.visibleOccupantOf(position: PlayerActionPosition, except: PlayerCustomAction): PlayerCustomAction? =
+    PlaceableActions.firstOrNull { it != except && effectivePositionOf(it) == position }
+
+/**
+ * Turns [action] on and puts it in [position] in one step. A transport side draws one action, so a visible action
+ * already there moves to the bottom row; hidden actions never get displaced. With [preferFreeSide] a drop on the
+ * combined "beside play" row takes whichever side is free.
+ */
+internal fun PlayerLookSnapshot.withPosition(
+    action: PlayerCustomAction,
+    position: PlayerActionPosition,
+    preferFreeSide: Boolean = false,
+): PlayerLookSnapshot {
+    if (action == PlayerCustomAction.AMBIENCE) return withRawPosition(action, position)
+    if (position == PlayerActionPosition.HIDDEN) return withActionEnabled(action, false)
+    val side = if (
+        preferFreeSide && position.isTransportSide() &&
+        visibleOccupantOf(position, action) != null &&
+        visibleOccupantOf(position.otherTransportSide(), action) == null
+    ) {
+        position.otherTransportSide()
+    } else {
+        position
+    }
+    val placed = withFlag(action, true).withRawPosition(action, side)
+    if (!side.isTransportSide()) return placed
+    val occupant = placed.visibleOccupantOf(side, action) ?: return placed
+    return placed.withRawPosition(occupant, PlayerActionPosition.BOTTOM)
 }
 
 internal fun PlayerLookSnapshot.withActionMoved(action: PlayerCustomAction, direction: Int): PlayerLookSnapshot {

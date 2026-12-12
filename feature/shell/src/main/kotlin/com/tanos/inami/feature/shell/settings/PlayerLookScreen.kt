@@ -81,6 +81,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.CornerRadius
@@ -108,6 +110,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.feature.player.PlayerPreviewTarget
+import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ArtworkPalette
 import androidx.compose.animation.core.Animatable
@@ -128,6 +131,9 @@ private val FixedPanelWidth = 360.dp
 
 private val HalfSheetFraction = 0.42f
 private val FullStripFraction = 0.25f
+private val PreviewReserve = 160.dp
+private val ZoomedPreviewReserve = 96.dp
+private val SheetFloor = 132.dp
 
 private const val ZoomFill = 1f
 private val ZoomCorner = 20.dp
@@ -180,7 +186,6 @@ internal fun PlayerLookScreen(
     var renaming by remember { mutableStateOf<SavedPlayerLook?>(null) }
     var deleting by remember { mutableStateOf<SavedPlayerLook?>(null) }
     var draft by remember { mutableStateOf<PlayerLookSnapshot?>(null) }
-    var stopBeforeSlider by remember { mutableStateOf<LookSheetStop?>(null) }
     var comparing by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
     val context = LocalContext.current
@@ -270,19 +275,6 @@ internal fun PlayerLookScreen(
         )
     }
 
-    CompositionLocalProvider(
-        LocalLookSliderDrag provides { active ->
-            if (active) {
-                if (stop == LookSheetStop.FULL) {
-                    stopBeforeSlider = LookSheetStop.FULL
-                    stop = LookSheetStop.HALF
-                }
-            } else {
-                stopBeforeSlider?.let { stop = it }
-                stopBeforeSlider = null
-            }
-        },
-    ) {
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
@@ -330,8 +322,9 @@ internal fun PlayerLookScreen(
                 CompositionLocalProvider(LocalLookBottomInset provides navBottom) {
                     PlayerLookControlsSheet(
                         stop = stop,
-                        halfHeight = screenHeight * HalfSheetFraction,
-                        fullHeight = screenHeight * (1f - FullStripFraction),
+                        // The preview keeps a usable strip at every stop; a short window shrinks the sheet, not it.
+                        halfHeight = minOf(screenHeight * HalfSheetFraction, screenHeight - PreviewReserve).coerceAtLeast(SheetFloor),
+                        fullHeight = minOf(screenHeight * (1f - FullStripFraction), screenHeight - ZoomedPreviewReserve).coerceAtLeast(SheetFloor),
                         onStopChange = { stop = it },
                         header = header,
                         body = body,
@@ -339,7 +332,6 @@ internal fun PlayerLookScreen(
                 }
             }
         }
-    }
     }
 
     if (gallery) {
@@ -488,13 +480,29 @@ private fun LookHeader(
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    active.name(),
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            // The look's name is the way into the gallery, so the name gets the room a separate button used to take.
+            Column(
+                Modifier
+                    .weight(1f)
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable(onClickLabel = "Open presets and saved looks", role = Role.Button, onClick = onOpenGallery)
+                    .padding(vertical = 4.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        active.name(),
+                        style = MaterialTheme.typography.titleMediumEmphasized,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Icon(
+                        Icons.Rounded.Bookmarks,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 6.dp).size(18.dp),
+                    )
+                }
                 Text(
                     when {
                         comparing -> "Before the changes"
@@ -511,25 +519,15 @@ private fun LookHeader(
             }
             FilledTonalIconButton(
                 onClick = onSwitchToSimple,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     Icons.Rounded.AutoAwesome,
                     contentDescription = "Simple editor",
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(20.dp),
                 )
             }
             Spacer(Modifier.width(4.dp))
-            FilledTonalButton(
-                onClick = onOpenGallery,
-                contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.height(48.dp),
-            ) {
-                Icon(Icons.Rounded.Bookmarks, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Presets", style = MaterialTheme.typography.labelLarge)
-            }
-            Spacer(Modifier.width(2.dp))
             PreviewStateButton(
                 playing = playing,
                 longTitle = longTitle,
@@ -541,8 +539,11 @@ private fun LookHeader(
                 onToggleLyrics = onToggleLyrics,
             )
         }
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp)) {
+        // Below this width the four edit actions plus a worded Save no longer fit on one line.
+        val compactSave = maxWidth < CompactSaveWidth
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 4.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LookActionGroup(
@@ -559,10 +560,13 @@ private fun LookHeader(
                 onCompare = onCompare,
             )
             Spacer(Modifier.weight(1f))
-            SaveSplitButton(onSave = onSave, onSaveAsNew = onSaveAsNew, onOpenLooks = onOpenGallery)
+            SaveSplitButton(onSave = onSave, onSaveAsNew = onSaveAsNew, onOpenLooks = onOpenGallery, compact = compactSave)
+        }
         }
     }
 }
+
+private val CompactSaveWidth = 312.dp
 
 private val HalfInset = 3.dp
 private val DetailBottomInset = 6.5.dp
@@ -779,6 +783,7 @@ private fun SaveSplitButton(
     onSave: () -> Unit,
     onSaveAsNew: () -> Unit,
     onOpenLooks: () -> Unit,
+    compact: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
@@ -798,7 +803,11 @@ private fun SaveSplitButton(
                     },
                     modifier = Modifier.height(48.dp),
                 ) {
-                    Text("Save", style = MaterialTheme.typography.labelLarge)
+                    if (compact) {
+                        Icon(Icons.Rounded.BookmarkAdd, contentDescription = "Save look", modifier = Modifier.size(20.dp))
+                    } else {
+                        Text("Save", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+                    }
                 }
             },
             trailingButton = {
@@ -860,7 +869,7 @@ private fun PreviewStateButton(
                 modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(6.dp))
-            Text(if (playing) "Pause preview" else "Play preview", style = MaterialTheme.typography.labelLarge)
+            Text("Preview", style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
         }
         InamiDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             Text(
@@ -1084,6 +1093,9 @@ internal fun PreviewFrame(
                         onRegion = { target, rect ->
                             if (!zoomed && regions[target] != rect) regions = regions + (target to rect)
                         },
+                        animationSpeed = settings.animationSpeed,
+                        ambienceInPlayer = settings.ambience.showInPlayer,
+                        progressBarStateStyles = settings.progressBarStateStyles,
                     )
                 }
             } else {
@@ -1098,7 +1110,7 @@ internal fun PreviewFrame(
                         },
                 ) {
                     VendorPlayerPreview(
-                        settings = settings,
+                        settings = settings.withPlayerLook(look),
                         songTitle = title,
                         songArtist = artist,
                         artworkUri = artworkUri,

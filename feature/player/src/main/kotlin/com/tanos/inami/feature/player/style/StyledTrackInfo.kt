@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
+import com.tanos.inami.designsystem.LocalReducedMotion
 import com.tanos.inami.designsystem.component.TaggedTitle
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerTitleSize
@@ -28,25 +29,26 @@ internal fun StyledTrackInfo(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     textAlign: TextAlign = TextAlign.Start,
     onTitleLineCountChanged: (Int) -> Unit = {},
+    maxTitleLines: Int = 2,
 ) {
     val (titleStyle, artistStyle) = trackInfoStyles(LocalPlayerStyle.current.controlStyle, titleSize)
-    val scroll = if (marquee) Modifier.graphicsLayer {}.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = MarqueeDelayMs) else Modifier
+    val moving = marquee && !LocalReducedMotion.current
+    val scroll = if (moving) Modifier.graphicsLayer {}.basicMarquee(iterations = Int.MAX_VALUE, initialDelayMillis = MarqueeDelayMs) else Modifier
     Column(modifier = modifier.fillMaxWidth(), horizontalAlignment = horizontalAlignment) {
         TaggedTitle(
             title = song.title,
             modifier = scroll,
             style = titleStyle,
-            maxLines = if (marquee) 1 else 2,
+            maxLines = if (moving) 1 else maxTitleLines,
             onTextLayout = { onTitleLineCountChanged(it.lineCount) },
         )
         Text(
             text = song.artist,
-            modifier = scroll,
             style = artistStyle,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             textAlign = textAlign,
-            overflow = if (marquee) TextOverflow.Clip else TextOverflow.Ellipsis,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -4,7 +4,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.playback.analysis.WaveformData
 import androidx.compose.runtime.ReadOnlyComposable
@@ -16,6 +19,39 @@ import androidx.compose.ui.input.pointer.pointerInput
 
 /** Kept out of [PlayerUiState] so position ticks only recompose the seek bars. */
 internal val LocalPlaybackPositionMs = staticCompositionLocalOf<State<Long>?> { null }
+
+/**
+ * Jumps the current song by a signed offset from its live position. Taps inside [SeekStackWindowMs] build on the
+ * previous target, because the position tick lags the seek and would otherwise swallow rapid presses.
+ */
+@Composable
+internal fun rememberSeekBy(positionMs: Long, durationMs: Long, onSeekFraction: (Float) -> Unit): (Long) -> Unit {
+    val live = LocalPlaybackPositionMs.current
+    val fallback by rememberUpdatedState(positionMs)
+    val duration by rememberUpdatedState(durationMs)
+    val seek by rememberUpdatedState(onSeekFraction)
+    return remember(live) {
+        var pendingTarget = -1L
+        var pendingAt = 0L
+        var pendingDuration = 0L
+        val seekBy: (Long) -> Unit = { deltaMs ->
+            val total = duration
+            if (total > 0L) {
+                val now = SystemClock.uptimeMillis()
+                val stacked = pendingTarget >= 0L && pendingDuration == total && now - pendingAt < SeekStackWindowMs
+                val base = if (stacked) pendingTarget else live?.value ?: fallback
+                val target = (base + deltaMs).coerceIn(0L, total)
+                pendingTarget = target
+                pendingAt = now
+                pendingDuration = total
+                seek(target.toFloat() / total)
+            }
+        }
+        seekBy
+    }
+}
+
+private const val SeekStackWindowMs = 700L
 
 val LocalSkippedRanges = compositionLocalOf<List<ClosedFloatingPointRange<Float>>> { emptyList() }
 

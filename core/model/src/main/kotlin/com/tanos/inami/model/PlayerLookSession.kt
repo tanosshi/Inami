@@ -90,6 +90,7 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     CENTER_TRACK_INFO(PlayerLookArea.DETAILS, { it.playerCenterTrackInfo }),
     ONE_LINE_LYRIC(PlayerLookArea.DETAILS, { it.playerShowOneLineLyric }),
     ONE_LINE_LYRIC_SCALE(PlayerLookArea.DETAILS, { it.playerOneLineLyricsFontScalePercent }),
+    LYRIC_LINE_POSITION(PlayerLookArea.DETAILS, { it.playerStyle.lyricLinePosition }),
     SECTION_SEPARATOR(PlayerLookArea.DETAILS, { it.playerShowSectionSeparator }),
     HEADER_STYLE(PlayerLookArea.DETAILS, { it.playerStyle.header }),
     HEADER_SCALE(PlayerLookArea.DETAILS, { it.playerStyle.headerScalePercent }),
@@ -110,6 +111,7 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     PLAY_BUTTON_MORPH(PlayerLookArea.CONTROLS, { it.playerPlayButtonAnimateRadius }),
     PLAY_BUTTON_PLAYING_RADIUS(PlayerLookArea.CONTROLS, { it.playerPlayButtonPlayingRadiusDp }),
     TRANSPORT_ICONS(PlayerLookArea.CONTROLS, { it.playerStyle.transportIcons }),
+    TRANSPORT_SHAPE(PlayerLookArea.CONTROLS, { it.playerStyle.transportShape }),
     VOLUME_SLIDER(PlayerLookArea.CONTROLS, { it.playerStyle.showVolumeSlider }),
 
     TOP_BAR_STYLE(PlayerLookArea.TOP_BAR, { it.playerTopBarStyle }),
@@ -135,6 +137,13 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     LIKE(PlayerLookArea.ACTIONS, { it.playerShowLike }),
     SHARE(PlayerLookArea.ACTIONS, { it.playerShowShare }),
     DOWNLOAD(PlayerLookArea.ACTIONS, { it.playerShowDownload }),
+    LIKE_POSITION(PlayerLookArea.ACTIONS, { it.playerLikePosition }),
+    SLEEP_TIMER_POSITION(PlayerLookArea.ACTIONS, { it.playerSleepTimerPosition }),
+    LYRICS_POSITION(PlayerLookArea.ACTIONS, { it.playerLyricsPosition }),
+    QUEUE_POSITION(PlayerLookArea.ACTIONS, { it.playerQueuePosition }),
+    SHUFFLE_POSITION(PlayerLookArea.ACTIONS, { it.playerShufflePosition }),
+    REPEAT_POSITION(PlayerLookArea.ACTIONS, { it.playerRepeatPosition }),
+    COMMENTS_POSITION(PlayerLookArea.ACTIONS, { it.playerCommentsPosition }),
     AMBIENCE_POSITION(PlayerLookArea.ACTIONS, { it.playerAmbiencePosition }),
     ACTION_ORDER(PlayerLookArea.ACTIONS, { it.playerActionOrder }),
     ;
@@ -149,8 +158,9 @@ private val SnapshotDefaults = PlayerLookSnapshot()
 fun PlayerLookSnapshot.fieldIsDefault(field: PlayerLookField): Boolean =
     field.read(this) == field.read(SnapshotDefaults)
 
+/** The skin itself is chosen in the gallery, so resetting a section never counts or changes it. */
 fun PlayerLookSnapshot.sectionIsDefault(area: PlayerLookArea): Boolean =
-    PlayerLookField.of(area).none { !fieldIsDefault(it) }
+    PlayerLookField.of(area).none { it != PlayerLookField.UI_PRESET && !fieldIsDefault(it) }
 
 fun PlayerLookField.label(): String = name.lowercase().split('_').joinToString(" ").replaceFirstChar { it.uppercase() }
 
@@ -162,8 +172,11 @@ private fun Any?.readable(): String = when (this) {
 }
 
 fun PlayerLookSnapshot.changeFrom(previous: PlayerLookSnapshot): String? {
-    val field = PlayerLookField.entries.firstOrNull { it.read(this) != it.read(previous) } ?: return null
-    return "${field.label()}: ${field.read(this).readable()}"
+    if (this == previous) return null
+    val changed = PlayerLookField.entries.filter { it.read(this) != it.read(previous) }
+    val first = changed.firstOrNull() ?: return "Look change"
+    val head = "${first.label()}: ${first.read(this).readable()}"
+    return if (changed.size == 1) head else "$head +${changed.size - 1} more"
 }
 
 fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
@@ -171,7 +184,6 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
     val s = playerStyle
     return when (area) {
         PlayerLookArea.OPTIONS -> copy(
-            uiPreset = d.uiPreset,
             vendorAnimationSpeed = d.vendorAnimationSpeed,
             discodShrinkCoverOnPause = d.discodShrinkCoverOnPause,
             classicPlayerStyle = d.classicPlayerStyle,
@@ -224,6 +236,7 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
                 controlStyle = d.playerStyle.controlStyle,
                 playButtonStyle = d.playerStyle.playButtonStyle,
                 transportIcons = d.playerStyle.transportIcons,
+                transportShape = d.playerStyle.transportShape,
                 showVolumeSlider = d.playerStyle.showVolumeSlider,
             ),
         )
@@ -257,6 +270,13 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
             playerShowDownload = d.playerShowDownload,
             playerAmbiencePosition = d.playerAmbiencePosition,
             playerActionOrder = d.playerActionOrder,
+            playerLikePosition = d.playerLikePosition,
+            playerSleepTimerPosition = d.playerSleepTimerPosition,
+            playerLyricsPosition = d.playerLyricsPosition,
+            playerQueuePosition = d.playerQueuePosition,
+            playerShufflePosition = d.playerShufflePosition,
+            playerRepeatPosition = d.playerRepeatPosition,
+            playerCommentsPosition = d.playerCommentsPosition,
         )
     }
 }

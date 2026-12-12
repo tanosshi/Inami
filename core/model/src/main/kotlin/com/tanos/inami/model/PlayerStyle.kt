@@ -14,6 +14,7 @@ data class PlayerStyle(
     val controlStyle: PlayerControlStyle = PlayerControlStyle.MATERIAL,
     val playButtonStyle: PlayButtonStyle = PlayButtonStyle.SHAPE,
     val transportIcons: TransportIconStyle = TransportIconStyle.SKIP,
+    val transportShape: TransportShape = TransportShape.STANDARD,
     val header: PlayerHeaderStyle = PlayerHeaderStyle.NONE,
     /** Header text size against the look's own, in percent. */
     val headerScalePercent: Int = DEFAULT_HEADER_SCALE_PERCENT,
@@ -152,6 +153,17 @@ enum class PlayButtonStyle {
 enum class TransportIconStyle {
     SKIP,
     SEEK,
+
+    /** Replay/forward glyphs that jump the current song 10 seconds instead of changing tracks. */
+    SEEK_10,
+}
+
+@Serializable
+enum class TransportShape {
+    STANDARD,
+
+    /** Round skip buttons as tall as the play button. */
+    LARGE,
 }
 
 @Serializable

@@ -63,6 +63,29 @@ data class SavedPlayerLook(
 
 const val SAVED_PLAYER_LOOK_NAME_MAX = 32
 
+val PLAY_BUTTON_RADIUS_RANGE = 0..36
+val ONE_LINE_LYRIC_SCALE_RANGE = 70..160
+val COVER_FADE_RANGE = 10..80
+
+/** Clamps every number into its editor domain and repairs the action order, so preview and storage agree. */
+fun PlayerLookSnapshot.normalized(): PlayerLookSnapshot {
+    val s = playerStyle
+    val order = (playerActionOrder.distinct() + PlayerCustomAction.entries).distinct()
+    return copy(
+        playerPlayButtonCornerRadiusDp = playerPlayButtonCornerRadiusDp.coerceIn(PLAY_BUTTON_RADIUS_RANGE),
+        playerPlayButtonPlayingRadiusDp = playerPlayButtonPlayingRadiusDp.coerceIn(PLAY_BUTTON_RADIUS_RANGE),
+        playerOneLineLyricsFontScalePercent = playerOneLineLyricsFontScalePercent.coerceIn(ONE_LINE_LYRIC_SCALE_RANGE),
+        playerActionOrder = order,
+        playerStyle = s.copy(
+            coverFadePercent = s.coverFadePercent.coerceIn(COVER_FADE_RANGE),
+            blurPercent = ((s.blurPercent.coerceIn(0, 100) + 5) / 10) * 10,
+            dimPercent = s.dimPercent.coerceIn(0, MAX_DIM_PERCENT),
+            headerScalePercent = s.headerScalePercent.coerceIn(HEADER_SCALE_RANGE),
+            headerWeight = s.headerWeight.coerceIn(HEADER_WEIGHT_RANGE),
+        ),
+    )
+}
+
 @Serializable
 data class PlayerLookFile(
     val format: String = FORMAT,
@@ -87,8 +110,8 @@ data class PlayerLookFile(
 
         fun decode(text: String): PlayerLookFile? = runCatching { json.decodeFromString(serializer(), text) }
             .getOrNull()
-            ?.takeIf { it.format == FORMAT }
-            ?.let { it.copy(name = it.name.trim().take(SAVED_PLAYER_LOOK_NAME_MAX)) }
+            ?.takeIf { it.format == FORMAT && it.version in 1..VERSION }
+            ?.let { it.copy(name = it.name.trim().take(SAVED_PLAYER_LOOK_NAME_MAX), look = it.look.normalized()) }
     }
 }
 

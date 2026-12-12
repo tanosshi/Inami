@@ -54,8 +54,6 @@ import androidx.compose.material.icons.filled.RepeatOne
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.rounded.Radio
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -101,6 +99,8 @@ import com.tanos.inami.feature.player.style.headerSized
 import com.tanos.inami.feature.player.style.headerWeightOr
 import com.tanos.inami.feature.player.style.rememberHeaderSong
 import com.tanos.inami.feature.player.style.AppleScrubber
+import com.tanos.inami.feature.player.style.SeekStepMs
+import com.tanos.inami.feature.player.style.transportIcon
 import com.tanos.inami.feature.player.style.AppleTransportRow
 import com.tanos.inami.feature.player.style.AppleVolumeRow
 import com.tanos.inami.feature.player.style.BottomGlyph
@@ -386,19 +386,23 @@ private fun GlassPortrait(
                     }
                 }
                 Spacer(Modifier.height(14.dp))
+                val seekTen = style.transportIcons == TransportIconStyle.SEEK_10
+                val seekBy = rememberSeekBy(state.positionMs, state.durationMs, callbacks.onSeekFraction)
                 GlassMainControls(
                     isPlaying = state.isPlaying,
                     isBuffering = state.isStreamingBuffering,
-                    hasPrevious = state.hasPrevious,
-                    hasNext = state.hasNext,
-                    onPrevious = callbacks.onSkipPrevious,
+                    hasPrevious = if (seekTen) state.durationMs > 0L else state.hasPrevious,
+                    hasNext = if (seekTen) state.durationMs > 0L else state.hasNext,
+                    onPrevious = if (seekTen) ({ seekBy(-SeekStepMs) }) else callbacks.onSkipPrevious,
                     onPlayPause = callbacks.onPlayPause,
-                    onNext = callbacks.onSkipNext,
+                    onNext = if (seekTen) ({ seekBy(SeekStepMs) }) else callbacks.onSkipNext,
                     playStyle = style.playButtonStyle,
                     shapeCorner = model.playShapeCorner,
                     shapeWide = model.playShapeWide,
-                    previousIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Previous else Icons.Filled.SkipPrevious,
-                    nextIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Next else Icons.Filled.SkipNext,
+                    previousIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Previous else transportIcon(style.transportIcons, forward = false),
+                    nextIcon = if (style.transportIcons == TransportIconStyle.SEEK) ReferenceIcons.Next else transportIcon(style.transportIcons, forward = true),
+                    previousLabel = if (seekTen) "Back 10 seconds" else "Previous",
+                    nextLabel = if (seekTen) "Forward 10 seconds" else "Next",
                     startAction = model.at(PlayerActionPosition.TRANSPORT_START).firstOrNull()?.let { action ->
                         { GlassAction(action, model, callbacks, SideActionSize, 22.dp) }
                     },
@@ -675,15 +679,17 @@ private fun PlainPortrait(
             Spacer(Modifier.height(14.dp))
             val startAction = model.at(PlayerActionPosition.TRANSPORT_START).firstOrNull()
             val endAction = model.at(PlayerActionPosition.TRANSPORT_END).firstOrNull()
+            val seekTen = style.transportIcons == TransportIconStyle.SEEK_10
+            val seekBy = rememberSeekBy(state.positionMs, state.durationMs, callbacks.onSeekFraction)
             AppleTransportRow(
                 isPlaying = state.isPlaying,
                 isLoading = state.isStreamingBuffering,
-                previousEnabled = state.hasPrevious,
-                nextEnabled = state.hasNext,
-                onPrevious = callbacks.onSkipPrevious,
+                previousEnabled = if (seekTen) state.durationMs > 0L else state.hasPrevious,
+                nextEnabled = if (seekTen) state.durationMs > 0L else state.hasNext,
+                onPrevious = if (seekTen) ({ seekBy(-SeekStepMs) }) else callbacks.onSkipPrevious,
                 onPlayPause = callbacks.onPlayPause,
-                onNext = callbacks.onSkipNext,
-                seekGlyphs = style.transportIcons == TransportIconStyle.SEEK,
+                onNext = if (seekTen) ({ seekBy(SeekStepMs) }) else callbacks.onSkipNext,
+                icons = style.transportIcons,
                 playStyle = style.playButtonStyle,
                 shapeCorner = model.playShapeCorner,
                 shapeWide = model.playShapeWide,

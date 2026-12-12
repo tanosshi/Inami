@@ -12,6 +12,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.Replay10
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material3.FilledIconButton
@@ -58,6 +61,8 @@ import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerStyle
 import com.tanos.inami.model.TransportIconStyle
+import com.tanos.inami.model.TransportShape
+import com.tanos.inami.feature.player.rememberSeekBy
 
 @Composable
 internal fun StyledTransportControls(
@@ -73,37 +78,72 @@ internal fun StyledTransportControls(
     playButtonWide: Boolean,
     playButtonAnimateRadius: Boolean,
     playButtonPlayingRadiusDp: Int,
+    positionMs: Long,
+    durationMs: Long,
+    onSeekFraction: (Float) -> Unit,
     modifier: Modifier = Modifier,
     startActionContent: (@Composable () -> Unit)? = null,
     endActionContent: (@Composable () -> Unit)? = null,
 ) {
     val playbackEnabled = com.tanos.inami.app.LocalBackendUiPolicy.current.playback
     val haptic = LocalHapticController.current
-    val seek = style.transportIcons == TransportIconStyle.SEEK
+    val seekTen = style.transportIcons == TransportIconStyle.SEEK_10
+    val seekBy = rememberSeekBy(positionMs, durationMs, onSeekFraction)
+    val canSeek = durationMs > 0L
+    val playSize = when (style.playButtonStyle) {
+        PlayButtonStyle.SHAPE -> PlayButtonSize
+        PlayButtonStyle.PILL -> PillHeight
+        PlayButtonStyle.CIRCLE -> CircleSize
+        PlayButtonStyle.GLYPH -> GlyphSize
+    }
+    val large = style.transportShape == TransportShape.LARGE
+    val skipSize = when {
+        large -> if (style.playButtonStyle == PlayButtonStyle.GLYPH) PlayButtonSize else playSize
+        style.controlStyle == PlayerControlStyle.MATERIAL -> MaterialSkipSize
+        style.controlStyle == PlayerControlStyle.GLASS -> GlassSkipSize
+        else -> PlainSkipSize
+    }
     val previous: @Composable () -> Unit = {
-        TransportSkipButton(style.controlStyle, forward = false, seek = seek, enabled = playbackEnabled && hasPrevious) {
+        TransportSkipButton(
+            controlStyle = style.controlStyle,
+            icons = style.transportIcons,
+            forward = false,
+            large = large,
+            size = skipSize,
+            enabled = playbackEnabled && if (seekTen) canSeek else hasPrevious,
+        ) {
             haptic.raindropSplashClean()
-            onSkipPrevious()
+            if (seekTen) seekBy(-SeekStepMs) else onSkipPrevious()
         }
     }
     val next: @Composable () -> Unit = {
-        TransportSkipButton(style.controlStyle, forward = true, seek = seek, enabled = playbackEnabled && hasNext) {
+        TransportSkipButton(
+            controlStyle = style.controlStyle,
+            icons = style.transportIcons,
+            forward = true,
+            large = large,
+            size = skipSize,
+            enabled = playbackEnabled && if (seekTen) canSeek else hasNext,
+        ) {
             haptic.raindropSplashClean()
-            onSkipNext()
+            if (seekTen) seekBy(SeekStepMs) else onSkipNext()
         }
     }
-    val play: @Composable (Modifier) -> Unit = { playModifier ->
+    val play: @Composable (Modifier, Boolean) -> Unit = { playModifier, wide ->
         StyledPlayButton(
             style = style,
             isPlaying = isPlaying,
             isBuffering = isBuffering,
             enabled = playbackEnabled,
             cornerRadiusDp = if (playButtonAnimateRadius && isPlaying) playButtonPlayingRadiusDp else playButtonCornerRadiusDp,
-            wide = playButtonWide,
+            wide = wide,
             onClick = onPlayPause,
             modifier = playModifier,
         )
     }
+    // Previous, play and next with the minimum gap between each; the floor every layout below protects.
+    val coreWidth = skipSize * 2 + playSize + TransportGap * 2
+    val wideExtra = if (playButtonWide && style.playButtonStyle == PlayButtonStyle.SHAPE) PlayButtonSize * 0.7f else 0.dp
 
     when {
         style.playButtonStyle == PlayButtonStyle.PILL -> Row(
@@ -113,34 +153,48 @@ internal fun StyledTransportControls(
         ) {
             startActionContent?.invoke()
             previous()
-            play(Modifier.weight(1f))
+            play(Modifier.weight(1f), false)
             next()
             endActionContent?.invoke()
         }
-        startActionContent == null && endActionContent == null -> Row(
-            modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            previous()
-            play(Modifier)
-            next()
-        }
-        else -> Row(
-            modifier = modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(SideSlotSize), contentAlignment = Alignment.Center) { startActionContent?.invoke() }
+        startActionContent == null && endActionContent == null -> BoxWithConstraints(modifier.fillMaxWidth()) {
+            val wide = wideExtra > 0.dp && maxWidth - 24.dp >= coreWidth + wideExtra
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 previous()
-                play(Modifier)
+                play(Modifier, wide)
                 next()
             }
-            Box(Modifier.size(SideSlotSize), contentAlignment = Alignment.Center) { endActionContent?.invoke() }
+        }
+        else -> BoxWithConstraints(modifier.fillMaxWidth()) {
+            val sides = listOfNotNull(startActionContent, endActionContent).size
+            // Both side slots keep play centred; when that no longer fits, an empty slot costs nothing.
+            val balanced = maxWidth >= coreWidth + SideSlotSize * 2
+            val reserved = if (balanced) 2 else sides
+            val wide = wideExtra > 0.dp && maxWidth >= coreWidth + wideExtra + SideSlotSize * reserved
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (startActionContent != null || balanced) {
+                    Box(Modifier.size(SideSlotSize), contentAlignment = Alignment.Center) { startActionContent?.invoke() }
+                }
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    previous()
+                    play(Modifier, wide)
+                    next()
+                }
+                if (endActionContent != null || balanced) {
+                    Box(Modifier.size(SideSlotSize), contentAlignment = Alignment.Center) { endActionContent?.invoke() }
+                }
+            }
         }
     }
 }
@@ -148,21 +202,23 @@ internal fun StyledTransportControls(
 @Composable
 private fun TransportSkipButton(
     controlStyle: PlayerControlStyle,
+    icons: TransportIconStyle,
     forward: Boolean,
-    seek: Boolean,
+    large: Boolean,
+    size: Dp,
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    val label = if (forward) "Next" else "Previous"
-    val glyph: @Composable (Dp) -> Unit = { size ->
-        if (seek) {
-            SeekGlyph(forward = forward, modifier = Modifier.size(size), color = LocalContentColor.current)
+    val label = when (icons) {
+        TransportIconStyle.SEEK_10 -> if (forward) "Forward 10 seconds" else "Back 10 seconds"
+        else -> if (forward) "Next" else "Previous"
+    }
+    val arrows = icons == TransportIconStyle.SEEK
+    val glyph: @Composable (Dp) -> Unit = { glyphSize ->
+        if (arrows) {
+            SeekGlyph(forward = forward, modifier = Modifier.size(glyphSize), color = LocalContentColor.current)
         } else {
-            Icon(
-                if (forward) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious,
-                contentDescription = null,
-                modifier = Modifier.size(size),
-            )
+            Icon(transportIcon(icons, forward), contentDescription = null, modifier = Modifier.size(glyphSize))
         }
     }
     when (controlStyle) {
@@ -170,28 +226,33 @@ private fun TransportSkipButton(
             onClick = onClick,
             enabled = enabled,
             shapes = IconButtonDefaults.shapes(),
-            modifier = Modifier.size(56.dp).semantics { contentDescription = label },
+            modifier = Modifier.size(size).semantics { contentDescription = label },
         ) {
-            glyph(30.dp)
+            glyph(if (large) LargeSkipGlyph else 30.dp)
         }
         PlayerControlStyle.GLASS -> PressScaleBox(
             onClick = onClick,
             enabled = enabled,
             label = label,
-            modifier = Modifier.size(GlassSkipSize).glass(CircleShape),
+            modifier = Modifier.size(size).glass(CircleShape),
         ) {
-            glyph(if (seek) 30.dp else 26.dp)
+            glyph(if (large) LargeSkipGlyph else if (arrows) 30.dp else 26.dp)
         }
         PlayerControlStyle.PLAIN -> PressScaleBox(
             onClick = onClick,
             enabled = enabled,
             label = label,
-            pressedScale = 0.82f,
-            modifier = Modifier.size(PlainSkipSize).clip(CircleShape),
+            pressedScale = if (large) 0.9f else 0.82f,
+            modifier = Modifier.size(size).then(if (large) Modifier.softDisc(CircleShape) else Modifier.clip(CircleShape)),
         ) {
-            glyph(if (seek) 50.dp else 40.dp)
+            glyph(if (large) LargeSkipGlyph else if (arrows) 50.dp else 40.dp)
         }
     }
+}
+
+internal fun transportIcon(icons: TransportIconStyle, forward: Boolean): ImageVector = when (icons) {
+    TransportIconStyle.SEEK_10 -> if (forward) Icons.Filled.Forward10 else Icons.Filled.Replay10
+    else -> if (forward) Icons.Filled.SkipNext else Icons.Filled.SkipPrevious
 }
 
 @Composable
@@ -246,15 +307,26 @@ private fun StyledPlayButton(
             modifier = modifier.height(PillHeight).filledContainer(style.controlStyle, CircleShape, tint),
         ) {
             CompositionLocalProvider(LocalContentColor provides filledContent(style.controlStyle)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                    glyph(22.dp)
-                    Spacer(Modifier.width(12.dp))
-                    AnimatedContent(
-                        targetState = label,
-                        transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
-                        label = "playPillLabel",
-                    ) { text ->
-                        Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                // A squeezed pill drops its label before its glyph, so it never clips mid-word.
+                BoxWithConstraints(contentAlignment = Alignment.Center) {
+                    val showLabel = maxWidth >= PillLabelMinWidth
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        glyph(22.dp)
+                        if (showLabel) {
+                            Spacer(Modifier.width(12.dp))
+                            AnimatedContent(
+                                targetState = label,
+                                transitionSpec = { fadeIn(motion.fastEffects()) togetherWith fadeOut(motion.fastEffects()) },
+                                label = "playPillLabel",
+                            ) { text ->
+                                Text(
+                                    text,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -399,7 +471,9 @@ internal fun <T> SplitRow(
         Box(modifier.fillMaxWidth()) { middle() }
         return
     }
-    // The ends sit at the row's edges at their own width; the middle stays centred between equal side gutters.
+    // The ends sit at the row's edges at their own width. The middle stays centred between equal gutters when it
+    // fits there, slides off-centre when only the free space between the ends fits it, and otherwise takes its own
+    // line under the ends, so a long device name or a full action row never overlaps or squeezes a button away.
     Layout(
         contents = listOf(
             { Row(verticalAlignment = Alignment.CenterVertically) { start?.invoke(this) } },
@@ -409,26 +483,114 @@ internal fun <T> SplitRow(
         modifier = modifier.fillMaxWidth(),
     ) { (startMeasurables, middleMeasurables, endMeasurables), constraints ->
         val width = constraints.maxWidth
+        val gap = SplitRowGap.roundToPx()
         val side = constraints.copy(minWidth = 0, maxWidth = width / 2)
         val startPlaceable = startMeasurables.firstOrNull()?.measure(side)
         val endPlaceable = endMeasurables.firstOrNull()?.measure(side)
-        val gutter = maxOf(startPlaceable?.width ?: 0, endPlaceable?.width ?: 0)
-        val middleWidth = (width - gutter * 2).coerceAtLeast(0)
-        val middlePlaceable = middleMeasurables.firstOrNull()?.measure(constraints.copy(minWidth = middleWidth, maxWidth = middleWidth))
-        val height = maxOf(startPlaceable?.height ?: 0, endPlaceable?.height ?: 0, middlePlaceable?.height ?: 0)
-        layout(width, height) {
-            startPlaceable?.place(0, (height - startPlaceable.height) / 2)
-            middlePlaceable?.place(gutter, (height - middlePlaceable.height) / 2)
-            endPlaceable?.place(width - endPlaceable.width, (height - endPlaceable.height) / 2)
+        val startWidth = startPlaceable?.width ?: 0
+        val endWidth = endPlaceable?.width ?: 0
+        val middleMeasurable = middleMeasurables.firstOrNull()
+        val middleNatural = middleMeasurable?.maxIntrinsicWidth(constraints.maxHeight) ?: 0
+        val gutter = maxOf(startWidth, endWidth)
+        val symmetricWidth = (width - gutter * 2).coerceAtLeast(0)
+        val betweenWidth = (width - startWidth - endWidth - gap * 2).coerceAtLeast(0)
+        val (middleX, middleWidth, stacked) = when {
+            middleNatural <= symmetricWidth -> Triple(gutter, symmetricWidth, false)
+            middleNatural <= betweenWidth -> Triple(startWidth + gap, betweenWidth, false)
+            else -> Triple(0, width, true)
+        }
+        val middlePlaceable = middleMeasurable?.measure(constraints.copy(minWidth = middleWidth, maxWidth = middleWidth, minHeight = 0))
+        val endsHeight = maxOf(startPlaceable?.height ?: 0, endPlaceable?.height ?: 0)
+        val middleHeight = middlePlaceable?.height ?: 0
+        if (!stacked) {
+            val height = maxOf(endsHeight, middleHeight)
+            layout(width, height) {
+                startPlaceable?.place(0, (height - startPlaceable.height) / 2)
+                middlePlaceable?.place(middleX, (height - middleHeight) / 2)
+                endPlaceable?.place(width - endWidth, (height - endPlaceable.height) / 2)
+            }
+        } else {
+            val height = endsHeight + gap + middleHeight
+            layout(width, height) {
+                startPlaceable?.place(0, (endsHeight - startPlaceable.height) / 2)
+                endPlaceable?.place(width - endWidth, (endsHeight - endPlaceable.height) / 2)
+                middlePlaceable?.place(0, endsHeight + gap)
+            }
         }
     }
 }
 
+/**
+ * The title with its side actions. Actions sit beside the title while the title keeps a readable width
+ * (`min(its own width, max(112dp, 40%))`); past that they move to their own line under it, so the title never
+ * shrinks to a sliver and every action stays reachable.
+ */
+@Composable
+internal fun TitleActionsRow(
+    leading: @Composable RowScope.() -> Unit,
+    title: @Composable () -> Unit,
+    trailing: @Composable RowScope.() -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf(
+            { Row(verticalAlignment = Alignment.CenterVertically, content = leading) },
+            title,
+            { Row(verticalAlignment = Alignment.CenterVertically, content = trailing) },
+        ),
+        modifier = modifier.fillMaxWidth(),
+    ) { (leadingMeasurables, titleMeasurables, trailingMeasurables), constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val leadingMeasurable = leadingMeasurables.first()
+        val trailingMeasurable = trailingMeasurables.first()
+        val titleMeasurable = titleMeasurables.first()
+        val leadingNatural = leadingMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val trailingNatural = trailingMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val titleNatural = titleMeasurable.maxIntrinsicWidth(constraints.maxHeight)
+        val titleFloor = minOf(titleNatural, maxOf(TitleFloor.roundToPx(), (width * 0.4f).toInt()))
+        val inline = leadingNatural + trailingNatural + titleFloor <= width
+        if (inline) {
+            val leadingPlaceable = leadingMeasurable.measure(loose)
+            val trailingPlaceable = trailingMeasurable.measure(loose)
+            val titleWidth = (width - leadingPlaceable.width - trailingPlaceable.width).coerceAtLeast(0)
+            val titlePlaceable = titleMeasurable.measure(loose.copy(minWidth = titleWidth, maxWidth = titleWidth))
+            val height = maxOf(leadingPlaceable.height, titlePlaceable.height, trailingPlaceable.height)
+            layout(width, height) {
+                leadingPlaceable.place(0, (height - leadingPlaceable.height) / 2)
+                titlePlaceable.place(leadingPlaceable.width, (height - titlePlaceable.height) / 2)
+                trailingPlaceable.place(width - trailingPlaceable.width, (height - trailingPlaceable.height) / 2)
+            }
+        } else {
+            val titlePlaceable = titleMeasurable.measure(loose.copy(minWidth = width, maxWidth = width))
+            val leadingPlaceable = leadingMeasurable.measure(loose.copy(maxWidth = width / 2))
+            val trailingPlaceable = trailingMeasurable.measure(loose.copy(maxWidth = (width - leadingPlaceable.width).coerceAtLeast(0)))
+            val lineHeight = maxOf(leadingPlaceable.height, trailingPlaceable.height)
+            val gap = if (lineHeight > 0) TitleActionsGap.roundToPx() else 0
+            layout(width, titlePlaceable.height + gap + lineHeight) {
+                titlePlaceable.place(0, 0)
+                val lineTop = titlePlaceable.height + gap
+                leadingPlaceable.place(0, lineTop + (lineHeight - leadingPlaceable.height) / 2)
+                trailingPlaceable.place(width - trailingPlaceable.width, lineTop + (lineHeight - trailingPlaceable.height) / 2)
+            }
+        }
+    }
+}
+
+private val SplitRowGap = 8.dp
+private val TitleFloor = 112.dp
+private val TitleActionsGap = 4.dp
+
 private val SideSlotSize = 48.dp
+private val TransportGap = 8.dp
+private val PillLabelMinWidth = 112.dp
 private val PlayButtonSize = 72.dp
 private val PillHeight = 64.dp
 private val CircleSize = 76.dp
 private val GlyphSize = 88.dp
 private val GlyphIconSize = 60.dp
 private val GlassSkipSize = 64.dp
+private val MaterialSkipSize = 56.dp
+private val LargeSkipGlyph = 32.dp
+internal const val SeekStepMs = 10_000L
 private val PlainSkipSize = 72.dp

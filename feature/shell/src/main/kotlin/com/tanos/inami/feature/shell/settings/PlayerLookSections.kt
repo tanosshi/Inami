@@ -3,9 +3,12 @@ package com.tanos.inami.feature.shell.settings
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,6 +72,7 @@ import com.tanos.inami.model.QualityBadgeLook
 import com.tanos.inami.model.QualityBadgePosition
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.TransportIconStyle
+import com.tanos.inami.model.TransportShape
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MAX_PERCENT
 import com.tanos.inami.model.PLAYER_LYRICS_FONT_SCALE_MIN_PERCENT
 import com.tanos.inami.model.LyricLinePosition
@@ -492,9 +497,10 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
     val look = editor.look
     val style = look.playerStyle
     LookGroup {
-        LookChoice(
+        LookPictureChoice(
             title = "Play button",
             options = PlayButtonStyle.entries,
+            art = { PlayButtonMini(it) },
             selected = style.playButtonStyle,
             label = {
                 when (it) {
@@ -550,15 +556,35 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 )
             }
         }
-        LookChoice(
+        LookPictureChoice(
             title = "Skip buttons",
             options = TransportIconStyle.entries,
+            art = { TransportIconMini(it) },
             selected = style.transportIcons,
-            label = { if (it == TransportIconStyle.SKIP) "Skip" else "Seek arrows" },
+            label = {
+                when (it) {
+                    TransportIconStyle.SKIP -> "Skip"
+                    TransportIconStyle.SEEK -> "Seek arrows"
+                    TransportIconStyle.SEEK_10 -> "10 seconds"
+                }
+            },
+            supporting = if (style.transportIcons == TransportIconStyle.SEEK_10) "Jump back or forward 10 seconds in the song" else null,
             onSelect = { icons -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportIcons = icons)) } },
             modified = style.transportIcons != Defaults.playerStyle.transportIcons,
             onReset = {
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportIcons = Defaults.playerStyle.transportIcons)) }
+            },
+        )
+        LookPictureChoice(
+            title = "Skip button size",
+            options = TransportShape.entries,
+            art = { TransportShapeMini(it) },
+            selected = style.transportShape,
+            label = { if (it == TransportShape.STANDARD) "Standard" else "Large round" },
+            onSelect = { shape -> editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = shape)) } },
+            modified = style.transportShape != Defaults.playerStyle.transportShape,
+            onReset = {
+                editor.commit { it.copy(playerStyle = it.playerStyle.copy(transportShape = Defaults.playerStyle.transportShape)) }
             },
         )
         LookChoice(
@@ -819,6 +845,7 @@ private fun ActionsSection(editor: LookEditor) {
     LookNote("Ambience lives in its own settings page, so it is not placed here.")
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ActionsBoard(editor: LookEditor) {
     val look = editor.look
@@ -831,33 +858,28 @@ private fun ActionsBoard(editor: LookEditor) {
     var hovered by remember { mutableStateOf<PlayerActionPosition?>(null) }
     var menuFor by remember { mutableStateOf<PlayerCustomAction?>(null) }
 
-    fun slotActions(slot: PlayerActionPosition): List<PlayerCustomAction> =
-        if (slot == PlayerActionPosition.TRANSPORT_START) {
-            look.playerActionOrder.filter { action ->
-                action != PlayerCustomAction.AMBIENCE &&
-                    look.effectivePositionOf(action).isTransportSide()
-            }
-        } else {
-            look.actionsAt(slot)
-        }
+    fun slotActions(slot: PlayerActionPosition): List<PlayerCustomAction> = look.playerActionOrder.filter { action ->
+        action != PlayerCustomAction.AMBIENCE && look.effectivePositionOf(action).boardSlot() == slot
+    }
 
-    fun drop() {
-        val action = dragged
-        val point = action?.let { chipBounds[it]?.center }?.plus(dragOffset)
-        val target = point?.let { p -> slotBounds.entries.firstOrNull { it.value.contains(p) }?.key }
-        if (action != null && target != null) {
-            val current = look.effectivePositionOf(action)
-            val same = if (target.isTransportSide()) current.isTransportSide() else current == target
-            if (!same) editor.commit { it.withPosition(action, target) }
-        }
+    fun endDrag() {
         dragged = null
         dragOffset = Offset.Zero
         hovered = null
     }
 
-    val offTray = PlaceableActions.filter { action ->
-        !look.isActionOn(action) || look.positionOf(action) == PlayerActionPosition.HIDDEN
+    fun drop() {
+        val action = dragged
+        val point = action?.let { chipBounds[it]?.center }?.plus(dragOffset)
+        val target = point?.let { p -> slotBounds.entries.firstOrNull { it.value.contains(p) }?.key }
+        if (action != null && target != null && look.effectivePositionOf(action).boardSlot() != target) {
+            editor.commit { it.withPosition(action, target, preferFreeSide = true) }
+            haptic.quickClick()
+        }
+        endDrag()
     }
+
+    val offTray = slotActions(PlayerActionPosition.HIDDEN)
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BoardSlots.forEach { slot ->
@@ -889,17 +911,18 @@ private fun ActionsBoard(editor: LookEditor) {
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
                     )
                 } else {
-                    Row(
+                    FlowRow(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         actions.forEach { action ->
                             ActionChip(
                                 action = action,
-                                position = slot,
+                                position = look.effectivePositionOf(action),
                                 dragging = dragged == action,
                                 offset = if (dragged == action) dragOffset else Offset.Zero,
-                                onBounds = { chipBounds[action] = it },
+                                onBounds = { if (dragged != action) chipBounds[action] = it },
                                 onDragStart = {
                                     dragged = action
                                     dragOffset = Offset.Zero
@@ -918,6 +941,7 @@ private fun ActionsBoard(editor: LookEditor) {
                                     }
                                 },
                                 onDragEnd = ::drop,
+                                onDragCancel = ::endDrag,
                                 onClick = { menuFor = action },
                             )
                         }
@@ -945,9 +969,10 @@ private fun ActionsBoard(editor: LookEditor) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 18.dp),
                 )
             } else {
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     offTray.forEach { action ->
                         ActionChip(
@@ -955,7 +980,7 @@ private fun ActionsBoard(editor: LookEditor) {
                             position = PlayerActionPosition.HIDDEN,
                             dragging = dragged == action,
                             offset = if (dragged == action) dragOffset else Offset.Zero,
-                            onBounds = { chipBounds[action] = it },
+                            onBounds = { if (dragged != action) chipBounds[action] = it },
                             onDragStart = {
                                 dragged = action
                                 dragOffset = Offset.Zero
@@ -973,6 +998,7 @@ private fun ActionsBoard(editor: LookEditor) {
                                 }
                             },
                             onDragEnd = ::drop,
+                            onDragCancel = ::endDrag,
                             onClick = { menuFor = action },
                         )
                     }
@@ -980,7 +1006,7 @@ private fun ActionsBoard(editor: LookEditor) {
             }
         }
         Text(
-            "Drag a chip to another row, or tap it to pick a place. Actions already beside play move to the bottom row when you drop a third one there.",
+            "Drag a chip to another row, or tap it to pick a place. Play has one free side each way; a third action there moves the other one to the bottom row.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 4.dp),
@@ -1019,6 +1045,7 @@ private fun ActionChip(
     onDragStart: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
     onClick: () -> Unit,
 ) {
     val shape = CircleShape
@@ -1040,11 +1067,12 @@ private fun ActionChip(
                         onDrag(delta)
                     },
                     onDragEnd = { onDragEnd() },
-                    onDragCancel = { onDragEnd() },
+                    onDragCancel = { onDragCancel() },
                 )
             }
             .clip(shape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
+            .clickable(onClickLabel = "Change its place", role = Role.Button, onClick = onClick)
             .semantics { contentDescription = "${action.label()}, ${position.label()}. Double tap to change its place" }
             .padding(horizontal = 12.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
@@ -1099,13 +1127,13 @@ private fun ActionPlacementMenu(
                 text = option.label(),
                 leadingIcon = {
                     when {
-                        option == look.positionOf(action) -> Icon(Icons.Filled.Check, null)
+                        option == position -> Icon(Icons.Filled.Check, null)
                         option == PlayerActionPosition.HIDDEN -> Icon(Icons.Filled.VisibilityOff, null)
                         else -> Spacer(Modifier.size(24.dp))
                     }
                 },
                 onClick = {
-                    if (option != look.positionOf(action)) {
+                    if (option != position) {
                         haptic.quickClick()
                         onPosition(option)
                     }

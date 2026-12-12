@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -127,128 +128,141 @@ fun InamiTransportControls(
     val skipShapes = IconButtonDefaults.shapes()
     val previousInteraction = remember { MutableInteractionSource() }
     val nextInteraction = remember { MutableInteractionSource() }
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (startActionContent != null) startActionContent() else Spacer(Modifier.size(48.dp))
-        ButtonGroup(
-            overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
-            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Previous, play and next with their 8dp group gaps: the floor this row always protects.
+        val coreWidth = skipButtonSize * 2 + playButtonSize + 16.dp
+        val balanced = maxWidth >= coreWidth + SideSlot * 2
+        val sides = (if (startActionContent != null) 1 else 0) + (if (endActionContent != null) 1 else 0)
+        val wide = playButtonWide && maxWidth >= coreWidth + playButtonSize * 0.7f + SideSlot * (if (balanced) 2 else sides)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            customItem(
-                buttonGroupContent = {
-                    // Same height as the play button so the group stays vertically centred.
-                    Box(
-                        modifier = Modifier
-                            .animateWidth(previousInteraction)
-                            .height(playButtonSize),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        InamiTooltip("Previous") {
-                            IconButton(
-                                onClick = {
-                                    haptic.raindropSplashClean()
-                                    onSkipPrevious()
-                                },
-                                enabled = playbackEnabled && hasPrevious,
-                                shapes = skipShapes,
-                                interactionSource = previousInteraction,
-                                modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SkipPrevious,
-                                    contentDescription = "Previous",
-                                    modifier = Modifier.size(36.dp),
-                                )
+            when {
+                startActionContent != null -> startActionContent()
+                balanced -> Spacer(Modifier.size(SideSlot))
+            }
+            ButtonGroup(
+                overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState) },
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            ) {
+                customItem(
+                    buttonGroupContent = {
+                        // Same height as the play button so the group stays vertically centred.
+                        Box(
+                            modifier = Modifier
+                                .animateWidth(previousInteraction)
+                                .height(playButtonSize),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            InamiTooltip("Previous") {
+                                IconButton(
+                                    onClick = {
+                                        haptic.raindropSplashClean()
+                                        onSkipPrevious()
+                                    },
+                                    enabled = playbackEnabled && hasPrevious,
+                                    shapes = skipShapes,
+                                    interactionSource = previousInteraction,
+                                    modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SkipPrevious,
+                                        contentDescription = "Previous",
+                                        modifier = Modifier.size(36.dp),
+                                    )
+                                }
                             }
                         }
-                    }
-                },
-                menuContent = { menuState ->
-                    TransportMenuItem("Previous", Icons.Filled.SkipPrevious, playbackEnabled && hasPrevious) {
-                        menuState.dismiss()
-                        onSkipPrevious()
-                    }
-                },
-            )
-            customItem(
-                buttonGroupContent = {
-                    FilledIconButton(
-                        onClick = onPlayPause,
-                        enabled = playbackEnabled,
-                        interactionSource = playInteraction,
-                        modifier = Modifier
-                            .animateWidth(playInteraction)
-                            .then(
-                                if (playButtonWide) {
-                                    Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
-                                } else {
-                                    Modifier.size(playButtonSize)
-                                },
-                            ),
-                        shape = RoundedCornerShape(animatedRadiusDp.coerceAtLeast(0f).dp),
-                        colors = playColors,
-                    ) {
-                        if (isBuffering) {
-                            LoadingIndicator(
-                                modifier = Modifier.size(44.dp),
-                                color = LocalContentColor.current,
-                            )
-                        } else {
-                            MorphingPlayPauseIcon(isPlaying = isPlaying, modifier = Modifier.size(40.dp))
+                    },
+                    menuContent = { menuState ->
+                        TransportMenuItem("Previous", Icons.Filled.SkipPrevious, playbackEnabled && hasPrevious) {
+                            menuState.dismiss()
+                            onSkipPrevious()
                         }
-                    }
-                },
-                menuContent = { menuState ->
-                    TransportMenuItem(
-                        if (isPlaying) "Pause" else "Play",
-                        if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        playbackEnabled,
-                    ) {
-                        menuState.dismiss()
-                        onPlayPause()
-                    }
-                },
-            )
-            customItem(
-                buttonGroupContent = {
-                    Box(
-                        modifier = Modifier
-                            .animateWidth(nextInteraction)
-                            .height(playButtonSize),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        InamiTooltip("Next") {
-                            IconButton(
-                                onClick = {
-                                    haptic.raindropSplashClean()
-                                    onSkipNext()
-                                },
-                                enabled = playbackEnabled && hasNext,
-                                shapes = skipShapes,
-                                interactionSource = nextInteraction,
-                                modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.SkipNext,
-                                    contentDescription = "Next",
-                                    modifier = Modifier.size(36.dp),
+                    },
+                )
+                customItem(
+                    buttonGroupContent = {
+                        FilledIconButton(
+                            onClick = onPlayPause,
+                            enabled = playbackEnabled,
+                            interactionSource = playInteraction,
+                            modifier = Modifier
+                                .animateWidth(playInteraction)
+                                .then(
+                                    if (wide) {
+                                        Modifier.height(playButtonSize).width(playButtonSize * 1.7f)
+                                    } else {
+                                        Modifier.size(playButtonSize)
+                                    },
+                                ),
+                            shape = RoundedCornerShape(animatedRadiusDp.coerceAtLeast(0f).dp),
+                            colors = playColors,
+                        ) {
+                            if (isBuffering) {
+                                LoadingIndicator(
+                                    modifier = Modifier.size(44.dp),
+                                    color = LocalContentColor.current,
                                 )
+                            } else {
+                                MorphingPlayPauseIcon(isPlaying = isPlaying, modifier = Modifier.size(40.dp))
                             }
                         }
-                    }
-                },
-                menuContent = { menuState ->
-                    TransportMenuItem("Next", Icons.Filled.SkipNext, playbackEnabled && hasNext) {
-                        menuState.dismiss()
-                        onSkipNext()
-                    }
-                },
-            )
+                    },
+                    menuContent = { menuState ->
+                        TransportMenuItem(
+                            if (isPlaying) "Pause" else "Play",
+                            if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            playbackEnabled,
+                        ) {
+                            menuState.dismiss()
+                            onPlayPause()
+                        }
+                    },
+                )
+                customItem(
+                    buttonGroupContent = {
+                        Box(
+                            modifier = Modifier
+                                .animateWidth(nextInteraction)
+                                .height(playButtonSize),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            InamiTooltip("Next") {
+                                IconButton(
+                                    onClick = {
+                                        haptic.raindropSplashClean()
+                                        onSkipNext()
+                                    },
+                                    enabled = playbackEnabled && hasNext,
+                                    shapes = skipShapes,
+                                    interactionSource = nextInteraction,
+                                    modifier = Modifier.width(skipButtonSize).height(skipButtonSize),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.SkipNext,
+                                        contentDescription = "Next",
+                                        modifier = Modifier.size(36.dp),
+                                    )
+                                }
+                            }
+                        }
+                    },
+                    menuContent = { menuState ->
+                        TransportMenuItem("Next", Icons.Filled.SkipNext, playbackEnabled && hasNext) {
+                            menuState.dismiss()
+                            onSkipNext()
+                        }
+                    },
+                )
+            }
+            when {
+                endActionContent != null -> endActionContent()
+                balanced -> Spacer(Modifier.size(SideSlot))
+            }
         }
-        if (endActionContent != null) endActionContent() else Spacer(Modifier.size(48.dp))
     }
 }
 
@@ -268,3 +282,4 @@ private fun TransportMenuItem(
 }
 
 private const val PressedRadiusFraction = 0.55f
+private val SideSlot = 48.dp
