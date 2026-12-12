@@ -1,0 +1,166 @@
+package com.tanos.inami.provider.youtube.data.internal
+
+import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.searchPhrasesMatch
+
+/**
+ * Fixes credits one upload got wrong by what the rest of the same search agrees on.
+ *
+ * "Jealousy - 3rd Coast" is title-first, but a dash alone cannot say which side is the artist. When most rows
+ * credit "3rd Coast", a row reading artist "Jealousy" / title "3rd Coast" is swapped back, and a title such as
+ * "3rd Coast-My jealousy" from an uploader called "3" is split on the artist the others name.
+ */
+internal object SearchCreditConsensus {
+
+    fun apply(results: Map<StreamSource, List<RemoteTrack>>): Map<StreamSource, List<RemoteTrack>> {
+        val streamed = results.filterKeys { it != StreamSource.SOULSEEK }.values.flatten()
+        if (streamed.size < MIN_ROWS) return results
+        val spellings = HashMap<String, MutableMap<String, Int>>()
+        val asTitle = HashMap<String, Int>()
+        streamed.forEach { track ->
+            val lead = track.artist?.let(ArtistCredit::primary)?.trim().orEmpty()
+            val segments = segmentsOf(track.artist.orEmpty())
+            (if (segments.size > 1) segments else listOf(lead)).forEach { credit ->
+                val key = key(credit)
+                if (key.isNotEmpty()) spellings.getOrPut(key) { HashMap() }.merge(credit, 1, Int::plus)
+            }
+            titleKey(track.title).takeIf(String::isNotEmpty)?.let { asTitle.merge(it, 1, Int::plus) }
+        }
+        val artists = spellings.filter { (key, spelled) ->
+            val credited = spelled.values.sum()
+            credited >= MIN_AGREEMENT && credited > (asTitle[key] ?: 0)
+        }
+        val tied = spellings.filter { (key, spelled) ->
+            val credited = spelled.values.sum()
+            credited >= MIN_AGREEMENT && credited == (asTitle[key] ?: 0)
+        }.keys
+        val respelled = respellings(spellings)
+        if (artists.isEmpty() && tied.isEmpty() && respelled.isEmpty()) return results
+        val known = artists.keys.sortedByDescending { it.length }
+            .map { it to artists.getValue(it).maxBy { (_, count) -> count }.key }
+        return results.mapValues { (source, tracks) ->
+            if (source == StreamSource.SOULSEEK) tracks else tracks.map { respell(fix(respell(it, respelled), artists, tied, known), respelled) }
+        }
+    }
+
+    private fun fix(
+        track: RemoteTrack,
+        artists: Map<String, Map<String, Int>>,
+        tied: Set<String>,
+        known: List<Pair<String, String>>,
+    ): RemoteTrack {
+        if (track.namedByCatalog) return track
+        val artist = track.artist.orEmpty()
+        val segments = segmentsOf(artist)
+        if (segments.size > 1) {
+            val named = segments.filterNot { LABEL_WORDS.containsMatchIn(it) }.ifEmpty { segments }
+            named.filter { key(it) in artists }
+                .maxWithOrNull(compareBy<String> { artists.getValue(key(it)).values.sum() }.thenBy { named.indexOf(it) })
+                ?.let { return track.copy(artist = it) }
+        }
+        artists[key(ArtistCredit.primary(artist))]?.let { lead ->
+            val leadName = ArtistCredit.primary(artist).trim()
+            val leadCount = lead.values.sum()
+            val common = spelled(leadName, artists)
+            val respelled = if (common != leadName) track.copy(artist = artist.replaceFirst(leadName, common)) else track
+            val (credit, extras) = creditInTitle(track.title, artists.keys) ?: return respelled
+            val creditCount = (artists[key(credit)] ?: artists[key(ArtistCredit.primary(credit))])?.values?.sum() ?: 0
+            val sentenceLead = artist.split(' ').count(String::isNotBlank) > NAME_MAX_WORDS
+            val nameCredit = credit.split(' ').count(String::isNotBlank) <= NAME_MAX_WORDS
+            if (creditCount < leadCount || (creditCount == leadCount && !(sentenceLead && nameCredit))) return respelled
+            return track.copy(artist = spelled(credit, artists), title = listOf(artist, extras).filter(String::isNotBlank).joinToString(" "))
+        }
+        if (artist.isNotBlank()) {
+            val sentenceLong = artist.split(' ').count(String::isNotBlank) > NAME_MAX_WORDS
+            val agreed = if (sentenceLong) artists.keys + tied else artists.keys
+            creditInTitle(track.title, agreed)?.let { (credit, extras) ->
+                return track.copy(artist = spelled(credit, artists), title = listOf(artist, extras).filter(String::isNotBlank).joinToString(" "))
+            }
+        }
+        for ((_, spelling) in known) {
+            val plain = java.text.Normalizer.normalize(track.title.trim(), java.text.Normalizer.Form.NFKC)
+            val trailing = Regex("^(.+?)\\s*[-–—|•]+\\s*${Regex.escape(spelling)}(.*)$", RegexOption.IGNORE_CASE).find(plain)
+            if (trailing != null) {
+                val song = trailing.groupValues[1].trim()
+                val tail = trailing.groupValues[2].trim()
+                val tailIsVersion = tail.isEmpty() || VERSION_TAIL.matches(" $tail")
+                // "Mu" may itself be credited by a few rows; it stays the song while the artist is credited more.
+                val songCount = artists[key(song)]?.values?.sum() ?: 0
+                val artistCount = artists[key(spelling)]?.values?.sum() ?: 0
+                if (song.isNotEmpty() && tailIsVersion && songCount < artistCount) {
+                    val version = tail.split('|', '•').map(String::trim).filter(String::isNotEmpty).joinToString(", ")
+                    return track.copy(artist = spelling, title = if (version.isEmpty()) song else "$song ($version)")
+                }
+            }
+            val match = Regex("^${Regex.escape(spelling)}\\s*[-–—|]+\\s*(.+)$", RegexOption.IGNORE_CASE).find(track.title.trim())
+                ?: continue
+            val rest = match.groupValues[1].trim()
+            if (rest.isNotEmpty()) return track.copy(artist = spelling, title = rest)
+        }
+        return track
+    }
+
+    private fun creditInTitle(title: String, artists: Set<String>): Pair<String, String>? {
+        val tags = BRACKETED.findAll(title).joinToString(" ") { it.value.trim() }
+        val bare = MULTISPACE.replace(title.replace(BRACKETED, " "), " ").trim()
+        if (bare.isEmpty()) return null
+        if (key(bare) in artists || key(ArtistCredit.primary(bare)) in artists) return bare to tags
+        val versionTail = VERSION_TAIL.find(bare) ?: return null
+        val credit = bare.substring(0, versionTail.range.first).trim()
+        if (credit.isEmpty() || key(credit) !in artists) return null
+        val version = versionTail.value.trim().trimStart('|', '•', ' ')
+        return credit to listOf(tags, "($version)").filter(String::isNotBlank).joinToString(" ")
+    }
+
+    /**
+     * A credit one letter off a name the rows credit at least as often ("Arianna Grande" beside "Ariana Grande")
+     * takes that spelling.
+     */
+    private fun respellings(spellings: Map<String, Map<String, Int>>): Map<String, String> {
+        val counted = spellings.mapValues { (_, spelled) -> spelled.values.sum() }
+        val out = HashMap<String, String>()
+        counted.forEach { (minor, minorCount) ->
+            val minorWords = minor.split(' ')
+            counted.filter { (major, majorCount) ->
+                major != minor && majorCount >= minorCount && searchPhrasesMatch(minorWords, major.split(' '))
+            }.maxWithOrNull(compareBy<Map.Entry<String, Int>> { it.value }.thenBy { -it.key.length })?.let { (major, majorCount) ->
+                // On a tie only the shorter spelling wins, so two spellings never swap with each other.
+                if (majorCount > minorCount || major.length < minor.length) {
+                    out[minor] = spellings.getValue(major).maxBy { (_, count) -> count }.key
+                }
+            }
+        }
+        return out
+    }
+
+    private fun respell(track: RemoteTrack, respelled: Map<String, String>): RemoteTrack {
+        if (respelled.isEmpty() || track.namedByCatalog) return track
+        val lead = track.artist?.let(ArtistCredit::primary)?.trim().orEmpty()
+        val spelling = respelled[key(lead)] ?: return track
+        return track.copy(artist = track.artist.orEmpty().replaceFirst(lead, spelling))
+    }
+
+    private fun spelled(credit: String, artists: Map<String, Map<String, Int>>): String =
+        artists[key(credit)]?.maxByOrNull { (_, count) -> count }?.key ?: credit
+
+    private fun segmentsOf(credit: String): List<String> = credit.split(SEGMENT).map(String::trim).filter(String::isNotEmpty)
+
+    private fun titleKey(title: String): String = key(title.replace(BRACKETED, " "))
+
+    private fun key(text: String): String = text.lowercase().replace(NON_WORD, " ").trim()
+
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val MULTISPACE = Regex("\\s+")
+    private val BRACKETED = Regex("[(\\[{][^)\\]}]*[)\\]}]")
+    private val SEGMENT = Regex("\\s+[|/]\\s+")
+    private val LABEL_WORDS = Regex("\\b(soundtrack|ost|records|recordings|music|official|extended|topic|label)\\b", RegexOption.IGNORE_CASE)
+    private const val NAME_MAX_WORDS = 4
+    private val VERSION_TAIL = Regex(
+        "((\\s*[|•]\\s*|\\s+)(sped\\s*up|speed\\s*up|slowed|reverb|nightcore|daycore|remix|bootleg|edit|extended|loop(?:ed)?|\\+|&))+$",
+        RegexOption.IGNORE_CASE,
+    )
+    private const val MIN_ROWS = 4
+    private const val MIN_AGREEMENT = 2
+}

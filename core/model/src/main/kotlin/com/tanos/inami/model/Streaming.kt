@@ -22,6 +22,9 @@ data class RemoteTrack(
     val backend: StreamSource,
     val soulseekItem: SoulseekSearchItem? = null,
     val youtubeInfo: YouTubeMusicResultInfo? = null,
+    val viewCount: Long = 0L,
+    /** Title and artist come from a music catalog; later cleanup passes must leave them as they are. */
+    val namedByCatalog: Boolean = false,
 )
 
 @Serializable
@@ -35,6 +38,7 @@ data class RemoteArtist(
     val sourceId: String,
     val name: String,
     val imageUrl: String? = null,
+    val fans: Int? = null,
 )
 
 data class CatalogTrack(
@@ -58,7 +62,6 @@ data class StreamResult(
     val httpHeaders: Map<String, String> = emptyMap(),
     val expiresAtMillis: Long? = null,
     val backend: StreamSource,
-    /** Uploader/artist name discovered while resolving, when the source exposes one. */
     val artist: String? = null,
     val title: String? = null,
     val durationMs: Long? = null,

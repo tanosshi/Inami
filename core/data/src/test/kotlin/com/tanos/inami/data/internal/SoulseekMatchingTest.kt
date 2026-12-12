@@ -49,6 +49,58 @@ class SoulseekMatchingTest {
     }
 
     @Test
+    fun `quoted leads and parody tails keep the song as title and the uploader as artist`() {
+        assertEquals(
+            "CaptainSparklez" to "Fallen Kingdom",
+            SoulseekMatching.normalizeArtistTitle(
+                "CaptainSparklez",
+                "♪ \"Fallen Kingdom\" - A Minecraft Parody of Coldplay's Viva la Vida (Music Video)",
+            ),
+        )
+        assertEquals(
+            "Aether" to "Fallen Kingdom",
+            SoulseekMatching.normalizeArtistTitle("Aether", "Fallen Kingdom - A Minecraft Parody"),
+        )
+        assertEquals("Queen" to "Bohemian Rhapsody", SoulseekMatching.normalizeArtistTitle("x", "Queen - Bohemian Rhapsody"))
+    }
+
+    @Test
+    fun `label channel uploads credit the group and keep the quoted song`() {
+        assertEquals(
+            "LE SSERAFIM" to "CRAZY",
+            SoulseekMatching.normalizeArtistTitle("HYBE LABELS", "LE SSERAFIM (르세라핌) 'CRAZY' OFFICIAL MV"),
+        )
+        assertEquals(
+            "LE SSERAFIM" to "Made My Night",
+            SoulseekMatching.normalizeArtistTitle("HYBE LABELS", "LE SSERAFIM (르세라핌) 'Made My Night' OFFICIAL MV with OVERWATCH"),
+        )
+        assertEquals(
+            "LE SSERAFIM" to "SPAGHETTI (feat. j-hope of BTS)",
+            SoulseekMatching.normalizeArtistTitle("HYBE LABELS", "LE SSERAFIM (르세라핌) 'SPAGHETTI (feat. j-hope of BTS)' OFFICIAL MV"),
+        )
+        assertEquals(
+            "LE SSERAFIM, ILLIT, KATSEYE" to "ICONIC BY MISTAKE",
+            SoulseekMatching.normalizeArtistTitle(
+                "HYBE LABELS",
+                "LE SSERAFIM (르세라핌) x ILLIT (아일릿) x KATSEYE (캣츠아이) 'ICONIC BY MISTAKE' Official MV",
+            ),
+        )
+        assertEquals("Artist" to "Don't Stop 'Til You Get Enough", SoulseekMatching.normalizeArtistTitle("Artist", "Don't Stop 'Til You Get Enough"))
+    }
+
+    @Test
+    fun `a dash inside brackets never splits artist from title`() {
+        assertEquals(
+            "Boby" to "Safe Room (in - Game Version)",
+            SoulseekMatching.normalizeArtistTitle("Boby", "Safe Room (in - Game Version)"),
+        )
+        assertEquals(
+            "Outcome Memories" to "Cracked Empire (In game Version) [Eggman Solo]",
+            SoulseekMatching.normalizeArtistTitle("Mr Baldi", "Outcome Memories - Cracked Empire (In game Version) [Eggman Solo]"),
+        )
+    }
+
+    @Test
     fun `normalizeArtistTitle drops trailing music word from artist`() {
         val (artist, _) = SoulseekMatching.normalizeArtistTitle("Bob Music", "Bob - Song")
         assertEquals("bob", SoulseekMatching.cleanForMatch(artist))
@@ -303,4 +355,32 @@ class SoulseekMatchingTest {
         uploadSpeedBytesPerSecond = speed,
         queueLength = queue,
     )
+
+    @Test
+    fun `file extensions and glued dashes still split artist and title`() {
+        assertEquals("AZALI" to "show me the sky. show me how to live", SoulseekMatching.normalizeArtistTitle("someone", "AZALI - show me the sky. show me how to live.mp3"))
+        assertEquals("Nowt" to "when your friends walk away from you", SoulseekMatching.normalizeArtistTitle("Ted", "Nowt- when your friends walk away from you"))
+        assertEquals("Jay-Z" to "99 Problems", SoulseekMatching.normalizeArtistTitle("Jay-Z", "99 Problems"))
+        assertEquals(
+            "Heaven Pierce Her" to "The Fire Is Gone (for Piano, Saxophone, and Trumpet)",
+            SoulseekMatching.normalizeArtistTitle("Pcah", "The Fire Is Gone (for Piano, Saxophone, and Trumpet) - ULTRAKILL Soundtrack | Heaven Pierce Her"),
+        )
+        assertEquals(
+            "it fit when i was a kid" to "void angel (instrumental)",
+            SoulseekMatching.normalizeArtistTitle("Blair", "♪ || it fit when i was a kid - void angel (instrumental) ||♡"),
+        )
+        assertEquals(
+            "TWICE" to "WHAT IS LOVE (TWICE <THIS IS FOR> WORLD TOUR IN SEOUL)",
+            SoulseekMatching.normalizeArtistTitle("KPOPTOWN", "TWICE \"WHAT IS LOVE\" - TWICE <THIS IS FOR> WORLD TOUR IN SEOUL"),
+        )
+    }
+
+    @Test
+    fun `slash, by-credit, square tags and quoted versions`() {
+        assertEquals("SEAPOOL" to "Brainwashed wow wow", SoulseekMatching.normalizeArtistTitle("SEAPOOL", "SEAPOOL ／ Brainwashed wow wow"))
+        assertEquals("Fifty-Fifty" to "Cupid - Slowed", SoulseekMatching.normalizeArtistTitle("x", "Cupid - Slowed (by Fifty-Fifty)"))
+        assertEquals("FIFTY FIFTY" to "Gravity", SoulseekMatching.normalizeArtistTitle("FIFTY FIFTY Official", "[Special Clip] FIFTY FIFTY (피프티피프티) 'Gravity'"))
+        assertEquals("FIFTY FIFTY" to "Genie Magic", SoulseekMatching.normalizeArtistTitle("FIFTY FIFTY", "Genie Magic [Open Concert : EP.1595] | KBS KOREA 261023"))
+        assertEquals("FIFTY FIFTY" to "Cupid (Twin Ver.)", SoulseekMatching.normalizeArtistTitle("FIFTY FIFTY Official", "FIFTY FIFTY (피프티피프티) 'Cupid' (Twin Ver.)"))
+    }
 }

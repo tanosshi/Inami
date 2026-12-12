@@ -1,0 +1,48 @@
+package com.tanos.inami.provider.youtube.data.internal
+
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.data.internal.SoulseekMatching
+import com.tanos.inami.data.internal.SoulseekTrackInfo
+import com.tanos.inami.data.metadata.CoverMatch
+import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+
+internal object SearchNaming {
+
+    private const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
+
+    fun lookupInfo(track: RemoteTrack): SoulseekTrackInfo? {
+        if (track.backend == StreamSource.SOULSEEK || track.durationMs > COVER_LOOKUP_MAX_DURATION_MS) return null
+        val lead = track.artist?.let(ArtistCredit::primary)
+            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
+            ?: return null
+        return SoulseekTrackInfo(artist = lead, title = track.title, album = track.album)
+    }
+
+    fun keyOf(info: SoulseekTrackInfo): String? {
+        val artist = info.artist?.takeIf { it.isNotBlank() } ?: return null
+        val versions = TrackMatching.variantsOf(info.title).sorted().joinToString(",")
+        // cleanForMatch keeps Latin text only; "サマースクール" and "素描" must not share one key.
+        fun part(text: String) = SoulseekMatching.cleanForMatch(text).ifEmpty { text.trim().lowercase() }
+        return part(artist) + "|" + part(info.title) + "|" + versions
+    }
+
+    fun withCover(track: RemoteTrack, covers: Map<String, CoverMatch>): RemoteTrack {
+        if (covers.isEmpty()) return track
+        val match = lookupInfo(track)?.let(::keyOf)?.let(covers::get) ?: return track
+        val artwork = match.artworkUrl ?: return track
+        val named = namedBy(track, match)
+        if (artwork == track.thumbnailUrl && named === track) return track
+        return named.copy(thumbnailUrl = artwork, album = track.album ?: match.album)
+    }
+
+    fun namedBy(track: RemoteTrack, match: CoverMatch): RemoteTrack {
+        if (match.title.isBlank() || match.artist.isBlank()) return track
+        val title = match.displayTitle ?: match.title
+        val sameTitle = track.title.equals(title, ignoreCase = true)
+        val sameArtist = track.artist.orEmpty().equals(match.artist, ignoreCase = true)
+        if (sameTitle && sameArtist) return track
+        return track.copy(title = title, artist = match.artist, namedByCatalog = true)
+    }
+}

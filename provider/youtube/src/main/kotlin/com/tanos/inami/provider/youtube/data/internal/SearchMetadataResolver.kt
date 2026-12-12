@@ -31,7 +31,6 @@ import java.io.File
 import java.util.Collections
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlin.math.abs
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 
@@ -39,6 +38,7 @@ import com.tanos.inami.data.internal.SoulseekTrackInfo
 internal class SearchMetadataResolver @Inject constructor(
     @ApplicationContext context: Context,
     private val metadataFetcher: MetadataFetcher,
+    private val namer: TrackNamer,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
@@ -53,10 +53,7 @@ internal class SearchMetadataResolver @Inject constructor(
         appScope.launch(ioDispatcher) { load() }
     }
 
-    fun keyOf(info: SoulseekTrackInfo): String? {
-        val artist = info.artist?.takeIf { it.isNotBlank() } ?: return null
-        return SoulseekMatching.cleanForMatch(artist) + "|" + SoulseekMatching.cleanForMatch(info.title)
-    }
+    fun keyOf(info: SoulseekTrackInfo): String? = SearchNaming.keyOf(info)
 
     fun peek(info: SoulseekTrackInfo, durationSeconds: Int?, settings: AppSettings): CoverMatch? {
         val key = lookupKey(info, settings) ?: return null
@@ -79,9 +76,17 @@ internal class SearchMetadataResolver @Inject constructor(
                 appScope.async {
                     permits.withPermit {
                         withTimeoutOrNull(LOOKUP_TIMEOUT_MS) {
-                            runCatching { metadataFetcher.fetchCover(input, options, coverProviders) }.getOrNull()
+                            val named = namer.name(key, info, durationSeconds) {
+                                runCatching { metadataFetcher.fetchCover(input, options, coverProviders) }.getOrNull()
+                                    ?.takeIf { match ->
+                                        (sameArtist(info.artist.orEmpty(), match.artist) && sameRecording(info.title, match) &&
+                                            TrackNamer.coversUploadTitle(info, match)) ||
+                                            TrackNamer.accepts(info, durationSeconds, match)
+                                    }
+                            }
+                            named?.withArtwork(input, options, coverProviders)
                         }
-                    }?.takeIf { match -> sameArtist(info.artist.orEmpty(), match.artist) && sameRecording(info.title, match) }
+                    }
                 }
             }
         }
@@ -101,7 +106,17 @@ internal class SearchMetadataResolver @Inject constructor(
         return match?.takeIf { durationsAgree(durationSeconds, it.durationMs) }
     }
 
-    /** A stored match, unless it was saved before remixes and other versions were told apart from the original. */
+    private suspend fun CoverMatch.withArtwork(
+        input: MetadataInput,
+        options: Set<MetadataEnricherOption>,
+        coverProviders: List<com.tanos.inami.model.CustomMetadataProvider>,
+    ): CoverMatch {
+        if (artworkUrl != null) return this
+        val renamed = input.copy(title = title, artist = artist, album = album ?: input.album)
+        val cover = runCatching { metadataFetcher.fetchCover(renamed, options, coverProviders) }.getOrNull()?.artworkUrl
+        return if (cover == null) this else copy(artworkUrl = cover)
+    }
+
     private fun remembered(key: String, info: SoulseekTrackInfo): CoverMatch? {
         val match = found[key]?.toMatch() ?: return null
         if (sameRecording(info.title, match)) return match
@@ -168,9 +183,10 @@ internal class SearchMetadataResolver @Inject constructor(
     private fun sameRecording(fileTitle: String, match: CoverMatch): Boolean =
         SoulseekMatching.isSameRecording(fileTitle, match.title, match.artist)
 
-    private fun durationsAgree(durationSeconds: Int?, durationMs: Long): Boolean =
-        durationSeconds == null || durationSeconds <= 0 || durationMs <= 0L ||
-            abs(durationSeconds * 1000L - durationMs) <= DURATION_TOLERANCE_MS
+    private fun durationsAgree(durationSeconds: Int?, durationMs: Long): Boolean {
+        if (durationSeconds == null || durationSeconds <= 0 || durationMs <= 0L) return true
+        return TrackNamer.lengthsAgree(durationSeconds * 1000L, durationMs)
+    }
 
     @Serializable
     private data class StoredMatch(
@@ -181,12 +197,13 @@ internal class SearchMetadataResolver @Inject constructor(
         val artworkUrl: String? = null,
         val durationMs: Long = 0L,
         val savedAt: Long,
+        val displayTitle: String? = null,
     ) {
-        fun toMatch() = CoverMatch(artist, title, album, artworkUrl, durationMs)
+        fun toMatch() = CoverMatch(artist, title, album, artworkUrl, durationMs, displayTitle)
 
         companion object {
             fun of(key: String, match: CoverMatch, now: Long) =
-                StoredMatch(key, match.artist, match.title, match.album, match.artworkUrl, match.durationMs, now)
+                StoredMatch(key, match.artist, match.title, match.album, match.artworkUrl, match.durationMs, now, match.displayTitle)
         }
     }
 
@@ -200,7 +217,6 @@ internal class SearchMetadataResolver @Inject constructor(
         const val SAVE_DELAY_MS = 3_000L
         const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
         const val ARTIST_MATCH_RATIO = 0.5
-        const val DURATION_TOLERANCE_MS = 6_000L
 
         fun <V> lruMap(capacity: Int) = object : LinkedHashMap<String, V>(capacity, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, V>) = size > capacity

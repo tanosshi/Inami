@@ -54,6 +54,7 @@ class SoundCloudStreamExtractor @Inject constructor(
                         durationMs = item.duration.takeIf { it > 0 }?.times(1000L) ?: 0L,
                         thumbnailUrl = item.thumbnails.maxByOrNull { it.width }?.url,
                         backend = StreamSource.SOUNDCLOUD,
+                        viewCount = item.viewCount.coerceAtLeast(0L),
                     )
                 }
                 .toList()

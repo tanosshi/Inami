@@ -15,24 +15,18 @@ data class PlaybackState(
     /** Smart Shuffle is still ordering this queue; the queue list shows a loading state instead of the list. */
     val smartQueuePreparing: Boolean = false,
     val playOrder: List<Int> = emptyList(),
-    /** Queue songs Smart Shuffle mixed in from online. */
     val mixedInSongIds: Set<Long> = emptySet(),
-    /** Shuffle plays as Online radio shuffle; the shuffle button shows a radio. */
     val onlineRadioShuffle: Boolean = false,
-    /** Holding the shuffle button starts Online radio shuffle. */
     val onlineRadioOnHold: Boolean = false,
     val favoriteSongIds: Set<Long> = emptySet(),
     val playbackError: String? = null,
-    /** Every source that refused the current song, listed in the error dialog. */
     val streamErrors: List<StreamFailure> = emptyList(),
     val playbackNotice: String? = null,
     val songRadioState: SongRadioState = SongRadioState.Idle,
     val freshMixPrompt: FreshMixPrompt = FreshMixPrompt.Hidden,
-    /** Set while the queue came from a playlist's More like this rail; the player's like slot edits that playlist. */
     val suggestionPlaylist: SuggestionPlaylist? = null,
 )
 
-/** The playlist a suggestion rail queued from, and which of its songs are in that queue. */
 data class SuggestionPlaylist(
     val playlistId: Long,
     val playlistName: String,
@@ -54,10 +48,8 @@ enum class RepeatMode {
     ALL,
 }
 
-/** The song a forward swipe reveals — playOrder-aware so shuffle shows the real next track. */
 fun PlaybackState.visualNextSong(): Song? = adjacentSong(step = 1)
 
-/** The song a backward swipe reveals. */
 fun PlaybackState.visualPreviousSong(): Song? = adjacentSong(step = -1)
 
 val PlaybackState.hasNextSong: Boolean get() = adjacentSong(step = 1) != null
@@ -94,4 +86,5 @@ data class MediaItemSpec(
     val trackGainDb: Double? = null,
     val streamExpiresAtMillis: Long? = null,
     val albumGainDb: Double? = null,
+    val metadataPolished: Boolean = false,
 )

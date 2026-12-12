@@ -19,6 +19,7 @@ data class CoverMatch(
     val album: String?,
     val artworkUrl: String?,
     val durationMs: Long,
+    val displayTitle: String? = null,
 )
 
 data class MetadataResult(

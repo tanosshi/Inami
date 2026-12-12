@@ -27,6 +27,27 @@ object SoulseekMatching {
     private val NON_ALNUM = Regex("[^a-z0-9 ]+")
     private val MULTISPACE = Regex("\\s+")
     private val TITLE_SPLIT = Regex("\\s+[|\\-–—]\\s+")
+    private val ORNAMENT_EDGES = Regex("^[\\s♪♫♬♩♡♥❤☆★✦✧•·|~*]+|[\\s♪♫♬♩♡♥❤☆★✦✧•·|~*]+$")
+    private val SOUNDTRACK_CREDIT = Regex(
+        "^(.+?)\\s+[-–—]\\s+([^|]*\\b(?:soundtrack|ost)\\b[^|]*)\\s+\\|\\s+([^|]+)$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val PIPED_QUOTED_SONG = Regex("^([^\"“”|]+?)\\s+[\"“]([^\"“”]+)[\"”]\\s+[|\\-–—]\\s+(.+)$")
+    private val BROADCAST_TAIL = Regex(
+        "\\s+\\|\\s+[^|]*\\b(?:KBS|MBC|SBS|Mnet|JTBC|M\\s?COUNTDOWN|Music\\s+Bank|Inkigayo|Music\\s+Core|THE\\s+SHOW|Show\\s+Champion)\\b[^|]*$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val EPISODE_TAG = Regex("\\s*\\[[^\\]]*\\bEP\\.?\\s*\\d+[^\\]]*]", RegexOption.IGNORE_CASE)
+    private val FULLWIDTH_SLASH = Regex("\\s*／\\s*")
+    private val BY_CREDIT = Regex("\\s*[(\\[]by\\s+([^)\\]]+)[)\\]]", RegexOption.IGNORE_CASE)
+    private val SQUARE_TAG = Regex("\\[[^\\]]*]")
+    private val QUOTED_VERSION_TAIL = Regex(
+        "^[(\\[]([^)\\]]*(?:ver\\.?|version|remix|mix|live|edit|acoustic|instrumental)[^)\\]]*)[)\\]](.*)$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val GLUED_DASH = Regex("^([^\\s\\-–—][^\\-–—]*?[\\p{L}\\p{N}])[\\-–—]\\s+(\\S.*)$")
+    private const val GLUED_LEAD_MAX_WORDS = 4
+    private val FILE_EXTENSION = Regex("\\.(mp3|wav|flac|m4a|ogg|opus|aac)\\b", RegexOption.IGNORE_CASE)
     private val TRAILING_MUSIC = Regex("\\s+music$", RegexOption.IGNORE_CASE)
     private val CREDIT_SEGMENT = Regex(
         "^[(\\[]?\\s*(feat\\.?|ft\\.?|featuring|prod\\.?|produced\\s+by)\\s+(.+?)\\s*[)\\]]?$",
@@ -49,6 +70,19 @@ object SoulseekMatching {
     )
     private val CORNER_QUOTE = Regex("「([^」]+)」")
     private val WHITE_CORNER_QUOTE = Regex("『([^』]+)』")
+    private val QUOTED_LEAD = Regex("^[^\\p{L}\\p{N}\"“”]*[\"“]([^\"“”]+)[\"”]\\W*$")
+    private val QUOTED_SONG = Regex("^([^'‘’\"“”]+?)\\s*(?:\\([^)]*\\)\\s*)?\\s['‘\"“]([^'’\"”]+)['’\"”](?=\\s|$)\\s*(.*)$")
+    private val QUOTED_SONG_TAIL = Regex(
+        "^(?:official|m/?v|music|video|performance|film|teaser|dance|practice|special|lyrics?|visuali[sz]er|clip|" +
+            "choreography|[\\s\\-–—|:,.!()\\[\\]])*(?:with\\s+.+)?$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val TRANSLATION_GROUP = Regex("\\([^)]*\\)")
+    private val COLLABORATION_X = Regex("\\s+[x×X]\\s+")
+    private val DESCRIPTOR_TAIL = Regex(
+        "^(?:an?\\s+)?(?:[\\p{L}\\p{N}'’]+\\s+){0,3}(?:parody|tribute|original\\s+song|original\\s+music\\s+video)\\b",
+        RegexOption.IGNORE_CASE,
+    )
     private val SLASH_CREDIT = Regex("\\s+[/／]\\s+")
     private val TITLE_NOISE_BRACKET = Regex(
         "[\\(\\[\\{][^)\\]\\}]*(official|video|audio|lyric|lyrics|m/?v|visualizer|color\\s*coded|hd|4k)" +
@@ -73,10 +107,6 @@ object SoulseekMatching {
         return MULTISPACE.replace(s, " ").trim()
     }
 
-    /**
-     * Japanese uploads wrap the song in 「」 ("YURiKA「Shiny Ray」ミュージックビデオ"), tag it 【MV】, and credit singers after
-     * a slash ("actor / ふるーり"). The quoted song, or the part before the slash, is the title.
-     */
     private fun cleanJapaneseUpload(title: String, artist: String): String {
         var value = JP_NOISE_BRACKET.replace(title, " ").trim()
         CORNER_QUOTE.findAll(value).lastOrNull()?.groupValues?.get(1)?.trim()?.takeIf(String::isNotBlank)?.let { return it }
@@ -98,14 +128,50 @@ object SoulseekMatching {
 
     private fun normalizeWithoutSpeedTags(artist: String, title: String): Pair<String, String> {
         var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
-        var resolvedTitle = cleanJapaneseUpload(title.trim(), resolvedArtist)
+        var resolvedTitle = cleanJapaneseUpload(FULLWIDTH_SLASH.replace(title.trim(), " - "), resolvedArtist)
             .let { TITLE_NOISE_BRACKET.replace(it, " ") }
             .let { TITLE_NOISE_BARE.replace(it, " ") }
             .let { MULTISPACE.replace(it, " ") }
             .trim()
-        val segments = resolvedTitle.split(TITLE_SPLIT).map(String::trim)
+        resolvedTitle = MULTISPACE.replace(EPISODE_TAG.replace(BROADCAST_TAIL.replace(resolvedTitle, ""), " "), " ").trim()
+        resolvedTitle = ORNAMENT_EDGES.replace(resolvedTitle, "").trim()
+        SOUNDTRACK_CREDIT.matchEntire(resolvedTitle)?.let { credit ->
+            val (song, _, act) = credit.destructured
+            if (act.any(Char::isLetter)) return act.trim() to song.trim()
+        }
+        BY_CREDIT.find(resolvedTitle)?.let { credit ->
+            val act = credit.groupValues[1].trim()
+            val rest = resolvedTitle.removeRange(credit.range).trim()
+            if (act.any(Char::isLetter) && rest.isNotEmpty()) return act to rest
+        }
+        resolvedTitle = FILE_EXTENSION.replace(resolvedTitle, "").trim()
+        resolvedArtist = FILE_EXTENSION.replace(resolvedArtist, "").trim()
+        if (!TITLE_SPLIT.containsMatchIn(resolvedTitle)) {
+            GLUED_DASH.matchEntire(resolvedTitle)?.let { glued ->
+                val (lead, rest) = glued.destructured
+                if (lead.any(Char::isLetter) && lead.split(' ').size <= GLUED_LEAD_MAX_WORDS) resolvedTitle = "$lead - $rest"
+            }
+        }
+        QUOTED_SONG.matchEntire(resolvedTitle)?.let { quoted ->
+            val (lead, song, tail) = quoted.destructured
+            if (lead.any(Char::isLetter) && song.isNotBlank() && QUOTED_SONG_TAIL.matches(tail.trim())) {
+                return groupCredit(lead) to song.trim()
+            }
+            QUOTED_VERSION_TAIL.matchEntire(tail.trim())?.let { version ->
+                val (tag, rest) = version.destructured
+                if (lead.any(Char::isLetter) && song.isNotBlank() && QUOTED_SONG_TAIL.matches(rest.trim())) {
+                    return groupCredit(lead) to "${song.trim()} (${tag.trim()})"
+                }
+            }
+        }
+        PIPED_QUOTED_SONG.matchEntire(resolvedTitle)?.let { piped ->
+            val (lead, song, context) = piped.destructured
+            if (lead.any(Char::isLetter)) return groupCredit(lead) to "${song.trim()} (${context.trim()})"
+        }
+        val separators = topLevelSeparators(resolvedTitle)
+        val segments = splitAt(resolvedTitle, separators).map(String::trim)
         val credits = segments.drop(1).map { CREDIT_SEGMENT.matchEntire(it) }
-        val firstSeparator = TITLE_SPLIT.find(resolvedTitle)
+        val firstSeparator = separators.firstOrNull()
         if (segments.size > 1 && segments.first().isNotBlank() && credits.all { it != null }) {
             resolvedTitle = segments.first()
             val guests = credits.filterNotNull()
@@ -123,11 +189,13 @@ object SoulseekMatching {
         } else if (firstSeparator != null && firstSeparator.range.first > 0) {
             val before = resolvedTitle.substring(0, firstSeparator.range.first).trim()
             val after = resolvedTitle.substring(firstSeparator.range.last + 1).trim()
-            // "My Destiny - 2026 Edit", "ステップ！ - GAME VERSION": the dash opens a version, not a title.
-            if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
+            val quotedLead = QUOTED_LEAD.matchEntire(before)?.groupValues?.get(1)?.trim()
+            if (quotedLead != null && after.isNotBlank()) {
+                resolvedTitle = quotedLead
+            } else if (before.isNotBlank() && DESCRIPTOR_TAIL.containsMatchIn(after)) {
+                resolvedTitle = before
+            } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
                 if (before.isMostlyNonLatin() && after.hasLatinLetters()) {
-                    // "すずめ - Suzume (feat. Toaka)": the prefix is a translation of the
-                    // Latin title, not the artist — drop it and keep the English name.
                     resolvedTitle = after
                 } else {
                     resolvedArtist = before
@@ -160,6 +228,43 @@ object SoulseekMatching {
         return resolvedArtist to resolvedTitle
     }
 
+    private fun groupCredit(lead: String): String {
+        val withoutTranslations = TRANSLATION_GROUP.replace(SQUARE_TAG.replace(lead, " ")) { group ->
+            if (group.value.any { it.isLetter() && it.code <= 0x02FF }) group.value else " "
+        }
+        return COLLABORATION_X.split(withoutTranslations)
+            .map { MULTISPACE.replace(it, " ").trim() }
+            .filter(String::isNotEmpty)
+            .joinToString(", ")
+    }
+
+    private fun topLevelSeparators(text: String): List<MatchResult> {
+        val matches = TITLE_SPLIT.findAll(text).toList()
+        if (matches.isEmpty()) return matches
+        val depthAt = IntArray(text.length + 1)
+        var depth = 0
+        text.forEachIndexed { index, char ->
+            depthAt[index] = depth
+            when (char) {
+                '(', '[', '{', '（', '【', '「', '『' -> depth++
+                ')', ']', '}', '）', '】', '」', '』' -> depth = (depth - 1).coerceAtLeast(0)
+            }
+        }
+        return matches.filter { depthAt[it.range.first] == 0 }
+    }
+
+    private fun splitAt(text: String, separators: List<MatchResult>): List<String> {
+        if (separators.isEmpty()) return listOf(text)
+        val parts = ArrayList<String>(separators.size + 1)
+        var start = 0
+        separators.forEach { separator ->
+            parts += text.substring(start, separator.range.first)
+            start = separator.range.last + 1
+        }
+        parts += text.substring(start)
+        return parts
+    }
+
     private fun String.isMostlyNonLatin(): Boolean {
         val letters = filter { it.isLetter() }
         if (letters.isEmpty()) return false
@@ -168,7 +273,6 @@ object SoulseekMatching {
 
     private fun String.hasLatinLetters(): Boolean = any { it.isLetter() && it.code <= 0x02FF }
 
-    /** First artist of a multi-artist credit ("A & B", "A, B", "A feat. B"), or null when already single. */
     fun primaryArtist(artist: String): String? {
         val primary = ArtistCredit.leadOn(artist, PRIMARY_ARTIST_SEPARATOR)
         return primary.takeIf { it.isNotBlank() && !it.equals(artist.trim(), ignoreCase = true) }
@@ -252,14 +356,9 @@ object SoulseekMatching {
         return tokens.count { it in words }.toDouble() / tokens.size
     }
 
-    /**
-     * [swapNameOrder] says whether a bare "A - B" file name reads title first ("Pain - PinkPantheress"); null leaves
-     * it to the name and its folders. [SoulseekNameOrientation] decides it across a whole result list.
-     */
     fun parseTrackInfo(fileName: String, swapNameOrder: Boolean? = null): SoulseekTrackInfo =
         parseName(fileName, swapNameOrder).info
 
-    /** [info] plus whether the name was a bare "A - B" that could be read either way round. */
     internal class ParsedName(val info: SoulseekTrackInfo, val twoPart: Boolean)
 
     internal fun parseName(fileName: String, swapNameOrder: Boolean?): ParsedName {
@@ -278,11 +377,9 @@ object SoulseekMatching {
             .map { it.replaceFirst(SEGMENT_TRACK_PREFIX, "").trim() }
             .filter { it.isNotBlank() }
             .let { found ->
-                // Inside an album folder a lone leading number is the track number, even past 9 ("13 Boy's a liar").
                 if (found.size == 1 && parent != null) listOf(found.single().replaceFirst(BARE_TRACK_NUMBER, "")) else found
             }
         val parentParts = parent?.split(DASH_SEPARATOR)?.map(String::trim)?.filter(String::isNotBlank).orEmpty()
-        // "1997 - OK Computer" names a year and an album; "2022 - Artist - Album" a year, artist and album.
         val undated = if (parentParts.size >= 2 && YEAR.matches(parentParts.first())) parentParts.drop(1) else parentParts
         val namesArtist = undated.size >= 2
         val folderArtist = if (namesArtist) undated.first() else grandparent
@@ -291,13 +388,11 @@ object SoulseekMatching {
             undated.size == 1 -> undated.single()
             else -> parent
         }
-        // Scene releases: "13-kaytranada-lite_spots-5299971a", track, artist, title and an optional group or hash.
         SCENE_TRACK.matchEntire(rawBase)?.let { match ->
             val (artist, title) = match.destructured
             val info = SoulseekTrackInfo(artist.replace('_', ' ').trim(), title.replace('_', ' ').trim(), folderAlbum)
             return ParsedName(info, twoPart = false)
         }
-        // Directly under a generic folder ("Music\Nirvana\01 - Song"), the only folder left is the artist.
         val impliedArtist = folderArtist ?: parent?.takeIf { parentParts.size < 2 }
         if (segments.size >= 2) {
             val first = segments.first()
@@ -306,7 +401,6 @@ object SoulseekMatching {
             if (twoPart && (swapNameOrder ?: readsTitleFirst(first, last, impliedArtist))) {
                 return ParsedName(SoulseekTrackInfo(artist = last, title = tidyTitle(first), album = folderAlbum), twoPart)
             }
-            // Chart rips name the act in brackets first: "(PinkPantheress, Ice Spice) 2023. Song - 07. Song".
             val artist = LEADING_CREDIT.find(first)?.groupValues?.get(1)?.trim() ?: first
             return ParsedName(SoulseekTrackInfo(artist = artist, title = tidyTitle(last), album = folderAlbum), twoPart)
         }
@@ -335,7 +429,6 @@ object SoulseekMatching {
         return false
     }
 
-    /** True when every word of [name] appears in [text], ignoring bracketed credits such as "(feat. X)". */
     fun containsName(text: String, name: String): Boolean {
         val wanted = tokenize(name)
         if (wanted.isEmpty()) return false

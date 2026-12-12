@@ -38,6 +38,7 @@ class DeezerArtistSearchService @Inject constructor(
                     sourceId = "deezer:${artist.id}",
                     name = artist.name.trim(),
                     imageUrl = artist.bestPicture,
+                    fans = artist.fans,
                 )
             }
             .take(limit)
@@ -65,6 +66,7 @@ class DeezerArtistSearchService @Inject constructor(
         val name: String,
         @SerialName("picture_medium") val pictureMedium: String? = null,
         @SerialName("picture_xl") val pictureXl: String? = null,
+        @SerialName("nb_fan") val fans: Int = 0,
     ) {
         val bestPicture: String?
             get() = pictureXl ?: pictureMedium

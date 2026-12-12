@@ -3,7 +3,10 @@ package com.tanos.inami.provider.youtube.data.internal
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.searchPhrasesMatch
+import com.tanos.inami.model.searchWordsMatch
 import kotlin.math.abs
+import kotlin.math.log10
 
 /**
  * Orders mixed search results by how well they answer the query instead of by provider turn.
@@ -25,8 +28,6 @@ internal object SearchResultRanking {
         val scored = (mergeStreaming(streaming) + soulseek.map(::Merged)).map { merged ->
             Scored(merged, score(merged, normalizedQuery, queryTokens))
         }
-        // Repeats of one song (many Soulseek peers, or a cover next to the original) sink a little each time,
-        // so the head of the list shows different songs rather than ten copies of the best match.
         val seen = HashMap<String, Int>()
         return scored
             .sortedByDescending { it.score }
@@ -67,14 +68,28 @@ internal object SearchResultRanking {
         val primary = merged.lead.artistKeys.firstOrNull().orEmpty()
         val words = "$title $artist".split(' ').filter(String::isNotEmpty).toSet()
         var score = 0.0
-        if (queryTokens.isNotEmpty()) {
-            val matched = queryTokens.count { token -> token in words || words.any { it.startsWith(token) } }
-            score += MATCH_WEIGHT * matched / queryTokens.size
+        val hits = queryTokens.filter { token -> token in words || words.any { it.startsWith(token) || searchWordsMatch(token, it) } }
+        val matched = hits.size
+        val versionTokens = queryTokens.count { it in VERSION_WORDS }
+        val coreTokens = queryTokens.size - versionTokens
+        if (versionTokens == 0 || coreTokens == 0) {
+            if (queryTokens.isNotEmpty()) score += MATCH_WEIGHT * matched / queryTokens.size
+        } else {
+            val coreHits = hits.count { it !in VERSION_WORDS }
+            score += CORE_MATCH_WEIGHT * coreHits / coreTokens + VERSION_MATCH_WEIGHT * (matched - coreHits) / versionTokens
+            if (coreHits == 0) score -= NO_CORE_MATCH_PENALTY
         }
+        if (queryTokens.isNotEmpty() && matched == queryTokens.size) {
+            merged.youTubePosition?.let { position -> score += YOUTUBE_HEAD_BONUS.getOrElse(position) { 0.0 } }
+        }
+        score += popularityBonus(merged.viewCount)
         if (primary == query || artist == query) score += ARTIST_EXACT_BONUS
-        if (merged.lead.titleKey == query) score += TITLE_EXACT_BONUS
+        val titleKeyWords = merged.lead.titleKey.split(' ')
+        if (merged.lead.titleKey == query || searchPhrasesMatch(queryTokens, titleKeyWords)) score += TITLE_EXACT_BONUS
         if ("$primary $title" == query || "$title $primary" == query) score += FULL_EXACT_BONUS
-        if (query.isNotEmpty() && title.contains(query)) score += TITLE_CONTAINS_BONUS
+        if (query.isNotEmpty() && (title.contains(query) || containsPhrase(title.split(' '), queryTokens))) {
+            score += TITLE_CONTAINS_BONUS
+        }
         NOISE.forEach { (pattern, penalty) ->
             if (pattern.containsMatchIn(title) && !pattern.containsMatchIn(query)) score -= penalty
         }
@@ -88,6 +103,16 @@ internal object SearchResultRanking {
             if (item.freeUploadSlot) score += FREE_SLOT_BONUS
         }
         return score
+    }
+
+    private fun containsPhrase(words: List<String>, phrase: List<String>): Boolean =
+        phrase.isNotEmpty() && words.windowed(phrase.size).any { searchPhrasesMatch(phrase, it) }
+
+    /** Log-scaled so popularity breaks ties between equal text matches but cannot carry an unrelated hit. */
+    private fun popularityBonus(views: Long): Double {
+        if (views <= 0L) return 0.0
+        return (POPULARITY_WEIGHT * (log10(views.toDouble()) - POPULARITY_PIVOT_LOG))
+            .coerceIn(-POPULARITY_FLOOR, POPULARITY_CAP)
     }
 
     internal fun normalize(text: String): String =
@@ -108,7 +133,6 @@ internal object SearchResultRanking {
     }
 
     internal class Merged(val lead: Entry, members: List<Entry> = listOf(lead)) {
-        /** The fullest credit any copy carries, so a download still tags every artist. */
         val artist: String = run {
             val leadCredit = lead.track.artist.orEmpty()
             val richest = members.map { it.track.artist.orEmpty() }.maxBy { ArtistCredit.split(it).size }
@@ -118,6 +142,8 @@ internal object SearchResultRanking {
             ?: members.firstNotNullOfOrNull { it.track.durationMs.takeIf { duration -> duration > 0L } } ?: 0L
         val position = members.minOf { it.position }
         val sourceCount = members.mapTo(HashSet()) { it.track.backend }.size
+        val viewCount = members.maxOf { it.track.viewCount }
+        val youTubePosition = members.filter { it.track.backend in YOUTUBE_SOURCES }.minOfOrNull { it.position }
         private val album = lead.track.album ?: members.firstNotNullOfOrNull { it.track.album }
         private val thumbnail = lead.track.thumbnailUrl ?: members.firstNotNullOfOrNull { it.track.thumbnailUrl }
 
@@ -141,6 +167,13 @@ internal object SearchResultRanking {
     private class Scored(val merged: Merged, val score: Double)
 
     private val STREAMING_SOURCES = listOf(StreamSource.SOUNDCLOUD, StreamSource.NEWPIPE, StreamSource.YT_DLP)
+    private val YOUTUBE_SOURCES = setOf(StreamSource.NEWPIPE, StreamSource.YT_DLP)
+    private val YOUTUBE_HEAD_BONUS = listOf(12.0, 6.0, 3.0)
+    private val VERSION_WORDS = setOf(
+        "game", "version", "ver", "edit", "remix", "mix", "live", "acoustic", "instrumental", "inst", "extended",
+        "tv", "size", "ost", "cover", "remaster", "remastered", "radio", "sped", "slowed", "nightcore",
+        "lyrics", "lyric", "official", "audio", "video", "mv",
+    )
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
     private val MULTISPACE = Regex("\\s+")
     private val FEATURE_BRACKET = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s[^)\]]*[)\]]""")
@@ -161,6 +194,9 @@ internal object SearchResultRanking {
     )
 
     private const val MATCH_WEIGHT = 60.0
+    private const val CORE_MATCH_WEIGHT = 50.0
+    private const val VERSION_MATCH_WEIGHT = 10.0
+    private const val NO_CORE_MATCH_PENALTY = 30.0
     private const val ARTIST_EXACT_BONUS = 20.0
     private const val TITLE_EXACT_BONUS = 25.0
     private const val FULL_EXACT_BONUS = 25.0
@@ -175,4 +211,8 @@ internal object SearchResultRanking {
     private const val PREVIEW_MS = 45_000L
     private const val PREVIEW_PENALTY = 15.0
     private const val DURATION_TOLERANCE_MS = 6_000L
+    private const val POPULARITY_WEIGHT = 3.0
+    private const val POPULARITY_PIVOT_LOG = 4.0
+    private const val POPULARITY_FLOOR = 6.0
+    private const val POPULARITY_CAP = 15.0
 }

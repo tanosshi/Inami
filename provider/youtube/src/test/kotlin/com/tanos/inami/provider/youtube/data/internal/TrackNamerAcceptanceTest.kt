@@ -1,0 +1,69 @@
+package com.tanos.inami.provider.youtube.data.internal
+
+import com.tanos.inami.data.internal.SoulseekMatching
+import com.tanos.inami.data.internal.SoulseekTrackInfo
+import com.tanos.inami.data.metadata.CoverMatch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TrackNamerAcceptanceTest {
+
+    private val labelUpload = SoulseekTrackInfo(artist = "HYBE LABELS", title = "LE SSERAFIM (르세라핌) 'CRAZY' OFFICIAL MV", album = null)
+
+    @Test
+    fun `the performing group renames a label upload`() {
+        assertTrue(TrackNamer.accepts(labelUpload, 170, match("CRAZY", "LE SSERAFIM", 164_554)))
+    }
+
+    @Test
+    fun `a music video may run longer than the song but not shorter`() {
+        assertTrue(TrackNamer.accepts(labelUpload, 232, match("CRAZY", "LE SSERAFIM", 164_554)))
+        assertFalse(TrackNamer.accepts(labelUpload, 120, match("CRAZY", "LE SSERAFIM", 164_554)))
+    }
+
+    @Test
+    fun `a trimmed re-upload with a lowercase credit is renamed by the catalog`() {
+        val upload = SoulseekTrackInfo(artist = "le sserafim illit katseye", title = "iconic by mistake", album = null)
+        assertTrue(TrackNamer.accepts(upload, 166, match("ICONIC BY MISTAKE", "LE SSERAFIM, ILLIT, KATSEYE", 177_982)))
+    }
+
+    @Test
+    fun `other versions and other artists never rename`() {
+        assertFalse(TrackNamer.accepts(labelUpload, 170, match("CRAZY (Japanese ver.)", "LE SSERAFIM", 168_000)))
+        assertFalse(TrackNamer.accepts(labelUpload, 170, match("Crazy", "Gnarls Barkley", 178_000)))
+        assertFalse(TrackNamer.accepts(labelUpload, 170, match("CRAZY IN LOVE", "LE SSERAFIM", 168_000)))
+    }
+
+    @Test
+    fun `featured credits from the catalog are kept`() {
+        val upload = SoulseekTrackInfo(artist = "LE SSERAFIM", title = "CRAZY", album = null)
+        assertTrue(TrackNamer.accepts(upload, 168, match("CRAZY", "LE SSERAFIM & PinkPantheress", 168_000)))
+    }
+
+    @Test
+    fun `spotify dash versions are bracketed so a later split keeps the artist`() {
+        assertEquals("Decaying Silo (V3)", bracketVersionSuffix("Decaying Silo - V3"))
+        assertEquals("Yesterday (Remastered 2009)", bracketVersionSuffix("Yesterday - Remastered 2009"))
+        assertEquals("ICONIC BY MISTAKE", bracketVersionSuffix("ICONIC BY MISTAKE"))
+        assertEquals("advelux", SoulseekMatching.normalizeArtistTitle("advelux", "Decaying Silo (V3)").first)
+    }
+
+    @Test
+    fun `a misspelt upload takes the catalog spelling but never a shorter song or act`() {
+        val upload = SoulseekTrackInfo(artist = "Sidney Gish", title = "Imposter Syndrome", album = null)
+        assertTrue(TrackNamer.accepts(upload, 294, match("Impostor Syndrome", "Sidney Gish", 294_260)))
+        assertFalse(TrackNamer.accepts(upload, 294, match("Imposter", "Sidney", 219_200)))
+        assertFalse(TrackNamer.accepts(upload, 294, match("Imposter", "Sidney Gish", 290_000)))
+    }
+
+    @Test
+    fun `packaging words in a label title do not block the rename`() {
+        val upload = SoulseekTrackInfo(artist = "HYBE LABELS", title = "LE SSERAFIM 'ICONIC BY MISTAKE' Dance Practice MIRRORED", album = null)
+        assertTrue(TrackNamer.accepts(upload, 180, match("ICONIC BY MISTAKE", "LE SSERAFIM, ILLIT, KATSEYE", 177_982)))
+    }
+
+    private fun match(title: String, artist: String, durationMs: Long) =
+        CoverMatch(artist = artist, title = title, album = null, artworkUrl = null, durationMs = durationMs)
+}

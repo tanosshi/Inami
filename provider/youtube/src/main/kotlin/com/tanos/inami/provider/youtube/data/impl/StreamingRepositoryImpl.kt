@@ -24,7 +24,9 @@ import com.tanos.inami.provider.youtube.data.internal.actNamedIn
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekNameOrientation
 import com.tanos.inami.provider.youtube.data.internal.SearchMetadataResolver
-import com.tanos.inami.provider.youtube.data.internal.SearchResultRanking
+import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
+import com.tanos.inami.provider.youtube.data.internal.SearchTrace
+import com.tanos.inami.provider.youtube.data.internal.SearchNaming
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.provider.youtube.data.internal.firstByPriority
 import com.tanos.inami.provider.youtube.data.internal.raceHedged
@@ -252,9 +254,11 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val coversSincePublish = AtomicBoolean(false)
         val searchOutcomes = ConcurrentHashMap<String, SourceOutcome>()
         val emitLock = Mutex()
+        // Credits are agreed on first, so catalog lookups ask for "Sidney Gish - Imposter Syndrome" and never for an
+        fun rankNamed(): List<RemoteTrack> = SearchPipeline.rank(query, resultsMap.toMap(), streamCovers.toMap())
         suspend fun emitRanked(): List<RemoteTrack> = emitLock.withLock {
             coversSincePublish.set(false)
-            val ranked = SearchResultRanking.rank(query, resultsMap).map { it.withStreamCover(streamCovers) }
+            val ranked = rankNamed()
             if (ranked.isNotEmpty()) send(InamiResult.Success(ranked))
             ranked
         }
@@ -278,25 +282,41 @@ internal class StreamingRepositoryImpl @Inject constructor(
                             if (sourceHealth.status(SEARCH_AREA, extractor.backend.searchLabel()) == SourceHealthStatus.SLOWED) {
                                 delay(SEARCH_SLOWED_HEAD_START_MS)
                             }
+                            val catalogSongs = if (extractor.backend == StreamSource.NEWPIPE && settings.ensureYouTubeMusicResults) {
+                                async {
+                                    runCatching { awaitDetached(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) } }
+                                        .getOrDefault(emptyList())
+                                }
+                            } else {
+                                null
+                            }
                             runCatching {
-                                awaitDetached(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
+                                val regular = runCatching { awaitDetached(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) } }
+                                val songs = catalogSongs?.await().orEmpty()
+                                if (regular.isFailure && songs.isNotEmpty()) songs
+                                else SearchPipeline.withCatalogSongs(regular.getOrThrow(), songs)
                             }.onSuccess { hits ->
-                                val processed = applyStrictYouTubeSearch(
+                                if (SearchTrace.enabled) {
+                                    SearchTrace.record("QUERY", query)
+                                    hits.forEach {
+                                        SearchTrace.record("RAW", extractor.backend, it.title, it.artist, it.durationMs, it.viewCount, it.youtubeInfo?.videoId, it.youtubeInfo?.resultType)
+                                    }
+                                }
+                                val processed = SearchPipeline.cleanProviderRows(
                                     query = query,
-                                    tracks = hits,
-                                    enabled = settings.strictYouTubeSearchEnabled,
+                                    rows = hits,
+                                    strict = settings.strictYouTubeSearchEnabled,
+                                    musicOnly = settings.ensureYouTubeMusicResults,
                                 )
-                                    .filterYouTubeMusicResults(settings.ensureYouTubeMusicResults)
-                                    .map { track -> track.withNormalizedDisplay() }
                                 searchOutcomes[extractor.backend.searchLabel()] =
                                     if (processed.isEmpty()) SourceOutcome.EMPTY else SourceOutcome.USEFUL
 
                                 if (processed.isNotEmpty()) {
                                     resultsMap[extractor.backend] = processed
                                     val pending = if (withCovers) {
-                                        processed.filter { track ->
+                                        SearchPipeline.agreed(resultsMap.toMap()).values.flatten().filter { track ->
                                             val info = track.coverLookupInfo() ?: return@filter false
-                                            val key = searchMetadata.keyOf(info) ?: return@filter false
+                                            val key = SearchNaming.keyOf(info) ?: return@filter false
                                             val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
                                             val known = searchMetadata.peek(info, seconds, settings)
                                                 ?.takeIf { it.artworkUrl != null }
@@ -310,7 +330,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                     if (withCovers) {
                                         pending.forEach { track ->
                                             val info = track.coverLookupInfo() ?: return@forEach
-                                            val key = searchMetadata.keyOf(info) ?: return@forEach
+                                            val key = SearchNaming.keyOf(info) ?: return@forEach
                                             launch {
                                                 val seconds = track.durationMs.takeIf { it > 0L }?.div(1000)?.toInt()
                                                 searchMetadata.resolve(info, seconds, settings)
@@ -355,7 +375,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                 enrichedSincePublish.set(false)
                                 val hits = latest.map { item ->
                                     val info = infoOf(item)
-                                    val match = searchMetadata.keyOf(info)?.let { key ->
+                                    val match = SearchNaming.keyOf(info)?.let { key ->
                                         verified[key] ?: searchMetadata.peek(info, item.durationSeconds, settings)
                                             ?.also { known -> verified[key] = known }
                                     }
@@ -392,7 +412,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                                         val byRank = ranked.mapNotNull { it.soulseekItem } + result.items
                                         byRank.forEach { item ->
                                             val info = infoOf(item)
-                                            val key = searchMetadata.keyOf(info) ?: return@forEach
+                                            val key = SearchNaming.keyOf(info) ?: return@forEach
                                             if (verified.containsKey(key) || !requested.add(key)) return@forEach
                                             launch {
                                                 searchMetadata.resolve(info, item.durationSeconds, settings)?.let { match ->
@@ -426,7 +446,10 @@ internal class StreamingRepositoryImpl @Inject constructor(
         if (resultsMap.isEmpty()) {
             send(InamiResult.Error(lastError ?: IllegalStateException("All search backends exhausted")))
         } else {
-            val final = SearchResultRanking.rank(query, resultsMap).map { it.withStreamCover(streamCovers) }
+            val final = rankNamed()
+            if (SearchTrace.enabled) {
+                final.forEachIndexed { i, t -> SearchTrace.record("FINAL", i + 1, t.title, t.artist, t.durationMs, t.backend, t.namedByCatalog) }
+            }
             // A failed backend makes the merge partial; caching it would hide that source until a manual refresh.
             if (lastError == null) putSearch(cacheKey, final)
             send(InamiResult.Success(final))
@@ -436,13 +459,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     override suspend fun canonicalizeArtistName(name: String): String? =
         itunesLookup.canonicalArtist(name)
 
-    private fun RemoteTrack.coverLookupInfo(): SoulseekTrackInfo? {
-        if (backend == StreamSource.SOULSEEK || durationMs > COVER_LOOKUP_MAX_DURATION_MS) return null
-        val lead = artist?.let(ArtistCredit::primary)
-            ?.takeIf { it.isNotBlank() && !it.equals("Unknown", ignoreCase = true) }
-            ?: return null
-        return SoulseekTrackInfo(artist = lead, title = title, album = album)
-    }
+    private fun RemoteTrack.coverLookupInfo(): SoulseekTrackInfo? = SearchNaming.lookupInfo(this)
 
     override suspend fun withAlbumCover(track: RemoteTrack): RemoteTrack {
         val settings = settingsRepository.observeSettings().first()
@@ -459,29 +476,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
             null
         }
         val artwork = match?.artworkUrl ?: return normalized
-        return normalized.copy(thumbnailUrl = artwork, album = normalized.album ?: match.album)
+        return normalized.namedBy(match).copy(thumbnailUrl = artwork, album = normalized.album ?: match.album)
     }
 
-    private fun RemoteTrack.withStreamCover(covers: Map<String, CoverMatch>): RemoteTrack {
-        if (covers.isEmpty()) return this
-        val match = coverLookupInfo()?.let(searchMetadata::keyOf)?.let(covers::get) ?: return this
-        val artwork = match.artworkUrl ?: return this
-        if (artwork == thumbnailUrl) return this
-        return copy(thumbnailUrl = artwork, album = album ?: match.album)
-    }
+    private fun RemoteTrack.withStreamCover(covers: Map<String, CoverMatch>): RemoteTrack = SearchNaming.withCover(this, covers)
 
-    private fun RemoteTrack.withNormalizedDisplay(): RemoteTrack {
-        val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
-            this.artist.orEmpty(),
-            this.title,
-        )
-        return copy(
-            artist = artist.takeIf { it.isNotBlank() } ?: this.artist,
-            title = title.takeIf { it.isNotBlank() } ?: this.title,
-        )
-    }
+    private fun RemoteTrack.namedBy(match: CoverMatch): RemoteTrack = SearchNaming.namedBy(this, match)
+
+    private fun RemoteTrack.withNormalizedDisplay(): RemoteTrack = SearchPipeline.normalizedDisplay(this)
 
     override fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack {
+        if (track.namedByCatalog) return track
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
             track.artist.orEmpty(),
             track.title,
@@ -493,6 +498,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
+        if (track.namedByCatalog) return track
         val visibleArtist = track.artist?.visibleTextOrNull()
         val (artist, title) = com.tanos.inami.data.internal.SoulseekMatching.normalizeArtistTitle(
             visibleArtist.orEmpty(),
@@ -1069,6 +1075,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
         deliveryMethod = deliveryMethod,
         sourceUrl = sourceUrl ?: track.sourceUrl,
         sourceBackend = backend.name,
+        metadataPolished = track.namedByCatalog,
     )
 
     private fun StreamResult.requirePlayableUrl(): StreamResult {
@@ -1146,7 +1153,6 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val SOULSEEK_SEARCH_SETTLE_MS = 300L
         const val SOULSEEK_SEARCH_LIMIT = 50
         const val SEARCH_METADATA_FLUSH_MS = 200L
-        const val COVER_LOOKUP_MAX_DURATION_MS = 15 * 60_000L
         const val RESOLVE_CEILING_MS = 12_000L
         const val INVIDIOUS_FALLBACK_TIMEOUT_MS = 3_000L
         const val FALLBACK_GRACE_MS = 2_000L
@@ -1186,38 +1192,24 @@ internal fun applyStrictYouTubeSearch(
     enabled: Boolean,
 ): List<RemoteTrack> {
     if (!enabled) return tracks
-    val requiredTokens = SEARCH_TOKEN_REGEX.findAll(query.lowercase())
-        .map { it.value }
-        .toSet()
-    if (requiredTokens.isEmpty()) return tracks
-
-    var youtubeIndex = 0
+    val required = SEARCH_TOKEN_REGEX.findAll(query.lowercase()).map { it.value }.groupingBy { it }.eachCount()
+    if (required.isEmpty()) return tracks
+    val seen = HashMap<StreamSource, Int>()
     return tracks.filter { track ->
-        if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return@filter true
-        youtubeIndex++
-        if (youtubeIndex <= STRICT_SEARCH_FREE_RESULTS) return@filter true
-        val resultTokens = SEARCH_TOKEN_REGEX.findAll(
-            "${track.title} ${track.artist.orEmpty()}".lowercase(),
-        ).map { it.value }.toSet()
-        requiredTokens.all(resultTokens::contains)
-    }
-}
-
-internal fun List<RemoteTrack>.filterYouTubeMusicResults(enabled: Boolean): List<RemoteTrack> {
-    if (!enabled) return this
-    return filter { track ->
-        if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return@filter true
-        val info = track.youtubeInfo
-        val resultType = info?.resultType?.trim()?.lowercase()
-        val category = info?.category?.trim()?.lowercase()
-        when {
-            resultType != null -> resultType == "song"
-            category != null -> category == "songs"
-            info?.videoId?.isNotBlank() == true -> true
-            else -> false
+        if (track.backend == StreamSource.SOULSEEK) return@filter true
+        val index = if (track.backend == StreamSource.SOUNDCLOUD) Int.MAX_VALUE else seen.merge(track.backend, 1, Int::plus)!!
+        if (index <= STRICT_SEARCH_FREE_RESULTS) return@filter true
+        val text = java.text.Normalizer.normalize("${track.title} ${track.artist.orEmpty()}", java.text.Normalizer.Form.NFKC)
+        val found = SEARCH_TOKEN_REGEX.findAll(text.lowercase()).map { it.value }.toList()
+        required.all { (token, count) ->
+            val hits = found.count { it == token || com.tanos.inami.model.searchWordsMatch(token, it) }
+            hits >= count || (track.backend == StreamSource.SOUNDCLOUD && hits == 0)
         }
     }
 }
+
+internal fun List<RemoteTrack>.filterYouTubeMusicResults(enabled: Boolean): List<RemoteTrack> =
+    com.tanos.inami.provider.youtube.data.internal.MusicResultFilter.apply(this, enabled)
 
 private const val STRICT_SEARCH_FREE_RESULTS = 3
 private val SEARCH_TOKEN_REGEX = Regex("[\\p{L}\\p{N}]+")

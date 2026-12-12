@@ -77,7 +77,7 @@ class NewPipeStreamExtractor @Inject constructor(
 
     override suspend fun suggestions(query: String): List<String> = runInterruptible(ioDispatcher) {
         NewPipeInitializer.ensureInitialized(client)
-        youtube.suggestionExtractor.suggestionList(query).orEmpty()
+        youtube.suggestionExtractor.suggestionList(query).orEmpty().map(::decodeHtmlEntities)
     }
 
     private suspend fun searchWith(query: String, limit: Int, musicOnly: Boolean): List<RemoteTrack> =
@@ -123,7 +123,6 @@ class NewPipeStreamExtractor @Inject constructor(
     private suspend fun fallbacks(): StreamingFallbackSettings =
         runCatching { fallbackSettings.get() }.getOrDefault(StreamingFallbackSettings())
 
-    /** VISIONOS stream URLs are fetched as the VISIONOS app, like NewPipe's own player does; browser headers would claim another client. */
     private fun playbackHeadersFor(url: String): Map<String, String> =
         if (YoutubeParsingHelper.isVisionOsStreamingUrl(url)) {
             mapOf("User-Agent" to YoutubeParsingHelper.getVisionOsUserAgent(null))
@@ -145,7 +144,21 @@ class NewPipeStreamExtractor @Inject constructor(
                 resultType = "song".takeIf { fromMusicSearch },
                 videoId = url.videoIdOrNull(),
             ),
+            viewCount = viewCount.coerceAtLeast(0L),
         )
+    }
+
+    private fun decodeHtmlEntities(text: String): String {
+        if ('&' !in text) return text
+        return HTML_ENTITY.replace(text) { match ->
+            val (decimal, hex, named) = match.destructured
+            val codePoint = when {
+                decimal.isNotEmpty() -> decimal.toIntOrNull()
+                hex.isNotEmpty() -> hex.toIntOrNull(16)
+                else -> NAMED_ENTITIES[named.lowercase()]
+            }
+            codePoint?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: match.value
+        }
     }
 
     private fun String.videoIdOrNull(): String? =
@@ -154,6 +167,8 @@ class NewPipeStreamExtractor @Inject constructor(
             .takeIf { it.isNotBlank() }
 
     private companion object {
+        val HTML_ENTITY = Regex("&(?:#(\\d{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]{2,6}));")
+        val NAMED_ENTITIES = mapOf("amp" to '&'.code, "quot" to '"'.code, "apos" to '\''.code, "lt" to '<'.code, "gt" to '>'.code)
         const val TAG = "NewPipeStreamExtractor"
         const val PRIMARY_SEARCH_BUDGET_MS = 6_000L
 
