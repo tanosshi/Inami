@@ -33,6 +33,13 @@ enum class TabIndicatorStyle {
     PILL,
 }
 
+/** Screen edge the navigation rail docks to on tablets and other wide windows. */
+@Serializable
+enum class NavRailSide {
+    LEFT,
+    RIGHT,
+}
+
 /** Look of the bottom navigation bar while [NavMode.BOTTOM] is active. */
 @Serializable
 enum class BottomBarStyle {

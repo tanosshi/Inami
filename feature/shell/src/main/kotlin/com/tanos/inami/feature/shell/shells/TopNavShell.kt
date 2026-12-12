@@ -9,6 +9,9 @@ import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.IconButtonDefaults
 import com.tanos.inami.designsystem.InamiMotion
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import com.tanos.inami.model.NavRailSide
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -137,6 +140,7 @@ fun TopNavShell(
     showProfileAction: Boolean = true,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    navRailSide: NavRailSide = NavRailSide.LEFT,
     onOpenSettings: () -> Unit = {},
     showDownloadsAction: Boolean = false,
     onOpenDownloads: () -> Unit = {},
@@ -256,21 +260,26 @@ fun TopNavShell(
             }
         }
     }
-    Row(modifier.fillMaxSize()) {
+    // Left and right are physical edges, so RTL swaps which Row end each one maps to.
+    val railAtEnd = (navRailSide == NavRailSide.RIGHT) != (LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val railEdge = if (railAtEnd) Alignment.End else Alignment.Start
+    val rail: @Composable () -> Unit = {
         AnimatedVisibility(
             visible = useNavigationRail && atTabRoot,
-            enter = fadeIn(InamiMotion.current.effects()) +
-                expandHorizontally(InamiMotion.current.spatial(), expandFrom = Alignment.Start),
-            exit = fadeOut(InamiMotion.current.fastEffects()) +
-                shrinkHorizontally(InamiMotion.current.spatial(), shrinkTowards = Alignment.Start),
+            enter = fadeIn(motion.effects()) + expandHorizontally(motion.spatial(), expandFrom = railEdge),
+            exit = fadeOut(motion.fastEffects()) + shrinkHorizontally(motion.spatial(), shrinkTowards = railEdge),
         ) {
             TopNavRail(
                 tabs = visibleTabs,
                 selectedIndex = selectedIndex,
                 enabled = !selectionActive,
                 onSelect = ::goToPage,
+                atEnd = railAtEnd,
             )
         }
+    }
+    Row(modifier.fillMaxSize()) {
+        if (!railAtEnd) rail()
         Scaffold(
             modifier = Modifier.weight(1f).fillMaxHeight(),
             topBar = {
@@ -552,6 +561,7 @@ fun TopNavShell(
                 }
             }
         }
+        if (railAtEnd) rail()
     }
 
     if (showLibrarySortFilter.value && libraryEntityType != null) {

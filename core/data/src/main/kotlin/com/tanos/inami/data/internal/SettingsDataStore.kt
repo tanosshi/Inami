@@ -223,6 +223,9 @@ internal class SettingsDataStore(
         fun setTabIndicatorStyle(style: TabIndicatorStyle) {
             prefs[Keys.TAB_INDICATOR_STYLE] = style.name
         }
+        fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) {
+            prefs[Keys.NAV_RAIL_SIDE] = side.name
+        }
         fun setBottomBarStyle(style: com.tanos.inami.model.BottomBarStyle) {
             prefs[Keys.BOTTOM_BAR_STYLE] = style.name
         }
@@ -779,6 +782,7 @@ internal class SettingsDataStore(
         val BOTTOM_BAR_ALBUM_BACKDROP = booleanPreferencesKey("bottom_bar_album_backdrop")
         val MINI_PLAYER_SKIP_BUTTON = booleanPreferencesKey("mini_player_skip_button")
         val MINI_PLAYER_PLAY_BUTTON_FILLED = booleanPreferencesKey("mini_player_play_button_filled")
+        val NAV_RAIL_SIDE = stringPreferencesKey("nav_rail_side")
         val ACTIVITY_INDICATOR_STYLE = stringPreferencesKey("activity_indicator_style")
         val EXPRESSIVE_VIBRATIONS = booleanPreferencesKey("expressive_vibrations")
         val ENABLED_TABS = stringPreferencesKey("enabled_tabs")
@@ -842,6 +846,7 @@ internal class SettingsDataStore(
             bottomBarAlbumBackdrop = this[Keys.BOTTOM_BAR_ALBUM_BACKDROP] ?: defaults.bottomBarAlbumBackdrop,
             miniPlayerSkipButton = this[Keys.MINI_PLAYER_SKIP_BUTTON] ?: defaults.miniPlayerSkipButton,
             miniPlayerPlayButtonFilled = this[Keys.MINI_PLAYER_PLAY_BUTTON_FILLED] ?: defaults.miniPlayerPlayButtonFilled,
+            navRailSide = enumOrDefault(this[Keys.NAV_RAIL_SIDE], defaults.navRailSide),
             activityIndicatorStyle = enumOrDefault(
                 this[Keys.ACTIVITY_INDICATOR_STYLE],
                 defaults.activityIndicatorStyle,

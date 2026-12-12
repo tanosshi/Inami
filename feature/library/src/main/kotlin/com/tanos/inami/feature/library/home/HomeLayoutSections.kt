@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -78,6 +80,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
@@ -180,33 +183,38 @@ internal fun SpeedDialPager(
         MaterialShapes.Sunny.toShape(),
     )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HorizontalPager(
-            state = pagerState,
-            contentPadding = PaddingValues(horizontal = HomeEdgePadding),
-            pageSpacing = 12.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) { pageIndex ->
-            val page = pages[pageIndex]
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                page.chunked(3).forEachIndexed { rowIndex, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        row.forEachIndexed { columnIndex, song ->
-                            val shape = if (rowIndex == 0 && columnIndex == 0) {
-                                leadShapes[pageIndex % leadShapes.size]
-                            } else {
-                                InamiArtworkShapes.tile
+        // A page fills a phone; wider windows show several capped pages side by side instead of giant tiles.
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val pageWidth = (maxWidth - HomeEdgePadding * 2).coerceAtMost(SpeedDialMaxPageWidth)
+            HorizontalPager(
+                state = pagerState,
+                contentPadding = PaddingValues(horizontal = HomeEdgePadding),
+                pageSize = PageSize.Fixed(pageWidth),
+                pageSpacing = 12.dp,
+                modifier = Modifier.fillMaxWidth(),
+            ) { pageIndex ->
+                val page = pages[pageIndex]
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    page.chunked(3).forEachIndexed { rowIndex, row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            row.forEachIndexed { columnIndex, song ->
+                                val shape = if (rowIndex == 0 && columnIndex == 0) {
+                                    leadShapes[pageIndex % leadShapes.size]
+                                } else {
+                                    InamiArtworkShapes.tile
+                                }
+                                AnimatedContent(
+                                    targetState = song,
+                                    contentKey = Song::id,
+                                    transitionSpec = { homeTileSwap(motion, rowIndex * 3 + columnIndex) },
+                                    modifier = Modifier.weight(1f),
+                                    label = "speedDialTile",
+                                ) { shown ->
+                                    SpeedDialTile(shown, shape, onSongClick, Modifier, shown.id in resolvingIds)
+                                }
                             }
-                            AnimatedContent(
-                                targetState = song,
-                                contentKey = Song::id,
-                                transitionSpec = { homeTileSwap(motion, rowIndex * 3 + columnIndex) },
-                                modifier = Modifier.weight(1f),
-                                label = "speedDialTile",
-                            ) { shown ->
-                                SpeedDialTile(shown, shape, onSongClick, Modifier, shown.id in resolvingIds)
-                            }
+                            repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                         }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -214,6 +222,8 @@ internal fun SpeedDialPager(
         if (pages.size > 1) PagerDots(count = pages.size, selected = pagerState.currentPage)
     }
 }
+
+private val SpeedDialMaxPageWidth = 420.dp
 
 @Composable
 private fun SpeedDialTile(song: Song, shape: Shape, onSongClick: (Long) -> Unit, modifier: Modifier, resolving: Boolean) {

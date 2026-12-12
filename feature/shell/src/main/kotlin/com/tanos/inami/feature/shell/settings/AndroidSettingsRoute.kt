@@ -454,6 +454,7 @@ fun SettingsRoute(
             onActivityIndicatorStyleChange = viewModel::setActivityIndicatorStyle,
             onUnmuteActivity = { haptic.quickClick(); viewModel.setActivityIndicatorMutedUntil(0L) },
             onTabIndicatorStyleChange = viewModel::setTabIndicatorStyle,
+            onNavRailSideChange = viewModel::setNavRailSide,
             onNavModeChange = viewModel::setNavMode,
             onBottomBarStyleChange = viewModel::setBottomBarStyle,
             onBottomBarLabelsChange = viewModel::setBottomBarLabels,

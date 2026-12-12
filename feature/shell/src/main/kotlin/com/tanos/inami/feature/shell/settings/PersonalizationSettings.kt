@@ -64,6 +64,8 @@ import com.tanos.inami.designsystem.appFontFamily
 import com.tanos.inami.designsystem.component.tabularFigures
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.TabIndicatorStyle
+import com.tanos.inami.model.NavRailSide
+import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
 import androidx.compose.animation.AnimatedContent
@@ -117,6 +119,8 @@ internal fun NavigationSettingsContent(
     miniPlayerPlayButtonFilled: Boolean,
     tabIndicatorStyle: TabIndicatorStyle,
     activityIndicatorStyle: ActivityIndicatorStyle,
+    navRailSide: NavRailSide,
+    onNavRailSideChange: (NavRailSide) -> Unit,
     onNavModeChange: (NavMode) -> Unit,
     onBottomBarStyleChange: (BottomBarStyle) -> Unit,
     onBottomBarLabelsChange: (Boolean) -> Unit,
@@ -129,33 +133,18 @@ internal fun NavigationSettingsContent(
     onUnmuteActivity: () -> Unit = {},
 ) {
     SettingsSubheader("Tabs")
-    NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
-    val motion = InamiMotion.current
-    AnimatedContent(
-        targetState = navMode == NavMode.BOTTOM,
-        transitionSpec = {
-            (fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()))
-                .using(SizeTransform(clip = false) { _, _ -> motion.spatial() })
-        },
-        label = "navStyleCard",
-    ) { bottom ->
-        if (bottom) {
-            BottomBarStyleCard(selected = bottomBarStyle, standardLabels = bottomBarLabels, onSelect = onBottomBarStyleChange)
-        } else {
-            TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
-        }
-    }
-    val bottomNav = navMode == NavMode.BOTTOM
-    AnimatedVisibility(
-        visible = bottomNav && bottomBarStyle == BottomBarStyle.STANDARD,
-        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
-        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
-    ) {
-        SwitchRow(
-            title = "Show tab labels",
-            subtitle = "Names under the icons; off keeps icons only",
-            checked = bottomBarLabels,
-            onCheckedChange = onBottomBarLabelsChange,
+    if (supportsTwoPane()) {
+        NavRailSideCard(selected = navRailSide, onSelect = onNavRailSideChange)
+    } else {
+        PhoneNavigationCards(
+            navMode = navMode,
+            bottomBarStyle = bottomBarStyle,
+            bottomBarLabels = bottomBarLabels,
+            tabIndicatorStyle = tabIndicatorStyle,
+            onNavModeChange = onNavModeChange,
+            onBottomBarStyleChange = onBottomBarStyleChange,
+            onBottomBarLabelsChange = onBottomBarLabelsChange,
+            onTabIndicatorStyleChange = onTabIndicatorStyleChange,
         )
     }
     SettingsNavigationRow(
@@ -354,6 +343,48 @@ private fun CornerRadiusCard(valueDp: Int?, onChange: (Int?) -> Unit) {
             dismissButton = {
                 TextButton(onClick = { showCustomDialog = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
+        )
+    }
+}
+
+@Composable
+private fun PhoneNavigationCards(
+    navMode: NavMode,
+    bottomBarStyle: BottomBarStyle,
+    bottomBarLabels: Boolean,
+    tabIndicatorStyle: TabIndicatorStyle,
+    onNavModeChange: (NavMode) -> Unit,
+    onBottomBarStyleChange: (BottomBarStyle) -> Unit,
+    onBottomBarLabelsChange: (Boolean) -> Unit,
+    onTabIndicatorStyleChange: (TabIndicatorStyle) -> Unit,
+) {
+    val motion = InamiMotion.current
+    NavigationLayoutCard(selected = navMode, onSelect = onNavModeChange)
+    AnimatedContent(
+        targetState = navMode == NavMode.BOTTOM,
+        transitionSpec = {
+            (fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()))
+                .using(SizeTransform(clip = false) { _, _ -> motion.spatial() })
+        },
+        label = "navStyleCard",
+    ) { bottom ->
+        if (bottom) {
+            BottomBarStyleCard(selected = bottomBarStyle, standardLabels = bottomBarLabels, onSelect = onBottomBarStyleChange)
+        } else {
+            TabIndicatorStyleCard(selected = tabIndicatorStyle, onSelect = onTabIndicatorStyleChange)
+        }
+    }
+    val bottomNav = navMode == NavMode.BOTTOM
+    AnimatedVisibility(
+        visible = bottomNav && bottomBarStyle == BottomBarStyle.STANDARD,
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.fastSpatial()),
+    ) {
+        SwitchRow(
+            title = "Show tab labels",
+            subtitle = "Names under the icons; off keeps icons only",
+            checked = bottomBarLabels,
+            onCheckedChange = onBottomBarLabelsChange,
         )
     }
 }

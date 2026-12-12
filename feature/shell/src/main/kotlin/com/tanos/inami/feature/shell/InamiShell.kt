@@ -546,6 +546,7 @@ private fun InamiShellContent(
             showProfileAction = showProfileAction,
             animationSpeed = settings.animationSpeed,
             tabIndicatorStyle = settings.tabIndicatorStyle,
+            navRailSide = settings.navRailSide,
             onOpenSettings = { showSettings = true },
             showDownloadsAction = hasUnseenDownloads && LocalProviders.current.supports(ProviderCapability.DOWNLOAD),
             onOpenDownloads = openDownloads,
@@ -584,8 +585,8 @@ private fun InamiShellContent(
         ) {
             ProfileSheetContent(
                 state = profileState,
-                onOpenLastFm = {
                 lastFmEnabled = settings.networking.lastFmTrackingEnabled,
+                onOpenLastFm = {
                     lastFmProfileUrl(profileState.username)?.let { url ->
                         showProfileSheet = false
                         uriHandler.openUri(url)

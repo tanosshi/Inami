@@ -393,6 +393,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setReduceMotion(s.reduceMotion)
                 settingsRepository.setCornerRadiusDp(s.cornerRadiusDp)
                 settingsRepository.setTabIndicatorStyle(s.tabIndicatorStyle)
+                settingsRepository.setNavRailSide(s.navRailSide)
                 settingsRepository.setBottomBarStyle(s.bottomBarStyle)
                 settingsRepository.setBottomBarLabels(s.bottomBarLabels)
                 settingsRepository.setBottomBarAlbumBackdrop(s.bottomBarAlbumBackdrop)

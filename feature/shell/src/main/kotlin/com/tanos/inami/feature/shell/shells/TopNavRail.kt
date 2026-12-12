@@ -1,5 +1,10 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.plus
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
@@ -16,9 +21,14 @@ internal fun TopNavRail(
     selectedIndex: Int,
     enabled: Boolean,
     onSelect: (Int) -> Unit,
+    atEnd: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    WideNavigationRail(modifier = modifier) {
+    val edge = if (atEnd) WindowInsetsSides.End else WindowInsetsSides.Start
+    WideNavigationRail(
+        modifier = modifier,
+        windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical + edge),
+    ) {
         tabs.forEachIndexed { index, route ->
             val meta = routeMeta(route)
             WideNavigationRailItem(

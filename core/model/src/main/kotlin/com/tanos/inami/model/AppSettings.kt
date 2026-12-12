@@ -89,6 +89,7 @@ data class AppSettings(
     val reduceMotion: ReduceMotion = ReduceMotion.SYSTEM,
     val cornerRadiusDp: Int? = null,
     val tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
+    val navRailSide: NavRailSide = NavRailSide.LEFT,
     val bottomBarStyle: BottomBarStyle = BottomBarStyle.STANDARD,
     val bottomBarLabels: Boolean = false,
     val bottomBarAlbumBackdrop: Boolean = true,

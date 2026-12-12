@@ -509,6 +509,9 @@ class SettingsViewModel @Inject constructor(
     fun setScrobblingEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setScrobblingEnabled(enabled) }
 
+    fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) =
+        launchUpdate { settingsRepository.setNavRailSide(side) }
+
     fun setReplaceSettingsWithProfile(enabled: Boolean) =
         launchUpdate { settingsRepository.setReplaceSettingsWithProfile(enabled) }
 

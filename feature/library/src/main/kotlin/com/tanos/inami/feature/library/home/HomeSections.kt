@@ -324,9 +324,9 @@ internal fun SuggestionCarousel(
         val wide = maxWidth >= 600.dp
         HorizontalMultiBrowseCarousel(
             state = state,
-            preferredItemWidth = if (wide) 280.dp else maxWidth * 0.64f,
+            preferredItemWidth = if (wide) 220.dp else maxWidth * 0.64f,
             itemSpacing = 8.dp,
-            modifier = Modifier.fillMaxWidth().height(if (wide) 280.dp else 228.dp),
+            modifier = Modifier.fillMaxWidth().height(if (wide) 200.dp else 228.dp),
         ) { index ->
             val song = songs.getOrNull(index) ?: return@HorizontalMultiBrowseCarousel
             val drawInfo = carouselItemDrawInfo

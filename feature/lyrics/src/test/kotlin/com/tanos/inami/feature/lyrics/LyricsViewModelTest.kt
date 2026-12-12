@@ -236,6 +236,7 @@ class LyricsViewModelTest {
         override suspend fun setTabIndicatorStyle(
             style: com.tanos.inami.model.TabIndicatorStyle,
         ) = Unit
+        override suspend fun setNavRailSide(side: com.tanos.inami.model.NavRailSide) = Unit
         override suspend fun setActivityIndicatorStyle(
             style: com.tanos.inami.model.ActivityIndicatorStyle,
         ) = Unit

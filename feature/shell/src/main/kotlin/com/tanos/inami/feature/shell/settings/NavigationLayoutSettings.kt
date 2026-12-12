@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -27,7 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,6 +45,7 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
+import com.tanos.inami.model.NavRailSide
 
 private val PreviewIdleIcons: List<ImageVector> = listOf(
     Icons.Outlined.MusicNote,
@@ -72,6 +77,27 @@ internal fun NavigationLayoutCard(selected: NavMode, onSelect: (NavMode) -> Unit
                     onClick = { onSelect(mode) },
                     modifier = Modifier.weight(1f),
                 ) { content -> LayoutPreview(bottom = mode == NavMode.BOTTOM, color = content) }
+            }
+        }
+    }
+}
+
+/** Wide windows always use a rail, so the only real choice there is which edge it docks to. */
+@Composable
+internal fun NavRailSideCard(selected: NavRailSide, onSelect: (NavRailSide) -> Unit) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        SettingsTitleRow(title = "Navigation layout", subtitle = "Which side the tab rail sticks to.")
+        Row(
+            modifier = Modifier.fillMaxWidth().selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            NavRailSide.entries.forEach { side ->
+                NavChoiceTile(
+                    label = if (side == NavRailSide.LEFT) "Left" else "Right",
+                    selected = side == selected,
+                    onClick = { onSelect(side) },
+                    modifier = Modifier.weight(1f),
+                ) { content -> RailPreview(right = side == NavRailSide.RIGHT, color = content) }
             }
         }
     }
@@ -213,6 +239,51 @@ private fun LayoutPreview(bottom: Boolean, color: Color) {
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RailPreview(right: Boolean, color: Color) {
+    // Physical sides: the preview must match the label even in RTL.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(
+            modifier = Modifier
+                .width(64.dp)
+                .height(56.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .background(color.copy(alpha = 0.08f))
+                .padding(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            val rail: @Composable () -> Unit = {
+                Column(
+                    Modifier.width(12.dp).fillMaxHeight().clip(CircleShape).background(color.copy(alpha = 0.16f))
+                        .padding(vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    repeat(3) { index ->
+                        Box(
+                            Modifier.size(width = 6.dp, height = if (index == 0) 8.dp else 5.dp)
+                                .clip(CircleShape)
+                                .background(color.copy(alpha = if (index == 0) 1f else 0.45f)),
+                        )
+                    }
+                }
+            }
+            if (!right) rail()
+            Column(Modifier.weight(1f).padding(vertical = 2.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                repeat(4) { index ->
+                    Box(
+                        Modifier.height(4.dp)
+                            .fillMaxWidth(if (index % 2 == 0) 0.9f else 0.65f)
+                            .clip(CircleShape)
+                            .background(color.copy(alpha = 0.35f)),
+                    )
+                }
+            }
+            if (right) rail()
         }
     }
 }
