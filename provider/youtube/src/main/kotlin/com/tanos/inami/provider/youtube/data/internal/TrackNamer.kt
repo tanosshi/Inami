@@ -56,7 +56,8 @@ internal class TrackNamer @Inject constructor(
         } else {
             named
         }
-        return refined.also { SearchTrace.record("NAME", lane, info.artist, info.title, durationSeconds ?: 0, it?.title, it?.artist, it?.durationMs ?: 0) }
+        val dashed = refined?.let { match -> match.displayTitle?.let { match } ?: match.copy(displayTitle = lastFmDashed(match.title)) }
+        return dashed.also { SearchTrace.record("NAME", lane, info.artist, info.title, durationSeconds ?: 0, it?.title, it?.artist, it?.durationMs ?: 0) }
     }
 
     private suspend fun lyricsPlusLane(

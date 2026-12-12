@@ -51,6 +51,24 @@ class TrackNamerAcceptanceTest {
     }
 
     @Test
+    fun `versioned names show the dash spelling last fm counts`() {
+        assertEquals("Cupid - Twin Version", lastFmDashed("Cupid (Twin Version)"))
+        assertEquals("Starry Night - Orchestra Version", lastFmDashed("Starry Night (Orchestra Version)"))
+        assertEquals(null, lastFmDashed("CRAZY (feat. PinkPantheress)"))
+        assertEquals(null, lastFmDashed("shadowgraph (From \"Boogiepop and Others\")"))
+        assertEquals(null, lastFmDashed("Cupid (Twin Version) (Sped up)"))
+        assertEquals(null, lastFmDashed("Cupid"))
+    }
+
+    @Test
+    fun `a bracketed version gets its own catalog answer`() {
+        fun key(title: String) = SearchNaming.keyOf(SoulseekTrackInfo(artist = "FIFTY FIFTY", title = title, album = null))
+        assertFalse(key("Cupid") == key("Cupid (Twin Version)"))
+        assertEquals(key("Cupid"), key("Cupid [Official MV]"))
+        assertFalse(key("サマースクール") == key("素描"))
+    }
+
+    @Test
     fun `a misspelt upload takes the catalog spelling but never a shorter song or act`() {
         val upload = SoulseekTrackInfo(artist = "Sidney Gish", title = "Imposter Syndrome", album = null)
         assertTrue(TrackNamer.accepts(upload, 294, match("Impostor Syndrome", "Sidney Gish", 294_260)))

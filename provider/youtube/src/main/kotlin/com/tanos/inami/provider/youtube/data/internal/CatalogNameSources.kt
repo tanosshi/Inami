@@ -174,6 +174,20 @@ internal fun bracketVersionSuffix(title: String): String {
     return if (head.isEmpty() || suffix.isEmpty()) title else "$head ($suffix)"
 }
 
+/**
+ * needs to follow last.fm standards (proper scrobbling)
+ */
+internal fun lastFmDashed(title: String): String? {
+    val match = DASHABLE_TAIL.matchEntire(title.trim()) ?: return null
+    val head = match.groupValues[1].trim()
+    val tag = match.groupValues[2].trim()
+    if (head.isEmpty() || NOT_A_VERSION.containsMatchIn(tag)) return null
+    return "$head - $tag"
+}
+
+private val DASHABLE_TAIL = Regex("([^()\\[\\]]+?)\\s*\\(([^()\\[\\]]+)\\)")
+private val NOT_A_VERSION = Regex("^(feat\\.?|ft\\.?|featuring|with|from|prod\\.?|by|vs\\.?)\\b", RegexOption.IGNORE_CASE)
+
 private class UnauthorizedException(code: Int) : IOException("unauthorized ($code)")
 
 private val JSON = Json { ignoreUnknownKeys = true }

@@ -1,7 +1,6 @@
 package com.tanos.inami.provider.youtube.data.internal
 
 import com.tanos.inami.common.TrackMatching
-import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekTrackInfo
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.ArtistCredit
@@ -20,13 +19,21 @@ internal object SearchNaming {
         return SoulseekTrackInfo(artist = lead, title = track.title, album = track.album)
     }
 
+    // Packaging brackets drop; version brackets stay, so "Cupid (Twin Version)" and "Cupid" get separate answers.
     fun keyOf(info: SoulseekTrackInfo): String? {
         val artist = info.artist?.takeIf { it.isNotBlank() } ?: return null
         val versions = TrackMatching.variantsOf(info.title).sorted().joinToString(",")
-        // cleanForMatch keeps Latin text only; "サマースクール" and "素描" must not share one key.
-        fun part(text: String) = SoulseekMatching.cleanForMatch(text).ifEmpty { text.trim().lowercase() }
-        return part(artist) + "|" + part(info.title) + "|" + versions
+        val title = keyWords(PACKAGING_BRACKET.replace(info.title, " ")).ifEmpty { keyWords(info.title) }
+        return keyWords(artist) + "|" + title + "|" + versions
     }
+
+    private fun keyWords(text: String): String = text.lowercase().replace(NON_WORD, " ").trim()
+
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val PACKAGING_BRACKET = Regex(
+        "[(\\[{【][^)\\]}】]*\\b(official|video|audio|lyrics?|m/?v|visuali[sz]er|hd|4k|hq)\\b[^)\\]}】]*[)\\]}】]",
+        RegexOption.IGNORE_CASE,
+    )
 
     fun withCover(track: RemoteTrack, covers: Map<String, CoverMatch>): RemoteTrack {
         if (covers.isEmpty()) return track
