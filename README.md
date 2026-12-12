@@ -31,7 +31,7 @@ _Merging everything that's perfect together_
       <picture>
         <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-audio-light.svg">
         <img src=".github/icons/feat-audio.svg" width="40" height="40" alt="">
-      </picture><br/><br/>
+      </picture> <br/>
       <b>Audio engine</b><br/>
       Lossless playback with parametric EQ, gapless transitions, crossfade, and ReplayGain normalization.
     </td>
@@ -39,7 +39,7 @@ _Merging everything that's perfect together_
       <picture>
         <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-library-light.svg">
         <img src=".github/icons/feat-library.svg" width="40" height="40" alt="">
-      </picture><br/><br/>
+      </picture><br/>
       <b>Local & streaming</b><br/>
       Play offline files right alongside online streaming and downloads, with SponsorBlock built in.
     </td>
@@ -49,7 +49,7 @@ _Merging everything that's perfect together_
       <picture>
         <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-customization-light.svg">
         <img src=".github/icons/feat-customization.svg" width="40" height="40" alt="">
-      </picture><br/><br/>
+      </picture><br/>
       <b>REALLY deep customization</b><br/>
       Built around Material 3 Expressive with dynamic color palettes, custom player presets, widgets, and fluid spring animations.
     </td>
@@ -57,7 +57,7 @@ _Merging everything that's perfect together_
       <picture>
         <source media="(prefers-color-scheme: light)" srcset=".github/icons/feat-earbuds-light.svg">
         <img src=".github/icons/feat-earbuds.svg" width="40" height="40" alt="">
-      </picture><br/><br/>
+      </picture><br/>
       <b>Better earbud control</b><br/>
       Hands-free head gestures and ambient sound mixing built directly into the player.
     </td>
