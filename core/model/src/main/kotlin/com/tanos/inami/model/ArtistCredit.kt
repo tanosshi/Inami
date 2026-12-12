@@ -13,6 +13,7 @@ object ArtistCredit {
         RegexOption.IGNORE_CASE,
     )
 
+    // Lists end in "& last"; an "&" with a comma still after it is inside one name ("CA7RIEL & Paco Amoroso, PinkPantheress").
     // "Tyler, The Creator" is one artist; a comma followed by "The" never starts a new credit.
     private val COMMA_ARTICLE = Regex("""^\s*,\s*the\s""", RegexOption.IGNORE_CASE)
 
@@ -22,7 +23,8 @@ object ArtistCredit {
         return splitWhere(trimmed, SEPARATOR) { match ->
             match.range.first == 0 ||
                 COMMA_ARTICLE.containsMatchIn(trimmed.substring(match.range.first)) ||
-                (match.value.trim() == "," && continuesOneName(trimmed.substring(match.range.last + 1)))
+                (match.value.trim() == "," && continuesOneName(trimmed.substring(match.range.last + 1))) ||
+                (match.value.trim() == "&" && trimmed.indexOf(',', match.range.last + 1) >= 0)
         }.ifEmpty { listOf(trimmed) }
     }
 

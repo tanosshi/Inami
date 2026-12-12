@@ -383,4 +383,26 @@ class SoulseekMatchingTest {
         assertEquals("FIFTY FIFTY" to "Genie Magic", SoulseekMatching.normalizeArtistTitle("FIFTY FIFTY", "Genie Magic [Open Concert : EP.1595] | KBS KOREA 261023"))
         assertEquals("FIFTY FIFTY" to "Cupid (Twin Ver.)", SoulseekMatching.normalizeArtistTitle("FIFTY FIFTY Official", "FIFTY FIFTY (피프티피프티) 'Cupid' (Twin Ver.)"))
     }
+
+    @Test
+    fun `a pipe after a versioned song name leads into the album`() {
+        assertEquals(
+            "Milan Records USA" to "KOMM, SUSSER TOD M-10 Director's Edit Version",
+            SoulseekMatching.normalizeArtistTitle("Milan Records USA", "KOMM, SUSSER TOD M-10 Director's Edit Version | Evangelion Finally"),
+        )
+    }
+
+    @Test
+    fun `a romanized alias in brackets names the song the way catalogs do`() {
+        assertEquals(
+            "Amala" to "Guilty (feat. Kasane Teto)",
+            SoulseekMatching.normalizeArtistTitle("雨良 Amala", "うしろめたい / 雨良 feat.重音テト (Guilty / Amala ft.Kasane Teto)"),
+        )
+    }
+
+    @Test
+    fun `a file extension never stays on the act`() {
+        assertEquals("AZALI" to "game over", SoulseekMatching.normalizeArtistTitle("AZALI.mp3", "game over"))
+        assertEquals("AZALI" to "game over", SoulseekMatching.normalizeArtistTitle("someone", "AZALI.mp3 - game over"))
+    }
 }

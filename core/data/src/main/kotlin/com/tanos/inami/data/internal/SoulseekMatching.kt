@@ -79,6 +79,9 @@ object SoulseekMatching {
     )
     private val TRANSLATION_GROUP = Regex("\\([^)]*\\)")
     private val COLLABORATION_X = Regex("\\s+[x×X]\\s+")
+    private val VERSIONED_LEAD = Regex("\\b(?:version|ver\\.|edit|remix|mix|remaster(?:ed)?)\\s*\\)?\\s*$", RegexOption.IGNORE_CASE)
+    private val ROMANIZED_ALIAS = Regex("^(.+?)\\s*[(（]\\s*([^()（）/／]+?)\\s*[/／]\\s*([^()（）/／]+?)\\s*[)）]$")
+    private val ALIAS_FEATURE = Regex("^(.+?)\\s*(?:ft\\.?|feat\\.?|featuring)\\s*(.+)$", RegexOption.IGNORE_CASE)
     private val DESCRIPTOR_TAIL = Regex(
         "^(?:an?\\s+)?(?:[\\p{L}\\p{N}'’]+\\s+){0,3}(?:parody|tribute|original\\s+song|original\\s+music\\s+video)\\b",
         RegexOption.IGNORE_CASE,
@@ -126,7 +129,10 @@ object SoulseekMatching {
         return resolvedArtist to resolvedTitle.withSpeedTagsFrom(title)
     }
 
-    private fun normalizeWithoutSpeedTags(artist: String, title: String): Pair<String, String> {
+    private fun normalizeWithoutSpeedTags(rawArtist: String, rawTitle: String): Pair<String, String> {
+        val artist = FILE_EXTENSION.replace(rawArtist, "")
+        val title = FILE_EXTENSION.replace(rawTitle, "")
+        romanizedAlias(title)?.let { return it }
         var resolvedArtist = ARTIST_CHANNEL_NOISE.replace(artist.trim(), "").trim()
         var resolvedTitle = cleanJapaneseUpload(FULLWIDTH_SLASH.replace(title.trim(), " - "), resolvedArtist)
             .let { TITLE_NOISE_BRACKET.replace(it, " ") }
@@ -144,8 +150,6 @@ object SoulseekMatching {
             val rest = resolvedTitle.removeRange(credit.range).trim()
             if (act.any(Char::isLetter) && rest.isNotEmpty()) return act to rest
         }
-        resolvedTitle = FILE_EXTENSION.replace(resolvedTitle, "").trim()
-        resolvedArtist = FILE_EXTENSION.replace(resolvedArtist, "").trim()
         if (!TITLE_SPLIT.containsMatchIn(resolvedTitle)) {
             GLUED_DASH.matchEntire(resolvedTitle)?.let { glued ->
                 val (lead, rest) = glued.destructured
@@ -192,6 +196,9 @@ object SoulseekMatching {
             val quotedLead = QUOTED_LEAD.matchEntire(before)?.groupValues?.get(1)?.trim()
             if (quotedLead != null && after.isNotBlank()) {
                 resolvedTitle = quotedLead
+            } else if (firstSeparator.value.trim() == "|" && VERSIONED_LEAD.containsMatchIn(before)) {
+                // "Song (… Edit Version) | Album": a pipe after a versioned song name leads into context, not a title.
+                resolvedTitle = before
             } else if (before.isNotBlank() && DESCRIPTOR_TAIL.containsMatchIn(after)) {
                 resolvedTitle = before
             } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
@@ -263,6 +270,18 @@ object SoulseekMatching {
         }
         parts += text.substring(start)
         return parts
+    }
+
+    /** "うしろめたい / 雨良 feat.重音テト (Guilty / Amala ft.Kasane Teto)": catalogs list the bracketed Latin names. */
+    private fun romanizedAlias(title: String): Pair<String, String>? {
+        val alias = ROMANIZED_ALIAS.matchEntire(title.trim()) ?: return null
+        val (native, song, credit) = alias.destructured
+        if (!native.isMostlyNonLatin() || song.isMostlyNonLatin() || credit.isMostlyNonLatin()) return null
+        if (!song.hasLatinLetters() || !credit.hasLatinLetters()) return null
+        val featured = ALIAS_FEATURE.matchEntire(credit.trim())
+        val act = featured?.groupValues?.get(1)?.trim() ?: credit.trim()
+        val vocal = featured?.groupValues?.get(2)?.trim()
+        return act to if (vocal.isNullOrEmpty()) song.trim() else "${song.trim()} (feat. $vocal)"
     }
 
     private fun String.isMostlyNonLatin(): Boolean {

@@ -65,4 +65,14 @@ class ArtistCreditTest {
         assertEquals(listOf("ABC", "DEF"), ArtistCredit.splitOn("ABC, DEF", separators))
         assertEquals("COOL & CREATE", ArtistCredit.leadOn("COOL & CREATE; Other", separators))
     }
+
+    @Test
+    fun `an ampersand before a later comma stays inside one name`() {
+        assertEquals(
+            listOf("CA7RIEL & Paco Amoroso", "PinkPantheress", "Fred again..", "Etienne de Crécy"),
+            ArtistCredit.split("CA7RIEL & Paco Amoroso, PinkPantheress, Fred again.., Etienne de Crécy"),
+        )
+        assertEquals("CA7RIEL & Paco Amoroso", ArtistCredit.primary("CA7RIEL & Paco Amoroso, PinkPantheress, Fred again.. & Etienne de Crécy"))
+        assertEquals(listOf("Fred again..", "Etienne de Crécy"), ArtistCredit.split("Fred again.. & Etienne de Crécy"))
+    }
 }
