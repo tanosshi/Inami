@@ -8,6 +8,8 @@ import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.provider.youtube.network.ytdlp.YtDlpRequestOptions
 import com.tanos.inami.provider.youtube.network.ytdlp.YtDlpRequestOptionsProvider
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.IOException
+import java.security.GeneralSecurityException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.first
@@ -29,7 +31,22 @@ internal object YouTubeMusicAuthPreferences {
     const val NAME = "youtube_music_account"
     const val COOKIES_KEY = "cookies"
 
-    fun create(context: Context): SharedPreferences = EncryptedSharedPreferences.create(
+    // Keystore keys never leave the device, so prefs restored from a backup or another device can't be
+    // decrypted. Dropping them only costs a fresh sign-in, instead of crashing every launch.
+    fun create(context: Context): SharedPreferences = try {
+        open(context)
+    } catch (error: GeneralSecurityException) {
+        reset(context)
+    } catch (error: IOException) {
+        reset(context)
+    }
+
+    private fun reset(context: Context): SharedPreferences {
+        context.deleteSharedPreferences(NAME)
+        return open(context)
+    }
+
+    private fun open(context: Context): SharedPreferences = EncryptedSharedPreferences.create(
         context,
         NAME,
         MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)

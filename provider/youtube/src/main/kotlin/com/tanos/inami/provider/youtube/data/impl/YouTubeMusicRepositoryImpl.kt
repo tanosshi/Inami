@@ -2,8 +2,6 @@ package com.tanos.inami.provider.youtube.data.impl
 
 import android.content.Context
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKey
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.ProviderDiagnostics
@@ -86,15 +84,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         .followRedirects(true)
         .callTimeout(30, TimeUnit.SECONDS)
         .build()
-    private val preferences = EncryptedSharedPreferences.create(
-        context,
-        PREFERENCES_NAME,
-        MasterKey.Builder(context, MasterKey.DEFAULT_MASTER_KEY_ALIAS)
-            .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
-            .build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private val preferences = YouTubeMusicAuthPreferences.create(context)
     private val _connection = MutableStateFlow<YouTubeMusicConnection>(
         if (savedCookies().isNullOrBlank()) {
             YouTubeMusicConnection.Disconnected
@@ -1051,7 +1041,6 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
         const val LIKED_PLAYLIST_ID = "LM"
         const val HISTORY_BROWSE_ID = "FEmusic_history"
         const val HISTORY_CACHE_ID = "history"
-        const val PREFERENCES_NAME = "youtube_music_account"
         const val COOKIES_KEY = "cookies"
         const val AUTH_USER_KEY = "auth_user"
         const val LIBRARY_CACHE_KEY_PREFIX = "library_cache_v2_"
