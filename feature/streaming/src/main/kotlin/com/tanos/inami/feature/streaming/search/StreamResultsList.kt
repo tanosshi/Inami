@@ -48,6 +48,7 @@ import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 
 private const val MIXED_TRACK_LIMIT = 24
+private const val TRAILING_ARTIST_LIMIT = 3
 
 @Composable
 fun StreamResultsList(
@@ -93,6 +94,10 @@ fun StreamResultsList(
             }
             else -> dedupedTracks.take(MIXED_TRACK_LIMIT)
         }
+    }
+    val remoteArtists = (phase as? SearchPhase.Results)?.artists.orEmpty()
+    val topArtist = remember(searchQuery, remoteArtists, sourceFilteredTracks) {
+        topResultArtist(searchQuery, remoteArtists, sourceFilteredTracks)
     }
 
     when (phase) {
@@ -164,14 +169,14 @@ fun StreamResultsList(
                             filter == SearchFilter.YouTubeMusic
                         val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Library
-                        if (showArtists && phase.artists.isNotEmpty()) {
+                        if (showArtists && phase.artists.isNotEmpty() && (filter != SearchFilter.All || topArtist != null)) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
-                            if (filter == SearchFilter.All) {
+                            if (topArtist != null && filter == SearchFilter.All) {
                                 item(
-                                    key = "top:${phase.artists.first().sourceId}",
+                                    key = "top:${topArtist.sourceId}",
                                     contentType = "artist",
                                 ) {
-                                    RemoteArtistRow(phase.artists.first(), onOpenArtist, searchQuery)
+                                    RemoteArtistRow(topArtist, onOpenArtist, searchQuery)
                                 }
                             } else {
                                 items(
@@ -228,6 +233,16 @@ fun StreamResultsList(
                                     modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
                                     searchQuery = searchQuery,
                                 )
+                            }
+                        }
+                        if (filter == SearchFilter.All && topArtist == null && phase.artists.isNotEmpty()) {
+                            item { SectionLabel("Artists") }
+                            items(
+                                items = phase.artists.take(TRAILING_ARTIST_LIMIT),
+                                key = { artist -> "artist:${artist.sourceId}" },
+                                contentType = { "artist" },
+                            ) { artist ->
+                                RemoteArtistRow(artist, onOpenArtist, searchQuery)
                             }
                         }
                         if (showPlaylists && phase.playlists.isNotEmpty()) {
@@ -450,7 +465,6 @@ internal fun LocalSongRow(
             }
         }
         
-        // Display matched lyrics below the song card
         if (lyricsQuery != null && matchedLyrics.isNotEmpty()) {
             matchedLyrics.forEach { line ->
                 val highlightedText = remember(line, lyricsQuery) {

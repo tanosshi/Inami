@@ -297,6 +297,7 @@ open class ArtistDetailStateModel(
             source = com.tanos.inami.model.SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
+            metadataPolished = namedByCatalog,
         )
 
     private fun Song.toSpec() = MediaItemSpec(

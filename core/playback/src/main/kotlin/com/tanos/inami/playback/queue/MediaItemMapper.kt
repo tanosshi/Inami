@@ -46,6 +46,7 @@ object MediaItemMapper {
                     putString(EXTRA_SOURCE, spec.source.name)
                     putBoolean(EXTRA_PENDING_STREAM, spec.sourceUrl != null && spec.uri == spec.sourceUrl)
                     putBoolean(EXTRA_PENDING_REMOTE, spec.isUnresolvedRemote())
+                    if (spec.metadataPolished) putBoolean(EXTRA_POLISHED, true)
                 },
             )
             .build()

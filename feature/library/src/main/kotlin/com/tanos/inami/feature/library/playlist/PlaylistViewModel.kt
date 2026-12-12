@@ -734,6 +734,7 @@ class PlaylistViewModel @Inject constructor(
             source = com.tanos.inami.model.SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
+            metadataPolished = namedByCatalog,
         )
 
     fun createPlaylist(name: String, onCreated: (Long) -> Unit = {}) {

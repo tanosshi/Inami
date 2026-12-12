@@ -80,13 +80,6 @@ import javax.inject.Inject
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-// Sections (top-level declarations, file order — search the name):
-//   SearchViewModel
-//   youtubeMusicPlaylistId()
-//   YOUTUBE_PLAYLIST_HOSTS
-//   YOUTUBE_PLAYLIST_PATHS
-//   YOUTUBE_PLAYLIST_ID
-//   matchesFilters()
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -166,7 +159,6 @@ class SearchViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
-    /** The debounced search phase, recomputed whenever the trimmed query or providers change. */
     private val phase: StateFlow<SearchPhase> = combine(
         debouncedOnlineQuery,
         remoteSearchProviders,
@@ -177,8 +169,6 @@ class SearchViewModel @Inject constructor(
                 flowOf(SearchPhase.Idle)
             } else {
                 val parsed = parseSearchQuery(q)
-                // Filters are stripped from the provider query; their values still seed it
-                // when no free text remains, then results are matched against their tags.
                 // Never send `language:` (or its value) to remote providers — lyric language is post-filtered.
                 val metadataFilters = parsed.filters.filterKeys { it != SearchField.LANGUAGE }
                 val languageCode = parsed.language
@@ -256,7 +246,6 @@ class SearchViewModel @Inject constructor(
                 combine(trackResults.withCompletion(), artistResults, playlistResults, ::toPhase)
             }
         }
-        // Only uiState holds the stop grace period; a second one here would keep providers searching twice as long.
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchPhase.Idle)
 
     private val discoveredArtists = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -266,7 +255,6 @@ class SearchViewModel @Inject constructor(
         return copy(tracks = tracks.map { track -> names[track.sourceId]?.takeIf { track.artist == null }?.let { track.copy(artist = it) } ?: track })
     }
 
-    /** An uploader ignored or blocked from the stream error leaves the results already on screen too. */
     private fun SearchPhase.withoutHiddenUploaders(hidden: Set<String>): SearchPhase {
         if (this !is SearchPhase.Results || hidden.isEmpty()) return this
         return copy(tracks = tracks.filterNot { it.soulseekItem?.username?.lowercase() in hidden })
@@ -367,7 +355,6 @@ class SearchViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
     init {
-        // Perform lyrics search when enabled and query changes
         viewModelScope.launch {
             combine(debouncedLocalQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
                 .collectLatest { (q, enabled) ->
@@ -395,7 +382,6 @@ class SearchViewModel @Inject constructor(
         }
     }
 
-    /** All-time Last.fm top artists (cached chart), so years of scrobbles count, not only plays on this device. */
     private val lastFmTopArtists: Flow<List<com.tanos.inami.model.LastFmArtistPlayCount>> = settingsRepository.observeSettings()
         .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
         .distinctUntilChanged()
@@ -411,7 +397,6 @@ class SearchViewModel @Inject constructor(
         }
         .onStart { emit(emptyList()) }
 
-    // Library artists matched to Last.fm names; only built once Last.fm has something to match.
     private val lastFmArtistPlays: Flow<Map<Long, Int>> = lastFmTopArtists
         .flatMapLatest { top ->
             if (top.isEmpty()) {
@@ -765,7 +750,6 @@ class SearchViewModel @Inject constructor(
             }
 
             val seed = track.toRecommendationSeed()
-            // A YouTube song's radio builds alongside the resolve; any other song's waits for the upload that plays.
             val radio = if (autoPlay && seed.videoId != null) {
                 async { songRadio(playbackSettings.await(), seed) }
             } else {
@@ -867,6 +851,7 @@ class SearchViewModel @Inject constructor(
             source = SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
+            metadataPolished = namedByCatalog,
         )
 
     private fun Song.toSpec() = MediaItemSpec(
@@ -880,10 +865,6 @@ class SearchViewModel @Inject constructor(
         sourceBackend = streamSourceBackend?.name,
     )
 
-    /**
-     * Track search publishes partial Success values while slower backends (Soulseek peers) are still
-     * answering; only flow completion means the result set is final.
-     */
     private class TrackSearchUpdate(val result: InamiResult<List<RemoteTrack>>, val complete: Boolean)
 
     private fun Flow<InamiResult<List<RemoteTrack>>>.withCompletion(): Flow<TrackSearchUpdate> = flow {
@@ -954,7 +935,6 @@ class SearchViewModel @Inject constructor(
         const val PLAYLIST_RESULT_LIMIT = 8
         const val MAX_PRERESOLVE_COUNT = 24
         const val STOP_TIMEOUT_MS = 5_000L
-        // Room for the slowest extractor (yt-dlp, 30 s) plus the streaming fallbacks that run after it.
         const val RESOLVE_TIMEOUT_MS = 75_000L
         const val SEARCH_FAILURE_MESSAGE = "Search isn't available right now. Try again."
         const val SOULSEEK_STREAM_FAILURE_MESSAGE = "The peer couldn't send this file. Try another result."
@@ -981,7 +961,6 @@ class SearchViewModel @Inject constructor(
     )
 }
 
-/** Remote results only carry title/artist tags — album/genre/year fall back to that text. */
 internal fun youtubeMusicPlaylistId(input: String): String? {
     val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
     val host = uri.host?.lowercase() ?: return null
