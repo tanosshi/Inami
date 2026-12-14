@@ -24,6 +24,7 @@ import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.diagnostics.CrashReports
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.common.diagnostics.TestersBuild
+import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import com.tanos.inami.data.metadata.diagnostics.PerfImageEvents
 import com.tanos.inami.data.DuplicateMaintainer
 import com.tanos.inami.data.YouTubeMusicAutoDownloader
@@ -120,6 +121,7 @@ class InamiApplication : Application(), Configuration.Provider {
     override fun onCreate() {
         CrashReports.install(this)
         if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this)
+        if (BuildConfig.PROFILE_DIAGNOSTICS) ProfiledDiagnostics.install(this)
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
@@ -194,6 +196,7 @@ class InamiApplication : Application(), Configuration.Provider {
 
     fun onFirstFrameRendered() {
         if (!postFrameMaintenanceStarted.compareAndSet(false, true)) return
+        if (BuildConfig.PROFILE_DIAGNOSTICS) ProfiledDiagnostics.markRunning()
         PerfDiagnostics.event("first_frame") {
             "sinceProcessStartMs=${SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()}"
         }

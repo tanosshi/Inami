@@ -15,6 +15,7 @@ android {
         applicationId = "com.tanos.inami"
         testInstrumentationRunner = "com.tanos.inami.HiltTestRunner"
         buildConfigField("boolean", "PERF_DIAGNOSTICS", "false")
+        buildConfigField("boolean", "PROFILE_DIAGNOSTICS", "false")
         buildConfigField("boolean", "TESTERS_BUILD", "false")
     }
 
@@ -104,6 +105,17 @@ android {
             buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
             buildConfigField("boolean", "TESTERS_BUILD", "true")
         }
+        create("profiled") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".profiled"
+            versionNameSuffix = "-profiled"
+            signingConfig = signingConfigs.getByName("debug")
+            isProfileable = true
+            matchingFallbacks += "release"
+            proguardFile("proguard-perf.pro")
+            buildConfigField("boolean", "PERF_DIAGNOSTICS", "true")
+            buildConfigField("boolean", "PROFILE_DIAGNOSTICS", "true")
+        }
     }
 }
 
@@ -177,6 +189,7 @@ dependencies {
     implementation(project(":core:metadata"))
     implementation(project(":core:network"))
     implementation(project(":core:provider-api"))
+    implementation(project(":core:diagnostics"))
     "fullImplementation"(project(":provider:soulseek"))
     "fullImplementation"(project(":provider:soundcloud"))
     "fullImplementation"(project(":provider:youtube"))
@@ -203,6 +216,7 @@ dependencies {
     debugImplementation(libs.compose.runtime.tracing)
     "perfImplementation"(libs.compose.runtime.tracing)
     "qaImplementation"(libs.compose.runtime.tracing)
+    "profiledImplementation"(libs.compose.runtime.tracing)
     implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit4)

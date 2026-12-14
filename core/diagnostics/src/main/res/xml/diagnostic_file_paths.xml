@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <files-path
+        name="profiled_diagnostics"
+        path="profiled_diagnostics/" />
+    <cache-path
+        name="profiled_diagnostics_cache"
+        path="profiled_diagnostics/" />
+</paths>

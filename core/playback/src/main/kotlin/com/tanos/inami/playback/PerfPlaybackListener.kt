@@ -1,5 +1,7 @@
 package com.tanos.inami.playback
 
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.LoadEventInfo
@@ -19,6 +21,26 @@ internal class PerfPlaybackListener(private val player: String) : AnalyticsListe
         PerfDiagnostics.event("audio_underrun") {
             "player=$player bufferMs=$bufferSizeMs sinceLastFeedMs=$elapsedSinceLastFeedMs " +
                 "positionMs=${eventTime.currentPlaybackPositionMs} screen=${screen()}"
+        }
+    }
+
+    override fun onPlaybackStateChanged(eventTime: AnalyticsListener.EventTime, state: Int) {
+        PerfDiagnostics.event("playback_state") {
+            "player=$player state=${stateName(state)} positionMs=${eventTime.currentPlaybackPositionMs} " +
+                "screen=${screen()}"
+        }
+    }
+
+    override fun onIsPlayingChanged(eventTime: AnalyticsListener.EventTime, isPlaying: Boolean) {
+        PerfDiagnostics.event("playback_is_playing") {
+            "player=$player playing=$isPlaying positionMs=${eventTime.currentPlaybackPositionMs}"
+        }
+    }
+
+    override fun onPlayerError(eventTime: AnalyticsListener.EventTime, error: PlaybackException) {
+        PerfDiagnostics.event("player_error") {
+            "player=$player code=${error.errorCodeName} positionMs=${eventTime.currentPlaybackPositionMs} " +
+                "screen=${screen()} error=${PerfDiagnostics.quote(error.message.orEmpty().take(200))}"
         }
     }
 
@@ -53,4 +75,12 @@ internal class PerfPlaybackListener(private val player: String) : AnalyticsListe
     }
 
     private fun screen() = PerfDiagnostics.quote(PerfDiagnostics.currentScreen)
+
+    private fun stateName(state: Int): String = when (state) {
+        Player.STATE_IDLE -> "idle"
+        Player.STATE_BUFFERING -> "buffering"
+        Player.STATE_READY -> "ready"
+        Player.STATE_ENDED -> "ended"
+        else -> "state_$state"
+    }
 }

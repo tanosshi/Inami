@@ -27,6 +27,21 @@ object PerfDiagnostics {
     private val screenLock = Any()
     private var screenCookie = 0
 
+    fun interface DiagnosticSink {
+        fun onEvent(kind: String, fields: String)
+    }
+
+    @PublishedApi
+    internal val sinks = java.util.concurrent.CopyOnWriteArrayList<DiagnosticSink>()
+
+    fun addSink(sink: DiagnosticSink) {
+        if (!sinks.contains(sink)) sinks.add(sink)
+    }
+
+    fun removeSink(sink: DiagnosticSink) {
+        sinks.remove(sink)
+    }
+
     fun install(application: Application) {
         if (enabled) return
         enabled = true
@@ -39,7 +54,15 @@ object PerfDiagnostics {
     }
 
     inline fun event(kind: String, fields: () -> String) {
-        if (enabled) Log.i(TAG, "$kind ${fields()}")
+        if (!enabled) return
+        val line = fields()
+        Log.i(TAG, "$kind $line")
+        val targets = sinks
+        if (targets.isNotEmpty()) {
+            for (index in targets.indices) {
+                runCatching { targets[index].onEvent(kind, line) }
+            }
+        }
     }
 
     fun screen(name: String) {
