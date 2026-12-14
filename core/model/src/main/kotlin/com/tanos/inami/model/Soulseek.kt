@@ -55,3 +55,26 @@ data class SoulseekConnectionState(
     val connecting: Boolean = false,
     val status: String? = null,
 )
+
+object SoulseekPeerStream {
+    const val KEY_PREFIX = "peer-"
+
+    private const val LOOPBACK_PREFIX = "http://127.0.0.1:"
+
+    fun isPeerUri(uri: String?): Boolean {
+        if (uri == null || !uri.startsWith(LOOPBACK_PREFIX)) return false
+        return uri.substringAfter(LOOPBACK_PREFIX).substringAfter('/').startsWith(KEY_PREFIX)
+    }
+}
+
+val Song.streamOriginName: String?
+    get() = when {
+        source != SongSource.STREAM || sourceUri == streamSourceUrl -> null
+        SoulseekPeerStream.isPeerUri(sourceUri) -> "Soulseek"
+        else -> when (streamSourceBackend) {
+            StreamSource.NEWPIPE, StreamSource.YT_DLP -> "YouTube"
+            StreamSource.SOUNDCLOUD -> "SoundCloud"
+            StreamSource.SOULSEEK -> "Soulseek"
+            null -> null
+        }
+    }

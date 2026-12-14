@@ -638,7 +638,7 @@ class PlaylistViewModel @Inject constructor(
     fun playOnlineTrackNext(track: RemoteTrack) {
         viewModelScope.launch {
             val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
-            val spec = cached ?: (launchResolve(track).await() as? InamiResult.Success)?.data
+            val spec = cached ?: (streamingRepository.resolveToSpecForLater(track) as? InamiResult.Success)?.data
             if (spec != null) playerController.playNext(spec)
         }
     }
@@ -1013,7 +1013,9 @@ class PlaylistViewModel @Inject constructor(
         val songs = selectedSongs.filterNot { it.id in unavailable }
         if (songs.isEmpty() && onlineTracks.isEmpty()) return
         viewModelScope.launch {
-            val remoteSpecs = onlineTracks.map { launchResolve(it) }.awaitAll().mapNotNull { result ->
+            val remoteSpecs = onlineTracks.map { track ->
+                async { streamingRepository.resolveToSpecForLater(track) }
+            }.awaitAll().mapNotNull { result ->
                 (result as? InamiResult.Success)?.data
             }
             val specs = songs.map { it.toSpec() } + remoteSpecs

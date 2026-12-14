@@ -96,6 +96,7 @@ internal class SettingsDataStore(
     private fun AppSettings.withoutOnlineMusic(): AppSettings = copy(
         streamingEnabled = false,
         soulseekSearchEnabled = false,
+        soulseekStreamingEnabled = false,
         networking = networking.copy(onlineSongPreloadingEnabled = false),
         resolveImportDownloadsEnabled = false,
         youtubeMusicAutoDownloadPlaylists = false,
@@ -186,6 +187,8 @@ internal class SettingsDataStore(
             if (argb == null) prefs.remove(Keys.CUSTOM_SEED) else prefs[Keys.CUSTOM_SEED] = argb
         }
         fun setSyncThemeToAlbum(enabled: Boolean) { prefs[Keys.SYNC_THEME_TO_ALBUM] = enabled }
+        fun setCoverTintedBackgrounds(enabled: Boolean) { prefs[Keys.COVER_TINTED_BACKGROUNDS] = enabled }
+        fun setCoverTintedPlayer(enabled: Boolean) { prefs[Keys.COVER_TINTED_PLAYER] = enabled }
         fun setLauncherIdentity(iconId: String, nameId: String) {
             prefs[Keys.LAUNCHER_ICON] = iconId
             prefs[Keys.LAUNCHER_NAME] = nameId
@@ -271,7 +274,6 @@ internal class SettingsDataStore(
         fun setCrossfadeEnabled(enabled: Boolean) { prefs[Keys.CROSSFADE_ENABLED] = enabled }
         fun setCrossfadeDurationMs(ms: Int) { prefs[Keys.CROSSFADE_DURATION] = ms }
         fun setVolumeNormalizationEnabled(enabled: Boolean) { prefs[Keys.VOLUME_NORM_ENABLED] = enabled }
-        fun setBeatHapticsEnabled(enabled: Boolean) { prefs[Keys.BEAT_HAPTICS_ENABLED] = enabled }
         fun setEqualizer(settings: EqualizerAppSettings) {
             prefs[Keys.EQUALIZER_SETTINGS] = settingsJson.encodeToString(settings)
         }
@@ -514,6 +516,7 @@ internal class SettingsDataStore(
         fun setSetupCompleted(completed: Boolean) { prefs[Keys.SETUP_COMPLETED] = completed }
 
         fun setSoulseekSearchEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_SEARCH] = enabled }
+        fun setSoulseekStreamingEnabled(enabled: Boolean) { prefs[Keys.SOULSEEK_STREAMING] = enabled }
         fun setSoundCloudSearchEnabled(enabled: Boolean) { prefs[Keys.SOUNDCLOUD_SEARCH] = enabled }
         fun setResolveImportDownloadsEnabled(enabled: Boolean) { prefs[Keys.RESOLVE_IMPORT_DOWNLOADS] = enabled }
         fun setLikeActions(actions: Set<com.tanos.inami.model.LikeAction>) { prefs[Keys.LIKE_ACTIONS] = actions.mapTo(HashSet()) { it.name } }
@@ -610,6 +613,8 @@ internal class SettingsDataStore(
         val AMOLED_DARK = booleanPreferencesKey("amoled_dark")
         val CUSTOM_SEED = androidx.datastore.preferences.core.longPreferencesKey("custom_seed_argb")
         val SYNC_THEME_TO_ALBUM = booleanPreferencesKey("sync_theme_to_album")
+        val COVER_TINTED_BACKGROUNDS = booleanPreferencesKey("cover_tinted_backgrounds")
+        val COVER_TINTED_PLAYER = booleanPreferencesKey("cover_tinted_player")
         val LAUNCHER_ICON = stringPreferencesKey("launcher_icon")
         val LAUNCHER_NAME = stringPreferencesKey("launcher_name")
         val NORMALIZATION = stringPreferencesKey("normalization_mode")
@@ -626,7 +631,6 @@ internal class SettingsDataStore(
         val CROSSFADE_ENABLED = booleanPreferencesKey("crossfade_enabled")
         val CROSSFADE_DURATION = androidx.datastore.preferences.core.intPreferencesKey("crossfade_duration_ms")
         val VOLUME_NORM_ENABLED = booleanPreferencesKey("volume_normalization_enabled")
-        val BEAT_HAPTICS_ENABLED = booleanPreferencesKey("beat_haptics_enabled")
         val EQUALIZER_SETTINGS = stringPreferencesKey("equalizer_settings")
         val EXTERNAL_AUDIO_SETTINGS = stringPreferencesKey("external_audio_settings")
         val NETWORKING_SETTINGS = stringPreferencesKey("networking_settings")
@@ -726,6 +730,7 @@ internal class SettingsDataStore(
         val LEGAL_ACCEPTED = booleanPreferencesKey("legal_disclaimer_accepted")
         val SETUP_COMPLETED = booleanPreferencesKey("setup_completed")
         val SOULSEEK_SEARCH = booleanPreferencesKey("soulseek_search_enabled")
+        val SOULSEEK_STREAMING = booleanPreferencesKey("soulseek_streaming_enabled")
         val SOUNDCLOUD_SEARCH = booleanPreferencesKey("soundcloud_search_enabled")
         val RESOLVE_IMPORT_DOWNLOADS = booleanPreferencesKey("resolve_import_downloads_enabled")
         val LIKE_ACTIONS = stringSetPreferencesKey("like_actions")
@@ -808,6 +813,8 @@ internal class SettingsDataStore(
             amoledDark = this[Keys.AMOLED_DARK] ?: defaults.amoledDark,
             customSeedColor = this[Keys.CUSTOM_SEED],
             syncThemeToAlbum = this[Keys.SYNC_THEME_TO_ALBUM] ?: defaults.syncThemeToAlbum,
+            coverTintedBackgrounds = this[Keys.COVER_TINTED_BACKGROUNDS] ?: defaults.coverTintedBackgrounds,
+            coverTintedPlayer = this[Keys.COVER_TINTED_PLAYER] ?: defaults.coverTintedPlayer,
             launcherIconId = this[Keys.LAUNCHER_ICON] ?: defaults.launcherIconId,
             launcherNameId = this[Keys.LAUNCHER_NAME] ?: defaults.launcherNameId,
             uiPreset = UiPreset.fromStored(this[Keys.UI_PRESET]) ?: defaults.uiPreset,
@@ -884,7 +891,6 @@ internal class SettingsDataStore(
             crossfadeEnabled = this[Keys.CROSSFADE_ENABLED] ?: defaults.crossfadeEnabled,
             crossfadeDurationMs = this[Keys.CROSSFADE_DURATION] ?: defaults.crossfadeDurationMs,
             volumeNormalizationEnabled = this[Keys.VOLUME_NORM_ENABLED] ?: defaults.volumeNormalizationEnabled,
-            beatHapticsEnabled = this[Keys.BEAT_HAPTICS_ENABLED] ?: defaults.beatHapticsEnabled,
             equalizer = this[Keys.EQUALIZER_SETTINGS]
                 ?.let { encoded -> runCatching { settingsJson.decodeFromString<EqualizerAppSettings>(encoded) }.getOrNull() }
                 ?: defaults.equalizer,
@@ -1085,6 +1091,7 @@ internal class SettingsDataStore(
             legalDisclaimerAccepted = this[Keys.LEGAL_ACCEPTED] ?: defaults.legalDisclaimerAccepted,
             setupCompleted = this[Keys.SETUP_COMPLETED] ?: defaults.setupCompleted,
             soulseekSearchEnabled = this[Keys.SOULSEEK_SEARCH] ?: defaults.soulseekSearchEnabled,
+            soulseekStreamingEnabled = this[Keys.SOULSEEK_STREAMING] ?: defaults.soulseekStreamingEnabled,
             soundCloudSearchEnabled = this[Keys.SOUNDCLOUD_SEARCH] ?: defaults.soundCloudSearchEnabled,
             resolveImportDownloadsEnabled = this[Keys.RESOLVE_IMPORT_DOWNLOADS]
                 ?: defaults.resolveImportDownloadsEnabled,

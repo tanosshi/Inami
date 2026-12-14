@@ -351,6 +351,8 @@ fun SettingsScreen(
     onAmoledDarkChange: (Boolean) -> Unit = {},
     onCustomSeedChange: (Long?) -> Unit = {},
     onSyncThemeToAlbumChange: (Boolean) -> Unit = {},
+    onCoverTintedBackgroundsChange: (Boolean) -> Unit = {},
+    onCoverTintedPlayerChange: (Boolean) -> Unit = {},
     onAutomaticSleepTimerEnabledChange: (Boolean) -> Unit = {},
     onAutomaticSleepTimerScheduleChange: (AutomaticSleepTimerSchedule) -> Unit = {},
     onAutomaticSleepTimerBedtimeMinutesChange: (Int) -> Unit = {},
@@ -361,7 +363,6 @@ fun SettingsScreen(
     onCrossfadeEnabledChange: (Boolean) -> Unit = {},
     onCrossfadeDurationChange: (Int) -> Unit = {},
     onVolumeNormalizationEnabledChange: (Boolean) -> Unit = {},
-    onBeatHapticsEnabledChange: (Boolean) -> Unit = {},
     onAppFontChange: (AppFont) -> Unit = {},
     onAnimationSpeedChange: (AnimationSpeed) -> Unit = {},
     onCornerRadiusChange: (Int?) -> Unit = {},
@@ -620,7 +621,7 @@ fun SettingsScreen(
                                     showPendingCard = downloadItems.activeDownloads().isEmpty() &&
                                         rootSettingsWarning(settings) == null,
                                     onOpenAdaptive = {
-                                        onOpenCategory(SettingsCategory.DIAGNOSTICS, SettingsSearchId.ADAPTIVE.name)
+                                        onOpenCategory(SettingsCategory.PERSONALIZATION, SettingsSearchId.ADAPTIVE.name)
                                     },
                                     onOpenCategory = { category ->
                                         onSectionOpened(category.title)
@@ -661,6 +662,31 @@ fun SettingsScreen(
             checked = settings.syncThemeToAlbum,
             onCheckedChange = onSyncThemeToAlbumChange,
         )
+        SwitchRow(
+            title = "Cover-tinted backgrounds",
+            subtitle = if (settings.syncThemeToAlbum) {
+                "Backgrounds take a faint wash of the cover's colour"
+            } else {
+                "Turn on Sync theme to album cover first"
+            },
+            checked = settings.coverTintedBackgrounds && settings.syncThemeToAlbum,
+            enabled = settings.syncThemeToAlbum,
+            onCheckedChange = onCoverTintedBackgroundsChange,
+        )
+        AnimatedVisibility(
+            visible = settings.syncThemeToAlbum && settings.coverTintedBackgrounds,
+            enter = fadeIn(InamiMotion.current.fadeThroughEnter()) +
+                expandVertically(InamiMotion.current.spatial(), expandFrom = Alignment.Top),
+            exit = fadeOut(InamiMotion.current.effects()) +
+                shrinkVertically(InamiMotion.current.spatial(), shrinkTowards = Alignment.Top),
+        ) {
+            SwitchRow(
+                title = "Tint the player too",
+                subtitle = "The now playing screen takes the same wash",
+                checked = settings.coverTintedPlayer,
+                onCheckedChange = onCoverTintedPlayerChange,
+            )
+        }
         SwitchRow(
             title = "Match album cover",
             subtitle = "Mini player takes the cover's colours",
@@ -737,12 +763,6 @@ fun SettingsScreen(
         VolumeNormalizationSettings(
             enabled = settings.volumeNormalizationEnabled,
             onEnabledChange = onVolumeNormalizationEnabledChange,
-        )
-        SwitchRow(
-            title = "Beat haptics",
-            subtitle = "Light taps on the beat in Now playing, for local songs",
-            checked = settings.beatHapticsEnabled,
-            onCheckedChange = onBeatHapticsEnabledChange,
         )
         SettingsSubheader("Transitions")
         SwitchRow(
@@ -943,13 +963,7 @@ fun SettingsScreen(
             onClick = onOpenLibrarySources,
         )
         TaildriveSettings(onOpenTaildrive = onOpenTaildrive)
-        SettingsSubheader("Look")
-        LibraryLayoutSettings()
         SettingsSubheader("Playlists")
-        PlaylistDisplaySettings(
-            showCovers = settings.playlistShowCovers,
-            onShowCoversChange = onPlaylistShowCoversChange,
-        )
         AutoPlaylistsSettings(onOpenLastFm = { onOpenCategory(SettingsCategory.LAST_FM, null) })
         SoundPlaylistsSettings()
         SettingsSubheader("Cleanup")
@@ -1009,6 +1023,16 @@ fun SettingsScreen(
             )
             SkipAwareRankingRow()
         }
+    }
+
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Collections") {
+        SettingsSubheader("Tabs")
+        LibraryLayoutSettings()
+        SettingsSubheader("Pages")
+        PlaylistDisplaySettings(
+            showCovers = settings.playlistShowCovers,
+            onShowCoversChange = onPlaylistShowCoversChange,
+        )
     }
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Metadata") {
@@ -1234,7 +1258,7 @@ fun SettingsScreen(
         SettingsSubheader("Download source")
         StreamLikeDownloadSourceSelector(
             selected = settings.streamLikeDownloadSource,
-            soulseekEnabled = settings.soulseekSearchEnabled,
+            soulseekEnabled = settings.soulseekEnabled,
             streamingEnabled = settings.streamingEnabled,
             onSelect = onStreamLikeDownloadSourceChange,
         )
@@ -1669,7 +1693,7 @@ private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
     val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
     val hasCommentsSource = settings.metadataEnricherOptions.any { it.name.startsWith("COMMENTS_") }
     return when {
-        (settings.streamingEnabled || settings.soulseekSearchEnabled) && !enricherCustomized ->
+        (settings.streamingEnabled || settings.soulseekEnabled) && !enricherCustomized ->
             "Online playing missing data" to
                 "The metadata enricher must be customized for a full online experience"
         settings.autoEnrichEnabled && !enricherCustomized ->

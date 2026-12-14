@@ -88,6 +88,7 @@ enum class SearchFilter(val label: String, val providerId: String? = null) {
     All("All"),
     Library("Library"),
     Artists("Artists"),
+    Playlists("Playlists", ProviderIds.YOUTUBE),
     Soulseek("Soulseek", ProviderIds.SOULSEEK),
     SoundCloud("SoundCloud", ProviderIds.SOUNDCLOUD),
     YouTubeMusic("YouTube Music", ProviderIds.YOUTUBE),

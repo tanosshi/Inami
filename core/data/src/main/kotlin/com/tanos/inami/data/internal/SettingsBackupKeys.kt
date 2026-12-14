@@ -35,7 +35,7 @@ internal object SettingsBackupKeys {
         add(appearance, Kind.STRING, "nav_mode", "theme_mode", "theme_preset", "launcher_icon", "launcher_name", "ui_preset",
             "app_font", "animation_speed", "vendor_animation_speed", "reduce_motion", "tab_indicator_style", "nav_rail_side", "bottom_bar_style",
             "activity_indicator_style", "enabled_tabs")
-        add(appearance, Kind.BOOLEAN, "dynamic_color", "amoled_dark", "sync_theme_to_album", "expressive_vibrations",
+        add(appearance, Kind.BOOLEAN, "dynamic_color", "amoled_dark", "sync_theme_to_album", "cover_tinted_backgrounds", "cover_tinted_player", "expressive_vibrations",
             "bottom_bar_labels", "bottom_bar_album_backdrop", "mini_player_skip_button", "mini_player_play_button_filled")
         add(appearance, Kind.LONG, "custom_seed_argb")
         add(appearance, Kind.INT, "corner_radius_dp")
@@ -60,7 +60,7 @@ internal object SettingsBackupKeys {
         val playback = BackupSettingsGroup.PLAYBACK
         add(playback, Kind.STRING, "normalization_mode", "auto_sleep_timer_schedule", "equalizer_settings", "external_audio_settings", "sponsor_block", "ambience")
         add(playback, Kind.BOOLEAN, "skip_silence", "auto_sleep_timer_enabled", "gapless_playback_enabled", "smart_shuffle_enabled",
-            "crossfade_enabled", "volume_normalization_enabled", "beat_haptics_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")
+            "crossfade_enabled", "volume_normalization_enabled", "autoplay_similar_songs", "fresh_mix_suggestions")
         add(playback, Kind.FLOAT, "pre_amp_db")
         add(playback, Kind.INT, "auto_sleep_timer_bedtime_minutes", "crossfade_duration_ms")
         add(playback, Kind.STRING_SET, "auto_sleep_timer_inactivity_checks")
@@ -94,7 +94,8 @@ internal object SettingsBackupKeys {
         val services = BackupSettingsGroup.SERVICES
         add(services, Kind.STRING, "networking_settings", "streaming_fallback_settings", "soulseek_username",
             "soulseek_hidden_uploaders", "lastfm_preferences")
-        add(services, Kind.BOOLEAN, "soulseek_search_enabled", "soundcloud_search_enabled", "streaming_enabled",
+        add(services, Kind.BOOLEAN, "soulseek_search_enabled", "soulseek_streaming_enabled", "soundcloud_search_enabled",
+            "streaming_enabled",
             "lastfm_recommendation_improvement", "strict_youtube_search_enabled", "ensure_youtube_music_results",
             "youtube_music_light_metadata", "show_extra_search_information", "deezer_artist_search_enabled",
             "find_missing_album_songs", "scrobbling_enabled", "replace_settings_with_profile", "telemetry_enabled")

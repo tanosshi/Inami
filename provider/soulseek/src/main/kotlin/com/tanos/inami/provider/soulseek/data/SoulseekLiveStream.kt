@@ -36,6 +36,7 @@ internal class SoulseekLiveStream(
     private val pool: List<SoulseekSearchItem>,
     private val destTreeUri: String?,
     private val repository: SoulseekRepository,
+    private val saveToLibrary: Boolean = true,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val onNotice: (SoulseekStreamNotice) -> Unit,
 ) : SoulseekStreamHandle {
@@ -105,7 +106,7 @@ internal class SoulseekLiveStream(
             adopt(current)
         }
         watermarkFlow.update { maxOf(it, current.file.length()) }
-        val libraryUri = repository.saveStreamedFile(named, current.file, destTreeUri)
+        val libraryUri = if (saveToLibrary) repository.saveStreamedFile(named, current.file, destTreeUri) else null
         return SoulseekStreamCompletion(SoulseekStreamStatus.COMPLETED, libraryUri, null)
     }
 

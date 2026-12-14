@@ -26,6 +26,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.feature.shell.settings.SettingsRevealedRows
 import com.tanos.inami.feature.shell.settings.SwitchRow
 import com.tanos.inami.feature.shell.setup.OuterCorners
 import com.tanos.inami.feature.shell.setup.SetupChoiceCard
@@ -35,6 +36,13 @@ import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.provider.ui.ProviderNavigator
 import com.tanos.inami.provider.ui.ProviderUi
 import javax.inject.Inject
+
+private fun soulseekStreamingSubtitle(usage: SoulseekUsage, signedIn: Boolean): String = when {
+    !usage.catalogAvailable && usage.streaming -> "Paused: turn on YouTube or SoundCloud so search has songs to play"
+    !usage.catalogAvailable -> "Needs YouTube or SoundCloud on for search results"
+    usage.streaming && !signedIn -> "Sign in below; until then songs play from YouTube or SoundCloud"
+    else -> "Results play from a matching shared file. YouTube or SoundCloud take over if no peer sends it within 8 s"
+}
 
 internal class SoulseekUi @Inject constructor() : ProviderUi {
     override val providerId = ProviderIds.SOULSEEK
@@ -48,7 +56,7 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
     @Composable
     override fun ProviderSettings() {
         val viewModel: SoulseekAccountViewModel = hiltViewModel()
-        val enabled by viewModel.enabled.collectAsStateWithLifecycle()
+        val usage by viewModel.usage.collectAsStateWithLifecycle()
         val account by viewModel.account.collectAsStateWithLifecycle()
         val savedUsername by viewModel.savedUsername.collectAsStateWithLifecycle()
         val haptic = LocalHapticController.current
@@ -66,13 +74,28 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
         }
         SwitchRow(
             title = "Soulseek",
-            subtitle = "Search and download from Soulseek",
-            checked = enabled,
-            onCheckedChange = { wantOn -> if (wantOn) showEnableDialog = true else viewModel.setEnabled(false) },
+            subtitle = "Search, stream and download from Soulseek",
+            checked = usage.any,
+            onCheckedChange = { wantOn -> if (wantOn) showEnableDialog = true else viewModel.turnOff() },
             optimistic = false,
         )
+        SettingsRevealedRows(visible = usage.any) {
+            SwitchRow(
+                title = "Soulseek results in search",
+                subtitle = "Shared files appear next to YouTube and SoundCloud results",
+                checked = usage.search,
+                onCheckedChange = viewModel::setEnabled,
+            )
+            SwitchRow(
+                title = "Play songs through Soulseek",
+                subtitle = soulseekStreamingSubtitle(usage, signedIn = account.connectedUsername != null),
+                checked = usage.streaming,
+                enabled = usage.catalogAvailable || usage.streaming,
+                onCheckedChange = viewModel::setStreamingEnabled,
+            )
+        }
         AnimatedVisibility(
-            visible = enabled,
+            visible = usage.any,
             enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
             exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
         ) {

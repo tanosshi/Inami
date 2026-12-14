@@ -104,7 +104,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
             ?: return "This song isn't on the phone any more. Copy it back, then rescan the library."
         if (settings.networking.isOffline) return OFFLINE_FAILURE
         val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
-            settings.soulseekSearchEnabled
+            settings.soulseekEnabled
         if (!preferSoulseek && settings.downloadTreeUri.isNullOrBlank()) {
             return "Pick a downloads folder in Settings > Downloads first."
         }

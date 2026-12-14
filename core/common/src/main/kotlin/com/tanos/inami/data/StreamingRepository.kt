@@ -46,4 +46,12 @@ interface StreamingRepository {
     ): InamiResult<MediaItemSpec>
 
     suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec>
+
+    suspend fun resolveToSpecForLater(track: RemoteTrack): InamiResult<MediaItemSpec> = resolveToSpec(track)
+
+    suspend fun preresolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> = prefetchToSpec(track)
+
+    fun keepPeerStreams(currentSourceUrl: String?, nextSourceUrl: String?) = Unit
+
+    fun peerStreamFailed(sourceUrl: String) = Unit
 }

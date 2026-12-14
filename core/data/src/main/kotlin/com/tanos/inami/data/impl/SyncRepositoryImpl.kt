@@ -488,6 +488,7 @@ internal class SyncRepositoryImpl @Inject constructor(
                 settingsRepository.setNetworking(s.networking)
                 settingsRepository.setStreamingFallbacks(s.streamingFallbacks)
                 settingsRepository.setSoulseekSearchEnabled(s.soulseekSearchEnabled)
+                settingsRepository.setSoulseekStreamingEnabled(s.soulseekStreamingEnabled)
                 settingsRepository.setSoundCloudSearchEnabled(s.soundCloudSearchEnabled)
                 settingsRepository.setStreamingEnabled(s.streamingEnabled)
                 settingsRepository.setStrictYouTubeSearchEnabled(s.strictYouTubeSearchEnabled)

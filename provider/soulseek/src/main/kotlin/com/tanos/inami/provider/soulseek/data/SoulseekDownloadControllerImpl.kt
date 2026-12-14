@@ -62,6 +62,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
     private val settings: SettingsRepository,
     private val metadataFetcher: MetadataFetcher,
     private val streamServer: SoulseekStreamServer,
+    private val peerStreams: Lazy<SoulseekStreamEngineImpl>,
     private val uploaderFilter: SoulseekUploaderFilter,
     @param:LocalBackend private val player: Lazy<PlayerController>,
     @param:ApplicationScope private val appScope: CoroutineScope,
@@ -203,6 +204,7 @@ internal class SoulseekDownloadControllerImpl @Inject constructor(
         val prepared = withContext(ioDispatcher) {
             val repository = soulseek.get()
             if (repository.savedUsername() == null) return@withContext null
+            peerStreams.get().stopAll()
             repository.clearStreamCache()
             val stream = SoulseekLiveStream(id, candidates, pool, destTreeUri, repository) { notice ->
                 onStreamNotice(id, title, notice)

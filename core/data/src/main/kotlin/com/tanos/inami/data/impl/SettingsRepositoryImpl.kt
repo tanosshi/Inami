@@ -119,6 +119,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAmoledDark(enabled: Boolean) = store.edit { it.setAmoledDark(enabled) }
     override suspend fun setCustomSeedColor(color: Long?) = store.edit { it.setCustomSeedColor(color) }
     override suspend fun setSyncThemeToAlbum(enabled: Boolean) = store.edit { it.setSyncThemeToAlbum(enabled) }
+    override suspend fun setCoverTintedBackgrounds(enabled: Boolean) = store.edit { it.setCoverTintedBackgrounds(enabled) }
+    override suspend fun setCoverTintedPlayer(enabled: Boolean) = store.edit { it.setCoverTintedPlayer(enabled) }
     override suspend fun setLauncherIdentity(iconId: String, nameId: String) {
         val icon = LauncherIcon.fromId(iconId)
         val name = LauncherName.fromId(nameId)
@@ -206,8 +208,6 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) =
         store.edit { it.setVolumeNormalizationEnabled(enabled) }
 
-    override suspend fun setBeatHapticsEnabled(enabled: Boolean) =
-        store.edit { it.setBeatHapticsEnabled(enabled) }
     override suspend fun setEqualizer(settings: EqualizerAppSettings) =
         store.edit { it.setEqualizer(settings) }
     override suspend fun setExternalAudio(settings: ExternalAudioSettings) =
@@ -403,6 +403,8 @@ internal class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setSetupCompleted(completed: Boolean) = store.edit { it.setSetupCompleted(completed) }
 
     override suspend fun setSoulseekSearchEnabled(enabled: Boolean) = store.edit { it.setSoulseekSearchEnabled(enabled) }
+    override suspend fun setSoulseekStreamingEnabled(enabled: Boolean) =
+        store.edit { it.setSoulseekStreamingEnabled(enabled) }
 
     override suspend fun setSoundCloudSearchEnabled(enabled: Boolean) =
         store.edit { it.setSoundCloudSearchEnabled(enabled) }

@@ -5,6 +5,7 @@ import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.model.withoutSpeedTags
+import java.text.Normalizer
 
 object SoulseekMatching {
     const val SEARCH_LIMIT = 30
@@ -125,8 +126,10 @@ object SoulseekMatching {
     }
 
     fun normalizeArtistTitle(artist: String, title: String): Pair<String, String> {
-        val (resolvedArtist, resolvedTitle) = normalizeWithoutSpeedTags(artist, title.withoutSpeedTags())
-        return resolvedArtist to resolvedTitle.withSpeedTagsFrom(title)
+        val plainArtist = Normalizer.normalize(artist, Normalizer.Form.NFC)
+        val plainTitle = Normalizer.normalize(title, Normalizer.Form.NFC)
+        val (resolvedArtist, resolvedTitle) = normalizeWithoutSpeedTags(plainArtist, plainTitle.withoutSpeedTags())
+        return resolvedArtist to resolvedTitle.withSpeedTagsFrom(plainTitle)
     }
 
     private fun normalizeWithoutSpeedTags(rawArtist: String, rawTitle: String): Pair<String, String> {
@@ -369,6 +372,44 @@ object SoulseekMatching {
             .toList()
     }
 
+    fun streamCandidates(
+        items: List<SoulseekSearchItem>,
+        artist: String,
+        title: String,
+        durationMs: Long,
+        limit: Int,
+    ): List<SoulseekSearchItem> {
+        val tokens = tokenize("$artist $title")
+        if (tokens.isEmpty() || limit <= 0) return emptyList()
+        val wantedVariants = TrackMatching.variantsOf(title)
+        val wantedSeconds = (durationMs / 1000L).toInt().takeIf { it > 0 }
+        return items.asSequence()
+            .filter { it.sizeBytes > 0L && it.username.isNotBlank() }
+            .filter { isAcceptableFormat(it, preferLossless = false) }
+            .filter { pathMatchRatio(it, tokens) >= CONFIDENT_RATIO }
+            .filter { TrackMatching.variantsOf(baseName(it)) == wantedVariants }
+            .filter { lengthsAgree(wantedSeconds, it.durationSeconds) }
+            .sortedWith(STREAM_ORDER.thenByDescending { extensionOf(it.fileName) in LOSSLESS_EXTENSIONS })
+            .distinctBy { it.username.lowercase() }
+            .take(limit)
+            .toList()
+    }
+
+    private fun pathMatchRatio(item: SoulseekSearchItem, tokens: List<String>): Double {
+        val tail = item.fileName.split('\\', '/').takeLast(STREAM_PATH_SEGMENTS).joinToString(" ")
+        val text = cleanForMatch(tail)
+        return tokens.count { text.contains(it) }.toDouble() / tokens.size
+    }
+
+    private fun baseName(item: SoulseekSearchItem): String =
+        cleanFileTitle(item.fileName.substringAfterLast('\\').substringAfterLast('/').substringBeforeLast('.'))
+
+    private fun lengthsAgree(wantedSeconds: Int?, fileSeconds: Int?): Boolean {
+        if (wantedSeconds == null || fileSeconds == null || fileSeconds <= 0) return true
+        val tolerance = maxOf(CATALOG_LENGTH_TOLERANCE_SECONDS, wantedSeconds * CATALOG_LENGTH_TOLERANCE_PERCENT / 100)
+        return kotlin.math.abs(wantedSeconds - fileSeconds) <= tolerance
+    }
+
     private fun coverage(tokens: List<String>, text: String): Double {
         if (tokens.isEmpty()) return 0.0
         val words = text.split(' ').toSet()
@@ -546,6 +587,9 @@ object SoulseekMatching {
     private const val MAX_SPEED_POINTS = 120
     private const val MAX_QUEUE_PENALTY = 100
     private const val DURATION_TOLERANCE_SECONDS = 4
+    private const val STREAM_PATH_SEGMENTS = 3
+    private const val CATALOG_LENGTH_TOLERANCE_SECONDS = 6
+    private const val CATALOG_LENGTH_TOLERANCE_PERCENT = 4
     private const val LONG_TITLE_WORDS = 5
     private val DASH_SEPARATOR = Regex("\\s+[-–—]\\s+")
     private val YEAR = Regex("""(?:19|20)\d{2}""")

@@ -78,6 +78,10 @@ object MediaItemMapper {
     fun streamBackendOf(item: MediaItem): String? =
         item.requestMetadata.extras?.getString(EXTRA_STREAM_BACKEND)
 
+    fun isPeerStream(item: MediaItem): Boolean =
+        streamBackendOf(item) != com.tanos.inami.model.StreamSource.SOULSEEK.name &&
+            com.tanos.inami.model.SoulseekPeerStream.isPeerUri(item.localConfiguration?.uri?.toString())
+
     fun fromSong(song: Song): MediaItem =
         MediaItem.Builder()
             .setMediaId(song.id.toString())

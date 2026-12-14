@@ -5,16 +5,6 @@ package com.tanos.inami.feature.shell.settings
  * Hidden intent phrases for settings search. These are never rendered in the UI.
  */
 private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = mapOf(
-    SettingsSearchId.BEAT_HAPTICS to listOf(
-        "vibrate to the beat rhythm vibration tempo",
-        "feel the music phone vibrates with song",
-        "haptic feedback on each beat bpm",
-        "pulse in my hand with the music",
-        "metronome vibration while playing",
-        "tap along to the song",
-        "buzz on every beat",
-        "tactile music",
-    ),
     SettingsSearchId.SOUND_PLAYLISTS to listOf(
         "mood playlists energy calm upbeat late night",
         "automatic playlists by tempo bpm brightness",
@@ -197,6 +187,26 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "dynamic music artwork tint interface",
         "app color changes when track changes",
     ),
+    SettingsSearchId.COVER_TINTED_BACKGROUNDS to listOf(
+        "tint background with album art color",
+        "colored background from cover",
+        "screen background follows song artwork",
+        "subtle album colour wash behind library",
+        "amoled black background tinted by music",
+        "background hue changes with track",
+        "cover color surfaces home screen",
+        "less plain background album palette",
+    ),
+    SettingsSearchId.COVER_TINTED_PLAYER to listOf(
+        "tint now playing screen with cover color",
+        "player background album wash",
+        "colored player surfaces from artwork",
+        "apply background tint to full player",
+        "now playing follows tinted background",
+        "player hue from song art",
+        "match player to tinted app background",
+        "cover colour wash in player view",
+    ),
     SettingsSearchId.EXPRESSIVE_VIBRATIONS to listOf(
         "expressive vibrations",
         "haptics vibration touch feedback buzz tactile",
@@ -315,6 +325,19 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "high quality shared files slsk login direct downloads",
         "find rare tracks from peer network",
         "use soulseek for lossless offline songs",
+    ),
+    SettingsSearchId.SOULSEEK_SEARCH_RESULTS to listOf(
+        "show soulseek files in search results",
+        "hide soulseek results chip from search",
+        "soulseek search chip on off",
+        "search peer to peer files from other users",
+        "find lossless flac uploads in search",
+    ),
+    SettingsSearchId.SOULSEEK_STREAMING to listOf(
+        "stream youtube songs from soulseek",
+        "soulseek as streaming engine primary source",
+        "play search results through peers lossless",
+        "better audio quality for online songs",
     ),
     SettingsSearchId.DOWNLOAD_WIFI_ONLY to listOf(
         "save mobile data when downloading",
@@ -502,6 +525,9 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "track music listening online",
         "record plays in lastfm account",
         "enable disable scrobbling",
+        "lastfm api key shared secret",
+        "use my own last fm key",
+        "last fm paused not working",
     ),
     SettingsSearchId.REPLACE_SETTINGS_WITH_PROFILE to listOf(
         "lastfm profile button replace settings top bar",
@@ -1043,6 +1069,17 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "enable disable soulseek search chip",
         "peer network music source and provider",
     ),
+    SettingsSearchId.SOULSEEK_SEARCH_RESULTS to listOf(
+        "only use soulseek for playback not search",
+        "keep search to catalog results without shared files",
+        "turn off soulseek rows in online search",
+    ),
+    SettingsSearchId.SOULSEEK_STREAMING to listOf(
+        "soulseek streaming instead of youtube audio",
+        "play catalog songs from peer files with fallback",
+        "youtube soundcloud fallback when soulseek peers are slow",
+        "flac streaming from shared files for normal search results",
+    ),
     SettingsSearchId.DOWNLOAD_WIFI_ONLY to listOf(
         "do not download on mobile data",
         "metered connection download limit",
@@ -1348,6 +1385,16 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "bigger artist pictures in the library",
         "compact album rows",
         "change library view style",
+    ),
+    SettingsSearchId.ARTIST_GRID_SHAPE to listOf(
+        "square artist pictures",
+        "round artist photos circle",
+        "rounded corners on artist images",
+        "artist avatar shape",
+        "match corner radius for artists",
+        "squircle artist icons",
+        "artist profile picture style in grid",
+        "rounded square artists",
     ),
     SettingsSearchId.NAVIGATION_LAYOUT to listOf(
         "bottom navigation bar",

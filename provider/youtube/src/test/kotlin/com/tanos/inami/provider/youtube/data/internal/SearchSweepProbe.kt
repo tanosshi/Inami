@@ -1,9 +1,11 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.common.groupTrackVersions
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
+import com.tanos.inami.model.searchFold
 import com.tanos.inami.model.searchWordsMatch
 import com.tanos.inami.model.uploaderArtistOrNull
 import com.tanos.inami.model.visibleTextOrNull
@@ -84,16 +86,21 @@ class SearchSweepProbe {
         val rawById = (youtube + soundCloud).associate { it.sourceId to "${it.title} ‖ ${it.artist.orEmpty()}" }
         val shown = System.getenv("INAMI_SWEEP_TOP")?.toIntOrNull() ?: TOP_SHOWN
         val showRaw = System.getenv("INAMI_SWEEP_RAW") != null
-        val rows = ranked.take(shown).mapIndexed { index, track ->
+        val grouped = groupTrackVersions(ranked)
+        val flat = grouped.flatMap { group -> listOf(group.lead) + group.versions }
+        val rows = grouped.take(shown).mapIndexed { index, group ->
+            val track = group.lead
+            val family = listOf(group.lead) + group.versions
             val mark = when {
-                case.artist != null && isFlipped(case, track) -> " ⟲FLIPPED  raw: ${rawById[track.sourceId]}"
-                isWanted(case, track) -> " ✓"
+                case.artist != null && family.any { isFlipped(case, it) } -> " ⟲FLIPPED  raw: ${rawById[track.sourceId]}"
+                family.any { isWanted(case, it) } -> " ✓"
                 else -> ""
             } + if (showRaw) "  raw: ${rawById[track.sourceId]}" else ""
-            "${index + 1}. ${track.title} — ${track.artist.orEmpty()} (${track.durationMs / 1000}s, ${track.backend}${if (track.namedByCatalog) ", catalog" else ""})$mark"
+            val versions = if (group.versions.isEmpty()) "" else " +${group.versions.size} versions"
+            "${index + 1}. ${track.title} — ${track.artist.orEmpty()} (${track.durationMs / 1000}s, ${track.backend}${if (track.namedByCatalog) ", catalog" else ""})$versions$mark"
         }
-        val wanted = ranked.indexOfFirst { isWanted(case, it) }
-        val flipped = case.artist != null && ranked.take(TOP_SHOWN).any { isFlipped(case, it) }
+        val wanted = flat.indexOfFirst { isWanted(case, it) }
+        val flipped = case.artist != null && flat.take(TOP_SHOWN).any { isFlipped(case, it) }
         val status = when {
             ranked.isEmpty() -> "NO RESULTS"
             flipped -> "FLIPPED"
@@ -159,7 +166,8 @@ class SearchSweepProbe {
         return hits.toDouble() / wanted.size >= 0.8
     }
 
-    private fun words(text: String): List<String> = text.lowercase().split(NON_WORD).filter(String::isNotEmpty)
+    private fun words(text: String): List<String> =
+        searchFold(text.lowercase()).split(NON_WORD).filter(String::isNotEmpty)
 
     private fun parse(raw: String): Case? {
         val line = raw.trim()

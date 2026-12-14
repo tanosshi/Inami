@@ -27,12 +27,6 @@ class SongAnalysis(
     val isCurrent: Boolean,
 ) {
     val outroStartMs: Long get() = (durationMs - AudioIndexProbe.OUTRO_EDGE_MS).coerceAtLeast(0L)
-
-    val hasReliableBeat: Boolean get() = bpm > 0.0 && tempoConfidence >= RELIABLE_BEAT_CONFIDENCE && beatAnchorsMs.isNotEmpty()
-
-    private companion object {
-        const val RELIABLE_BEAT_CONFIDENCE = 0.3
-    }
 }
 
 /**

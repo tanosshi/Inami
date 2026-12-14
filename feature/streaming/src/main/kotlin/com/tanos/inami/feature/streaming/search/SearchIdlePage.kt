@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material3.ButtonDefaults
@@ -68,7 +69,8 @@ internal fun SearchIdlePage(
 ) {
     val isOnlineFilter = filter == SearchFilter.YouTubeMusic ||
         filter == SearchFilter.SoundCloud ||
-        filter == SearchFilter.Soulseek
+        filter == SearchFilter.Soulseek ||
+        filter == SearchFilter.Playlists
     val showRecents = filter != SearchFilter.Artists && idle.recentSearches.isNotEmpty()
     val showSongs = (filter == SearchFilter.All || filter == SearchFilter.Library) && recentlyAdded.isNotEmpty()
     val showArtistRow = filter == SearchFilter.All && idle.artists.isNotEmpty()
@@ -81,6 +83,12 @@ internal fun SearchIdlePage(
                 icon = Icons.Filled.Person,
                 title = "No artists yet",
                 body = "Artists from your library show up here, most played first.",
+            )
+            filter == SearchFilter.Playlists -> EmptyState(
+                modifier = modifier,
+                icon = Icons.Filled.PlaylistPlay,
+                title = "Search playlists",
+                body = "Playlists from YouTube Music appear here as you type.",
             )
             isOnlineFilter -> EmptyState(
                 modifier = modifier,
@@ -165,7 +173,7 @@ internal fun SearchIdlePage(
         if (isOnlineFilter) {
             item(key = "idle-online-hint", contentType = "hint") {
                 Text(
-                    text = "Type to search ${filter.label}.",
+                    text = "Type to search ${if (filter == SearchFilter.Playlists) "playlists" else filter.label}.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

@@ -11,6 +11,8 @@ import com.tanos.inami.data.LyricsRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.SourceHealthGate
 import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekPeerStreamHandle
+import com.tanos.inami.data.SoulseekStreamEngine
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.provider.youtube.data.internal.HedgedTask
 import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
@@ -66,6 +68,12 @@ import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
@@ -100,6 +108,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val sourceHealth: SourceHealthGate,
     private val soulseekRepository: java.util.Optional<Lazy<SoulseekRepository>>,
+    private val soulseekEngine: java.util.Optional<Lazy<SoulseekStreamEngine>>,
     private val itunesLookup: ItunesLookup,
     private val albumCatalogLookup: AlbumCatalogLookup,
     private val metadataFetcher: MetadataFetcher,
@@ -1008,24 +1017,104 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private fun StreamSource.isYouTube(): Boolean = this == StreamSource.NEWPIPE || this == StreamSource.YT_DLP
 
+    init {
+        if (soulseekEngine.isPresent) {
+            settingsRepository.observeSettings()
+                .map { it.soulseekStreamingActive }
+                .distinctUntilChanged()
+                .filter { active -> !active }
+                .onEach { soulseekEngine.get().get().stopAll() }
+                .launchIn(applicationScope)
+        }
+    }
+
     override suspend fun resolveToSpec(
         track: RemoteTrack,
         forceRefresh: Boolean,
-    ): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveWarmingSegments(track, ResolveMode.PLAY, forceRefresh)) {
-            is InamiResult.Success -> {
-                val spec = resolved.data.toSpec(track, artistFor(track, resolved.data))
-                val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
-                applicationScope.launch {
-                    lyricsRepository.get().load(
-                        songId = songId,
-                        title = spec.title,
-                        artist = spec.artist,
-                        album = spec.album,
-                    )
-                }
-                InamiResult.Success(spec)
+    ): InamiResult<MediaItemSpec> {
+        val engine = peerEngineFor(track) ?: return resolveCatalogToSpec(track, forceRefresh)
+        return coroutineScope {
+            val catalog = async(start = CoroutineStart.LAZY) { resolveCatalogToSpec(track, forceRefresh) }
+            val hedge = launch {
+                delay(PEER_SEARCH_WINDOW_MS)
+                catalog.start()
             }
+            val peer = openPeer(engine, track, ahead = false)
+            hedge.cancel()
+            if (peer != null) {
+                catalog.cancel()
+                InamiResult.Success(peer.toSpec(track).also(::preloadLyrics))
+            } else {
+                catalog.await()
+            }
+        }
+    }
+
+    override suspend fun resolveToSpecForLater(track: RemoteTrack): InamiResult<MediaItemSpec> =
+        resolveCatalogToSpec(track, forceRefresh = false)
+
+    override suspend fun preresolveToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> {
+        val engine = peerEngineFor(track) ?: return prefetchToSpec(track)
+        val peer = openPeer(engine, track, ahead = true) ?: return prefetchToSpec(track)
+        return InamiResult.Success(peer.toSpec(track))
+    }
+
+    override fun keepPeerStreams(currentSourceUrl: String?, nextSourceUrl: String?) {
+        soulseekEngine.orElse(null)?.get()?.retain(currentSourceUrl, nextSourceUrl)
+    }
+
+    override fun peerStreamFailed(sourceUrl: String) {
+        soulseekEngine.orElse(null)?.get()?.markUnplayable(sourceUrl)
+    }
+
+    private suspend fun peerEngineFor(track: RemoteTrack): SoulseekStreamEngine? {
+        if (track.backend == StreamSource.SOULSEEK || track.sourceUrl.isBlank()) return null
+        val engine = soulseekEngine.orElse(null)?.get() ?: return null
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.soulseekStreamingActive || settings.networking.isOffline) return null
+        return engine
+    }
+
+    private suspend fun openPeer(engine: SoulseekStreamEngine, track: RemoteTrack, ahead: Boolean): SoulseekPeerStreamHandle? =
+        try {
+            engine.open(track, ahead)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Soulseek peer stream for ${track.sourceId} failed to open", error)
+            null
+        }
+
+    private fun SoulseekPeerStreamHandle.toSpec(track: RemoteTrack): MediaItemSpec = MediaItemSpec(
+        id = track.sourceId,
+        uri = url,
+        title = track.title,
+        artist = track.artist?.visibleTextOrNull() ?: "Unknown",
+        artworkUri = track.thumbnailUrl,
+        source = SongSource.STREAM,
+        mimeType = mimeType,
+        sourceUrl = track.sourceUrl,
+        sourceBackend = track.backend.name,
+        metadataPolished = track.namedByCatalog,
+    )
+
+    private fun preloadLyrics(spec: MediaItemSpec) {
+        val songId = spec.id.toLongOrNull() ?: spec.id.hashCode().toLong()
+        applicationScope.launch {
+            lyricsRepository.get().load(
+                songId = songId,
+                title = spec.title,
+                artist = spec.artist,
+                album = spec.album,
+            )
+        }
+    }
+
+    private suspend fun resolveCatalogToSpec(track: RemoteTrack, forceRefresh: Boolean): InamiResult<MediaItemSpec> =
+        when (val resolved = resolveWarmingSegments(track, ResolveMode.PLAY, forceRefresh)) {
+            is InamiResult.Success -> InamiResult.Success(
+                resolved.data.toSpec(track, artistFor(track, resolved.data)).also(::preloadLyrics),
+            )
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
         }
@@ -1144,6 +1233,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
     private companion object {
         const val TAG = "StreamingRepository"
+        const val PEER_SEARCH_WINDOW_MS = 4_000L
         const val SEARCH_AREA = "search"
         const val SEARCH_SLOWED_HEAD_START_MS = 1_000L
         const val SEARCH_BACKEND_TIMEOUT_MS = 14_000L

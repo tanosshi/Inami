@@ -100,7 +100,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
     }
 
     override suspend fun blocker(settings: AppSettings): LibraryUpgradeBlocker? = when {
-        !settings.soulseekSearchEnabled -> LibraryUpgradeBlocker.SOULSEEK_DISABLED
+        !settings.soulseekEnabled -> LibraryUpgradeBlocker.SOULSEEK_DISABLED
         soulseek.get().savedUsername().isNullOrBlank() -> LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT
         settings.downloadTreeUri.isNullOrBlank() -> LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER
         else -> null

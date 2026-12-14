@@ -239,7 +239,7 @@ private fun SearchScaffoldContent(
                 SearchFilter.Artists -> providers.supports(ProviderCapability.SEARCH)
                 SearchFilter.Soulseek -> state.soulseekFilterEnabled
                 SearchFilter.SoundCloud -> state.soundCloudFilterEnabled
-                SearchFilter.YouTubeMusic -> state.youtubeMusicFilterEnabled
+                SearchFilter.Playlists, SearchFilter.YouTubeMusic -> state.youtubeMusicFilterEnabled
                 else -> true
             }
         }

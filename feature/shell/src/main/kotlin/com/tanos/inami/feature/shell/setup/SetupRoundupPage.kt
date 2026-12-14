@@ -67,7 +67,7 @@ internal fun SetupRoundupPage(
             SetupPage.ENGINES -> listOfNotNull(
                 "YouTube Music".takeIf { settings.streamingEnabled },
                 "SoundCloud".takeIf { settings.soundCloudSearchEnabled },
-                "Soulseek".takeIf { settings.soulseekSearchEnabled },
+                "Soulseek".takeIf { settings.soulseekEnabled },
             ).joinToString(", ").ifEmpty { "Local library only" }
             SetupPage.LAST_FM -> if (lastFmProfile.isLoggedIn) {
                 "Logged in as ${lastFmProfile.username}" + if (settings.scrobblingEnabled) " · scrobbling" else ""

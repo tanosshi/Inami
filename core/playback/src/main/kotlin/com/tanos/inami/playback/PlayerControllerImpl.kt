@@ -55,6 +55,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.SoulseekPeerStream
 import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.applyMinimalQuickFilter
@@ -159,6 +160,7 @@ class PlayerControllerImpl @Inject constructor(
     @Volatile private var onlineSongPreloadingEnabled: Boolean = true
     @Volatile private var earlyStreamPreload: Boolean = false
     @Volatile private var offlineMode: Boolean = false
+    @Volatile private var soulseekStreaming: Boolean = false
     @Volatile private var skipUnplayableStreams: Boolean = true
     private var skippedToMediaId: String? = null
     private var consecutiveUnplayableSkips = 0
@@ -181,6 +183,7 @@ class PlayerControllerImpl @Inject constructor(
         streamCache = streamMediaCache,
         schedule = onlinePickSchedule,
         onPickAdded = { player -> polishUpcomingMetadata(player) },
+        queueForm = { spec -> spec.awaitingPeerResolve(keepPeer = false) },
     )
     @Volatile private var onlineMixSettings = com.tanos.inami.model.OnlineMixSettings()
     private var onlineRadioJob: Job? = null
@@ -221,6 +224,7 @@ class PlayerControllerImpl @Inject constructor(
                 smartShuffleEnabled = settings.smartShuffleEnabled
                 onlineSongPreloadingEnabled = settings.networking.onlineSongPreloadingEnabled
                 offlineMode = settings.networking.isOffline
+                soulseekStreaming = settings.soulseekStreamingActive
                 skipUnplayableStreams = settings.streamingFallbacks.skipUnplayable
                 autoplaySimilarSongs = settings.autoplaySimilarSongs
                 freshMixSuggestions = settings.freshMixSuggestions
@@ -247,6 +251,28 @@ class PlayerControllerImpl @Inject constructor(
     private var streamRefreshAtMs = 0L
 
     private val silentSwaps = HashMap<String, MediaItemSpec>()
+    private var peerFailoverMediaId: String? = null
+
+    private fun peerStreamingOn(): Boolean = soulseekStreaming && !offlineMode && streamingRepository.isAvailable
+
+    private fun MediaItemSpec.awaitingPeerResolve(keepPeer: Boolean): MediaItemSpec {
+        if (!peerStreamingOn() || source != SongSource.STREAM) return this
+        val page = sourceUrl ?: return this
+        if (uri == page || sourceBackend == null || sourceBackend == StreamSource.SOULSEEK.name) return this
+        if (uri.startsWith("file://") || uri.startsWith("content://")) return this
+        if (keepPeer && SoulseekPeerStream.isPeerUri(uri)) return this
+        return copy(uri = page, httpHeaders = emptyMap(), mimeType = null, deliveryMethod = null, streamExpiresAtMillis = null)
+    }
+
+    private fun keepPeerStreams(player: Player?, current: MediaItem? = player?.currentMediaItem) {
+        val next = player?.nextMediaItemIndex
+            ?.takeIf { it != C.INDEX_UNSET && it in 0 until player.mediaItemCount }
+            ?.let(player::getMediaItemAt)
+        streamingRepository.keepPeerStreams(
+            currentSourceUrl = current?.let(MediaItemMapper::streamSourceUrlOf),
+            nextSourceUrl = next?.let(MediaItemMapper::streamSourceUrlOf),
+        )
+    }
 
     private val listener = object : Player.Listener {
         override fun onEvents(player: Player, events: Player.Events) {
@@ -285,6 +311,13 @@ class PlayerControllerImpl @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             val liveController = controller
             val mediaItem = liveController?.currentMediaItem
+            if (mediaItem != null && MediaItemMapper.isPeerStream(mediaItem) && peerFailoverMediaId != mediaItem.mediaId) {
+                peerFailoverMediaId = mediaItem.mediaId
+                MediaItemMapper.streamSourceUrlOf(mediaItem)?.let(streamingRepository::peerStreamFailed)
+                Log.i(TAG, "Soulseek peer stream broke for ${mediaItem.mediaId}; continuing from the catalog")
+                reResolveCurrentStream()
+                return
+            }
             // A Soulseek song was picked by hand and its controller explains the failure: no fallback, skip or
             // re-resolve may replace it, and its reason must not be overwritten by the loopback's HTTP status.
             if (mediaItem != null && MediaItemMapper.streamBackendOf(mediaItem) == StreamSource.SOULSEEK.name) {
@@ -338,6 +371,8 @@ class PlayerControllerImpl @Inject constructor(
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
             trackListeningStreak(mediaItem, reason)
             resetStreamPreload()
+            if (mediaItem?.mediaId != peerFailoverMediaId) peerFailoverMediaId = null
+            keepPeerStreams(controller, mediaItem)
             if (mediaItem?.mediaId != streamRecoveryMediaId) streamRecoveryMediaId = null
             val keepFallbackNotice = mediaItem?.let(::localSongId) == insertedFallbackLocalSongId
             if (!keepFallbackNotice) insertedFallbackLocalSongId = null
@@ -517,7 +552,16 @@ class PlayerControllerImpl @Inject constructor(
      * Without a streaming engine (the play build) online songs can't play: they never enter the queue, and
      * starting on one only explains why. Returns null when nothing is left to play.
      */
-    private fun playableQueue(items: List<MediaItemSpec>, startIndex: Int): Pair<List<MediaItemSpec>, Int>? {
+    private fun playableQueue(
+        candidates: List<MediaItemSpec>,
+        startIndex: Int,
+        peerAt: Int? = startIndex,
+    ): Pair<List<MediaItemSpec>, Int>? {
+        val items = if (peerStreamingOn()) {
+            candidates.mapIndexed { index, spec -> spec.awaitingPeerResolve(keepPeer = index == peerAt) }
+        } else {
+            candidates
+        }
         if (streamingRepository.isAvailable) return items to startIndex
         val start = items.getOrNull(startIndex)
         if (start?.source == SongSource.STREAM) {
@@ -904,9 +948,9 @@ class PlayerControllerImpl @Inject constructor(
     )
 
     override fun playNext(spec: MediaItemSpec) {
-        playableQueue(listOf(spec), startIndex = 0) ?: return
+        val queued = playableQueue(listOf(spec), startIndex = 0, peerAt = null)?.first?.firstOrNull() ?: return
         ensureConnected { c ->
-            val item = MediaItemMapper.fromSpec(spec)
+            val item = MediaItemMapper.fromSpec(queued)
             if (c.mediaItemCount == 0) {
                 c.setMediaItems(listOf(item), 0, 0L)
                 c.prepare()
@@ -946,9 +990,12 @@ class PlayerControllerImpl @Inject constructor(
             durationMs = 0L,
             playbackError = null,
         )
+        val peerReady = peerStreamingOn()
         ensureConnected { c ->
             c.stop()
-            val mediaItems = items.map(MediaItemMapper::fromSpec)
+            val mediaItems = items.mapIndexed { index, spec ->
+                MediaItemMapper.fromSpec(if (peerReady) spec.awaitingPeerResolve(keepPeer = index == safeIndex) else spec)
+            }
             c.setMediaItems(mediaItems, safeIndex,  0L)
             c.playWhenReady = true
         }
@@ -1155,9 +1202,9 @@ class PlayerControllerImpl @Inject constructor(
     }
 
     override fun enqueueResolved(spec: MediaItemSpec) {
-        playableQueue(listOf(spec), startIndex = 0) ?: return
+        val queued = playableQueue(listOf(spec), startIndex = 0, peerAt = null)?.first?.firstOrNull() ?: return
         ensureConnected { c ->
-            val item = MediaItemMapper.fromSpec(spec)
+            val item = MediaItemMapper.fromSpec(queued)
             c.addMediaItem(item)
             if (c.mediaItemCount == 1) {
                 c.prepare()
@@ -1403,6 +1450,12 @@ class PlayerControllerImpl @Inject constructor(
                 ?: return@ensureConnected
             val current = c.currentMediaItem ?: c.getMediaItemAt(index)
             if (current.mediaId != mediaId) return@ensureConnected
+            if (MediaItemMapper.isPendingStream(current) && spec.awaitingPeerResolve(keepPeer = true) !== spec) {
+                if (streamResolveJob?.isActive != true || streamResolveMediaId != current.mediaId) {
+                    resolveStreamItem(index = index, item = current, positionMs = 0L, playAfter = true)
+                }
+                return@ensureConnected
+            }
             // The controller may have resolved and started this item itself while the caller was still
             val alreadyPlayable = !MediaItemMapper.isPendingStream(current) &&
                 c.playbackState != Player.STATE_IDLE && c.playerError == null
@@ -1758,19 +1811,35 @@ class PlayerControllerImpl @Inject constructor(
         }
         val currentItem = player.currentMediaItem ?: return
         val early = earlyStreamPreload
+        val peers = peerStreamingOn()
+        val preloadAfterMs = when {
+            peers -> PEER_PRELOAD_DELAY_MS
+            early -> EARLY_STREAM_PRELOAD_DELAY_MS
+            else -> STREAM_PRELOAD_DELAY_MS
+        }
         if (
-            player.currentPosition < (if (early) EARLY_STREAM_PRELOAD_DELAY_MS else STREAM_PRELOAD_DELAY_MS) ||
-            (!early && !MediaItemMapper.isStream(currentItem)) ||
+            player.currentPosition < preloadAfterMs ||
+            (!early && !peers && !MediaItemMapper.isStream(currentItem)) ||
             streamPreloadAnchorMediaId == currentItem.mediaId
         ) {
             return
         }
-        val targetIndices = streamPreloadIndices(
-            currentIndex = player.currentMediaItemIndex,
-            streamItems = (0 until player.mediaItemCount).map { index ->
-                MediaItemMapper.isStream(player.getMediaItemAt(index))
-            },
-        )
+        val targetIndices = if (peers) {
+            listOfNotNull(
+                player.nextMediaItemIndex.takeIf { index ->
+                    index != C.INDEX_UNSET && index in 0 until player.mediaItemCount &&
+                        MediaItemMapper.isStream(player.getMediaItemAt(index))
+                },
+            )
+        } else {
+            streamPreloadIndices(
+                currentIndex = player.currentMediaItemIndex,
+                streamItems = (0 until player.mediaItemCount).map { index ->
+                    MediaItemMapper.isStream(player.getMediaItemAt(index))
+                },
+            )
+        }
+        if (peers) keepPeerStreams(player)
         if (targetIndices.isEmpty()) return
         streamPreloadAnchorMediaId = currentItem.mediaId
         streamPreloadJob?.cancel()
@@ -1782,8 +1851,8 @@ class PlayerControllerImpl @Inject constructor(
                 val pendingItem = liveController.getMediaItemAt(index)
                 if (!MediaItemMapper.isPendingStream(pendingItem)) return@forEachIndexed
                 val track = pendingItem.toRemoteTrack() ?: return@forEachIndexed
-                if (track.backend == StreamSource.SOUNDCLOUD) return@forEachIndexed
-                val resolved = streamingRepository.prefetchToSpec(track)
+                if (track.backend == StreamSource.SOUNDCLOUD && !peers) return@forEachIndexed
+                val resolved = if (peers) streamingRepository.preresolveToSpec(track) else streamingRepository.prefetchToSpec(track)
                 if (resolved is InamiResult.Success) {
                     if (
                         index in 0 until liveController.mediaItemCount &&
@@ -1962,6 +2031,7 @@ class PlayerControllerImpl @Inject constructor(
         smartFallbackAnchorMediaId = remoteItem.mediaId
         val fallbackRequest = buildSmartFallbackRequest(player, remoteItem)
         val readinessStartedAtNs = System.nanoTime()
+        val waitMs = if (peerStreamingOn()) deadlineMs.coerceAtLeast(PEER_READY_BUDGET_MS) else deadlineMs
         smartFallbackJob = scope.launch {
             try {
                 val fallbackDeferred = async(defaultDispatcher) {
@@ -1969,9 +2039,13 @@ class PlayerControllerImpl @Inject constructor(
                 }
                 val remoteDeferred = async {
                     val track = remoteItem.toRemoteTrack()
-                    if (track == null) null else streamingRepository.prefetchToSpec(track)
+                    when {
+                        track == null -> null
+                        peerStreamingOn() -> streamingRepository.preresolveToSpec(track)
+                        else -> streamingRepository.prefetchToSpec(track)
+                    }
                 }
-                var resolved = withTimeoutOrNull(deadlineMs) { remoteDeferred.await() }
+                var resolved = withTimeoutOrNull(waitMs) { remoteDeferred.await() }
                 if (resolved !is InamiResult.Success && player.currentMediaItem?.mediaId == remoteItem.mediaId) {
                     remoteDeferred.cancel()
                     delay(SECOND_TRY_DELAY_MS)
@@ -1979,7 +2053,7 @@ class PlayerControllerImpl @Inject constructor(
                     resolved = if (track == null) {
                         resolved
                     } else {
-                        withTimeoutOrNull(deadlineMs) { streamingRepository.resolveToSpec(track = track, forceRefresh = true) }
+                        withTimeoutOrNull(waitMs) { streamingRepository.resolveToSpec(track = track, forceRefresh = true) }
                     }
                 }
                 when (resolved) {
@@ -2581,6 +2655,8 @@ class PlayerControllerImpl @Inject constructor(
         const val PENDING_SEEK_TIMEOUT_MS = 750L
         const val BUFFERING_INDICATOR_DELAY_MS = 300L
         const val STREAM_PRELOAD_DELAY_MS = 10_000L
+        const val PEER_PRELOAD_DELAY_MS = 8_000L
+        const val PEER_READY_BUDGET_MS = 14_000L
         const val EARLY_STREAM_PRELOAD_DELAY_MS = 2_000L
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 30

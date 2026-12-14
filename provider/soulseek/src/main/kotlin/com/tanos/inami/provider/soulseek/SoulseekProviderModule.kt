@@ -5,6 +5,8 @@ import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.provider.soulseek.data.LibraryUpgradeControllerImpl
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.provider.soulseek.data.SoulseekDownloadControllerImpl
+import com.tanos.inami.data.SoulseekStreamEngine
+import com.tanos.inami.provider.soulseek.data.SoulseekStreamEngineImpl
 import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.provider.soulseek.data.impl.SoulseekRepositoryImpl
 import com.tanos.inami.provider.soulseek.data.internal.SoulseekCredentialStore
@@ -50,6 +52,10 @@ internal interface SoulseekProviderModule {
     @Binds
     @Singleton
     fun bindSoulseekDownloadController(impl: SoulseekDownloadControllerImpl): SoulseekDownloadController
+
+    @Binds
+    @Singleton
+    fun bindSoulseekStreamEngine(impl: SoulseekStreamEngineImpl): SoulseekStreamEngine
 
     @Binds
     @Singleton

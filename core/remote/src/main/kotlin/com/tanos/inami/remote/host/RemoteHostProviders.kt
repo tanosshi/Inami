@@ -18,7 +18,7 @@ fun AppSettings.remoteProviders(): List<RemoteProviderDto> = buildList {
     }
     add("YouTube", RemoteProviderKind.STREAMING, streamingEnabled)
     add("SoundCloud", RemoteProviderKind.STREAMING, soundCloudSearchEnabled)
-    add("Soulseek", RemoteProviderKind.STREAMING, soulseekSearchEnabled)
+    add("Soulseek", RemoteProviderKind.STREAMING, soulseekEnabled)
     add("Online lyrics", RemoteProviderKind.LYRICS, lyricsSource == LyricsSource.PREFER_ONLINE || lyricsSource == LyricsSource.PREFER_LOCAL)
     translationProviderOrder.forEach { provider ->
         add(provider.label, RemoteProviderKind.TRANSLATION, networking.translationsEnabled && provider in translationProvidersEnabled)

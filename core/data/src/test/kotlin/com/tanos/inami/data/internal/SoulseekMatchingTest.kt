@@ -339,6 +339,24 @@ class SoulseekMatchingTest {
         )
     }
 
+    @Test
+    fun `stream candidates keep one file per uploader that matches song, version and length`() {
+        val items = listOf(
+            item("slow", "Music\\Artist\\Album\\01 - Song.flac", duration = 200, speed = 100_000),
+            item("fast", "Music\\Artist\\Album\\01 - Song.mp3", duration = 201, speed = 2_000_000, free = true),
+            item("fast", "Music\\Artist\\Album\\01 - Song.flac", duration = 201, speed = 2_000_000, free = true),
+            item("remixer", "Music\\Artist\\Song (Remix).flac", duration = 200, speed = 5_000_000, free = true),
+            item("cut", "Music\\Artist\\Album\\01 - Song.flac", duration = 140, speed = 5_000_000, free = true),
+            item("other", "Music\\Artist\\Album\\02 - Different Track.flac", duration = 200, speed = 5_000_000, free = true),
+        )
+
+        val picked = SoulseekMatching.streamCandidates(items, artist = "Artist", title = "Song", durationMs = 200_000L, limit = 6)
+
+        assertEquals(listOf("fast", "slow"), picked.map { it.username })
+        assertTrue(picked.all { it.fileName.contains("Song") && !it.fileName.contains("Remix") })
+        assertTrue(SoulseekMatching.streamCandidates(items, "Artist", "Song", 200_000L, limit = 0).isEmpty())
+    }
+
     private fun item(
         user: String,
         file: String,

@@ -21,11 +21,6 @@ object SongBeats {
             .toLongArray()
     }
 
-    fun nextBeatMs(anchorsMs: LongArray, bpm: Double, positionMs: Long): Long? {
-        val nearest = nearestBeatMs(anchorsMs, bpm, positionMs) ?: return null
-        return if (nearest >= positionMs) nearest else (nearest + 60_000.0 / bpm).toLong()
-    }
-
     fun nearestBeatMs(anchorsMs: LongArray, bpm: Double, positionMs: Long): Long? {
         if (anchorsMs.isEmpty() || bpm <= 0.0) return null
         val anchor = anchorsMs.minBy { kotlin.math.abs(it - positionMs) }

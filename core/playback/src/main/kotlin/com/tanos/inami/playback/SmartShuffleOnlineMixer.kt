@@ -11,6 +11,7 @@ import com.tanos.inami.data.OnlineMixRequest
 import com.tanos.inami.data.OnlineMixSeed
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.history.LastFmTrackIdentity
+import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.OnlineMixSettings
 import com.tanos.inami.playback.queue.MediaItemMapper
 import com.tanos.inami.playback.queue.StreamMediaCache
@@ -36,6 +37,7 @@ internal class SmartShuffleOnlineMixer(
     private val schedule: OnlinePickSchedule,
     /** A pick just joined the queue, still under its raw upload name. */
     private val onPickAdded: (Player) -> Unit = {},
+    private val queueForm: (MediaItemSpec) -> MediaItemSpec = { it },
 ) {
     private val picksByMediaId = LinkedHashMap<String, OnlineMixPick>()
     private val pickedKeys = LinkedHashSet<String>()
@@ -129,9 +131,9 @@ internal class SmartShuffleOnlineMixer(
         pickJob = scope.launch {
             try {
                 val pick = onlineMix.pick(request) ?: return@launch onPickFailed()
-                val resolved = streamingRepository.resolveToSpec(pick.track)
+                val resolved = streamingRepository.resolveToSpecForLater(pick.track)
                 if (resolved !is InamiResult.Success) return@launch onPickFailed()
-                val spec = resolved.data
+                val spec = queueForm(resolved.data)
                 if (player.indexOf(spec.id) != null || player.currentMediaItem == null) return@launch onPickFailed()
                 // The queue may have moved on while the pick was found, so its place is worked out now.
                 val upcoming = upcomingIndices(player)

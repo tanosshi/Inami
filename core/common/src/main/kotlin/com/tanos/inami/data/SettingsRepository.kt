@@ -58,6 +58,8 @@ interface SettingsRepository {
     suspend fun setAmoledDark(enabled: Boolean)
     suspend fun setCustomSeedColor(color: Long?)
     suspend fun setSyncThemeToAlbum(enabled: Boolean)
+    suspend fun setCoverTintedBackgrounds(enabled: Boolean)
+    suspend fun setCoverTintedPlayer(enabled: Boolean)
     suspend fun setLauncherIdentity(iconId: String, nameId: String)
 
     suspend fun repairLauncherEntry() = Unit
@@ -106,7 +108,6 @@ interface SettingsRepository {
     suspend fun setSmartShuffleEnabled(enabled: Boolean)
     suspend fun setCrossfadeEnabled(enabled: Boolean)
     suspend fun setVolumeNormalizationEnabled(enabled: Boolean)
-    suspend fun setBeatHapticsEnabled(enabled: Boolean)
     suspend fun setEqualizer(settings: EqualizerAppSettings)
     suspend fun setExternalAudio(settings: ExternalAudioSettings)
 
@@ -244,6 +245,7 @@ interface SettingsRepository {
     suspend fun setSetupCompleted(completed: Boolean) = Unit
 
     suspend fun setSoulseekSearchEnabled(enabled: Boolean)
+    suspend fun setSoulseekStreamingEnabled(enabled: Boolean) = Unit
     suspend fun setSoundCloudSearchEnabled(enabled: Boolean) = Unit
 
     suspend fun setResolveImportDownloadsEnabled(enabled: Boolean)

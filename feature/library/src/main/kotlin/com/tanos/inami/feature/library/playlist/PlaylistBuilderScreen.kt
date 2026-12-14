@@ -181,7 +181,7 @@ fun PlaylistBuilderScreen(
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
     val recommendations by viewModel.recommendations.collectAsStateWithLifecycle()
     val resolveLogs by viewModel.resolveLogs.collectAsStateWithLifecycle()
-    val resolveEnginesAvailable = appSettings.streamingEnabled || appSettings.soulseekSearchEnabled
+    val resolveEnginesAvailable = appSettings.streamingEnabled || appSettings.soulseekEnabled
     val playCounts by remember(playlistId) { viewModel.autoPlaylistPlayCounts(playlistId) }
         .collectAsStateWithLifecycle(emptyMap())
     val screenStyle = appSettings.libraryDisplay.playlistScreenStyle

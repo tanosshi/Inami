@@ -19,6 +19,14 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+internal data class SoulseekUsage(
+    val search: Boolean = false,
+    val streaming: Boolean = false,
+    val catalogAvailable: Boolean = false,
+) {
+    val any: Boolean get() = search || streaming
+}
+
 /** Soulseek on/off, sign-in and sign-out, shared by Settings, the setup guide and the search sign-in card. */
 @HiltViewModel
 internal class SoulseekAccountViewModel @Inject constructor(
@@ -32,6 +40,11 @@ internal class SoulseekAccountViewModel @Inject constructor(
         .map { it.soulseekSearchEnabled }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
+
+    val usage: StateFlow<SoulseekUsage> = settingsRepository.observeSettings()
+        .map { SoulseekUsage(it.soulseekSearchEnabled, it.soulseekStreamingEnabled, it.soulseekStreamingCatalogAvailable) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), SoulseekUsage())
 
     val savedUsername: StateFlow<String> = settingsRepository.observeSettings()
         .map { it.soulseekUsername }
@@ -49,6 +62,17 @@ internal class SoulseekAccountViewModel @Inject constructor(
 
     fun setEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepository.setSoulseekSearchEnabled(enabled) }
+    }
+
+    fun setStreamingEnabled(enabled: Boolean) {
+        viewModelScope.launch { settingsRepository.setSoulseekStreamingEnabled(enabled) }
+    }
+
+    fun turnOff() {
+        viewModelScope.launch {
+            settingsRepository.setSoulseekStreamingEnabled(false)
+            settingsRepository.setSoulseekSearchEnabled(false)
+        }
     }
 
     fun signIn(username: String, password: String, enableOnSuccess: Boolean = false, onSignedIn: () -> Unit = {}) {

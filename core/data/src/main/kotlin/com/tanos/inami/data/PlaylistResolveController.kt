@@ -228,13 +228,13 @@ class PlaylistResolveController @Inject constructor(
     private suspend fun resolveOne(playlistId: Long, item: ResolveItem) {
         val current = settings.observeSettings().first()
         val canYtm = current.streamingEnabled
-        val canSoulseek = soulseekSlot.isPresent && current.soulseekSearchEnabled && current.resolveImportDownloadsEnabled
+        val canSoulseek = soulseekSlot.isPresent && current.soulseekEnabled && current.resolveImportDownloadsEnabled
         val preferSoulseek = current.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK
 
         when {
             preferSoulseek && canSoulseek -> resolveViaSoulseek(playlistId, item, current.defaultDownloadFormat, current.downloadTreeUri)
             canYtm -> resolveViaYouTubeMusic(playlistId, item, current.resolveImportDownloadsEnabled, current.defaultDownloadFormat, current.downloadTreeUri)
-            soulseekSlot.isPresent && current.soulseekSearchEnabled && !current.resolveImportDownloadsEnabled -> {
+            soulseekSlot.isPresent && current.soulseekEnabled && !current.resolveImportDownloadsEnabled -> {
                 updateItem(item.id) {
                     ResolveItemState.Failed("Enable \"Download resolved songs\" to resolve via Soulseek")
                 }

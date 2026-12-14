@@ -1,8 +1,15 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.common.groupTrackVersions
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.provider.ui.LocalProviders
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +18,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
 import androidx.compose.material.icons.filled.PlaylistPlay
@@ -27,10 +36,19 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,6 +113,11 @@ fun StreamResultsList(
             else -> dedupedTracks.take(MIXED_TRACK_LIMIT)
         }
     }
+    val motion = InamiMotion.current
+    val groupedTracks = remember(sourceFilteredTracks) { groupTrackVersions(sourceFilteredTracks) }
+    var expandedGroups by rememberSaveable(
+        stateSaver = listSaver(save = { it.toList() }, restore = { it.toSet() }),
+    ) { mutableStateOf(emptySet<String>()) }
     val remoteArtists = (phase as? SearchPhase.Results)?.artists.orEmpty()
     val topArtist = remember(searchQuery, remoteArtists, sourceFilteredTracks) {
         topResultArtist(searchQuery, remoteArtists, sourceFilteredTracks)
@@ -123,7 +146,7 @@ fun StreamResultsList(
                 contentPadding = contentPadding,
             ) {
                 val libraryOnly = filter == SearchFilter.Library
-                if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists) {
+                if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists && filter != SearchFilter.Playlists) {
                     item { SectionLabel(if (libraryOnly) "From your library" else "On this device") }
                     items(
                         items = localResults,
@@ -167,7 +190,8 @@ fun StreamResultsList(
                             filter == SearchFilter.Soulseek ||
                             filter == SearchFilter.SoundCloud ||
                             filter == SearchFilter.YouTubeMusic
-                        val showPlaylists = filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
+                        val playlistsOnly = filter == SearchFilter.Playlists
+                        val showPlaylists = playlistsOnly || filter == SearchFilter.All || filter == SearchFilter.YouTubeMusic
                         val showLocalTracks = filter == SearchFilter.All || filter == SearchFilter.Library
                         if (showArtists && phase.artists.isNotEmpty() && (filter != SearchFilter.All || topArtist != null)) {
                             item { SectionLabel(if (filter == SearchFilter.All) "Top result" else "Artists") }
@@ -218,21 +242,52 @@ fun StreamResultsList(
                                 )
                             }
                             items(
-                                items = sourceFilteredTracks,
-                                key = { track -> track.backend.name + ":" + track.sourceUrl },
+                                items = groupedTracks,
+                                key = { group -> "track:" + group.key },
                                 contentType = { "remote-track" },
-                            ) { track ->
-                                RemoteTrackRow(
-                                    track = track,
-                                    isResolving = track.sourceId in resolvingIds,
-                                    isLiked = false,
-                                    isDownloaded = remember(track.title, normalizedDownloadedTitles) { track.title.normalizedTrackText() in normalizedDownloadedTitles },
-                                    onPlay = { onPlay(track) },
-                                    onEnqueue = { onEnqueue(track) },
-                                    onDownload = { format -> onDownload(track, format) },
-                                    modifier = Modifier.animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects()),
+                            ) { group ->
+                                SearchTrackRow(
+                                    track = group.lead,
+                                    resolvingIds = resolvingIds,
+                                    normalizedDownloadedTitles = normalizedDownloadedTitles,
+                                    onPlay = onPlay,
+                                    onEnqueue = onEnqueue,
+                                    onDownload = onDownload,
                                     searchQuery = searchQuery,
+                                    modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
                                 )
+                                if (group.versions.isNotEmpty()) {
+                                    val expanded = group.key in expandedGroups
+                                    VersionExpander(
+                                        count = group.versions.size,
+                                        expanded = expanded,
+                                        onToggle = {
+                                            expandedGroups =
+                                                if (expanded) expandedGroups - group.key else expandedGroups + group.key
+                                        },
+                                    )
+                                    AnimatedVisibility(
+                                        visible = expanded,
+                                        enter = expandVertically(motion.spatial(), expandFrom = Alignment.Top) +
+                                            fadeIn(motion.effects()),
+                                        exit = shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top) +
+                                            fadeOut(motion.effects()),
+                                    ) {
+                                        Column {
+                                            group.versions.forEach { version ->
+                                                SearchTrackRow(
+                                                    track = version,
+                                                    resolvingIds = resolvingIds,
+                                                    normalizedDownloadedTitles = normalizedDownloadedTitles,
+                                                    onPlay = onPlay,
+                                                    onEnqueue = onEnqueue,
+                                                    onDownload = onDownload,
+                                                    searchQuery = searchQuery,
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                         if (filter == SearchFilter.All && topArtist == null && phase.artists.isNotEmpty()) {
@@ -247,7 +302,7 @@ fun StreamResultsList(
                         }
                         if (showPlaylists && phase.playlists.isNotEmpty()) {
                             item {
-                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+                                if (!playlistsOnly) HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
                                 SectionLabel("Playlists")
                             }
                             items(
@@ -266,7 +321,8 @@ fun StreamResultsList(
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                                 (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
                                 (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
-                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
+                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty()) ||
+                                (playlistsOnly && phase.playlists.isEmpty())
                             )
                         if (filterStillSearching) {
                             item(key = "filter-searching") {
@@ -299,7 +355,8 @@ fun StreamResultsList(
                             (filter == SearchFilter.Artists && phase.artists.isEmpty()) ||
                                 (filter == SearchFilter.Soulseek && sourceFilteredTracks.isEmpty()) ||
                                 (filter == SearchFilter.SoundCloud && sourceFilteredTracks.isEmpty()) ||
-                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty())
+                                (filter == SearchFilter.YouTubeMusic && sourceFilteredTracks.isEmpty() && phase.playlists.isEmpty()) ||
+                                (playlistsOnly && phase.playlists.isEmpty())
                             )
                         if (libraryEmpty || onlineEmpty) {
                             item { InlineMessage("No ${filter.label.lowercase()} found") }
@@ -345,6 +402,79 @@ private fun OnlinePlaylistSearchRow(
         },
     )
 }
+
+@Composable
+private fun SearchTrackRow(
+    track: RemoteTrack,
+    resolvingIds: Set<String>,
+    normalizedDownloadedTitles: Set<String>,
+    onPlay: (RemoteTrack) -> Unit,
+    onEnqueue: (RemoteTrack) -> Unit,
+    onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    searchQuery: String,
+    modifier: Modifier = Modifier,
+) {
+    RemoteTrackRow(
+        track = track,
+        isResolving = track.sourceId in resolvingIds,
+        isLiked = false,
+        isDownloaded = remember(track.title, normalizedDownloadedTitles) { track.title.normalizedTrackText() in normalizedDownloadedTitles },
+        onPlay = { onPlay(track) },
+        onEnqueue = { onEnqueue(track) },
+        onDownload = { format -> onDownload(track, format) },
+        modifier = modifier,
+        searchQuery = searchQuery,
+    )
+}
+
+@Composable
+private fun VersionExpander(
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val turn by animateFloatAsState(
+        targetValue = if (expanded) HALF_TURN else 0f,
+        animationSpec = motion.spatial(),
+        label = "version-chevron",
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .clip(MaterialTheme.shapes.medium)
+            .clickable {
+                haptic.quickClick()
+                onToggle()
+            }
+            .padding(start = 76.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            text = when {
+                expanded -> "Hide versions"
+                count == 1 -> "1 more version"
+                else -> "$count more versions"
+            },
+            style = MaterialTheme.typography.labelLargeEmphasized,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Icon(
+            imageVector = Icons.Filled.ExpandMore,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp).rotate(turn),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private const val HALF_TURN = 180f
 
 @Composable
 internal fun SectionLabel(text: String) {

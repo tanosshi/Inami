@@ -75,6 +75,8 @@ data class AppSettings(
     val amoledDark: Boolean = true,
     val customSeedColor: Long? = null,
     val syncThemeToAlbum: Boolean = true,
+    val coverTintedBackgrounds: Boolean = false,
+    val coverTintedPlayer: Boolean = false,
     val launcherIconId: String = LauncherIcon.DEFAULT.id,
     val launcherNameId: String = LauncherName.INAMI.id,
     val uiPreset: UiPreset = UiPreset.DEFAULT,
@@ -114,7 +116,6 @@ data class AppSettings(
     val crossfadeEnabled: Boolean = false,
     val crossfadeDurationMs: Int = 6000,
     val volumeNormalizationEnabled: Boolean = false,
-    val beatHapticsEnabled: Boolean = false,
     val equalizer: EqualizerAppSettings = EqualizerAppSettings(),
     val externalAudio: ExternalAudioSettings = ExternalAudioSettings(),
     val headGestures: HeadGestureSettings = HeadGestureSettings(),
@@ -216,6 +217,7 @@ data class AppSettings(
     val networking: NetworkingSettings = NetworkingSettings(),
     val streamingFallbacks: StreamingFallbackSettings = StreamingFallbackSettings(),
     val soulseekSearchEnabled: Boolean = false,
+    val soulseekStreamingEnabled: Boolean = false,
     val soundCloudSearchEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
     val autoplaySimilarSongs: Boolean = true,
@@ -256,6 +258,15 @@ data class AppSettings(
 ) {
     val hasPlayableOnlineSource: Boolean
         get() = streamingEnabled || soundCloudSearchEnabled || soulseekSearchEnabled
+
+    val soulseekStreamingCatalogAvailable: Boolean
+        get() = streamingEnabled || soundCloudSearchEnabled
+
+    val soulseekStreamingActive: Boolean
+        get() = soulseekStreamingEnabled && soulseekStreamingCatalogAvailable
+
+    val soulseekEnabled: Boolean
+        get() = soulseekSearchEnabled || soulseekStreamingEnabled
 
     val deezerArtistSearchActive: Boolean
         get() = deezerArtistSearchEnabled && hasPlayableOnlineSource

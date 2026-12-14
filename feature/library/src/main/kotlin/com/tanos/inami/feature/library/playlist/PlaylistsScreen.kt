@@ -463,7 +463,7 @@ fun PlaylistsScreen(
         state = importState,
         onDismiss = viewModel::clearImportState,
         onOpenPlaylist = onOpenPlaylist,
-        onResolveNotFound = if (importSettings.streamingEnabled || importSettings.soulseekSearchEnabled) {
+        onResolveNotFound = if (importSettings.streamingEnabled || importSettings.soulseekEnabled) {
             viewModel::startResolveNotFound
         } else {
             null

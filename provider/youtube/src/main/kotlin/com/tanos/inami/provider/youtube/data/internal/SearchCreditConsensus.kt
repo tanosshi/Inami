@@ -3,6 +3,7 @@ package com.tanos.inami.provider.youtube.data.internal
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.searchFold
 import com.tanos.inami.model.searchPhrasesMatch
 
 /**
@@ -19,6 +20,7 @@ internal object SearchCreditConsensus {
         if (streamed.size < MIN_ROWS) return results
         val spellings = HashMap<String, MutableMap<String, Int>>()
         val asTitle = HashMap<String, Int>()
+        val titleArtists = HashMap<String, MutableMap<String, Int>>()
         streamed.forEach { track ->
             val lead = track.artist?.let(ArtistCredit::primary)?.trim().orEmpty()
             val segments = segmentsOf(track.artist.orEmpty())
@@ -26,7 +28,12 @@ internal object SearchCreditConsensus {
                 val key = key(credit)
                 if (key.isNotEmpty()) spellings.getOrPut(key) { HashMap() }.merge(credit, 1, Int::plus)
             }
-            titleKey(track.title).takeIf(String::isNotEmpty)?.let { asTitle.merge(it, 1, Int::plus) }
+            val title = titleKey(track.title)
+            if (title.isNotEmpty()) {
+                asTitle.merge(title, 1, Int::plus)
+                val raw = track.artist.orEmpty().trim()
+                if (raw.isNotEmpty()) titleArtists.getOrPut(title) { HashMap() }.merge(raw, 1, Int::plus)
+            }
         }
         val artists = spellings.filter { (key, spelled) ->
             val credited = spelled.values.sum()
@@ -41,7 +48,8 @@ internal object SearchCreditConsensus {
         val known = artists.keys.sortedByDescending { it.length }
             .map { it to artists.getValue(it).maxBy { (_, count) -> count }.key }
         return results.mapValues { (source, tracks) ->
-            if (source == StreamSource.SOULSEEK) tracks else tracks.map { respell(fix(respell(it, respelled), artists, tied, known), respelled) }
+            if (source == StreamSource.SOULSEEK) tracks
+            else tracks.map { respell(fix(respell(it, respelled), artists, tied, known, titleArtists, asTitle), respelled) }
         }
     }
 
@@ -50,6 +58,8 @@ internal object SearchCreditConsensus {
         artists: Map<String, Map<String, Int>>,
         tied: Set<String>,
         known: List<Pair<String, String>>,
+        titleArtists: Map<String, Map<String, Int>>,
+        asTitle: Map<String, Int>,
     ): RemoteTrack {
         if (track.namedByCatalog) return track
         val artist = track.artist.orEmpty()
@@ -73,6 +83,11 @@ internal object SearchCreditConsensus {
             return track.copy(artist = spelled(credit, artists), title = listOf(artist, extras).filter(String::isNotBlank).joinToString(" "))
         }
         if (artist.isNotBlank()) {
+            if (key(ArtistCredit.primary(artist)) !in artists) {
+                artistFromContextCredit(track, artists, titleArtists, asTitle)?.let { return it }
+                agreedInsideArtist(track, artists)?.let { return it }
+                agreedAroundTitle(track, artists, asTitle)?.let { return it }
+            }
             val sentenceLong = artist.split(' ').count(String::isNotBlank) > NAME_MAX_WORDS
             val agreed = if (sentenceLong) artists.keys + tied else artists.keys
             creditInTitle(track.title, agreed)?.let { (credit, extras) ->
@@ -101,6 +116,63 @@ internal object SearchCreditConsensus {
         }
         return track
     }
+
+    private fun artistFromContextCredit(
+        track: RemoteTrack,
+        artists: Map<String, Map<String, Int>>,
+        titleArtists: Map<String, Map<String, Int>>,
+        asTitle: Map<String, Int>,
+    ): RemoteTrack? {
+        val title = titleKey(track.title)
+        if (title.isEmpty() || title in artists || (asTitle[title] ?: 0) < MIN_AGREEMENT) return null
+        val own = key(track.artist.orEmpty())
+        val ownWords = own.split(' ').filter(String::isNotEmpty)
+        if (title.split(' ').none { it.isNotEmpty() && it in ownWords }) return null
+        val agreed = titleArtists[title].orEmpty()
+            .filter { (text, count) ->
+                count >= MIN_AGREEMENT && key(text) != own &&
+                    (key(ArtistCredit.primary(text)) in artists || key(text) in artists)
+            }
+            .maxByOrNull { (_, count) -> count } ?: return null
+        return track.copy(artist = agreed.key)
+    }
+
+    private fun agreedInsideArtist(track: RemoteTrack, artists: Map<String, Map<String, Int>>): RemoteTrack? {
+        val words = key(track.artist.orEmpty()).split(' ').filter(String::isNotEmpty)
+        if (words.size < MIN_AGREEMENT + CONTEXT_MIN_WORDS) return null
+        val agreed = artists.keys.sortedByDescending { it.length }.firstOrNull { key ->
+            val parts = key.split(' ')
+            val extras = words.filterNot { it in parts }
+            words.containsAll(parts) && extras.size >= CONTEXT_MIN_WORDS && extras.none { word -> word.any(Char::isDigit) }
+        } ?: return null
+        return track.copy(artist = spelled(agreed, artists))
+    }
+
+    private fun agreedAroundTitle(
+        track: RemoteTrack,
+        artists: Map<String, Map<String, Int>>,
+        asTitle: Map<String, Int>,
+    ): RemoteTrack? {
+        val words = titleKey(track.title).split(' ').filter(String::isNotEmpty)
+        if (words.isEmpty()) return null
+        val matched = artists.keys.sortedByDescending { it.split(' ').size }.firstNotNullOfOrNull { agreed ->
+            val parts = agreed.split(' ')
+            if (parts.size >= words.size) return@firstNotNullOfOrNull null
+            val rest = words.toMutableList()
+            var missing = false
+            for (part in parts) if (!rest.remove(part)) { missing = true; break }
+            if (missing) return@firstNotNullOfOrNull null
+            val song = rest.filterNot { it in CONNECTORS }
+            if (song.isEmpty() || song.size == rest.size) return@firstNotNullOfOrNull null
+            if ((asTitle[song.joinToString(" ")] ?: 0) < MIN_AGREEMENT) return@firstNotNullOfOrNull null
+            agreed
+        } ?: return null
+        val parts = matched.split(' ')
+        val title = tokens(track.title).filterNot { token -> val word = key(token); word in parts || word in CONNECTORS }
+        return track.copy(artist = spelled(matched, artists), title = title.joinToString(" ").trim().ifEmpty { track.title })
+    }
+
+    private fun tokens(title: String): List<String> = WORD.findAll(title).map { it.value }.toList()
 
     private fun creditInTitle(title: String, artists: Set<String>): Pair<String, String>? {
         val tags = BRACKETED.findAll(title).joinToString(" ") { it.value.trim() }
@@ -149,9 +221,11 @@ internal object SearchCreditConsensus {
 
     private fun titleKey(title: String): String = key(title.replace(BRACKETED, " "))
 
-    private fun key(text: String): String = text.lowercase().replace(NON_WORD, " ").trim()
+    private fun key(text: String): String = searchFold(text.lowercase()).replace(NON_WORD, " ").trim()
 
     private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val WORD = Regex("[\\p{L}\\p{N}']+")
+    private val CONNECTORS = setOf("by", "from", "with", "x", "ft", "feat", "vs", "and", "the", "a")
     private val MULTISPACE = Regex("\\s+")
     private val BRACKETED = Regex("[(\\[{][^)\\]}]*[)\\]}]")
     private val SEGMENT = Regex("\\s+[|/]\\s+")
@@ -163,4 +237,5 @@ internal object SearchCreditConsensus {
     )
     private const val MIN_ROWS = 4
     private const val MIN_AGREEMENT = 2
+    private const val CONTEXT_MIN_WORDS = 2
 }

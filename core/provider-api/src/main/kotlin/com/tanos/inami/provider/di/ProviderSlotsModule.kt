@@ -3,6 +3,7 @@ package com.tanos.inami.provider.di
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.SoulseekRepository
+import com.tanos.inami.data.SoulseekStreamEngine
 import com.tanos.inami.provider.ProviderPlugin
 import com.tanos.inami.provider.ProviderStartup
 import com.tanos.inami.provider.ui.ProviderUi
@@ -37,4 +38,7 @@ interface ProviderSlotsModule {
 
     @BindsOptionalOf
     fun libraryUpgradeController(): LibraryUpgradeController
+
+    @BindsOptionalOf
+    fun soulseekStreamEngine(): SoulseekStreamEngine
 }

@@ -3,6 +3,7 @@ package com.tanos.inami.provider.youtube.data.internal
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.searchFold
 import com.tanos.inami.model.searchPhrasesMatch
 import com.tanos.inami.model.searchWordsMatch
 import kotlin.math.abs
@@ -134,7 +135,7 @@ internal object SearchResultRanking {
     }
 
     internal fun normalize(text: String): String =
-        NON_WORD.replace(text.lowercase(), " ").trim().replace(MULTISPACE, " ")
+        NON_WORD.replace(searchFold(text.lowercase()), " ").trim().replace(MULTISPACE, " ")
 
     private fun titleKey(title: String): String {
         val stripped = title.lowercase()

@@ -785,7 +785,12 @@ class SearchViewModel @Inject constructor(
                 enriched
             }
             try {
-                when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { streamingRepository.resolveToSpec(track) }) {
+                val resolve: suspend () -> InamiResult<MediaItemSpec> = if (autoPlay) {
+                    { streamingRepository.resolveToSpec(track) }
+                } else {
+                    { streamingRepository.resolveToSpecForLater(track) }
+                }
+                when (val result = withTimeout(RESOLVE_TIMEOUT_MS) { resolve() }) {
                     is InamiResult.Success -> {
                         val metadata = enrichedTrack.await()
                         val spec = result.data.copy(
