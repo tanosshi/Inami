@@ -433,6 +433,9 @@ internal interface DataModule {
 
     fun bindLastFmRepository(impl: LastFmRepositoryImpl): LastFmRepository
 
+    @Binds @Singleton
+    fun bindLastFmAccessRepository(impl: com.tanos.inami.data.impl.LastFmAccessRepositoryImpl): com.tanos.inami.data.LastFmAccessRepository
+
 
 
     @Binds @Singleton

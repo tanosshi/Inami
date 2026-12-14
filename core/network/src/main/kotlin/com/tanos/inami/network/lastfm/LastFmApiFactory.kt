@@ -19,12 +19,9 @@ object LastFmApiFactory {
         configProvider: LastFmConfigProvider,
         baseOkHttp: OkHttpClient,
     ): LastFmApi {
-        val config = configProvider.current()
         LastFmDebugLog.i(
             stage = "factory",
-            message = "Creating Last.fm API: baseUrl=${LastFmApi.BASE_URL}, " +
-                "configured=${config.isConfigured}, apiKey=${LastFmDebugLog.fingerprint(config.apiKey)}, " +
-                "baseInterceptors=${baseOkHttp.interceptors.size}",
+            message = "Creating Last.fm API: baseUrl=${LastFmApi.BASE_URL}, baseInterceptors=${baseOkHttp.interceptors.size}",
         )
 
         val signedClient = baseOkHttp.newBuilder()

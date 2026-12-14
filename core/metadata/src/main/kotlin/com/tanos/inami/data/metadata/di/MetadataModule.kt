@@ -38,6 +38,8 @@ import com.tanos.inami.network.http.HostRateLimitInterceptor
 import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
+import com.tanos.inami.network.lastfm.LastFmGuard
+import com.tanos.inami.network.lastfm.LastFmGuardInterceptor
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -102,6 +104,7 @@ object MetadataModule {
         rateLimiter: HostRateLimiter,
         chosenHosts: ChosenHosts,
         hostGuard: Optional<HostGuardPolicy>,
+        lastFmGuard: LastFmGuard,
     ): OkHttpClient {
         val userAgentInterceptor = Interceptor { chain ->
             val original = chain.request()
@@ -118,6 +121,7 @@ object MetadataModule {
             .readTimeout(18, TimeUnit.SECONDS)
             .cookieJar(LastFmCookieJar())
             .addInterceptor(offlineModeInterceptor)
+            .addInterceptor(LastFmGuardInterceptor(lastFmGuard))
             .addInterceptor(userAgentInterceptor)
             .addInterceptor(lastFmHtmlPacingInterceptor)
             .addInterceptor(HostRateLimitInterceptor(rateLimiter))

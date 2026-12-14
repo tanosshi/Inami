@@ -74,7 +74,9 @@ class LastFmConnectViewModel @Inject constructor(
                             LastFmDebugLog.e("ui/requestAuth", "Token request failed", result.throwable)
                             setState(
                                 LastFmAuthState.Error(
-                                    result.throwable.userMessage ?: "Could not start Last.fm sign-in",
+                                    result.throwable.keyProblemMessage()
+                                        ?: result.throwable.userMessage
+                                        ?: "Could not start Last.fm sign-in",
                                 ),
                                 "Token request error",
                             )
@@ -261,4 +263,11 @@ sealed interface LastFmAuthState {
     ) : LastFmAuthState
     data object Connected : LastFmAuthState
     data class Error(val message: String) : LastFmAuthState
+}
+
+private fun Throwable.keyProblemMessage(): String? = when ((this as? LastFmApiException)?.code) {
+    10 -> "Last.fm rejected Inami's API key. Add your own key in Settings, Last.fm, then sign in."
+    26 -> "Last.fm suspended Inami's API key. Add your own key in Settings, Last.fm, then sign in."
+    13 -> "The API key's shared secret doesn't match. Check it in Settings, Last.fm."
+    else -> null
 }

@@ -631,7 +631,7 @@ internal class LastFmRepositoryImpl @Inject constructor(
         )
         if (!config.isConfigured) {
             val error = IllegalStateException(
-                "Last.fm API credentials are not configured. Check ~/.gradle/gradle.properties and rebuild the app.",
+                "No Last.fm API key is set. Add your own key in Settings, Last.fm.",
             )
             LastFmDebugLog.e("auth/token", "Credentials missing", error)
             return@withContext InamiResult.Error(error)

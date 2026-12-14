@@ -49,6 +49,9 @@ import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -103,12 +106,40 @@ internal fun LastFmSettingsContent(
     actions: LastFmSettingsActions,
     historyContent: @Composable () -> Unit,
     viewModel: LastFmPreferencesViewModel = hiltViewModel(),
+    accessViewModel: LastFmAccessViewModel = hiltViewModel(),
 ) {
     val preferences = settings.lastFm
     val motion = InamiMotion.current
+    val access by accessViewModel.access.collectAsStateWithLifecycle()
+    val keySave by accessViewModel.save.collectAsStateWithLifecycle()
+    var keySheetOpen by rememberSaveable { mutableStateOf(false) }
+    val openKeySheet = {
+        accessViewModel.clearRejection()
+        keySheetOpen = true
+    }
+
+    LastFmAccessNotices(access = access, onAddKey = openKeySheet, onResume = accessViewModel::resume)
 
     Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
         LastFmAccountHero(profile, actions)
+    }
+
+    SettingsSubheader("API key")
+    Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
+        LastFmApiKeyCard(access = access, onAddKey = openKeySheet, onUseBuiltIn = accessViewModel::useBuiltInKey)
+    }
+    if (keySheetOpen) {
+        LastFmApiKeySheet(
+            signedIn = profile.isLoggedIn,
+            saveState = keySave,
+            onSave = accessViewModel::saveOwnKey,
+            onEdited = accessViewModel::clearRejection,
+            onCancelCheck = accessViewModel::cancelSave,
+            onDismiss = {
+                accessViewModel.cancelSave()
+                keySheetOpen = false
+            },
+        )
     }
 
     SettingsSubheader("Scrobbling")

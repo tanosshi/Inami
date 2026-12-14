@@ -12,7 +12,12 @@ import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.OfflineModeInterceptor
 import com.tanos.inami.network.lastfm.LastFmApiFactory
+import android.content.Context
 import com.tanos.inami.network.lastfm.LastFmConfigProvider
+import com.tanos.inami.network.lastfm.LastFmGuard
+import com.tanos.inami.network.lastfm.LastFmGuardInterceptor
+import com.tanos.inami.network.lastfm.LastFmKeyStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.network.lastfm.MutableLastFmConfigProvider
 import com.tanos.inami.network.http.ProviderDns
 import dagger.Binds
@@ -36,20 +41,22 @@ object NetworkModule {
         offlineModeInterceptor: OfflineModeInterceptor,
         rateLimiter: HostRateLimiter,
         dns: Optional<ProviderDns>,
+        lastFmGuard: LastFmGuard,
     ): OkHttpClient =
         HttpClientProvider.build(
             enableLogging = BuildConfig.DEBUG,
-            extraInterceptors = listOf(offlineModeInterceptor),
+            extraInterceptors = listOf(offlineModeInterceptor, LastFmGuardInterceptor(lastFmGuard)),
             rateLimiter = rateLimiter,
             dns = dns.getOrNull(),
         )
 
     @Provides
     @Singleton
-    fun provideMutableLastFmConfigProvider(): MutableLastFmConfigProvider =
+    fun provideMutableLastFmConfigProvider(@ApplicationContext context: Context): MutableLastFmConfigProvider =
         MutableLastFmConfigProvider(
             apiKey = BuildConfig.LASTFM_API_KEY,
             sharedSecret = BuildConfig.LASTFM_SHARED_SECRET,
+            keyStore = LastFmKeyStore(context),
         )
 
     @Provides
