@@ -100,8 +100,8 @@ fun SongActionsPresentation(
     /** When set the sheet came from the player: "Play next" is replaced by this action. */
     onQueueSimilar: (() -> Unit)? = null,
     onAddToPlaylist: (Long) -> Unit,
-    onOpenArtist: () -> Unit,
-    onOpenAlbum: () -> Unit,
+    onOpenArtist: (() -> Unit)?,
+    onOpenAlbum: (() -> Unit)?,
     onSelect: (() -> Unit)?,
     onDelete: ((Boolean) -> Unit) -> Unit,
     onForceDelete: () -> Unit,
@@ -178,8 +178,8 @@ fun SongActionsPresentation(
                     SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) }
                 } else null,
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
-                if (selectionCount == 1) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
-                if (selectionCount == 1) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
+                if (selectionCount == 1 && onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
+                if (selectionCount == 1 && onOpenAlbum != null) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
                 if (selectionCount == 1) SongActionItem("Show properties", Icons.Filled.Info) {
                     if (onOpenProperties == null) page = SongModalPage.Properties else closeAfter(onOpenProperties)
                 } else null,

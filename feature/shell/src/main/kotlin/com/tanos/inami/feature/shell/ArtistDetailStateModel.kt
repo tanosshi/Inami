@@ -277,7 +277,7 @@ open class ArtistDetailStateModel(
     }
 
     private suspend fun resolveAndEnqueue(track: RemoteTrack) {
-        when (val result = streamingRepository.resolveToSpec(track)) {
+        when (val result = streamingRepository.resolveToSpecForLater(track)) {
             is InamiResult.Success -> playerController.enqueueResolved(result.data)
             is InamiResult.Error -> throw result.throwable
             InamiResult.Loading -> Unit
@@ -373,7 +373,7 @@ open class ArtistDetailStateModel(
         if (targets.isEmpty()) return
         prefetchJob = viewModelScope.launch {
             targets.forEach { track ->
-                launch { runCatching { streamingRepository.resolveToSpec(track) } }
+                launch { runCatching { streamingRepository.resolveToSpecForLater(track) } }
             }
         }
     }

@@ -348,7 +348,7 @@ fun ArtistLibraryScreen(
         SongActionsSheet(
             song = song,
             onDismiss = { sheetSong = null },
-            onOpenArtist = {},
+            onOpenArtist = null,
             onOpenAlbum = onOpenAlbum,
             onOpenProperties = onOpenProperties,
         )

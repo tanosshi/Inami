@@ -570,6 +570,23 @@ internal fun SettingsSliderRow(
 
 private const val ContinuousDetents = 20
 
+/**
+ * Rows that unfold under a switch while it is on, joined into their own connected group: [SettingsGroupedColumn]
+ * only joins its direct children, so rows inside an [AnimatedVisibility] would otherwise sit in a padded card.
+ */
+@Composable
+fun SettingsRevealedRows(visible: Boolean, content: @Composable () -> Unit) {
+    val motion = InamiMotion.current
+    AnimatedVisibility(
+        visible = visible,
+        modifier = Modifier.settingsRole(SettingsItemRole.PLAIN),
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial(), expandFrom = Alignment.Top),
+        exit = fadeOut(motion.effects()) + shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top),
+    ) {
+        SettingsGroupedColumn { content() }
+    }
+}
+
 private val AdvancedRestCorner = 28.dp
 private val AdvancedPressedCorner = 20.dp
 

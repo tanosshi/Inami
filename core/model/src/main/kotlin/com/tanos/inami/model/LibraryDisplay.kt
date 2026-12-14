@@ -10,7 +10,15 @@ data class LibraryDisplaySettings(
     val playlistsLayout: CollectionLayout = CollectionLayout.LIST,
     val albumsLayout: CollectionLayout = CollectionLayout.GRID,
     val artistsLayout: CollectionLayout = CollectionLayout.LIST,
+    val artistGridShape: ArtistGridShape = ArtistGridShape.CIRCLE,
 )
+
+@Serializable
+enum class ArtistGridShape(val label: String, val description: String) {
+    CIRCLE("Circle", "Round photos"),
+    ROUNDED("Rounded", "Soft, nearly round"),
+    APP_CORNERS("Your corners", "Matches your corner radius"),
+}
 
 /** How an opened playlist is laid out. */
 @Serializable

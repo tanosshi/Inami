@@ -632,7 +632,7 @@ fun AlbumDetailScreen(
             song = song,
             onDismiss = { sheetSong = null },
             onOpenArtist = onOpenArtist,
-            onOpenAlbum = {},
+            onOpenAlbum = null,
             onOpenProperties = onOpenProperties,
         )
     }
@@ -778,7 +778,7 @@ fun ArtistDetailScreen(
         SongActionsSheet(
             song = song,
             onDismiss = { sheetSong = null },
-            onOpenArtist = {},
+            onOpenArtist = null,
             onOpenAlbum = onOpenAlbum,
             onOpenProperties = onOpenProperties,
         )

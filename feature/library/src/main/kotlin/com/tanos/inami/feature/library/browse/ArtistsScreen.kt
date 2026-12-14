@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.Artist
 import com.tanos.inami.model.CollectionLayout
 import java.util.Locale
@@ -32,6 +33,7 @@ fun ArtistsScreen(
         sortField = sortFilter.field,
         sortKey = sortFilter,
         layout = display?.artistsLayout ?: CollectionLayout.LIST,
+        gridShape = display?.artistGridShape ?: ArtistGridShape.CIRCLE,
         modifier = modifier,
         contentPadding = contentPadding,
     )

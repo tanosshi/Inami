@@ -52,7 +52,11 @@ enum class SettingsCategory(
     ),
     LIBRARY(
         title = "Library",
-        description = "Folders, duplicates, playlists and layout",
+        description = "Folders, duplicates, playlists and cleanup",
+    ),
+    COLLECTIONS(
+        title = "Collections",
+        description = "Album, artist and playlist page layouts",
     ),
     METADATA(
         title = "Metadata",

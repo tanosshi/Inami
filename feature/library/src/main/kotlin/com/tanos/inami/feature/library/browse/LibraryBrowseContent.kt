@@ -10,6 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
@@ -23,6 +26,7 @@ import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Album
+import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.Artist
 
@@ -138,7 +142,9 @@ fun InamiArtistsContent(
     contentPadding: PaddingValues = PaddingValues(),
     sortKey: Any = sortField,
     layout: CollectionLayout = CollectionLayout.LIST,
+    gridShape: ArtistGridShape = ArtistGridShape.CIRCLE,
 ) {
+    val gridArtShape = artistGridArtShape(gridShape)
     LibraryStateHost(state, "No artists yet", modifier) { artists ->
         LibraryCollection(
             layout = layout,
@@ -159,6 +165,7 @@ fun InamiArtistsContent(
                     subtitle = if (layout == CollectionLayout.GRID) artistSubtitle(artist) else null,
                     circle = true,
                     compact = layout == CollectionLayout.COMPACT_GRID,
+                    artShape = gridArtShape,
                     onClick = { onArtistClick(artist.id) },
                     onLongClick = { onArtistLongClick(artist) },
                     fallbackIcon = personIcon,
@@ -235,6 +242,15 @@ private fun artistScrollLabel(
     LibrarySortField.TRACK_NUMBER -> "${artist.trackCount} tracks"
     LibrarySortField.SHUFFLED, LibrarySortField.USUALLY_PLAYED_NOW -> "${index + 1} / $totalCount"
     else -> bucket(artist.name)
+}
+
+private val RoundedArtistShape = RoundedCornerShape(percent = 30)
+
+@Composable
+private fun artistGridArtShape(shape: ArtistGridShape): Shape = when (shape) {
+    ArtistGridShape.CIRCLE -> CircleShape
+    ArtistGridShape.ROUNDED -> RoundedArtistShape
+    ArtistGridShape.APP_CORNERS -> MaterialTheme.shapes.medium
 }
 
 private fun bucket(value: String): String = value.trim().firstOrNull()?.uppercase() ?: "#"

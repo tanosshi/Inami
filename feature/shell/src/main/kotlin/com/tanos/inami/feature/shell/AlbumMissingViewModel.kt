@@ -117,7 +117,7 @@ class AlbumMissingViewModel @Inject constructor(
             }.toMap()
             _state.update { it.copy(streamMatches = matches) }
             matches.values.firstOrNull()?.let { first ->
-                runCatching { streamingRepository.resolveToSpec(first) }
+                runCatching { streamingRepository.resolveToSpecForLater(first) }
             }
         }
     }

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -95,6 +96,7 @@ enum class SettingsCategoryGroup(
         SettingsGroupTint.SECONDARY,
         listOf(
             SettingsCategory.LIBRARY,
+            SettingsCategory.COLLECTIONS,
             SettingsCategory.METADATA,
             SettingsCategory.STORAGE,
         ),
@@ -300,6 +302,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.AMBIENCE -> Icons.Filled.Waves
     SettingsCategory.EXTERNAL_AUDIO -> Icons.Filled.Headphones
     SettingsCategory.LIBRARY -> Icons.Filled.LibraryMusic
+    SettingsCategory.COLLECTIONS -> Icons.Filled.GridView
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh
     SettingsCategory.STORAGE -> Icons.Filled.Storage
     SettingsCategory.PROVIDERS -> Icons.Filled.Stream

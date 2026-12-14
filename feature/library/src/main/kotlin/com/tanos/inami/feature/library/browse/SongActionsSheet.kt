@@ -25,6 +25,8 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.isOutsideLibrary
 import com.tanos.inami.model.SongSource
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -33,6 +35,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+
+private val YOUTUBE_VIDEO_ID = Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""")
 
 @HiltViewModel
 class SongActionsViewModel @Inject constructor(
@@ -112,6 +116,28 @@ class SongActionsViewModel @Inject constructor(
         addToPlaylist(listOf(songId), playlistId)
     }
 
+    fun addToPlaylist(song: Song, playlistId: Long) {
+        if (song.source != SongSource.STREAM) {
+            addToPlaylist(listOf(song.id), playlistId)
+            return
+        }
+        val link = song.streamSourceUrl ?: song.sourceUri
+        val track = RemoteTrack(
+            sourceId = streamTrackId(link),
+            sourceUrl = link,
+            title = song.title,
+            artist = song.artist.takeIf(String::isNotBlank),
+            album = song.album.takeIf(String::isNotBlank),
+            durationMs = song.durationMs,
+            thumbnailUrl = song.artworkUri,
+            backend = song.streamSourceBackend ?: StreamSource.NEWPIPE,
+        )
+        viewModelScope.launch { playlistRepository.addResolvedOnlineTracks(playlistId, listOf(track)) }
+    }
+
+    private fun streamTrackId(link: String): String =
+        YOUTUBE_VIDEO_ID.find(link)?.groupValues?.get(1) ?: link
+
     fun addToPlaylist(songIds: List<Long>, playlistId: Long) {
         if (songIds.isNotEmpty()) {
             viewModelScope.launch { playlistRepository.addToPlaylist(playlistId, songIds) }
@@ -154,8 +180,8 @@ class SongActionsViewModel @Inject constructor(
 fun SongActionsSheet(
     song: Song,
     onDismiss: () -> Unit,
-    onOpenArtist: (Long) -> Unit,
-    onOpenAlbum: (Long) -> Unit,
+    onOpenArtist: ((Long) -> Unit)?,
+    onOpenAlbum: ((Long) -> Unit)?,
     onOpenProperties: ((Long) -> Unit)?,
     onSelect: (() -> Unit)? = null,
     onPlay: (() -> Unit)? = null,
@@ -190,15 +216,19 @@ fun SongActionsSheet(
         },
         onAddToPlaylist = { playlistId ->
             haptic.screenTransition()
-            viewModel.addToPlaylist(song.id, playlistId)
+            viewModel.addToPlaylist(song, playlistId)
         },
-        onOpenArtist = {
-            haptic.screenTransition()
-            if (online && onOpenArtistByName != null) onOpenArtistByName(song.artist) else viewModel.goToArtist(song, onOpenArtist)
+        onOpenArtist = onOpenArtist?.let { open ->
+            {
+                haptic.screenTransition()
+                if (online && onOpenArtistByName != null) onOpenArtistByName(song.artist) else viewModel.goToArtist(song, open)
+            }
         },
-        onOpenAlbum = {
-            haptic.screenTransition()
-            viewModel.goToAlbum(song, onOpenAlbum)
+        onOpenAlbum = onOpenAlbum?.let { open ->
+            {
+                haptic.screenTransition()
+                viewModel.goToAlbum(song, open)
+            }
         },
         onSelect = onSelect?.let { select ->
             {

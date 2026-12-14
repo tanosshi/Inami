@@ -46,6 +46,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
@@ -57,6 +58,23 @@ import com.tanos.inami.designsystem.component.SegmentedListDefaults
 import com.tanos.inami.designsystem.component.pressScale
 import com.tanos.inami.designsystem.component.scrollTopFade
 import com.tanos.inami.model.CollectionLayout
+
+private class AdaptiveAtLeast(private val minSize: Dp, private val minCount: Int) : GridCells {
+    override fun Density.calculateCrossAxisCellSizes(availableSize: Int, spacing: Int): List<Int> {
+        val count = maxOf((availableSize + spacing) / (minSize.roundToPx() + spacing), minCount)
+        val usable = availableSize - spacing * (count - 1)
+        val base = usable / count
+        val remainder = usable % count
+        return List(count) { base + if (it < remainder) 1 else 0 }
+    }
+
+    override fun equals(other: Any?) = other is AdaptiveAtLeast && minSize == other.minSize && minCount == other.minCount
+
+    override fun hashCode() = 31 * minSize.hashCode() + minCount
+}
+
+private val CoverGridCells: GridCells = AdaptiveAtLeast(168.dp, minCount = 2)
+private val CompactGridCells: GridCells = AdaptiveAtLeast(104.dp, minCount = 3)
 
 internal val CollectionLayout.isGrid: Boolean
     get() = this == CollectionLayout.GRID || this == CollectionLayout.COMPACT_GRID
@@ -98,7 +116,7 @@ internal fun <T> LibraryCollection(
             modifier = modifier.then(tagged),
         ) {
             LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = if (layout == CollectionLayout.GRID) 168.dp else 104.dp),
+                columns = if (layout == CollectionLayout.GRID) CoverGridCells else CompactGridCells,
                 state = gridState,
                 modifier = Modifier.fillMaxSize().scrollTopFade(gridState, fadeInset),
                 contentPadding = gridPadding,
@@ -212,7 +230,6 @@ internal fun CollectionCardText(title: String, subtitle: String, modifier: Modif
     }
 }
 
-/** Cover with its title and subtitle underneath; circular for artists, whose names centre under the photo. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CaptionedCoverTile(
@@ -224,11 +241,12 @@ internal fun CaptionedCoverTile(
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    artShape: Shape? = null,
     fallbackIcon: @Composable () -> Unit = { DefaultArtworkFallback() },
 ) {
     val haptic = LocalHapticController.current
     val interactionSource = remember { MutableInteractionSource() }
-    val shape: Shape = if (circle) CircleShape else InamiArtworkShapes.tile
+    val shape: Shape = artShape ?: if (circle) CircleShape else InamiArtworkShapes.tile
     Column(
         modifier = modifier
             .fillMaxWidth()

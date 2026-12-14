@@ -29,6 +29,7 @@ class SettingsCategoryTest {
                 "Ambience",
                 "Audio output",
                 "Library",
+                "Collections",
                 "Metadata",
                 "Storage",
                 "Music sources",
@@ -52,9 +53,9 @@ class SettingsCategoryTest {
     }
 
     @Test
-    fun `directory shows 22 rows in groups of at most five`() {
+    fun `directory shows 23 rows in groups of at most five`() {
         val grouped = SettingsCategoryGroup.entries.flatMap { it.members }
-        assertEquals(22, grouped.size)
+        assertEquals(23, grouped.size)
         assertEquals(grouped.size, grouped.toSet().size)
         SettingsCategoryGroup.entries.forEach { group ->
             assertTrue(group.name, group.members.size <= 5)

@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.ArtistGridShape
 import com.tanos.inami.model.CollectionLayout
 import com.tanos.inami.model.LibraryDisplaySettings
 import com.tanos.inami.model.PlaylistScreenStyle
@@ -68,30 +70,52 @@ internal fun PlaylistDisplaySettings(
     }
 }
 
-/** Emits direct children of [SettingsGroupedColumn]: album and artist tab layouts. */
 @Composable
 internal fun LibraryLayoutSettings(viewModel: LibraryDisplaySettingsViewModel = hiltViewModel()) {
     val display by viewModel.display.collectAsStateWithLifecycle()
     val current = display ?: LibraryDisplaySettings()
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
     CollectionLayoutPicker(
         title = "Albums tab",
         selected = current.albumsLayout,
-        round = false,
+        artistShape = null,
         onSelect = { layout -> viewModel.update { it.copy(albumsLayout = layout) } },
     )
     CollectionLayoutPicker(
         title = "Artists tab",
         selected = current.artistsLayout,
-        round = true,
+        artistShape = current.artistGridShape,
         onSelect = { layout -> viewModel.update { it.copy(artistsLayout = layout) } },
     )
+    AnimatedVisibility(
+        visible = current.artistsLayout == CollectionLayout.GRID || current.artistsLayout == CollectionLayout.COMPACT_GRID,
+        enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+        exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+    ) {
+        PickerBlock("Artist photo shape", "Used by the grid layouts") {
+            MotionChoiceGrid(
+                options = ArtistGridShape.entries,
+                selected = current.artistGridShape,
+                label = { it.label },
+                description = { it.description },
+                preview = { shape, modifier -> ArtistShapePreview(shape, modifier) },
+                onSelect = { shape ->
+                    haptic.toggleSwitch()
+                    viewModel.update { it.copy(artistGridShape = shape) }
+                },
+                columns = 3,
+                previewHeight = 40.dp,
+            )
+        }
+    }
 }
 
 @Composable
 private fun CollectionLayoutPicker(
     title: String,
     selected: CollectionLayout,
-    round: Boolean,
+    artistShape: ArtistGridShape?,
     onSelect: (CollectionLayout) -> Unit,
 ) {
     val haptic = LocalHapticController.current
@@ -101,7 +125,7 @@ private fun CollectionLayoutPicker(
             selected = selected,
             label = { it.label },
             description = { it.description },
-            preview = { layout, modifier -> CollectionLayoutPreview(layout, round, modifier) },
+            preview = { layout, modifier -> CollectionLayoutPreview(layout, artistShape, modifier) },
             onSelect = { layout ->
                 haptic.toggleSwitch()
                 onSelect(layout)
@@ -113,7 +137,7 @@ private fun CollectionLayoutPicker(
 
 @Composable
 private fun PickerBlock(title: String, description: String?, content: @Composable () -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.then(searchTargetModifier(title)), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall)
             if (description != null) {
@@ -158,17 +182,19 @@ private fun PlaylistStylePreview(style: PlaylistScreenStyle, modifier: Modifier)
 }
 
 @Composable
-private fun CollectionLayoutPreview(layout: CollectionLayout, round: Boolean, modifier: Modifier) {
+private fun CollectionLayoutPreview(layout: CollectionLayout, artistShape: ArtistGridShape?, modifier: Modifier) {
     val colors = PreviewColors.current()
+    val appCorner = MaterialTheme.shapes.medium.topStart
+    val gridShape = artistShape?.takeIf { layout == CollectionLayout.GRID || layout == CollectionLayout.COMPACT_GRID }
     Box(
         modifier.drawBehind {
             val w = size.width
             val h = size.height
             fun art(x: Float, y: Float, side: Float) {
-                if (round) {
-                    drawCircle(colors.cover, radius = side / 2f, center = Offset(x + side / 2f, y + side / 2f))
-                } else {
-                    drawRoundRect(colors.cover, Offset(x, y), Size(side, side), CornerRadius(side * 0.2f))
+                when {
+                    artistShape == null -> drawRoundRect(colors.cover, Offset(x, y), Size(side, side), CornerRadius(side * 0.2f))
+                    gridShape == null -> drawCircle(colors.cover, radius = side / 2f, center = Offset(x + side / 2f, y + side / 2f))
+                    else -> drawArtistArt(colors.cover, gridShape, appCorner, Offset(x, y), side)
                 }
             }
             when (layout) {
@@ -194,6 +220,32 @@ private fun CollectionLayoutPreview(layout: CollectionLayout, round: Boolean, mo
         },
     )
 }
+
+@Composable
+private fun ArtistShapePreview(shape: ArtistGridShape, modifier: Modifier) {
+    val colors = PreviewColors.current()
+    val appCorner = MaterialTheme.shapes.medium.topStart
+    Box(
+        modifier.drawBehind {
+            val side = size.height
+            drawArtistArt(colors.cover, shape, appCorner, Offset((size.width - side) / 2f, 0f), side)
+        },
+    )
+}
+
+private fun DrawScope.drawArtistArt(color: Color, shape: ArtistGridShape, appCorner: CornerSize, topLeft: Offset, side: Float) {
+    when (shape) {
+        ArtistGridShape.CIRCLE -> drawCircle(color, radius = side / 2f, center = topLeft + Offset(side / 2f, side / 2f))
+        ArtistGridShape.ROUNDED -> drawRoundRect(color, topLeft, Size(side, side), CornerRadius(side * 0.3f))
+        ArtistGridShape.APP_CORNERS -> {
+            val tilePx = ReferenceArtistTile.toPx()
+            val radius = appCorner.toPx(Size(tilePx, tilePx), this) * side / tilePx
+            drawRoundRect(color, topLeft, Size(side, side), CornerRadius(radius.coerceAtMost(side / 2f)))
+        }
+    }
+}
+
+private val ReferenceArtistTile = 112.dp
 
 private class PreviewColors(
     val cover: Color,

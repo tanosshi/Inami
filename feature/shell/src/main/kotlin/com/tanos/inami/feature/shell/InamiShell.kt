@@ -972,7 +972,12 @@ private fun InamiShellContent(
         ) {
             shellContent()
             CompositionLocalProvider(LocalPlayerSharedTransition provides null) {
-                Box(Modifier.fillMaxSize().padding(bottom = overlayChromeHeight)) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(bottom = overlayChromeHeight)
+                        .consumeWindowInsets(PaddingValues(bottom = overlayChromeHeight)),
+                ) {
                     AnimatedScreen(visible = showSearch) {
                         BackHandler { showSearch = false }
                         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
