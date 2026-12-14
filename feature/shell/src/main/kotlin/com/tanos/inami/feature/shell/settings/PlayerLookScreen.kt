@@ -1114,6 +1114,7 @@ internal fun PreviewFrame(
                         songTitle = title,
                         songArtist = artist,
                         artworkUri = artworkUri,
+                        palette = palette,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

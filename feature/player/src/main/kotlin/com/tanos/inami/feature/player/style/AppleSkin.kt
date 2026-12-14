@@ -240,7 +240,7 @@ internal fun AppleScrubber(
 }
 
 @Composable
-internal fun AppleQualityLabel(quality: AudioQuality?, badgeStyle: QualityBadgeStyle, modifier: Modifier = Modifier) {
+internal fun AppleQualityLabel(quality: AudioQuality?, badgeStyle: QualityBadgeStyle, modifier: Modifier = Modifier, compact: Boolean = false) {
     val text = quality?.label(badgeStyle) ?: return
     AnimatedContent(
         targetState = text to quality.lossless,
@@ -252,20 +252,20 @@ internal fun AppleQualityLabel(quality: AudioQuality?, badgeStyle: QualityBadgeS
         label = "appleQualityLabel",
         modifier = modifier,
     ) { (shownText, confirmed) ->
-        AppleQualityLabelContent(shownText, confirmed)
+        AppleQualityLabelContent(shownText, confirmed, compact)
     }
 }
 
 @Composable
-private fun AppleQualityLabelContent(text: String, confirmed: Boolean) {
-    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+private fun AppleQualityLabelContent(text: String, confirmed: Boolean, compact: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         Icon(
             Icons.Rounded.Headphones,
             contentDescription = null,
             tint = playerInk.copy(alpha = if (confirmed) 0.7f else 0.45f),
-            modifier = Modifier.size(13.dp),
+            modifier = Modifier.size(if (compact) 11.dp else 13.dp),
         )
-        Spacer(Modifier.width(4.dp))
+        Spacer(Modifier.width(if (compact) 3.dp else 4.dp))
         val style = MaterialTheme.typography.labelMedium.let {
             it.copy(fontWeight = FontWeight.SemiBold, fontSize = (it.fontSize.value + 1).sp)
         }
@@ -331,10 +331,11 @@ internal fun AppleTransportRow(
     shapeWide: Boolean = false,
     startAction: (@Composable () -> Unit)? = null,
     endAction: (@Composable () -> Unit)? = null,
+    arrangement: Arrangement.Horizontal = Arrangement.SpaceAround,
 ) {
     val haptic = LocalHapticController.current
     val seekTen = icons == TransportIconStyle.SEEK_10
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = arrangement, verticalAlignment = Alignment.CenterVertically) {
         startAction?.invoke()
         TransportGlyph(
             icon = when (icons) {
@@ -489,13 +490,14 @@ internal fun BottomGlyph(
     enabled: Boolean = true,
     badge: ImageVector? = null,
     onLongClick: (() -> Unit)? = null,
+    highlightFill: Boolean = true,
 ) {
     val haptic = LocalHapticController.current
     Box(
         Modifier
             .size(BottomActionSize)
             .clip(CircleShape)
-            .background(if (highlighted) playerInk.copy(alpha = 0.20f) else Color.Transparent)
+            .background(if (highlighted && highlightFill) playerInk.copy(alpha = 0.20f) else Color.Transparent)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,

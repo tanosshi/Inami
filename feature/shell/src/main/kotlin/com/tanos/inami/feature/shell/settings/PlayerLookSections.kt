@@ -61,6 +61,7 @@ import com.tanos.inami.model.PlayButtonStyle
 import com.tanos.inami.model.PlayerActionPosition
 import com.tanos.inami.model.PlayerBackdrop
 import com.tanos.inami.model.PlayerControlStyle
+import com.tanos.inami.model.PlainPlayerLayout
 import com.tanos.inami.model.PlayerCoverShape
 import com.tanos.inami.model.PlayerCoverStyle
 import com.tanos.inami.model.PlayerCustomAction
@@ -445,7 +446,7 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                     when (it) {
                         QualityBadgePosition.UNDER_PROGRESS -> "Under progress"
                         QualityBadgePosition.TRACK_INFO -> "By the title"
-                        QualityBadgePosition.BOTTOM -> "Bottom row"
+                        QualityBadgePosition.BOTTOM -> "Bottom"
                     }
                 },
                 onSelect = { position ->
@@ -485,6 +486,20 @@ private fun ProgressSection(editor: LookEditor, onOpenProgressStyles: () -> Unit
                 onReset = {
                     editor.commit {
                         it.copy(playerStyle = it.playerStyle.copy(qualityBadgeLook = Defaults.playerStyle.qualityBadgeLook))
+                    }
+                },
+            )
+            LookSwitch(
+                title = "Show where it streams from",
+                supporting = "Online songs name their source in the tag, like Soulseek · FLAC or YouTube",
+                checked = style.qualityBadgeSource,
+                onCheckedChange = { on ->
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(qualityBadgeSource = on)) }
+                },
+                modified = style.qualityBadgeSource != Defaults.playerStyle.qualityBadgeSource,
+                onReset = {
+                    editor.commit {
+                        it.copy(playerStyle = it.playerStyle.copy(qualityBadgeSource = Defaults.playerStyle.qualityBadgeSource))
                     }
                 },
             )
@@ -615,9 +630,25 @@ private fun ControlsSection(editor: LookEditor, onJump: (PlayerLookSection) -> U
                 editor.commit { it.copy(playerStyle = it.playerStyle.copy(showVolumeSlider = Defaults.playerStyle.showVolumeSlider)) }
             },
         )
+        if (style.controlStyle == PlayerControlStyle.PLAIN) {
+            LookSwitch(
+                title = "Stacked layout",
+                supporting = "Cover under the status bar, side actions below play, times above the seek bar",
+                checked = style.plainLayout == PlainPlayerLayout.FROSTED_STACK,
+                onCheckedChange = { on ->
+                    val layout = if (on) PlainPlayerLayout.FROSTED_STACK else PlainPlayerLayout.LEGACY
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(plainLayout = layout)) }
+                },
+                modified = style.plainLayout != Defaults.playerStyle.plainLayout,
+                onReset = {
+                    editor.commit { it.copy(playerStyle = it.playerStyle.copy(plainLayout = Defaults.playerStyle.plainLayout)) }
+                },
+            )
+        }
     }
+    val stacked = style.controlStyle == PlayerControlStyle.PLAIN && style.plainLayout == PlainPlayerLayout.FROSTED_STACK
     LookPlacedActions(
-        title = "Beside play",
+        title = if (stacked) "Below play" else "Beside play",
         actions = look.actionsAt(PlayerActionPosition.TRANSPORT_START) + look.actionsAt(PlayerActionPosition.TRANSPORT_END),
         onOpenActions = { onJump(PlayerLookSection.ACTIONS) },
     )

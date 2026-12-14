@@ -886,6 +886,7 @@ private fun LookStillContent(
                 songTitle = PreviewTitle,
                 songArtist = PreviewArtist,
                 artworkUri = artworkUri,
+                palette = palette,
                 modifier = Modifier.fillMaxSize(),
             )
         }

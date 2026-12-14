@@ -51,6 +51,23 @@ object ThemePresets {
     fun schemeFromSeed(seedColor: Long, dark: Boolean, style: PaletteStyle = PaletteStyle.TonalSpot): ColorScheme =
         seedScheme(Color(seedColor.toInt()), dark = dark, style = style)
 
+    fun toCoverTinted(scheme: ColorScheme, dark: Boolean, strength: Float = 1f): ColorScheme {
+        val tint = scheme.primary
+        val fraction = (if (dark) 0.08f else 0.06f) * strength
+        fun Color.tinted() = androidx.compose.ui.graphics.lerp(this, tint, fraction)
+        return scheme.copy(
+            background = scheme.background.tinted(),
+            surface = scheme.surface.tinted(),
+            surfaceDim = scheme.surfaceDim.tinted(),
+            surfaceBright = scheme.surfaceBright.tinted(),
+            surfaceContainerLowest = scheme.surfaceContainerLowest.tinted(),
+            surfaceContainerLow = scheme.surfaceContainerLow.tinted(),
+            surfaceContainer = scheme.surfaceContainer.tinted(),
+            surfaceContainerHigh = scheme.surfaceContainerHigh.tinted(),
+            surfaceContainerHighest = scheme.surfaceContainerHighest.tinted(),
+        )
+    }
+
     fun toAmoled(scheme: ColorScheme): ColorScheme {
         val black = Color.Black
         val tint = scheme.surfaceContainerHighest

@@ -735,6 +735,12 @@ class SettingsViewModel @Inject constructor(
     fun setSyncThemeToAlbum(enabled: Boolean) =
         launchUpdate { settingsRepository.setSyncThemeToAlbum(enabled) }
 
+    fun setCoverTintedBackgrounds(enabled: Boolean) =
+        launchUpdate { settingsRepository.setCoverTintedBackgrounds(enabled) }
+
+    fun setCoverTintedPlayer(enabled: Boolean) =
+        launchUpdate { settingsRepository.setCoverTintedPlayer(enabled) }
+
     fun setAutomaticSleepTimerEnabled(enabled: Boolean) =
         launchUpdate {
             settingsRepository.setAutomaticSleepTimerEnabled(enabled)
@@ -766,9 +772,6 @@ class SettingsViewModel @Inject constructor(
 
     fun setVolumeNormalizationEnabled(enabled: Boolean) =
         launchUpdate { settingsRepository.setVolumeNormalizationEnabled(enabled) }
-
-    fun setBeatHapticsEnabled(enabled: Boolean) =
-        launchUpdate { settingsRepository.setBeatHapticsEnabled(enabled) }
 
     fun setRecycleBinRetentionDays(days: Int) =
         launchUpdate { settingsRepository.setRecycleBinRetentionDays(days) }

@@ -210,15 +210,6 @@ class HapticController(context: Context) : InamiHapticFeedback {
         }
     }
 
-    /** One light tap per beat: short enough that a fast song never blurs into a buzz. */
-    override fun beatTick() {
-        when {
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && vibrator.areAllPrimitivesSupported(Composition.PRIMITIVE_TICK) ->
-                play(VibrationEffect.startComposition().addPrimitive(Composition.PRIMITIVE_TICK, 0.5f).compose())
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> play(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK))
-        }
-    }
-
     override fun infiniteScrollTick() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             play(

@@ -176,10 +176,11 @@ class LyricsViewModelTest {
         override suspend fun setAmoledDark(enabled: Boolean) = Unit
         override suspend fun setCustomSeedColor(color: Long?) = Unit
         override suspend fun setSyncThemeToAlbum(enabled: Boolean) = Unit
+        override suspend fun setCoverTintedBackgrounds(enabled: Boolean) = Unit
+        override suspend fun setCoverTintedPlayer(enabled: Boolean) = Unit
         override suspend fun setCrossfadeEnabled(enabled: Boolean) = Unit
         override suspend fun setSmartShuffleEnabled(enabled: Boolean) = Unit
         override suspend fun setVolumeNormalizationEnabled(enabled: Boolean) = Unit
-        override suspend fun setBeatHapticsEnabled(enabled: Boolean) = Unit
         override suspend fun setRecycleBinRetentionDays(days: Int) = Unit
         override suspend fun updateListeningHabits(
             transform: (com.tanos.inami.model.ListeningHabitsSettings) -> com.tanos.inami.model.ListeningHabitsSettings,

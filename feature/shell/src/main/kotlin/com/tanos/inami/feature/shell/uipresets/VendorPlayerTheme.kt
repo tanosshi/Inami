@@ -13,7 +13,7 @@ import com.tanos.inami.model.UiPreset
 @Composable
 internal fun VendorPlayerTheme(settings: AppSettings, content: @Composable () -> Unit) {
     if (settings.uiPreset == UiPreset.DEFAULT) {
-        content()
+        com.tanos.inami.designsystem.component.UntintedSurfaces(content)
         return
     }
     val themed = remember(settings) { settings.withVendorPlayerTheme() }

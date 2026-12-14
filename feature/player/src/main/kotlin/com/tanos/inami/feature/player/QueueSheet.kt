@@ -100,10 +100,29 @@ fun QueueSheet(
     onKeepPlaying: () -> Unit = {},
     onToggleShuffle: (() -> Unit)? = null,
     onCycleRepeat: (() -> Unit)? = null,
+    saveState: QueueSaveState = QueueSaveState.Idle,
+    onSaveQueue: ((String) -> Unit)? = null,
+    onQueueSaveFailureSeen: () -> Unit = {},
 ) {
     val haptic = LocalHapticController.current
     val queue = state.queue
     val reorder = rememberReorderState()
+    var showSaveDialog by remember { mutableStateOf(false) }
+    val savePlan = remember(queue) { planQueueSave(queue) }
+    val queueIds = remember(queue) { queue.map(Song::id) }
+    val savedAs = (saveState as? QueueSaveState.Saved)?.takeIf { it.queueIds == queueIds }?.name
+    if (showSaveDialog && onSaveQueue != null) {
+        QueueSaveDialog(
+            plan = savePlan,
+            saveState = saveState,
+            onSave = onSaveQueue,
+            onNameEdited = onQueueSaveFailureSeen,
+            onDismiss = {
+                showSaveDialog = false
+                onQueueSaveFailureSeen()
+            },
+        )
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -119,10 +138,19 @@ fun QueueSheet(
                 QueueSheetHeading(
                     title = state.radioTitle ?: "Playing queue",
                     countLabel = "${queue.size} ${if (queue.size == 1) "song" else "songs"}",
-                    status = state.radioSubtitle,
+                    status = listOfNotNull(state.radioSubtitle, savedAs?.let { "Saved as $it" })
+                        .joinToString(" · ")
+                        .ifEmpty { null },
                     isBuilding = state.isRadioBuilding,
                     modifier = Modifier.weight(1f),
                 )
+                if (onSaveQueue != null && queue.isNotEmpty()) {
+                    QueueSaveButton(
+                        saved = savedAs != null,
+                        enabled = savePlan.savable > 0 && saveState != QueueSaveState.Saving && !state.smartQueuePreparing,
+                        onClick = { showSaveDialog = true },
+                    )
+                }
                 if (onToggleShuffle != null) {
                     androidx.compose.material3.FilledTonalIconToggleButton(
                         checked = state.shuffleEnabled,

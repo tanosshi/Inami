@@ -42,7 +42,6 @@ class PlayerViewModelContractTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
-            mockk(relaxed = true),
         )
 
         viewModel.playPause()
@@ -93,7 +92,6 @@ class PlayerViewModelContractTest {
         val viewModel = PlayerViewModel(
             player,
             timer,
-            mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),

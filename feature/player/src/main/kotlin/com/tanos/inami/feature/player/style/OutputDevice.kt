@@ -68,6 +68,7 @@ internal fun OutputDevice(
     iconButton: @Composable (onClick: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
     position: OutputDevicePosition? = null,
+    large: Boolean = false,
 ) {
     val haptic = LocalHapticController.current
     val remote = com.tanos.inami.app.rememberRemoteOutputChip()
@@ -106,13 +107,13 @@ internal fun OutputDevice(
             )
             .semantics { contentDescription = "Playing on $caption. Change output or device" },
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (large && text) 12.dp else 8.dp),
     ) {
         Icon(
             remote?.icon ?: route.icon(),
             contentDescription = null,
             tint = ink.copy(alpha = if (text) 0.7f else 1f),
-            modifier = Modifier.size(if (glass || chip) 18.dp else 16.dp),
+            modifier = Modifier.size(if (large && text) 24.dp else if (glass || chip) 18.dp else 16.dp),
         )
         AnimatedContent(
             targetState = caption,
@@ -121,7 +122,7 @@ internal fun OutputDevice(
         ) { caption ->
             Text(
                 text = caption,
-                style = if (glass || chip) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
+                style = if (glass || chip || (large && text)) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium,
                 fontWeight = if (text) FontWeight.Medium else FontWeight.SemiBold,
                 color = ink.copy(alpha = if (text) 0.7f else 1f),
                 maxLines = 1,

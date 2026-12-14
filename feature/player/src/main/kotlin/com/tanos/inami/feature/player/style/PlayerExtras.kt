@@ -254,15 +254,16 @@ internal fun QualityTag(
     alignment: Alignment = Alignment.Center,
 ) {
     val look = style.resolvedQualityBadgeLook(position)
+    val compact = position == QualityBadgePosition.BOTTOM
     if (look == QualityBadgeLook.GLASS && widePill) {
         GlassQualityPill(quality, style.qualityBadge, modifier)
         return
     }
     Box(modifier, contentAlignment = alignment) {
         when (look) {
-            QualityBadgeLook.TEXT -> AppleQualityLabel(quality, style.qualityBadge)
-            QualityBadgeLook.GLASS -> PlayerQualityBadge(quality, style.qualityBadge, glass = true)
-            QualityBadgeLook.CHIP, QualityBadgeLook.MATCH_BUTTONS -> PlayerQualityBadge(quality, style.qualityBadge, glass = false)
+            QualityBadgeLook.TEXT -> AppleQualityLabel(quality, style.qualityBadge, compact = compact)
+            QualityBadgeLook.GLASS -> PlayerQualityBadge(quality, style.qualityBadge, glass = true, compact = compact)
+            QualityBadgeLook.CHIP, QualityBadgeLook.MATCH_BUTTONS -> PlayerQualityBadge(quality, style.qualityBadge, glass = false, compact = compact)
         }
     }
 }
@@ -272,6 +273,7 @@ private fun PlayerQualityBadge(
     quality: AudioQuality?,
     badgeStyle: QualityBadgeStyle,
     glass: Boolean,
+    compact: Boolean,
 ) {
     val label = quality?.label(badgeStyle)
     val motion = InamiMotion.current
@@ -297,11 +299,26 @@ private fun PlayerQualityBadge(
                             Modifier.background(MaterialTheme.colorScheme.onSurface.copy(alpha = ChipFillAlpha), shape)
                         },
                     )
-                    .heightIn(min = if (glass) 34.dp else 26.dp)
-                    .padding(horizontal = if (glass) 14.dp else 10.dp, vertical = if (glass) 8.dp else 4.dp)
+                    .heightIn(
+                        min = when {
+                            glass && compact -> 28.dp
+                            glass -> 34.dp
+                            compact -> 22.dp
+                            else -> 26.dp
+                        },
+                    )
+                    .padding(
+                        horizontal = when {
+                            glass && compact -> 11.dp
+                            glass -> 14.dp
+                            compact -> 8.dp
+                            else -> 10.dp
+                        },
+                        vertical = if (glass && !compact) 8.dp else if (compact) 3.dp else 4.dp,
+                    )
                     .semantics { contentDescription = "Audio quality: $text" },
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp, Alignment.CenterHorizontally),
             ) {
                 Icon(
                     imageVector = when {
@@ -310,7 +327,14 @@ private fun PlayerQualityBadge(
                         else -> Icons.Filled.GraphicEq
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(if (glass) 18.dp else 14.dp),
+                    modifier = Modifier.size(
+                        when {
+                            glass && compact -> 15.dp
+                            glass -> 18.dp
+                            compact -> 12.dp
+                            else -> 14.dp
+                        },
+                    ),
                     tint = if (glass) MaterialTheme.colorScheme.onSurface else chipInk,
                 )
                 Text(

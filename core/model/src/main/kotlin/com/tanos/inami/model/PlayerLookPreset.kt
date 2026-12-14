@@ -63,11 +63,22 @@ enum class PlayerLookPreset(
             FROSTED -> settings.appleLook(comments).let { base ->
                 base.copy(
                     playerShowOneLineLyric = false,
+                    playerSleepTimerPosition = PlayerActionPosition.HIDDEN,
+                    playerShufflePosition = PlayerActionPosition.TRANSPORT_START,
+                    playerRepeatPosition = PlayerActionPosition.TRANSPORT_END,
                     playerStyle = base.playerStyle.losslessChip().copy(
                         backdrop = PlayerBackdrop.BLUR,
                         coverStyle = PlayerCoverStyle.FULL_BLEED,
-                        header = PlayerHeaderStyle.NAME_ONLY,
+                        header = PlayerHeaderStyle.NONE,
+                        titleSize = PlayerTitleSize.LARGE,
                         separatedBottomActions = true,
+                        showVolumeSlider = false,
+                        overflowPosition = PlayerOverflowPosition.BOTTOM,
+                        qualityBadgeLook = QualityBadgeLook.TEXT,
+                        outputDevicePosition = OutputDevicePosition.BOTTOM_LEFT,
+                        outputDeviceLook = OutputDeviceLook.TEXT,
+                        lyricLinePosition = LyricLinePosition.ABOVE_TITLE,
+                        plainLayout = PlainPlayerLayout.FROSTED_STACK,
                     ),
                 )
             }

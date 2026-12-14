@@ -1,8 +1,5 @@
 package com.tanos.inami.feature.player
 
-import kotlinx.coroutines.flow.mapLatest
-import com.tanos.inami.data.analysis.SongAnalysisRepository
-import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.data.NoSponsorBlock
@@ -18,7 +15,6 @@ import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.SuggestionPlaylist
 import com.tanos.inami.playback.SleepTimerController
@@ -29,6 +25,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -57,7 +55,6 @@ class PlayerViewModel @Inject constructor(
     private val waveformRepository: WaveformRepository,
     private val telemetryRepository: TelemetryRepository,
     private val playlistRepository: PlaylistRepository,
-    private val songAnalysisRepository: SongAnalysisRepository,
     sponsorBlock: SponsorBlockRepository = NoSponsorBlock,
 ) : ViewModel() {
 
@@ -68,33 +65,13 @@ class PlayerViewModel @Inject constructor(
 
     val downloadMessages: SharedFlow<String> = _downloadMessages.asSharedFlow()
 
+    private val _queueSaveState = MutableStateFlow<QueueSaveState>(QueueSaveState.Idle)
+    val queueSaveState: StateFlow<QueueSaveState> = _queueSaveState.asStateFlow()
+
     private val _sleepTimerHintMinutes = MutableStateFlow<Int?>(null)
 
     /** The sleep-timer minute picked most often lately; only tints that chip, it never starts anything. */
     val sleepTimerHintMinutes: StateFlow<Int?> = _sleepTimerHintMinutes.asStateFlow()
-
-    /**
-     * The measured beat of the playing song while beat haptics are on; null whenever ticks must stop (paused, off,
-     * streamed, or no beat steady enough to trust).
-     */
-    val beatGrid: StateFlow<BeatGrid?> =
-        combine(
-            playerController.state.map { it.currentSong to it.isPlaying }.distinctUntilChanged(),
-            settingsRepository.observeSettings().map { it.beatHapticsEnabled }.distinctUntilChanged(),
-        ) { (song, playing), enabled -> song?.takeIf { enabled && playing && it.source == SongSource.LOCAL && it.id > 0L } }
-            .distinctUntilChanged()
-            .mapLatest { song ->
-                song?.let { songAnalysisRepository.analysis(it.id) }
-                    ?.takeIf { it.isCurrent && it.hasReliableBeat }
-                    ?.let { BeatGrid(it.songId, it.bpm, it.beatAnchorsMs) }
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000, replayExpirationMillis = 0), null)
-
-    fun livePositionMs(): Long {
-        val sample = playerController.positionState.value
-        if (!playerController.state.value.isPlaying || sample.sampledAtElapsedRealtimeMs <= 0L) return sample.positionMs
-        return sample.positionMs + (SystemClock.elapsedRealtime() - sample.sampledAtElapsedRealtimeMs).coerceAtLeast(0L)
-    }
 
     val waveform: StateFlow<WaveformData?> =
         combine(
@@ -274,17 +251,40 @@ class PlayerViewModel @Inject constructor(
 
     private fun recordAction(action: String) = telemetryRepository.record("playerAction", action)
 
-    internal fun youtubeVideoIdOf(song: Song): String? {
-        val url = song.streamSourceUrl ?: song.sourceUri
-        Regex("""(?:[?&]v=|/shorts/|youtu\.be/)([A-Za-z0-9_-]{11})""").find(url)
-            ?.groupValues
-            ?.getOrNull(1)
-            ?.let { return it }
-        return url.takeIf { value ->
-            value.length == 11 && value.all { it.isLetterOrDigit() || it == '-' || it == '_' }
+    internal fun youtubeVideoIdOf(song: Song): String? = song.youtubeVideoId()
+
+    fun saveQueueAsPlaylist(name: String) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || _queueSaveState.value == QueueSaveState.Saving) return
+        val playback = playerController.state.value
+        val plan = planQueueSave(playback.inPlayOrder())
+        if (plan.savable == 0) return
+        recordAction("saveQueue")
+        _queueSaveState.value = QueueSaveState.Saving
+        viewModelScope.launch {
+            _queueSaveState.value = withContext(NonCancellable) {
+                var playlistId: Long? = null
+                try {
+                    val id = playlistRepository.createPlaylist(trimmed).also { playlistId = it }
+                    playlistRepository.addToPlaylist(id, plan.localSongIds)
+                    playlistRepository.addResolvedOnlineTracks(id, plan.onlineTracks)
+                    QueueSaveState.Saved(trimmed, playback.queue.map(Song::id))
+                } catch (e: Exception) {
+                    playlistId?.let { runCatching { playlistRepository.deletePlaylist(it) } }
+                    QueueSaveState.Failed
+                }
+            }
         }
     }
 
+    fun clearQueueSaveFailure() {
+        _queueSaveState.compareAndSet(QueueSaveState.Failed, QueueSaveState.Idle)
+    }
+
+    private fun PlaybackState.inPlayOrder(): List<Song> {
+        val valid = playOrder.size == queue.size && playOrder.toSet().size == queue.size && playOrder.all { it in queue.indices }
+        return if (valid) playOrder.map(queue::get) else queue
+    }
 
     fun cycleRepeatMode() {
         val next = when (playerController.state.value.repeatMode) {
@@ -424,5 +424,3 @@ class PlayerViewModel @Inject constructor(
         const val SLEEP_TIMER_HINT_MIN_STARTS = 3L
     }
 }
-
-class BeatGrid(val songId: Long, val bpm: Double, val anchorsMs: LongArray)

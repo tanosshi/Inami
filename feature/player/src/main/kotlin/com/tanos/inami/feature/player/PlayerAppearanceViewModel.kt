@@ -81,10 +81,10 @@ class PlayerAppearanceViewModel @Inject constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val audioQuality: StateFlow<AudioQuality?> =
-        style.map { it.qualityBadge != QualityBadgeStyle.HIDDEN }
+        style.map { if (it.qualityBadge == QualityBadgeStyle.HIDDEN) null else it.qualityBadgeSource }
             .distinctUntilChanged()
-            .flatMapLatest { needed ->
-                if (!needed) {
+            .flatMapLatest { showOrigin ->
+                if (showOrigin == null) {
                     flowOf(null)
                 } else {
                     combine(currentSong, pipelineMonitor.snapshot.map { it.source }.distinctUntilChanged()) { song, source ->
@@ -96,6 +96,7 @@ class PlayerAppearanceViewModel @Inject constructor(
                                 bitsPerSample = source.bitsPerSample,
                                 bitrate = source.bitrate,
                                 dsdRateHz = source.dsdRateHz,
+                                showOrigin = showOrigin,
                             )
                         }
                     }

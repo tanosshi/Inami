@@ -3,6 +3,7 @@ package com.tanos.inami.feature.player
 import androidx.compose.runtime.Immutable
 import com.tanos.inami.model.QualityBadgeStyle
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.streamOriginName
 import java.util.Locale
 
 @Immutable
@@ -13,17 +14,21 @@ data class AudioQuality(
     val bitDepth: Int?,
     val sampleRateHz: Int?,
     val bitrateKbps: Int?,
+    val origin: String? = null,
 ) {
     val hiRes: Boolean get() = dsd || (lossless && (sampleRateHz ?: 0) > 48_000)
 
-    fun label(style: QualityBadgeStyle): String? = when (style) {
-        QualityBadgeStyle.HIDDEN -> null
-        QualityBadgeStyle.LOSSLESS -> when {
-            hiRes -> "Hi-Res Lossless"
-            lossless -> "Lossless"
-            else -> null
+    fun label(style: QualityBadgeStyle): String? {
+        val quality = when (style) {
+            QualityBadgeStyle.HIDDEN -> return null
+            QualityBadgeStyle.LOSSLESS -> when {
+                hiRes -> "Hi-Res Lossless"
+                lossless -> "Lossless"
+                else -> null
+            }
+            QualityBadgeStyle.DETAILED -> detailedLabel()
         }
-        QualityBadgeStyle.DETAILED -> detailedLabel()
+        return listOfNotNull(origin, quality).joinToString(" · ").ifBlank { null }
     }
 
     private fun detailedLabel(): String? {
@@ -50,6 +55,7 @@ data class AudioQuality(
             bitsPerSample: Int?,
             bitrate: Int?,
             dsdRateHz: Int?,
+            showOrigin: Boolean = false,
         ): AudioQuality {
             val resolvedCodec = codec ?: codecFromMime(song.mimeType)
             val dsd = dsdRateHz != null || resolvedCodec?.startsWith("DSD") == true
@@ -61,6 +67,7 @@ data class AudioQuality(
                 bitDepth = bitsPerSample?.takeIf { it > 1 && lossless },
                 sampleRateHz = sampleRateHz ?: song.sampleRate?.takeIf { it > 0 },
                 bitrateKbps = ((bitrate ?: song.bitrate)?.takeIf { it > 0 })?.let { if (it > 10_000) it / 1000 else it },
+                origin = song.streamOriginName.takeIf { showOrigin },
             )
         }
 

@@ -27,6 +27,7 @@ data class PlayerStyle(
     val qualityBadge: QualityBadgeStyle = QualityBadgeStyle.HIDDEN,
     val qualityBadgePosition: QualityBadgePosition = QualityBadgePosition.UNDER_PROGRESS,
     val qualityBadgeLook: QualityBadgeLook = QualityBadgeLook.MATCH_BUTTONS,
+    val qualityBadgeSource: Boolean = false,
     val remainingTime: Boolean = false,
     /** The seek bar's micro-transitions: rolling time digits and a bar that thickens under a drag. */
     val microTransitions: Boolean = true,
@@ -38,6 +39,7 @@ data class PlayerStyle(
     val lyricLinePosition: LyricLinePosition = LyricLinePosition.ABOVE_TITLE,
     /** Bottom buttons stand apart with gaps and no shared background, instead of joined in one pill. */
     val separatedBottomActions: Boolean = false,
+    val plainLayout: PlainPlayerLayout = PlainPlayerLayout.LEGACY,
 ) {
     val immersive: Boolean get() = backdrop != PlayerBackdrop.THEME
 
@@ -86,6 +88,13 @@ enum class OutputDevicePosition {
 
     /** Somewhere in the row of buttons at the bottom: its middle, or one of its two ends. */
     val inBottomRow: Boolean get() = this == BOTTOM || this == BOTTOM_LEFT || this == BOTTOM_RIGHT
+}
+
+@Serializable
+enum class PlainPlayerLayout {
+    LEGACY,
+
+    FROSTED_STACK,
 }
 
 @Serializable

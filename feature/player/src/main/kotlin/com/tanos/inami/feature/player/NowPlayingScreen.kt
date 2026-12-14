@@ -87,6 +87,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -381,7 +382,12 @@ fun NowPlayingScreen(
     val trackInfoActionVariant = if (style.controlStyle == PlayerControlStyle.PLAIN) ActionButtonVariant.DISC else ActionButtonVariant.ICON
     val qualityBadge: @Composable (QualityBadgePosition) -> Unit = { position ->
         if (style.qualityBadge != QualityBadgeStyle.HIDDEN && style.qualityBadgePosition == position) {
-            QualityTag(quality = audioQuality, style = style, position = position)
+            QualityTag(
+                quality = audioQuality,
+                style = style,
+                position = position,
+                modifier = if (position == QualityBadgePosition.TRACK_INFO) Modifier.padding(top = 8.dp) else Modifier,
+            )
         }
     }
     val outputDevice: @Composable (OutputDevicePosition, Boolean) -> Unit = { position, disc ->
@@ -715,7 +721,9 @@ fun NowPlayingScreen(
                 val routeAtEnd = outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_LEFT)
                     ?: outputRoute.placedAt(style, OutputDevicePosition.BOTTOM_RIGHT)
                 val glassRow = style.controlStyle == PlayerControlStyle.GLASS
-                if (bottomActions.isNotEmpty() || overflowInBottom || badgeInBottom || route != null || routeAtEnd != null) {
+                val hasRow = bottomActions.isNotEmpty() || overflowInBottom || route != null || routeAtEnd != null
+                val caption = hasRow && route != null && style.outputCaptionUnderBottomRow()
+                if (hasRow) {
                     Spacer(Modifier.height(if (compact || style.showVolumeSlider) 12.dp else 22.dp))
                     SplitRow(
                         items = bottomActions,
@@ -731,20 +739,33 @@ fun NowPlayingScreen(
                         start = { outputDevice(OutputDevicePosition.BOTTOM_LEFT, false) },
                         end = { outputDevice(OutputDevicePosition.BOTTOM_RIGHT, false) },
                         center = {
-                            if (badgeInBottom) qualityBadge(QualityBadgePosition.BOTTOM)
                             if (route != null) outputDevice(OutputDevicePosition.BOTTOM, false)
                             if (overflowInBottom) {
                                 StyledIconButton(Icons.Filled.MoreHoriz, "Song options", onOpenSongOptions)
                             }
                         },
                     )
-                    val caption = route != null && style.outputCaptionUnderBottomRow()
                     if (caption && route != null) {
                         OutputDeviceCaption(route, Modifier.padding(top = 2.dp))
                     }
-                    if (!compact) Spacer(Modifier.height(if (caption) 12.dp else 24.dp))
-                } else {
-                    if (!compact) Spacer(Modifier.height(if (style.showVolumeSlider) 24.dp else 40.dp))
+                }
+                if (badgeInBottom) {
+                    Spacer(Modifier.height(if (hasRow) 6.dp else if (style.showVolumeSlider) 16.dp else 28.dp))
+                    Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
+                        qualityBadge(QualityBadgePosition.BOTTOM)
+                    }
+                }
+                if (!compact) {
+                    Spacer(
+                        Modifier.height(
+                            when {
+                                badgeInBottom -> 8.dp
+                                hasRow -> if (caption) 12.dp else 24.dp
+                                style.showVolumeSlider -> 24.dp
+                                else -> 40.dp
+                            },
+                        ),
+                    )
                 }
             }
 

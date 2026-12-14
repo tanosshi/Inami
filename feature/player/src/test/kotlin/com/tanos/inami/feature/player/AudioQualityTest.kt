@@ -32,6 +32,14 @@ class AudioQualityTest {
     }
 
     @Test
+    fun `stream source leads the tag and stands alone when quality has nothing to say`() {
+        val quality = AudioQuality.resolve(song, "AAC", 44_100, null, 256_000, null).copy(origin = "YouTube")
+        assertEquals("YouTube", quality.label(QualityBadgeStyle.LOSSLESS))
+        assertEquals("YouTube · AAC 256 kbps", quality.label(QualityBadgeStyle.DETAILED))
+        assertNull(quality.label(QualityBadgeStyle.HIDDEN))
+    }
+
+    @Test
     fun `song tags fill in before the decoder reports`() {
         val tagged = song.copy(mimeType = "audio/flac", sampleRate = 48_000)
         val quality = AudioQuality.resolve(tagged, null, null, null, null, null)

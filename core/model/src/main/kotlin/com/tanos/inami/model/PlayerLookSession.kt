@@ -103,6 +103,7 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     QUALITY_BADGE(PlayerLookArea.PROGRESS, { it.playerStyle.qualityBadge }),
     QUALITY_BADGE_POSITION(PlayerLookArea.PROGRESS, { it.playerStyle.qualityBadgePosition }),
     QUALITY_BADGE_LOOK(PlayerLookArea.PROGRESS, { it.playerStyle.qualityBadgeLook }),
+    QUALITY_BADGE_SOURCE(PlayerLookArea.PROGRESS, { it.playerStyle.qualityBadgeSource }),
 
     CONTROL_STYLE(PlayerLookArea.CONTROLS, { it.playerStyle.controlStyle }),
     PLAY_BUTTON_STYLE(PlayerLookArea.CONTROLS, { it.playerStyle.playButtonStyle }),
@@ -113,6 +114,7 @@ enum class PlayerLookField(val area: PlayerLookArea, val read: (PlayerLookSnapsh
     TRANSPORT_ICONS(PlayerLookArea.CONTROLS, { it.playerStyle.transportIcons }),
     TRANSPORT_SHAPE(PlayerLookArea.CONTROLS, { it.playerStyle.transportShape }),
     VOLUME_SLIDER(PlayerLookArea.CONTROLS, { it.playerStyle.showVolumeSlider }),
+    PLAIN_LAYOUT(PlayerLookArea.CONTROLS, { it.playerStyle.plainLayout }),
 
     TOP_BAR_STYLE(PlayerLookArea.TOP_BAR, { it.playerTopBarStyle }),
     DRAG_HANDLE(PlayerLookArea.TOP_BAR, { it.playerShowDragHandle }),
@@ -225,6 +227,7 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
                 qualityBadge = d.playerStyle.qualityBadge,
                 qualityBadgePosition = d.playerStyle.qualityBadgePosition,
                 qualityBadgeLook = d.playerStyle.qualityBadgeLook,
+                qualityBadgeSource = d.playerStyle.qualityBadgeSource,
             ),
         )
         PlayerLookArea.CONTROLS -> copy(
@@ -238,6 +241,7 @@ fun PlayerLookSnapshot.resetArea(area: PlayerLookArea): PlayerLookSnapshot {
                 transportIcons = d.playerStyle.transportIcons,
                 transportShape = d.playerStyle.transportShape,
                 showVolumeSlider = d.playerStyle.showVolumeSlider,
+                plainLayout = d.playerStyle.plainLayout,
             ),
         )
         PlayerLookArea.TOP_BAR -> copy(

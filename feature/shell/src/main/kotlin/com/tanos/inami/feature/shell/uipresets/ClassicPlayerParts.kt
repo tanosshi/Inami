@@ -295,7 +295,7 @@ internal fun ClassicTrackInfo(
             when (trackButton) {
                 ClassicTrackButton.ADD_TO_PLAYLIST -> Icon(
                     Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    contentDescription = if (enabled) "Add to playlist" else "Add to playlist, library songs only",
+                    contentDescription = if (enabled) "Add to playlist" else "Add to playlist, unavailable",
                     tint = tint,
                 )
                 ClassicTrackButton.LIKE -> {

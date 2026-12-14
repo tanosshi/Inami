@@ -10,6 +10,10 @@ import androidx.compose.runtime.staticCompositionLocalOf
 
 val LocalThemePreset = staticCompositionLocalOf { ThemePresets.default }
 
+val LocalPlayerCoverTint = androidx.compose.runtime.compositionLocalOf { 0f }
+
+val LocalUntintedColorScheme = androidx.compose.runtime.compositionLocalOf<androidx.compose.material3.ColorScheme?> { null }
+
 object InamiTheme {
     val colorScheme: ColorScheme
         @Composable @ReadOnlyComposable get() = MaterialTheme.colorScheme

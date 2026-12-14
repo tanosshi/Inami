@@ -39,6 +39,18 @@ internal object ReferenceIcons {
         )
     }
 
+    val LosslessWave: ImageVector by lazy {
+        icon("ref_lossless_wave") {
+            path(stroke = ink, strokeLineWidth = 1.7f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+                for (x in listOf(3f, 8.5f, 14f)) {
+                    moveTo(x, 8f)
+                    curveTo(x + 2.2f, 8f, x + 1.4f, 16f, x + 3.6f, 16f)
+                    curveTo(x + 5.4f, 16f, x + 4.8f, 9.5f, x + 6.6f, 8.6f)
+                }
+            }
+        }
+    }
+
     val Queue: ImageVector by lazy {
         icon("ref_queue") {
             path(stroke = ink, strokeLineWidth = 2f, strokeLineCap = StrokeCap.Round) {

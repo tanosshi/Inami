@@ -87,6 +87,8 @@ private val PreviewAudioQuality = AudioQuality(
     bitrateKbps = null,
 )
 
+private val PreviewStreamedQuality = PreviewAudioQuality.copy(origin = "Soulseek")
+
 private const val PreviewDurationMs = 258_000L
 private const val PreviewStartMs = 68_000L
 private const val PreviewLyric = "A shame, you seemed an honest man"
@@ -224,7 +226,7 @@ fun PlayerLookPreviewHost(
             waveform = waveform,
             style = look.playerStyle,
             palette = palette,
-            audioQuality = PreviewAudioQuality,
+            audioQuality = if (look.playerStyle.qualityBadgeSource) PreviewStreamedQuality else PreviewAudioQuality,
             outputRoute = outputRoute,
         )
             if (look.playerShowDragHandle) {

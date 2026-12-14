@@ -15,6 +15,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import com.tanos.inami.designsystem.theme.LocalUntintedColorScheme
+import com.tanos.inami.designsystem.theme.LocalPlayerCoverTint
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
@@ -33,6 +39,8 @@ fun InamiTheme(
     settings: AppSettings,
     presets: Map<ThemePresetId, ResolvedThemePreset> = ThemePresets.builtIns,
     applySystemBarIcons: Boolean = true,
+    coverTintedSurfaces: Boolean = false,
+    coverTintPlayer: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val darkTheme = when (settings.themeMode) {
@@ -58,6 +66,8 @@ fun InamiTheme(
             animationSpeed = settings.animationSpeed,
             reducedMotion = rememberReducedMotion(settings.reduceMotion),
             applySystemBarIcons = applySystemBarIcons,
+            coverTintedSurfaces = coverTintedSurfaces,
+            coverTintPlayer = coverTintPlayer,
             content = content,
         )
     }
@@ -95,6 +105,8 @@ fun InamiTheme(
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     reducedMotion: Boolean = false,
     applySystemBarIcons: Boolean = true,
+    coverTintedSurfaces: Boolean = false,
+    coverTintPlayer: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val wantDynamic = useDynamicColor && preset.seedColor == null && isDynamicColorSupported
@@ -110,12 +122,32 @@ fun InamiTheme(
         }
         if (darkTheme && amoledDark) ThemePresets.toAmoled(baseScheme) else baseScheme
     }
-    val colorScheme = animateColorScheme(targetScheme, durationMillis = schemeTransitionMillis(animationSpeed))
+    val untintedScheme = animateColorScheme(targetScheme, durationMillis = schemeTransitionMillis(animationSpeed))
+    val tintSpec: FiniteAnimationSpec<Float> = when {
+        animationSpeed == AnimationSpeed.NONE -> snap()
+        reducedMotion -> MotionScheme.standard().slowEffectsSpec()
+        else -> MotionScheme.expressive().slowEffectsSpec()
+    }
+    val tintStrength by animateFloatAsState(if (coverTintedSurfaces) 1f else 0f, tintSpec, label = "coverTint")
+    val playerTintStrength by animateFloatAsState(
+        if (coverTintedSurfaces && coverTintPlayer) 1f else 0f,
+        tintSpec,
+        label = "playerCoverTint",
+    )
+    val colorScheme = if (tintStrength == 0f) {
+        untintedScheme
+    } else {
+        remember(untintedScheme, tintStrength, darkTheme) {
+            ThemePresets.toCoverTinted(untintedScheme, darkTheme, tintStrength)
+        }
+    }
 
     if (applySystemBarIcons) ApplySystemBarIcons(darkTheme)
 
     CompositionLocalProvider(
         LocalThemePreset provides preset,
+        LocalUntintedColorScheme provides untintedScheme,
+        LocalPlayerCoverTint provides playerTintStrength,
         LocalHapticController provides hapticController,
         LocalAnimationSpeed provides animationSpeed,
         LocalReducedMotion provides reducedMotion,

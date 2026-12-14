@@ -74,7 +74,9 @@ fun InamiAppContent(
 
     val themedSettings = settings.copy(customSeedColor = effectiveSeed)
 
-    InamiTheme(settings = themedSettings) {
+    InamiTheme(settings = themedSettings, coverTintedSurfaces = applyAlbumColor && settings.coverTintedBackgrounds,
+        coverTintPlayer = settings.coverTintedPlayer,
+    ) {
         SmoothThemeTransition(
             transitionKey = listOf(
                 themedSettings.themeMode,

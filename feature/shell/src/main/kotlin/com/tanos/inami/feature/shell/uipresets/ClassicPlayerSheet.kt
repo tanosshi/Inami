@@ -192,8 +192,8 @@ fun ClassicPlayerSheet(
         } else {
             LaunchedEffect(Unit) { sheet = ClassicSheet.NONE }
         }
-        ClassicSheet.PLAYLIST -> if (song != null && song.source != SongSource.STREAM) {
-            ClassicPlaylistPicker(song, onDismiss = { sheet = ClassicSheet.NONE })
+        ClassicSheet.PLAYLIST -> if (song != null) {
+            PresetPlaylistPicker(song, onDismiss = { sheet = ClassicSheet.NONE })
         } else {
             LaunchedEffect(Unit) { sheet = ClassicSheet.NONE }
         }
@@ -237,23 +237,23 @@ private fun ClassicArtworkColors(enabled: Boolean, content: @Composable () -> Un
 }
 
 @Composable
-private fun ClassicPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: SongActionsViewModel = hiltViewModel()) {
+internal fun PresetPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: SongActionsViewModel = hiltViewModel()) {
     val playlists by viewModel.playlists.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
     PlaylistPickerSheet(
         items = remember(playlists) {
-            playlists.map { playlist ->
+            playlists.filterNot { it.isSmart }.map { playlist ->
                 PlaylistPickerItem(
                     id = playlist.id.toString(),
                     title = playlist.name,
-                    supportingText = "${playlist.trackCount} songs",
+                    supportingText = if (playlist.trackCount == 1) "1 song" else "${playlist.trackCount} songs",
                     artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
                 )
             }
         },
         onSelect = { item ->
             haptic.quickClick()
-            viewModel.addToPlaylist(song.id, item.id.toLong())
+            viewModel.addToPlaylist(song, item.id.toLong())
             onDismiss()
         },
         onDismiss = onDismiss,
@@ -384,7 +384,7 @@ fun ClassicPlayerSheetContent(
                 trackButton = style.trackButton,
                 liked = state.isLiked,
                 likeEnabled = song != null && policy.favoritesEditing,
-                addToPlaylistEnabled = song != null && song.source != SongSource.STREAM && policy.playlistEditing,
+                addToPlaylistEnabled = song != null && policy.playlistEditing,
                 onToggleLike = onToggleLike,
                 onAddToPlaylist = onAddToPlaylist,
                 suggestionAdd = state.suggestionAdd,

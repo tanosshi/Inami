@@ -86,16 +86,12 @@ import com.tanos.inami.feature.player.QueueSheet
 import com.tanos.inami.feature.player.PlaybackProgressBar
 import com.tanos.inami.feature.player.blocksPlayerDrag
 import com.tanos.inami.feature.player.style.PlayerVolumeBar
-import com.tanos.inami.feature.library.browse.SongActionsViewModel
-import com.tanos.inami.feature.library.playlist.PlaylistPickerItem
-import com.tanos.inami.feature.library.playlist.PlaylistPickerSheet
 import com.tanos.inami.app.LocalBackendUiPolicy
 import com.tanos.inami.feature.shell.R
 import com.tanos.inami.model.RepeatMode
 import com.tanos.inami.model.ProgressBarStateStyles
 import com.tanos.inami.model.ProgressBarStyle
 import com.tanos.inami.model.Song
-import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.visualNextSong
 import com.tanos.inami.model.visualPreviousSong
 import androidx.compose.ui.tooling.preview.Preview
@@ -111,6 +107,7 @@ import com.tanos.inami.designsystem.LocalHapticController
 
 @Composable
 internal fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, onDismiss: () -> Unit) {
+    val queueSaveState by viewModel.queueSaveState.collectAsStateWithLifecycle()
     QueueSheet(
         state = state,
         onDismiss = onDismiss,
@@ -122,6 +119,9 @@ internal fun PresetQueueSheet(state: PlayerUiState, viewModel: PlayerViewModel, 
         onKeepPlaying = viewModel::dismissSongRadio,
         onToggleShuffle = viewModel::toggleShuffle,
         onCycleRepeat = viewModel::cycleRepeatMode,
+        saveState = queueSaveState,
+        onSaveQueue = viewModel::saveQueueAsPlaylist,
+        onQueueSaveFailureSeen = viewModel::clearQueueSaveFailure,
     )
 }
 
@@ -514,7 +514,7 @@ fun DiscodPlayerSheetContent(
                 val policy = LocalBackendUiPolicy.current
                 IconButton(
                     onClick = { haptic.quickClick(); playlistOpen = true },
-                    enabled = song != null && song.source != SongSource.STREAM && policy.playlistEditing,
+                    enabled = song != null && policy.playlistEditing,
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
@@ -603,7 +603,7 @@ fun DiscodPlayerSheetContent(
 }
 
     if (playlistOpen && song != null) {
-        DiscodPlaylistPicker(song = song, onDismiss = { playlistOpen = false })
+        PresetPlaylistPicker(song = song, onDismiss = { playlistOpen = false })
     }
 }
 
@@ -668,31 +668,6 @@ private fun DiscodVolumePopup(onDismiss: () -> Unit) {
             )
         }
     }
-}
-
-/** The same add-to-playlist picker the other player screens open. */
-@Composable
-private fun DiscodPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: SongActionsViewModel = hiltViewModel()) {
-    val playlists by viewModel.playlists.collectAsStateWithLifecycle()
-    val haptic = LocalHapticController.current
-    PlaylistPickerSheet(
-        items = remember(playlists) {
-            playlists.map { playlist ->
-                PlaylistPickerItem(
-                    id = playlist.id.toString(),
-                    title = playlist.name,
-                    supportingText = "${playlist.trackCount} songs",
-                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
-                )
-            }
-        },
-        onSelect = { item ->
-            haptic.quickClick()
-            viewModel.addToPlaylist(song.id, item.id.toLong())
-            onDismiss()
-        },
-        onDismiss = onDismiss,
-    )
 }
 
 

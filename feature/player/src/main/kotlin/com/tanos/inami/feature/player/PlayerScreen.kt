@@ -96,6 +96,7 @@ fun PlayerScreen(
 ) {
     val playerState by viewModel.screenState.collectAsStateWithLifecycle()
     val ambience by ambienceViewModel.state.collectAsStateWithLifecycle()
+    val queueSaveState by viewModel.queueSaveState.collectAsStateWithLifecycle()
     val uiState = remember(playerState, ambience.isOn) { playerState.copy(ambienceOn = ambience.isOn) }
     val positionMs = viewModel.positionMs.collectAsStateWithLifecycle()
     val palette by appearanceViewModel.palette.collectAsStateWithLifecycle()
@@ -115,8 +116,6 @@ fun PlayerScreen(
     }
     LaunchedEffect(showSleepSheet) { if (showSleepSheet) haptic.elasticBounce() }
     LaunchedEffect(showQueueSheet) { if (showQueueSheet) haptic.screenTransition() }
-    val beatGrid by viewModel.beatGrid.collectAsStateWithLifecycle()
-    BeatHaptics(grid = beatGrid, livePositionMs = viewModel::livePositionMs)
 
     CompositionLocalProvider(
         LocalPlaybackPositionMs provides positionMs,
@@ -220,6 +219,9 @@ fun PlayerScreen(
             onKeepPlaying = viewModel::dismissSongRadio,
             onToggleShuffle = viewModel::toggleShuffle,
             onCycleRepeat = viewModel::cycleRepeatMode,
+            saveState = queueSaveState,
+            onSaveQueue = viewModel::saveQueueAsPlaylist,
+            onQueueSaveFailureSeen = viewModel::clearQueueSaveFailure,
         )
     }
 }
