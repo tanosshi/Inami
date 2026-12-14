@@ -116,7 +116,7 @@ interface SongDao {
 
     @Query(
         """
-        SELECT s.* FROM songs s
+        SELECT DISTINCT s.* FROM songs s
         JOIN song_genres sg ON sg.songId = s.id
         JOIN genres g ON g.id = sg.genreId
         WHERE g.name = (SELECT name FROM genres WHERE id = :genreId) COLLATE NOCASE
@@ -125,6 +125,15 @@ interface SongDao {
         """,
     )
     fun observeByGenre(genreId: Long): Flow<List<SongEntity>>
+
+    @Query(
+        """
+        SELECT id, mediaUri FROM songs s
+        WHERE s.isDeleted = 0 AND s.mediaUri LIKE 'content://media/%'
+          AND NOT EXISTS (SELECT 1 FROM song_genres sg WHERE sg.songId = s.id)
+        """,
+    )
+    suspend fun untaggedMediaStoreSongs(): List<SongMediaUri>
 
 
     @RawQuery(
@@ -267,3 +276,5 @@ data class RemoteHostSongRow(
     val lastPlayedSec: Long?,
 )
 data class RemoteHostGenreLink(val songId: Long, val genreId: Long, val name: String)
+
+data class SongMediaUri(val id: Long, val mediaUri: String)

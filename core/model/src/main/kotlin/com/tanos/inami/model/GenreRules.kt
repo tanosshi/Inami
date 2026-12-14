@@ -11,9 +11,16 @@ object GenreRules {
     private val nonAlphanumeric = Regex("[^\\p{L}\\p{N}]+")
     private val repeatedLetter = Regex("(\\p{L})\\1{2,}", RegexOption.IGNORE_CASE)
     private val whitespace = Regex("\\s+")
+    private val latinMarks = Regex("\\p{InCombiningDiacriticalMarks}+")
+    private val unprintable = Regex("[\\p{Cc}\\p{Cf}\\p{Co}\\p{Cn}\\p{Cs}\\uFFFD]")
 
     /** Not genres, whatever the tag says. */
-    private val notGenres = setOf("music", "musica", "musik", "genre", "genres", "unknown", "unknowngenre", "none", "nogenre")
+    private val notGenres = setOf(
+        "music", "musica", "musik", "musique", "muziek", "genre", "genres", "unknown", "unknowngenre", "none", "nogenre",
+        "other", "others", "misc", "miscellaneous", "various", "variousartists", "default", "untitled",
+        "peopleblogs", "entertainment", "filmanimation", "comedy", "education", "howtostyle", "newspolitics",
+        "nonprofitsactivism", "petsanimals", "sciencetechnology", "sports", "travelevents", "autosvehicles", "gaming",
+    )
 
     /** One display name per genre; keys are [key]s. */
     private val canonicalNames: Map<String, String> = buildMap {
@@ -37,6 +44,37 @@ object GenreRules {
         put("postpunk", "Post-Punk")
         put("triphop", "Trip-Hop")
         put("vaporwave", "Vaporwave")
+        listOf(
+            "alternative", "alternatif", "alternativ", "alternativa", "alternativo", "alternativeindie",
+            "alternativeandindie", "alternativeenindie", "alternatifetinde", "alternativoeindie", "alternativaeindie",
+            "alternativoindie", "alternativaindie", "indiealternative", "alternativeundindie", "alternativeenindiemuziek",
+        ).forEach { put(it, "Alternative") }
+        listOf("electronique", "elektronisch", "elektronische", "elektronik", "elettronica", "eletronica", "electronicadance")
+            .forEach { put(it, "Electronic") }
+        listOf(
+            "soundtrack", "soundtracks", "originalsoundtrack", "ost", "score", "scores", "filmscore", "filmscores",
+            "films", "film", "filmmusic", "filmmuziek", "filmmusik", "movie", "movies", "moviesoundtrack",
+            "stagescreen", "bandeoriginale", "bandeoriginaledefilm", "bandesoriginales", "bandasonora", "colonnasonora",
+            "trilhasonora", "musiquedefilm",
+        ).forEach { put(it, "Soundtrack") }
+        listOf(
+            "videogamemusic", "videogame", "videogames", "games", "game", "gamemusic", "gamesoundtrack", "vgm",
+            "musiquedejeuxvideo", "jeuxvideo", "videospellen", "videospielmusik",
+        ).forEach { put(it, "Video Game Music") }
+        listOf("classique", "musiqueclassique", "klassiek", "klassieke", "klassik", "klassisk", "clasica", "classica", "classico")
+            .forEach { put(it, "Classical") }
+        listOf("rbsoul", "rnbsoul", "soulrb", "rhythmandbluessoul").forEach { put(it, "R&B") }
+        listOf(
+            "asian", "asianmusic", "aziatischemuziek", "aziatisch", "musiqueasiatique", "asiatischemusik",
+            "musicaasiatica", "asia",
+        ).forEach { put(it, "Asian Music") }
+        listOf("world", "worldmusic", "wereldmuziek", "musiquesdumonde", "musiquedumonde", "weltmusik", "musicadelmundo")
+            .forEach { put(it, "World") }
+        listOf("hiphoprap", "rapethiphop", "raphiphop", "hiphopenrap", "hiphopundrap").forEach { put(it, "Hip-Hop") }
+        listOf("dancemuziek", "danse").forEach { put(it, "Dance") }
+        listOf("singersongwriter", "auteurcompositeur", "auteurcompositeurinterprete", "cantautor", "cantautore", "liedermacher")
+            .forEach { put(it, "Singer-Songwriter") }
+        listOf("anime", "animemusic", "animesong", "animesongs", "animesoundtrack").forEach { put(it, "Anime") }
     }
 
     /**
@@ -51,18 +89,20 @@ object GenreRules {
     )
 
     /** Spellings of one genre share this: lowercase letters and digits only. */
-    fun key(name: String): String =
-        Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(nonAlphanumeric, "")
+    fun key(name: String): String {
+        val unaccented = Normalizer.normalize(name, Normalizer.Form.NFKD).replace(latinMarks, "")
+        return Normalizer.normalize(unaccented, Normalizer.Form.NFC).lowercase(Locale.ROOT).replace(nonAlphanumeric, "")
+    }
 
     /** Lowercase words of an artist name or genre, for matching one inside the other. */
     fun words(name: String): String =
         Normalizer.normalize(name, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace(nonAlphanumeric, " ").trim()
 
-    /** The name this genre is stored and shown under, or null when the tag is not a genre at all. */
     fun canonical(name: String): String? {
         val trimmed = name.trim().replace(whitespace, " ")
+        if (trimmed.length > MAX_LENGTH || unprintable.containsMatchIn(trimmed)) return null
         val key = key(trimmed)
-        if (key.isEmpty() || key in notGenres || repeatedLetter.containsMatchIn(trimmed)) return null
+        if (key in notGenres || key.count(Char::isLetter) < MIN_LETTERS || repeatedLetter.containsMatchIn(trimmed)) return null
         return canonicalNames[key] ?: trimmed
     }
 
@@ -82,4 +122,6 @@ object GenreRules {
     }
 
     private const val MIN_ARTIST_KEY = 3
+    private const val MIN_LETTERS = 2
+    private const val MAX_LENGTH = 48
 }

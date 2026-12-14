@@ -96,6 +96,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
@@ -112,7 +113,17 @@ sealed interface GenreDetailEvent {
     data class Message(val text: String) : GenreDetailEvent
 }
 
+/**
+ * One genre's songs. Every genre entry on the back stack shares this view model, so each screen keeps only the
+ * emissions tagged with its own [genreId]; otherwise the previous genre's list shows until the new query lands.
+ */
+data class GenreTracks(
+    val genreId: Long? = null,
+    val state: UiState<List<Song>> = UiState.Loading,
+)
+
 data class GenreOnlineSections(
+    val genreId: Long? = null,
     val personal: UiState<LastFmTagTaste> = UiState.Loading,
     val popular: UiState<List<LastFmTrackPlayCount>> = UiState.Loading,
 )
@@ -141,23 +152,23 @@ class GenreDetailViewModel @Inject constructor(
         retries.value++
     }
 
-    val tracks: StateFlow<UiState<List<Song>>> =
+    val tracks: StateFlow<GenreTracks> =
         genre.filterNotNull()
             .flatMapLatest { key ->
                 if (isExternalGenre(key.id)) {
-                    flowOf(UiState.Empty)
+                    flowOf(GenreTracks(key.id, UiState.Empty))
                 } else {
                     musicRepository.observeGenreTracks(key.id)
-                        .map { it.toUiState() }
+                        .map<List<Song>, UiState<List<Song>>> { it.toUiState() }
                         .catch { emit(UiState.Error(it.userMessage ?: "Failed to load genre")) }
+                        .map { GenreTracks(key.id, it) }
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenreTracks())
 
     private val externalKeys = combine(genre.filterNotNull(), retries) { key, _ -> key }
 
-    private val personal: Flow<UiState<LastFmTagTaste>> = externalKeys.flatMapLatest { key ->
-        if (!isExternalGenre(key.id)) return@flatMapLatest flowOf(UiState.Empty)
+    private fun personal(key: GenreKey): Flow<UiState<LastFmTagTaste>> =
         flow {
             emit(UiState.Loading)
             val repository = lastFmRepository.await()
@@ -173,20 +184,18 @@ class GenreDetailViewModel @Inject constructor(
                 )
             }
         }.catch { emit(UiState.Error(it.userMessage ?: "Couldn't load your Last.fm listening")) }
-    }
 
-    private val popular: Flow<UiState<List<LastFmTrackPlayCount>>> = externalKeys.flatMapLatest { key ->
-        if (!isExternalGenre(key.id)) return@flatMapLatest flowOf(UiState.Empty)
+    private fun popular(key: GenreKey): Flow<UiState<List<LastFmTrackPlayCount>>> =
         flow {
             emit(UiState.Loading)
             val repository = lastFmRepository.await()
             val top = repository.tagTopTracks(key.name, LAST_FM_TAG_LIMIT)
             if (top.isEmpty()) emit(UiState.Empty) else emitAll(repository.coveredTracks(top).map { it.toUiState() })
         }.catch { emit(UiState.Error(it.userMessage ?: "Couldn't reach Last.fm")) }
-    }
 
-    val online: StateFlow<GenreOnlineSections> =
-        combine(personal, popular) { mine, chart ->
+    val online: StateFlow<GenreOnlineSections> = externalKeys.flatMapLatest { key ->
+        if (!isExternalGenre(key.id)) return@flatMapLatest flowOf(GenreOnlineSections(key.id, UiState.Empty, UiState.Empty))
+        combine(personal(key), popular(key)) { mine, chart ->
             val owned = (mine as? UiState.Content)?.data?.let { taste ->
                 (taste.scrobbledTracks + taste.artistPicks).mapTo(HashSet()) { it.key() }
             }.orEmpty()
@@ -195,8 +204,9 @@ class GenreDetailViewModel @Inject constructor(
             } else {
                 chart
             }
-            GenreOnlineSections(mine, dedupedChart)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenreOnlineSections())
+            GenreOnlineSections(key.id, mine, dedupedChart)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GenreOnlineSections())
 
     fun play(track: LastFmTrackPlayCount) {
         if (resolvingKey.value != null) return
@@ -263,7 +273,8 @@ fun GenreDetailScreen(
         )
         if (external) {
             val canStream = LocalProviders.current.supports(ProviderCapability.STREAM)
-            val sections by viewModel.online.collectAsStateWithLifecycle()
+            val sectionsFlow = remember(viewModel, genreId) { viewModel.online.filter { it.genreId == genreId } }
+            val sections by sectionsFlow.collectAsStateWithLifecycle(GenreOnlineSections(genreId))
             val resolving by viewModel.resolvingKey.collectAsStateWithLifecycle()
             LazyColumn(state = listState, modifier = listModifier, contentPadding = listContentPadding) {
                 item(key = "hero") {
@@ -276,7 +287,10 @@ fun GenreDetailScreen(
                 onlineSections(sections, genreName, resolving, viewModel::play, viewModel::retry)
             }
         } else {
-            val state by viewModel.tracks.collectAsStateWithLifecycle()
+            val tracksFlow = remember(viewModel, genreId) {
+                viewModel.tracks.filter { it.genreId == genreId }.map { it.state }
+            }
+            val state by tracksFlow.collectAsStateWithLifecycle<UiState<List<Song>>>(UiState.Loading)
             LibraryStateHost(
                 state = state,
                 emptyMessage = "No tracks in this genre",

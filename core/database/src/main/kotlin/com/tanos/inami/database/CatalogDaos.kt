@@ -254,9 +254,13 @@ interface GenreDao {
     @Query("DELETE FROM genres WHERE id = :genreId")
     suspend fun deleteGenre(genreId: Long)
 
+    @Query("DELETE FROM genres WHERE NOT EXISTS (SELECT 1 FROM song_genres sg WHERE sg.genreId = genres.id)")
+    suspend fun deleteUnused(): Int
+
     /** Moves every song of one genre onto another, then drops the first. */
     @Transaction
     suspend fun merge(fromGenreId: Long, toGenreId: Long) {
+        if (fromGenreId == toGenreId) return
         copyLinks(fromGenreId, toGenreId)
         deleteLinks(fromGenreId)
         deleteGenre(fromGenreId)
