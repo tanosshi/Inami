@@ -120,9 +120,16 @@ internal fun RichCommentText(
     maxLines: Int = Int.MAX_VALUE,
 ) {
     val parsed = remember(text) { parseCommentText(text) }
-    val linkColor = MaterialTheme.colorScheme.primary
+    val colors = MaterialTheme.colorScheme
     val haptic = LocalHapticController.current
-    val annotated = remember(parsed, linkColor) { parsed.toAnnotatedString(linkColor) }
+    val tagStyle = remember(colors.tertiaryContainer, colors.onTertiaryContainer) {
+        SpanStyle(
+            color = colors.onTertiaryContainer,
+            background = colors.tertiaryContainer,
+            fontWeight = FontWeight.SemiBold,
+        )
+    }
+    val annotated = remember(parsed, tagStyle) { parsed.toAnnotatedString(tagStyle) }
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     val timestampModifier = if (parsed.timestamps.isEmpty()) {
         modifier
@@ -166,7 +173,7 @@ private fun updateSpan(
     }
 }
 
-private fun ParsedCommentText.toAnnotatedString(linkColor: Color): AnnotatedString = buildAnnotatedString {
+private fun ParsedCommentText.toAnnotatedString(timestampStyle: SpanStyle): AnnotatedString = buildAnnotatedString {
     append(text)
     spans.forEach { span ->
         val style = when (span.style) {
@@ -177,15 +184,7 @@ private fun ParsedCommentText.toAnnotatedString(linkColor: Color): AnnotatedStri
         addStyle(style, span.start, span.end)
     }
     timestamps.forEach { timestamp ->
-        addStyle(
-            SpanStyle(
-                color = linkColor,
-                fontWeight = FontWeight.SemiBold,
-                textDecoration = TextDecoration.Underline,
-            ),
-            timestamp.start,
-            timestamp.end,
-        )
+        addStyle(timestampStyle, timestamp.start, timestamp.end)
     }
 }
 
@@ -193,8 +192,23 @@ private fun anchorPositionMs(attributes: String): Long? {
     val hrefMatch = HREF_ATTRIBUTE.find(attributes) ?: return null
     val href = hrefMatch.groupValues.drop(1).firstOrNull(String::isNotEmpty) ?: return null
     val normalized = decodeCommentEntities(href)
-    val seconds = ANCHOR_SECONDS.find(normalized)?.groupValues?.get(1)?.toLongOrNull() ?: return null
-    return seconds.takeIf { it <= Long.MAX_VALUE / 1_000L }?.times(1_000L)
+    val value = ANCHOR_SECONDS.find(normalized)?.groupValues?.get(1) ?: return null
+    return anchorSeconds(value)?.takeIf { it <= Long.MAX_VALUE / 1_000L }?.times(1_000L)
+}
+
+private fun anchorSeconds(value: String): Long? {
+    var total = 0L
+    var matched = false
+    ANCHOR_PART.findAll(value).forEach { part ->
+        val amount = part.groupValues[1].toLongOrNull() ?: return null
+        total += when (part.groupValues[2].lowercase()) {
+            "h" -> amount * 3_600L
+            "m" -> amount * 60L
+            else -> amount
+        }
+        matched = true
+    }
+    return total.takeIf { matched }
 }
 
 private fun timestampPositionMs(match: MatchResult): Long? {
@@ -225,5 +239,6 @@ private fun decodeCommentEntities(value: String): String = COMMENT_ENTITY.replac
 private val COMMENT_TAG = Regex("""<\s*(/?)\s*([a-zA-Z][\w-]*)([^>]*)>""")
 private val COMMENT_ENTITY = Regex("""&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos);""", RegexOption.IGNORE_CASE)
 private val HREF_ATTRIBUTE = Regex("""\bhref\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))""", RegexOption.IGNORE_CASE)
-private val ANCHOR_SECONDS = Regex("""(?:[?&#]t=)(\d+)s?(?:[&#]|$)""", RegexOption.IGNORE_CASE)
+private val ANCHOR_SECONDS = Regex("""(?:[?&#]t=)([0-9hms]+)(?:[&#]|$)""", RegexOption.IGNORE_CASE)
+private val ANCHOR_PART = Regex("""(\d+)([hms]?)""", RegexOption.IGNORE_CASE)
 private val PLAIN_TIMESTAMP = Regex("""(?<![\d:])(?:(\d{1,3}):)?([0-5]?\d):([0-5]\d)(?![\d:])""")

@@ -84,9 +84,9 @@ class ShoutboxFetchException(message: String) : Exception(message)
 
 /** Comments people left on Last.fm's song and artist pages; read from the website, so full build only. */
 interface LastFmPageCommentsSource {
-    fun songComments(artist: String, title: String, http: MetadataHttp): ShoutboxFetchResult
+    suspend fun songComments(artist: String, title: String, http: MetadataHttp): ShoutboxFetchResult
 
-    fun artistComments(name: String, http: MetadataHttp): List<EnrichedComment>
+    suspend fun artistComments(name: String, http: MetadataHttp): List<EnrichedComment>
 }
 
 /** Everything the provider modules add to enrichment. The play build passes [None]. */

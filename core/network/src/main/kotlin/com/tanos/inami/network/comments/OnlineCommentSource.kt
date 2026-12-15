@@ -23,6 +23,7 @@ data class OnlineCommentsPage(
     val comments: List<OnlineComment>,
     val commentsDisabled: Boolean,
     val extractionErrors: List<String>,
+    val continuation: String? = null,
 )
 
 /** Comments from one streaming service; contributed by its provider module, so the play build has none. */
@@ -31,5 +32,7 @@ interface OnlineCommentSource {
 
     fun search(query: String, limit: Int): List<OnlineCommentCandidate>
 
-    fun fetchComments(url: String): OnlineCommentsPage
+    fun fetchComments(url: String, maxComments: Int): OnlineCommentsPage
+
+    fun fetchMoreComments(url: String, continuation: String, maxComments: Int): OnlineCommentsPage
 }

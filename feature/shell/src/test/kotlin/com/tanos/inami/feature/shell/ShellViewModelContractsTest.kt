@@ -259,6 +259,36 @@ class ShellViewModelContractsTest {
         assertEquals("Couldn't load comments", viewModel.state.value.error)
     }
 
+    @Test
+    fun `loadMore appends new pages and stops after exhaustion`() = runTest {
+        val first = EnrichedComment("YouTube", "user", "text", "profile", "today")
+        val more = EnrichedComment("YouTube", "user2", "more text", "profile", "today")
+        val repository = mockk<MetadataRepository>()
+        every { repository.observe(any()) } returns kotlinx.coroutines.flow.emptyFlow()
+        coEvery { repository.fetchComments(1, "Artist", "Title", null) } returns listOf(first)
+        coEvery { repository.fetchMoreComments(1, "Artist", "Title", null) } returnsMany
+            listOf(listOf(more), emptyList())
+        val viewModel = YtmCommentsViewModel(repository, mockk<SettingsRepository> {
+            every { observeSettings() } returns flowOf(AppSettings())
+        })
+
+        viewModel.load(1, "Artist", "Title")
+        advanceUntilIdle()
+        assertTrue(viewModel.state.value.hasMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(2, viewModel.state.value.comments.size)
+        assertFalse(viewModel.state.value.loadingMore)
+        assertTrue(viewModel.state.value.hasMore)
+
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertFalse(viewModel.state.value.hasMore)
+        assertEquals(2, viewModel.state.value.comments.size)
+        coVerify(exactly = 2) { repository.fetchMoreComments(1, "Artist", "Title", null) }
+    }
+
     private fun song(id: Long) = Song(
         id = id,
         title = "Song $id",

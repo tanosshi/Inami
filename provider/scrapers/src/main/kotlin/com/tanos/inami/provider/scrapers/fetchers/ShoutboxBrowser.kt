@@ -1,0 +1,151 @@
+package com.tanos.inami.provider.scrapers.fetchers
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.os.SystemClock
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import kotlin.coroutines.resume
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+import org.json.JSONTokener
+
+internal data class RawShout(val user: String, val text: String, val avatar: String, val date: String)
+
+internal sealed interface BrowserShoutbox {
+    data class Shouts(val shouts: List<RawShout>) : BrowserShoutbox
+    data object NotFound : BrowserShoutbox
+    data object RateLimited : BrowserShoutbox
+    data class Failed(val reason: String) : BrowserShoutbox
+}
+
+internal fun interface ShoutboxBrowser {
+    suspend fun read(url: String): BrowserShoutbox
+}
+
+internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBrowser {
+    private val mutex = Mutex()
+    private var lastLoadEndMs = Long.MIN_VALUE / 2
+
+    override suspend fun read(url: String): BrowserShoutbox = mutex.withLock {
+        val wait = lastLoadEndMs + MIN_INTERVAL_MS - SystemClock.elapsedRealtime()
+        if (wait > 0) delay(wait)
+        try {
+            withContext(Dispatchers.Main) {
+                withTimeoutOrNull(LOAD_TIMEOUT_MS) { readOnMain(url) }
+                    ?: BrowserShoutbox.Failed("Last.fm browser check timed out")
+            }
+        } finally {
+            lastLoadEndMs = SystemClock.elapsedRealtime()
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun readOnMain(url: String): BrowserShoutbox {
+        val webView = try {
+            WebView(context.applicationContext)
+        } catch (error: RuntimeException) {
+            return BrowserShoutbox.Failed("WebView unavailable: ${error.message ?: error.javaClass.simpleName}")
+        }
+        val frame = MainFrameState()
+        try {
+            webView.settings.apply {
+                javaScriptEnabled = true
+                domStorageEnabled = true
+                loadsImagesAutomatically = false
+                blockNetworkImage = true
+            }
+            webView.webViewClient = object : WebViewClient() {
+                override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                    if (request.isForMainFrame) frame.httpStatus = response.statusCode
+                }
+
+                override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                    if (request.isForMainFrame) frame.error = error.description?.toString().orEmpty().ifBlank { "network error" }
+                }
+            }
+            webView.loadUrl(url)
+            var unrecognized = 0
+            while (true) {
+                delay(POLL_MS)
+                frame.error?.let { return BrowserShoutbox.Failed("Last.fm page failed: $it") }
+                when (frame.httpStatus) {
+                    404 -> return BrowserShoutbox.NotFound
+                    429 -> return BrowserShoutbox.RateLimited
+                }
+                val snapshot = webView.evaluate(SNAPSHOT_SCRIPT)?.let(::JSONObject) ?: continue
+                when (snapshot.optString("s")) {
+                    "limited" -> return BrowserShoutbox.RateLimited
+                    "ok" -> return BrowserShoutbox.Shouts(snapshot.shouts())
+                    "other" -> if (++unrecognized >= UNRECOGNIZED_POLLS) {
+                        return BrowserShoutbox.Failed("unrecognized Last.fm page \"${snapshot.optString("t")}\"")
+                    }
+                    else -> unrecognized = 0
+                }
+            }
+        } finally {
+            webView.stopLoading()
+            webView.destroy()
+        }
+    }
+
+    private suspend fun WebView.evaluate(script: String): String? = suspendCancellableCoroutine { continuation ->
+        evaluateJavascript(script) { raw ->
+            continuation.resume(runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull())
+        }
+    }
+
+    private fun JSONObject.shouts(): List<RawShout> {
+        val items = optJSONArray("items") ?: return emptyList()
+        return (0 until items.length()).mapNotNull { index ->
+            items.optJSONObject(index)?.let {
+                RawShout(it.optString("u"), it.optString("t"), it.optString("a"), it.optString("d"))
+            }
+        }
+    }
+
+    private class MainFrameState {
+        @Volatile var httpStatus: Int? = null
+        @Volatile var error: String? = null
+    }
+
+    private companion object {
+        const val MIN_INTERVAL_MS = 4_000L
+        const val LOAD_TIMEOUT_MS = 25_000L
+        const val POLL_MS = 400L
+        const val UNRECOGNIZED_POLLS = 5
+
+        val SNAPSHOT_SCRIPT = """
+            (function () {
+              var d = document;
+              if (d.readyState !== 'complete' || d.title === 'Client Challenge' ||
+                  d.querySelector('script[src*="/_fs-ch-"]')) return JSON.stringify({ s: 'wait' });
+              if (/rate limited/i.test(d.title)) return JSON.stringify({ s: 'limited' });
+              var items = d.querySelectorAll('li.shout-list-item'), out = [];
+              for (var i = 0; i < items.length; i++) {
+                var li = items[i], user = li.querySelector('.link-block-target'), body = li.querySelector('.shout-body'),
+                    avatar = li.querySelector('img[src*="avatar"]'), time = li.querySelector('time[datetime]');
+                out.push({
+                  u: user ? user.textContent.trim() : '',
+                  t: body ? (body.innerText || body.textContent || '') : '',
+                  a: avatar ? avatar.getAttribute('src') || '' : '',
+                  d: time ? time.getAttribute('datetime') || '' : ''
+                });
+              }
+              var text = d.body ? d.body.textContent : '';
+              var known = items.length > 0 || !!d.querySelector('.shout-list, .shoutbox-empty') ||
+                  /no shouts yet|aren.t any shouts/i.test(text);
+              return JSON.stringify({ s: known ? 'ok' : 'other', t: d.title, items: out });
+            })()
+        """.trimIndent()
+    }
+}

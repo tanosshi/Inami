@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,6 +141,19 @@ internal fun DefaultCommentsOverlay(
     }
     val listState = rememberLazyListState()
     LaunchedEffect(provider, momentsOnly, order) { listState.scrollToItem(0) }
+
+    val nearEnd by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= info.totalItemsCount - 6
+        }
+    }
+    LaunchedEffect(nearEnd, commentsState.hasMore) {
+        if (nearEnd && commentsState.hasMore && !commentsState.loading && !commentsState.loadingMore) {
+            commentsViewModel.loadMore()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -228,6 +242,13 @@ internal fun DefaultCommentsOverlay(
                             onTimestampClick = { haptic.quickClick(); playerViewModel.seekTo(it) },
                             modifier = Modifier.animateItem(),
                         )
+                    }
+                    if (commentsState.loadingMore) {
+                        item(key = "loading-more", contentType = "loading-more") {
+                            Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
+                                LoadingIndicator(Modifier.size(48.dp))
+                            }
+                        }
                     }
                 }
             }
@@ -515,6 +536,9 @@ private fun CommentAvatar(comment: EnrichedComment, showProfilePicture: Boolean)
 }
 
 private fun formatPosition(ms: Long): String {
-    val seconds = ms / 1_000L
-    return "%d:%02d".format(seconds / 60, seconds % 60)
+    val total = (ms / 1_000L).coerceAtLeast(0L)
+    val hours = total / 3_600L
+    val minutes = (total % 3_600L) / 60L
+    val seconds = total % 60L
+    return if (hours > 0L) "%d:%02d:%02d".format(hours, minutes, seconds) else "%d:%02d".format(minutes, seconds)
 }

@@ -142,6 +142,15 @@ class MetadataFetcher(
         enabledOptions: Set<MetadataEnricherOption>? = null,
     ): kotlinx.coroutines.flow.Flow<CommunityCommentsFetchResult> = commentsFetcher.fetchIncremental(artist, title, sourceUrl, allowedOrAll(enabledOptions))
 
+    suspend fun fetchMoreComments(
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+        enabledOptions: Set<MetadataEnricherOption>? = null,
+    ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
+        commentsFetcher.loadMore(artist, title, sourceUrl, allowedOrAll(enabledOptions))
+    }
+
     suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(Dispatchers.IO) {
             extensions.pageComments?.artistComments(name, http).orEmpty()

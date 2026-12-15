@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.scrapers
 
+import android.content.Context
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.tanos.inami.provider.scrapers.fetchers.AppleMusicLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.BandcampArtistImages
 import com.tanos.inami.provider.scrapers.fetchers.BandcampCovers
@@ -17,6 +19,7 @@ import com.tanos.inami.provider.scrapers.fetchers.MusixmatchTranslation
 import com.tanos.inami.provider.scrapers.fetchers.NeteaseLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.QqLyricsSource
 import com.tanos.inami.provider.scrapers.fetchers.ShoutboxCommentsFetcher
+import com.tanos.inami.provider.scrapers.fetchers.WebViewShoutboxBrowser
 import com.tanos.inami.provider.scrapers.fetchers.SoundCloudFollowers
 import com.tanos.inami.provider.scrapers.fetchers.WordSyncedSources
 import com.tanos.inami.data.metadata.sources.AlbumCoverSource
@@ -98,5 +101,7 @@ internal object ScrapersProviderModule {
     fun provideListenerCounts(): ListenerCountSource = SoundCloudFollowers()
 
     @Provides
-    fun provideLastFmPageComments(): LastFmPageCommentsSource = ShoutboxCommentsFetcher()
+    @Singleton
+    fun provideLastFmPageComments(@ApplicationContext context: Context): LastFmPageCommentsSource =
+        ShoutboxCommentsFetcher(WebViewShoutboxBrowser(context))
 }

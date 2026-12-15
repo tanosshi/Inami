@@ -10,6 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Ignore
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 
 class ShoutboxCommentsFetcherTest {
@@ -55,7 +56,7 @@ class ShoutboxCommentsFetcherTest {
         val artist = System.getProperty("inami.test.artist") ?: DEFAULT_ARTIST
         val song = System.getProperty("inami.test.song") ?: DEFAULT_SONG
 
-        val comments = fetcher.songComments(artist, song, http).also { assertTrue(it.diagnostic, it.completed) }.comments
+        val comments = runBlocking { fetcher.songComments(artist, song, http) }.also { assertTrue(it.diagnostic, it.completed) }.comments
 
         println("Fetched ${comments.size} song comments for $artist - $song")
         comments.take(5).forEachIndexed { index, comment ->
@@ -69,7 +70,7 @@ class ShoutboxCommentsFetcherTest {
     fun `fetches real Lastfm artist shoutbox comments`() {
         val artist = System.getProperty("inami.test.artist") ?: DEFAULT_ARTIST
 
-        val comments = fetcher.artistComments(artist, http)
+        val comments = runBlocking { fetcher.artistComments(artist, http) }
 
         println("Fetched ${comments.size} artist comments for $artist")
         comments.take(5).forEachIndexed { index, comment ->
@@ -163,7 +164,7 @@ class ShoutboxCommentsFetcherTest {
         val requiredArtist = requireNotNull(artist)
         val requiredSong = requireNotNull(song)
 
-        val comments = fetcher.songComments(requiredArtist, requiredSong, http).also { assertTrue(it.diagnostic, it.completed) }.comments
+        val comments = runBlocking { fetcher.songComments(requiredArtist, requiredSong, http) }.also { assertTrue(it.diagnostic, it.completed) }.comments
 
         println("Fetched ${comments.size} song comments for $requiredArtist - $requiredSong")
         comments.take(10).forEachIndexed { index, comment ->
@@ -195,13 +196,82 @@ class ShoutboxCommentsFetcherTest {
                 .build(),
         )
 
-        val result = fetcher.songComments("missing", "track", notFound)
+        val result = runBlocking { fetcher.songComments("missing", "track", notFound) }
 
         assertTrue(result.completed)
         assertTrue(result.notFound)
         assertTrue(result.comments.isEmpty())
     }
+
+    @Test
+    fun `browser check falls back to the browser and skips plain requests afterwards`() {
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val reads = mutableListOf<String>()
+        val fetcher = ShoutboxCommentsFetcher(
+            browser = { url ->
+                reads += url
+                BrowserShoutbox.Shouts(
+                    listOf(
+                        RawShout("listener", "  first line \n\n second\tline ", "https://x/avatar64s/a.png", "2026-01-01"),
+                        RawShout("abc", "too short a name", "", ""),
+                        RawShout("blankbody", "   ", "", ""),
+                    ),
+                )
+            },
+        )
+        val challenged = htmlHttp(calls, CHALLENGE_PAGE)
+
+        val first = runBlocking { fetcher.songComments("Radiohead", "Creep", challenged) }
+        val second = runBlocking { fetcher.artistComments("Radiohead", challenged) }
+
+        assertTrue(first.completed)
+        assertEquals(listOf("first line\nsecond line"), first.comments.map { it.text })
+        assertEquals("https://x/avatar64s/a.png", first.comments.single().profile)
+        assertEquals("https://x/avatar34s/a.png", second.single().profile)
+        assertEquals(1, calls.get())
+        assertEquals(2, reads.size)
+    }
+
+    @Test
+    fun `rate limited browser read is an incomplete fetch`() {
+        val fetcher = ShoutboxCommentsFetcher(browser = { BrowserShoutbox.RateLimited })
+
+        val result = runBlocking {
+            fetcher.songComments("Radiohead", "Creep", htmlHttp(java.util.concurrent.atomic.AtomicInteger(), CHALLENGE_PAGE))
+        }
+
+        assertFalse(result.completed)
+        assertTrue(result.diagnostic.orEmpty().contains("rate-limiting"))
+    }
+
+    @Test
+    fun `browser check without a browser reports it`() {
+        val result = runBlocking {
+            ShoutboxCommentsFetcher().songComments("Radiohead", "Creep", htmlHttp(java.util.concurrent.atomic.AtomicInteger(), CHALLENGE_PAGE))
+        }
+
+        assertFalse(result.completed)
+        assertEquals("Last.fm answered with a browser check", result.diagnostic)
+    }
+
+    private fun htmlHttp(calls: java.util.concurrent.atomic.AtomicInteger, body: String) = MetadataHttp(
+        OkHttpClient.Builder()
+            .addInterceptor(okhttp3.Interceptor { chain ->
+                calls.incrementAndGet()
+                okhttp3.Response.Builder()
+                    .request(chain.request())
+                    .protocol(okhttp3.Protocol.HTTP_1_1)
+                    .code(200)
+                    .message("OK")
+                    .body(body.toResponseBody(null))
+                    .build()
+            })
+            .build(),
+    )
 }
+
+private const val CHALLENGE_PAGE = "<html><head><title>Client Challenge</title>" +
+    "<link href=\"/_fs-ch-1T1wmsGaOgGaSxcX/assets/styles.css\" rel=\"stylesheet\" /></head><body></body></html>"
 
 private fun String.lastFmPathSegment(): String =
     trim().replace(Regex("\\s+"), "+")

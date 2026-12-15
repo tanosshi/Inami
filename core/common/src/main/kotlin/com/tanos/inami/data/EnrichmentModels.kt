@@ -157,6 +157,7 @@ data class CommunityCommentsFetchResult(
     val attempts: List<CommentServiceAttempt> = emptyList(),
     val providerComments: Map<CommentProvider, List<EnrichedComment>> = emptyMap(),
     val isIncremental: Boolean = false,
+    val continuations: Map<CommentProvider, String> = emptyMap(),
 )
 
 enum class CommentProvider {

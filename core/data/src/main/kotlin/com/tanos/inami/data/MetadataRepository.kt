@@ -46,6 +46,13 @@ interface MetadataRepository {
         sourceUrl: String? = null,
     ): List<EnrichedComment>
 
+    suspend fun fetchMoreComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String? = null,
+    ): List<EnrichedComment> = emptyList()
+
     fun fetchCommentsIncremental(
         artist: String,
         title: String,

@@ -337,6 +337,48 @@ internal class MetadataRepositoryImpl @Inject constructor(
         return fetcher.fetchSongCommentsIncremental(artist, title, sourceUrl, options)
     }
 
+    override suspend fun fetchMoreComments(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+    ): List<EnrichedComment> = withContext(ioDispatcher) {
+        val settings = settingsRepository.observeSettings().first()
+        val commentOptions = settings.metadataEnricherOptions
+            .filterTo(mutableSetOf()) { it.name.startsWith("COMMENTS_") }
+        val result = fetcher.fetchMoreComments(artist, title, sourceUrl, commentOptions)
+        if (result.comments.isEmpty()) return@withContext emptyList()
+
+        val deduped = result.comments.distinctBy { comment ->
+            Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+        }
+        if (songId != null && result.providerComments.isNotEmpty()) {
+            val groups = providerCommentGroups(providerCommentsDao.getForSong(songId)).toMutableMap()
+            result.providerComments.forEach { (provider, comments) ->
+                groups[provider] = (groups[provider].orEmpty() + comments).distinctBy { comment ->
+                    Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+                }
+            }
+            persistProviderComments(songId, groups)
+        }
+        val translated = translateCommentsIfEnabled(deduped, settings)
+        if (songId != null && settings.autoTranslateComments) {
+            val targetLanguage = resolveTargetLanguage(
+                settings.translationTargetLanguage,
+                deviceLanguageCode(context),
+            )
+            val cached = dao.get(songId)
+            if (cached?.translatedCommentsLang == targetLanguage && cached.translatedCommentsJson != null) {
+                val merged = (cached.translatedCommentsJson.decodeComments() + translated)
+                    .distinctBy { comment ->
+                        Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+                    }
+                dao.updateCommentTranslation(songId, merged.encodeComments(), targetLanguage)
+            }
+        }
+        translated
+    }
+
     override suspend fun fetchArtistComments(name: String): List<EnrichedComment> =
         withContext(ioDispatcher) {
             val settings = settingsRepository.observeSettings().first()

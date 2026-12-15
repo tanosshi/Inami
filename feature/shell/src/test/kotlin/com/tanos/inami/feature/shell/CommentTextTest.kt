@@ -38,6 +38,16 @@ class CommentTextTest {
     }
 
     @Test
+    fun `anchor timestamp accepts bare, second, minute and hour forms`() {
+        assertEquals(83_000L, onlyTimestamp("<a href=\"https://youtu.be/id?t=83\">go</a>"))
+        assertEquals(83_000L, onlyTimestamp("<a href=\"https://youtu.be/id?t=83s\">go</a>"))
+        assertEquals(83_000L, onlyTimestamp("<a href=\"https://youtu.be/id?t=1m23s\">go</a>"))
+        assertEquals(3_723_000L, onlyTimestamp("<a href=\"https://youtu.be/id?t=1h2m3s\">go</a>"))
+    }
+
+    private fun onlyTimestamp(source: String): Long = parseCommentText(source).timestamps.single().positionMs
+
+    @Test
     fun `unsupported tags are hidden and entities are decoded`() {
         val parsed = parseCommentText("A<br>B <mark>rock &amp; roll</mark> &#33;")
 

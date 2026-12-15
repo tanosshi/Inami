@@ -7,6 +7,7 @@ import com.tanos.inami.data.EnrichedComment
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.data.MetadataRepository
 import com.tanos.inami.data.metadata.CommentsFetchException
+import com.tanos.inami.data.withMomentFromText
 import com.tanos.inami.model.MetadataEnricherOption
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
@@ -23,6 +24,8 @@ data class YtmCommentsUi(
     val loading: Boolean = false,
     val comments: List<EnrichedComment> = emptyList(),
     val error: String? = null,
+    val loadingMore: Boolean = false,
+    val hasMore: Boolean = false,
 )
 
 @HiltViewModel
@@ -31,14 +34,15 @@ class YtmCommentsViewModel @Inject constructor(
     private val settingsRepository: SettingsRepository,
 ) : ViewModel() {
 
+    private data class Request(val songId: Long?, val artist: String, val title: String, val sourceUrl: String?)
+
     private val _state = MutableStateFlow(YtmCommentsUi())
     val state: StateFlow<YtmCommentsUi> = _state.asStateFlow()
-
-    private data class Request(val songId: Long?, val artist: String, val title: String, val sourceUrl: String?)
 
     private var last: Request? = null
     private var observeJob: Job? = null
     private var fetchJob: Job? = null
+    private var loadMoreJob: Job? = null
 
     fun load(songId: Long?, artist: String?, title: String?, sourceUrl: String? = null) {
         val resolvedArtist = artist?.trim().orEmpty()
@@ -60,14 +64,50 @@ class YtmCommentsViewModel @Inject constructor(
         last?.let(::start)
     }
 
+    fun loadMore() {
+        val request = last ?: return
+        val current = _state.value
+        if (current.loading || current.loadingMore || !current.hasMore || current.comments.isEmpty()) return
+        loadMoreJob?.cancel()
+        loadMoreJob = viewModelScope.launch {
+            _state.update { it.copy(loadingMore = true) }
+            try {
+                val more = metadataRepository.fetchMoreComments(
+                    request.songId,
+                    request.artist,
+                    request.title,
+                    request.sourceUrl,
+                )
+                _state.update { state ->
+                    if (more.isEmpty()) {
+                        state.copy(loadingMore = false, hasMore = false)
+                    } else {
+                        state.copy(
+                            loadingMore = false,
+                            comments = mergeComments(state.comments, more),
+                            hasMore = true,
+                        )
+                    }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: CommentsFetchException) {
+                _state.update { it.copy(loadingMore = false, hasMore = false) }
+            } catch (_: Exception) {
+                _state.update { it.copy(loadingMore = false) }
+            }
+        }
+    }
+
     private fun start(request: Request) {
         _state.value = YtmCommentsUi(loading = true)
+        loadMoreJob?.cancel()
         observeJob?.cancel()
         observeJob = request.songId?.let { songId ->
             viewModelScope.launch {
                 metadataRepository.observe(songId).collect { info ->
-                    val cached = info?.comments.orEmpty()
-                    if (cached.isNotEmpty()) _state.update { it.copy(comments = cached) }
+                    val cached = info?.comments.orEmpty().map { it.withMomentFromText() }
+                    if (cached.isNotEmpty()) _state.update { it.copy(comments = mergeComments(it.comments, cached)) }
                 }
             }
         }
@@ -81,7 +121,10 @@ class YtmCommentsViewModel @Inject constructor(
                         request.title,
                         request.sourceUrl,
                     )
-                    _state.value = YtmCommentsUi(comments = comments)
+                    _state.value = YtmCommentsUi(
+                        comments = comments.map { it.withMomentFromText() },
+                        hasMore = true,
+                    )
                 } else {
                     fetchIncremental(request)
                 }
@@ -109,12 +152,17 @@ class YtmCommentsViewModel @Inject constructor(
         metadataRepository.fetchCommentsIncremental(request.artist, request.title, request.sourceUrl, options)
             .collect { result ->
                 _state.update { current ->
-                    val merged = (current.comments + result.comments)
-                        .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
-                        .sortedByDescending { it.date }
-                    current.copy(loading = result.isIncremental, comments = merged)
+                    val merged = mergeComments(current.comments, result.comments)
+                    current.copy(loading = result.isIncremental, comments = merged, hasMore = true)
                 }
             }
         _state.update { it.copy(loading = false) }
+    }
+
+    private fun mergeComments(existing: List<EnrichedComment>, incoming: List<EnrichedComment>): List<EnrichedComment> {
+        if (incoming.isEmpty()) return existing
+        return (existing + incoming.map { it.withMomentFromText() })
+            .distinctBy { comment -> Triple(comment.user.lowercase(), comment.text.lowercase().trim(), comment.streamPositionMs) }
+            .sortedByDescending { it.date }
     }
 }

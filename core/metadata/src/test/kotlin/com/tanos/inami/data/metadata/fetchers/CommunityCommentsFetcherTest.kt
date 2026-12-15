@@ -10,6 +10,7 @@ import com.tanos.inami.data.EnrichedComment
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 class CommunityCommentsFetcherTest {
@@ -26,7 +27,7 @@ class CommunityCommentsFetcherTest {
             pages = mapOf("matching" to page(comment("found on youtube"))),
         )
 
-        val result = fetcher(gateway).fetch("Radiohead", "Creep")
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertTrue(result.completed)
         assertEquals("Community", result.source)
@@ -49,7 +50,7 @@ class CommunityCommentsFetcherTest {
             pages = mapOf("soundcloud-1" to page(timestamped)),
         )
 
-        val result = fetcher(gateway).fetch("Radiohead", "Creep")
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertEquals("Community", result.source)
         assertEquals(listOf("youtube-1", "soundcloud-1"), gateway.fetchedUrls)
@@ -62,7 +63,7 @@ class CommunityCommentsFetcherTest {
             pages = mapOf("https://youtu.be/exact" to page(comment("stream comment"))),
         )
 
-        val result = fetcher(gateway).fetch(
+        val result = fetcher(gateway).fetchNow(
             artist = "Radiohead",
             title = "Creep",
             sourceUrl = "https://youtu.be/exact",
@@ -86,7 +87,7 @@ class CommunityCommentsFetcherTest {
             ),
         )
 
-        val result = fetcher(gateway).fetch("Radiohead", "Creep")
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertEquals(listOf("youtube comment", "soundcloud comment"), result.comments.map { it.text })
         assertEquals(listOf("youtube comment"), result.providerComments[CommentProvider.YOUTUBE]?.map { it.text })
@@ -107,7 +108,7 @@ class CommunityCommentsFetcherTest {
         val result = fetcher(
             gateway,
             ShoutboxFetchResult(listOf(lastFmComment), completed = true),
-        ).fetch("Radiohead", "Creep")
+        ).fetchNow("Radiohead", "Creep")
 
         assertEquals(listOf("soundcloud comment", "lastfm comment"), result.comments.map { it.text })
         assertEquals(listOf("soundcloud comment"), result.providerComments[CommentProvider.SOUNDCLOUD]?.map { it.text })
@@ -128,7 +129,7 @@ class CommunityCommentsFetcherTest {
             ),
         )
 
-        val result = fetcher(gateway).fetch("Radiohead", "Creep")
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertEquals(1, result.comments.size)
         assertEquals("Duplicate comment", result.comments.single().text)
@@ -138,7 +139,7 @@ class CommunityCommentsFetcherTest {
     fun `all empty providers mark comments failed and log all services`() {
         val gateway = FakeNewPipeGateway()
 
-        val result = fetcher(gateway).fetch("Radiohead", "Creep")
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertFalse(result.completed)
         assertTrue(result.comments.isEmpty())
@@ -153,6 +154,52 @@ class CommunityCommentsFetcherTest {
         assertTrue(result.attempts.none { it.worked })
     }
 
+    @Test
+    fun `initial fetch exposes continuation and loadMore follows it once`() = runBlocking {
+        val gateway = FakeNewPipeGateway(
+            searches = mapOf(OnlineCommentService.YOUTUBE to listOf(candidate("video", "Creep", "Radiohead"))),
+            pages = mapOf("video" to page(comment("page one"), continuation = "token-1")),
+            morePages = mapOf("token-1" to page(comment("page two"))),
+        )
+        val comments = fetcher(gateway)
+
+        val first = comments.fetchNow("Radiohead", "Creep")
+        assertEquals(listOf("page one"), first.comments.map { it.text })
+        assertEquals("token-1", first.continuations[CommentProvider.YOUTUBE])
+
+        val second = runBlocking { comments.loadMore("Radiohead", "Creep") }
+        assertEquals(listOf("page two"), second.comments.map { it.text })
+        assertEquals(listOf(Triple("video", "token-1", CommunityCommentsFetcher.COMMENTS_PER_LOAD)), gateway.moreCalls)
+
+        val third = runBlocking { comments.loadMore("Radiohead", "Creep") }
+        assertTrue(third.comments.isEmpty())
+        assertTrue(gateway.moreCalls.none { it.second == "token-2" })
+    }
+
+    @Test
+    fun `loadMore on a song fetched from cache re-resolves and skips seen comments`() = runBlocking {
+        val sameFirstPage = page(comment("cached one"), comment("cached two"), continuation = "token-1")
+        val gateway = FakeNewPipeGateway(
+            pages = mapOf(
+                "https://youtu.be/exact" to sameFirstPage,
+                "cached-first" to sameFirstPage,
+            ),
+            morePages = mapOf("token-1" to page(comment("fresh page two"))),
+        )
+        val comments = fetcher(gateway)
+
+        val first = comments.fetchNow(
+            artist = "Radiohead",
+            title = "Creep",
+            sourceUrl = "https://youtu.be/exact",
+        )
+        assertTrue(first.completed)
+
+        val more = runBlocking { comments.loadMore("Radiohead", "Creep", sourceUrl = "https://youtu.be/exact") }
+        assertEquals(listOf("fresh page two"), more.comments.map { it.text })
+        assertTrue(more.completed)
+    }
+
     private fun fetcher(
         gateway: FakeNewPipeGateway,
         lastFmResult: ShoutboxFetchResult = ShoutboxFetchResult(
@@ -165,6 +212,9 @@ class CommunityCommentsFetcherTest {
         lastFm = LastFmCommentGateway { _, _ -> lastFmResult },
     )
 
+    private fun CommunityCommentsFetcher.fetchNow(artist: String, title: String, sourceUrl: String? = null) =
+        runBlocking { fetch(artist, title, sourceUrl) }
+
     private fun candidate(url: String, title: String, uploader: String) =
         OnlineCommentCandidate(title = title, uploader = uploader, url = url)
 
@@ -176,19 +226,22 @@ class CommunityCommentsFetcherTest {
         streamPositionMs = positionMs,
     )
 
-    private fun page(vararg comments: OnlineComment) = OnlineCommentsPage(
+    private fun page(vararg comments: OnlineComment, continuation: String? = null) = OnlineCommentsPage(
         comments = comments.toList(),
         commentsDisabled = false,
         extractionErrors = emptyList(),
+        continuation = continuation,
     )
 }
 
 private class FakeNewPipeGateway(
     private val searches: Map<OnlineCommentService, List<OnlineCommentCandidate>> = emptyMap(),
     private val pages: Map<String, OnlineCommentsPage> = emptyMap(),
+    private val morePages: Map<String, OnlineCommentsPage> = emptyMap(),
 ) : OnlineCommentGateway {
     val fetchedUrls = mutableListOf<String>()
     val searchedServices = mutableListOf<OnlineCommentService>()
+    val moreCalls = mutableListOf<Triple<String, String, Int>>()
 
     override fun supports(service: OnlineCommentService): Boolean = true
 
@@ -201,8 +254,18 @@ private class FakeNewPipeGateway(
         return searches[service].orEmpty().take(limit)
     }
 
-    override fun fetchComments(service: OnlineCommentService, url: String): OnlineCommentsPage {
+    override fun fetchComments(service: OnlineCommentService, url: String, maxComments: Int): OnlineCommentsPage {
         fetchedUrls += url
         return pages[url] ?: OnlineCommentsPage(emptyList(), false, emptyList())
+    }
+
+    override fun fetchMoreComments(
+        service: OnlineCommentService,
+        url: String,
+        continuation: String,
+        maxComments: Int,
+    ): OnlineCommentsPage {
+        moreCalls += Triple(url, continuation, maxComments)
+        return morePages[continuation] ?: OnlineCommentsPage(emptyList(), false, emptyList())
     }
 }
