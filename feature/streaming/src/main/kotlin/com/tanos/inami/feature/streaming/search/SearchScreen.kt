@@ -50,7 +50,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,6 +75,7 @@ fun SearchScreen(
     onOpenDownloads: () -> Unit = {},
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
+    onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -85,7 +85,6 @@ fun SearchScreen(
     val downloadState by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
-    val currentOnOpenPlaylist by rememberUpdatedState(onOpenPlaylist)
     val downloadedTitles = remember(downloadState.items) {
         downloadState.items
             .asSequence()
@@ -113,10 +112,6 @@ fun SearchScreen(
                 folderUri = uri.toString(),
             )
         }
-    }
-
-    LaunchedEffect(searchViewModel) {
-        searchViewModel.playlistNavigation.collect { currentOnOpenPlaylist(it) }
     }
 
     LaunchedEffect(state.message) {
@@ -193,6 +188,7 @@ fun SearchScreen(
                 searchViewModel.submitQuery()
                 onOpenPlaylist(playlist)
             },
+            onOpenPlaylistLink = onOpenPlaylistLink,
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
@@ -223,6 +219,7 @@ private fun SearchScaffoldContent(
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
+    onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
     suggestions: List<String> = emptyList(),
     onSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -260,7 +257,9 @@ private fun SearchScaffoldContent(
         SearchRefreshBox(
             isRefreshing = state.isRefreshing,
             onRefresh = onRefresh,
-            enabled = filter != SearchFilter.Library && state.phase !is SearchPhase.Idle,
+            enabled = filter != SearchFilter.Library &&
+                state.phase !is SearchPhase.Idle &&
+                state.phase !is SearchPhase.PlaylistLink,
         ) {
             StreamResultsList(
                 phase = state.phase,
@@ -274,6 +273,7 @@ private fun SearchScaffoldContent(
                 onDownload = onDownload,
                 onOpenArtist = onOpenArtist,
                 onOpenPlaylist = onOpenPlaylist,
+                onOpenPlaylistLink = onOpenPlaylistLink,
                 modifier = Modifier.fillMaxSize(),
                 filter = filter,
                 searchQuery = state.query,

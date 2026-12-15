@@ -48,6 +48,11 @@ sealed interface SearchPhase {
 
     data object Empty : SearchPhase
 
+    data class PlaylistLink(
+        val link: SearchPlaylistLink,
+        val loading: Boolean = false,
+    ) : SearchPhase
+
     data class Results(
         val tracks: List<RemoteTrack>,
         val artists: List<RemoteArtist> = emptyList(),

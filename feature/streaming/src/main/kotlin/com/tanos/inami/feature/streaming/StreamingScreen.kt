@@ -20,6 +20,7 @@ fun StreamingScreen(
     modifier: Modifier = Modifier,
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
+    onOpenPlaylistLink: (com.tanos.inami.feature.streaming.search.SearchPlaylistLink) -> Unit = {},
     onOpenDownloads: (() -> Unit)? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(StreamingTab.SEARCH) }
@@ -36,6 +37,7 @@ fun StreamingScreen(
                     onOpenDownloads = onOpenDownloads ?: { screen = StreamingTab.DOWNLOADS },
                     onOpenArtist = onOpenArtist,
                     onOpenPlaylist = onOpenPlaylist,
+                    onOpenPlaylistLink = onOpenPlaylistLink,
                 )
 
             StreamingTab.DOWNLOADS ->

@@ -155,6 +155,7 @@ import com.tanos.inami.feature.shell.nav.ArtistDetail
 import com.tanos.inami.feature.shell.nav.PlaylistDetail
 import com.tanos.inami.model.FreshMixPrompt
 import com.tanos.inami.feature.shell.nav.OnlinePlaylistDetail
+import com.tanos.inami.feature.shell.nav.toNavKey
 import com.tanos.inami.feature.shell.nav.SongProperties
 import com.tanos.inami.feature.shell.shells.TopNavShell
 import com.tanos.inami.feature.shell.uipresets.DiscodPlayerSheet
@@ -296,6 +297,8 @@ private fun InamiShellContent(
     var showRecyclingBin by rememberSaveable { mutableStateOf(false) }
     var settingsReturnTab by rememberSaveable { mutableStateOf<String?>(null) }
     var settingsReturnDepth by rememberSaveable { mutableStateOf(0) }
+    var searchReturnTab by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchReturnDepth by rememberSaveable { mutableStateOf(0) }
     var returnToSettingsAfterDownloads by rememberSaveable { mutableStateOf(false) }
     val shellChromeCovered = showSettings || showSearch || showDownloads || showLibrarySources || showLastFmConnect ||
         showRecyclingBin || showFloatingLyricsCustomizer || showMetadataInspector || showMetadataEnricherSettings ||
@@ -339,6 +342,25 @@ private fun InamiShellContent(
         showStorage = false
         showDeviceCapabilities = false
         showRecyclingBin = false
+    }
+
+    val closeSearch: () -> Unit = {
+        searchReturnTab = null
+        showSearch = false
+    }
+    fun openFromSearch(route: NavKey) {
+        searchReturnTab = keyId(backStack.topLevelRoute)
+        searchReturnDepth = backStack.currentTabDepth
+        showSearch = false
+        haptic.screenTransition()
+        backStack.add(route)
+    }
+    LaunchedEffect(backStack.currentTabDepth, backStack.topLevelRoute) {
+        val origin = searchReturnTab ?: return@LaunchedEffect
+        if (backStack.currentTabDepth <= searchReturnDepth && keyId(backStack.topLevelRoute) == origin) {
+            searchReturnTab = null
+            showSearch = true
+        }
     }
 
     fun openFromSettings(route: NavKey) {
@@ -979,7 +1001,7 @@ private fun InamiShellContent(
                         .consumeWindowInsets(PaddingValues(bottom = overlayChromeHeight)),
                 ) {
                     AnimatedScreen(visible = showSearch) {
-                        BackHandler { showSearch = false }
+                        BackHandler { closeSearch() }
                         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                             Scaffold(
                                 topBar = {
@@ -987,7 +1009,7 @@ private fun InamiShellContent(
                                         title = { Text("Search") },
                                         navigationIcon = {
                                             InamiTooltip("Back") {
-                                                IconButton(onClick = { showSearch = false }, shapes = IconButtonDefaults.shapes()) {
+                                                IconButton(onClick = { closeSearch() }, shapes = IconButtonDefaults.shapes()) {
                                                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                                                 }
                                             }
@@ -998,14 +1020,10 @@ private fun InamiShellContent(
                                 StreamingScreen(
                                     modifier = Modifier.fillMaxSize().padding(padding),
                                     onOpenArtist = { artist ->
-                                        showSearch = false
-                                        haptic.screenTransition()
-                                        backStack.add(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                                        openFromSearch(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
                                     },
                                     onOpenPlaylist = { playlist ->
-                                        showSearch = false
-                                        haptic.screenTransition()
-                                        backStack.add(
+                                        openFromSearch(
                                             OnlinePlaylistDetail(
                                                 playlist.id,
                                                 playlist.title,
@@ -1014,6 +1032,7 @@ private fun InamiShellContent(
                                             ),
                                         )
                                     },
+                                    onOpenPlaylistLink = { link -> openFromSearch(link.toNavKey()) },
                                     onOpenDownloads = openDownloads,
                                 )
                             }

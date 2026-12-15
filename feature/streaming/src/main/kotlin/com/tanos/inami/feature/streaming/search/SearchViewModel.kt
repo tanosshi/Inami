@@ -73,9 +73,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import java.net.URI
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import javax.inject.Inject
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -106,8 +103,6 @@ class SearchViewModel @Inject constructor(
     val queryText: StateFlow<String> = query.asStateFlow()
     private val refreshRequests = MutableStateFlow(0)
     private val isRefreshing = MutableStateFlow(false)
-    private val _playlistNavigation = MutableSharedFlow<YouTubeMusicPlaylist>(extraBufferCapacity = 1)
-    val playlistNavigation = _playlistNavigation.asSharedFlow()
     private val resolvingIds = MutableStateFlow<Set<String>>(emptySet())
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
@@ -164,7 +159,10 @@ class SearchViewModel @Inject constructor(
         refreshRequests,
     ) { q, providers, _ -> q to providers }
         .flatMapLatest { (q, providers) ->
-            if (q.length < MIN_QUERY_LENGTH) {
+            val playlistLink = q.takeIf { providers.youtubeMusicEnabled }?.let(::searchPlaylistLinkOf)
+            if (playlistLink != null) {
+                playlistLinkPhase(playlistLink)
+            } else if (q.length < MIN_QUERY_LENGTH) {
                 flowOf(SearchPhase.Idle)
             } else {
                 val parsed = parseSearchQuery(q)
@@ -352,7 +350,7 @@ class SearchViewModel @Inject constructor(
         .flatMapLatest { q ->
             when {
                 q.isBlank() -> musicRepository.observeRecentlyAddedSongs(IDLE_LIBRARY_RESULTS)
-                q.length < MIN_QUERY_LENGTH -> flowOf(emptyList())
+                searchPlaylistLinkOf(q) != null || q.length < MIN_QUERY_LENGTH -> flowOf(emptyList())
                 else -> musicRepository.search(q)
             }
         }
@@ -379,7 +377,7 @@ class SearchViewModel @Inject constructor(
         viewModelScope.launch {
             combine(debouncedLocalQuery, searchByLyricsEnabled) { q, enabled -> q to enabled }
                 .collectLatest { (q, enabled) ->
-                    if (enabled && q.length >= MIN_QUERY_LENGTH) {
+                    if (enabled && q.length >= MIN_QUERY_LENGTH && searchPlaylistLinkOf(q) == null) {
                         lyricsQuery.value = q
                         isLyricsSearchLoading.value = true
                         try {
@@ -591,17 +589,8 @@ class SearchViewModel @Inject constructor(
     )
 
     fun onQueryChange(value: String) {
-        val playlistId = value.takeIf { uiState.value.youtubeMusicFilterEnabled }
-            ?.let(::youtubeMusicPlaylistId)
-        if (playlistId == null) {
-            query.value = value
-            if (value.isNotBlank() && uiState.value.soulseekFilterEnabled) soulseekController?.warmUp()
-        } else {
-            query.value = ""
-            _playlistNavigation.tryEmit(
-                YouTubeMusicPlaylist(id = playlistId, title = "YouTube Music playlist"),
-            )
-        }
+        query.value = value
+        if (value.isNotBlank() && uiState.value.soulseekFilterEnabled) soulseekController?.warmUp()
     }
 
     fun clearQuery() {
@@ -620,7 +609,7 @@ class SearchViewModel @Inject constructor(
     ) { typed, picked -> typed.takeUnless { it.length < MIN_SUGGESTION_QUERY || it.equals(picked, ignoreCase = true) } }
         .distinctUntilChanged()
         .mapLatest { typed ->
-            if (typed == null) return@mapLatest emptyList()
+            if (typed == null || searchPlaylistLinkOf(typed) != null) return@mapLatest emptyList()
             val needle = typed.lowercase()
             val history = searchHistoryRepository.observeRecentSearches().first()
                 .filter { past -> past.lowercase().let { it != needle && it.startsWith(needle) } }
@@ -899,6 +888,24 @@ class SearchViewModel @Inject constructor(
         emit(TrackSearchUpdate(last, complete = true))
     }
 
+    private fun playlistLinkPhase(link: SearchPlaylistLink): Flow<SearchPhase> = flow {
+        if (link.source == PlaylistLinkSource.SPOTIFY) {
+            emit(SearchPhase.PlaylistLink(link))
+            return@flow
+        }
+        emit(SearchPhase.PlaylistLink(link, loading = true))
+        val metadata = youtubeMusicRepository.playlistMetadata(link.playlistId).getOrNull()
+        emit(
+            SearchPhase.PlaylistLink(
+                link.copy(
+                    title = metadata?.title?.takeIf(String::isNotBlank) ?: link.title,
+                    trackCount = metadata?.trackCount,
+                    thumbnailUrl = metadata?.thumbnailUrl,
+                ),
+            ),
+        )
+    }
+
     private fun toPhase(
         trackUpdate: TrackSearchUpdate,
         artistResult: InamiResult<List<RemoteArtist>>,
@@ -985,27 +992,6 @@ class SearchViewModel @Inject constructor(
         val favoriteSongIds: Set<Long>,
     )
 }
-
-internal fun youtubeMusicPlaylistId(input: String): String? {
-    val uri = runCatching { URI(input.trim()) }.getOrNull() ?: return null
-    val host = uri.host?.lowercase() ?: return null
-    if (host !in YOUTUBE_PLAYLIST_HOSTS || uri.path?.trimEnd('/') !in YOUTUBE_PLAYLIST_PATHS) return null
-    val playlistId = uri.rawQuery.orEmpty()
-        .split('&')
-        .firstOrNull { it.substringBefore('=') == "list" }
-        ?.substringAfter('=', "")
-        ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8.name()) }
-    return playlistId?.takeIf { YOUTUBE_PLAYLIST_ID.matches(it) }
-}
-
-private val YOUTUBE_PLAYLIST_HOSTS = setOf(
-    "music.youtube.com",
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-)
-private val YOUTUBE_PLAYLIST_PATHS = setOf("/playlist", "/watch")
-private val YOUTUBE_PLAYLIST_ID = Regex("[A-Za-z0-9_-]{10,}")
 
 internal fun RemoteTrack.matchesFilters(filters: Map<SearchField, String>): Boolean =
     filters.all { (field, value) ->

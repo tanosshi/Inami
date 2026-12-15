@@ -209,6 +209,19 @@ fun InamiNavDisplay(
                 )
             }
 
+            entry<SpotifyPlaylistOpen> { key ->
+                com.tanos.inami.feature.library.playlist.SpotifyPlaylistOpenScreen(
+                    playlistId = key.playlistId,
+                    title = key.title,
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
+                    onOpened = { id ->
+                        backStack.remove(key)
+                        backStack.add(PlaylistDetail(id))
+                    },
+                )
+            }
+
             entry<OnlinePlaylistDetail> { key ->
                 com.tanos.inami.feature.library.playlist.OnlinePlaylistScreen(
                     playlistId = key.playlistId,
@@ -602,6 +615,7 @@ fun InamiNavDisplay(
                             ),
                         )
                     },
+                    onOpenPlaylistLink = { link -> backStack.add(link.toNavKey()) },
                 )
             }
             entry<Help> { HelpScreen(contentPadding = contentPadding) }
@@ -628,6 +642,7 @@ fun InamiNavDisplay(
                             ),
                         )
                     },
+                    onOpenPlaylistLink = { link -> backStack.add(link.toNavKey()) },
                 )
             }
             entry<Comments> { key ->
@@ -675,7 +690,7 @@ private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
     YouTubeLogin, MostPlayed, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
-    is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is GenreDetail, is SongProperties,
+    is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
     is OnlineSongProperties,
     -> true
     else -> false

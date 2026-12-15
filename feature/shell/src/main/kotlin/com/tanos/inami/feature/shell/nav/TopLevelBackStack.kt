@@ -158,6 +158,9 @@ fun keyId(key: NavKey): String = when (key) {
         key.thumbnailUrl.orEmpty(),
         key.trackCount?.toString().orEmpty(),
     ).joinToString("|") { encodeRoutePart(it) }.let { "ytmPlaylist:$it" }
+    is SpotifyPlaylistOpen -> listOf(key.playlistId, key.title, key.thumbnailUrl.orEmpty())
+        .joinToString("|") { encodeRoutePart(it) }
+        .let { "spotifyPlaylist:$it" }
     is GenreDetail -> "genre:${key.genreId}:${encodeRoutePart(key.genreName)}"
     is TagEditor -> "tagEditor:${key.songId}"
     MetadataInspector -> "metaInspector"
@@ -254,6 +257,17 @@ fun resolveKey(id: String): NavKey? = when {
                 title = decodeRoutePart(parts[1]),
                 thumbnailUrl = decodeOptionalRoutePart(parts.getOrNull(2)),
                 trackCount = decodeOptionalRoutePart(parts.getOrNull(3))?.toIntOrNull(),
+            )
+        } else {
+            null
+        }
+    }
+    id.startsWith("spotifyPlaylist:") -> id.removePrefix("spotifyPlaylist:").split('|').let { parts ->
+        if (parts.size >= 2) {
+            SpotifyPlaylistOpen(
+                playlistId = decodeRoutePart(parts[0]),
+                title = decodeRoutePart(parts[1]),
+                thumbnailUrl = decodeOptionalRoutePart(parts.getOrNull(2)),
             )
         } else {
             null

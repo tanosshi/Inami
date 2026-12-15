@@ -10,6 +10,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
@@ -34,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -47,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -81,6 +85,7 @@ fun StreamResultsList(
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
+    onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     filter: SearchFilter = SearchFilter.All,
@@ -146,7 +151,7 @@ fun StreamResultsList(
                 contentPadding = contentPadding,
             ) {
                 val libraryOnly = filter == SearchFilter.Library
-                if (phase !is SearchPhase.Results && localResults.isNotEmpty() && filter != SearchFilter.Artists && filter != SearchFilter.Playlists) {
+                if (phase !is SearchPhase.Results && phase !is SearchPhase.PlaylistLink && localResults.isNotEmpty() && filter != SearchFilter.Artists && filter != SearchFilter.Playlists) {
                     item { SectionLabel(if (libraryOnly) "From your library" else "On this device") }
                     items(
                         items = localResults,
@@ -168,6 +173,13 @@ fun StreamResultsList(
                 if (libraryOnly && phase !is SearchPhase.Results) {
                     if (localResults.isEmpty()) item { InlineMessage("No library found") }
                 } else when (phase) {
+                    is SearchPhase.PlaylistLink -> item(key = "playlist-link") {
+                        PlaylistLinkCard(
+                            link = phase.link,
+                            loading = phase.loading,
+                            onClick = { onOpenPlaylistLink(phase.link) },
+                        )
+                    }
                     SearchPhase.Loading -> item {
                         Box(
                             modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -365,6 +377,87 @@ fun StreamResultsList(
                     SearchPhase.Idle -> Unit
                 }
             }
+    }
+}
+
+@Composable
+private fun PlaylistLinkCard(
+    link: SearchPlaylistLink,
+    loading: Boolean,
+    onClick: () -> Unit,
+) {
+    val haptic = LocalHapticController.current
+    val shape = MaterialTheme.shapes.largeIncreased
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .clip(shape)
+            .clickable(role = Role.Button) {
+                haptic.quickClick()
+                onClick()
+            },
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(MaterialTheme.shapes.small)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                when {
+                    loading -> LoadingIndicator(modifier = Modifier.size(28.dp))
+                    link.thumbnailUrl != null -> ArtworkImage(
+                        model = link.thumbnailUrl,
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize(),
+                        shape = MaterialTheme.shapes.small,
+                    )
+                    else -> Icon(
+                        imageVector = Icons.Filled.PlaylistPlay,
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = link.title,
+                    style = MaterialTheme.typography.titleMediumEmphasized,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = playlistLinkSubtitle(link),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+private fun playlistLinkSubtitle(link: SearchPlaylistLink): String = buildString {
+    append(if (link.source == PlaylistLinkSource.SPOTIFY) "Spotify playlist" else "YouTube Music playlist")
+    link.trackCount?.let { count ->
+        append(" · ")
+        append(if (count == 1) "1 song" else "$count songs")
     }
 }
 

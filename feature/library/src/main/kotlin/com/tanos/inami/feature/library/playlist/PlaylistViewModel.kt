@@ -143,6 +143,10 @@ class PlaylistViewModel @Inject constructor(
     private val _bulkImportItems = MutableStateFlow<List<BulkPlaylistImportItem>>(emptyList())
     val bulkImportItems: StateFlow<List<BulkPlaylistImportItem>> = _bulkImportItems.asStateFlow()
 
+    private val _spotifyOpen = MutableStateFlow(SpotifyPlaylistOpenState())
+    val spotifyOpen: StateFlow<SpotifyPlaylistOpenState> = _spotifyOpen.asStateFlow()
+    private var spotifyOpenJob: Job? = null
+
     private val _youtubeMusicDetail = MutableStateFlow(YouTubeMusicPlaylistDetailState())
     val youtubeMusicDetail: StateFlow<YouTubeMusicPlaylistDetailState> =
         combine(_youtubeMusicDetail, settings.map { it.minimalQuickFilterEnabled }.distinctUntilChanged()) { detail, minimal ->
@@ -881,52 +885,25 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    /**
-     * Spotify cannot stream here, so every song is matched onto a YouTube Music result and stored as an
-     * online row; the playlist then plays like any other playlist that streams.
-     */
     private suspend fun importSpotifyPlaylist(request: BulkPlaylistRequest) {
         val playlistId = request.playlistId ?: return
         updateBulkImportItem(request.key) {
             it.copy(status = BulkPlaylistImportStatus.IMPORTING, note = null, error = null)
         }
-        var createdPlaylistId: Long? = null
         try {
-            val snapshot = spotifyPlaylistSource.readPlaylist(playlistId).getOrThrow()
-            val matches = matchSpotifyTracks(snapshot.tracks)
-            require(matches.tracks.isNotEmpty()) { "No YouTube Music matches were found for this Spotify playlist." }
-            val name = snapshot.title.ifBlank { "Spotify playlist" }
-            val localPlaylistId = playlistRepository.createPlaylist(name)
-            createdPlaylistId = localPlaylistId
-            playlistRepository.addResolvedOnlineTracks(localPlaylistId, matches.tracks)
-            playlistRepository.setPlaylistCover(
-                localPlaylistId,
-                snapshot.coverUrl ?: matches.tracks.firstNotNullOfOrNull { it.thumbnailUrl },
-            )
-            val songs = snapshot.tracks.size + snapshot.skippedTracks
+            val imported = readSpotifyPlaylist(playlistId)
             updateBulkImportItem(request.key) {
                 it.copy(
                     status = BulkPlaylistImportStatus.SUCCEEDED,
-                    playlist = YouTubeMusicPlaylist(
-                        id = playlistId,
-                        title = name,
-                        trackCount = matches.matchedSongs,
-                        thumbnailUrl = snapshot.coverUrl,
-                    ),
-                    localPlaylistId = localPlaylistId,
-                    note = buildList {
-                        if (matches.matchedSongs < songs) add("${matches.matchedSongs} of $songs songs matched")
-                        if (snapshot.skippedTracks > 0) add("${snapshot.skippedTracks} could not be read from Spotify")
-                        if (matches.tracks.size < matches.matchedSongs) add("duplicate songs combined")
-                    }.joinToString(" · ").ifEmpty { null },
+                    playlist = imported.playlist,
+                    localPlaylistId = imported.localPlaylistId,
+                    note = imported.note,
                     error = null,
                 )
             }
         } catch (cancelled: CancellationException) {
-            createdPlaylistId?.let { cleanupFailedBulkImport(it) }
             throw cancelled
         } catch (error: Throwable) {
-            createdPlaylistId?.let { cleanupFailedBulkImport(it) }
             updateBulkImportItem(request.key) {
                 it.copy(
                     status = BulkPlaylistImportStatus.FAILED,
@@ -935,6 +912,73 @@ class PlaylistViewModel @Inject constructor(
                         ?: "Could not import this Spotify playlist",
                 )
             }
+        }
+    }
+
+    fun openSpotifyPlaylist(playlistId: String) {
+        if (spotifyOpenJob?.isActive == true) return
+        if (!settings.value.streamingEnabled) {
+            _spotifyOpen.value = SpotifyPlaylistOpenState(
+                error = "Streaming is off. Enable it in settings to open playlists.",
+            )
+            return
+        }
+        _spotifyOpen.value = SpotifyPlaylistOpenState(loading = true)
+        spotifyOpenJob = viewModelScope.launch {
+            try {
+                val imported = readSpotifyPlaylist(playlistId)
+                _spotifyOpen.value = SpotifyPlaylistOpenState(localPlaylistId = imported.localPlaylistId)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _spotifyOpen.value = SpotifyPlaylistOpenState(
+                    error = error.userMessage ?: "Could not open this Spotify playlist.",
+                )
+            }
+        }
+    }
+
+    fun retryOpenSpotifyPlaylist(playlistId: String) {
+        if (spotifyOpenJob?.isActive == true) return
+        openSpotifyPlaylist(playlistId)
+    }
+
+    /**
+     * Spotify cannot stream here, so every song is matched onto a YouTube Music result and stored as an
+     * online row; the playlist then plays like any other playlist that streams.
+     */
+    private suspend fun readSpotifyPlaylist(playlistId: String): SpotifyPlaylistImport {
+        val snapshot = spotifyPlaylistSource.readPlaylist(playlistId).getOrThrow()
+        val matches = matchSpotifyTracks(snapshot.tracks)
+        require(matches.tracks.isNotEmpty()) { "No YouTube Music matches were found for this Spotify playlist." }
+        val name = snapshot.title.ifBlank { "Spotify playlist" }
+        var createdPlaylistId: Long? = null
+        try {
+            val localPlaylistId = playlistRepository.createPlaylist(name)
+            createdPlaylistId = localPlaylistId
+            playlistRepository.addResolvedOnlineTracks(localPlaylistId, matches.tracks)
+            playlistRepository.setPlaylistCover(
+                localPlaylistId,
+                snapshot.coverUrl ?: matches.tracks.firstNotNullOfOrNull { it.thumbnailUrl },
+            )
+            val songs = snapshot.tracks.size + snapshot.skippedTracks
+            return SpotifyPlaylistImport(
+                playlist = YouTubeMusicPlaylist(
+                    id = playlistId,
+                    title = name,
+                    trackCount = matches.matchedSongs,
+                    thumbnailUrl = snapshot.coverUrl,
+                ),
+                localPlaylistId = localPlaylistId,
+                note = buildList {
+                    if (matches.matchedSongs < songs) add("${matches.matchedSongs} of $songs songs matched")
+                    if (snapshot.skippedTracks > 0) add("${snapshot.skippedTracks} could not be read from Spotify")
+                    if (matches.tracks.size < matches.matchedSongs) add("duplicate songs combined")
+                }.joinToString(" · ").ifEmpty { null },
+            )
+        } catch (error: Throwable) {
+            createdPlaylistId?.let { cleanupFailedBulkImport(it) }
+            throw error
         }
     }
 
@@ -1662,6 +1706,18 @@ private fun PendingPlaylistTrack.fallbackDownloadState(): DownloadState = when (
     PendingCrossSyncState.FAILED -> DownloadState.Failed(errorReason ?: "Download failed")
     PendingCrossSyncState.CANCELLED -> DownloadState.Cancelled
 }
+
+data class SpotifyPlaylistOpenState(
+    val loading: Boolean = false,
+    val localPlaylistId: Long? = null,
+    val error: String? = null,
+)
+
+private data class SpotifyPlaylistImport(
+    val playlist: YouTubeMusicPlaylist,
+    val localPlaylistId: Long,
+    val note: String?,
+)
 
 data class YouTubeMusicPlaylistDetailState(
     val playlist: YouTubeMusicPlaylist? = null,

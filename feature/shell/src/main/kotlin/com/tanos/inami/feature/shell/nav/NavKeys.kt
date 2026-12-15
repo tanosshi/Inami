@@ -97,6 +97,13 @@ data object BulkPlaylistImport : NavKey
 data object YouTubeLogin : NavKey
 
 @Serializable
+data class SpotifyPlaylistOpen(
+    val playlistId: String,
+    val title: String,
+    val thumbnailUrl: String? = null,
+) : NavKey
+
+@Serializable
 data class OnlinePlaylistDetail(
     val playlistId: String,
     val title: String,
