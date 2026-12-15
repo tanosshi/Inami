@@ -81,7 +81,7 @@ import kotlin.math.roundToInt
 
 private const val MaxSliderRadius = 32
 private const val MaxCustomRadius = 48
-private const val DefaultRadius = 16
+private const val DefaultRadius = 20
 
 @Composable
 internal fun LookAndFeelSettingsContent(

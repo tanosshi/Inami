@@ -15,20 +15,38 @@ data class OnlineHomeTrack(
     val key: String,
     val title: String,
     val artist: String,
+    val album: String? = null,
     val artworkUri: String? = null,
     val sourceUrl: String? = null,
     val backend: String? = null,
     val durationMs: Long = 0L,
     val weight: Float,
     val origins: Set<HomeDataSource>,
+    val polished: Boolean = false,
 ) {
     val songId: Long get() = onlineSongId(key)
+
+    fun polishedFrom(cleaned: RemoteTrack): OnlineHomeTrack {
+        val named = cleaned.title.takeIf(String::isNotBlank) ?: title
+        val credited = cleaned.artist?.takeIf(String::isNotBlank) ?: artist
+        val record = cleaned.album?.takeIf(String::isNotBlank) ?: album
+        val cover = cleaned.thumbnailUrl ?: artworkUri
+        val improved = named != title || credited != artist || record != album || cover != artworkUri
+        return copy(
+            title = named,
+            artist = credited,
+            album = record,
+            artworkUri = cover,
+            durationMs = cleaned.durationMs.takeIf { it > 0L } ?: durationMs,
+            polished = polished || improved,
+        )
+    }
 
     fun toHomeSong(): Song = Song(
         id = songId,
         title = title,
         artist = artist,
-        album = origins.firstOrNull()?.label.orEmpty(),
+        album = album?.takeIf(String::isNotBlank) ?: origins.firstOrNull()?.label.orEmpty(),
         durationMs = durationMs,
         artworkUri = artworkUri,
         sourceUri = sourceUrl.orEmpty(),
@@ -44,9 +62,11 @@ data class OnlineHomeTrack(
             sourceUrl = url,
             title = title,
             artist = artist,
+            album = album,
             durationMs = durationMs,
             thumbnailUrl = artworkUri,
             backend = backend?.let { name -> StreamSource.entries.firstOrNull { it.name == name } } ?: StreamSource.NEWPIPE,
+            namedByCatalog = polished,
         )
     }
 }
@@ -116,6 +136,7 @@ internal fun youTubeHomeTracks(history: List<RemoteTrack>, liked: List<RemoteTra
             key = key,
             title = track.title,
             artist = track.artist.orEmpty(),
+            album = track.album,
             artworkUri = track.thumbnailUrl,
             sourceUrl = track.sourceUrl,
             backend = track.backend.name,
@@ -145,6 +166,7 @@ internal fun mergeOnlineTracks(sources: List<List<OnlineHomeTrack>>, limit: Int)
         if (track.title.isBlank()) return@forEach
         merged.merge(track.key, track) { old, new ->
             old.copy(
+                album = old.album?.takeIf(String::isNotBlank) ?: new.album?.takeIf(String::isNotBlank),
                 artworkUri = old.artworkUri ?: new.artworkUri,
                 sourceUrl = old.sourceUrl ?: new.sourceUrl,
                 backend = if (old.sourceUrl != null) old.backend else new.backend,
@@ -156,6 +178,23 @@ internal fun mergeOnlineTracks(sources: List<List<OnlineHomeTrack>>, limit: Int)
     }
     return merged.values.sortedByDescending { it.weight }.take(limit)
 }
+
+internal fun List<OnlineHomeTrack>.withPolished(polished: Map<String, OnlineHomeTrack>): List<OnlineHomeTrack> =
+    if (polished.isEmpty()) {
+        this
+    } else {
+        map { track ->
+            val cleaned = polished[track.key] ?: return@map track
+            track.copy(
+                title = cleaned.title,
+                artist = cleaned.artist,
+                album = cleaned.album ?: track.album,
+                artworkUri = cleaned.artworkUri ?: track.artworkUri,
+                durationMs = cleaned.durationMs.takeIf { it > 0L } ?: track.durationMs,
+                polished = cleaned.polished,
+            )
+        }
+    }
 
 internal fun blendOnlineIntoSongs(library: List<Song>, online: List<OnlineHomeTrack>, limit: Int): List<Song> {
     if (online.isEmpty()) return library.take(limit)

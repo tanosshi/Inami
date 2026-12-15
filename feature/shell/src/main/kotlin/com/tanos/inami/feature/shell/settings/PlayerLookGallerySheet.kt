@@ -59,6 +59,7 @@ import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.feature.player.PlayerLookPreviewHost
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.withPlayerLook
 import com.tanos.inami.model.ArtworkPalette
 import com.tanos.inami.model.PlayerControlStyle
 import com.tanos.inami.model.PlayerLookPreset
@@ -161,6 +162,7 @@ internal fun PlayerLookGallerySheet(
                     items(presets, key = { it.name }) { preset ->
                         PresetTile(
                             preset = preset,
+                            settings = settings,
                             look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
                             title = title,
                             artist = artist,
@@ -266,8 +268,9 @@ private fun LayoutChoiceGroup(
 }
 
 @Composable
-private fun PresetTile(
+internal fun PresetTile(
     preset: PlayerLookPreset,
+    settings: AppSettings,
     look: PlayerLookSnapshot,
     title: String,
     artist: String,
@@ -297,13 +300,21 @@ private fun PresetTile(
                     .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(16.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (preset.isVendor || look.uiPreset != UiPreset.DEFAULT) {
-                    Text(
-                        preset.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        modifier = Modifier.padding(12.dp),
-                    )
+                if (look.uiPreset != UiPreset.DEFAULT) {
+                    Box(
+                        modifier = Modifier
+                            .requiredSize(TilePhoneWidth, TilePhoneHeight)
+                            .scale(TilePreviewHeight.value / TilePhoneHeight.value),
+                    ) {
+                        VendorPlayerPreview(
+                            settings = settings.withPlayerLook(look),
+                            songTitle = title,
+                            songArtist = artist,
+                            artworkUri = artworkUri,
+                            palette = palette,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                 } else {
                     Box(
                         modifier = Modifier

@@ -23,7 +23,9 @@ import com.tanos.inami.common.InamiResult
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
+import com.tanos.inami.model.EnrichmentContext
 import com.tanos.inami.model.HomeDataSource
+import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.model.HomeSection
 import com.tanos.inami.model.HomeRange
 import com.tanos.inami.model.LastFmPeriod
@@ -73,12 +75,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
@@ -257,19 +261,36 @@ class HomeViewModel @Inject constructor(
         dataSources.map { HomeDataSource.YOUTUBE_MUSIC in it },
         youTubeMusicRepository.connection.map { it is YouTubeMusicConnection.Connected }.distinctUntilChanged(),
         youTubeVersion,
-    ) { enabled, connected, version -> Triple(enabled, connected, version) }
+        settings.map { it.minimalQuickFilterEnabled }.distinctUntilChanged(),
+    ) { enabled, connected, version, quickFilter -> YouTubeTasteQuery(enabled, connected, version, quickFilter) }
         .distinctUntilChanged()
-        .mapLatest { (enabled, connected, version) ->
-            if (!enabled || !connected) return@mapLatest YouTubeTaste()
-            val forced = version > 0
+        .mapLatest { query ->
+            if (!query.enabled || !query.connected) return@mapLatest YouTubeTaste()
+            val forced = query.version > 0
             kotlinx.coroutines.coroutineScope {
                 val history = async { youTubeMusicRepository.listeningHistory(preferCache = !forced).getOrDefault(emptyList()) }
                 val liked = async { youTubeMusicRepository.playlistTracks(LIKED_PLAYLIST, preferCache = !forced).getOrDefault(emptyList()) }
-                YouTubeTaste(history.await(), liked.await())
+                YouTubeTaste(
+                    history = history.await().mapNotNull { searchNames(it, query.quickFilter) },
+                    liked = liked.await().mapNotNull { searchNames(it, query.quickFilter) },
+                )
             }
         }
+        .flowOn(Dispatchers.Default)
         .catch { emit(YouTubeTaste()) }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    private fun searchNames(track: RemoteTrack, quickFilter: Boolean): RemoteTrack? =
+        streamingRepository.normalizeTrackMetadata(track).applyMinimalQuickFilter(quickFilter)
+
+    private val polisher = HomeOnlinePolisher(streamingRepository, viewModelScope)
+
+    private val polishGate: StateFlow<Boolean> = settings
+        .map { it.hasPlayableOnlineSource && !it.networking.isOffline && it.enricherBehavior.allows(EnrichmentContext.STREAMING) }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private fun requestOnlinePolish(picks: List<OnlineHomeTrack>) = polisher.request(picks, polishGate.value)
 
     private val lastFmTracksByPeriod = ConcurrentHashMap<LastFmPeriod, Flow<List<OnlineHomeTrack>>>()
 
@@ -298,7 +319,7 @@ class HomeViewModel @Inject constructor(
 
     /** Streamed, YouTube Music and Last.fm picks weighted for [range], each matched to a library song where possible. */
     private fun onlineBlendFor(range: HomeRange): Flow<OnlineBlend> = blendByRange.getOrPut(range) {
-        combine(streamedPlays, youTubeTaste, lastFmOnlineTracks(range.lastFmPeriod)) { streamed, youTube, lastFm ->
+        combine(streamedPlays, youTubeTaste, lastFmOnlineTracks(range.lastFmPeriod), polishGate) { streamed, youTube, lastFm, _ ->
             val streamedInRange = streamedHomeTracks(streamed, range.sinceSec(System.currentTimeMillis() / 1_000L)).take(ONLINE_SOURCE_LIMIT)
             val youTubeForRange = youTubeHomeTracks(youTube.history, youTube.liked, range.recency)
             mergeOnlineTracks(listOf(streamedInRange, youTubeForRange, lastFm), ONLINE_CANDIDATE_LIMIT)
@@ -311,9 +332,11 @@ class HomeViewModel @Inject constructor(
                     val local = localMatches.getOrPut(track.key) { bridge.findLocal(track.title, track.artist, LOCAL_MATCH_MINIMUM)?.id ?: NO_LOCAL_MATCH }
                     if (local != NO_LOCAL_MATCH) localWeights.merge(local, track.weight, ::maxOf) else online += track
                 }
+                requestOnlinePolish(online)
                 OnlineBlend(localWeights, online)
             }
             .catch { emit(OnlineBlend()) }
+            .onCompletion { polisher.cancel() }
             .flowOn(Dispatchers.Default)
             .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
     }
@@ -487,10 +510,13 @@ class HomeViewModel @Inject constructor(
         homeArtists,
         refreshing,
         resolvingOnline,
-    ) { (recent, madeForYou, speed), artists, isRefreshing, resolving ->
-        val speedDial = blendOnlineIntoSongs(speed.songs, speed.online, SPEED_DIAL_LIMIT)
-        val suggestionPool = blendOnlineIntoSongs(madeForYou.songs + recent, madeForYou.online, CANDIDATE_SONG_LIMIT)
-        val online = madeForYou.online + speed.online
+        polisher.polished,
+    ) { (recent, madeForYou, speed), artists, isRefreshing, resolving, polished ->
+        val speedOnline = speed.online.withPolished(polished)
+        val madeForYouOnline = madeForYou.online.withPolished(polished)
+        val speedDial = blendOnlineIntoSongs(speed.songs, speedOnline, SPEED_DIAL_LIMIT)
+        val suggestionPool = blendOnlineIntoSongs(madeForYou.songs + recent, madeForYouOnline, CANDIDATE_SONG_LIMIT)
+        val online = madeForYouOnline + speedOnline
         RangedDashboard(
             state = HomeUiState(
                 recentSongs = recent.take(HOME_ITEM_LIMIT),
@@ -502,7 +528,7 @@ class HomeViewModel @Inject constructor(
                 topArtists = artists.artists,
                 isRefreshing = isRefreshing,
                 isLoaded = true,
-                blendsLastFm = madeForYou.blendsLastFm || madeForYou.online.any { HomeDataSource.LAST_FM in it.origins },
+                blendsLastFm = madeForYou.blendsLastFm || madeForYouOnline.any { HomeDataSource.LAST_FM in it.origins },
                 artistsBlendLastFm = artists.blendsLastFm,
                 onlineTracks = online.associateBy(OnlineHomeTrack::songId),
                 onlineOrigins = online.flatMapTo(LinkedHashSet()) { it.origins },
@@ -666,7 +692,15 @@ class HomeViewModel @Inject constructor(
                     when (val spec = streamingRepository.resolveToSpec(remote)) {
                         is InamiResult.Success -> {
                             playerController.setQueue(
-                                listOf(spec.data.copy(title = track.title, artist = track.artist, artworkUri = track.artworkUri ?: spec.data.artworkUri)),
+                                listOf(
+                                    spec.data.copy(
+                                        title = track.title,
+                                        artist = track.artist,
+                                        album = track.album.orEmpty(),
+                                        artworkUri = track.artworkUri ?: spec.data.artworkUri,
+                                        metadataPolished = track.polished || spec.data.metadataPolished,
+                                    ),
+                                ),
                                 startIndex = 0,
                             )
                             playerController.play()
@@ -850,6 +884,13 @@ private data class NewReleaseQuery(
 )
 
 private data class YouTubeTaste(val history: List<RemoteTrack> = emptyList(), val liked: List<RemoteTrack> = emptyList())
+
+private data class YouTubeTasteQuery(
+    val enabled: Boolean,
+    val connected: Boolean,
+    val version: Int,
+    val quickFilter: Boolean,
+)
 
 private data class RankedIds(
     val ids: List<Long>,

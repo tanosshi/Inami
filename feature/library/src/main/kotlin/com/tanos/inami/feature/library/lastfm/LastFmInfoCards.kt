@@ -69,7 +69,7 @@ private fun <T> rememberLookup(
     viewModel: LastFmInfoViewModel,
     vararg keys: Any,
     fetch: suspend () -> T?,
-): State<Lookup<T>> = produceState<Lookup<T>>(Lookup.Loading, viewModel, *keys) {
+): State<Lookup<T>> = produceState<Lookup<T>>(Lookup.Ready(null), viewModel, *keys) {
     viewModel.allowed.collectLatest { allowed ->
         if (!allowed) {
             value = Lookup.Ready(null)

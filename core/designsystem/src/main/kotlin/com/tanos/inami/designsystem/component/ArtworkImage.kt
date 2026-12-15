@@ -27,8 +27,12 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
+import coil3.compose.rememberConstraintsSizeResolver
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import coil3.size.Size
+import coil3.size.SizeResolver
+import coil3.size.pxOrElse
 import coil3.toBitmap
 
 @Composable
@@ -64,13 +68,13 @@ fun ArtworkImage(
             fallbackIcon()
         } else {
             val context = LocalPlatformContext.current
-            val request = remember(model, context, crossfade, requestSizePx) {
+            val layoutSize = rememberConstraintsSizeResolver()
+            val request = remember(model, context, crossfade, requestSizePx, layoutSize) {
                 val data = if (model is String && model.startsWith("//")) "https:$model" else model
                 ImageRequest.Builder(context)
                     .data(data)
                     .crossfade(crossfade)
-                    // Few size buckets, so near-identical rows share one cached bitmap.
-                    .size(artworkSizeBucket(requestSizePx))
+                    .size(BucketedArtworkSize(layoutSize, requestSizePx))
                     .build()
             }
             var loaded by remember(model) { mutableStateOf(false) }
@@ -110,7 +114,7 @@ fun ArtworkImage(
                 },
                 // The image owns its rounded shape too: while a decode or crossfade draws the picture on its own
                 // layer, the parent clip alone can be skipped for a frame and the corner shows up square.
-                modifier = Modifier.fillMaxSize().graphicsLayer {
+                modifier = Modifier.fillMaxSize().then(layoutSize).graphicsLayer {
                     this.shape = artworkShape
                     clip = true
                 },
@@ -134,11 +138,21 @@ private object RecentArtwork {
     }
 }
 
+private class BucketedArtworkSize(private val layout: SizeResolver, private val floorPx: Int?) : SizeResolver {
+    override suspend fun size(): Size {
+        val measured = layout.size()
+        val edge = maxOf(measured.width.pxOrElse { 0 }, measured.height.pxOrElse { 0 }, floorPx ?: 0)
+        val px = artworkSizeBucket(edge.takeIf { it > 0 })
+        return Size(px, px)
+    }
+}
+
 internal fun artworkSizeBucket(requestSizePx: Int?): Int = when (requestSizePx ?: DEFAULT_ARTWORK_SIZE_PX) {
     in Int.MIN_VALUE..96 -> 96
     in 97..192 -> 192
     in 193..384 -> 384
-    in 385..768 -> 512
+    in 385..512 -> 512
+    in 513..768 -> 768
     else -> 1024
 }
 

@@ -1,6 +1,7 @@
 package com.tanos.inami.feature.library.lastfm
 
 import androidx.lifecycle.ViewModel
+import com.tanos.inami.data.LastFmAccessRepository
 import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.SettingsRepository
 import com.tanos.inami.model.LastFmAlbumInfo
@@ -10,6 +11,7 @@ import com.tanos.inami.model.LastFmTrackInfo
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
@@ -17,12 +19,16 @@ import kotlinx.coroutines.flow.map
 class LastFmInfoViewModel @Inject constructor(
     private val lastFmRepository: LastFmRepository,
     settingsRepository: SettingsRepository,
+    accessRepository: LastFmAccessRepository,
 ) : ViewModel() {
     val profile = lastFmRepository.observeProfile()
 
-    /** Re-emits on every connectivity or setting change so cards hide and refetch live. */
-    val allowed: Flow<Boolean> = settingsRepository.observeSettings()
-        .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
+    val allowed: Flow<Boolean> = combine(
+        settingsRepository.observeSettings()
+            .map { it.networking.lastFmTrackingEnabled && !it.networking.isOffline }
+            .distinctUntilChanged(),
+        accessRepository.changes,
+    ) { enabled, access -> enabled && !access.isPaused(System.currentTimeMillis()) }
         .distinctUntilChanged()
 
     suspend fun artist(name: String): LastFmArtistInfo? =

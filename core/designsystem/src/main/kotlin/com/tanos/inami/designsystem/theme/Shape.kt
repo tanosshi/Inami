@@ -7,7 +7,16 @@ import androidx.compose.ui.unit.dp
 /** Preset corner sets. Every value sits on the M3 Expressive 10-step scale (0/4/8/12/16/20/28/32/48/full). */
 internal object InamiShapes {
 
-    val Default: Shapes = Shapes()
+    val Default: Shapes = Shapes(
+        extraSmall = RoundedCornerShape(8.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(20.dp),
+        large = RoundedCornerShape(28.dp),
+        extraLarge = RoundedCornerShape(32.dp),
+        largeIncreased = RoundedCornerShape(32.dp),
+        extraLargeIncreased = RoundedCornerShape(48.dp),
+        extraExtraLarge = RoundedCornerShape(48.dp),
+    )
 
     val Rounded: Shapes = Shapes(
         extraSmall = RoundedCornerShape(8.dp),

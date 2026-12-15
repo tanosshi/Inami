@@ -7,6 +7,7 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.Song
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.tanos.inami.model.isOnlineSongId
@@ -70,5 +71,55 @@ class HomeOnlineBlendTest {
         val library = listOf(song(1))
         val duplicate = online("Song 1", 1f).copy(key = onlineTrackKey("Song 1", "Artist 1"))
         assertEquals(listOf(1L), blendOnlineIntoSongs(library, listOf(duplicate), limit = 5).map(Song::id))
+    }
+
+    @Test
+    fun youtubePicksKeepTheirAlbumAndTheSourceNameOnlyFillsIn() {
+        val picked = youTubeHomeTracks(listOf(remote("Recent").copy(album = "Actual Album")), emptyList()).single()
+
+        assertEquals("Actual Album", picked.album)
+        assertEquals("Actual Album", picked.toHomeSong().album)
+        assertEquals(HomeDataSource.YOUTUBE_MUSIC.label, picked.copy(album = null).toHomeSong().album)
+    }
+
+    @Test
+    fun catalogCleaningKeepsThePicksIdentityAndMarksOnlyRealChanges() {
+        val pick = online("Raw upload", weight = 0.4f)
+        val cleaned = RemoteTrack(
+            sourceId = "Raw upload",
+            sourceUrl = "https://x/Raw upload",
+            title = "Song",
+            artist = "Real Artist",
+            album = "Record",
+            thumbnailUrl = "cover",
+            backend = StreamSource.NEWPIPE,
+        )
+        val polished = pick.polishedFrom(cleaned)
+
+        assertEquals(pick.key, polished.key)
+        assertEquals(pick.weight, polished.weight, 0f)
+        assertEquals("Song", polished.title)
+        assertEquals("Real Artist", polished.artist)
+        assertEquals("Record", polished.album)
+        assertTrue(polished.polished)
+        assertFalse(
+            pick.polishedFrom(cleaned.copy(title = pick.title, artist = pick.artist, album = null, thumbnailUrl = null)).polished,
+        )
+    }
+
+    @Test
+    fun polishedNamesLandOnTheSamePickWithoutMovingIt() {
+        val pick = online("Raw upload", weight = 0.4f)
+        val polished = pick.polishedFrom(
+            RemoteTrack(sourceId = "id", sourceUrl = "https://x", title = "Song", artist = "Real Artist", backend = StreamSource.NEWPIPE),
+        )
+        val merged = listOf(pick).withPolished(mapOf(pick.key to polished)).single()
+
+        assertEquals(pick.songId, merged.songId)
+        assertEquals(pick.key, merged.key)
+        assertEquals(pick.weight, merged.weight, 0f)
+        assertEquals(setOf(HomeDataSource.YOUTUBE_MUSIC), merged.origins)
+        assertEquals("Song", merged.title)
+        assertEquals("Real Artist", merged.artist)
     }
 }

@@ -13,7 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.component.SegmentedListDefaults
-import com.tanos.inami.feature.shell.settings.PresetCard
+import com.tanos.inami.feature.shell.settings.PresetTile
+import com.tanos.inami.feature.shell.settings.PreviewArtist
+import com.tanos.inami.feature.shell.settings.PreviewTitle
 import com.tanos.inami.feature.shell.settings.activeLook
 import com.tanos.inami.model.PlayerLookSnapshot
 import com.tanos.inami.provider.DistributionChannel
@@ -249,8 +251,14 @@ private fun PlayerLookPresets(settings: AppSettings, artworkUri: String?, onSele
             modifier = Modifier.fillMaxWidth(),
         ) {
             items(looks, key = { it.name }) { preset ->
-                PresetCard(
-                    title = preset.title,
+                PresetTile(
+                    preset = preset,
+                    settings = settings,
+                    look = remember(preset, settings) { preset.applyTo(settings).toPlayerLook() },
+                    title = PreviewTitle,
+                    artist = PreviewArtist,
+                    artworkUri = artworkUri,
+                    palette = null,
                     selected = preset == active.preset,
                     onClick = {
                         if (preset != active.preset) {

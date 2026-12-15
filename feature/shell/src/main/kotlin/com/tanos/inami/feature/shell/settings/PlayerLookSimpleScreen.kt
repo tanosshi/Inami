@@ -148,8 +148,8 @@ private const val PulseMillis = 1_200L
 private const val StillSettleMillis = 220L
 private const val StillScale = 0.25f
 
-private const val PreviewTitle = "The Disappearance"
-private const val PreviewArtist = "Hatsune Miku"
+internal const val PreviewTitle = "The Disappearance"
+internal const val PreviewArtist = "Hatsune Miku"
 
 internal const val CustomLookKey = "custom"
 

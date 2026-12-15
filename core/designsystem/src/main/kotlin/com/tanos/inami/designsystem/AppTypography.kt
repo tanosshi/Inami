@@ -56,11 +56,11 @@ private val robotoFamily = FontFamily(
 private fun bundledFamily(font: AppFont): FontFamily = when (font) {
     AppFont.SYSTEM -> FontFamily.Default
     AppFont.DEFAULT_SANS -> FontFamily.SansSerif
-    AppFont.GOOGLE_SANS_FLEX -> googleSansFlexFamily
+    AppFont.AUTO, AppFont.GOOGLE_SANS_FLEX -> googleSansFlexFamily
     AppFont.FIGTREE -> figtreeFamily
     AppFont.NUNITO_SANS -> nunitoSansFamily
     AppFont.INTER -> interFamily
-    AppFont.ROBOTO, AppFont.AUTO, AppFont.CUSTOM -> robotoFamily
+    AppFont.ROBOTO, AppFont.CUSTOM -> robotoFamily
 }
 
 @Composable
