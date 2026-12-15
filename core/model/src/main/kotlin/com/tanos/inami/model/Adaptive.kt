@@ -41,6 +41,16 @@ enum class SourceOutcome(val code: Char) {
     FAILED('F'),
 }
 
+object StreamFallbackSource {
+    const val AREA = "stream"
+    const val ALTERNATE_CLIENT = "Alternate client"
+    const val YT_DLP = "yt-dlp"
+    const val NEWPIPE = "NewPipe"
+    const val SOUNDCLOUD = "SoundCloud"
+    const val INVIDIOUS = "Invidious"
+    const val YOUTUBE = "YouTube"
+}
+
 @Serializable
 enum class AdaptiveChangeKind {
     SOURCE_SLOWED,

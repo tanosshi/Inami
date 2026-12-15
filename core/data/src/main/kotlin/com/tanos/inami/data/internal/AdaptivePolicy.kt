@@ -9,6 +9,7 @@ import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealth
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
+import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.data.TelemetryHabit
 import com.tanos.inami.model.DayPart
 import com.tanos.inami.model.WeeklyHabit
@@ -27,6 +28,9 @@ internal object AdaptivePolicy {
     const val WINDOW = 40
     const val SLOW_AFTER = 30
     const val OFF_AFTER_SLOWED_ATTEMPTS = 25
+
+    const val STREAM_SLOW_AFTER = 10
+    const val STREAM_OFF_AFTER_SLOWED_ATTEMPTS = 12
 
     const val EMPTY_ANSWERS_BEFORE_OFF = 3
     const val RECOVER_USEFUL_IN_LAST = 20
@@ -71,10 +75,21 @@ internal object AdaptivePolicy {
         if (counted.isEmpty()) return state
         val sources = state.sources.toMutableMap()
         val changes = ArrayList<AdaptiveChange>()
+        val slowThreshold = slowAfter(area)
+        val offThreshold = offAfterSlowed(area)
+        val emptyThreshold = emptyAnswersBeforeOff(area)
         counted.forEach { (source, outcome) ->
             val key = key(area, source)
             val before = sources[key] ?: SourceHealth(statusSinceMs = nowMs)
-            val after = step(before, outcome, nowMs, canDegrade = { status -> canDegrade(sources, area, key, status) })
+            val after = step(
+                before,
+                outcome,
+                nowMs,
+                canDegrade = { status -> canDegrade(sources, area, key, status) },
+                slowAfter = slowThreshold,
+                offAfterSlowed = offThreshold,
+                emptyAnswersBeforeOff = emptyThreshold,
+            )
             sources[key] = after
             if (after.status != before.status) changes += changeFor(area, source, before, after, nowMs)
         }
@@ -86,6 +101,9 @@ internal object AdaptivePolicy {
         outcome: SourceOutcome,
         nowMs: Long,
         canDegrade: (SourceHealthStatus) -> Boolean,
+        slowAfter: Int = SLOW_AFTER,
+        offAfterSlowed: Int = OFF_AFTER_SLOWED_ATTEMPTS,
+        emptyAnswersBeforeOff: Int = EMPTY_ANSWERS_BEFORE_OFF,
     ): SourceHealth {
         val recent = (health.recent + outcome.code).takeLast(WINDOW)
         val counted = health.copy(
@@ -97,13 +115,17 @@ internal object AdaptivePolicy {
         if (health.pinned) return counted.copy(status = SourceHealthStatus.HEALTHY)
         return when (health.status) {
             SourceHealthStatus.HEALTHY ->
-                if (shouldSlow(recent) && canDegrade(SourceHealthStatus.SLOWED)) counted.moveTo(SourceHealthStatus.SLOWED, nowMs) else counted
+                if (shouldSlow(recent, slowAfter) && canDegrade(SourceHealthStatus.SLOWED)) {
+                    counted.moveTo(SourceHealthStatus.SLOWED, nowMs)
+                } else {
+                    counted
+                }
             SourceHealthStatus.SLOWED -> when {
                 recent.takeLast(RECOVER_USEFUL_IN_LAST).count { it == SourceOutcome.USEFUL.code } >= RECOVER_USEFUL ->
                     counted.moveTo(SourceHealthStatus.HEALTHY, nowMs)
-                counted.attemptsSinceStatus >= OFF_AFTER_SLOWED_ATTEMPTS &&
+                counted.attemptsSinceStatus >= offAfterSlowed &&
                     counted.usefulSinceStatus == 0 &&
-                    counted.emptySinceStatus >= EMPTY_ANSWERS_BEFORE_OFF &&
+                    counted.emptySinceStatus >= emptyAnswersBeforeOff &&
                     canDegrade(SourceHealthStatus.OFF) -> counted.moveTo(SourceHealthStatus.OFF, nowMs)
                 else -> counted
             }
@@ -111,9 +133,9 @@ internal object AdaptivePolicy {
         }
     }
 
-    fun shouldSlow(recent: String): Boolean {
-        if (recent.length < SLOW_AFTER) return false
-        val window = recent.takeLast(SLOW_AFTER)
+    fun shouldSlow(recent: String, slowAfter: Int = SLOW_AFTER): Boolean {
+        if (recent.length < slowAfter) return false
+        val window = recent.takeLast(slowAfter)
         return window.none { it == SourceOutcome.USEFUL.code } ||
             window.count { it == SourceOutcome.FAILED.code } * 10 >= window.length * 6
     }
@@ -132,6 +154,7 @@ internal object AdaptivePolicy {
         val others = sources.filterKeys { it.startsWith("$area:") && it != key }.values
         val healthy = others.count { it.status == SourceHealthStatus.HEALTHY }
         val running = others.count { it.status != SourceHealthStatus.OFF }
+        if (area == StreamFallbackSource.AREA) return running >= 1 && healthy >= 1
         if (area.startsWith(TAG_AREA_PREFIX)) return healthy >= 1
         return if (to == SourceHealthStatus.OFF) running >= 2 && healthy >= 1 else healthy >= 2
     }
@@ -141,30 +164,54 @@ internal object AdaptivePolicy {
 
     private fun changeFor(area: String, source: String, before: SourceHealth, after: SourceHealth, nowMs: Long): AdaptiveChange {
         val what = areaNoun(area)
+        val stream = area == StreamFallbackSource.AREA
+        val mostlyFailed = after.recent.isNotEmpty() && after.failedCount * 10 >= after.recent.length * 6
         val (kind, title, detail) = when (after.status) {
             SourceHealthStatus.SLOWED -> Triple(
                 AdaptiveChangeKind.SOURCE_SLOWED,
                 "$source waits its turn",
-                if (after.failedCount * 10 >= after.recent.length * 6) {
-                    "Most of its recent $what lookups failed. It now starts 1.5 s after the other sources and is skipped when they already found $what."
-                } else {
-                    "It found nothing in its last ${SLOW_AFTER} $what lookups while other sources did. It now starts 1.5 s later and is skipped when they already found $what."
+                when {
+                    stream && mostlyFailed ->
+                        "Most of its recent plays failed. It now starts 1 s after the other fallbacks and is skipped when one of them plays the song."
+                    stream ->
+                        "It did not play the song in its last ${slowAfter(area)} tries while another fallback did. It starts 1 s later and is skipped when another one plays the song."
+                    mostlyFailed ->
+                        "Most of its recent $what lookups failed. It now starts 1.5 s after the other sources and is skipped when they already found $what."
+                    else ->
+                        "It found nothing in its last ${slowAfter(area)} $what lookups while other sources did. It now starts 1.5 s later and is skipped when they already found $what."
                 },
             )
             SourceHealthStatus.OFF -> Triple(
                 AdaptiveChangeKind.SOURCE_OFF,
                 "$source is off for now",
-                "It still found nothing after waiting its turn, so $what lookups leave it out. " +
-                    "Inami tries it again on ${formatDate(nowMs + RETRY_AFTER_MS)}.",
+                if (stream) {
+                    "It kept failing after waiting its turn, so plays leave it out. " +
+                        "Inami tries it again on ${formatDate(nowMs + RETRY_AFTER_MS)}."
+                } else {
+                    "It still found nothing after waiting its turn, so $what lookups leave it out. " +
+                        "Inami tries it again on ${formatDate(nowMs + RETRY_AFTER_MS)}."
+                },
             )
             SourceHealthStatus.HEALTHY -> Triple(
                 AdaptiveChangeKind.SOURCE_RECOVERED,
                 "$source is back in the race",
-                if (before.status == SourceHealthStatus.OFF) "It was turned back on." else "It found $what again, so it starts with the others.",
+                when {
+                    before.status == SourceHealthStatus.OFF -> "It was turned back on."
+                    stream -> "It played a song again, so it starts with the other fallbacks."
+                    else -> "It found $what again, so it starts with the others."
+                },
             )
         }
         return AdaptiveChange("${kind.name}:${key(area, source)}:$nowMs", nowMs, kind, key(area, source), title, detail)
     }
+
+    fun slowAfter(area: String): Int = if (area == StreamFallbackSource.AREA) STREAM_SLOW_AFTER else SLOW_AFTER
+
+    fun offAfterSlowed(area: String): Int =
+        if (area == StreamFallbackSource.AREA) STREAM_OFF_AFTER_SLOWED_ATTEMPTS else OFF_AFTER_SLOWED_ATTEMPTS
+
+    private fun emptyAnswersBeforeOff(area: String): Int =
+        if (area == StreamFallbackSource.AREA) 0 else EMPTY_ANSWERS_BEFORE_OFF
 
     /** Off sources whose week is up go back in the race, at the back of it. */
     fun retryDue(state: AdaptiveState, nowMs: Long): AdaptiveState {
@@ -586,6 +633,7 @@ internal object AdaptivePolicy {
     )
 
     private fun areaNoun(area: String) = when (area) {
+        StreamFallbackSource.AREA -> "stream"
         "lyrics" -> "lyrics"
         "covers" -> "covers"
         "comments" -> "comments"

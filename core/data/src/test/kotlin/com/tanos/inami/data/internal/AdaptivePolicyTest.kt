@@ -7,6 +7,7 @@ import com.tanos.inami.model.AdaptiveTuning
 import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealthStatus
 import com.tanos.inami.model.SourceOutcome
+import com.tanos.inami.model.StreamFallbackSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -329,5 +330,96 @@ class AdaptivePolicyTest {
     fun `shortcuts keep sections opened often, most first`() {
         val opens = mapOf("Theme" to 2L, "Lyrics" to 9L, "Playback" to 4L)
         assertEquals(listOf("Lyrics", "Playback"), AdaptivePolicy.shortcuts(opens))
+    }
+
+    private fun streamRace(
+        state: AdaptiveState,
+        useful: Set<String>,
+        failed: Set<String>,
+        now: Long = 0L,
+    ) = AdaptivePolicy.applyRace(
+        state,
+        StreamFallbackSource.AREA,
+        (useful + failed).associateWith {
+            if (it in useful) SourceOutcome.USEFUL else SourceOutcome.FAILED
+        },
+        now,
+    )
+
+    @Test
+    fun `a stream fallback that keeps failing is slowed sooner than a lookup source`() {
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        repeat(AdaptivePolicy.STREAM_SLOW_AFTER - 1) {
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, state.sources.getValue("stream:Invidious").status)
+
+        state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+
+        assertEquals(SourceHealthStatus.SLOWED, state.sources.getValue("stream:Invidious").status)
+        assertTrue(state.changes.first().detail.contains("1 s"))
+        assertTrue(state.changes.first().detail.contains("fallback"))
+    }
+
+    @Test
+    fun `a slowed stream fallback sits out after more failures and retries a week later`() {
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        repeat(AdaptivePolicy.STREAM_SLOW_AFTER + AdaptivePolicy.STREAM_OFF_AFTER_SLOWED_ATTEMPTS) {
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+        }
+        assertEquals(SourceHealthStatus.OFF, state.sources.getValue("stream:Invidious").status)
+        val offAt = state.sources.getValue("stream:Invidious").statusSinceMs
+
+        state = AdaptivePolicy.retryDue(state, offAt + AdaptivePolicy.RETRY_AFTER_MS)
+
+        assertEquals(SourceHealthStatus.SLOWED, state.sources.getValue("stream:Invidious").status)
+        assertEquals(AdaptiveChangeKind.SOURCE_RETRY, state.changes.first().kind)
+    }
+
+    @Test
+    fun `a slowed stream fallback that plays again recovers`() {
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        repeat(AdaptivePolicy.STREAM_SLOW_AFTER) {
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.sources.getValue("stream:Invidious").status)
+
+        repeat(AdaptivePolicy.RECOVER_USEFUL) {
+            state = streamRace(
+                state,
+                setOf(StreamFallbackSource.YOUTUBE, StreamFallbackSource.INVIDIOUS),
+                emptySet(),
+            )
+        }
+
+        assertEquals(SourceHealthStatus.HEALTHY, state.sources.getValue("stream:Invidious").status)
+    }
+
+    @Test
+    fun `a stream area never slows every fallback`() {
+        var state = AdaptiveState()
+        repeat(60) {
+            state = streamRace(
+                state,
+                emptySet(),
+                setOf(StreamFallbackSource.YOUTUBE, StreamFallbackSource.INVIDIOUS),
+            )
+        }
+        assertTrue(state.sources.values.any { it.status == SourceHealthStatus.HEALTHY })
+    }
+
+    @Test
+    fun `stream races nobody answers never judge a fallback`() {
+        var state = AdaptiveState()
+        repeat(40) {
+            state = AdaptivePolicy.applyRace(
+                state,
+                StreamFallbackSource.AREA,
+                mapOf(StreamFallbackSource.INVIDIOUS to SourceOutcome.EMPTY),
+                it.toLong(),
+            )
+        }
+        assertTrue(state.changes.isEmpty())
+        assertTrue(state.sources.values.all { it.status == SourceHealthStatus.HEALTHY })
     }
 }

@@ -22,6 +22,7 @@ import com.tanos.inami.provider.youtube.data.internal.ResolveLaneHealth
 import com.tanos.inami.provider.youtube.data.internal.SharedCalls
 import com.tanos.inami.provider.youtube.data.internal.SponsorSegmentCache
 import com.tanos.inami.provider.youtube.data.internal.StreamUrlCache
+import com.tanos.inami.provider.youtube.data.internal.StreamFallbackGate
 import com.tanos.inami.provider.youtube.data.internal.actNamedIn
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.internal.SoulseekNameOrientation
@@ -51,6 +52,7 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.StreamFailure
 import com.tanos.inami.model.StreamFailuresException
+import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.model.StreamingFallbackSettings
 import com.tanos.inami.model.streamFailures
 import com.tanos.inami.model.visibleTextOrNull
@@ -64,6 +66,7 @@ import com.tanos.inami.network.streamItagOf
 import com.tanos.inami.network.streamUrlParam
 import com.tanos.inami.network.youtubeVideoIdOf
 import com.tanos.inami.network.resolver.ResolveException
+import com.tanos.inami.provider.youtube.network.resolver.isRetryableResolverFailure
 import com.tanos.inami.common.ApplicationScope
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
@@ -124,6 +127,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
 ) : StreamingRepository {
 
     private val laneHealth = ResolveLaneHealth()
+    private val streamGate = StreamFallbackGate(sourceHealth)
     private val quickResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -631,7 +635,14 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 if (own is InamiResult.Success || !canFallBack || track.sourceUrl !in protectedSoundCloudUrls) {
                     return@withContext own ?: noEngineError()
                 }
-                val standIn = youTubeStandInFor(track, fallbacks, quickOnly = true, failures = fallbackFailures)
+                val standInOutcomes = StreamFallbackGate.newOutcomes()
+                val standIn = youTubeStandInFor(
+                    track,
+                    fallbacks,
+                    standInOutcomes,
+                    quickOnly = true,
+                    failures = fallbackFailures,
+                ).also { streamGate.report(standInOutcomes) }
                     ?: return@withContext own?.let { withFallbackFailures(it, fallbackFailures) }
                         ?: InamiResult.Error(StreamFailuresException(fallbackFailures.toList()))
                 urlCache.put(track.sourceUrl, standIn)
@@ -646,7 +657,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
             } else {
                 null
             }
-            val stages = fallbackStages(track, fallbacks, canFallBack, fallbackFailures) {
+            val outcomes = StreamFallbackGate.newOutcomes()
+            val stages = fallbackStages(track, fallbacks, canFallBack, outcomes, fallbackFailures) {
                 soundCloudHeadStart?.await() ?: soundCloudStandInFor(track)
             }
             val outcome = try {
@@ -673,6 +685,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 )
             } finally {
                 soundCloudHeadStart?.cancel()
+                streamGate.report(outcomes)
             }
             val primaryError = (primaryResult as? InamiResult.Error)?.throwable
             val primaryProtected = primaryError?.let { error ->
@@ -724,8 +737,20 @@ internal class StreamingRepositoryImpl @Inject constructor(
         val lanes = when (track.backend) {
             StreamSource.SOUNDCLOUD -> listOf(ResolveLane.SC_DIRECT, ResolveLane.SC_NEWPIPE)
             StreamSource.NEWPIPE, StreamSource.YT_DLP -> buildList {
-                if (fallbacks.directClientFallback && track.youTubeVideoId() != null) add(ResolveLane.DIRECT)
-                add(ResolveLane.NEWPIPE)
+                val direct = fallbacks.directClientFallback &&
+                    track.youTubeVideoId() != null &&
+                    !streamGate.isOff(StreamFallbackSource.ALTERNATE_CLIENT)
+                when {
+                    !direct -> add(ResolveLane.NEWPIPE)
+                    streamGate.headStartMs(StreamFallbackSource.ALTERNATE_CLIENT) > 0L -> {
+                        add(ResolveLane.NEWPIPE)
+                        add(ResolveLane.DIRECT)
+                    }
+                    else -> {
+                        add(ResolveLane.DIRECT)
+                        add(ResolveLane.NEWPIPE)
+                    }
+                }
             }
             StreamSource.SOULSEEK -> emptyList()
         }.filter { lane -> lane == ResolveLane.DIRECT || lane.backend in extractorByBackend }
@@ -798,11 +823,19 @@ internal class StreamingRepositoryImpl @Inject constructor(
             val unplayableOnSoundCloud = lane.backend == StreamSource.SOUNDCLOUD && error.isSoundCloudUnplayable()
             if (unplayableOnSoundCloud) protectedSoundCloudUrls += track.sourceUrl
             if (!unplayableOnSoundCloud && !error.isProtectedStreamFailure()) laneHealth.recordFailure(lane)
+            if (lane == ResolveLane.DIRECT && !error.isProtectedStreamFailure() &&
+                error.isRetryableResolverFailure(ResolveLane.DIRECT.backend)
+            ) {
+                streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.FAILED)
+            }
             Log.w(TAG, "${lane.name} failed for ${track.sourceId}", error)
             throw error
         }
         val elapsedMs = (System.nanoTime() - startedAtNanos) / 1_000_000L
         laneHealth.recordSuccess(lane, elapsedMs)
+        if (lane == ResolveLane.DIRECT) {
+            streamGate.report(StreamFallbackSource.ALTERNATE_CLIENT, SourceOutcome.USEFUL)
+        }
         laneOfUrl[stream.url] = lane
         urlCache.put(track.sourceUrl, stream)
         Log.i(
@@ -882,30 +915,54 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
         soundCloudToYouTube: Boolean,
+        outcomes: MutableMap<String, SourceOutcome>,
         failures: MutableList<StreamFailure>? = null,
         soundCloudStage: (suspend () -> StreamResult?)? = null,
     ): List<Pair<String, suspend () -> StreamResult?>> = when {
-        soundCloudToYouTube -> listOf("YouTube" to { youTubeStandInFor(track, fallbacks, failures = failures) })
-        track.backend.isYouTube() -> buildList {
+        soundCloudToYouTube -> listOf(
+            StreamFallbackSource.YOUTUBE to stage(StreamFallbackSource.YOUTUBE, outcomes) {
+                youTubeStandInFor(track, fallbacks, outcomes, failures = failures)
+            },
+        )
+        track.backend.isYouTube() -> {
             val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
-            if (fallbacks.invidiousFallback && videoId != null) {
-                add(
-                    "Invidious" to {
-                        withTimeoutOrNull(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
-                            invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
-                        }
-                    },
-                )
+            val stages = buildList<Pair<String, suspend () -> StreamResult?>> {
+                if (fallbacks.invidiousFallback && videoId != null) {
+                    add(
+                        StreamFallbackSource.INVIDIOUS to stage(StreamFallbackSource.INVIDIOUS, outcomes) {
+                            withTimeout(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
+                                invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                            }
+                        },
+                    )
+                }
+                if (fallbacks.soundCloudFallback) {
+                    add(
+                        StreamFallbackSource.SOUNDCLOUD to stage(StreamFallbackSource.SOUNDCLOUD, outcomes) {
+                            soundCloudStage?.invoke() ?: soundCloudStandInFor(track)
+                        },
+                    )
+                }
             }
-            if (fallbacks.soundCloudFallback) add("SoundCloud" to { soundCloudStage?.invoke() ?: soundCloudStandInFor(track) })
+            val allowed = stages.filterNot { streamGate.isOff(it.first) }.ifEmpty { stages }
+            allowed.sortedBy { streamGate.rank(it.first) }
         }
         else -> emptyList()
+    }
+
+    private fun stage(
+        source: String,
+        outcomes: MutableMap<String, SourceOutcome>,
+        block: suspend () -> StreamResult?,
+    ): suspend () -> StreamResult? = {
+        streamGate.stage(source, outcomes, conclusive = { error -> !error.isProtectedStreamFailure() }, block = block)
     }
 
     /** A SoundCloud song SoundCloud cannot stream (DRM, region): its YouTube upload, or that upload's own fallbacks. */
     private suspend fun youTubeStandInFor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
+        outcomes: MutableMap<String, SourceOutcome>,
         quickOnly: Boolean = false,
         failures: MutableList<StreamFailure>? = null,
     ): StreamResult? {
@@ -943,7 +1000,7 @@ internal class StreamingRepositoryImpl @Inject constructor(
                 result.throwable.streamFailures().forEach { failure ->
                     failures?.add(StreamFailure("YouTube/${failure.source}", failure.reason))
                 }
-                if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false)
+                if (quickOnly) null else youTubeFallbacks(youTubeTrack, fallbacks, allowSoundCloud = false, outcomes = outcomes)
             }
             InamiResult.Loading -> null
         } ?: return null
@@ -963,26 +1020,32 @@ internal class StreamingRepositoryImpl @Inject constructor(
         track: RemoteTrack,
         fallbacks: StreamingFallbackSettings,
         allowSoundCloud: Boolean,
+        outcomes: MutableMap<String, SourceOutcome>,
     ): StreamResult? {
         val videoId = track.youtubeInfo?.videoId ?: youtubeVideoIdOf(track.sourceUrl)
-        val names = mutableListOf<String>()
-        val stages = buildList<suspend () -> StreamResult?> {
+        val stages = buildList<Pair<String, suspend () -> StreamResult?>> {
             if (fallbacks.invidiousFallback && videoId != null) {
-                names += "Invidious"
-                add {
-                    withTimeoutOrNull(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
-                        invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
-                    }
-                }
+                add(
+                    StreamFallbackSource.INVIDIOUS to stage(StreamFallbackSource.INVIDIOUS, outcomes) {
+                        withTimeout(INVIDIOUS_FALLBACK_TIMEOUT_MS) {
+                            invidiousClient.resolve(videoId, fallbacks.invidiousInstances).requirePlayableUrl()
+                        }
+                    },
+                )
             }
             if (allowSoundCloud && fallbacks.soundCloudFallback) {
-                names += "SoundCloud"
-                add { soundCloudStandInFor(track) }
+                add(
+                    StreamFallbackSource.SOUNDCLOUD to stage(StreamFallbackSource.SOUNDCLOUD, outcomes) {
+                        soundCloudStandInFor(track)
+                    },
+                )
             }
         }
         if (stages.isEmpty()) return null
-        return firstByPriority(stages) { index, error ->
-            Log.w(TAG, "${names[index]} fallback failed for ${track.sourceId}", error)
+        val allowed = stages.filterNot { streamGate.isOff(it.first) }.ifEmpty { stages }
+        val ordered = allowed.sortedBy { streamGate.rank(it.first) }
+        return firstByPriority(ordered.map { it.second }) { index, error ->
+            Log.w(TAG, "${ordered[index].first} fallback failed for ${track.sourceId}", error)
         }?.also { Log.i(TAG, "Resolved ${track.sourceId} via ${it.sourceUrl ?: "Invidious"} after every extractor failed") }
     }
 

@@ -13,6 +13,7 @@ import com.tanos.inami.model.AdaptiveSuggestionKind
 import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.SourceHealth
 import com.tanos.inami.model.SourceHealthStatus
+import com.tanos.inami.model.StreamFallbackSource
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -165,6 +166,7 @@ class AdaptiveViewModel @Inject constructor(
             "covers" to "Cover sources",
             "comments" to "Comment sources",
             "search" to "Search sources",
+            StreamFallbackSource.AREA to "Stream fallbacks",
         )
         const val SHORTCUTS = 3
     }

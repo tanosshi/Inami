@@ -171,7 +171,9 @@ internal fun AdaptiveSettingsSection(viewModel: AdaptiveViewModel = hiltViewMode
             SettingsExplainer(
                 "A source that keeps coming back empty while others in its group answer starts later than they do, once " +
                     "it has missed about 30 lookups. If it still finds nothing after 25 more, it sits out for a week and then gets " +
-                    "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. No verdict is " +
+                    "another try. Tag lookups (iTunes, MusicBrainz, Last.fm, Discogs) are not gated yet. " +
+                    "Stream fallbacks are judged per play: one that keeps failing while another plays starts 1 s late, " +
+                    "then sits out for a week after 12 more failures. A song a fallback cannot match never counts. No verdict is " +
                     "permanent: after three weeks every source starts fresh, including \"Always use\", so things that " +
                     "broke or got fixed are noticed again.",
             )

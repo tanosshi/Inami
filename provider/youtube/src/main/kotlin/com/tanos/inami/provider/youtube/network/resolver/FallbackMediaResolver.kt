@@ -3,13 +3,17 @@ package com.tanos.inami.provider.youtube.network.resolver
 import android.util.Log
 import com.tanos.inami.common.ProviderFailureMapper
 import com.tanos.inami.common.ProviderResult
+import com.tanos.inami.data.SourceHealthGate
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.ResolveError
+import com.tanos.inami.model.SourceOutcome
+import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.StreamExtractor
 import com.tanos.inami.network.health.ProviderCircuitOpenException
 import com.tanos.inami.network.health.ProviderHealthRegistry
+import com.tanos.inami.provider.youtube.data.internal.StreamFallbackGate
 import kotlinx.coroutines.CancellationException
 import javax.inject.Inject
 import javax.inject.Named
@@ -21,7 +25,9 @@ class FallbackMediaResolver @Inject constructor(
     @Named("newPipe") private val newPipe: StreamExtractor,
     private val breaker: CircuitBreaker,
     private val healthRegistry: ProviderHealthRegistry = ProviderHealthRegistry(),
+    sourceHealth: SourceHealthGate = SourceHealthGate.None,
 ) {
+    private val gate = StreamFallbackGate(sourceHealth)
 
     suspend fun search(query: String, limit: Int = 30): List<RemoteTrack> =
         monitoredCall(NEWPIPE_PROVIDER, "search") { newPipe.search(query, limit) }
@@ -35,24 +41,51 @@ class FallbackMediaResolver @Inject constructor(
             }
 
     suspend fun resolve(track: RemoteTrack): Result<StreamResult> {
-        if (!breaker.isOpen()) {
-            monitoredCall(YT_DLP_PROVIDER, "resolve") { ytDlp.resolve(track) }
-                .onSuccess {
-                    breaker.recordSuccess()
-                    return Result.success(it)
+        val outcomes = StreamFallbackGate.newOutcomes()
+        try {
+            return resolveGated(track, outcomes)
+        } finally {
+            gate.report(outcomes)
+        }
+    }
+
+    private suspend fun resolveGated(
+        track: RemoteTrack,
+        outcomes: MutableMap<String, SourceOutcome>,
+    ): Result<StreamResult> {
+        val allowed = gate.running(listOf(StreamFallbackSource.YT_DLP, StreamFallbackSource.NEWPIPE))
+        if (StreamFallbackSource.YT_DLP in allowed && !breaker.isOpen()) {
+            val attempt = gate.attempt(
+                StreamFallbackSource.YT_DLP,
+                outcomes,
+                conclusive = { it.isRetryableResolverFailure(StreamSource.YT_DLP) },
+            ) { monitoredCall(YT_DLP_PROVIDER, "resolve") { ytDlp.resolve(track) } }
+            attempt.onSuccess {
+                breaker.recordSuccess()
+                return Result.success(it)
+            }
+            attempt.onFailure { error ->
+                breaker.recordFailure()
+                if (!error.isRetryableResolverFailure(StreamSource.YT_DLP)) {
+                    return Result.failure(ResolveException(error.toResolveError(StreamSource.YT_DLP), error))
                 }
-                .onFailure { error ->
-                    breaker.recordFailure()
-                    if (!error.isRetryableResolverFailure(StreamSource.YT_DLP)) {
-                        return Result.failure(ResolveException(error.toResolveError(StreamSource.YT_DLP), error))
-                    }
-                    Log.w(TAG, "yt-dlp resolve failed -> NewPipe fallback", error)
-                }
-        } else {
+                Log.w(TAG, "yt-dlp resolve failed -> NewPipe fallback", error)
+            }
+        } else if (breaker.isOpen()) {
             Log.d(TAG, "circuit breaker OPEN -> skipping yt-dlp, using NewPipe")
+        } else {
+            Log.d(TAG, "Adapt Inami to me rests yt-dlp -> using NewPipe")
         }
 
-        return monitoredCall(NEWPIPE_PROVIDER, "resolve") { newPipe.resolve(track) }
+        if (StreamFallbackSource.NEWPIPE !in allowed) {
+            Log.w(TAG, "NewPipe rests too, so ${track.sourceId} has no backend left")
+            return Result.failure(ResolveException(ResolveError.AllBackendsExhausted))
+        }
+        return gate.attempt(
+            StreamFallbackSource.NEWPIPE,
+            outcomes,
+            conclusive = { it.isRetryableResolverFailure(StreamSource.NEWPIPE) },
+        ) { monitoredCall(NEWPIPE_PROVIDER, "resolve") { newPipe.resolve(track) } }
             .map { Result.success(it) }
             .getOrElse { newPipeError ->
                 Log.w(TAG, "all backends exhausted for ${track.sourceId}", newPipeError)

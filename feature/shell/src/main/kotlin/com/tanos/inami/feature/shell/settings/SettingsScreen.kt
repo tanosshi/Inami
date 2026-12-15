@@ -79,8 +79,10 @@ import androidx.compose.material.icons.filled.QueryStats
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Science
 import com.tanos.inami.common.diagnostics.TestersBuild
+import com.tanos.inami.diagnostics.ProfiledDiagnostics
 import androidx.compose.material.icons.filled.SubtitlesOff
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.Bedtime
@@ -155,6 +157,7 @@ import com.tanos.inami.designsystem.rememberSliderDetentHaptics
 import com.tanos.inami.designsystem.theme.ThemePresets
 import com.tanos.inami.feature.streaming.download.DownloadItem
 import com.tanos.inami.model.AnimationSpeed
+import com.tanos.inami.model.StreamFallbackSource
 import com.tanos.inami.designsystem.LocalCustomFont
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ProviderIds
@@ -1406,6 +1409,16 @@ fun SettingsScreen(
             onClick = onOpenTelemetry,
         )
         SettingsSubheader("Inspect")
+        if (ProfiledDiagnostics.available) {
+            SettingsNavigationRow(
+                icon = Icons.Filled.MonitorHeart,
+                title = "Profiled diagnostics",
+                subtitle = "Recording session, sampling and ZIP export",
+                onClick = { ProfiledDiagnostics.openScreen() },
+                iconContainer = MaterialTheme.colorScheme.tertiaryContainer,
+                iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+            )
+        }
         SettingsNavigationRow(
             icon = Icons.AutoMirrored.Filled.ManageSearch,
             title = "Metadata inspector",
@@ -1640,7 +1653,7 @@ fun FontPicker(
 }
 
 internal fun appFontLabel(font: AppFont): String = when (font) {
-    AppFont.AUTO -> "Automatic"
+    AppFont.AUTO -> "Automatic (Google Sans Flex)"
     AppFont.SYSTEM, AppFont.DEFAULT_SANS -> "System"
     AppFont.GOOGLE_SANS_FLEX -> "Google Sans Flex"
     AppFont.FIGTREE -> "Figtree"
@@ -2334,6 +2347,17 @@ private fun StreamingFallbackSettingsRows(
 ) {
     val fallbacks = settings.streamingFallbacks
     val on = fallbacks.enabled
+    val adaptive = hiltViewModel<AdaptiveViewModel>()
+    val adaptiveUi by adaptive.ui.collectAsStateWithLifecycle()
+    val adaptiveBusy = adaptiveUi?.busy.orEmpty()
+    val streamSources = adaptiveUi?.sourceAreas
+        ?.firstOrNull { it.area == StreamFallbackSource.AREA }
+        ?.sources
+        .orEmpty()
+    val alternateClient = streamSources.firstOrNull { it.name == StreamFallbackSource.ALTERNATE_CLIENT }
+    val soundCloudSource = streamSources.firstOrNull { it.name == StreamFallbackSource.SOUNDCLOUD }
+    val invidiousSource = streamSources.firstOrNull { it.name == StreamFallbackSource.INVIDIOUS }
+    val youTubeSource = streamSources.firstOrNull { it.name == StreamFallbackSource.YOUTUBE }
     SettingsSubheader("Fallbacks")
     SwitchRow(
         title = "Use fallbacks",
@@ -2343,12 +2367,19 @@ private fun StreamingFallbackSettingsRows(
     )
     if (settings.streamingEnabled) {
         FallbackRowVisibility(on) {
-            SwitchRow(
-                title = "Alternate YouTube client",
-                subtitle = "Faster starts, skips bot checks",
-                checked = fallbacks.directClientFallback,
-                onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
-            )
+            Column {
+                SwitchRow(
+                    title = "Alternate YouTube client",
+                    subtitle = "Faster starts, skips bot checks",
+                    checked = fallbacks.directClientFallback,
+                    onCheckedChange = { enabled -> onChange { it.copy(directClientFallback = enabled) } },
+                )
+                StreamFallbackStatus(
+                    source = alternateClient,
+                    busy = alternateClient?.key?.let { it in adaptiveBusy } == true,
+                    onAlwaysUse = { alternateClient?.let { adaptive.restoreSource(it, keepOn = true) } },
+                )
+            }
         }
         FallbackRowVisibility(on) {
             SwitchRow(
@@ -2359,20 +2390,34 @@ private fun StreamingFallbackSettingsRows(
             )
         }
         FallbackRowVisibility(on) {
-            SwitchRow(
-                title = "SoundCloud fallback",
-                subtitle = "Play an exact SoundCloud match when YouTube fails",
-                checked = fallbacks.soundCloudFallback,
-                onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
-            )
+            Column {
+                SwitchRow(
+                    title = "SoundCloud fallback",
+                    subtitle = "Play an exact SoundCloud match when YouTube fails",
+                    checked = fallbacks.soundCloudFallback,
+                    onCheckedChange = { enabled -> onChange { it.copy(soundCloudFallback = enabled) } },
+                )
+                StreamFallbackStatus(
+                    source = soundCloudSource,
+                    busy = soundCloudSource?.key?.let { it in adaptiveBusy } == true,
+                    onAlwaysUse = { soundCloudSource?.let { adaptive.restoreSource(it, keepOn = true) } },
+                )
+            }
         }
         FallbackRowVisibility(on) {
-            SwitchRow(
-                title = "Invidious fallback",
-                subtitle = "Hides your address from YouTube. The instance sees what you play.",
-                checked = fallbacks.invidiousFallback,
-                onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
-            )
+            Column {
+                SwitchRow(
+                    title = "Invidious fallback",
+                    subtitle = "Hides your address from YouTube. The instance sees what you play.",
+                    checked = fallbacks.invidiousFallback,
+                    onCheckedChange = { enabled -> onChange { it.copy(invidiousFallback = enabled) } },
+                )
+                StreamFallbackStatus(
+                    source = invidiousSource,
+                    busy = invidiousSource?.key?.let { it in adaptiveBusy } == true,
+                    onAlwaysUse = { invidiousSource?.let { adaptive.restoreSource(it, keepOn = true) } },
+                )
+            }
         }
         FallbackRowVisibility(on && fallbacks.invidiousFallback) {
             InvidiousInstancesField(
@@ -2389,12 +2434,19 @@ private fun StreamingFallbackSettingsRows(
     }
     if (settings.streamingEnabled && settings.soundCloudSearchEnabled) {
         FallbackRowVisibility(on) {
-            SwitchRow(
-                title = "YouTube fallback for SoundCloud",
-                subtitle = "Find it on YouTube when SoundCloud fails",
-                checked = fallbacks.youTubeFallbackForSoundCloud,
-                onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
-            )
+            Column {
+                SwitchRow(
+                    title = "YouTube fallback for SoundCloud",
+                    subtitle = "Find it on YouTube when SoundCloud fails",
+                    checked = fallbacks.youTubeFallbackForSoundCloud,
+                    onCheckedChange = { enabled -> onChange { it.copy(youTubeFallbackForSoundCloud = enabled) } },
+                )
+                StreamFallbackStatus(
+                    source = youTubeSource,
+                    busy = youTubeSource?.key?.let { it in adaptiveBusy } == true,
+                    onAlwaysUse = { youTubeSource?.let { adaptive.restoreSource(it, keepOn = true) } },
+                )
+            }
         }
     }
     SwitchRow(
@@ -2407,7 +2459,9 @@ private fun StreamingFallbackSettingsRows(
         SettingsExplainer(
             "The alternate YouTube client asks YouTube once, without a bot check; NewPipe and yt-dlp take over when it's refused. " +
                 "SoundCloud fallback only plays uploads with the same title, artist and length. " +
-                "Parallel fallbacks start alongside the song's own source, which still wins if it answers within two seconds.",
+                "Parallel fallbacks start alongside the song's own source, which still wins if it answers within two seconds. " +
+                "Adapt Inami to me watches these too: one that keeps failing while another plays starts 1 s late, then sits out for a week. " +
+                "A song a fallback cannot match never counts against it.",
         )
     }
 }

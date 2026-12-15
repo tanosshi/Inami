@@ -19,6 +19,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -51,12 +52,13 @@ internal class LastFmAccessRepositoryImpl @Inject constructor(
 
     private val guardState = flow { emitAll(guard.state) }.flowOn(io)
 
-    override val state: StateFlow<LastFmAccessState> = combine(
-        guardState,
-        keyInfo,
-        adaptive.state.map { it.enabled }.distinctUntilChanged(),
-    ) { guarded, key, adapting -> toAccess(guarded, key ?: readKeyInfo(), adapting) }
-        .flowOn(io)
+    private val adaptiveOn = adaptive.state.map { it.enabled }.distinctUntilChanged()
+
+    override val changes: Flow<LastFmAccessState> = combine(guardState, keyInfo, adaptiveOn) { guarded, key, adapting ->
+        toAccess(guarded, key ?: readKeyInfo(), adapting)
+    }.flowOn(io)
+
+    override val state: StateFlow<LastFmAccessState> = changes
         .stateIn(scope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), LastFmAccessState())
 
     override suspend fun useOwnKey(apiKey: String, sharedSecret: String): LastFmKeyCheck = keyMutex.withLock {
