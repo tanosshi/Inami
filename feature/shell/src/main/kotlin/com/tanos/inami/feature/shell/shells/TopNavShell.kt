@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.shells
 
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.animation.slideOutVertically
@@ -68,6 +69,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -110,6 +112,7 @@ import com.tanos.inami.feature.shell.screens.TabPageContent
 import com.tanos.inami.feature.shell.adaptive.supportsTwoPane
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.TabIndicatorStyle
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -127,6 +130,7 @@ import com.tanos.inami.model.BottomBarStyle
 import com.tanos.inami.model.NavMode
 
 private const val DetailScale = 0.96f
+private const val BackPreviewMinAlpha = 0.6f
 private const val TabEntranceScale = 0.94f
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -180,9 +184,13 @@ fun TopNavShell(
     var tabPageTop by remember { mutableStateOf(0.dp) }
     val motion = InamiMotion.current
     val closingDetail = remember { mutableStateOf(false) }
+    var detailBackProgress by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(atTabRoot) {
         if (!atTabRoot && !closingDetail.value) detailTransition.targetState = true
-        if (atTabRoot) detailTransition.targetState = false
+        if (atTabRoot) {
+            detailTransition.targetState = false
+            detailBackProgress = 0f
+        }
     }
     LaunchedEffect(backStack.topLevelRoute) {
         if (backStack.topLevelRoute != Tracks) trackSelection.clear()
@@ -205,8 +213,22 @@ fun TopNavShell(
             }
         }
     }
-
-
+    // Registered before the overlay content so a detail screen's own back handler keeps priority.
+    // NavDisplay only holds pushed screens, so the first back step over a tab root is driven here:
+    // the overlay follows the finger over the real tab page instead of previewing a second copy of it.
+    PredictiveBackHandler(enabled = backStack.currentTabDepth == 2) { progress ->
+        if (closingDetail.value) {
+            progress.collect { }
+            return@PredictiveBackHandler
+        }
+        try {
+            progress.collect { event -> detailBackProgress = event.progress }
+            navigateBack()
+        } catch (cancelled: CancellationException) {
+            Animatable(detailBackProgress).animateTo(0f, motion.fastSpatial()) { detailBackProgress = value }
+            throw cancelled
+        }
+    }
 
     // Tab tapped in the bottom bar, shown as selected on the same frame instead of after the pager settles.
     var pendingBottomTab by remember { mutableIntStateOf(-1) }
@@ -546,12 +568,20 @@ fun TopNavShell(
                     modifier = Modifier.fillMaxSize(),
                     enter = fadeIn(motion.fastEffects(), initialAlpha = 0.6f) +
                         scaleIn(motion.fastSpatial(), initialScale = DetailScale),
-                    exit = fadeOut(motion.fastEffects(), targetAlpha = 0.6f) +
+                    exit = fadeOut(motion.fastEffects()) +
                         scaleOut(motion.fastSpatial(), targetScale = DetailScale),
                 ) {
                     InamiNavDisplay(
                         backStack = backStack,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val progress = detailBackProgress.coerceIn(0f, 1f)
+                                val scale = 1f - (1f - DetailScale) * progress
+                                scaleX = scale
+                                scaleY = scale
+                                alpha = 1f - (1f - BackPreviewMinAlpha) * progress
+                            },
                         contentPadding = detailPadding,
                         animationSpeed = animationSpeed,
                         onNavigateBack = navigateBack,

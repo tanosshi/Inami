@@ -127,8 +127,12 @@ fun InamiNavDisplay(
     val tracker = rememberNavMotionTracker(backStack)
     val shiftPx = with(LocalDensity.current) { SharedAxisShift.roundToPx() }
     val bottomClearance = contentPadding.calculateBottomPadding()
+    val detailEntries = backStack.detailEntries
+    if (detailEntries.isEmpty()) return
     NavDisplay(
-        backStack = backStack.entries,
+        // Tab roots stay in the shell pager; keeping them here made predictive back preview Home
+        // inside the detail overlay on top of the real Home page.
+        backStack = detailEntries,
         onBack = { onNavigateBack() },
         modifier = modifier,
         entryDecorators = listOf(

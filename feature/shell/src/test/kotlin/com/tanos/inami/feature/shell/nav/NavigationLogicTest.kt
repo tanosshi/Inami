@@ -157,6 +157,22 @@ class NavigationLogicTest {
     }
 
     @Test
+    fun `detail entries hold only pushed screens of the active tab`() {
+        val stack = TopLevelBackStack(Home)
+        assertTrue(stack.detailEntries.isEmpty())
+
+        stack.add(RecentlyPlayed)
+        stack.add(AlbumDetail("x"))
+        assertEquals(listOf(RecentlyPlayed, AlbumDetail("x")), stack.detailEntries)
+
+        stack.add(TagEditor(1))
+        stack.switchTo(Tracks)
+        assertTrue(stack.detailEntries.isEmpty())
+        stack.add(TagEditor(2))
+        assertEquals(listOf(TagEditor(2)), stack.detailEntries)
+    }
+
+    @Test
     fun `home shortcuts push onto the home stack without switching tabs`() {
         listOf(RecentlyPlayed, MostPlayed, RecentlyAdded, FavouritesDetail, GenresDetail).forEach { destination ->
             val stack = TopLevelBackStack(Home)

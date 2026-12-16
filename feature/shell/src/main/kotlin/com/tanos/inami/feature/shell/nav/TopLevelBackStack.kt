@@ -31,6 +31,9 @@ class TopLevelBackStack(
     val entries: List<NavKey>
         get() = topLevelOrder.flatMap { route -> stacks[route].orEmpty() }
 
+    val detailEntries: List<NavKey>
+        get() = stacks[topLevelRoute]?.drop(1).orEmpty()
+
     val currentTabDepth: Int
         get() = stacks[topLevelRoute]?.size ?: 1
 
