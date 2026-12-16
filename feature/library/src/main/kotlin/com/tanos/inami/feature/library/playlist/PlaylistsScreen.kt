@@ -97,6 +97,7 @@ fun PlaylistsScreen(
     )
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
     val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { viewModel.refreshLinkedOnlinePlaylistsOnce() }
     val display by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
     val playlistsLayout = display?.playlistsLayout ?: CollectionLayout.LIST
     val context = LocalContext.current

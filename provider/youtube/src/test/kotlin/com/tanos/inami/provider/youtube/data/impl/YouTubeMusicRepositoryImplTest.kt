@@ -5,12 +5,16 @@ import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.YouTubeMusicParser
+import com.tanos.inami.data.findPlaylistContinuationToken
 import com.tanos.inami.data.stringValue
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -369,5 +373,103 @@ class YouTubeMusicRepositoryImplTest {
             }.isFailure,
         )
     }
+
+    @Test
+    fun `playlist continuation token comes from the playlist shelf only`() {
+        val firstPage = Json.parseToJsonElement(
+            """
+            {"contents":{"singleColumnBrowseResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{
+              "contents":[{"musicPlaylistShelfRenderer":{
+                "contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"one"}}}],
+                "continuations":[{"nextContinuationData":{"continuation":"token-1"}}]
+              }}]
+            }}}}]}}}
+            """.trimIndent(),
+        )
+        val nextPage = Json.parseToJsonElement(
+            """
+            {"continuationContents":{"musicPlaylistShelfContinuation":{
+              "contents":[
+                {"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"two"}}},
+                {"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"token-2"}}}}
+              ]
+            }}}
+            """.trimIndent(),
+        )
+        val lastPage = Json.parseToJsonElement(
+            """
+            {
+              "contents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{
+                "contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"three"}}}]
+              }}]}},
+              "header":{"continuations":[{"nextContinuationData":{"continuation":"unrelated"}}]}
+            }
+            """.trimIndent(),
+        )
+
+        assertEquals("token-1", firstPage.findPlaylistContinuationToken())
+        assertEquals("token-2", nextPage.findPlaylistContinuationToken())
+        assertNull(lastPage.findPlaylistContinuationToken())
+    }
+
+    @Test
+    fun `playlist token lookup skips a shelf without a continuation`() {
+        val page = Json.parseToJsonElement(
+            """
+            {"contents":{"sectionListRenderer":{"contents":[
+              {"musicShelfRenderer":{"contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"one"}}}]}},
+              {"musicPlaylistShelfRenderer":{
+                "contents":[{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"two"}}}],
+                "continuations":[{"nextContinuationData":{"continuation":"token-later"}}]
+              }}
+            ]}}}
+            """.trimIndent(),
+        )
+
+        assertEquals("token-later", page.findPlaylistContinuationToken())
+    }
+
+    @Test
+    fun `playlist tracks follow continuation pages and drop duplicates`() = runBlocking {
+        val first = firstPlaylistPage(listOf("one", "two"), "token-1")
+        val second = nextPlaylistPage(listOf("two", "three"), "token-2")
+        val last = nextPlaylistPage(listOf("four"), null)
+        val pages = mapOf("token-1" to second, "token-2" to last)
+        val requested = mutableListOf<String>()
+
+        val tracks = fetchPlaylistTrackPages(
+            firstPage = { first },
+            nextPage = { token ->
+                requested += token
+                pages.getValue(token)
+            },
+        )
+
+        assertEquals(listOf("one", "two", "three", "four"), tracks.map { it.sourceId })
+        assertEquals(listOf("token-1", "token-2"), requested)
+    }
+
+    private fun firstPlaylistPage(ids: List<String>, continuation: String?): JsonElement {
+        val rows = playlistRows(ids)
+        val cont = continuation?.let { playlistContinuationRow(it) }.orEmpty()
+        return Json.parseToJsonElement(
+            """{"contents":{"twoColumnBrowseResultsRenderer":{"secondaryContents":{"sectionListRenderer":{"contents":[{"musicPlaylistShelfRenderer":{"contents":[$rows$cont]}}]}}}}}""",
+        )
+    }
+
+    private fun nextPlaylistPage(ids: List<String>, continuation: String?): JsonElement {
+        val rows = playlistRows(ids)
+        val cont = continuation?.let { playlistContinuationRow(it) }.orEmpty()
+        return Json.parseToJsonElement(
+            """{"onResponseReceivedActions":[{"appendContinuationItemsAction":{"continuationItems":[$rows$cont]}}]}""",
+        )
+    }
+
+    private fun playlistRows(ids: List<String>): String = ids.joinToString(",") { id ->
+        """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Title $id"}]}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"runs":[{"text":"Artist $id"}]}}}],"fixedColumns":[{"text":{"runs":[{"text":"3:00"}]}}]}}"""
+    }
+
+    private fun playlistContinuationRow(token: String): String =
+        """,{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
 
 }

@@ -287,6 +287,27 @@ fun JsonElement.findContinuationToken(): String? {
     return token
 }
 
+private val PLAYLIST_SHELF_KEYS = listOf(
+    "musicPlaylistShelfRenderer",
+    "musicPlaylistShelfContinuation",
+    "musicShelfRenderer",
+    "musicShelfContinuation",
+)
+
+fun JsonElement.findPlaylistContinuationToken(): String? {
+    var shelfFound = false
+    var token: String? = null
+    walkObjects { objectNode ->
+        if (token != null) return@walkObjects
+        val shelf = PLAYLIST_SHELF_KEYS.firstNotNullOfOrNull { key -> objectNode[key] as? JsonObject }
+            ?: return@walkObjects
+        shelfFound = true
+        token = shelf.findContinuationToken()
+    }
+    return token?.takeIf { it.isNotBlank() }
+        ?: if (shelfFound) null else findContinuationToken()?.takeIf { it.isNotBlank() }
+}
+
 fun JsonElement.allRunTexts(): List<String> =
     findStrings("text").map(String::trim).filter(String::isNotBlank)
 

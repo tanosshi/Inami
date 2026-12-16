@@ -234,8 +234,17 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             Log.d(TAG, "playlistTracks: fetching playlist=$playlistId")
             runCatchingCancellable {
                 val apiAttempt = runCatchingCancellable {
-                    YouTubeMusicParser.parseTracks(fetchBrowse(cookies, "VL$id", "innertube_playlist"))
-                        .withMissingArtists()
+                    fetchPlaylistTrackPages(
+                        firstPage = { fetchBrowse(cookies, "VL$id", "innertube_playlist") },
+                        nextPage = { token ->
+                            postInnertube(
+                                cookies = cookies,
+                                endpoint = "browse",
+                                payload = buildContinuationBody(token),
+                                transport = "innertube_playlist_continuation",
+                            )
+                        },
+                    ).withMissingArtists()
                 }
                 apiAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
                     Log.d(TAG, "playlistTracks: innertube loaded ${it.size} tracks for playlist=$playlistId")
@@ -275,12 +284,33 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                     val html = get("$BASE_URL/playlist?list=$id", cookies)
                     val data = YouTubeMusicParser.extractInitialData(html)
                         ?: error("playlist HTML did not contain ytInitialData")
-                    YouTubeMusicParser.parseTracks(data).withMissingArtists()
+                    var complete = true
+                    val tracks = fetchPlaylistTrackPages(
+                        firstPage = { data },
+                        nextPage = { token ->
+                            try {
+                                postInnertube(
+                                    cookies = cookies,
+                                    endpoint = "browse",
+                                    payload = buildContinuationBody(token),
+                                    transport = "innertube_playlist_html_continuation",
+                                )
+                            } catch (cancelled: CancellationException) {
+                                throw cancelled
+                            } catch (_: Throwable) {
+                                complete = false
+                                null
+                            }
+                        },
+                    ).withMissingArtists()
+                    tracks to complete
                 }
-                htmlAttempt.getOrNull()?.takeIf { it.isNotEmpty() }?.let {
-                    Log.d(TAG, "playlistTracks: html loaded ${it.size} tracks for playlist=$playlistId")
-                    cachePlaylistTracks(id, it)
-                    return@runCatchingCancellable it
+                htmlAttempt.getOrNull()?.let { (tracks, complete) ->
+                    if (tracks.isNotEmpty()) {
+                        Log.d(TAG, "playlistTracks: html loaded ${tracks.size} tracks for playlist=$playlistId")
+                        if (complete) cachePlaylistTracks(id, tracks)
+                        return@runCatchingCancellable tracks
+                    }
                 }
 
                 error(
@@ -349,7 +379,8 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             ytmJson.decodeFromString(CachedPlaylistTracks.serializer(), encoded)
         }.getOrNull() ?: return null
         val ageSec = System.currentTimeMillis() / 1_000L - cached.savedAtSec
-        if ((!allowStale && ageSec > TRACKS_CACHE_TTL_SEC) || cached.tracks.isEmpty()) return null
+        if (!cached.complete || cached.tracks.isEmpty()) return null
+        if (!allowStale && ageSec > TRACKS_CACHE_TTL_SEC) return null
         return cached.tracks.map { track ->
             RemoteTrack(
                 sourceId = track.id,
@@ -378,6 +409,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
                         thumbnailUrl = track.thumbnailUrl,
                     )
                 },
+                complete = true,
             )
             preferences.edit()
                 .putString(
@@ -542,7 +574,7 @@ internal class YouTubeMusicRepositoryImpl @Inject constructor(
             )
         }
         requestRadio(
-            payload = buildRadioContinuationBody(continuation),
+            payload = buildContinuationBody(continuation),
             cookies = cookies,
             mode = mode,
             playlistId = null,
@@ -1204,7 +1236,7 @@ internal fun buildRadioBody(videoId: String): JsonObject = buildJsonObject {
     put("params", "wAEB")
 }
 
-internal fun buildRadioContinuationBody(continuation: String): JsonObject = buildJsonObject {
+internal fun buildContinuationBody(continuation: String): JsonObject = buildJsonObject {
     put("continuation", continuation)
 }
 
@@ -1246,6 +1278,30 @@ internal fun buildEditPlaylistRemoveBody(
     })
 }
 
+internal suspend fun fetchPlaylistTrackPages(
+    firstPage: suspend () -> JsonElement,
+    nextPage: suspend (String) -> JsonElement?,
+): List<RemoteTrack> {
+    val tracks = LinkedHashMap<String, RemoteTrack>()
+    val seenTokens = HashSet<String>()
+    var root: JsonElement? = firstPage()
+    var continuationPages = 0
+    while (continuationPages < MAX_PLAYLIST_CONTINUATION_PAGES) {
+        val page = root ?: break
+        YouTubeMusicParser.parseTracks(page).forEach { track ->
+            if (track.sourceId !in tracks) tracks[track.sourceId] = track
+        }
+        val token = page.findPlaylistContinuationToken()
+            ?.takeIf { it.isNotBlank() && seenTokens.add(it) }
+            ?: break
+        root = nextPage(token) ?: break
+        continuationPages++
+    }
+    return tracks.values.toList()
+}
+
+private const val MAX_PLAYLIST_CONTINUATION_PAGES = 100
+
 internal fun parseSetVideoIds(root: JsonElement): Map<String, String> {
     val map = LinkedHashMap<String, String>()
     with(YouTubeMusicParser) {
@@ -1262,6 +1318,7 @@ internal fun parseSetVideoIds(root: JsonElement): Map<String, String> {
 private data class CachedPlaylistTracks(
     val savedAtSec: Long,
     val tracks: List<CachedPlaylistTrack>,
+    val complete: Boolean = false,
 )
 
 @Serializable

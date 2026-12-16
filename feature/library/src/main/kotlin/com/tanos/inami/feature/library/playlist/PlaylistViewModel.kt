@@ -48,6 +48,7 @@ import kotlinx.coroutines.flow.first
 import com.tanos.inami.data.CrossSyncPrimary
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
@@ -154,6 +155,7 @@ class PlaylistViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.Eagerly, YouTubeMusicPlaylistDetailState())
 
     private val linkedPlaylistRefreshes = mutableSetOf<Long>()
+    private val linkedOnlineRefreshStarted = AtomicBoolean(false)
     private val openOnlineLock = Mutex()
     private var bulkImportJob: Job? = null
     private var detailPlaylistJob: Job? = null
@@ -201,11 +203,34 @@ class PlaylistViewModel @Inject constructor(
                 coroutineScope {
                     launch { youtubeMusicRepository.refreshLibrary() }
                     launch { libraryRepository.rescan() }
+                    launch { if (settings.value.streamingEnabled) refreshLinkedOnlinePlaylists() }
                 }
             } finally {
                 onComplete()
             }
         }
+    }
+
+    fun refreshLinkedOnlinePlaylistsOnce() {
+        if (linkedOnlineRefreshStarted.get()) return
+        viewModelScope.launch {
+            if (!settings.first().streamingEnabled) return@launch
+            if (!linkedOnlineRefreshStarted.compareAndSet(false, true)) return@launch
+            refreshLinkedOnlinePlaylists()
+        }
+    }
+
+    private suspend fun refreshLinkedOnlinePlaylists() {
+        playlistRepository.crossSyncLinks()
+            .filter { it.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE }
+            .forEach { link ->
+                syncYouTubeMusicPlaylistItems(
+                    playlistId = link.localPlaylistId,
+                    remotePlaylistId = link.remotePlaylistId,
+                    firstLoad = link.lastSyncedAtSec == null,
+                    prefetch = false,
+                )
+            }
     }
 
     fun refreshDetail(playlistId: Long) {
@@ -336,6 +361,21 @@ class PlaylistViewModel @Inject constructor(
                         error = null,
                     )
                     prefetchStreamingTracks(tracks)
+                    if (existingLink != null) {
+                        runCatching {
+                            val syncedAtSec = Instant.now().epochSecond
+                            playlistRepository.recordYouTubeMusicRemoteItems(
+                                remotePlaylistId = existingLink.remotePlaylistId,
+                                tracks = tracks,
+                                firstLoad = existingLink.lastSyncedAtSec == null,
+                                loadedAtSec = syncedAtSec,
+                            )
+                            playlistRepository.markYouTubeMusicPlaylistSynced(
+                                existingLink.localPlaylistId,
+                                syncedAtSec,
+                            )
+                        }
+                    }
                 }
                 .onFailure { error ->
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
@@ -1552,6 +1592,7 @@ class PlaylistViewModel @Inject constructor(
         remotePlaylistId: String,
         firstLoad: Boolean,
         preferCache: Boolean = true,
+        prefetch: Boolean = true,
     ): Result<Unit> {
         updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = true) }
         return try {
@@ -1564,7 +1605,7 @@ class PlaylistViewModel @Inject constructor(
                 loadedAtSec = syncedAtSec,
             )
             playlistRepository.markYouTubeMusicPlaylistSynced(playlistId, syncedAtSec)
-            prefetchStreamingTracks(tracks)
+            if (prefetch) prefetchStreamingTracks(tracks)
             completedInitialSyncs.value = completedInitialSyncs.value + playlistId
             Result.success(Unit)
         } catch (error: CancellationException) {
