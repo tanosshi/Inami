@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.tanos.inami.network.ArtistSearchService
+import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.data.metadata.sources.MetadataExtensions
 import java.util.concurrent.TimeUnit
 import com.tanos.inami.model.MetadataEnricherOption
@@ -35,10 +36,11 @@ import com.tanos.inami.model.withSpeedTagsFrom
 
 
 class MetadataFetcher(
-    private val client: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(18, TimeUnit.SECONDS)
-        .build(),
+    private val client: OkHttpClient = HttpClientProvider.instrument(
+        OkHttpClient.Builder()
+            .connectTimeout(12, TimeUnit.SECONDS)
+            .readTimeout(18, TimeUnit.SECONDS),
+    ).build(),
     private val musicBrainzRateLimit: suspend () -> Unit = {},
     private val lastFmApiKey: () -> String = { "" },
     private val artistSearchService: ArtistSearchService? = null,

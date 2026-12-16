@@ -293,7 +293,8 @@ class ProfiledRuntime(private val app: Application) {
     }
 
     private fun startCollection(session: SessionMeta, resumed: Boolean, reason: String) {
-        val gapMs = (System.currentTimeMillis() - session.lastRecordWallMs).coerceAtLeast(0)
+        val checkpointWall = session.lastRecordWallMs
+        val previousEnd = session.processes.lastOrNull()?.end
         stopCollection(reason = "restart_internal", finalizeSession = false)
         val nowWall = System.currentTimeMillis()
         val nowUptime = SystemClock.elapsedRealtime()
@@ -320,6 +321,9 @@ class ProfiledRuntime(private val app: Application) {
         )
         created.start()
         store = created
+        // stopCollection overwrites the meta timestamp with "now"; the last real record on disk is the honest gap start.
+        val previousWall = maxOf(checkpointWall, created.lastWallOnDisk())
+        val gapMs = (nowWall - previousWall).coerceAtLeast(0)
         val startSequence = maxOf(session.nextSeq, created.lastSequenceOnDisk() + 1)
         recorder.bind(created, session.id, process.id, startSequence, settingsStore.current)
         recorder.updateScreen(PerfDiagnostics.currentScreen)
@@ -370,8 +374,8 @@ class ProfiledRuntime(private val app: Application) {
                 Severity.WARN,
                 mapOf(
                     "gapMs" to gapMs.toString(),
-                    "reason" to (session.lastInterruption ?: "process ended without a clean stop"),
-                    "previousRecordWall" to session.lastRecordWallMs.toString(),
+                    "reason" to (endSummary(previousEnd) ?: session.lastInterruption ?: "process ended without a clean stop"),
+                    "previousRecordWall" to previousWall.toString(),
                 ),
             )
         }
@@ -570,6 +574,15 @@ class ProfiledRuntime(private val app: Application) {
         return out.toString()
     }
 
+    private fun endSummary(end: ProcessEnd?): String? = when (end) {
+        ProcessEnd.USER_STOPPED -> "user stopped the app"
+        ProcessEnd.CRASH, ProcessEnd.NATIVE_CRASH -> "process crashed"
+        ProcessEnd.ANR -> "ANR"
+        ProcessEnd.KILLED -> "process was killed"
+        ProcessEnd.UNKNOWN -> "process ended without a clean stop"
+        ProcessEnd.CLEAN, ProcessEnd.RUNNING, null -> null
+    }
+
     private fun exitReasonLabel(reason: Int): String = when (reason) {
         ApplicationExitInfo.REASON_CRASH -> "crash"
         ApplicationExitInfo.REASON_CRASH_NATIVE -> "native_crash"
@@ -600,6 +613,7 @@ class ProfiledRuntime(private val app: Application) {
         val packageInfo = packageInfo()
         val memory = ActivityManager.MemoryInfo()
         runCatching { app.getSystemService(ActivityManager::class.java)?.getMemoryInfo(memory) }
+        val databasesDir = runCatching { app.getDatabasePath("inami.db").parentFile }.getOrNull()
         return DiagnosticExporter(
             ExportEnvironment(
                 appVersion = packageInfo?.versionName ?: "unknown",
@@ -619,6 +633,8 @@ class ProfiledRuntime(private val app: Application) {
                 sampling = SamplingIntervals.forVerbosity(settingsStore.current.verbosity).describe(),
                 budgetBytes = settingsStore.current.budgetBytes,
                 segmentBytes = DiagnosticStoreDefaults.SEGMENT_BYTES,
+                filesDir = app.filesDir,
+                databasesDir = databasesDir,
             ),
         )
     }

@@ -34,6 +34,7 @@ import com.tanos.inami.network.ArtistSearchService
 import com.tanos.inami.network.http.ChosenHosts
 import com.tanos.inami.network.http.ChosenHostsInterceptor
 import com.tanos.inami.network.http.HostGuardPolicy
+import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.HostRateLimitInterceptor
 import com.tanos.inami.network.http.HostRateLimiter
 import com.tanos.inami.network.http.OfflineModeInterceptor
@@ -116,17 +117,18 @@ object MetadataModule {
             chain.proceed(request)
         }
         val lastFmHtmlPacingInterceptor = LastFmHtmlPacingInterceptor()
-        return OkHttpClient.Builder()
-            .connectTimeout(12, TimeUnit.SECONDS)
-            .readTimeout(18, TimeUnit.SECONDS)
-            .cookieJar(LastFmCookieJar())
-            .addInterceptor(offlineModeInterceptor)
-            .addInterceptor(LastFmGuardInterceptor(lastFmGuard))
-            .addInterceptor(userAgentInterceptor)
-            .addInterceptor(lastFmHtmlPacingInterceptor)
-            .addInterceptor(HostRateLimitInterceptor(rateLimiter))
-            .apply { hostGuard.getOrNull()?.let { addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts, it.mode)) } }
-            .build()
+        return HttpClientProvider.instrument(
+            OkHttpClient.Builder()
+                .connectTimeout(12, TimeUnit.SECONDS)
+                .readTimeout(18, TimeUnit.SECONDS)
+                .cookieJar(LastFmCookieJar())
+                .addInterceptor(offlineModeInterceptor)
+                .addInterceptor(LastFmGuardInterceptor(lastFmGuard))
+                .addInterceptor(userAgentInterceptor)
+                .addInterceptor(lastFmHtmlPacingInterceptor)
+                .addInterceptor(HostRateLimitInterceptor(rateLimiter))
+                .apply { hostGuard.getOrNull()?.let { addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts, it.mode)) } },
+        ).build()
     }
 
     @Provides
@@ -184,7 +186,7 @@ object MetadataModule {
         val platformContext: PlatformContext = context
         return ImageLoader.Builder(platformContext)
             .components {
-                add(OkHttpNetworkFetcherFactory(callFactory = { client }))
+                add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:metadata")))
             }
             .diskCache {
                 DiskCache.Builder()

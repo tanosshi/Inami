@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -65,6 +66,21 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
                 blockNetworkImage = true
             }
             webView.webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                    val url = request.url
+                    if (url.scheme == "http" || url.scheme == "https") {
+                        val screen = PerfDiagnostics.quote(PerfDiagnostics.currentScreen)
+                        PerfDiagnostics.event("http") {
+                            "ms=- ttfbMs=- connectMs=0 dnsMs=- tlsMs=- requestMs=- code=0 bytes=0 sentBytes=0 exchanges=1 " +
+                                "protocol=- cache=0 method=${request.method.orEmpty()} host=${url.host.orEmpty()} " +
+                                "httpPath=${PerfDiagnostics.quote(url.encodedPath.orEmpty().take(80))} " +
+                                "transport=webview origin=shoutbox_webview module=provider.scrapers " +
+                                "main=${if (request.isForMainFrame) 1 else 0} screen=$screen screenStart=$screen"
+                        }
+                    }
+                    return null
+                }
+
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
                     if (request.isForMainFrame) frame.httpStatus = response.statusCode
                 }

@@ -20,11 +20,6 @@ import java.util.Date
 
 internal object AdaptivePolicy {
 
-    /**
-     * Sized for long-term use: one rough evening must never reorder sources. A source is only slowed after
-     * [SLOW_AFTER] counted lookups with nothing to show, and only switched off after [OFF_AFTER_SLOWED_ATTEMPTS]
-     * more that still found nothing.
-     */
     const val WINDOW = 40
     const val SLOW_AFTER = 30
     const val OFF_AFTER_SLOWED_ATTEMPTS = 25
@@ -36,6 +31,12 @@ internal object AdaptivePolicy {
     const val RECOVER_USEFUL_IN_LAST = 20
     const val RECOVER_USEFUL = 3
     const val VERDICT_LIFETIME_MS = 21 * 24 * 60 * 60 * 1000L
+
+    const val MIN_EVIDENCE_MS = 3 * 24 * 60 * 60 * 1000L
+
+    const val STATUS_HOLD_MS = 12 * 60 * 60 * 1000L
+
+    const val OFF_MIN_SLOWED_MS = 2 * 24 * 60 * 60 * 1000L
 
     const val RECONSIDER_MS = 14 * 24 * 60 * 60 * 1000L
     const val RETRY_AFTER_MS = 7 * 24 * 60 * 60 * 1000L
@@ -108,30 +109,39 @@ internal object AdaptivePolicy {
         val recent = (health.recent + outcome.code).takeLast(WINDOW)
         val counted = health.copy(
             recent = recent,
+            firstAtMs = if (health.firstAtMs == 0L) nowMs else health.firstAtMs,
             attemptsSinceStatus = health.attemptsSinceStatus + 1,
             usefulSinceStatus = health.usefulSinceStatus + if (outcome == SourceOutcome.USEFUL) 1 else 0,
             emptySinceStatus = health.emptySinceStatus + if (outcome == SourceOutcome.EMPTY) 1 else 0,
         )
         if (health.pinned) return counted.copy(status = SourceHealthStatus.HEALTHY)
+        val evidenceReady = nowMs - counted.firstAtMs >= MIN_EVIDENCE_MS
+        val holdOver = nowMs - health.statusSinceMs >= STATUS_HOLD_MS
         return when (health.status) {
             SourceHealthStatus.HEALTHY ->
-                if (shouldSlow(recent, slowAfter) && canDegrade(SourceHealthStatus.SLOWED)) {
+                if (evidenceReady && holdOver && shouldSlow(recent, slowAfter) && !recovering(recent) &&
+                    canDegrade(SourceHealthStatus.SLOWED)
+                ) {
                     counted.moveTo(SourceHealthStatus.SLOWED, nowMs)
                 } else {
                     counted
                 }
             SourceHealthStatus.SLOWED -> when {
-                recent.takeLast(RECOVER_USEFUL_IN_LAST).count { it == SourceOutcome.USEFUL.code } >= RECOVER_USEFUL ->
-                    counted.moveTo(SourceHealthStatus.HEALTHY, nowMs)
-                counted.attemptsSinceStatus >= offAfterSlowed &&
+                holdOver && recovering(recent) ->
+                    counted.moveTo(SourceHealthStatus.HEALTHY, nowMs, resetWindow = true)
+                holdOver && nowMs - health.statusSinceMs >= OFF_MIN_SLOWED_MS &&
+                    counted.attemptsSinceStatus >= offAfterSlowed &&
                     counted.usefulSinceStatus == 0 &&
                     counted.emptySinceStatus >= emptyAnswersBeforeOff &&
-                    canDegrade(SourceHealthStatus.OFF) -> counted.moveTo(SourceHealthStatus.OFF, nowMs)
+                    canDegrade(SourceHealthStatus.OFF) -> counted.moveTo(SourceHealthStatus.OFF, nowMs, resetWindow = true)
                 else -> counted
             }
             SourceHealthStatus.OFF -> counted
         }
     }
+
+    private fun recovering(recent: String): Boolean =
+        recent.takeLast(RECOVER_USEFUL_IN_LAST).count { it == SourceOutcome.USEFUL.code } >= RECOVER_USEFUL
 
     fun shouldSlow(recent: String, slowAfter: Int = SLOW_AFTER): Boolean {
         if (recent.length < slowAfter) return false
@@ -159,8 +169,15 @@ internal object AdaptivePolicy {
         return if (to == SourceHealthStatus.OFF) running >= 2 && healthy >= 1 else healthy >= 2
     }
 
-    private fun SourceHealth.moveTo(status: SourceHealthStatus, nowMs: Long) =
-        copy(status = status, statusSinceMs = nowMs, attemptsSinceStatus = 0, usefulSinceStatus = 0, emptySinceStatus = 0)
+    private fun SourceHealth.moveTo(status: SourceHealthStatus, nowMs: Long, resetWindow: Boolean = false) =
+        copy(
+            status = status,
+            statusSinceMs = nowMs,
+            recent = if (resetWindow) "" else recent,
+            attemptsSinceStatus = 0,
+            usefulSinceStatus = 0,
+            emptySinceStatus = 0,
+        )
 
     private fun changeFor(area: String, source: String, before: SourceHealth, after: SourceHealth, nowMs: Long): AdaptiveChange {
         val what = areaNoun(area)
@@ -297,6 +314,7 @@ internal object AdaptivePolicy {
         val health = state.sources[key] ?: return state
         val restored = health.copy(
             recent = "",
+            firstAtMs = nowMs,
             status = SourceHealthStatus.HEALTHY,
             statusSinceMs = nowMs,
             attemptsSinceStatus = 0,

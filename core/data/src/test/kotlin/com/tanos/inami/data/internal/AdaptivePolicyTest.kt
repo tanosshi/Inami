@@ -16,6 +16,7 @@ import org.junit.Test
 class AdaptivePolicyTest {
 
     private val sources = listOf("LRCLIB", "Genius", "Kugou", "NetEase")
+    private val day = 24 * 60 * 60 * 1000L
 
     private fun race(state: AdaptiveState, useful: Set<String>, failed: Set<String> = emptySet(), now: Long = 0L) =
         AdaptivePolicy.applyRace(
@@ -67,14 +68,36 @@ class AdaptivePolicyTest {
     @Test
     fun `a source that is never useful while others are gets slowed only after a long run`() {
         var state = AdaptiveState()
-        repeat(AdaptivePolicy.SLOW_AFTER - 1) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER - 1) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
         assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
         assertTrue(state.changes.isEmpty())
 
-        state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"))
+        now += day
+        state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
         assertEquals(SourceHealthStatus.HEALTHY, state.status("LRCLIB"))
         assertEquals(AdaptiveChangeKind.SOURCE_SLOWED, state.changes.single().kind)
+    }
+
+    @Test
+    fun `a short session of lookups cannot slow a source`() {
+        var state = AdaptiveState()
+        var now = 0L
+        repeat(60) {
+            now += 60_000L
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
+        assertTrue(state.changes.isEmpty())
+
+        now += AdaptivePolicy.MIN_EVIDENCE_MS
+        state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
     }
 
     @Test
@@ -88,8 +111,10 @@ class AdaptivePolicyTest {
     @Test
     fun `a slowed source still useless goes off, then retries after a week`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS) {
-            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"))
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         }
         assertEquals(SourceHealthStatus.OFF, state.status("Kugou"))
         val offAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
@@ -99,10 +124,33 @@ class AdaptivePolicyTest {
     }
 
     @Test
+    fun `a slowed source waits before it is turned off`() {
+        var state = AdaptiveState()
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+        val slowedAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
+
+        repeat(AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS + 5) {
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = slowedAt + 60_000L)
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+
+        state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = slowedAt + AdaptivePolicy.OFF_MIN_SLOWED_MS + 1)
+
+        assertEquals(SourceHealthStatus.OFF, state.status("Kugou"))
+    }
+
+    @Test
     fun `races cut short by their deadline never switch a source off`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS + 20) {
-            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), failed = setOf("Kugou"))
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), failed = setOf("Kugou"), now = now)
         }
         assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
     }
@@ -110,11 +158,14 @@ class AdaptivePolicyTest {
     @Test
     fun `one empty answer is not enough to switch a source off`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS) { index ->
+            now += day
             state = race(
                 state,
                 useful = setOf("LRCLIB", "Genius", "NetEase"),
                 failed = if (index == AdaptivePolicy.SLOW_AFTER) emptySet() else setOf("Kugou"),
+                now = now,
             )
         }
         assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
@@ -123,12 +174,14 @@ class AdaptivePolicyTest {
     @Test
     fun `verdicts saved under the old miss rule are dropped`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER + AdaptivePolicy.OFF_AFTER_SLOWED_ATTEMPTS) {
-            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"))
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         }
         assertEquals(SourceHealthStatus.OFF, state.status("Kugou"))
 
-        val migrated = AdaptivePolicy.migratedHealth(state, nowMs = 0L)
+        val migrated = AdaptivePolicy.migratedHealth(state, nowMs = now + day)
 
         assertEquals(SourceHealthStatus.HEALTHY, migrated.status("Kugou"))
         assertEquals(AdaptiveState.HEALTH_VERSION, migrated.healthVersion)
@@ -138,24 +191,112 @@ class AdaptivePolicyTest {
     @Test
     fun `a slowed source that answers again recovers`() {
         var state = AdaptiveState()
-        repeat(AdaptivePolicy.SLOW_AFTER) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }
-        repeat(AdaptivePolicy.RECOVER_USEFUL) { state = race(state, useful = setOf("LRCLIB", "Kugou")) }
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+
+        repeat(AdaptivePolicy.RECOVER_USEFUL) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Kugou"), now = now)
+        }
         assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
     }
 
     @Test
-    fun `mostly failing sources slow down even with some answers`() {
+    fun `a slowed source cannot flip back within the hold window`() {
         var state = AdaptiveState()
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+        val slowedAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
+
+        now = slowedAt + AdaptivePolicy.STATUS_HOLD_MS - 1
+        repeat(AdaptivePolicy.RECOVER_USEFUL) {
+            state = race(state, useful = setOf("LRCLIB", "Genius", "Kugou"), now = now)
+        }
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+
+        now = slowedAt + AdaptivePolicy.STATUS_HOLD_MS + 1
+        state = race(state, useful = setOf("LRCLIB", "Genius", "Kugou"), now = now)
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
+    }
+
+    @Test
+    fun `a recovered source starts a clean window and cannot slow again right away`() {
+        var state = AdaptiveState()
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
+        repeat(AdaptivePolicy.RECOVER_USEFUL) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Kugou"), now = now)
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
+        assertTrue(state.sources.getValue("lyrics:Kugou").recent.isEmpty())
+        val recoveredAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
+
+        repeat(AdaptivePolicy.SLOW_AFTER - 1) {
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), failed = setOf("Kugou"), now = recoveredAt)
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
+
+        state = race(
+            state,
+            useful = setOf("LRCLIB", "Genius", "NetEase"),
+            failed = setOf("Kugou"),
+            now = recoveredAt + AdaptivePolicy.STATUS_HOLD_MS + 1,
+        )
+        assertEquals(SourceHealthStatus.SLOWED, state.status("Kugou"))
+    }
+
+    @Test
+    fun `a source that mostly fails slows down even when it sometimes answers`() {
+        var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER) { index ->
-            state = race(state, useful = setOf("LRCLIB", "Genius") + if (index % 4 == 0) setOf("NetEase") else emptySet(), failed = setOf("NetEase"))
+            now += day
+            state = race(
+                state,
+                useful = setOf("LRCLIB", "Genius") + if (index % 10 == 0) setOf("NetEase") else emptySet(),
+                failed = setOf("NetEase"),
+                now = now,
+            )
         }
         assertEquals(SourceHealthStatus.SLOWED, state.status("NetEase"))
     }
 
     @Test
+    fun `a source that keeps answering in its last 20 is not slowed for failures`() {
+        var state = AdaptiveState()
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) { index ->
+            now += day
+            state = race(
+                state,
+                useful = setOf("LRCLIB", "Genius") + if (index % 4 == 0) setOf("NetEase") else emptySet(),
+                failed = setOf("NetEase"),
+                now = now,
+            )
+        }
+        assertEquals(SourceHealthStatus.HEALTHY, state.status("NetEase"))
+    }
+
+    @Test
     fun `never slows the last sources running at full speed`() {
         var state = AdaptiveState()
-        repeat(60) { state = race(state, useful = setOf("LRCLIB")) }
+        var now = 0L
+        repeat(60) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB"), now = now)
+        }
         val fullSpeed = state.sources.values.count { it.status == SourceHealthStatus.HEALTHY }
         assertTrue(fullSpeed >= 2)
     }
@@ -163,12 +304,14 @@ class AdaptivePolicyTest {
     @Test
     fun `a tag field with two sources can slow the one that keeps failing`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
             state = AdaptivePolicy.applyRace(
                 state,
                 "tags.genres",
                 mapOf("Last.fm" to SourceOutcome.USEFUL, "Discogs" to SourceOutcome.FAILED),
-                0L,
+                now,
             )
         }
         assertEquals(SourceHealthStatus.SLOWED, state.sources["tags.genres:Discogs"]?.status)
@@ -179,12 +322,14 @@ class AdaptivePolicyTest {
     @Test
     fun `a tag field never slows its last healthy source`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(60) {
+            now += day
             state = AdaptivePolicy.applyRace(
                 state,
                 "tags.identity",
                 mapOf("iTunes" to SourceOutcome.FAILED, "MusicBrainz" to SourceOutcome.FAILED),
-                0L,
+                now,
             )
         }
         assertTrue(state.sources.values.any { it.status == SourceHealthStatus.HEALTHY })
@@ -193,42 +338,43 @@ class AdaptivePolicyTest {
     @Test
     fun `pinned sources stay at full speed`() {
         var state = AdaptiveState()
-        state = race(state, useful = setOf("LRCLIB"))
-        state = AdaptivePolicy.restore(state, "lyrics:Kugou", keepOn = true, nowMs = 0L)
-        repeat(30) { state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase")) }
+        var now = day
+        state = race(state, useful = setOf("LRCLIB"), now = now)
+        state = AdaptivePolicy.restore(state, "lyrics:Kugou", keepOn = true, nowMs = now)
+        repeat(30) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
+        }
         assertEquals(SourceHealthStatus.HEALTHY, state.status("Kugou"))
     }
 
     @Test
     fun `a verdict lapses after three weeks and has to be earned again`() {
         var state = AdaptiveState()
-        repeat(AdaptivePolicy.SLOW_AFTER) { index ->
-            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = index * 1_000L)
+        var now = 0L
+        repeat(AdaptivePolicy.SLOW_AFTER) {
+            now += day
+            state = race(state, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         }
         val slowedAt = state.sources.getValue("lyrics:Kugou").statusSinceMs
         assertTrue(AdaptivePolicy.lapsed(state, slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS - 1) === state)
 
-        val lapsed = AdaptivePolicy.lapsed(state, slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS)
+        now = slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS
+        val lapsed = AdaptivePolicy.lapsed(state, now)
 
         assertEquals(SourceHealthStatus.HEALTHY, lapsed.status("Kugou"))
         assertTrue(lapsed.sources.getValue("lyrics:Kugou").recent.isEmpty())
         assertEquals(AdaptiveChangeKind.SOURCE_LAPSED, lapsed.changes.first().kind)
 
         var again = lapsed
-        repeat(AdaptivePolicy.SLOW_AFTER - 1) { index ->
-            again = race(
-                again,
-                useful = setOf("LRCLIB", "Genius", "NetEase"),
-                now = slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS + index * 1_000L,
-            )
+        repeat(AdaptivePolicy.SLOW_AFTER - 1) {
+            now += day
+            again = race(again, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         }
         assertEquals(SourceHealthStatus.HEALTHY, again.status("Kugou"))
 
-        again = race(
-            again,
-            useful = setOf("LRCLIB", "Genius", "NetEase"),
-            now = slowedAt + AdaptivePolicy.VERDICT_LIFETIME_MS + 60_000L,
-        )
+        now += day
+        again = race(again, useful = setOf("LRCLIB", "Genius", "NetEase"), now = now)
         assertEquals(SourceHealthStatus.SLOWED, again.status("Kugou"))
     }
 
@@ -348,13 +494,16 @@ class AdaptivePolicyTest {
 
     @Test
     fun `a stream fallback that keeps failing is slowed sooner than a lookup source`() {
-        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        var now = day
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet(), now)
         repeat(AdaptivePolicy.STREAM_SLOW_AFTER - 1) {
-            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+            now += day
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS), now)
         }
         assertEquals(SourceHealthStatus.HEALTHY, state.sources.getValue("stream:Invidious").status)
 
-        state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+        now += day
+        state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS), now)
 
         assertEquals(SourceHealthStatus.SLOWED, state.sources.getValue("stream:Invidious").status)
         assertTrue(state.changes.first().detail.contains("1 s"))
@@ -363,9 +512,11 @@ class AdaptivePolicyTest {
 
     @Test
     fun `a slowed stream fallback sits out after more failures and retries a week later`() {
-        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        var now = day
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet(), now)
         repeat(AdaptivePolicy.STREAM_SLOW_AFTER + AdaptivePolicy.STREAM_OFF_AFTER_SLOWED_ATTEMPTS) {
-            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+            now += day
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS), now)
         }
         assertEquals(SourceHealthStatus.OFF, state.sources.getValue("stream:Invidious").status)
         val offAt = state.sources.getValue("stream:Invidious").statusSinceMs
@@ -378,17 +529,21 @@ class AdaptivePolicyTest {
 
     @Test
     fun `a slowed stream fallback that plays again recovers`() {
-        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet())
+        var now = day
+        var state = streamRace(AdaptiveState(), setOf(StreamFallbackSource.YOUTUBE), emptySet(), now)
         repeat(AdaptivePolicy.STREAM_SLOW_AFTER) {
-            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS))
+            now += day
+            state = streamRace(state, setOf(StreamFallbackSource.YOUTUBE), setOf(StreamFallbackSource.INVIDIOUS), now)
         }
         assertEquals(SourceHealthStatus.SLOWED, state.sources.getValue("stream:Invidious").status)
 
         repeat(AdaptivePolicy.RECOVER_USEFUL) {
+            now += day
             state = streamRace(
                 state,
                 setOf(StreamFallbackSource.YOUTUBE, StreamFallbackSource.INVIDIOUS),
                 emptySet(),
+                now,
             )
         }
 
@@ -398,11 +553,14 @@ class AdaptivePolicyTest {
     @Test
     fun `a stream area never slows every fallback`() {
         var state = AdaptiveState()
+        var now = 0L
         repeat(60) {
+            now += day
             state = streamRace(
                 state,
                 emptySet(),
                 setOf(StreamFallbackSource.YOUTUBE, StreamFallbackSource.INVIDIOUS),
+                now,
             )
         }
         assertTrue(state.sources.values.any { it.status == SourceHealthStatus.HEALTHY })

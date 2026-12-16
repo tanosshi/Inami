@@ -1,9 +1,11 @@
 package com.tanos.inami.remote.okhttp
 
+import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.remote.diagnostics.RemoteLog
 import com.tanos.inami.remote.protocol.*
 import com.tanos.inami.remote.session.RemoteTarget
 import com.tanos.inami.remote.transport.*
+import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.RemoteLanDns
 import com.tanos.inami.network.http.RemoteLanHost
 import java.io.IOException
@@ -31,11 +33,13 @@ class OkHttpRemoteTransport(
     private val timeoutMs: Long = 10_000,
 ) : RemoteTransport {
     init { require(maxJsonBytes > 0 && maxArtworkBytes > 0 && maxEventBytes > 0 && timeoutMs > 0) }
-    private val client = OkHttpClient.Builder()
-        .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
-        .retryOnConnectionFailure(false).connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
-        .readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
-        .pingInterval(20, TimeUnit.SECONDS).dns(RemoteLanDns()).build()
+    private val client = HttpClientProvider.instrument(
+        OkHttpClient.Builder()
+            .proxy(Proxy.NO_PROXY).followRedirects(false).followSslRedirects(false)
+            .retryOnConnectionFailure(false).connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs, TimeUnit.MILLISECONDS).callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .pingInterval(20, TimeUnit.SECONDS).dns(RemoteLanDns()),
+    ).build()
     private val lifecycle = Mutex()
     private val state = MutableStateFlow<RemoteConnectionState>(RemoteConnectionState.Disconnected)
     override val connectionState: StateFlow<RemoteConnectionState> = state.asStateFlow()
@@ -112,10 +116,26 @@ class OkHttpRemoteTransport(
 
     private suspend fun openEvents(connection: Connection): RemoteResult<Unit> {
         val opened = CompletableDeferred<RemoteResult<Unit>>()
-        val request = Request.Builder().url(url(connection.target, listOf("events"), emptyMap()))
+        val eventUrl = url(connection.target, listOf("events"), emptyMap())
+        val request = Request.Builder().url(eventUrl)
             .header("Authorization", "Bearer ${connection.credential.token}").build()
+        fun logSocket(state: String, code: Int, error: Throwable? = null) {
+            if (!PerfDiagnostics.enabled) return
+            val errorField = if (error != null) {
+                " error=${PerfDiagnostics.quote(error.javaClass.simpleName)}"
+            } else {
+                ""
+            }
+            PerfDiagnostics.event("http_ws") {
+                "state=$state code=$code method=GET host=${eventUrl.host} " +
+                    "httpPath=${PerfDiagnostics.quote(eventUrl.encodedPath.take(80))} transport=okhttp " +
+                    "origin=OkHttpRemoteTransport.openEvents module=remote.okhttp " +
+                    "screen=${PerfDiagnostics.quote(PerfDiagnostics.currentScreen)}$errorField"
+            }
+        }
         connection.socket = client.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
+                logSocket("open", 101)
                 if (active !== connection) { webSocket.cancel(); return }
                 opened.complete(RemoteResult.Success(Unit))
             }
@@ -142,10 +162,20 @@ class OkHttpRemoteTransport(
             }
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) { invalidEvent(connection) }
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                logSocket("closing", code)
                 webSocket.close(code, null)
                 if (state.value !is RemoteConnectionState.Lost) lost(connection, RemoteErrorCode.HOST_OFFLINE)
             }
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                logSocket("closed", code)
+            }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                // cancel() during disconnect or after a lost connection surfaces as onFailure(IOException: Canceled).
+                if (active !== connection || connection.lost) {
+                    logSocket("cancelled", response?.code ?: 0)
+                } else {
+                    logSocket("failed", response?.code ?: 0, t)
+                }
                 val failure = eventFailure(response)
                 val code = failure.code
                 opened.complete(failure)

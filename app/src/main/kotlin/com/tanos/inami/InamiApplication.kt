@@ -17,6 +17,7 @@ import com.tanos.inami.data.internal.ChosenHostsTracker
 import com.tanos.inami.network.http.ChosenHosts
 import com.tanos.inami.network.http.ChosenHostsInterceptor
 import com.tanos.inami.network.http.HostGuardPolicy
+import com.tanos.inami.network.http.HttpClientProvider
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import okhttp3.OkHttpClient
@@ -131,11 +132,13 @@ class InamiApplication : Application(), Configuration.Provider {
                 .apply {
                     components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
+                    val clientBuilder = HttpClientProvider.instrument(OkHttpClient.Builder())
                     hostGuard.getOrNull()?.let { guard ->
-                        val client = OkHttpClient.Builder()
-                            .addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
-                            .build()
-                        components { add(OkHttpNetworkFetcherFactory(callFactory = { client })) }
+                        clientBuilder.addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
+                    }
+                    val client = clientBuilder.build()
+                    components {
+                        add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:app")))
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
                 }

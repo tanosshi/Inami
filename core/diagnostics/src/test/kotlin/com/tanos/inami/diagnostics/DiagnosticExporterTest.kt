@@ -75,8 +75,12 @@ class DiagnosticExporterTest {
                 "environment.json",
                 "performance/frame-timings.csv",
                 "performance/cpu-memory-samples.csv",
+                "performance/activity-memory-samples.csv",
+                "performance/image-timings.csv",
+                "performance/library-scans.csv",
                 "performance/startup-and-navigation.csv",
                 "performance/main-thread-stalls.jsonl",
+                "database/slow-queries.csv",
                 "battery/battery-timeline.csv",
                 "battery/thermal-timeline.csv",
                 "battery/background-work.jsonl",
@@ -89,8 +93,10 @@ class DiagnosticExporterTest {
                 "errors/anr-and-stall-events.jsonl",
                 "errors/crashes.txt",
                 "analysis/hotspots.json",
+                "analysis/network-breakdown.json",
                 "analysis/suspected-memory-leaks.json",
                 "analysis/diagnostic-summary.md",
+                "analysis/file-schema.md",
             ).forEach { path -> assertNotNull("missing $path", zip.getEntry(path)) }
 
             val manifest = zip.getInputStream(zip.getEntry("manifest.json")).reader(StandardCharsets.UTF_8)
@@ -130,6 +136,45 @@ class DiagnosticExporterTest {
     }
 
     @Test
+    fun `short post-warm-up window does not claim a steady leak rate`() {
+        val sessionFiles = DiagnosticSessionFiles(folder.root)
+        val meta = SessionMeta.new(1_700_000_000_000, 0)
+        val sessionDir = sessionFiles.sessionDir(meta.id)
+        sessionFiles.writeMeta(meta.id, meta)
+        val store = DiagnosticStore(directory = sessionDir, compressClosedSegments = false)
+        store.start()
+        val base = 1_700_000_000_000
+        fun sample(seq: Long, process: String, wall: Long, pss: Int) = event(
+            seq, "memory", DiagnosticCategory.MEMORY,
+            mapOf("pssMb" to pss.toString(), "heapUsedMb" to "80", "heapMaxMb" to "256", "nativeHeapMb" to "50", "gcMs" to (seq * 10).toString()),
+        ).copy(processInstance = process, wallTimeMs = base + wall)
+        store.enqueue(sample(1, "short", 0, 400))
+        store.enqueue(sample(2, "short", 60_000, 300))
+        store.enqueue(sample(3, "short", 251_000, 600))
+        store.enqueue(sample(4, "long", 0, 400))
+        store.enqueue(sample(5, "long", 60_000, 300))
+        store.enqueue(sample(6, "long", 420_000, 620))
+        store.close()
+
+        val report = DiagnosticExporter(environment()).export(sessionDir, sessionFiles.readMeta(meta.id)!!, collectionStats())
+        assertTrue(report.verified)
+        ZipFile(File(report.file)).use { zip ->
+            val leaks = JSONObject(
+                zip.getInputStream(zip.getEntry("analysis/suspected-memory-leaks.json")).reader(StandardCharsets.UTF_8).use { it.readText() },
+            ).getJSONArray("processes").let { array ->
+                (0 until array.length()).associate { array.getJSONObject(it).getString("process") to array.getJSONObject(it) }
+            }
+            val short = leaks.getValue("short")
+            val long = leaks.getValue("long")
+            assertEquals(300, short.getInt("steadyGrowthMb"))
+            assertTrue(!short.getJSONArray("reasons").toString().contains("PSS grew"))
+            assertTrue(short.getString("confidence") == "insufficient")
+            assertTrue(long.getJSONArray("reasons").toString().contains("PSS grew"))
+            assertTrue(long.getString("confidence") == "low")
+        }
+    }
+
+    @Test
     fun `includes emergency records written outside the queue`() {
         val sessionFiles = DiagnosticSessionFiles(folder.root)
         val meta = SessionMeta.new(1_700_000_000_000, 0)
@@ -161,6 +206,248 @@ class DiagnosticExporterTest {
             val exceptions = zip.getInputStream(zip.getEntry("errors/exceptions.jsonl")).reader(StandardCharsets.UTF_8)
                 .use { it.readText() }
             assertTrue(exceptions.contains("OutOfMemoryError"))
+        }
+    }
+
+    @Test
+    fun `analysis separates monitor memory, counts failures once and ignores out-of-order records`() {
+        val sessionFiles = DiagnosticSessionFiles(folder.root)
+        val meta = SessionMeta.new(1_700_000_000_000, 0)
+        val sessionDir = sessionFiles.sessionDir(meta.id)
+        sessionFiles.writeMeta(meta.id, meta)
+        val store = DiagnosticStore(directory = sessionDir, compressClosedSegments = false)
+        store.start()
+        fun sample(seq: Long, pss: Int, heap: Int, native: Int, threads: Int, gc: Long) = event(
+            seq, "memory", DiagnosticCategory.MEMORY,
+            mapOf(
+                "heapUsedMb" to heap.toString(), "heapMaxMb" to "256", "pssMb" to pss.toString(),
+                "nativeHeapMb" to native.toString(), "threads" to threads.toString(),
+                "gcMs" to gc.toString(), "gcCount" to (seq * 10).toString(),
+            ),
+        )
+        store.enqueue(sample(seq = 1, pss = 100, heap = 50, native = 40, threads = 80, gc = 1_000))
+        store.enqueue(event(2, "first_draw", DiagnosticCategory.PERFORMANCE, mapOf("totalMs" to "55.0", "screen" to "Player")))
+        store.enqueue(
+            event(3, "media_load_error", DiagnosticCategory.PLAYBACK, mapOf("ms" to "200", "error" to "UnrecognizedInputFormatException"), Severity.ERROR),
+        )
+        store.enqueue(
+            event(5, "memory", DiagnosticCategory.MEMORY, mapOf("heapUsedMb" to "70", "gcMs" to "5", "gcs" to "1", "threads" to "99")),
+        )
+        store.enqueue(sample(seq = 4, pss = 200, heap = 60, native = 120, threads = 150, gc = 1_600))
+        store.enqueue(http(seq = 6, code = 206, ms = 60_000.0))
+        store.enqueue(
+            event(7, "image", DiagnosticCategory.PERFORMANCE, mapOf("ms" to "45.5", "fetchMs" to "30", "decodeMs" to "10", "source" to "NETWORK", "size" to "512x512", "bytes" to "40000", "loader" to "app")),
+        )
+        store.enqueue(
+            event(8, "slow_query", DiagnosticCategory.DATABASE, mapOf("ms" to "32.5", "rows" to "4", "thread" to "DefaultDispatcher-worker-1", "sql" to "SELECT * FROM songs WHERE id = ?"), Severity.WARN),
+        )
+        store.enqueue(event(9, "home_scroll", DiagnosticCategory.SYSTEM, mapOf("homeTag" to "home#1", "idx" to "2", "off" to "40", "scrolling" to "true")))
+        store.enqueue(event(10, "first_frame", DiagnosticCategory.PERFORMANCE, mapOf("sinceProcessStartMs" to "900")))
+        store.close()
+
+        val report = DiagnosticExporter(environment()).export(sessionDir, sessionFiles.readMeta(meta.id)!!, collectionStats())
+        assertTrue(report.verified)
+        ZipFile(File(report.file)).use { zip ->
+            fun text(path: String) = zip.getInputStream(zip.getEntry(path)).reader(StandardCharsets.UTF_8).use { it.readText() }
+            val summary = JSONObject(text("session-summary.json"))
+            val counts = summary.getJSONObject("counts")
+            assertEquals(0, counts.getInt("sequenceGaps"))
+            assertEquals(0, counts.getInt("duplicateRecords"))
+            assertEquals(1, summary.getJSONObject("playback").getInt("loadFailures"))
+            val startup = summary.getJSONObject("startup").getJSONArray("slowestTasks").toString()
+            assertTrue(startup.contains("first_draw (Player)"))
+            assertTrue(startup.contains("first_frame"))
+            val memory = summary.getJSONObject("memory").getJSONArray("processes").getJSONObject(0)
+            assertEquals(2, memory.getInt("samples"))
+            assertEquals(100, memory.getInt("growthMb"))
+            assertEquals(200, memory.getInt("peakPssMb"))
+            assertEquals(80, memory.getInt("nativeGrowthMb"))
+            assertEquals(120, memory.getInt("peakNativeMb"))
+            assertEquals(150, memory.getInt("peakThreads"))
+            assertEquals(600, memory.getInt("gcMsDelta"))
+            assertTrue(text("performance/image-timings.csv").contains("512x512"))
+            assertTrue(text("database/slow-queries.csv").contains("SELECT * FROM songs WHERE id = ?"))
+            assertTrue(text("performance/home-events.jsonl").contains("home_scroll"))
+            assertTrue(text("performance/activity-memory-samples.csv").contains("99"))
+            assertEquals(2, text("performance/cpu-memory-samples.csv").trim().lines().size - 1)
+            val network = summary.getJSONObject("network")
+            assertEquals(1, network.getInt("streamingResponses"))
+            assertEquals(0.0, network.getDouble("maxNonStreamingMs"), 0.001)
+            assertEquals(0.0, network.getDouble("totalMs"), 0.001)
+            assertEquals(0.0, network.getDouble("maxMs"), 0.001)
+            val manifest = JSONObject(text("manifest.json"))
+            assertEquals(0, manifest.getJSONObject("counts").getInt("sequenceGaps"))
+            val leaks = JSONObject(text("analysis/suspected-memory-leaks.json")).getJSONArray("processes").getJSONObject(0)
+            assertEquals(600, leaks.getInt("gcMsDelta"))
+            assertEquals(200, leaks.getInt("peakPssMb"))
+            assertEquals(120, leaks.getInt("peakNativeMb"))
+            assertEquals(0, leaks.getInt("steadyGrowthMb"))
+            assertEquals(0.0, leaks.getDouble("steadyGrowthMbPerHour"), 0.001)
+            assertTrue(!leaks.getJSONArray("reasons").toString().contains("PSS grew"))
+            assertTrue(text("analysis/diagnostic-summary.md").contains("Streaming range reads"))
+        }
+    }
+
+    @Test
+    fun `network breakdown reports origins hosts external transports and excess load`() {
+        val sessionFiles = DiagnosticSessionFiles(folder.root)
+        val meta = SessionMeta.new(1_700_000_000_000, 0)
+        val sessionDir = sessionFiles.sessionDir(meta.id)
+        sessionFiles.writeMeta(meta.id, meta)
+        val store = DiagnosticStore(directory = sessionDir, compressClosedSegments = false)
+        store.start()
+        fun httpEvent(seq: Long, fields: Map<String, String>, severity: Severity = Severity.INFO) =
+            event(seq, "http", DiagnosticCategory.NETWORK, fields, severity)
+        store.enqueue(
+            httpEvent(
+                1,
+                mapOf(
+                    "ms" to "120.0", "ttfbMs" to "80.0", "connectMs" to "20.0", "dnsMs" to "5.0", "tlsMs" to "10.0",
+                    "requestMs" to "2.0", "code" to "200", "bytes" to "2048", "sentBytes" to "0", "exchanges" to "1",
+                    "protocol" to "h2", "cache" to "0", "method" to "GET", "host" to "api.example.test",
+                    "httpPath" to "/v1/track", "origin" to "LyricsFetcher.fetch:77", "module" to "data.metadata",
+                    "transport" to "okhttp", "screenStart" to "Library", "screen" to "Library",
+                ),
+            ),
+        )
+        store.enqueue(
+            httpEvent(
+                2,
+                mapOf(
+                    "ms" to "0.0", "code" to "0", "bytes" to "0", "exchanges" to "1", "method" to "GET",
+                    "host" to "ws.audioscrobbler.com", "httpPath" to "/2.0/", "origin" to "LastFmRepositoryImpl.load:50",
+                    "module" to "data.impl", "transport" to "okhttp", "screenStart" to "Home", "screen" to "Home",
+                    "error" to "ProviderCircuitOpenException: ws.audioscrobbler.com is cooling down",
+                ),
+                Severity.WARN,
+            ),
+        )
+        store.enqueue(
+            httpEvent(
+                3,
+                mapOf(
+                    "ms" to "-", "code" to "0", "bytes" to "0", "exchanges" to "1", "method" to "GET",
+                    "host" to "www.last.fm", "httpPath" to "/user/test/shoutbox", "origin" to "shoutbox_webview",
+                    "module" to "provider.scrapers", "transport" to "webview", "main" to "1", "screenStart" to "Artist",
+                ),
+            ),
+        )
+        store.enqueue(
+            httpEvent(
+                4,
+                mapOf(
+                    "ms" to "850", "code" to "0", "bytes" to "0", "exchanges" to "0", "method" to "GET",
+                    "host" to "music.youtube.com", "httpPath" to "", "origin" to "RealYtDlpEngine.getInfo",
+                    "module" to "provider.youtube", "transport" to "ytdlp", "operation" to "getInfo", "outcome" to "ok",
+                    "screenStart" to "Library",
+                ),
+            ),
+        )
+        (5L..14L).forEach { seq ->
+            store.enqueue(
+                httpEvent(
+                    seq,
+                    mapOf(
+                        "ms" to "50.0", "code" to "200", "bytes" to "1024", "exchanges" to "1", "method" to "GET",
+                        "host" to "api.example.test", "httpPath" to "/v1/home", "origin" to "HomeRepository.load:88",
+                        "module" to "data.impl", "transport" to "okhttp", "screenStart" to "Home",
+                    ),
+                ),
+            )
+        }
+        store.enqueue(
+            event(
+                15, "http_ws", DiagnosticCategory.NETWORK,
+                mapOf(
+                    "state" to "failed", "code" to "0", "method" to "GET", "host" to "192.168.1.5",
+                    "httpPath" to "/api/v1/events", "transport" to "okhttp",
+                    "origin" to "OkHttpRemoteTransport.openEvents", "module" to "remote.okhttp", "error" to "IOException",
+                ),
+                Severity.WARN,
+            ),
+        )
+        assertTrue(store.flushNow(3_000))
+        store.close()
+
+        val report = DiagnosticExporter(environment()).export(sessionDir, sessionFiles.readMeta(meta.id)!!, collectionStats())
+        assertTrue(report.verified)
+        ZipFile(File(report.file)).use { zip ->
+            fun text(path: String) = zip.getInputStream(zip.getEntry(path)).reader(StandardCharsets.UTF_8).use { it.readText() }
+            val csv = text("network/request-timings.csv")
+            assertTrue(
+                csv.startsWith(
+                    "seq,time,ms,ttfb_ms,connect_ms,code,bytes,method,host,path,error,origin,module,transport," +
+                        "screen_start,protocol,dns_ms,tls_ms,request_ms,sent_bytes,exchanges,cache,main,operation,outcome",
+                ),
+            )
+            assertTrue(csv.contains("LyricsFetcher.fetch:77"))
+            assertTrue(csv.contains("/v1/track"))
+            assertTrue(csv.contains("shoutbox_webview"))
+            assertTrue(csv.contains("RealYtDlpEngine.getInfo"))
+            assertTrue(csv.contains(",getInfo,ok"))
+
+            val summary = JSONObject(text("session-summary.json"))
+            val network = summary.getJSONObject("network")
+            assertEquals(14, network.getInt("requests"))
+            assertEquals(1, network.getInt("failures"))
+            assertEquals(1, network.getInt("circuitOpenRejections"))
+            val byTransport = network.getJSONObject("byTransport")
+            assertEquals(12, byTransport.getInt("okhttp"))
+            assertEquals(1, byTransport.getInt("webview"))
+            assertEquals(1, byTransport.getInt("ytdlp"))
+
+            val breakdown = JSONObject(text("analysis/network-breakdown.json"))
+            assertEquals(2, breakdown.getInt("schemaVersion"))
+            val origins = breakdown.getJSONArray("origins").let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }.associateBy { it.getString("origin") }
+            }
+            val home = origins.getValue("HomeRepository.load:88")
+            assertEquals(10, home.getInt("requests"))
+            assertEquals(10, home.getInt("nonStreamingRequests"))
+            assertEquals(50.0, home.getDouble("averageMs"), 0.001)
+            assertEquals(50.0, home.getDouble("maxMs"), 0.001)
+            assertEquals(120.0, origins.getValue("LyricsFetcher.fetch:77").getDouble("averageMs"), 0.001)
+            assertEquals("provider.youtube", origins.getValue("RealYtDlpEngine.getInfo").getString("module"))
+            val hosts = breakdown.getJSONArray("hosts").let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }.associateBy { it.getString("host") }
+            }
+            val lastFm = hosts.getValue("ws.audioscrobbler.com")
+            assertEquals(1, lastFm.getInt("circuitOpen"))
+            assertEquals(1, lastFm.getJSONObject("statusCounts").getInt("circuit_open"))
+            val excess = breakdown.getJSONObject("excessLoad")
+            assertEquals(1, excess.getJSONArray("circuitOpen").length())
+            assertEquals("LastFmRepositoryImpl.load:50", excess.getJSONArray("circuitOpen").getJSONObject(0).getString("origin"))
+            val repeated = excess.getJSONArray("repeatedCalls")
+            assertEquals(1, repeated.length())
+            assertEquals("/v1/home", repeated.getJSONObject(0).getString("path"))
+            assertEquals(10, repeated.getJSONObject(0).getInt("maxInWindow"))
+            val highRate = excess.getJSONArray("highRateOrigins")
+            assertEquals(1, highRate.length())
+            assertEquals("HomeRepository.load:88", highRate.getJSONObject(0).getString("origin"))
+            assertEquals(10, highRate.getJSONObject(0).getInt("maxPerMinute"))
+
+            val failures = text("network/failures.jsonl")
+            assertTrue(failures.contains("ProviderCircuitOpenException"))
+            assertTrue(failures.contains("LastFmRepositoryImpl.load:50"))
+            assertTrue(failures.contains("http_ws"))
+            assertTrue(!failures.contains("HomeRepository.load:88"))
+            val websockets = text("network/websockets.jsonl")
+            assertTrue(websockets.contains("OkHttpRemoteTransport.openEvents"))
+            assertTrue(websockets.contains("/api/v1/events"))
+
+            val httpHotspot = JSONObject(text("analysis/hotspots.json")).getJSONArray("operations").let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }.first { it.getString("name") == "http" }
+            }
+            assertEquals(12, httpHotspot.getInt("count"))
+            assertEquals(620.0, httpHotspot.getDouble("totalMs"), 0.01)
+
+            val summaryMd = text("analysis/diagnostic-summary.md")
+            assertTrue(summaryMd.contains("### Network by origin"))
+            assertTrue(summaryMd.contains("LyricsFetcher.fetch:77"))
+            assertTrue(summaryMd.contains("### Network by host"))
+            assertTrue(summaryMd.contains("### Possible excess load"))
+            assertTrue(summaryMd.contains("rejected by an open circuit"))
+            assertTrue(summaryMd.contains("repeated 10 times in 60 s"))
         }
     }
 

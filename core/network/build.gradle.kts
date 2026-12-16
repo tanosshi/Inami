@@ -38,6 +38,7 @@ dependencies {
     implementation(libs.javax.inject)
 
     testImplementation(libs.junit4)
+    testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation("org.json:json:20240303")
     testImplementation(libs.coroutines.test)

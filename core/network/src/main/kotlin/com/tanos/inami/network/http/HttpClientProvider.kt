@@ -2,6 +2,7 @@ package com.tanos.inami.network.http
 
 import com.tanos.inami.common.InamiConstants
 import com.tanos.inami.network.health.ProviderHealthRegistry
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Interceptor
 import okhttp3.logging.HttpLoggingInterceptor
@@ -15,6 +16,14 @@ object HttpClientProvider {
     private const val CALL_TIMEOUT_SECONDS = 45L
 
     val providerHealthRegistry = ProviderHealthRegistry()
+
+    fun instrument(builder: OkHttpClient.Builder): OkHttpClient.Builder =
+        builder.eventListenerFactory(PerfHttpEvents.FACTORY)
+
+    fun originTaggedCallFactory(client: OkHttpClient, origin: String): Call.Factory =
+        Call.Factory { request ->
+            client.newCall(request.newBuilder().tag(HttpOriginTag::class.java, HttpOriginTag(origin)).build())
+        }
 
     fun build(
         enableLogging: Boolean = false,
@@ -38,12 +47,13 @@ object HttpClientProvider {
             BoundedRetryInterceptor(
                 healthRegistry = providerHealthRegistry,
                 isCaptchaWallHost = { host -> dns?.isCaptchaWallHost(host) == true },
+                isPerRequestRefusal = { host, path -> dns?.isPerRequestRefusal(host, path) == true },
             ),
         )
         // Inside the retry loop so every retry also waits for a permit.
         rateLimiter?.let { builder.addInterceptor(HostRateLimitInterceptor(it)) }
 
-        if (com.tanos.inami.common.diagnostics.PerfDiagnostics.enabled) builder.eventListenerFactory(PerfHttpEvents.FACTORY)
+        instrument(builder)
         if (enableLogging) {
             builder.addInterceptor(
                 HttpLoggingInterceptor { line ->

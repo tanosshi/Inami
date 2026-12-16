@@ -110,14 +110,14 @@ fun HomeDashboardContent(
     val homeTag = remember { "home#" + Integer.toHexString(System.identityHashCode(listState)) }
     if (PerfDiagnostics.enabled) {
         androidx.compose.runtime.DisposableEffect(Unit) {
-            PerfDiagnostics.event("home_compose") { "$homeTag attached top=${contentPadding.calculateTopPadding()}" }
-            onDispose { PerfDiagnostics.event("home_compose") { "$homeTag disposed" } }
+            PerfDiagnostics.event("home_compose") { "homeTag=$homeTag attached top=${contentPadding.calculateTopPadding()}" }
+            onDispose { PerfDiagnostics.event("home_compose") { "homeTag=$homeTag disposed" } }
         }
         androidx.compose.runtime.LaunchedEffect(listState) {
             androidx.compose.runtime.snapshotFlow {
                 Triple(listState.firstVisibleItemIndex, listState.firstVisibleItemScrollOffset, listState.isScrollInProgress)
             }.collect { (index, offset, scrolling) ->
-                PerfDiagnostics.event("home_scroll") { "$homeTag idx=$index off=$offset scrolling=$scrolling" }
+                PerfDiagnostics.event("home_scroll") { "homeTag=$homeTag idx=$index off=$offset scrolling=$scrolling" }
             }
         }
     }
@@ -137,7 +137,7 @@ fun HomeDashboardContent(
     androidx.compose.runtime.LaunchedEffect(visibleSections, state) {
         if (!PerfDiagnostics.enabled) return@LaunchedEffect
         PerfDiagnostics.event("home_sections") {
-            "$homeTag sections=$visibleSections loaded=${state.isLoaded} empty=${state.isLibraryEmpty}"
+            "homeTag=$homeTag sections=${visibleSections.joinToString(",")} loaded=${state.isLoaded} empty=${state.isLibraryEmpty}"
         }
     }
 

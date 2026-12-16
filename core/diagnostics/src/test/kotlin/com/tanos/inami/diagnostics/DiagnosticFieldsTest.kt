@@ -43,6 +43,8 @@ class DiagnosticFieldsTest {
                 "uri" to "https://example.test/audio?id=42&token=abc",
                 "data" to "/storage/music/name.flac",
                 "host" to "example.test",
+                "httpPath" to "/api/v1/track",
+                "path" to "/storage/music/name.flac",
                 "ms" to "12",
             ),
         )
@@ -52,6 +54,8 @@ class DiagnosticFieldsTest {
         assertEquals(DiagnosticPrivacy.OMITTED, filtered["data"])
         assertEquals("https://example.test/audio", filtered["uri"])
         assertEquals("example.test", filtered["host"])
+        assertEquals("/api/v1/track", filtered["httpPath"])
+        assertEquals(DiagnosticPrivacy.OMITTED, filtered["path"])
         assertEquals("12", filtered["ms"])
     }
 
@@ -96,13 +100,24 @@ class DiagnosticFieldsTest {
     fun `groups events into diagnostic files by kind`() {
         val jank = event("jank")
         val http = event("http", mapOf("code" to "503"))
-        val memory = event("memory")
+        val memory = event("memory", mapOf("pssMb" to "120", "gcMs" to "10"))
+        val monitorMemory = event("activity_memory", mapOf("gcs" to "1", "gcMs" to "4"))
+        val collectorWithoutPss = event("memory", mapOf("gcCount" to "5", "gcMs" to "12", "threads" to "60"))
+        val slowQuery = event("slow_query", mapOf("ms" to "40"))
+        val image = event("image", mapOf("ms" to "30"))
+        val homeScroll = event("home_scroll", mapOf("idx" to "1"))
         val crash = event("crash")
         val csv = CsvSpecs.all()
         val jsonl = JsonSpecs.all()
         assertTrue(csv.any { it.path == "performance/frame-timings.csv" && it.accepts(jank) })
         assertTrue(csv.any { it.path == "network/request-timings.csv" && it.accepts(http) })
         assertTrue(csv.any { it.path == "performance/cpu-memory-samples.csv" && it.accepts(memory) })
+        assertTrue(csv.any { it.path == "performance/cpu-memory-samples.csv" && it.accepts(collectorWithoutPss) })
+        assertTrue(csv.any { it.path == "performance/activity-memory-samples.csv" && it.accepts(monitorMemory) })
+        assertFalse(csv.any { it.path == "performance/cpu-memory-samples.csv" && it.accepts(monitorMemory) })
+        assertTrue(csv.any { it.path == "database/slow-queries.csv" && it.accepts(slowQuery) })
+        assertTrue(csv.any { it.path == "performance/image-timings.csv" && it.accepts(image) })
+        assertTrue(jsonl.any { it.path == "performance/home-events.jsonl" && it.accepts(homeScroll) })
         assertTrue(jsonl.any { it.path == "network/failures.jsonl" && it.accepts(http) })
         assertTrue(jsonl.any { it.path == "errors/exceptions.jsonl" && it.accepts(crash) })
         assertFalse(jsonl.any { it.path == "network/failures.jsonl" && it.accepts(memory) })

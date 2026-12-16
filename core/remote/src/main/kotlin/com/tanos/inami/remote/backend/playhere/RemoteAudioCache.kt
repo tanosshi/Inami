@@ -31,6 +31,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.RemoteLanDns
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -48,7 +49,7 @@ class RemoteAudioCache(
     private val maxBytes: () -> Long,
     private val clockMs: () -> Long = System::currentTimeMillis,
     /** Its own client, without any HTTP cache: audio lands only in [directory] (I07). */
-    private val http: OkHttpClient = OkHttpClient.Builder().dns(RemoteLanDns()).build(),
+    private val http: OkHttpClient = HttpClientProvider.instrument(OkHttpClient.Builder().dns(RemoteLanDns())).build(),
     private val renameRetryDelaysMs: List<Long> = listOf(100, 250, 500),
 ) : RemoteSavedCopies {
     private val index = Mutex()

@@ -40,6 +40,7 @@ internal object PerfActivityMonitor : Application.ActivityLifecycleCallbacks, Co
     private var lastMemoryMs = 0L
     private var lastGcCount = 0L
     private var lastGcMs = 0L
+    private var firstDrawLogged = false
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -173,7 +174,12 @@ internal object PerfActivityMonitor : Application.ActivityLifecycleCallbacks, Co
     private fun onFrame(metrics: FrameMetrics, dropped: Int, fallbackBudgetNs: Long) {
         val total = metrics.getMetric(FrameMetrics.TOTAL_DURATION)
         if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) {
-            PerfDiagnostics.event("first_draw") { "totalMs=${PerfDiagnostics.ms(total)} screen=${screen()}" }
+            // Android reports FIRST_DRAW_FRAME again after the listener is re-attached on resume;
+            // only the first window draw of this process is startup evidence.
+            if (!firstDrawLogged) {
+                firstDrawLogged = true
+                PerfDiagnostics.event("first_draw") { "totalMs=${PerfDiagnostics.ms(total)} screen=${screen()}" }
+            }
             return
         }
         val deadline = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

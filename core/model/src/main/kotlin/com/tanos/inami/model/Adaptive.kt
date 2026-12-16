@@ -29,6 +29,7 @@ data class SourceHealth(
     val pinned: Boolean = false,
     /** When the pin was set; a pin lapses after three weeks like any other verdict. */
     val pinnedSinceMs: Long = 0L,
+    val firstAtMs: Long = 0L,
 ) {
     val usefulCount: Int get() = recent.count { it == SourceOutcome.USEFUL.code }
     val failedCount: Int get() = recent.count { it == SourceOutcome.FAILED.code }
@@ -182,7 +183,9 @@ data class AdaptiveState(
          * 2: cut-off and refused lookups no longer count as empty answers.
          * 3: evidence windows were widened for long-term use, so verdicts from the eager rules are void too.
          * 4: verdicts, pins and tunings now lapse after three weeks.
+         * 5: verdicts wait for three days of evidence, recover into a clean window and hold a status before
+         * changing again, so verdicts and change entries from the flip-flop rules are void too.
          */
-        const val HEALTH_VERSION = 4
+        const val HEALTH_VERSION = 5
     }
 }

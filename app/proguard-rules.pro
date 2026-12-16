@@ -32,3 +32,7 @@
 # --- ktor: IntellijIdeaDebugDetector probes JDK management beans that do not exist on Android ---
 -dontwarn java.lang.management.ManagementFactory
 -dontwarn java.lang.management.RuntimeMXBean
+
+# --- network circuit breaker: diagnostics read this exception's class name. R8 class merging folded it
+# into an unrelated exception, so circuit-open failures were reported as FileSystemException. ---
+-keep class com.tanos.inami.network.health.ProviderCircuitOpenException { *; }

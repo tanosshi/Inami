@@ -11,6 +11,11 @@ internal class JsonlSpec(val path: String, val accepts: (DiagnosticEvent) -> Boo
 
 private fun DiagnosticEvent.value(key: String): String = fields[key].orEmpty()
 
+// The privacy filter drops the user-file `path` key; HTTP rows use `httpPath` for the URL path without query.
+private fun DiagnosticEvent.httpPath(): String =
+    fields["httpPath"]?.takeIf { it.isNotBlank() && it != DiagnosticPrivacy.OMITTED }
+        ?: fields["path"]?.takeIf { it.isNotBlank() && it != DiagnosticPrivacy.OMITTED }.orEmpty()
+
 private fun DiagnosticEvent.i(key: String): String = fields[key]?.toIntOrNull()?.toString().orEmpty()
 
 private fun DiagnosticEvent.time(): String = DiagnosticJson.isoTime(wallTimeMs)
@@ -81,13 +86,64 @@ internal object CsvSpecs {
                 "seq", "time", "process", "kind", "heap_used_mb", "heap_max_mb", "native_heap_mb", "pss_mb",
                 "gc_count", "gc_ms", "blocking_gc", "threads", "cpu_percent", "foreground",
             ),
-            accepts = { it.name == "memory" || it.name == "cpu" },
+            accepts = { it.name == "cpu" || (it.name == "memory" && !it.fields.containsKey("gcs")) },
             row = { event ->
                 listOf(
                     event.seq.toString(), event.time(), event.processInstance, event.name, event.value("heapUsedMb"),
                     event.value("heapMaxMb"), event.value("nativeHeapMb"), event.value("pssMb"),
                     event.value("gcCount"), event.value("gcMs"), event.value("blockingGc"),
                     event.value("threads"), event.value("cpuPercent"), event.value("fg"),
+                )
+            },
+        ),
+        CsvSpec(
+            path = "performance/activity-memory-samples.csv",
+            headers = listOf(
+                "seq", "time", "process", "heap_used_mb", "heap_max_mb", "threads", "gc_delta_ms",
+                "gc_delta_count", "blocking_gc_total", "screen", "foreground",
+            ),
+            accepts = { it.name == "activity_memory" || (it.name == "memory" && it.fields.containsKey("gcs")) },
+            row = { event ->
+                listOf(
+                    event.seq.toString(), event.time(), event.processInstance, event.value("heapUsedMb"),
+                    event.value("heapMaxMb"), event.value("threads"), event.value("gcMs"), event.value("gcs"),
+                    event.value("blockingGcTotal"), event.value("screen"), event.value("fg"),
+                )
+            },
+        ),
+        CsvSpec(
+            path = "performance/image-timings.csv",
+            headers = listOf("seq", "time", "ms", "fetch_ms", "decode_ms", "source", "size", "bytes", "loader", "screen"),
+            accepts = { it.name == "image" },
+            row = { event ->
+                listOf(
+                    event.seq.toString(), event.time(), event.value("ms"), event.value("fetchMs"),
+                    event.value("decodeMs"), event.value("source"), event.value("size"), event.value("bytes"),
+                    event.value("loader"), event.value("screen"),
+                )
+            },
+        ),
+        CsvSpec(
+            path = "performance/library-scans.csv",
+            headers = listOf("seq", "time", "ms", "items", "existing", "added", "updated", "removed", "remove_missing"),
+            accepts = { it.name == "scan" },
+            row = { event ->
+                listOf(
+                    event.seq.toString(), event.time(), event.value("ms"), event.value("items"),
+                    event.value("existing"), event.value("added"), event.value("updated"), event.value("removed"),
+                    event.value("removeMissing"),
+                )
+            },
+        ),
+        CsvSpec(
+            path = "database/slow-queries.csv",
+            headers = listOf("seq", "time", "kind", "ms", "main", "rows", "thread", "screen", "sql"),
+            accepts = { it.name in setOf("slow_query", "main_thread_query", "slow_tx") },
+            row = { event ->
+                val main = event.value("main").ifEmpty { if (event.name == "main_thread_query") "true" else "" }
+                listOf(
+                    event.seq.toString(), event.time(), event.name, event.value("ms"), main, event.value("rows"),
+                    event.value("thread"), event.value("screen"), event.value("sql"),
                 )
             },
         ),
@@ -149,13 +205,21 @@ internal object CsvSpecs {
             path = "network/request-timings.csv",
             headers = listOf(
                 "seq", "time", "ms", "ttfb_ms", "connect_ms", "code", "bytes", "method", "host", "path", "error",
+                "origin", "module", "transport", "screen_start", "protocol", "dns_ms", "tls_ms", "request_ms",
+                "sent_bytes", "exchanges", "cache", "main", "operation", "outcome",
             ),
             accepts = { it.name == "http" },
             row = { event ->
                 listOf(
                     event.seq.toString(), event.time(), event.value("ms"), event.value("ttfbMs"), event.value("connectMs"),
                     event.value("code"), event.value("bytes"), event.value("method"), event.value("host"),
-                    event.value("path"), event.value("error"),
+                    event.httpPath(), event.value("error"),
+                    event.value("origin").ifEmpty { "unknown" }, event.value("module").ifEmpty { "unknown" },
+                    event.value("transport").ifEmpty { "okhttp" },
+                    event.value("screenStart").ifEmpty { event.value("screen") },
+                    event.value("protocol"), event.value("dnsMs"), event.value("tlsMs"), event.value("requestMs"),
+                    event.value("sentBytes"), event.value("exchanges"), event.value("cache"),
+                    event.value("main"), event.value("operation"), event.value("outcome"),
                 )
             },
         ),
@@ -196,10 +260,15 @@ internal object JsonSpecs {
         },
         JsonlSpec("playback/playback-events.jsonl", playback),
         JsonlSpec("network/failures.jsonl") {
-            it.name == "http" && (it.fields.containsKey("error") || (it.fields["code"]?.toIntOrNull() ?: 0) >= 400)
+            (it.name == "http" && (it.fields.containsKey("error") || (it.fields["code"]?.toIntOrNull() ?: 0) >= 400)) ||
+                (it.name == "http_ws" && (it.fields["state"] == "failed" || it.fields.containsKey("error")))
         },
+        JsonlSpec("network/websockets.jsonl") { it.name == "http_ws" },
         JsonlSpec("battery/background-work.jsonl") {
             it.name == "work" || it.name == "process_foreground" || it.name == "process_background" || it.name == "trim"
+        },
+        JsonlSpec("performance/home-events.jsonl") {
+            it.name == "home_sections" || it.name == "home_compose" || it.name == "home_scroll"
         },
         JsonlSpec("system/lifecycle-events.jsonl") {
             it.name in setOf(

@@ -4,6 +4,7 @@ import com.tanos.inami.data.metadata.fetchers.ArtworkFetcher
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.MetadataEnricherOption
+import com.tanos.inami.network.http.HttpClientProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -13,7 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import okhttp3.OkHttpClient
 
 /** Shared cover-only matching; null results are cached too. No player or tag mutations. */
-class StreamArtworkMatcher(private val client: OkHttpClient = OkHttpClient()) {
+class StreamArtworkMatcher(private val client: OkHttpClient = HttpClientProvider.instrument(OkHttpClient.Builder()).build()) {
     companion object {
         fun enabled(settings: AppSettings) = settings.improveStreamedAlbumCovers &&
             !settings.networking.isOffline && (settings.metadataEnricherOptions.isEmpty() ||

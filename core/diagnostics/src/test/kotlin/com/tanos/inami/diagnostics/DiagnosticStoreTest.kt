@@ -84,6 +84,50 @@ class DiagnosticStoreTest {
         assertTrue(!store.enqueue(line(1)))
     }
 
+    @Test
+    fun `reads the last sequence and wall time left on disk`() {
+        val root = folder.newFolder("tail")
+        val store = DiagnosticStore(root, compressClosedSegments = false)
+        store.start()
+        store.enqueue(line(1))
+        store.enqueue(line(2))
+        store.close()
+
+        assertEquals(2, store.lastSequenceOnDisk())
+        assertEquals(1_700_000_000_002, store.lastWallOnDisk())
+    }
+
+    @Test
+    fun `skips an empty newest segment when reading the tail`() {
+        val root = folder.newFolder("empty-tail")
+        val segments = File(root, "segments").apply { mkdirs() }
+        File(segments, "seg-00001-1700000000000.jsonl").writeText(line(1), StandardCharsets.UTF_8)
+        File(segments, "seg-00002-1700000005000.jsonl").writeText("", StandardCharsets.UTF_8)
+        val store = DiagnosticStore(root, compressClosedSegments = false)
+        store.start()
+
+        assertEquals(1, store.lastSequenceOnDisk())
+        assertEquals(1_700_000_000_001, store.lastWallOnDisk())
+        store.close()
+    }
+
+    @Test
+    fun `reads the tail of compressed segments`() {
+        val root = folder.newFolder("gz-tail")
+        val store = DiagnosticStore(root, maxSegmentBytes = 300, compressClosedSegments = true)
+        store.start()
+        repeat(40) { index -> store.enqueue(line(index.toLong() + 1, padding = "z".repeat(30))) }
+        store.close()
+        val files = File(root, "segments").listFiles().orEmpty().filter { it.isFile }
+        assertTrue(files.isNotEmpty() && files.all { it.name.endsWith(".gz") })
+
+        val reopened = DiagnosticStore(root, compressClosedSegments = true)
+        reopened.start()
+        assertEquals(40, reopened.lastSequenceOnDisk())
+        assertEquals(1_700_000_000_040, reopened.lastWallOnDisk())
+        reopened.close()
+    }
+
     private fun line(seq: Long, padding: String = ""): String = DiagnosticEvent(
         seq = seq,
         sessionId = "session",

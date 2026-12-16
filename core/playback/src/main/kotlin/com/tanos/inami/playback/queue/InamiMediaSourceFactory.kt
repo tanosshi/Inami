@@ -18,6 +18,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.remote.backend.RemoteUris
 import com.tanos.inami.playback.audio.dsd.InamiExtractorsFactory
+import com.tanos.inami.network.http.HttpClientProvider
 import com.tanos.inami.network.http.RemoteLanDns
 import com.tanos.inami.network.http.RemoteLanHost
 import okhttp3.OkHttpClient
@@ -50,13 +51,14 @@ class InamiMediaSourceFactory(
     // cleartext-allowed LAN names (RemoteLanHost).
     private val remoteLanHttpFactory by lazy {
         OkHttpDataSource.Factory(
-            OkHttpClient.Builder()
-                .dns(RemoteLanDns())
-                .proxy(java.net.Proxy.NO_PROXY)
-                .connectTimeout(10, TimeUnit.SECONDS)
-                .readTimeout(30, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(false)
-                .build(),
+            HttpClientProvider.instrument(
+                OkHttpClient.Builder()
+                    .dns(RemoteLanDns())
+                    .proxy(java.net.Proxy.NO_PROXY)
+                    .connectTimeout(10, TimeUnit.SECONDS)
+                    .readTimeout(30, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(false),
+            ).build(),
         )
     }
     private val extractorsFactory = InamiExtractorsFactory()

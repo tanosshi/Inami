@@ -38,6 +38,8 @@ data class ExportEnvironment(
     val budgetBytes: Long,
     val segmentBytes: Long,
     val collectorVersion: String = "1.0",
+    val filesDir: File? = null,
+    val databasesDir: File? = null,
 )
 
 data class CollectionStats(
@@ -79,19 +81,20 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var eventCount = 0L
         var firstWall = Long.MAX_VALUE
         var lastWall = 0L
-        var lastSeq = -1L
-        var sequenceGaps = 0
+        // Compare distinct sequence numbers, not file order: older builds could enqueue concurrent
+        // records slightly out of order, and that is not data loss.
+        val seenSeqs = HashSet<Long>()
+        var minSeq = Long.MAX_VALUE
+        var maxSeq = Long.MIN_VALUE
         var duplicates = 0
 
         readEvents(snapshot).forEach { event ->
             eventCount++
             if (event.wallTimeMs < firstWall) firstWall = event.wallTimeMs
             if (event.wallTimeMs > lastWall) lastWall = event.wallTimeMs
-            if (lastSeq >= 0) {
-                if (event.seq == lastSeq) duplicates++
-                if (event.seq > lastSeq + 1) sequenceGaps += (event.seq - lastSeq - 1).toInt().coerceAtMost(1_000_000)
-            }
-            lastSeq = event.seq
+            if (!seenSeqs.add(event.seq)) duplicates++
+            if (event.seq < minSeq) minSeq = event.seq
+            if (event.seq > maxSeq) maxSeq = event.seq
             aggregates.accept(event)
             for (spec in csvSpecs) {
                 if (spec.accepts(event)) csvWriters.getValue(spec).row(spec.row(event))
@@ -103,6 +106,11 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         csvWriters.values.forEach(CsvWriter::close)
         jsonWriters.values.forEach(JsonlWriter::close)
         val readCorruptLines = corruptLines
+        val sequenceGaps = if (seenSeqs.isEmpty()) {
+            0
+        } else {
+            ((maxSeq - minSeq + 1) - seenSeqs.size).coerceAtLeast(0).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+        }
 
         onStage("Copying forensic windows")
         File(snapshot, "forensics").listFiles().orEmpty().filter { it.isFile && it.length() > 0 }.forEach { file ->
@@ -117,6 +125,9 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             .filter { it.isFile && it.name.endsWith(".json") || it.isFile && it.name.endsWith(".txt") }
             .sortedBy { it.name }
         crashText.writeText(buildCrashText(crashFiles), StandardCharsets.UTF_8)
+
+        onStage("Collecting adaptive data")
+        AdaptiveEvidence.collect(staging, environment.filesDir, environment.databasesDir)
 
         onStage("Building analysis")
         val sessionSummary = DiagnosticAnalysis.sessionSummary(
@@ -135,6 +146,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         val environmentJson = DiagnosticAnalysis.environmentJson(environment, session)
         val hotspots = DiagnosticAnalysis.hotspots(aggregates)
         val leaks = DiagnosticAnalysis.suspectedLeaks(aggregates)
+        val networkBreakdown = DiagnosticAnalysis.networkBreakdown(aggregates)
         val summaryMd = DiagnosticAnalysis.summaryMarkdown(
             session = session,
             environment = environment,
@@ -149,6 +161,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         writeText(staging, "environment.json", environmentJson)
         writeText(staging, "analysis/hotspots.json", hotspots)
         writeText(staging, "analysis/suspected-memory-leaks.json", leaks)
+        writeText(staging, "analysis/network-breakdown.json", networkBreakdown)
         writeText(staging, "analysis/diagnostic-summary.md", summaryMd)
         writeText(staging, "analysis/file-schema.md", fileSchema())
 
@@ -401,11 +414,24 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         appendLine()
         appendLine("Every record carries `seq` (monotonic within the session), `time` (ISO-8601 UTC), " +
             "`up` (elapsedRealtime ms) and `mono` (nanoTime). Join derived rows to raw JSONL rows by `seq`.")
+        appendLine("CSV files are always present, with a header row when empty. JSONL files and forensic windows " +
+            "are included only when they contain at least one record.")
         appendLine()
         appendLine("## CSV files")
         appendLine()
+        val csvNotes = mapOf(
+            "performance/cpu-memory-samples.csv" to "collector samples only: memory every 10-20 s (verbosity; 3x slower in background) with PSS, heap and native heap; CPU derived from process CPU ticks",
+            "performance/activity-memory-samples.csv" to "lightweight PerfActivityMonitor samples: heap, threads and GC deltas, no PSS; separate from collector PSS samples",
+            "performance/image-timings.csv" to "successful image loads outside the memory cache: total, fetch and decode time, source, size and loader",
+            "performance/library-scans.csv" to "completed library scan durations and item counts",
+            "performance/frame-timings.csv" to "one row per janky frame above the refresh-rate deadline",
+            "performance/frame-summary.csv" to "janky frames aggregated per screen in 10 second windows",
+            "database/slow-queries.csv" to "slow and main-thread Room queries plus slow transactions; sql is a normalized query shape",
+            "network/request-timings.csv" to "every HTTP request or yt-dlp operation with caller origin, transport and timing phases; 206 responses are streaming range reads that stay open while media plays",
+        )
         CsvSpecs.all().forEach { spec ->
-            appendLine("- `${spec.path}` — columns: `${spec.headers.joinToString(", ")}`")
+            val note = csvNotes[spec.path]?.let { " — $it" } ?: ""
+            appendLine("- `${spec.path}` — columns: `${spec.headers.joinToString(", ")}`$note")
         }
         appendLine()
         appendLine("## JSONL files")
@@ -415,8 +441,10 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             "errors/anr-and-stall-events.jsonl" to "the strongest stall and suspected-ANR records only",
             "errors/exceptions.jsonl" to "warnings, errors, failures and crash records",
             "playback/playback-events.jsonl" to "player state, load, buffering, underrun and error events",
-            "network/failures.jsonl" to "HTTP calls with an error or status 400 and above",
+            "network/failures.jsonl" to "HTTP calls or WebSocket failures with an error or status 400 and above",
+            "network/websockets.jsonl" to "WebSocket open, close and failure events without message bodies",
             "battery/background-work.jsonl" to "WorkManager states and foreground/background/trim transitions",
+            "performance/home-events.jsonl" to "home screen section visibility, compose attach/dispose and scroll position events",
             "system/lifecycle-events.jsonl" to "activity lifecycle, configuration, process and previous-exit records",
         )
         JsonSpecs.all().forEach { spec ->
@@ -429,14 +457,32 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         appendLine("- `session-summary.json` — aggregates per category, startup, performance, network, playback, memory.")
         appendLine("- `environment.json` — build, device, enabled capabilities, missing measurements and limitations.")
         appendLine("- `analysis/hotspots.json` — slowest operation names with counts, totals and example seq values.")
+        appendLine("- `analysis/network-breakdown.json` — requests, failures, bytes and latency per origin and host, plus excess-load findings.")
         appendLine("- `analysis/suspected-memory-leaks.json` — per-process growth with reasons; hypotheses only.")
         appendLine("- `analysis/diagnostic-summary.md` — human-readable findings that cite seq values.")
         appendLine("- `analysis/forensic-windows/*.jsonl` — 60 s look-back and 30 s look-ahead around an anomaly.")
+        appendLine("- `adaptive/adaptive_state.json` — persisted Adapt Inami to me state: changes, source health, tuning, suggestions, habits, rough hours and decline timers.")
+        appendLine("- `adaptive/adaptive_summary.md` — readable breakdown of the same adaptive state.")
+        appendLine("- `adaptive/inami_settings.preferences_pb` — raw settings DataStore file.")
+        appendLine("- `database/inami.db` (+ `-wal`, `-shm`) — raw Room database with telemetry and library data.")
+        appendLine()
+        appendLine("## Schema version and limitations")
+        appendLine()
+        appendLine("Schema version: 2. Transport values: `okhttp` for OkHttp calls (including WebSocket upgrades), " +
+            "`webview` for WebView resource requests and `ytdlp` for one row per yt-dlp operation.")
+        appendLine()
+        appendLine("- `ytdlp` rows cover one operation (`getInfo`, `getFlatPlaylist`, `download`) with host, duration, `operation` and `outcome`; " +
+            "per-request HTTP inside the yt-dlp Python process is not visible without an external proxy.")
+        appendLine("- `webview` rows come from `shouldInterceptRequest`: they show method, host, path and `main`, but not the final status code or bytes.")
+        appendLine("- Origin is best-effort from the caller stack or an explicit tag; framework-only stacks fall back to `coil.image`, `media3.stream` or `unknown`.")
+        appendLine("- WebSocket lifecycle rows (`http_ws`) are exported to `network/websockets.jsonl`; intentional local disconnects are labelled `cancelled`, not failed.")
         appendLine()
         appendLine("## Privacy")
         appendLine()
         appendLine("Credential-like keys are replaced with `[redacted]`; URL queries and fragments are removed; " +
-            "file and content URIs, titles, artists, albums, lyrics and filenames are not recorded.")
+            "file and content URIs, titles, artists, albums, lyrics and filenames are not recorded. " +
+            "HTTP rows keep only the URL path without query (stored as `httpPath`), method, host, caller origin and timings; " +
+            "headers and bodies are never recorded.")
     }
 
     private fun writeText(root: File, path: String, text: String) {
@@ -519,9 +565,16 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             totalEvents++
             categoryCounts.merge(event.category, 1, Long::plus)
             event.fields["screen"]?.takeIf { it.isNotBlank() && it != "unknown" }?.let { screenCounts.merge(it, 1, Long::plus) }
-            val stat = byName.getOrPut(event.name) { OpStat(event.name) }
-            val duration = stat.record(event)
-            while (stat.examples.size > 3) stat.examples.removeLast()
+            // Keep non-OkHttp rows and 206 streaming range reads out of the `http` latency stat.
+            val skippedHttpStat = event.name == "http" && (
+                event.fields["transport"]?.let { it.isNotBlank() && it != "okhttp" } == true ||
+                    event.long("code") == 206L
+                )
+            val stat = if (skippedHttpStat) null else byName.getOrPut(event.name) { OpStat(event.name) }
+            val duration = stat?.record(event)
+            if (stat != null) {
+                while (stat.examples.size > 3) stat.examples.removeLast()
+            }
             when (event.name) {
                 "jank" -> {
                     jankFrames++
@@ -535,10 +588,22 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                     if (event.name == "suspected_anr") anrSuspects++
                 }
 
-                "startup_task" -> {
-                    val name = event.fields["name"] ?: "unnamed"
-                    val ms = event.number("ms") ?: 0.0
+                "startup_task", "startup" -> {
+                    val name = event.fields["name"] ?: event.fields["label"] ?: "unnamed"
+                    val ms = event.number("ms") ?: event.number("totalMs") ?: 0.0
                     if (ms > (startupTasks[name] ?: 0.0)) startupTasks[name] = ms
+                }
+
+                "first_frame" -> {
+                    val ms = event.number("sinceProcessStartMs") ?: event.number("ms") ?: 0.0
+                    if (ms > (startupTasks["first_frame"] ?: 0.0)) startupTasks["first_frame"] = ms
+                }
+
+                "first_draw" -> {
+                    val screen = event.fields["screen"]?.takeIf { it.isNotBlank() } ?: "unknown"
+                    val ms = event.number("totalMs") ?: 0.0
+                    val key = "first_draw ($screen)"
+                    if (ms > (startupTasks[key] ?: 0.0)) startupTasks[key] = ms
                 }
 
                 "http" -> network.accept(event)
@@ -546,13 +611,12 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                 "audio_sink_error", "media_load_error" -> playback.failures++
                 "player_error" -> playback.playerErrors++
                 "playback_state" -> playback.transitions++
-                "slow_query", "main_thread_query", "slow_tx" -> databaseSlowQueries++
+                "slow_query", "main_thread_query" -> databaseSlowQueries++
                 "image" -> imagesDecoded++
                 "image_error" -> imageFailures++
                 "work" -> if (event.fields["state"] == "FAILED") workerFailures++
                 "crash" -> if (event.fields["emergency"] == "true") crashedProcesses++
             }
-            if (event.category == DiagnosticCategory.PLAYBACK && event.name.endsWith("_error")) playback.failures++
             if (event.severity.rank >= Severity.WARN.rank) {
                 val key = event.fields["error"]?.substringBefore(':')?.takeIf { it.isNotBlank() } ?: event.name
                 failureClasses.merge(key.substringBefore('(').trim().take(80), 1, Long::plus)
@@ -574,6 +638,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var failures: Long = 0,
         var firstSeq: Long = 0,
         var lastSeq: Long = 0,
+        var maxSeq: Long = 0,
         val examples: MutableList<Long> = mutableListOf(),
     ) {
         fun record(event: DiagnosticEvent): Double? {
@@ -583,7 +648,10 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             if (examples.size < 3) examples += event.seq
             val ms = durationOf(event) ?: return null
             totalMs += ms
-            if (ms > maxMs) maxMs = ms
+            if (ms > maxMs) {
+                maxMs = ms
+                maxSeq = event.seq
+            }
             event.fields["bytes"]?.toLongOrNull()?.let { totalBytes += it }
             if (event.severity.rank >= Severity.WARN.rank) failures++
             return ms
@@ -612,15 +680,24 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var lastWall: Long = 0
         var firstPss: Int = -1
         var lastPss: Int = -1
+        var firstNative: Int = -1
+        var lastNative: Int = -1
         var firstHeap: Int = -1
         var lastHeap: Int = -1
+        var peakNative: Int = -1
+        var peakPss: Int = -1
+        var baselinePss: Int = -1
+        var baselineWall: Long = 0
         var maxHeap: Int = 0
         var heapMax: Int = 0
+        var maxThreads: Int = 0
         var samples: Int = 0
-        var firstGcMs: Long = -1
-        var lastGcMs: Long = -1
+        private var hasGc: Boolean = false
+        private var previousGcMs: Long = -1
+        private var gcDeltaMs: Long = 0
 
         fun accept(event: DiagnosticEvent) {
+            if ("pssMb" !in event.fields && "gcCount" !in event.fields) return
             samples++
             if (firstSeq == 0L) {
                 firstSeq = event.seq
@@ -630,21 +707,117 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             lastWall = event.wallTimeMs
             val pss = event.fields["pssMb"]?.toIntOrNull() ?: -1
             val heap = event.fields["heapUsedMb"]?.toIntOrNull() ?: -1
+            val native = event.fields["nativeHeapMb"]?.toIntOrNull() ?: -1
             if (firstPss < 0 && pss >= 0) firstPss = pss
-            if (pss >= 0) lastPss = pss
+            if (pss >= 0) {
+                lastPss = pss
+                if (pss > peakPss) peakPss = pss
+                if (baselinePss < 0 && firstWall > 0 && event.wallTimeMs - firstWall >= WARMUP_MS) {
+                    baselinePss = pss
+                    baselineWall = event.wallTimeMs
+                }
+            }
+            if (firstNative < 0 && native >= 0) firstNative = native
+            if (native >= 0) {
+                lastNative = native
+                if (native > peakNative) peakNative = native
+            }
             if (firstHeap < 0 && heap >= 0) firstHeap = heap
             if (heap >= 0) {
                 lastHeap = heap
                 if (heap > maxHeap) maxHeap = heap
             }
             event.fields["heapMaxMb"]?.toIntOrNull()?.let { if (it > heapMax) heapMax = it }
+            event.fields["threads"]?.toIntOrNull()?.let { if (it > maxThreads) maxThreads = it }
             val gc = event.fields["gcMs"]?.toLongOrNull() ?: -1
-            if (firstGcMs < 0) firstGcMs = gc
-            if (gc >= 0) lastGcMs = gc
+            if (gc >= 0) {
+                if (hasGc && gc > previousGcMs) gcDeltaMs += gc - previousGcMs
+                if (gc > previousGcMs) previousGcMs = gc
+                hasGc = true
+            }
         }
 
+        val gcMsDelta: Long? get() = if (hasGc) gcDeltaMs else null
+        val nativeGrowthMb: Int get() = if (firstNative >= 0 && lastNative >= 0) lastNative - firstNative else 0
         val growthMb: Int get() = if (firstPss >= 0 && lastPss >= 0) lastPss - firstPss else 0
         val durationMinutes: Double get() = (lastWall - firstWall).coerceAtLeast(0) / 60_000.0
+        val baselinePssMb: Int get() = if (baselinePss >= 0) baselinePss else firstPss
+        val steadyGrowthMb: Int get() = if (baselineWall > 0 && lastPss >= 0) lastPss - baselinePss else 0
+        val steadyMinutes: Double
+            get() = if (baselineWall > 0) (lastWall - baselineWall).coerceAtLeast(0) / 60_000.0 else 0.0
+        val peakPssMb: Int get() = peakPss
+        val peakNativeMb: Int get() = if (peakNative >= 0) peakNative else lastNative
+
+        private companion object {
+            const val WARMUP_MS = 60_000L
+        }
+    }
+
+    data class NetworkCall(
+        val seq: Long,
+        val wallTimeMs: Long,
+        val origin: String,
+        val module: String,
+        val transport: String,
+        val method: String,
+        val host: String,
+        val path: String,
+        val code: Long,
+        val ms: Double?,
+        val bytes: Long,
+        val error: String?,
+        val circuitOpen: Boolean,
+        val streaming: Boolean,
+        val failed: Boolean,
+    )
+
+    class NetworkGroup(val name: String) {
+        var requests = 0L
+        var failures = 0L
+        var bytes = 0L
+        var nonStreamingRequests = 0L
+        var nonStreamingTotalMs = 0.0
+        var maxNonStreamingMs = 0.0
+        var streamingRequests = 0L
+        var circuitOpen = 0L
+        val modules = LinkedHashSet<String>()
+        val hosts = LinkedHashSet<String>()
+        val origins = LinkedHashSet<String>()
+        val statusCounts = HashMap<String, Long>()
+        val errorClasses = HashMap<String, Long>()
+        val examples = ArrayList<Long>()
+        var firstSeq = Long.MAX_VALUE
+            private set
+        var lastSeq = 0L
+            private set
+
+        val averageNonStreamingMs: Double
+            get() = if (nonStreamingRequests == 0L) 0.0 else nonStreamingTotalMs / nonStreamingRequests
+
+        fun add(call: NetworkCall) {
+            requests++
+            if (call.failed) failures++
+            bytes += call.bytes
+            val callMs = call.ms
+            if (call.streaming) {
+                streamingRequests++
+            } else if (call.transport == "okhttp" && callMs != null) {
+                nonStreamingRequests++
+                nonStreamingTotalMs += callMs
+                if (callMs > maxNonStreamingMs) maxNonStreamingMs = callMs
+            }
+            if (call.circuitOpen) circuitOpen++
+            if (call.module != "unknown") modules += call.module
+            if (call.host != "unknown") hosts += call.host
+            if (call.origin != "unknown") origins += call.origin
+            statusCounts.merge(networkStatusClass(call.code, call.circuitOpen), 1, Long::plus)
+            call.error?.substringBefore(':')?.takeIf { it.isNotBlank() }?.let {
+                errorClasses.merge(it.substringBefore('(').trim().take(80), 1, Long::plus)
+            }
+            if (examples.size < 3) examples += call.seq
+            if (call.seq < firstSeq) firstSeq = call.seq
+            if (call.seq > lastSeq) lastSeq = call.seq
+        }
     }
 
     class NetworkTotals {
@@ -652,20 +825,75 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var failures = 0L
         var totalMs = 0.0
         var maxMs = 0.0
-        var bytes = 0L
+        var streamingRequests = 0L
+        var streamingMs = 0.0
+        var maxNonStreamingMs = 0.0
+        var nonStreamingRequests = 0L
+        var nonStreamingTotalMs = 0.0
         var totalBytes = 0L
+        var okhttpRequests = 0L
+        var webviewRequests = 0L
+        var ytdlpOperations = 0L
+        var circuitOpen = 0L
+        val byOrigin = HashMap<String, NetworkGroup>()
+        val byHost = HashMap<String, NetworkGroup>()
+        val calls = ArrayList<NetworkCall>()
 
         fun accept(event: DiagnosticEvent) {
             requests++
-            val ms = event.number("ms") ?: 0.0
-            totalMs += ms
-            if (ms > maxMs) maxMs = ms
-            val code = event.long("code") ?: 0
-            if ("error" in event.fields || code >= 400) failures++
-            event.long("bytes")?.let {
-                bytes += it
-                totalBytes += it
+            val transport = event.fields["transport"]?.takeIf { it.isNotBlank() } ?: "okhttp"
+            when (transport) {
+                "webview" -> webviewRequests++
+                "ytdlp" -> ytdlpOperations++
+                else -> okhttpRequests++
             }
+            val ms = event.number("ms")
+            val code = event.long("code") ?: 0
+            val error = event.fields["error"]
+            val failed = error != null || code >= 400
+            if (failed) failures++
+            val streaming = code == 206L
+            if (transport == "okhttp" && ms != null) {
+                if (streaming) {
+                    streamingRequests++
+                    streamingMs += ms
+                } else {
+                    nonStreamingRequests++
+                    nonStreamingTotalMs += ms
+                    if (ms > maxNonStreamingMs) maxNonStreamingMs = ms
+                    totalMs += ms
+                    if (ms > maxMs) maxMs = ms
+                }
+            }
+            val byteCount = event.long("bytes") ?: 0
+            totalBytes += byteCount
+            val circuit = error?.startsWith("ProviderCircuitOpenException") == true || error?.contains("is cooling down") == true
+            if (circuit) circuitOpen++
+            val origin = event.fields["origin"]?.takeIf { it.isNotBlank() } ?: "unknown"
+            val module = event.fields["module"]?.takeIf { it.isNotBlank() } ?: "unknown"
+            val host = event.fields["host"]?.takeIf { it.isNotBlank() } ?: "unknown"
+            val path = event.fields["httpPath"]?.takeIf { it.isNotBlank() && it != DiagnosticPrivacy.OMITTED }
+                ?: event.fields["path"]?.takeIf { it.isNotBlank() && it != DiagnosticPrivacy.OMITTED }.orEmpty()
+            val call = NetworkCall(
+                seq = event.seq,
+                wallTimeMs = event.wallTimeMs,
+                origin = origin,
+                module = module,
+                transport = transport,
+                method = event.fields["method"].orEmpty(),
+                host = host,
+                path = path,
+                code = code,
+                ms = ms,
+                bytes = byteCount,
+                error = error,
+                circuitOpen = circuit,
+                streaming = streaming,
+                failed = failed,
+            )
+            calls += call
+            byOrigin.getOrPut(origin) { NetworkGroup(origin) }.add(call)
+            byHost.getOrPut(host) { NetworkGroup(host) }.add(call)
         }
     }
 
@@ -683,6 +911,16 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         const val KEEP_EXPORTS = 3
         const val EXPORTS = "exports"
     }
+}
+
+private fun networkStatusClass(code: Long, circuitOpen: Boolean): String = when {
+    circuitOpen -> "circuit_open"
+    code == 0L -> "0"
+    code in 200..299 -> "2xx"
+    code in 300..399 -> "3xx"
+    code in 400..499 -> "4xx"
+    code in 500..599 -> "5xx"
+    else -> "other"
 }
 
 internal fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

@@ -5,7 +5,10 @@ import android.os.SystemClock
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import java.util.concurrent.atomic.AtomicLong
 
-class DiagnosticRecorder {
+class DiagnosticRecorder(
+    processId: Int = Process.myPid(),
+    private val uptimeMillis: () -> Long = { SystemClock.elapsedRealtime() },
+) {
     private val sequence = AtomicLong(1)
     private val lock = Any()
     private val ring = ArrayDeque<RingEntry>(RING_CAPACITY)
@@ -13,7 +16,7 @@ class DiagnosticRecorder {
     @Volatile private var store: DiagnosticStore? = null
     @Volatile private var sessionId: String = ""
     @Volatile private var processInstance: String = ""
-    @Volatile private var pid: Int = Process.myPid()
+    private val pid: Int = processId
     @Volatile private var settings: DiagnosticSettings = DiagnosticSettings()
     @Volatile private var lastRecordWallMs: Long = 0
     @Volatile private var eventsWritten: Long = 0
@@ -59,32 +62,42 @@ class DiagnosticRecorder {
         val snapshot = settings
         if (!snapshot.categories.contains(category)) return
         if (severity.rank < snapshot.verbosity.minimumRank) return
-        val event = buildEvent(category, name, severity, DiagnosticPrivacy.filter(fields))
-        append(currentStore, event)
+        emit(currentStore, category, name, severity, DiagnosticPrivacy.filter(fields))
     }
 
     fun sinkEvent(kind: String, rawFields: String) {
+        // PerfDiagnostics.screen emits a `screen name=...` event after changing its current screen.
+        // Mirror it before filtering so later records without their own screen field stay accurate
+        // even when the PERFORMANCE category is disabled.
+        val parsed = if (kind == "screen") {
+            DiagnosticFields.parse(rawFields).also { updateScreen(it["name"]) }
+        } else {
+            null
+        }
         val mapping = categorize(kind)
         val snapshot = settings
         if (!snapshot.categories.contains(mapping.category)) return
-        val fields = DiagnosticFields.parse(rawFields)
+        val fields = parsed ?: DiagnosticFields.parse(rawFields)
         val severity = mapping.severity(fields)
         if (severity.rank < snapshot.verbosity.minimumRank) return
         if (kind == "image" && snapshot.verbosity != DiagnosticVerbosity.DETAILED) return
         var clean = DiagnosticPrivacy.filter(fields)
         if (kind == "media_load" || kind == "media_load_error") clean = clean - "uri"
-        val event = buildEvent(mapping.category, kind, severity, clean)
-        append(store ?: return, event)
+        // PerfActivityMonitor emits a lighter `memory` event with delta GC values and no PSS.
+        // Keep it separate from collector samples so memory trends and GC deltas stay correct.
+        val name = if (kind == "memory" && "gcs" in clean) "activity_memory" else kind
+        emit(store ?: return, mapping.category, name, severity, clean)
     }
 
     fun recordCritical(category: DiagnosticCategory, name: String, severity: Severity, fields: Map<String, String>) {
         val currentStore = store ?: return
-        val event = buildEvent(category, name, severity, DiagnosticPrivacy.filter(fields))
-        append(currentStore, event)
+        emit(currentStore, category, name, severity, DiagnosticPrivacy.filter(fields))
     }
 
     fun emergencyRecord(category: DiagnosticCategory, name: String, fields: Map<String, String>): DiagnosticEvent {
-        val event = buildEvent(category, name, Severity.CRITICAL, DiagnosticPrivacy.filter(fields))
+        val event = synchronized(lock) {
+            buildEvent(category, name, Severity.CRITICAL, DiagnosticPrivacy.filter(fields), sequence.getAndIncrement())
+        }
         store?.writeEmergency(event)
         return event
     }
@@ -96,12 +109,23 @@ class DiagnosticRecorder {
 
     fun eventCount(): Long = eventsWritten
 
-    private fun append(target: DiagnosticStore, event: DiagnosticEvent) {
-        val line = DiagnosticJson.line(event)
-        target.enqueue(line)
-        eventsWritten++
-        lastRecordWallMs = event.wallTimeMs
+    /**
+     * Sequence allocation, serialization and enqueue share one lock, so concurrent emitters cannot
+     * enqueue a higher sequence before a lower one. Segments therefore stay in sequence order.
+     */
+    private fun emit(
+        target: DiagnosticStore,
+        category: DiagnosticCategory,
+        name: String,
+        severity: Severity,
+        fields: Map<String, String>,
+    ) {
         synchronized(lock) {
+            val event = buildEvent(category, name, severity, fields, sequence.getAndIncrement())
+            val line = DiagnosticJson.line(event)
+            target.enqueue(line)
+            eventsWritten++
+            lastRecordWallMs = event.wallTimeMs
             if (ring.size >= RING_CAPACITY) ring.removeFirst()
             ring.addLast(RingEntry(event.wallTimeMs, event.name, line))
         }
@@ -112,6 +136,7 @@ class DiagnosticRecorder {
         name: String,
         severity: Severity,
         fields: Map<String, String>,
+        seq: Long,
     ): DiagnosticEvent {
         val nowWall = System.currentTimeMillis()
         val nowMono = System.nanoTime()
@@ -120,12 +145,12 @@ class DiagnosticRecorder {
         merged["screen"] = fields["screen"]?.takeIf { it.isNotBlank() } ?: screen
         merged["fg"] = if (foreground) "1" else "0"
         return DiagnosticEvent(
-            seq = sequence.getAndIncrement(),
+            seq = seq,
             sessionId = sessionId,
             processInstance = processInstance,
             pid = pid,
             wallTimeMs = nowWall,
-            uptimeMs = SystemClock.elapsedRealtime(),
+            uptimeMs = uptimeMillis(),
             monotonicNs = nowMono,
             category = category,
             name = name,

@@ -10,6 +10,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 
 class DiagnosticStore(
@@ -111,23 +112,50 @@ class DiagnosticStore(
         budgetBytes = bytes.coerceIn(ProfiledSnapshot.MIN_BUDGET_BYTES, ProfiledSnapshot.MAX_BUDGET_BYTES)
     }
 
-    fun lastSequenceOnDisk(): Long {
-        val live = segmentsDir.listFiles().orEmpty()
-            .filter { it.isFile && it.name.endsWith(".jsonl") }
-            .maxByOrNull { it.name }
-            ?: return 0
-        return runCatching {
-            RandomAccessFile(live, "r").use { file ->
-                val length = file.length()
-                val window = minOf(length, 64 * 1024L).toInt()
-                if (window <= 0) return 0
-                val buffer = ByteArray(window)
-                file.seek(length - window)
-                file.readFully(buffer)
-                val text = String(buffer, StandardCharsets.UTF_8)
-                SEQUENCE.findAll(text).lastOrNull()?.groupValues?.get(1)?.toLongOrNull() ?: 0
+    fun lastSequenceOnDisk(): Long = newestRecord()?.seq ?: 0
+
+    fun lastWallOnDisk(): Long = newestRecord()?.wall ?: 0
+
+    private data class TailRecord(val seq: Long, val wall: Long)
+
+    private fun newestRecord(): TailRecord? {
+        val segments = segmentsDir.listFiles().orEmpty()
+            .filter { it.isFile && (it.name.endsWith(".jsonl") || it.name.endsWith(".jsonl.gz")) }
+            .sortedByDescending { it.name }
+        for (file in segments) {
+            val text = runCatching {
+                if (file.name.endsWith(".gz")) lastLineOfGzip(file) else tailOfPlain(file)
+            }.getOrNull()
+            if (text.isNullOrBlank()) continue
+            val seq = SEQUENCE.findAll(text).lastOrNull()?.groupValues?.get(1)?.toLongOrNull()
+            val wall = WALL.findAll(text).lastOrNull()?.groupValues?.get(1)?.toLongOrNull()
+            if (seq != null || wall != null) return TailRecord(seq ?: 0, wall ?: 0)
+        }
+        return null
+    }
+
+    private fun tailOfPlain(file: File): String? {
+        val length = file.length()
+        if (length <= 0) return null
+        RandomAccessFile(file, "r").use { raf ->
+            val window = minOf(length, 64 * 1024L).toInt()
+            val buffer = ByteArray(window)
+            raf.seek(length - window)
+            raf.readFully(buffer)
+            return String(buffer, StandardCharsets.UTF_8)
+        }
+    }
+
+    private fun lastLineOfGzip(file: File): String? {
+        if (file.length() <= 0) return null
+        GZIPInputStream(file.inputStream(), COMPRESS_BUFFER).bufferedReader(StandardCharsets.UTF_8).use { reader ->
+            var last: String? = null
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isNotBlank()) last = line
             }
-        }.getOrDefault(0)
+            return last
+        }
     }
 
     fun storageBytes(): Long {
@@ -321,6 +349,7 @@ class DiagnosticStore(
         const val TRIM_FILL = 0.95
         const val TRIM_TARGET = 0.75
         val SEGMENT_NAME = Regex("seg-(\\d+)-\\d+\\.jsonl(\\.gz)?")
+        val WALL = Regex("\"wall\":(\\d+)")
         val SEQUENCE = Regex("\"seq\":(\\d+)")
     }
 }
