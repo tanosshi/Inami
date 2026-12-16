@@ -27,6 +27,7 @@ import com.tanos.inami.data.SyncRepository
 import com.tanos.inami.data.internal.BackupSongMatcher
 import com.tanos.inami.data.internal.SettingsBackupKeys
 import com.tanos.inami.data.internal.SettingsDataStore
+import com.tanos.inami.database.ArtistDao
 import com.tanos.inami.database.InamiDatabase
 import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.MetadataCacheEntity
@@ -64,6 +65,7 @@ internal class SyncRepositoryImpl @Inject constructor(
     private val recapDao: RecapDao,
     private val telemetryDao: TelemetryDao,
     private val metadataDao: MetadataCacheDao,
+    private val artistDao: ArtistDao,
     private val settingsRepository: SettingsRepository,
     private val settingsStore: SettingsDataStore,
     private val contributors: Set<@JvmSuppressWildcards BackupContributor>,
@@ -312,6 +314,7 @@ internal class SyncRepositoryImpl @Inject constructor(
         }
 
         val library = songDao.observeAll().first()
+        val libraryById = library.associateBy(SongEntity::id)
         val matcher = BackupSongMatcher(library, backup.songs.orEmpty())
 
         val playlistsToRestore = backup.playlists.orEmpty()
@@ -362,7 +365,22 @@ internal class SyncRepositoryImpl @Inject constructor(
                 backup.metadata.orEmpty().forEach { item ->
                     val songId = matcher.resolve(item.mediaUri) ?: return@forEach
                     val old = metadataDao.get(songId) ?: MetadataCacheEntity(songId = songId)
-                    metadataDao.upsert(old.merge(item, selectedMetadata))
+                    val merged = old.merge(item, selectedMetadata)
+                    metadataDao.upsert(merged)
+                    if (BackupMetadataField.ARTIST_DETAILS in selectedMetadata) {
+                        val artistName = merged.artist?.trim()?.takeIf { it.isNotBlank() }
+                            ?: libraryById[songId]?.artist
+                        if (!artistName.isNullOrBlank()) {
+                            artistDao.getByName(artistName)?.let { artist ->
+                                val updated = artist.copy(
+                                    mbid = merged.artistMbid?.takeIf { it.isNotBlank() } ?: artist.mbid,
+                                    country = merged.artistCountry?.takeIf { it.isNotBlank() } ?: artist.country,
+                                    imageUri = merged.artistImageUrl?.takeIf { it.isNotBlank() } ?: artist.imageUri,
+                                )
+                                if (updated != artist) artistDao.update(updated)
+                            }
+                        }
+                    }
                     metadataRestored++
                 }
             }

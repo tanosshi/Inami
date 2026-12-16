@@ -239,7 +239,7 @@ internal class LibraryIndexer @Inject constructor(
 
     private suspend fun indexCatalog(items: List<RawScanItem>) {
         val artistNames = items.map { it.artist.normalizedOrUnknown(UNKNOWN_ARTIST) }.distinct()
-        artistDao.upsertArtists(artistNames.map { ArtistEntity(name = it) })
+        artistDao.insertArtists(artistNames.map { ArtistEntity(name = it) })
         val artistIdByName = HashMap<String, Long>(artistNames.size)
         for (name in artistNames) artistDao.getByName(name)?.let { artistIdByName[name] = it.id }
 

@@ -655,6 +655,33 @@ val MIGRATION_54_55: Migration = object : Migration(54, 55) {
     }
 }
 
+val MIGRATION_57_58: Migration = object : Migration(57, 58) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            """
+            UPDATE artists
+            SET imageUri = (
+                SELECT trim(m.artistImageUrl)
+                FROM metadata_cache m
+                INNER JOIN songs ms ON ms.id = m.songId
+                WHERE lower(trim(ms.artist)) = lower(trim(artists.name))
+                  AND m.artistImageUrl IS NOT NULL AND trim(m.artistImageUrl) != ''
+                ORDER BY m.fetchedAtEpochMs DESC
+                LIMIT 1
+            )
+            WHERE (imageUri IS NULL OR trim(imageUri) = '')
+              AND EXISTS (
+                SELECT 1
+                FROM metadata_cache m
+                INNER JOIN songs ms ON ms.id = m.songId
+                WHERE lower(trim(ms.artist)) = lower(trim(artists.name))
+                  AND m.artistImageUrl IS NOT NULL AND trim(m.artistImageUrl) != ''
+              )
+            """.trimIndent(),
+        )
+    }
+}
+
 val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_1_2,
     MIGRATION_2_3,
@@ -686,6 +713,7 @@ val ALL_MIGRATIONS: Array<Migration> = arrayOf(
     MIGRATION_32_33,
     MIGRATION_53_54,
     MIGRATION_54_55,
+    MIGRATION_57_58,
 )
 
 private fun migrateCrossSyncPlaylistLinks(db: SupportSQLiteDatabase) {
