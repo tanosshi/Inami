@@ -6,4 +6,6 @@ import okhttp3.Dns
 interface ProviderDns : Dns {
     /** Hosts whose 429 is a captcha wall rather than a busy server, so retrying inside the call only makes it worse. */
     fun isCaptchaWallHost(host: String): Boolean
+
+    fun isPerRequestRefusal(host: String, path: String): Boolean = false
 }

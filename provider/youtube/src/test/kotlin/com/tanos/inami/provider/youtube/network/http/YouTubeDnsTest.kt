@@ -20,6 +20,16 @@ class YouTubeDnsTest {
     }
 
     @Test
+    fun `innertube api refusals stay scoped to the request`() {
+        assertTrue(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/player"))
+        assertTrue(YouTubeDns.isPerRequestRefusal("YOUTUBEI.GOOGLEAPIS.COM.", "/youtubei/v1/player"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/visitor_id"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("youtubei.googleapis.com", "/youtubei/v1/browse"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("www.youtube.com", "/youtubei/v1/player"))
+        assertFalse(YouTubeDns.isPerRequestRefusal("rr1---sn-32o-5hn6.googlevideo.com", "/videoplayback"))
+    }
+
+    @Test
     fun `other hosts keep system resolution`() {
         listOf(
             "api-v2.soundcloud.com",

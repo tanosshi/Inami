@@ -1,5 +1,7 @@
 package com.tanos.inami.network.http
 
+import com.tanos.inami.network.health.ProviderHealthRegistry
+import com.tanos.inami.network.health.ProviderHealthState
 import java.io.IOException
 import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicInteger
@@ -87,6 +89,52 @@ class BoundedRetryInterceptorTest {
     }
 
     @Test
+    fun `per request 403 refusal is returned without hurting provider health`() {
+        val calls = AtomicInteger()
+        val waits = mutableListOf<Long>()
+        val registry = healthRegistry(failureThreshold = 1)
+        val client = client(
+            outcomes = ArrayDeque(listOf(403)),
+            calls = calls,
+            waits = waits,
+            healthRegistry = registry,
+            isPerRequestRefusal = playerRefusal,
+        )
+
+        client.newCall(request("https://video.example/youtubei/v1/player?id=one")).execute().use { response ->
+            assertEquals(403, response.code)
+        }
+
+        assertEquals(1, calls.get())
+        assertTrue(waits.isEmpty())
+        assertEquals(ProviderHealthState.HEALTHY, registry.snapshot("video.example").state)
+        assertTrue(registry.requestPermit("video.example").allowed)
+    }
+
+    @Test
+    fun `403 outside a per request refusal still requires reconnection`() {
+        val calls = AtomicInteger()
+        val waits = mutableListOf<Long>()
+        val registry = healthRegistry(failureThreshold = 1)
+        val client = client(
+            outcomes = ArrayDeque(listOf(403)),
+            calls = calls,
+            waits = waits,
+            healthRegistry = registry,
+            isPerRequestRefusal = playerRefusal,
+        )
+
+        client.newCall(request("https://video.example/account")).execute().use { response ->
+            assertEquals(403, response.code)
+        }
+
+        assertEquals(1, calls.get())
+        assertTrue(waits.isEmpty())
+        assertEquals(ProviderHealthState.AUTHENTICATION_REQUIRED, registry.snapshot("video.example").state)
+        assertTrue(!registry.requestPermit("video.example").allowed)
+    }
+
+    @Test
     fun `transient IO failure is retried`() {
         val calls = AtomicInteger()
         val waits = mutableListOf<Long>()
@@ -110,12 +158,25 @@ class BoundedRetryInterceptorTest {
         assertEquals(listOf(500L), waits)
     }
 
+    private fun healthRegistry(failureThreshold: Int): ProviderHealthRegistry = ProviderHealthRegistry(
+        nowMillis = { 1_000L },
+        failureThreshold = failureThreshold,
+        defaultCooldownMillis = 5_000L,
+        slowThresholdMillis = 2_000L,
+    )
+
+    private val playerRefusal: (String, String) -> Boolean = { host, path ->
+        host == "video.example" && path == "/youtubei/v1/player"
+    }
+
     private fun client(
         outcomes: ArrayDeque<Int>,
         calls: AtomicInteger,
         waits: MutableList<Long>,
         retryAfterSeconds: Int? = null,
         captchaWallHost: String? = null,
+        healthRegistry: ProviderHealthRegistry? = null,
+        isPerRequestRefusal: ((String, String) -> Boolean)? = null,
     ): OkHttpClient {
         val policy = ProviderRetryPolicy(baseDelayMillis = 500L, jitterRatio = 0.0)
         return OkHttpClient.Builder()
@@ -124,7 +185,9 @@ class BoundedRetryInterceptorTest {
                 BoundedRetryInterceptor(
                     policy,
                     RetryWaiter { delay, _ -> waits += delay },
+                    healthRegistry = healthRegistry ?: ProviderHealthRegistry(),
                     isCaptchaWallHost = { it == captchaWallHost },
+                    isPerRequestRefusal = isPerRequestRefusal ?: { _, _ -> false },
                 ),
             )
             .addInterceptor(Interceptor { chain ->

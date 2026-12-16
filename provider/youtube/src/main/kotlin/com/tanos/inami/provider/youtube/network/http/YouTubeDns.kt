@@ -28,10 +28,16 @@ object YouTubeDns : ProviderDns {
 
     override fun isCaptchaWallHost(host: String): Boolean = isYouTubeHost(host)
 
+    override fun isPerRequestRefusal(host: String, path: String): Boolean =
+        host.lowercase().trimEnd('.') == INNERTUBE_API_HOST && path == INNERTUBE_PLAYER_PATH
+
     fun isYouTubeHost(host: String): Boolean {
         val normalized = host.lowercase().trimEnd('.')
         return YOUTUBE_DOMAINS.any { normalized == it || normalized.endsWith(".$it") }
     }
+
+    private const val INNERTUBE_API_HOST = "youtubei.googleapis.com"
+    private const val INNERTUBE_PLAYER_PATH = "/youtubei/v1/player"
 
     /** IPv6-only mobile data still counts: Android's CLAT interface carries IPv4 through NAT64. */
     fun hasIpv4Path(): Boolean = runCatching {

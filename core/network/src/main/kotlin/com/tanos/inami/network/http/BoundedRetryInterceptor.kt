@@ -20,10 +20,12 @@ class BoundedRetryInterceptor(
     private val waiter: RetryWaiter = CancellableRetryWaiter,
     private val healthRegistry: ProviderHealthRegistry = ProviderHealthRegistry(),
     private val isCaptchaWallHost: (String) -> Boolean = { false },
+    private val isPerRequestRefusal: (String, String) -> Boolean = { _, _ -> false },
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
-        val provider = chain.request().url.host
-        val operation = chain.request().method.lowercase()
+        val request = chain.request()
+        val provider = request.url.host
+        val operation = request.method.lowercase()
         val permit = healthRegistry.requestPermit(provider)
         if (!permit.allowed) {
             throw ProviderCircuitOpenException(provider, permit.snapshot.cooldownUntilMillis)
@@ -34,7 +36,7 @@ class BoundedRetryInterceptor(
         while (true) {
             if (chain.call().isCanceled()) throw InterruptedIOException("cancelled")
             val response = try {
-                chain.proceed(chain.request())
+                chain.proceed(request)
             } catch (error: IOException) {
                 if (chain.call().isCanceled()) throw error
                 val failure = ProviderFailureMapper.fromThrowable(provider, operation, error).failureOrNull()
@@ -51,6 +53,9 @@ class BoundedRetryInterceptor(
 
             if (response.code in 200..399 || response.code == 404) {
                 healthRegistry.recordSuccess(provider, elapsedMillis(startedAtNanos))
+                return response
+            }
+            if (response.code == 403 && isPerRequestRefusal(provider, request.url.encodedPath)) {
                 return response
             }
             val retryAfterMillis = parseRetryAfterMillis(response.header("Retry-After"))
