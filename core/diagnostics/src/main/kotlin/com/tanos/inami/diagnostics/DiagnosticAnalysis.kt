@@ -34,12 +34,16 @@ internal object DiagnosticAnalysis {
         "No wake lock or foreground service is used, so collection never keeps the CPU awake.",
         "A process kill loses at most the write queue plus one flush window of records; the queue size and flush window are reported.",
         "Stalls are detected by a main-thread probe, so they are suspected ANRs rather than system-confirmed ANRs.",
-        "Memory growth is correlated with the session timeline; it is not proof of a leak.",
+        "Memory growth is correlated with the session timeline; it is not proof of a leak. PSS growth can follow cache warm-up, foreground use or a one-time WebView/native runtime load.",
+        "`first_frame` records both process age and activity-create latency; a process started earlier by background work makes process age larger than launch latency.",
         "HTTP latency totals in `analysis/network-breakdown.json` exclude long-lived 206 range reads used for streaming media; the overall network maximum and the slowest-operations table still include them.",
-        "WebView request rows show host, path without query, method and main-frame flag; their status code and byte count are not reported.",
+        "WebView request rows show host, sanitized path without query, method and main-frame flag; CSV rows use `code=0` and `bytes=0` because WebView does not report status or size, and the breakdown labels their status class `unknown`.",
         "yt-dlp runs its own HTTP stack; one row is recorded per operation (`getInfo`, `getFlatPlaylist`, `download`), not each request inside it.",
-        "Origin is taken from the caller stack or an explicit tag; framework-only calls fall back to `coil.image`, `media3.stream` or `unknown`.",
+        "URL paths are recorded without query or fragment; known content-bearing segments (for example Last.fm artist/track/user slugs and IDs after track/album/artist/playlist/video keys) and long opaque tokens are replaced with `:id`; headers, bodies and query values are never recorded.",
+        "Origin is taken from the caller stack or an explicit tag; framework-only, NewPipe-library or synthetic stacks fall back to `coil.image`, `media3.stream`, `newpipe.extractor` or `unknown`.",
         "Inbound requests to Inami's Ktor remote server are not outbound HTTP and are not recorded here.",
+        "Failed WebSocket lifecycle rows (`http_ws`) are in `network/failures.jsonl`; `webSocketEvents` and `webSocketFailures` report them separately from `http` request and failure counts.",
+        "The runtime starts a new diagnostics session when the installed app build changes, so one session never mixes records from two builds.",
         "Sampling intervals describe foreground cadence; in the background memory and CPU intervals triple and battery/thermal double. Verbosity or category changes apply from the collection record that reports them; the manifest shows settings at export time.",
         "CSV and JSONL rows carry seq, wall time and monotonic time so files can be joined without matching text.",
     )
@@ -73,6 +77,7 @@ internal object DiagnosticAnalysis {
         put("inactiveDurationMs", (durationMs - activeMs).coerceAtLeast(0))
         put("firstRecordAt", Instant.ofEpochMilli(firstWall).toString())
         put("lastRecordAt", if (lastWall > 0) Instant.ofEpochMilli(lastWall).toString() else JSONObject.NULL)
+        put("builds", buildsJson(session))
         put("collector", JSONObject().apply {
             put("version", environment.collectorVersion)
             put("sampling", environment.sampling)
@@ -87,6 +92,11 @@ internal object DiagnosticAnalysis {
                     put("startedAt", Instant.ofEpochMilli(process.startedWallMs).toString())
                     put("endedAt", if (process.endedWallMs > 0) Instant.ofEpochMilli(process.endedWallMs).toString() else JSONObject.NULL)
                     put("end", process.end.name)
+                    if (process.appVersion.isNotBlank()) {
+                        put("build", process.appVersion)
+                        put("versionCode", process.versionCode)
+                        put("installedAt", if (process.installedAtMs > 0) Instant.ofEpochMilli(process.installedAtMs).toString() else JSONObject.NULL)
+                    }
                 })
             }
         })
@@ -116,6 +126,12 @@ internal object DiagnosticAnalysis {
             }
         })
         put("startup", JSONObject().apply {
+            put("firstFrame", JSONObject().apply {
+                put("sinceProcessStartMs", aggregates.firstFrameProcessMs ?: JSONObject.NULL)
+                put("sinceActivityCreateMs", aggregates.firstFrameActivityMs ?: JSONObject.NULL)
+                put("sinceAppCreateMs", aggregates.firstFrameAppMs ?: JSONObject.NULL)
+                put("seq", aggregates.firstFrameSeq ?: JSONObject.NULL)
+            })
             put("slowestTasks", JSONArray().apply {
                 aggregates.startupTasks.entries.sortedByDescending { it.value }.take(10).forEach { (name, ms) ->
                     put(JSONObject().put("name", name).put("ms", ms))
@@ -142,6 +158,8 @@ internal object DiagnosticAnalysis {
             put("nonStreamingRequests", aggregates.network.nonStreamingRequests)
             put("nonStreamingTotalMs", aggregates.network.nonStreamingTotalMs.round())
             put("circuitOpenRejections", aggregates.network.circuitOpen)
+            put("webSocketEvents", aggregates.network.webSocketEvents)
+            put("webSocketFailures", aggregates.network.webSocketFailures)
             put("byTransport", JSONObject().apply {
                 put("okhttp", aggregates.network.okhttpRequests)
                 put("webview", aggregates.network.webviewRequests)
@@ -175,6 +193,14 @@ internal object DiagnosticAnalysis {
                         put("nativeLastMb", trend.lastNative)
                         put("nativeGrowthMb", trend.nativeGrowthMb)
                         put("peakNativeMb", trend.peakNativeMb)
+                        put("pssDalvikFirstMb", trend.firstPssDalvik)
+                        put("pssDalvikLastMb", trend.lastPssDalvik)
+                        put("pssNativeFirstMb", trend.firstPssNative)
+                        put("pssNativeLastMb", trend.lastPssNative)
+                        put("pssNativeGrowthMb", trend.pssNativeGrowthMb)
+                        put("peakPssNativeMb", trend.peakPssNativeMb)
+                        put("pssOtherFirstMb", trend.firstPssOther)
+                        put("pssOtherLastMb", trend.lastPssOther)
                         put("peakThreads", trend.maxThreads)
                         put("gcMsDelta", trend.gcMsDelta ?: JSONObject.NULL)
                         put("firstSeq", trend.firstSeq)
@@ -240,7 +266,7 @@ internal object DiagnosticAnalysis {
             put("schemaVersion", SCHEMA)
             put("generatedFromRecords", aggregates.totalEvents)
             put("note", "Origin is the app caller captured at call start; transport separates OkHttp, WebView and yt-dlp operations. " +
-                "Latency totals exclude 206 streaming range reads.")
+                "Latency totals exclude 206 streaming range reads. Every origin and host group is listed; excess-load totals count every matching group.")
             put("totals", JSONObject().apply {
                 put("requests", network.requests)
                 put("failures", network.failures)
@@ -254,9 +280,15 @@ internal object DiagnosticAnalysis {
                 put("nonStreamingTotalMs", network.nonStreamingTotalMs.round())
                 put("maxNonStreamingMs", network.maxNonStreamingMs.round())
                 put("circuitOpenRejections", network.circuitOpen)
+                put("webSocketEvents", network.webSocketEvents)
+                put("webSocketFailures", network.webSocketFailures)
+                put("originGroups", network.byOrigin.size)
+                put("hostGroups", network.byHost.size)
             })
             put("origins", JSONArray().apply {
-                network.byOrigin.values.sortedByDescending { it.requests }.take(50).forEach { group ->
+                network.byOrigin.values.sortedWith(
+                    compareByDescending<DiagnosticExporter.NetworkGroup> { it.requests }.thenBy { it.name },
+                ).forEach { group ->
                     put(JSONObject().apply {
                         put("origin", group.name)
                         put("module", group.modules.firstOrNull() ?: "unknown")
@@ -269,7 +301,7 @@ internal object DiagnosticAnalysis {
                         put("maxMs", group.maxNonStreamingMs.round())
                         put("streamingRequests", group.streamingRequests)
                         put("circuitOpen", group.circuitOpen)
-                        put("hosts", JSONArray(group.hosts.take(20)))
+                        put("hosts", JSONArray(group.hosts))
                         put("statusCounts", statusCountsJson(group.statusCounts))
                         put("errorClasses", countsJson(group.errorClasses))
                         put("examples", JSONArray(group.examples))
@@ -279,7 +311,9 @@ internal object DiagnosticAnalysis {
                 }
             })
             put("hosts", JSONArray().apply {
-                network.byHost.values.sortedByDescending { it.requests }.take(50).forEach { group ->
+                network.byHost.values.sortedWith(
+                    compareByDescending<DiagnosticExporter.NetworkGroup> { it.requests }.thenBy { it.name },
+                ).forEach { group ->
                     put(JSONObject().apply {
                         put("host", group.name)
                         put("requests", group.requests)
@@ -291,7 +325,7 @@ internal object DiagnosticAnalysis {
                         put("maxMs", group.maxNonStreamingMs.round())
                         put("streamingRequests", group.streamingRequests)
                         put("circuitOpen", group.circuitOpen)
-                        put("origins", JSONArray(group.origins.take(20)))
+                        put("origins", JSONArray(group.origins))
                         put("statusCounts", statusCountsJson(group.statusCounts))
                         put("errorClasses", countsJson(group.errorClasses))
                         put("examples", JSONArray(group.examples))
@@ -301,24 +335,29 @@ internal object DiagnosticAnalysis {
                 }
             })
             put("excessLoad", JSONObject().apply {
+                val circuitOpenGroups = network.calls.filter { it.circuitOpen }.groupBy { it.origin to it.host }
+                    .entries.sortedByDescending { it.value.size }
+                val bursts = networkBursts(network.calls)
+                val highRate = networkHighRateOrigins(network.calls)
                 put("thresholds", JSONObject().apply {
                     put("windowSeconds", NETWORK_WINDOW_MS / 1000)
                     put("repeatedMinCalls", NETWORK_BURST_MIN_CALLS)
                     put("highRateMinPerMinute", NETWORK_HIGH_RATE_MIN_CALLS)
                 })
+                put("circuitOpenGroupsTotal", circuitOpenGroups.size)
                 put("circuitOpen", JSONArray().apply {
-                    network.calls.filter { it.circuitOpen }.groupBy { it.origin to it.host }
-                        .entries.sortedByDescending { it.value.size }.take(20).forEach { (key, calls) ->
-                            put(JSONObject().apply {
-                                put("origin", key.first)
-                                put("host", key.second)
-                                put("requests", calls.size)
-                                put("examples", JSONArray(calls.take(5).map { it.seq }))
-                            })
-                        }
+                    circuitOpenGroups.forEach { (key, calls) ->
+                        put(JSONObject().apply {
+                            put("origin", key.first)
+                            put("host", key.second)
+                            put("requests", calls.size)
+                            put("examples", JSONArray(calls.take(5).map { it.seq }))
+                        })
+                    }
                 })
+                put("repeatedCallsTotal", bursts.size)
                 put("repeatedCalls", JSONArray().apply {
-                    networkBursts(network.calls).take(20).forEach { burst ->
+                    bursts.forEach { burst ->
                         put(JSONObject().apply {
                             put("method", burst.method)
                             put("host", burst.host)
@@ -331,8 +370,9 @@ internal object DiagnosticAnalysis {
                         })
                     }
                 })
+                put("highRateOriginsTotal", highRate.size)
                 put("highRateOrigins", JSONArray().apply {
-                    networkHighRateOrigins(network.calls).take(20).forEach { rate ->
+                    highRate.forEach { rate ->
                         put(JSONObject().apply {
                             put("origin", rate.origin)
                             put("maxPerMinute", rate.maxInWindow)
@@ -385,7 +425,8 @@ internal object DiagnosticAnalysis {
         put(
             "note",
             "Hypotheses only. Growth is measured between the first and last memory sample of each process " +
-                "and is not attributed to any feature without matching records.",
+                "and is not attributed to any feature without matching records. PSS is split into dalvik, native and other; " +
+                "a one-time WebView or native runtime load can raise native memory without a leak.",
         )
         put("processes", JSONArray().apply {
             aggregates.memoryByProcess.values.forEach { trend ->
@@ -395,14 +436,16 @@ internal object DiagnosticAnalysis {
                 val steadyPerHour = if (steadyMinutes > 0) trend.steadyGrowthMb / (steadyMinutes / 60.0) else 0.0
                 val reasons = JSONArray()
                 if (trend.baselineWall > 0 && steadyMinutes >= MIN_STEADY_MINUTES && steadyPerHour > 20.0) {
-                    reasons.put("PSS grew ${steadyPerHour.round()} MB/h after a 1 min warm-up across ${steadyMinutes.round()} minutes")
+                    reasons.put("PSS grew ${steadyPerHour.round()} MB/h after a 1 min warm-up across ${steadyMinutes.round()} minutes; cache warm-up or foreground use can produce this without a leak")
                 }
                 if (trend.heapMax > 0 && trend.maxHeap > trend.heapMax * 0.85) reasons.put("heap peak reached 85% of heap limit")
                 if (trend.lastHeap > 0 && trend.firstHeap > 0 && trend.lastHeap - trend.firstHeap > 40) {
                     reasons.put("used heap rose ${trend.lastHeap - trend.firstHeap} MB")
                 }
-                if (trend.nativeGrowthMb >= 64) {
-                    reasons.put("native heap grew ${trend.nativeGrowthMb} MB (peak ${trend.peakNativeMb} MB)")
+                if (trend.pssNativeGrowthMb >= 64) {
+                    reasons.put("native PSS rose ${trend.pssNativeGrowthMb} MB from first to last sample (peak ${trend.peakPssNativeMb} MB)")
+                } else if (trend.nativeGrowthMb >= 64) {
+                    reasons.put("native heap rose ${trend.nativeGrowthMb} MB from first to last sample (peak ${trend.peakNativeMb} MB); a one-time WebView or native runtime load can cause this")
                 }
                 if (trend.baselinePssMb > 0 && trend.peakPssMb >= trend.baselinePssMb * 1.5) {
                     val ratio = String.format(Locale.US, "%.1f", trend.peakPssMb.toDouble() / trend.baselinePssMb)
@@ -428,6 +471,14 @@ internal object DiagnosticAnalysis {
                     put("nativeLastMb", trend.lastNative)
                     put("nativeGrowthMb", trend.nativeGrowthMb)
                     put("peakNativeMb", trend.peakNativeMb)
+                    put("pssDalvikFirstMb", trend.firstPssDalvik)
+                    put("pssDalvikLastMb", trend.lastPssDalvik)
+                    put("pssNativeFirstMb", trend.firstPssNative)
+                    put("pssNativeLastMb", trend.lastPssNative)
+                    put("pssNativeGrowthMb", trend.pssNativeGrowthMb)
+                    put("peakPssNativeMb", trend.peakPssNativeMb)
+                    put("pssOtherFirstMb", trend.firstPssOther)
+                    put("pssOtherLastMb", trend.lastPssOther)
                     put("peakThreads", trend.maxThreads)
                     put("heapPeakMb", trend.maxHeap)
                     put("heapMaxMb", trend.heapMax)
@@ -491,6 +542,20 @@ internal object DiagnosticAnalysis {
                 appendLine("- $name: ${ms.round()} ms")
             }
         }
+        val firstFrameProcess = aggregates.firstFrameProcessMs
+        val firstFrameActivity = aggregates.firstFrameActivityMs
+        if (firstFrameProcess != null || firstFrameActivity != null) {
+            appendLine()
+            if (firstFrameActivity != null) {
+                appendLine("- First frame after activity create: ${firstFrameActivity.round()} ms")
+            }
+            if (firstFrameProcess != null) {
+                appendLine("- First frame after process start: ${firstFrameProcess.round()} ms (process age; includes any background pre-start)")
+            }
+            if (firstFrameActivity != null && firstFrameProcess != null && firstFrameProcess - firstFrameActivity > 1_000) {
+                appendLine("- The process was already alive before the activity was created; process age is not launch latency.")
+            }
+        }
         appendLine()
         appendLine("## Process instances")
         appendLine()
@@ -499,7 +564,8 @@ internal object DiagnosticAnalysis {
         } else {
             session.processes.forEach { process ->
                 val ended = if (process.endedWallMs > 0) Instant.ofEpochMilli(process.endedWallMs).toString() else "active"
-                appendLine("- `${process.id}` (pid ${process.pid}): ${Instant.ofEpochMilli(process.startedWallMs)} to $ended (${process.end.name.lowercase()})")
+                val build = if (process.appVersion.isNotBlank()) " [${process.appVersion} (${process.versionCode})]" else ""
+                appendLine("- `${process.id}` (pid ${process.pid})$build: ${Instant.ofEpochMilli(process.startedWallMs)} to $ended (${process.end.name.lowercase()})")
             }
         }
         appendLine()
@@ -532,6 +598,10 @@ internal object DiagnosticAnalysis {
         }
         appendLine("- By transport: OkHttp ${aggregates.network.okhttpRequests}, WebView ${aggregates.network.webviewRequests}, " +
             "yt-dlp operations ${aggregates.network.ytdlpOperations}")
+        if (aggregates.network.webSocketEvents > 0) {
+            appendLine("- WebSocket events: ${aggregates.network.webSocketEvents}, failures: ${aggregates.network.webSocketFailures}; " +
+                "failed rows are in `network/failures.jsonl` and are not part of the HTTP request counts")
+        }
         appendLine("- Non-streaming OkHttp calls: ${aggregates.network.nonStreamingRequests}, total " +
             "${aggregates.network.nonStreamingTotalMs.round()} ms, max ${aggregates.network.maxNonStreamingMs.round()} ms; " +
             "circuit-open rejections: ${aggregates.network.circuitOpen}")
@@ -541,11 +611,16 @@ internal object DiagnosticAnalysis {
             appendLine()
             appendLine("| Origin | Module | Requests | Failures | Bytes | Average ms | Max ms |")
             appendLine("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
-            aggregates.network.byOrigin.values.sortedWith(
+            val origins = aggregates.network.byOrigin.values.sortedWith(
                 compareByDescending<DiagnosticExporter.NetworkGroup> { it.requests }.thenByDescending { it.failures },
-            ).take(8).forEach { group ->
+            )
+            origins.take(8).forEach { group ->
                 appendLine("| ${group.name} | ${group.modules.firstOrNull() ?: "unknown"} | ${group.requests} | " +
                     "${group.failures} | ${group.bytes} | ${group.averageNonStreamingMs.round()} | ${group.maxNonStreamingMs.round()} |")
+            }
+            if (origins.size > 8) {
+                appendLine()
+                appendLine("_Showing top 8 of ${origins.size} origins by request count; all origins are in `analysis/network-breakdown.json`._")
             }
         }
         if (aggregates.network.byHost.isNotEmpty()) {
@@ -554,19 +629,30 @@ internal object DiagnosticAnalysis {
             appendLine()
             appendLine("| Host | Requests | Failures | Bytes | Max ms | Origins |")
             appendLine("| --- | ---: | ---: | ---: | ---: | --- |")
-            aggregates.network.byHost.values.sortedWith(
+            val hosts = aggregates.network.byHost.values.sortedWith(
                 compareByDescending<DiagnosticExporter.NetworkGroup> { it.requests }.thenByDescending { it.failures },
-            ).take(8).forEach { group ->
+            )
+            hosts.take(8).forEach { group ->
                 appendLine("| ${group.name} | ${group.requests} | ${group.failures} | ${group.bytes} | " +
                     "${group.maxNonStreamingMs.round()} | ${group.origins.take(3).joinToString(", ").ifBlank { "unknown" }} |")
             }
+            if (hosts.size > 8) {
+                appendLine()
+                appendLine("_Showing top 8 of ${hosts.size} hosts by request count; all hosts are in `analysis/network-breakdown.json`._")
+            }
         }
         val excessLoad = networkExcessSummary(aggregates.network)
-        if (excessLoad.isNotEmpty()) {
+        if (excessLoad.lines.isNotEmpty()) {
             appendLine()
             appendLine("### Possible excess load")
             appendLine()
-            excessLoad.forEach { appendLine("- $it") }
+            excessLoad.lines.forEach { appendLine("- $it") }
+            appendLine()
+            appendLine(
+                "_Full lists are in `analysis/network-breakdown.json`: ${excessLoad.circuitOpenGroups} circuit-open groups, " +
+                    "${excessLoad.repeatedGroups} repeated-call groups and ${excessLoad.highRateOrigins} high-rate origins. " +
+                    "At most 5 circuit-open entries, 5 repeated-call entries and 5 high-rate origins are shown above._",
+            )
         }
         appendLine()
         appendLine("## Memory")
@@ -579,6 +665,11 @@ internal object DiagnosticAnalysis {
                     "${trend.durationMinutes.round()} min (${trend.samples} samples), peak PSS ${trend.peakPssMb} MB, heap peak ${trend.maxHeap} MB")
                 appendLine("- Native heap ${trend.firstNative} -> ${trend.lastNative} MB (peak ${trend.peakNativeMb} MB), peak threads ${trend.maxThreads}, " +
                     "GC time during session ${trend.gcMsDelta?.let { "$it ms" } ?: "unavailable"}")
+                if (trend.firstPssNative >= 0) {
+                    appendLine("- PSS split: dalvik ${trend.firstPssDalvik} -> ${trend.lastPssDalvik} MB, " +
+                        "native ${trend.firstPssNative} -> ${trend.lastPssNative} MB (peak ${trend.peakPssNativeMb} MB), " +
+                        "other ${trend.firstPssOther} -> ${trend.lastPssOther} MB")
+                }
             }
         }
         appendLine()
@@ -640,6 +731,7 @@ internal object DiagnosticAnalysis {
             put("crashes", session.crashes)
             put("interruptions", session.interruptions)
             put("lastInterruption", session.lastInterruption ?: JSONObject.NULL)
+            put("builds", buildsJson(session))
         })
         put("build", JSONObject().apply {
             put("applicationId", environment.applicationId)
@@ -710,9 +802,9 @@ internal object DiagnosticAnalysis {
 
     private fun privacyJson(): JSONObject = JSONObject().apply {
         put("redactedKeys", "tokens, secrets, passwords, cookies, authorization, API keys, credentials, signatures")
-        put("uris", "query string and fragment removed; file and content URIs omitted")
-        put("userContent", "titles, artists, albums, lyrics, filenames and media URIs are not recorded")
-        put("network", "HTTP rows record host, URL path without query, method, caller origin and timings; headers and bodies are never recorded")
+        put("uris", "query string and fragment removed; content-bearing path segments and long opaque tokens replaced with `:id`; file and content URIs omitted")
+        put("userContent", "titles, artists, albums, lyrics, filenames and media URIs are not read from app data; URL content segments and long opaque tokens are replaced with `:id`")
+        put("network", "HTTP rows record host, sanitized URL path without query or fragment (`:id` replaces content slugs/IDs and long opaque tokens), method, caller origin and timings; headers and bodies are never recorded")
         put("location", "local only; nothing is uploaded")
         put("inspection", "the archive is a plain ZIP and can be opened before sharing")
     }
@@ -766,7 +858,7 @@ internal object DiagnosticAnalysis {
                     path = key.third,
                     total = sorted.size,
                     maxInWindow = peak.count,
-                    origins = sorted.map { it.origin }.distinct().take(5),
+                    origins = sorted.map { it.origin }.distinct(),
                     examples = peak.calls.take(5).map { it.seq },
                 )
             }
@@ -785,26 +877,50 @@ internal object DiagnosticAnalysis {
             }
         }.sortedByDescending { it.maxInWindow }
 
-    private fun networkExcessSummary(network: DiagnosticExporter.NetworkTotals): List<String> {
+    private data class ExcessSummary(
+        val lines: List<String>,
+        val circuitOpenGroups: Int,
+        val repeatedGroups: Int,
+        val highRateOrigins: Int,
+    )
+
+    private fun networkExcessSummary(network: DiagnosticExporter.NetworkTotals): ExcessSummary {
         val out = ArrayList<String>()
-        network.calls.filter { it.circuitOpen }.groupBy { it.origin to it.host }
-            .entries.sortedByDescending { it.value.size }.take(5).forEach { (key, calls) ->
-                out += "${calls.size} calls from ${key.first} to ${key.second} were rejected by an open circuit " +
-                    "(seq ${calls.take(5).joinToString(",") { it.seq.toString() }})"
-            }
-        networkBursts(network.calls).take(5).forEach { burst ->
+        val circuitOpen = network.calls.filter { it.circuitOpen }.groupBy { it.origin to it.host }
+            .entries.sortedByDescending { it.value.size }
+        circuitOpen.take(5).forEach { (key, calls) ->
+            out += "${calls.size} calls from ${key.first} to ${key.second} were rejected by an open circuit " +
+                "(seq ${calls.take(5).joinToString(",") { it.seq.toString() }})"
+        }
+        val bursts = networkBursts(network.calls)
+        bursts.take(5).forEach { burst ->
             out += "${burst.method} ${burst.host}${burst.path} repeated ${burst.maxInWindow} times in 60 s " +
                 "(${burst.total} total; origins: ${burst.origins.joinToString(", ")}; seq ${burst.examples.joinToString(",")})"
         }
-        networkHighRateOrigins(network.calls).take(5).forEach { rate ->
+        val highRate = networkHighRateOrigins(network.calls)
+        highRate.take(5).forEach { rate ->
             out += "${rate.origin} made ${rate.maxInWindow} requests in 60 s " +
                 "(${rate.total} total; seq ${rate.examples.joinToString(",")})"
         }
-        return out
+        return ExcessSummary(out, circuitOpen.size, bursts.size, highRate.size)
+    }
+
+    private fun buildsJson(session: SessionMeta): JSONArray = JSONArray().apply {
+        session.processes
+            .filter { it.appVersion.isNotBlank() }
+            .map { Triple(it.appVersion, it.versionCode, it.installedAtMs) }
+            .distinct()
+            .forEach { (version, code, installedAt) ->
+                put(JSONObject().apply {
+                    put("appVersion", version)
+                    put("versionCode", code)
+                    put("installedAt", if (installedAt > 0) Instant.ofEpochMilli(installedAt).toString() else JSONObject.NULL)
+                })
+            }
     }
 
     private fun statusCountsJson(counts: Map<String, Long>): JSONObject = JSONObject().apply {
-        val order = listOf("2xx", "3xx", "4xx", "5xx", "0", "circuit_open", "other")
+        val order = listOf("2xx", "3xx", "4xx", "5xx", "unknown", "0", "circuit_open", "other")
         order.forEach { key -> if (counts.containsKey(key)) put(key, counts.getValue(key)) }
         counts.keys.filter { it !in order }.sorted().forEach { key -> put(key, counts.getValue(key)) }
     }

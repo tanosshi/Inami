@@ -23,6 +23,7 @@ internal fun resolveHttpOrigin(frames: Array<StackTraceElement>, tag: HttpOrigin
     }
     var fallback: StackTraceElement? = null
     var framework: String? = null
+    var newpipeLibrary = false
     for (frame in frames) {
         val className = frame.className
         if (className.startsWith("coil3.")) {
@@ -33,6 +34,10 @@ internal fun resolveHttpOrigin(frames: Array<StackTraceElement>, tag: HttpOrigin
             if (framework == null) framework = "media3.stream"
             continue
         }
+        if (className.startsWith("org.schabi.newpipe.")) {
+            newpipeLibrary = true
+            continue
+        }
         if (!className.startsWith("com.tanos.inami.")) continue
         if (isTransportHelper(className)) continue
         if (fallback == null) fallback = frame
@@ -40,6 +45,7 @@ internal fun resolveHttpOrigin(frames: Array<StackTraceElement>, tag: HttpOrigin
         return HttpOrigin(labelOf(frame), moduleOf(className))
     }
     framework?.let { return HttpOrigin(it, it.substringBefore('.')) }
+    if (newpipeLibrary) return HttpOrigin("newpipe.extractor", "provider.newpipe")
     fallback?.let { return HttpOrigin(labelOf(it), moduleOf(it.className)) }
     return HttpOrigin("unknown", "unknown")
 }
@@ -60,9 +66,12 @@ private fun labelOf(frame: StackTraceElement): String {
 }
 
 private fun moduleOf(className: String): String {
-    val rest = className.removePrefix("com.tanos.inami.")
-    val parts = rest.split('.')
-    return parts.take(2).joinToString(".").take(40).ifBlank { "app" }
+    val parts = className.removePrefix("com.tanos.inami.").split('.')
+    val first = parts.firstOrNull().orEmpty()
+    if (first.isEmpty() || !first[0].isLowerCase()) return "app"
+    val second = parts.getOrNull(1).orEmpty()
+    val module = if (second.isNotEmpty() && second[0].isLowerCase()) "$first.$second" else first
+    return module.take(40)
 }
 
 internal fun httpErrorLabel(error: Throwable): String {
@@ -192,7 +201,7 @@ internal class PerfHttpEvents(
                 "tlsMs=${PerfDiagnostics.ms(tlsNs)} requestMs=${PerfDiagnostics.ms(requestNs)} " +
                 "code=$code bytes=$bytes sentBytes=$sentBytes exchanges=$exchanges " +
                 "protocol=${PerfDiagnostics.quote(protocol)} cache=${if (cache) 1 else 0} " +
-                "method=${call.request().method} host=${url.host} httpPath=${PerfDiagnostics.quote(url.encodedPath.take(80))} " +
+                "method=${call.request().method} host=${url.host} httpPath=${PerfDiagnostics.quote(sanitizeHttpPath(url.encodedPath, url.host))} " +
                 "screen=$screen screenStart=$screen transport=okhttp origin=$originLabel module=$module" + errorField
         }
     }

@@ -11,6 +11,7 @@ import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
 import coil3.request.allowHardware
+import coil3.memory.MemoryCache
 import coil3.toBitmap
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import com.tanos.inami.data.internal.ChosenHostsTracker
@@ -118,6 +119,8 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var activeBackend: Lazy<ActiveBackend>
 
     private val postFrameMaintenanceStarted = AtomicBoolean(false)
+    private var appCreatedElapsedRealtime = 0L
+    private var activityCreatedElapsedRealtime = 0L
 
     override fun onCreate() {
         CrashReports.install(this)
@@ -126,6 +129,7 @@ class InamiApplication : Application(), Configuration.Provider {
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
         super.onCreate()
+        appCreatedElapsedRealtime = SystemClock.elapsedRealtime()
         RemoteLog.install { Log.i("InamiRemote", it) }
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
@@ -141,6 +145,11 @@ class InamiApplication : Application(), Configuration.Provider {
                         add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:app")))
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))
+                }
+                .memoryCache {
+                    MemoryCache.Builder()
+                        .maxSizeBytes(APP_IMAGE_MEMORY_CACHE_BYTES)
+                        .build()
                 }
                 .build()
         }
@@ -197,11 +206,24 @@ class InamiApplication : Application(), Configuration.Provider {
         }
     }
 
+    fun onActivityCreated() {
+        activityCreatedElapsedRealtime = SystemClock.elapsedRealtime()
+        val processStart = Process.getStartElapsedRealtime()
+        PerfDiagnostics.event("activity_create") {
+            "sinceProcessStartMs=${activityCreatedElapsedRealtime - processStart} " +
+                "sinceAppCreateMs=${if (appCreatedElapsedRealtime > 0) activityCreatedElapsedRealtime - appCreatedElapsedRealtime else -1}"
+        }
+    }
+
     fun onFirstFrameRendered() {
         if (!postFrameMaintenanceStarted.compareAndSet(false, true)) return
         if (BuildConfig.PROFILE_DIAGNOSTICS) ProfiledDiagnostics.markRunning()
+        val now = SystemClock.elapsedRealtime()
+        val processStart = Process.getStartElapsedRealtime()
         PerfDiagnostics.event("first_frame") {
-            "sinceProcessStartMs=${SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime()}"
+            "sinceProcessStartMs=${now - processStart} " +
+                "sinceActivityCreateMs=${if (activityCreatedElapsedRealtime > 0) now - activityCreatedElapsedRealtime else -1} " +
+                "sinceAppCreateMs=${if (appCreatedElapsedRealtime > 0) now - appCreatedElapsedRealtime else -1}"
         }
         applicationScope.launch {
             supervisorScope {
@@ -257,5 +279,6 @@ class InamiApplication : Application(), Configuration.Provider {
     private companion object {
         const val TAG = "InamiApplication"
         const val SESSION_ARTWORK_PX = 1024
+        const val APP_IMAGE_MEMORY_CACHE_BYTES = 48L * 1024L * 1024L
     }
 }

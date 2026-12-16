@@ -2,6 +2,8 @@ package com.tanos.inami.provider.scrapers.fetchers
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -9,6 +11,7 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
+import com.tanos.inami.network.http.sanitizeHttpPath
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -35,6 +38,9 @@ internal fun interface ShoutboxBrowser {
 
 internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBrowser {
     private val mutex = Mutex()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var webView: WebView? = null
+    private var idleClose: Runnable? = null
     private var lastLoadEndMs = Long.MIN_VALUE / 2
 
     override suspend fun read(url: String): BrowserShoutbox = mutex.withLock {
@@ -52,19 +58,11 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
 
     @SuppressLint("SetJavaScriptEnabled")
     private suspend fun readOnMain(url: String): BrowserShoutbox {
-        val webView = try {
-            WebView(context.applicationContext)
-        } catch (error: RuntimeException) {
-            return BrowserShoutbox.Failed("WebView unavailable: ${error.message ?: error.javaClass.simpleName}")
-        }
+        val webView = obtainWebView() ?: return BrowserShoutbox.Failed("WebView unavailable")
         val frame = MainFrameState()
+        var keepForReuse = false
         try {
-            webView.settings.apply {
-                javaScriptEnabled = true
-                domStorageEnabled = true
-                loadsImagesAutomatically = false
-                blockNetworkImage = true
-            }
+            webView.stopLoading()
             webView.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val url = request.url
@@ -73,7 +71,7 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
                         PerfDiagnostics.event("http") {
                             "ms=- ttfbMs=- connectMs=0 dnsMs=- tlsMs=- requestMs=- code=0 bytes=0 sentBytes=0 exchanges=1 " +
                                 "protocol=- cache=0 method=${request.method.orEmpty()} host=${url.host.orEmpty()} " +
-                                "httpPath=${PerfDiagnostics.quote(url.encodedPath.orEmpty().take(80))} " +
+                                "httpPath=${PerfDiagnostics.quote(sanitizeHttpPath(url.encodedPath.orEmpty(), url.host.orEmpty()))} " +
                                 "transport=webview origin=shoutbox_webview module=provider.scrapers " +
                                 "main=${if (request.isForMainFrame) 1 else 0} screen=$screen screenStart=$screen"
                         }
@@ -95,13 +93,25 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
                 delay(POLL_MS)
                 frame.error?.let { return BrowserShoutbox.Failed("Last.fm page failed: $it") }
                 when (frame.httpStatus) {
-                    404 -> return BrowserShoutbox.NotFound
-                    429 -> return BrowserShoutbox.RateLimited
+                    404 -> {
+                        keepForReuse = true
+                        return BrowserShoutbox.NotFound
+                    }
+                    429 -> {
+                        keepForReuse = true
+                        return BrowserShoutbox.RateLimited
+                    }
                 }
                 val snapshot = webView.evaluate(SNAPSHOT_SCRIPT)?.let(::JSONObject) ?: continue
                 when (snapshot.optString("s")) {
-                    "limited" -> return BrowserShoutbox.RateLimited
-                    "ok" -> return BrowserShoutbox.Shouts(snapshot.shouts())
+                    "limited" -> {
+                        keepForReuse = true
+                        return BrowserShoutbox.RateLimited
+                    }
+                    "ok" -> {
+                        keepForReuse = true
+                        return BrowserShoutbox.Shouts(snapshot.shouts())
+                    }
                     "other" -> if (++unrecognized >= UNRECOGNIZED_POLLS) {
                         return BrowserShoutbox.Failed("unrecognized Last.fm page \"${snapshot.optString("t")}\"")
                     }
@@ -109,9 +119,48 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
                 }
             }
         } finally {
-            webView.stopLoading()
-            webView.destroy()
+            if (keepForReuse) {
+                scheduleIdleClose()
+            } else {
+                destroyWebView()
+            }
         }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun obtainWebView(): WebView? {
+        idleClose?.let { mainHandler.removeCallbacks(it) }
+        idleClose = null
+        webView?.let { return it }
+        val created = try {
+            WebView(context.applicationContext)
+        } catch (error: RuntimeException) {
+            return null
+        }
+        created.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            loadsImagesAutomatically = false
+            blockNetworkImage = true
+        }
+        webView = created
+        return created
+    }
+
+    private fun scheduleIdleClose() {
+        idleClose?.let { mainHandler.removeCallbacks(it) }
+        val close = Runnable { destroyWebView() }
+        idleClose = close
+        mainHandler.postDelayed(close, IDLE_CLOSE_MS)
+    }
+
+    private fun destroyWebView() {
+        idleClose?.let { mainHandler.removeCallbacks(it) }
+        idleClose = null
+        val open = webView ?: return
+        webView = null
+        open.stopLoading()
+        open.destroy()
     }
 
     private suspend fun WebView.evaluate(script: String): String? = suspendCancellableCoroutine { continuation ->
@@ -139,6 +188,7 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
         const val LOAD_TIMEOUT_MS = 25_000L
         const val POLL_MS = 400L
         const val UNRECOGNIZED_POLLS = 5
+        const val IDLE_CLOSE_MS = 15_000L
 
         val SNAPSHOT_SCRIPT = """
             (function () {

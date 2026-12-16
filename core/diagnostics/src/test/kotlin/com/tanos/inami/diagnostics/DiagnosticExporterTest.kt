@@ -27,7 +27,10 @@ class DiagnosticExporterTest {
             lastInterruption = "Process ended without a clean stop",
         ).apply {
             processes += ProcessInstance("proc-a", 100, 1_700_000_000_000, 0, 1_700_000_100_000, 1_700_000_100_000, ProcessEnd.UNKNOWN)
-            processes += ProcessInstance("proc-b", 200, 1_700_000_200_000, 0, 1_700_000_300_000)
+            processes += ProcessInstance(
+                "proc-b", 200, 1_700_000_200_000, 0, 1_700_000_300_000,
+                appVersion = "0.1.0", versionCode = 1, installedAtMs = 1_700_000_000_000,
+            )
             nextSeq = 20
         }
         val sessionDir = sessionFiles.sessionDir(meta.id)
@@ -104,6 +107,9 @@ class DiagnosticExporterTest {
             assertEquals(1, manifest.getJSONObject("counts").getInt("corruptLines"))
             assertTrue(manifest.getJSONObject("session").getBoolean("endedCleanly").not())
             assertEquals(meta.id, manifest.getJSONObject("session").getString("id"))
+            val sessionBuilds = manifest.getJSONObject("session").getJSONArray("builds")
+            assertEquals(1, sessionBuilds.length())
+            assertEquals("0.1.0", sessionBuilds.getJSONObject(0).getString("appVersion"))
 
             val checksum = manifest.getJSONArray("files").let { files ->
                 (0 until files.length()).map { files.getJSONObject(it) }
@@ -391,6 +397,8 @@ class DiagnosticExporterTest {
             assertEquals(14, network.getInt("requests"))
             assertEquals(1, network.getInt("failures"))
             assertEquals(1, network.getInt("circuitOpenRejections"))
+            assertEquals(1, network.getInt("webSocketEvents"))
+            assertEquals(1, network.getInt("webSocketFailures"))
             val byTransport = network.getJSONObject("byTransport")
             assertEquals(12, byTransport.getInt("okhttp"))
             assertEquals(1, byTransport.getInt("webview"))
@@ -398,6 +406,10 @@ class DiagnosticExporterTest {
 
             val breakdown = JSONObject(text("analysis/network-breakdown.json"))
             assertEquals(2, breakdown.getInt("schemaVersion"))
+            assertEquals(5, breakdown.getJSONObject("totals").getInt("originGroups"))
+            assertEquals(4, breakdown.getJSONObject("totals").getInt("hostGroups"))
+            assertEquals(1, breakdown.getJSONObject("totals").getInt("webSocketEvents"))
+            assertEquals(1, breakdown.getJSONObject("totals").getInt("webSocketFailures"))
             val origins = breakdown.getJSONArray("origins").let { array ->
                 (0 until array.length()).map { array.getJSONObject(it) }.associateBy { it.getString("origin") }
             }
@@ -414,7 +426,11 @@ class DiagnosticExporterTest {
             val lastFm = hosts.getValue("ws.audioscrobbler.com")
             assertEquals(1, lastFm.getInt("circuitOpen"))
             assertEquals(1, lastFm.getJSONObject("statusCounts").getInt("circuit_open"))
+            assertEquals(1, hosts.getValue("www.last.fm").getJSONObject("statusCounts").getInt("unknown"))
             val excess = breakdown.getJSONObject("excessLoad")
+            assertEquals(1, excess.getInt("circuitOpenGroupsTotal"))
+            assertEquals(1, excess.getInt("repeatedCallsTotal"))
+            assertEquals(1, excess.getInt("highRateOriginsTotal"))
             assertEquals(1, excess.getJSONArray("circuitOpen").length())
             assertEquals("LastFmRepositoryImpl.load:50", excess.getJSONArray("circuitOpen").getJSONObject(0).getString("origin"))
             val repeated = excess.getJSONArray("repeatedCalls")
@@ -448,6 +464,54 @@ class DiagnosticExporterTest {
             assertTrue(summaryMd.contains("### Possible excess load"))
             assertTrue(summaryMd.contains("rejected by an open circuit"))
             assertTrue(summaryMd.contains("repeated 10 times in 60 s"))
+            assertTrue(summaryMd.contains("WebSocket events: 1, failures: 1"))
+        }
+    }
+
+    @Test
+    fun `network breakdown keeps every origin and host and states table limits`() {
+        val sessionFiles = DiagnosticSessionFiles(folder.root)
+        val meta = SessionMeta.new(1_700_000_000_000, 0)
+        val sessionDir = sessionFiles.sessionDir(meta.id)
+        sessionFiles.writeMeta(meta.id, meta)
+        val store = DiagnosticStore(directory = sessionDir, compressClosedSegments = false)
+        store.start()
+        (1L..55L).forEach { seq ->
+            store.enqueue(
+                event(
+                    seq, "http", DiagnosticCategory.NETWORK,
+                    mapOf(
+                        "ms" to "10.0", "code" to "200", "bytes" to "100", "method" to "GET",
+                        "host" to "host$seq.example.test", "httpPath" to "/p$seq",
+                        "origin" to "Origin$seq.load:1", "module" to "data.test",
+                        "transport" to "okhttp", "screenStart" to "Home",
+                    ),
+                ),
+            )
+        }
+        assertTrue(store.flushNow(3_000))
+        store.close()
+
+        val report = DiagnosticExporter(environment()).export(sessionDir, sessionFiles.readMeta(meta.id)!!, collectionStats())
+        assertTrue(report.verified)
+        ZipFile(File(report.file)).use { zip ->
+            fun text(path: String) = zip.getInputStream(zip.getEntry(path)).reader(StandardCharsets.UTF_8).use { it.readText() }
+            val breakdown = JSONObject(text("analysis/network-breakdown.json"))
+            val origins = breakdown.getJSONArray("origins").let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }
+            }
+            val hosts = breakdown.getJSONArray("hosts").let { array ->
+                (0 until array.length()).map { array.getJSONObject(it) }
+            }
+            assertEquals(55, origins.size)
+            assertEquals(55, hosts.size)
+            assertEquals(55, origins.sumOf { it.getInt("requests") })
+            assertEquals(55, hosts.sumOf { it.getInt("requests") })
+            assertEquals(55, breakdown.getJSONObject("totals").getInt("originGroups"))
+            assertEquals(55, breakdown.getJSONObject("totals").getInt("hostGroups"))
+            val summaryMd = text("analysis/diagnostic-summary.md")
+            assertTrue(summaryMd.contains("Showing top 8 of 55 origins"))
+            assertTrue(summaryMd.contains("Showing top 8 of 55 hosts"))
         }
     }
 

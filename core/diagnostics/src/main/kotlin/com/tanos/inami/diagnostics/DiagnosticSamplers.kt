@@ -269,6 +269,7 @@ class DiagnosticSamplers(
                     put("pssMb", (info.totalPss / 1024).toString())
                     put("pssDalvikMb", (info.dalvikPss / 1024).toString())
                     put("pssNativeMb", (info.nativePss / 1024).toString())
+                    put("pssOtherMb", (info.otherPss / 1024).toString())
                 }
                 put("gcCount", gcCount.toString())
                 put("gcMs", gcMs.toString())

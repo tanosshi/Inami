@@ -3,6 +3,7 @@ package com.tanos.inami.provider.youtube.data.internal
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.metadata.CoverMatch
+import com.tanos.inami.network.http.HttpOriginTag
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
@@ -42,7 +43,14 @@ internal class LyricsPlusNameSource @Inject constructor(
 
     override suspend fun search(query: String): List<CoverMatch> {
         val url = SEARCH_URL.toHttpUrl().newBuilder().addQueryParameter("q", query).build()
-        val body = getJson(client, ioDispatcher, Request.Builder().url(url).header("User-Agent", USER_AGENT).build())
+        val body = getJson(
+            client,
+            ioDispatcher,
+            Request.Builder().url(url)
+                .header("User-Agent", USER_AGENT)
+                .tag(HttpOriginTag::class.java, HttpOriginTag("LyricsPlusNameSource.search", "provider.youtube"))
+                .build(),
+        )
         return (body["results"] as? JsonArray).orEmpty().mapNotNull { item ->
             val song = item as? JsonObject ?: return@mapNotNull null
             val title = song.text("title") ?: return@mapNotNull null
@@ -102,6 +110,7 @@ internal class SpotifyNameSource @Inject constructor(
             .header("User-Agent", USER_AGENT)
             .header("app-platform", "WebPlayer")
             .header("Accept-Language", "en")
+            .tag(HttpOriginTag::class.java, HttpOriginTag("SpotifyNameSource.search", "provider.youtube"))
             .post(payload.toString().toRequestBody(JSON_MEDIA))
             .build()
         val body = try {
@@ -141,7 +150,11 @@ internal class SpotifyNameSource @Inject constructor(
         val current = token
         if (current != null && System.currentTimeMillis() < tokenExpiresAtMs - TOKEN_SKEW_MS) return current
         val html = runInterruptible(ioDispatcher) {
-            client.newCall(Request.Builder().url(EMBED_URL).header("User-Agent", USER_AGENT).build()).execute().use { response ->
+            val request = Request.Builder().url(EMBED_URL)
+                .header("User-Agent", USER_AGENT)
+                .tag(HttpOriginTag::class.java, HttpOriginTag("SpotifyNameSource.token", "provider.youtube"))
+                .build()
+            client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) throw IOException("Spotify embed answered ${response.code}")
                 response.body?.string().orEmpty()
             }

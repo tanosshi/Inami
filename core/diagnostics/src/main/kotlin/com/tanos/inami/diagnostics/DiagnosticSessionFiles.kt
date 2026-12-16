@@ -17,7 +17,16 @@ data class ProcessInstance(
     var lastSeenWallMs: Long,
     var endedWallMs: Long = 0,
     var end: ProcessEnd = ProcessEnd.RUNNING,
+    val appVersion: String = "",
+    val versionCode: Long = 0,
+    val installedAtMs: Long = 0,
 )
+
+internal fun sessionBuildChanged(session: SessionMeta, appVersion: String, versionCode: Long, installedAtMs: Long): Boolean {
+    val last = session.processes.lastOrNull() ?: return false
+    if (last.appVersion.isBlank()) return true
+    return last.appVersion != appVersion || last.versionCode != versionCode || last.installedAtMs != installedAtMs
+}
 
 data class SessionMeta(
     val id: String,
@@ -69,6 +78,9 @@ data class SessionMeta(
                             put("lastSeenWallMs", process.lastSeenWallMs)
                             put("endedWallMs", process.endedWallMs)
                             put("end", process.end.name)
+                            put("appVersion", process.appVersion)
+                            put("versionCode", process.versionCode)
+                            put("installedAtMs", process.installedAtMs)
                         },
                     )
                 }
@@ -108,6 +120,9 @@ data class SessionMeta(
                         lastSeenWallMs = item.optLong("lastSeenWallMs"),
                         endedWallMs = item.optLong("endedWallMs"),
                         end = runCatching { ProcessEnd.valueOf(item.optString("end")) }.getOrDefault(ProcessEnd.UNKNOWN),
+                        appVersion = item.optString("appVersion"),
+                        versionCode = item.optLong("versionCode"),
+                        installedAtMs = item.optLong("installedAtMs"),
                     )
                 }
             }

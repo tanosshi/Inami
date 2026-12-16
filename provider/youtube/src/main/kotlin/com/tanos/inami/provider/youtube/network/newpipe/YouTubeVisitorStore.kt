@@ -2,6 +2,7 @@ package com.tanos.inami.provider.youtube.network.newpipe
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.network.http.HttpOriginTag
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -76,6 +77,7 @@ class YouTubeVisitorStore @Inject constructor(
             .header("User-Agent", USER_AGENT)
             .header("X-Goog-Api-Key", INNERTUBE_API_KEY)
             .header("X-Goog-Api-Format-Version", "2")
+            .tag(HttpOriginTag::class.java, HttpOriginTag("YouTubeVisitorStore.post", "provider.youtube"))
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return client.newCall(request).execute().use { response ->

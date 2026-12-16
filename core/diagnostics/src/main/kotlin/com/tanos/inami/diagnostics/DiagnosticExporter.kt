@@ -420,10 +420,11 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         appendLine("## CSV files")
         appendLine()
         val csvNotes = mapOf(
-            "performance/cpu-memory-samples.csv" to "collector samples only: memory every 10-20 s (verbosity; 3x slower in background) with PSS, heap and native heap; CPU derived from process CPU ticks",
+            "performance/cpu-memory-samples.csv" to "collector samples only: memory every 10-20 s (verbosity; 3x slower in background) with total PSS, dalvik/native/other PSS, heap and native heap; CPU derived from process CPU ticks",
             "performance/activity-memory-samples.csv" to "lightweight PerfActivityMonitor samples: heap, threads and GC deltas, no PSS; separate from collector PSS samples",
             "performance/image-timings.csv" to "successful image loads outside the memory cache: total, fetch and decode time, source, size and loader",
             "performance/library-scans.csv" to "completed library scan durations and item counts",
+            "performance/startup-and-navigation.csv" to "startup tasks, first frame (ms is activity-create latency when available; process age is in since_process_start_ms), first draw and screen changes",
             "performance/frame-timings.csv" to "one row per janky frame above the refresh-rate deadline",
             "performance/frame-summary.csv" to "janky frames aggregated per screen in 10 second windows",
             "database/slow-queries.csv" to "slow and main-thread Room queries plus slow transactions; sql is a normalized query shape",
@@ -441,7 +442,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             "errors/anr-and-stall-events.jsonl" to "the strongest stall and suspected-ANR records only",
             "errors/exceptions.jsonl" to "warnings, errors, failures and crash records",
             "playback/playback-events.jsonl" to "player state, load, buffering, underrun and error events",
-            "network/failures.jsonl" to "HTTP calls or WebSocket failures with an error or status 400 and above",
+            "network/failures.jsonl" to "failed `http` rows (error or status 400 and above) plus failed `http_ws` rows",
             "network/websockets.jsonl" to "WebSocket open, close and failure events without message bodies",
             "battery/background-work.jsonl" to "WorkManager states and foreground/background/trim transitions",
             "performance/home-events.jsonl" to "home screen section visibility, compose attach/dispose and scroll position events",
@@ -453,11 +454,13 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         appendLine()
         appendLine("## JSON files")
         appendLine()
-        appendLine("- `manifest.json` — session identity, counts, data-loss estimate, privacy and SHA-256 per file.")
+        appendLine("- `manifest.json` — session identity, per-process builds, counts, data-loss estimate, privacy and SHA-256 per file.")
         appendLine("- `session-summary.json` — aggregates per category, startup, performance, network, playback, memory.")
         appendLine("- `environment.json` — build, device, enabled capabilities, missing measurements and limitations.")
         appendLine("- `analysis/hotspots.json` — slowest operation names with counts, totals and example seq values.")
-        appendLine("- `analysis/network-breakdown.json` — requests, failures, bytes and latency per origin and host, plus excess-load findings.")
+        appendLine("- `analysis/network-breakdown.json` — requests, failures, bytes and latency per origin and host, plus excess-load findings. " +
+            "Every origin and host group is listed with complete nested host/origin lists; `totals.originGroups`, `totals.hostGroups`, " +
+            "`excessLoad.circuitOpenGroupsTotal`, `excessLoad.repeatedCallsTotal` and `excessLoad.highRateOriginsTotal` give the group counts.")
         appendLine("- `analysis/suspected-memory-leaks.json` — per-process growth with reasons; hypotheses only.")
         appendLine("- `analysis/diagnostic-summary.md` — human-readable findings that cite seq values.")
         appendLine("- `analysis/forensic-windows/*.jsonl` — 60 s look-back and 30 s look-ahead around an anomaly.")
@@ -473,16 +476,21 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         appendLine()
         appendLine("- `ytdlp` rows cover one operation (`getInfo`, `getFlatPlaylist`, `download`) with host, duration, `operation` and `outcome`; " +
             "per-request HTTP inside the yt-dlp Python process is not visible without an external proxy.")
-        appendLine("- `webview` rows come from `shouldInterceptRequest`: they show method, host, path and `main`, but not the final status code or bytes.")
-        appendLine("- Origin is best-effort from the caller stack or an explicit tag; framework-only stacks fall back to `coil.image`, `media3.stream` or `unknown`.")
-        appendLine("- WebSocket lifecycle rows (`http_ws`) are exported to `network/websockets.jsonl`; intentional local disconnects are labelled `cancelled`, not failed.")
+        appendLine("- `webview` rows come from `shouldInterceptRequest`: they show method, host, path and `main`, but not the final status code or bytes. " +
+            "CSV rows use `code=0` and `bytes=0` for those unknown values; the breakdown labels their status class `unknown`, and they never count as failures.")
+        appendLine("- Origin is best-effort from the caller stack or an explicit tag; framework-only, NewPipe-library or synthetic stacks fall back to `coil.image`, `media3.stream`, `newpipe.extractor` or `unknown`.")
+        appendLine("- WebSocket lifecycle rows (`http_ws`) are exported to `network/websockets.jsonl`; intentional local disconnects are labelled `cancelled`, not failed. " +
+            "Failed `http_ws` rows are also in `network/failures.jsonl`; `webSocketEvents` and `webSocketFailures` in the summary and breakdown report them separately from `http` request and failure counts.")
+        appendLine("- Each process records `appVersion`, `versionCode` and `installedAtMs`. `manifest.json` (`session.builds`), `session-summary.json` and the process list show the builds in the session. " +
+            "The runtime finalizes the session and starts a new one when the installed build changes.")
         appendLine()
         appendLine("## Privacy")
         appendLine()
         appendLine("Credential-like keys are replaced with `[redacted]`; URL queries and fragments are removed; " +
-            "file and content URIs, titles, artists, albums, lyrics and filenames are not recorded. " +
-            "HTTP rows keep only the URL path without query (stored as `httpPath`), method, host, caller origin and timings; " +
-            "headers and bodies are never recorded.")
+            "file and content URIs, titles, artists, albums, lyrics and filenames are not read from app data. " +
+            "HTTP rows keep only the sanitized URL path without query or fragment (stored as `httpPath`): known content-bearing " +
+            "segments (for example Last.fm artist/track/user slugs and IDs after track/album/artist/playlist/video keys) and long " +
+            "opaque tokens are replaced with `:id`; method, host, caller origin and timings are kept; headers and bodies are never recorded.")
     }
 
     private fun writeText(root: File, path: String, text: String) {
@@ -552,6 +560,10 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         val network = NetworkTotals()
         val playback = PlaybackTotals()
         var worstFrameMs = 0.0
+        var firstFrameProcessMs: Double? = null
+        var firstFrameActivityMs: Double? = null
+        var firstFrameAppMs: Double? = null
+        var firstFrameSeq: Long? = null
         var jankFrames = 0L
         var crashedProcesses = 0
         var anrSuspects = 0L
@@ -594,9 +606,23 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                     if (ms > (startupTasks[name] ?: 0.0)) startupTasks[name] = ms
                 }
 
+                "app_create", "activity_create" -> {
+                    val ms = event.number("sinceProcessStartMs") ?: 0.0
+                    if (ms > (startupTasks[event.name] ?: 0.0)) startupTasks[event.name] = ms
+                }
+
                 "first_frame" -> {
-                    val ms = event.number("sinceProcessStartMs") ?: event.number("ms") ?: 0.0
-                    if (ms > (startupTasks["first_frame"] ?: 0.0)) startupTasks["first_frame"] = ms
+                    val processMs = event.number("sinceProcessStartMs") ?: event.number("ms") ?: 0.0
+                    val activityMs = event.number("sinceActivityCreateMs")?.takeIf { it >= 0 }
+                    val appMs = event.number("sinceAppCreateMs")?.takeIf { it >= 0 }
+                    if (processMs > (firstFrameProcessMs ?: 0.0)) {
+                        firstFrameProcessMs = processMs
+                        firstFrameSeq = event.seq
+                    }
+                    if (activityMs != null && activityMs > (firstFrameActivityMs ?: 0.0)) firstFrameActivityMs = activityMs
+                    if (appMs != null && appMs > (firstFrameAppMs ?: 0.0)) firstFrameAppMs = appMs
+                    val launchMs = activityMs ?: processMs
+                    if (launchMs > (startupTasks["first_frame"] ?: 0.0)) startupTasks["first_frame"] = launchMs
                 }
 
                 "first_draw" -> {
@@ -607,6 +633,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                 }
 
                 "http" -> network.accept(event)
+                "http_ws" -> network.acceptWebSocket(event)
                 "audio_underrun" -> playback.underruns++
                 "audio_sink_error", "media_load_error" -> playback.failures++
                 "player_error" -> playback.playerErrors++
@@ -680,6 +707,13 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var lastWall: Long = 0
         var firstPss: Int = -1
         var lastPss: Int = -1
+        var firstPssDalvik: Int = -1
+        var lastPssDalvik: Int = -1
+        var firstPssNative: Int = -1
+        var lastPssNative: Int = -1
+        var peakPssNative: Int = -1
+        var firstPssOther: Int = -1
+        var lastPssOther: Int = -1
         var firstNative: Int = -1
         var lastNative: Int = -1
         var firstHeap: Int = -1
@@ -708,6 +742,9 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             val pss = event.fields["pssMb"]?.toIntOrNull() ?: -1
             val heap = event.fields["heapUsedMb"]?.toIntOrNull() ?: -1
             val native = event.fields["nativeHeapMb"]?.toIntOrNull() ?: -1
+            val pssDalvik = event.fields["pssDalvikMb"]?.toIntOrNull() ?: -1
+            val pssNative = event.fields["pssNativeMb"]?.toIntOrNull() ?: -1
+            val pssOther = event.fields["pssOtherMb"]?.toIntOrNull() ?: -1
             if (firstPss < 0 && pss >= 0) firstPss = pss
             if (pss >= 0) {
                 lastPss = pss
@@ -717,6 +754,15 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
                     baselineWall = event.wallTimeMs
                 }
             }
+            if (firstPssDalvik < 0 && pssDalvik >= 0) firstPssDalvik = pssDalvik
+            if (pssDalvik >= 0) lastPssDalvik = pssDalvik
+            if (firstPssNative < 0 && pssNative >= 0) firstPssNative = pssNative
+            if (pssNative >= 0) {
+                lastPssNative = pssNative
+                if (pssNative > peakPssNative) peakPssNative = pssNative
+            }
+            if (firstPssOther < 0 && pssOther >= 0) firstPssOther = pssOther
+            if (pssOther >= 0) lastPssOther = pssOther
             if (firstNative < 0 && native >= 0) firstNative = native
             if (native >= 0) {
                 lastNative = native
@@ -739,6 +785,8 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
 
         val gcMsDelta: Long? get() = if (hasGc) gcDeltaMs else null
         val nativeGrowthMb: Int get() = if (firstNative >= 0 && lastNative >= 0) lastNative - firstNative else 0
+        val pssNativeGrowthMb: Int get() = if (firstPssNative >= 0 && lastPssNative >= 0) lastPssNative - firstPssNative else 0
+        val peakPssNativeMb: Int get() = if (peakPssNative >= 0) peakPssNative else lastPssNative
         val growthMb: Int get() = if (firstPss >= 0 && lastPss >= 0) lastPss - firstPss else 0
         val durationMinutes: Double get() = (lastWall - firstWall).coerceAtLeast(0) / 60_000.0
         val baselinePssMb: Int get() = if (baselinePss >= 0) baselinePss else firstPss
@@ -810,7 +858,7 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             if (call.module != "unknown") modules += call.module
             if (call.host != "unknown") hosts += call.host
             if (call.origin != "unknown") origins += call.origin
-            statusCounts.merge(networkStatusClass(call.code, call.circuitOpen), 1, Long::plus)
+            statusCounts.merge(networkStatusClass(call.code, call.circuitOpen, call.transport), 1, Long::plus)
             call.error?.substringBefore(':')?.takeIf { it.isNotBlank() }?.let {
                 errorClasses.merge(it.substringBefore('(').trim().take(80), 1, Long::plus)
             }
@@ -835,6 +883,8 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
         var webviewRequests = 0L
         var ytdlpOperations = 0L
         var circuitOpen = 0L
+        var webSocketEvents = 0L
+        var webSocketFailures = 0L
         val byOrigin = HashMap<String, NetworkGroup>()
         val byHost = HashMap<String, NetworkGroup>()
         val calls = ArrayList<NetworkCall>()
@@ -895,6 +945,11 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
             byOrigin.getOrPut(origin) { NetworkGroup(origin) }.add(call)
             byHost.getOrPut(host) { NetworkGroup(host) }.add(call)
         }
+
+        fun acceptWebSocket(event: DiagnosticEvent) {
+            webSocketEvents++
+            if (event.fields["state"] == "failed" || event.fields.containsKey("error")) webSocketFailures++
+        }
     }
 
     class PlaybackTotals {
@@ -913,8 +968,9 @@ class DiagnosticExporter(private val environment: ExportEnvironment) {
     }
 }
 
-private fun networkStatusClass(code: Long, circuitOpen: Boolean): String = when {
+private fun networkStatusClass(code: Long, circuitOpen: Boolean, transport: String): String = when {
     circuitOpen -> "circuit_open"
+    transport == "webview" -> "unknown"
     code == 0L -> "0"
     code in 200..299 -> "2xx"
     code in 300..399 -> "3xx"

@@ -51,31 +51,49 @@ internal object CsvSpecs {
         ),
         CsvSpec(
             path = "performance/startup-and-navigation.csv",
-            headers = listOf("seq", "time", "type", "name", "ms", "outcome", "detail"),
-            accepts = { it.name in setOf("startup_task", "first_frame", "first_draw", "screen", "startup") },
+            headers = listOf(
+                "seq", "time", "type", "name", "ms", "outcome", "detail",
+                "since_process_start_ms", "since_activity_create_ms", "since_app_create_ms",
+            ),
+            accepts = {
+                it.name in setOf(
+                    "startup_task", "first_frame", "first_draw", "screen", "startup", "app_create", "activity_create",
+                )
+            },
             row = { event ->
                 when (event.name) {
                     "startup_task" -> listOf(
                         event.seq.toString(), event.time(), "startup_task", event.value("name"), event.value("ms"),
-                        event.value("outcome"), "",
+                        event.value("outcome"), "", "", "", "",
                     )
 
                     "first_frame" -> listOf(
-                        event.seq.toString(), event.time(), "first_frame", "first_frame", event.value("sinceProcessStartMs"),
-                        "", "",
+                        event.seq.toString(), event.time(), "first_frame", "first_frame",
+                        event.value("sinceActivityCreateMs").takeIf { it.isNotEmpty() && it != "-1" }
+                            ?: event.value("sinceProcessStartMs"),
+                        "", "process_start_ms=${event.value("sinceProcessStartMs")} app_create_ms=${event.value("sinceAppCreateMs")}",
+                        event.value("sinceProcessStartMs"), event.value("sinceActivityCreateMs"), event.value("sinceAppCreateMs"),
                     )
 
                     "first_draw" -> listOf(
                         event.seq.toString(), event.time(), "first_draw", "first_draw", event.value("totalMs"), "", "",
+                        "", "", "",
                     )
 
                     "screen" -> listOf(
                         event.seq.toString(), event.time(), "screen", event.value("name"), "", "", event.value("from"),
+                        "", "", "",
+                    )
+
+                    "app_create", "activity_create" -> listOf(
+                        event.seq.toString(), event.time(), event.name, event.name, event.value("sinceProcessStartMs"),
+                        "", "sinceAppCreateMs=${event.value("sinceAppCreateMs")}",
+                        event.value("sinceProcessStartMs"), "", event.value("sinceAppCreateMs"),
                     )
 
                     else -> listOf(
                         event.seq.toString(), event.time(), "process", event.value("device"), "", "",
-                        "sdk=${event.value("sdk")} pid=${event.value("pid")}",
+                        "sdk=${event.value("sdk")} pid=${event.value("pid")}", "", "", "",
                     )
                 }
             },
@@ -84,6 +102,7 @@ internal object CsvSpecs {
             path = "performance/cpu-memory-samples.csv",
             headers = listOf(
                 "seq", "time", "process", "kind", "heap_used_mb", "heap_max_mb", "native_heap_mb", "pss_mb",
+                "pss_dalvik_mb", "pss_native_mb", "pss_other_mb",
                 "gc_count", "gc_ms", "blocking_gc", "threads", "cpu_percent", "foreground",
             ),
             accepts = { it.name == "cpu" || (it.name == "memory" && !it.fields.containsKey("gcs")) },
@@ -91,6 +110,7 @@ internal object CsvSpecs {
                 listOf(
                     event.seq.toString(), event.time(), event.processInstance, event.name, event.value("heapUsedMb"),
                     event.value("heapMaxMb"), event.value("nativeHeapMb"), event.value("pssMb"),
+                    event.value("pssDalvikMb"), event.value("pssNativeMb"), event.value("pssOtherMb"),
                     event.value("gcCount"), event.value("gcMs"), event.value("blockingGc"),
                     event.value("threads"), event.value("cpuPercent"), event.value("fg"),
                 )

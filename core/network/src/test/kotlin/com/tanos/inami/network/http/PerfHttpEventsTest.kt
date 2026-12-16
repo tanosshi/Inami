@@ -130,12 +130,76 @@ class PerfHttpEventsTest {
     }
 
     @Test
+    fun `module label stays clean for root and data package classes`() {
+        val dataLambda = arrayOf(
+            StackTraceElement("com.tanos.inami.data.GenreCurator\$tag\$2", "invokeSuspend", null, 776),
+        )
+        val rootLambda = arrayOf(
+            StackTraceElement("com.tanos.inami.MainActivity\$\$ExternalSyntheticLambda19", "invoke", null, 264),
+        )
+
+        assertEquals("data", resolveHttpOrigin(dataLambda, null).module)
+        assertEquals("app", resolveHttpOrigin(rootLambda, null).module)
+    }
+
+    @Test
     fun `framework stacks fall back to known labels`() {
         val coil = arrayOf(StackTraceElement("coil3.network.okhttp.OkHttpNetworkFetcher", "fetch", null, 1))
         val media = arrayOf(StackTraceElement("androidx.media3.datasource.okhttp.OkHttpDataSource", "open", null, 1))
 
         assertEquals("coil.image", resolveHttpOrigin(coil, null).label)
         assertEquals("media3.stream", resolveHttpOrigin(media, null).label)
+    }
+
+    @Test
+    fun `newpipe library stacks fall back to newpipe extractor`() {
+        val frames = arrayOf(
+            StackTraceElement("okhttp3.RealCall", "execute", null, -1),
+            StackTraceElement("com.tanos.inami.provider.newpipe.OkHttpDownloader", "execute", null, 40),
+            StackTraceElement("org.schabi.newpipe.extractor.services.youtube.YoutubeStreamExtractor", "onFetchPage", null, 120),
+        )
+
+        val origin = resolveHttpOrigin(frames, null)
+
+        assertEquals("newpipe.extractor", origin.label)
+        assertEquals("provider.newpipe", origin.module)
+    }
+
+    @Test
+    fun `path sanitizer replaces content slugs ids and opaque tokens`() {
+        assertEquals("/music/:id/_/:id/+shoutbox", sanitizeHttpPath("/music/C418/_/Taswell/+shoutbox", "www.last.fm"))
+        assertEquals("/user/:id/shoutbox", sanitizeHttpPath("/user/alice/shoutbox", "www.last.fm"))
+        assertEquals("/embed/track/:id", sanitizeHttpPath("/embed/track/4uLU6hMCjMI75M1A2tKUQC", "open.spotify.com"))
+        assertEquals("/album/:id/tracks", sanitizeHttpPath("/album/506971561/tracks", "api.deezer.com"))
+        assertEquals("/api/songs/:id", sanitizeHttpPath("/api/songs/212471", "vocadb.net"))
+        assertEquals("/tracks/:id/comments", sanitizeHttpPath("/tracks/253612778/comments", "api-v2.soundcloud.com"))
+        assertEquals("/vi/:id/hq720.jpg", sanitizeHttpPath("/vi/vJzIhiYJfl4/hq720.jpg", "i.ytimg.com"))
+        assertEquals(
+            "/image/thumb/Music126/v4/99/6c/59/:id/:id",
+            sanitizeHttpPath("/image/thumb/Music126/v4/99/6c/59/996c5996-2c19-4bb3-8f3e-6a6b2c1d5d1e/143992.jpg", "is1-ssl.mzstatic.com"),
+        )
+        assertEquals("/:id", sanitizeHttpPath("/3JjySwfkRG8eCeWrfqx75Y53Yj_dAx2UyPldDnaP9ahgkH5k7", "yt3.googleusercontent.com"))
+        assertEquals(
+            "/image/thumb/Music/f5/dd/1b/:id/:id",
+            sanitizeHttpPath("/image/thumb/Music/f5/dd/1b/mzi.typpqkfs.jpg/600x600bb.jpg", "is1-ssl.mzstatic.com"),
+        )
+        assertEquals("/:id", sanitizeHttpPath("/artworks-000123456789-abc123-t500x500.jpg", "i1.sndcdn.com"))
+        assertEquals("/v1/track", sanitizeHttpPath("/v1/track", "api.example.test"))
+        assertEquals("/api/v1/events", sanitizeHttpPath("/api/v1/events", "192.168.1.5"))
+    }
+
+    @Test
+    fun `recorded path hides content ids`() {
+        server.enqueue(MockResponse().setBody("ok"))
+        val request = Request.Builder().url(server.url("/embed/track/4uLU6hMCjMI75M1A2tKUQC?secret=1")).build()
+
+        client().newCall(request).execute().use { response -> response.body?.string() }
+
+        val fields = fields("http")
+        val raw = events.last { it.first == "http" }.second
+        assertEquals("/embed/track/:id", fields["httpPath"])
+        assertFalse(raw.contains("4uLU6hMCjMI75M1A2tKUQC"))
+        assertFalse(raw.contains("secret"))
     }
 
     @Test

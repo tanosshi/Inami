@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.expiryFromUrl
+import com.tanos.inami.network.http.HttpOriginTag
 import com.tanos.inami.provider.youtube.network.potoken.BotGuardProtocol
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
 import com.tanos.inami.provider.youtube.network.potoken.SessionPoToken
@@ -168,6 +169,7 @@ class YouTubeDirectClient @Inject constructor(
             .header("X-Goog-Api-Format-Version", "2")
             .header("X-Youtube-Client-Name", clientKind.numericId.toString())
             .header("X-Youtube-Client-Version", clientKind.version)
+            .tag(HttpOriginTag::class.java, HttpOriginTag("YouTubeDirectClient.post", "provider.youtube"))
             .post(body.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
         return client.newCall(request).execute().use { response ->
@@ -185,6 +187,7 @@ class YouTubeDirectClient @Inject constructor(
             .url(url)
             .header("User-Agent", userAgent)
             .header("Range", "bytes=0-2047")
+            .tag(HttpOriginTag::class.java, HttpOriginTag("YouTubeDirectClient.validateMediaUrl", "provider.youtube"))
             .build()
         client.newCall(request).execute().use { response ->
             if (response.code != 200 && response.code != 206) {

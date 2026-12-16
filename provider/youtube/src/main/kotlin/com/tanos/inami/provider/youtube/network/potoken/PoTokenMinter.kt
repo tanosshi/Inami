@@ -6,6 +6,7 @@ import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.network.http.HttpOriginTag
 import com.tanos.inami.provider.youtube.network.newpipe.YouTubeVisitorStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
@@ -61,9 +62,8 @@ class PoTokenMinter @Inject constructor(
     /** Set by [invalidate] so a mint that finishes after it discards its result and runs again. */
     @Volatile private var restartRequested = false
 
-    /** Kept between mints: opening the offscreen page costs more than the mint itself. Main thread only. */
+    /** Open only for one mint; a live WebView keeps a large native allocation. Main thread only. */
     private var page: BotGuardWebView? = null
-    private var pageOpenedAtMs = 0L
 
     /** The token already in hand, without opening a WebView to mint one. */
     fun cachedToken(): SessionPoToken? = current?.takeIf(::isFresh)
@@ -173,15 +173,14 @@ class PoTokenMinter @Inject constructor(
         } catch (error: Exception) {
             // A page that failed mid-mint is not trusted for the next attempt.
             Log.w(TAG, "Mint failed on the BotGuard page: ${error.message}", error)
-            closePage()
             throw error
+        } finally {
+            closePage()
         }
     }
 
     private suspend fun page(): BotGuardWebView {
-        val existing = page
-        if (existing != null && SystemClock.elapsedRealtime() - pageOpenedAtMs < PAGE_TTL_MS) return existing
-        closePage()
+        page?.let { return it }
         val opened = try {
             withContext(mainDispatcher) { BotGuardWebView.open(context) }
         } catch (cancel: CancellationException) {
@@ -191,7 +190,6 @@ class PoTokenMinter @Inject constructor(
             throw IOException("WebView init failed: ${error.message}", error)
         }
         page = opened
-        pageOpenedAtMs = SystemClock.elapsedRealtime()
         return opened
     }
 
@@ -205,6 +203,7 @@ class PoTokenMinter @Inject constructor(
         val request = Request.Builder()
             .url(url)
             .apply { BotGuardProtocol.headers.forEach { (name, value) -> header(name, value) } }
+            .tag(HttpOriginTag::class.java, HttpOriginTag("PoTokenMinter.post", "provider.youtube"))
             .post(body.toRequestBody(BotGuardProtocol.CONTENT_TYPE.toMediaType()))
             .build()
         client.newCall(request).execute().use { response ->
@@ -215,7 +214,10 @@ class PoTokenMinter @Inject constructor(
 
     private suspend fun fetchInterpreter(url: String): String = runInterruptible(ioDispatcher) {
         val absolute = if (url.startsWith("//")) "https:$url" else url
-        val request = Request.Builder().url(absolute).header("User-Agent", BotGuardProtocol.USER_AGENT).build()
+        val request = Request.Builder().url(absolute)
+            .header("User-Agent", BotGuardProtocol.USER_AGENT)
+            .tag(HttpOriginTag::class.java, HttpOriginTag("PoTokenMinter.fetchInterpreter", "provider.youtube"))
+            .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("BotGuard interpreter: HTTP ${response.code}")
             response.body?.string().orEmpty()
@@ -236,7 +238,6 @@ class PoTokenMinter @Inject constructor(
         private const val MINT_TIMEOUT_MS = 20_000L
         private const val RETRY_AFTER_FAILURE_MS = 2 * 60_000L
         private const val MIN_LIFETIME_SECONDS = 10 * 60L
-        private const val PAGE_TTL_MS = 20 * 60_000L
         private const val MAX_MINT_ATTEMPTS = 2
     }
 }

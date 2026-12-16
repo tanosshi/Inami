@@ -94,6 +94,7 @@ class MainActivity : ComponentActivity() {
             window.isStatusBarContrastEnforced = false
             window.isNavigationBarContrastEnforced = false
         }
+        (application as InamiApplication).onActivityCreated()
         super.onCreate(savedInstanceState)
         notificationAction.value = actionFor(intent, fresh = savedInstanceState == null)
         val baseProviders = ProviderEnvironment(

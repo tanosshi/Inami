@@ -253,6 +253,14 @@ class ProfiledRuntime(private val app: Application) {
             publish()
             return
         }
+        val build = currentBuildStamp()
+        if (build != null && sessionBuildChanged(loaded, build.version, build.code, build.installedAtMs)) {
+            stopCollection(reason = "app_update", finalizeSession = true)
+            beginSession(reason = "app_update")
+            refreshStorage()
+            publish()
+            return
+        }
         loaded.startupFailures++
         val open = loaded.processes.lastOrNull { it.end == ProcessEnd.RUNNING }
         if (open != null) {
@@ -278,6 +286,14 @@ class ProfiledRuntime(private val app: Application) {
 
     private fun resumeActiveSession(manual: Boolean) {
         val current = meta ?: return
+        val build = currentBuildStamp()
+        if (build != null && sessionBuildChanged(current, build.version, build.code, build.installedAtMs)) {
+            stopCollection(reason = "app_update", finalizeSession = true)
+            beginSession(reason = "app_update")
+            refreshStorage()
+            publish()
+            return
+        }
         if (manual && current.crashLoopGuard) {
             current.crashLoopGuard = false
             current.startupFailures = 0
@@ -298,12 +314,16 @@ class ProfiledRuntime(private val app: Application) {
         stopCollection(reason = "restart_internal", finalizeSession = false)
         val nowWall = System.currentTimeMillis()
         val nowUptime = SystemClock.elapsedRealtime()
+        val build = currentBuildStamp()
         val process = ProcessInstance(
             id = UUID.randomUUID().toString().take(8) + "-" + nowWall.toString(36),
             pid = Process.myPid(),
             startedWallMs = nowWall,
             startedUptimeMs = nowUptime,
             lastSeenWallMs = nowWall,
+            appVersion = build?.version.orEmpty(),
+            versionCode = build?.code ?: 0,
+            installedAtMs = build?.installedAtMs ?: 0,
         )
         session.processes += process
         session.processCount++
@@ -347,6 +367,8 @@ class ProfiledRuntime(private val app: Application) {
             onFatal = { onFatalCrash(session, process) },
         ).also { it.install() }
 
+        val processStartElapsed = Process.getStartElapsedRealtime()
+        val processStartedWallMs = nowWall - (nowUptime - processStartElapsed).coerceAtLeast(0)
         recorder.record(
             DiagnosticCategory.SYSTEM,
             "process_start",
@@ -355,6 +377,8 @@ class ProfiledRuntime(private val app: Application) {
                 "processInstance" to process.id,
                 "pid" to process.pid.toString(),
                 "restarts" to (session.processCount - 1).toString(),
+                "sinceProcessStartMs" to (nowUptime - processStartElapsed).coerceAtLeast(0).toString(),
+                "processStartedWallMs" to processStartedWallMs.toString(),
             ),
         )
         session.collectorIssue?.let { issue ->
@@ -607,6 +631,17 @@ class ProfiledRuntime(private val app: Application) {
         ApplicationExitInfo.REASON_USER_REQUESTED, ApplicationExitInfo.REASON_USER_STOPPED -> ProcessEnd.USER_STOPPED
         ApplicationExitInfo.REASON_SIGNALED -> ProcessEnd.KILLED
         else -> ProcessEnd.UNKNOWN
+    }
+
+    private data class BuildStamp(val version: String, val code: Long, val installedAtMs: Long)
+
+    private fun currentBuildStamp(): BuildStamp? {
+        val info = packageInfo() ?: return null
+        return BuildStamp(
+            version = info.versionName ?: "unknown",
+            code = PackageInfoCompat.getLongVersionCode(info),
+            installedAtMs = info.lastUpdateTime,
+        )
     }
 
     private fun exporter(): DiagnosticExporter {
