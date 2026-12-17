@@ -3,6 +3,7 @@ package com.tanos.inami.playback
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
 import androidx.media3.common.util.UnstableApi
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.OnlineMixPick
@@ -20,6 +21,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /**
@@ -31,6 +33,7 @@ import kotlin.random.Random
 internal class SmartShuffleOnlineMixer(
     private val scope: CoroutineScope,
     private val ioDispatcher: CoroutineDispatcher,
+    private val computeDispatcher: CoroutineDispatcher,
     private val onlineMix: OnlineMixRepository,
     private val streamingRepository: StreamingRepository,
     private val streamCache: StreamMediaCache,
@@ -118,18 +121,25 @@ internal class SmartShuffleOnlineMixer(
     }
 
     private fun startPick(player: Player, seed: MediaItem, settings: OnlineMixSettings) {
-        val request = OnlineMixRequest(
-            seedTitle = seed.mediaMetadata.title?.toString().orEmpty(),
-            seedArtist = seed.mediaMetadata.artist?.toString().orEmpty(),
-            kinds = settings.kinds,
-            excludedKeys = queuedKeys(player) + pickedKeys,
-            excludedTitles = queuedTitles(player),
-            randomSeed = Random.nextLong(),
-            sessionSeeds = recentSongs.toList(),
-        )
+        val seedTitle = seed.mediaMetadata.title?.toString().orEmpty()
+        val seedArtist = seed.mediaMetadata.artist?.toString().orEmpty()
+        val queued = queuedSongs(player)
+        val picked = pickedKeys.toList()
+        val sessionSeeds = recentSongs.toList()
         val interval = settings.interval
         pickJob = scope.launch {
             try {
+                val request = withContext(computeDispatcher) {
+                    OnlineMixRequest(
+                        seedTitle = seedTitle,
+                        seedArtist = seedArtist,
+                        kinds = settings.kinds,
+                        excludedKeys = queuedKeys(queued) + picked,
+                        excludedTitles = queuedTitles(queued),
+                        randomSeed = Random.nextLong(),
+                        sessionSeeds = sessionSeeds,
+                    )
+                }
                 val pick = onlineMix.pick(request) ?: return@launch onPickFailed()
                 val resolved = streamingRepository.resolveToSpecForLater(pick.track)
                 if (resolved !is InamiResult.Success) return@launch onPickFailed()
@@ -179,20 +189,27 @@ internal class SmartShuffleOnlineMixer(
         while (recentSongs.size > MAX_SESSION_SONGS) recentSongs.removeLast()
     }
 
-    private fun queuedKeys(player: Player): Set<String> = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { index ->
-        player.getMediaItemAt(index).mediaMetadata.let { metadata ->
-            val title = metadata.title?.toString().orEmpty()
-            val artist = metadata.artist?.toString().orEmpty()
-            if (title.isBlank() || artist.isBlank()) null else LastFmTrackIdentity.trackKey(null, artist, title)
+    private class QueuedSong(val title: String, val artist: String)
+
+    private fun queuedSongs(player: Player): List<QueuedSong> {
+        val timeline = player.currentTimeline
+        val window = Timeline.Window()
+        return List(timeline.windowCount) { index ->
+            val metadata = timeline.getWindow(index, window).mediaItem.mediaMetadata
+            QueuedSong(metadata.title?.toString().orEmpty(), metadata.artist?.toString().orEmpty())
         }
+    }
+
+    private fun queuedKeys(queued: List<QueuedSong>): Set<String> = queued.mapNotNullTo(HashSet()) { song ->
+        if (song.title.isBlank() || song.artist.isBlank()) null else LastFmTrackIdentity.trackKey(null, song.artist, song.title)
     }
 
     /**
      * The same song can be tagged differently online (a romanised artist against a native name), so the title alone
      * has to keep a queued song out of the picks as well.
      */
-    private fun queuedTitles(player: Player): Set<String> = (0 until player.mediaItemCount).mapNotNullTo(HashSet()) { index ->
-        player.getMediaItemAt(index).mediaMetadata.title?.toString()?.trim()?.lowercase()?.takeIf(String::isNotEmpty)
+    private fun queuedTitles(queued: List<QueuedSong>): Set<String> = queued.mapNotNullTo(HashSet()) { song ->
+        song.title.trim().lowercase().takeIf(String::isNotEmpty)
     }
 
     /** Picks that played or were removed from the queue no longer need a place in the order. */

@@ -6,6 +6,15 @@ import org.junit.Test
 
 class YouTubeDirectClientTest {
     @Test
+    fun `media probe reads past the first megabyte that token-less urls still serve`() {
+        val base = "https://rr1.googlevideo.com/videoplayback?c=VISIONOS"
+        assertEquals("bytes=2097152-2099199", mediaProbeRange("$base&clen=4500000"))
+        assertEquals("bytes=1497952-1499999", mediaProbeRange("$base&clen=1500000"))
+        assertEquals("bytes=0-999", mediaProbeRange("$base&clen=1000"))
+        assertEquals("bytes=0-2047", mediaProbeRange(base))
+    }
+
+    @Test
     fun `prefers full range default audio over a higher bitrate dub or drc copy`() {
         val chosen = selectDirectAudioFormat(
             listOf(

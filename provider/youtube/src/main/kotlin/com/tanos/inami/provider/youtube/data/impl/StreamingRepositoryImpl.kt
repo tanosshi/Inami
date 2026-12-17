@@ -132,6 +132,8 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val ytDlpResolves = SharedCalls<String, StreamResult>(applicationScope)
     private val protectedSoundCloudUrls: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val refusedLanes = ConcurrentHashMap<String, Map<ResolveLane, Long>>()
+    private val laneRefusals = ConcurrentHashMap<ResolveLane, List<Long>>()
+    private val benchedLanes = ConcurrentHashMap<ResolveLane, Long>()
     private val laneOfUrl: MutableMap<String, ResolveLane> = Collections.synchronizedMap(
         object : LinkedHashMap<String, ResolveLane>(LANE_MEMORY, 0.75f, true) {
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ResolveLane>) = size > LANE_MEMORY
@@ -712,7 +714,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
      * A 403 on a URL that was just minted means the service refuses that client's URLs for this song (some clients
      * lose access to some videos). The client sits this song out for a while, and its health records the failure.
      * A 403 on a URL that is at or near its expiry is the signature dying, not a refusal: the same lane gets the
-     * next URL, otherwise one long SoundCloud set would ban SoundCloud for half an hour.
+     * next URL, otherwise one long SoundCloud set would ban SoundCloud for half an hour. A URL with hours left was
+     * refused whatever its age (preloaded URLs sit in the cache for minutes). Refusals on several songs in a row mean
+     * the client lost access as a whole, so it sits out every song for a while instead of failing each one in turn.
      */
     private fun refuseLaneThatServed(track: RemoteTrack, stream: StreamResult, storedAtMillis: Long) {
         val lane = laneOfUrl[stream.url]
@@ -720,18 +724,32 @@ internal class StreamingRepositoryImpl @Inject constructor(
             ?: return
         val now = System.currentTimeMillis()
         val nearExpiry = stream.expiresAtMillis?.let { it <= now + EXPIRY_GRACE_MS } ?: false
-        if (nearExpiry || now - storedAtMillis >= CLIENT_REFUSAL_WINDOW_MS) return
+        if (nearExpiry) return
+        if (stream.expiresAtMillis == null && now - storedAtMillis >= CLIENT_REFUSAL_WINDOW_MS) return
         val until = now + REFUSED_LANE_MS
         listOfNotNull(track.sourceUrl, stream.sourceUrl).distinct().forEach { page ->
             refusedLanes.merge(page, mapOf(lane to until)) { old, new -> old + new }
         }
         laneHealth.recordFailure(lane)
+        benchIfRefusedEverywhere(lane, now)
         poTokenMinter.invalidate(null)
         Log.i(TAG, "YouTube refused ${lane.name}'s URL for ${track.sourceId}; asking the other clients")
     }
 
-    private fun isRefused(page: String, lane: ResolveLane): Boolean =
-        (refusedLanes[page]?.get(lane) ?: 0L) > System.currentTimeMillis()
+    private fun benchIfRefusedEverywhere(lane: ResolveLane, now: Long) {
+        val recent = laneRefusals.merge(lane, listOf(now)) { old, new ->
+            old.filter { now - it < LANE_REFUSAL_SPAN_MS } + new
+        }.orEmpty()
+        if (recent.size < REFUSALS_TO_BENCH) return
+        laneRefusals.remove(lane)
+        benchedLanes[lane] = now + BENCHED_LANE_MS
+        Log.i(TAG, "${lane.name} refused ${recent.size} songs in a row; benched for ${BENCHED_LANE_MS / 60_000} min")
+    }
+
+    private fun isRefused(page: String, lane: ResolveLane): Boolean {
+        val now = System.currentTimeMillis()
+        return (benchedLanes[lane] ?: 0L) > now || (refusedLanes[page]?.get(lane) ?: 0L) > now
+    }
 
     private fun quickLanesFor(track: RemoteTrack, fallbacks: StreamingFallbackSettings): List<ResolveLane> {
         val lanes = when (track.backend) {
@@ -1319,6 +1337,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         const val REFUSED_LANE_MS = 30 * 60_000L
         const val EXPIRY_GRACE_MS = 60_000L
         const val CLIENT_REFUSAL_WINDOW_MS = 10_000L
+        const val LANE_REFUSAL_SPAN_MS = 10 * 60_000L
+        const val REFUSALS_TO_BENCH = 2
+        const val BENCHED_LANE_MS = 20 * 60_000L
         const val LANE_MEMORY = 256
         val GUEST_CREDIT_IN_ARTIST = Regex("""\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$""", RegexOption.IGNORE_CASE)
         val GUEST_CREDIT_IN_TITLE = Regex("""[(\[]\s*(?:feat\.?|ft\.?|featuring|with)\s""", RegexOption.IGNORE_CASE)

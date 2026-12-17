@@ -6,6 +6,7 @@ import com.tanos.inami.model.StreamResult
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.network.expiryFromUrl
 import com.tanos.inami.network.http.HttpOriginTag
+import com.tanos.inami.network.streamContentLengthOf
 import com.tanos.inami.provider.youtube.network.potoken.BotGuardProtocol
 import com.tanos.inami.provider.youtube.network.potoken.PoTokenMinter
 import com.tanos.inami.provider.youtube.network.potoken.SessionPoToken
@@ -186,7 +187,7 @@ class YouTubeDirectClient @Inject constructor(
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
-            .header("Range", "bytes=0-2047")
+            .header("Range", mediaProbeRange(url))
             .tag(HttpOriginTag::class.java, HttpOriginTag("YouTubeDirectClient.validateMediaUrl", "provider.youtube"))
             .build()
         client.newCall(request).execute().use { response ->
@@ -357,6 +358,19 @@ internal data class DirectAudioFormat(
     val isDrc: Boolean,
     val isDefaultTrack: Boolean,
 )
+
+/**
+ * A client YouTube stopped exempting from the streaming token still answers the first bytes and refuses everything
+ * past about a megabyte, so a probe at byte 0 passed while playback's ranges got 403. The probe reads past that point.
+ */
+internal fun mediaProbeRange(url: String): String {
+    val length = streamContentLengthOf(url) ?: return "bytes=0-${PROBE_BYTES - 1}"
+    val start = minOf(PROBE_OFFSET, (length - PROBE_BYTES).coerceAtLeast(0L))
+    return "bytes=$start-${minOf(length, start + PROBE_BYTES) - 1}"
+}
+
+private const val PROBE_BYTES = 2048L
+private const val PROBE_OFFSET = 2L * 1024L * 1024L
 
 internal fun selectDirectAudioFormat(formats: List<DirectAudioFormat>, preferredItag: Int? = null): DirectAudioFormat? {
     val ranked = formats.sortedWith(

@@ -63,6 +63,7 @@ import com.tanos.inami.playback.queue.StreamMediaCache
 import com.tanos.inami.playback.session.InamiCommands
 import com.tanos.inami.data.OnlineMixRepository
 import com.tanos.inami.playback.queue.MediaItemMapper
+import com.tanos.inami.playback.queue.PendingStreamDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.Lazy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -178,6 +179,7 @@ class PlayerControllerImpl @Inject constructor(
     private val onlineMixer = SmartShuffleOnlineMixer(
         scope = scope,
         ioDispatcher = ioDispatcher,
+        computeDispatcher = defaultDispatcher,
         onlineMix = onlineMixRepository,
         streamingRepository = streamingRepository,
         streamCache = streamMediaCache,
@@ -311,6 +313,13 @@ class PlayerControllerImpl @Inject constructor(
         override fun onPlayerError(error: PlaybackException) {
             val liveController = controller
             val mediaItem = liveController?.currentMediaItem
+            if (liveController != null && mediaItem != null && MediaItemMapper.isPendingStream(mediaItem) &&
+                PendingStreamDataSource.isPendingFailure(error)
+            ) {
+                val index = liveController.currentMediaItemIndex
+                mainHandler.post { startPendingItem(mediaItem, index) }
+                return
+            }
             if (mediaItem != null && MediaItemMapper.isPeerStream(mediaItem) && peerFailoverMediaId != mediaItem.mediaId) {
                 peerFailoverMediaId = mediaItem.mediaId
                 MediaItemMapper.streamSourceUrlOf(mediaItem)?.let(streamingRepository::peerStreamFailed)

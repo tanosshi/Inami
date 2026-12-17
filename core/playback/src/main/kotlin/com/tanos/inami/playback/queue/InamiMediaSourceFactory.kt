@@ -84,17 +84,17 @@ class InamiMediaSourceFactory(
 
     override fun createMediaSource(mediaItem: MediaItem): MediaSource {
         val dataSourceFactory = dataSourceFactoryFor(mediaItem)
-        val policy = loadErrorHandlingPolicy
+        val policy = loadErrorHandlingPolicy ?: StreamLoadErrorPolicy
         val configuration = mediaItem.localConfiguration
         val hls = configuration?.mimeType == MimeTypes.APPLICATION_M3U8 ||
             configuration?.uri?.toString()?.let(::isHlsPlaylistUri) == true
         return if (hls) {
             HlsMediaSource.Factory(dataSourceFactory)
-                .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
+                .setLoadErrorHandlingPolicy(policy)
                 .createMediaSource(mediaItem)
         } else {
             ProgressiveMediaSource.Factory(dataSourceFactory, extractorsFactory)
-                .also { factory -> policy?.let(factory::setLoadErrorHandlingPolicy) }
+                .setLoadErrorHandlingPolicy(policy)
                 .createMediaSource(mediaItem)
         }
     }
@@ -106,6 +106,7 @@ class InamiMediaSourceFactory(
         if (isUnresolvedRemote(mediaItem)) return UnresolvedRemoteDataSource.Factory
         if (isRemoteLan(mediaItem)) return remoteLanHttpFactory
         if (!isStream) return localDataSourceFactory
+        if (MediaItemMapper.isPendingStream(mediaItem)) return PendingStreamDataSource.Factory
         if (isLoopback(mediaItem)) return loopbackHttpFactory
 
         val httpFactory = OkHttpDataSource.Factory(okHttpClient)
