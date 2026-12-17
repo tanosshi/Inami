@@ -28,6 +28,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Close
@@ -46,7 +48,6 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SignalCellularAlt
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Upload
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -97,6 +98,7 @@ import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekUpload
 import com.tanos.inami.provider.soulseek.network.soulseek.UploadPhase
 import com.tanos.inami.provider.soulseek.presence.PresencePhase
 import com.tanos.inami.provider.soulseek.share.SharePhase
+import com.tanos.inami.provider.soulseek.share.RepeatRequestLimiter
 import com.tanos.inami.provider.soulseek.share.ShareQuality
 import com.tanos.inami.provider.soulseek.share.ShareState
 
@@ -173,12 +175,24 @@ internal fun SoulseekSharingScreen(
                         onReclaim = viewModel::reclaim,
                     )
                 }
-                foldersSection(state, onAddFolder = openPicker, onOpenSongs = onOpenSongs, viewModel = viewModel)
-                if (state.share.preview.isNotEmpty() && state.share.phase == SharePhase.READY) {
-                    item(key = "previewHeader", contentType = "header") { SegmentedListHeader("What others see") }
-                    item(key = "preview", contentType = "preview") { SharePreview(state.share) }
+                item(key = "share", contentType = "row") {
+                    SwitchListRow(
+                        index = 0,
+                        count = 1,
+                        title = "Share",
+                        supporting = if (state.config.sharingEnabled) {
+                            "Others can browse and download your shared songs"
+                        } else {
+                            "Paused: Soulseek search, streaming and downloads are locked"
+                        },
+                        checked = state.config.sharingEnabled,
+                        onCheckedChange = viewModel::setSharingEnabled,
+                        icon = Icons.Rounded.CloudUpload,
+                    )
                 }
+                foldersSection(state, onAddFolder = openPicker, onOpenSongs = onOpenSongs, viewModel = viewModel)
                 uploadsSection(state.uploads)
+                protectionSection(state, viewModel)
                 limitsSection(state, viewModel)
                 networkSection(state)
             }
@@ -420,41 +434,6 @@ private fun LazyListScope.foldersSection(
     }
 }
 
-@Composable
-private fun SharePreview(share: ShareState) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        shape = RoundedCornerShape(SegmentedListDefaults.OuterCorner),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Icon(Icons.Rounded.Visibility, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                Text(
-                    "${formatCount(share.files)} files in ${formatCount(share.folders)} folders, ${formatBytes(share.bytes)}",
-                    style = MaterialTheme.typography.labelLargeEmphasized,
-                )
-            }
-            if (share.skipped > 0) {
-                Text(
-                    "${formatCount(share.skipped)} lower-quality files left out, so searches stay worth answering",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.tertiary,
-                )
-            }
-            share.preview.forEach { path ->
-                Text(
-                    path,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.MiddleEllipsis,
-                )
-            }
-        }
-    }
-}
-
 private fun LazyListScope.uploadsSection(uploads: List<SoulseekUpload>) {
     val active = uploads.count { it.phase == UploadPhase.SENDING || it.phase == UploadPhase.CONNECTING }
     item(key = "uploadsHeader", contentType = "header") {
@@ -522,10 +501,37 @@ private fun uploadPhaseLabel(upload: SoulseekUpload): String = when (upload.phas
     UploadPhase.FAILED -> "stopped"
 }
 
+private fun LazyListScope.protectionSection(state: SharingUiState, viewModel: SoulseekSharingViewModel) {
+    item(key = "protectionHeader", contentType = "header") { SegmentedListHeader("Protection") }
+    item(key = "bots", contentType = "row") {
+        SwitchListRow(
+            index = 0,
+            count = 2,
+            title = "Block bots",
+            supporting = "Turns away generated names like lumenMeadow2468 that scrape shares for streaming apps",
+            checked = state.config.blockBots,
+            onCheckedChange = viewModel::setBlockBots,
+            icon = Icons.Rounded.Shield,
+        )
+    }
+    item(key = "repeats", contentType = "row") {
+        SwitchListRow(
+            index = 1,
+            count = 2,
+            title = "Auto prioritizer",
+            supporting = "Someone asking for the same song over ${RepeatRequestLimiter.DEFAULT_LIMIT} times in an hour " +
+                "waits, so others get a turn",
+            checked = state.config.limitRepeats,
+            onCheckedChange = viewModel::setLimitRepeats,
+            icon = Icons.Rounded.Repeat,
+        )
+    }
+}
+
 private fun LazyListScope.limitsSection(state: SharingUiState, viewModel: SoulseekSharingViewModel) {
     item(key = "limitsHeader", contentType = "header") { SegmentedListHeader("Limits") }
     item(key = "slots", contentType = "choice") {
-        ChoiceRow(index = 0, count = 5, title = "People downloading at once", supporting = "Others wait in your queue") {
+        ChoiceRow(index = 0, count = 4, title = "People downloading at once", supporting = "Others wait in your queue") {
             InamiConnectedChoiceGroup(
                 options = (1..SoulseekSharingViewModel.MAX_SLOTS).toList(),
                 selected = state.config.uploadSlots.coerceIn(1, SoulseekSharingViewModel.MAX_SLOTS),
@@ -536,7 +542,7 @@ private fun LazyListScope.limitsSection(state: SharingUiState, viewModel: Soulse
         }
     }
     item(key = "speed", contentType = "choice") {
-        ChoiceRow(index = 1, count = 5, title = "Upload speed", supporting = "Shared across everyone downloading") {
+        ChoiceRow(index = 1, count = 4, title = "Upload speed", supporting = "Shared across everyone downloading") {
             InamiConnectedChoiceGroup(
                 options = SPEED_OPTIONS,
                 selected = state.config.uploadSpeedKbps.takeIf { it in SPEED_OPTIONS } ?: 512,
@@ -549,7 +555,7 @@ private fun LazyListScope.limitsSection(state: SharingUiState, viewModel: Soulse
     item(key = "mobile", contentType = "row") {
         SwitchListRow(
             index = 2,
-            count = 5,
+            count = 4,
             title = "Upload on mobile data",
             supporting = if (!state.unmetered && !state.config.uploadOnMobileData) {
                 "On mobile data now: others stay queued until Wi-Fi"
@@ -564,23 +570,12 @@ private fun LazyListScope.limitsSection(state: SharingUiState, viewModel: Soulse
     item(key = "background", contentType = "row") {
         SwitchListRow(
             index = 3,
-            count = 5,
+            count = 4,
             title = "Stay online in the background",
             supporting = "Keeps sharing and messages going with a quiet notification",
             checked = state.config.stayOnlineInBackground,
             onCheckedChange = viewModel::setStayOnline,
             icon = Icons.Rounded.CloudUpload,
-        )
-    }
-    item(key = "pause", contentType = "row") {
-        SwitchListRow(
-            index = 4,
-            count = 5,
-            title = "Share",
-            supporting = "Turning this off locks Soulseek search, streaming and downloads",
-            checked = state.config.sharingEnabled,
-            onCheckedChange = viewModel::setSharingEnabled,
-            icon = Icons.Rounded.PauseCircle,
         )
     }
 }

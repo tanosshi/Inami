@@ -161,6 +161,10 @@ internal class SoulseekSharingViewModel @Inject constructor(
 
     fun setSharingEnabled(enabled: Boolean) = settings.update { it.copy(sharingEnabled = enabled) }
 
+    fun setBlockBots(enabled: Boolean) = settings.update { it.copy(blockBots = enabled) }
+
+    fun setLimitRepeats(enabled: Boolean) = settings.update { it.copy(limitRepeats = enabled) }
+
     fun setShareDownloads(enabled: Boolean) = settings.update { it.copy(shareDownloads = enabled) }
 
     fun setUploadSlots(slots: Int) = settings.update { it.copy(uploadSlots = slots.coerceIn(1, MAX_SLOTS)) }

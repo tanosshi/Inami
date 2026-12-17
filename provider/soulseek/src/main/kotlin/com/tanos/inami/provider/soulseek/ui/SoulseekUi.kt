@@ -121,18 +121,13 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
         }
         SwitchRow(
             title = "Soulseek",
-            subtitle = if (unlocked || usage.any) {
-                "Search, stream and download from Soulseek"
-            } else {
-                "Share at least ${ShareState.MIN_SHARED_FILES} files to unlock"
-            },
+            subtitle = "Search, stream and download from Soulseek",
             checked = usage.any,
-            enabled = unlocked || usage.any,
             onCheckedChange = { wantOn -> if (wantOn) showEnableDialog = true else viewModel.turnOff() },
             optimistic = false,
         )
         SoulseekUnlockRow(
-            visible = !unlocked,
+            visible = usage.any && account.connectedUsername != null && !unlocked,
             share = communityState.share,
             sharingOn = communityState.sharingOn,
             onShare = {
@@ -145,14 +140,13 @@ internal class SoulseekUi @Inject constructor() : ProviderUi {
                 title = "Soulseek results in search",
                 subtitle = "Shared files appear next to YouTube and SoundCloud results",
                 checked = usage.search,
-                enabled = unlocked || usage.search,
                 onCheckedChange = viewModel::setEnabled,
             )
             SwitchRow(
                 title = "Play songs through Soulseek",
                 subtitle = soulseekStreamingSubtitle(usage, signedIn = account.connectedUsername != null),
                 checked = usage.streaming,
-                enabled = (usage.catalogAvailable && unlocked) || usage.streaming,
+                enabled = usage.catalogAvailable || usage.streaming,
                 onCheckedChange = viewModel::setStreamingEnabled,
             )
         }

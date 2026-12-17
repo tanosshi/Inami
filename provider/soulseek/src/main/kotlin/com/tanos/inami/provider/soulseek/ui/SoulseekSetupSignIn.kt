@@ -92,7 +92,7 @@ internal fun SoulseekSetupSignIn(
             modifier = Modifier.fillMaxWidth(),
         )
         Text(
-            error ?: "A name nobody uses yet creates a free account.",
+            error ?: "Sign in with your existing account from SoulseekQt or Nicotine+.",
             style = MaterialTheme.typography.bodySmall,
             color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )

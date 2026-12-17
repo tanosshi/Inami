@@ -32,6 +32,10 @@ internal class SoulseekSharePolicy @Inject constructor(
 
     fun isBlocked(username: String): Boolean = username.lowercase() in settings.config.value.blockedUsers
 
+    fun isBot(username: String): Boolean = settings.config.value.blockBots && SoulseekBotNames.looksLikeBot(username)
+
+    val limitsRepeats: Boolean get() = settings.config.value.limitRepeats
+
     fun open(entry: ShareEntry, offset: Long): InputStream = index.openStream(entry, offset)
 
     fun currentSize(entry: ShareEntry): Long = index.currentSize(entry)

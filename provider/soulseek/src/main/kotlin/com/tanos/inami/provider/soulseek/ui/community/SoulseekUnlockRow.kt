@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Lock
@@ -19,11 +20,9 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -46,32 +45,31 @@ internal fun SoulseekUnlockRow(visible: Boolean, share: ShareState, sharingOn: B
         Surface(
             color = MaterialTheme.colorScheme.secondaryContainer,
             contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-            shape = RoundedCornerShape(topStart = 4.dp, topEnd = 28.dp, bottomStart = 28.dp, bottomEnd = 28.dp),
+            shape = RoundedCornerShape(topStart = 4.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    ShapeBadge(MaterialShapes.Square.toShape(), MaterialTheme.colorScheme.surfaceContainerHighest) {
-                        Icon(Icons.Rounded.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text("Share to unlock Soulseek", style = MaterialTheme.typography.titleMediumEmphasized)
-                        Text(
-                            when {
-                                !sharingOn -> "Sharing is paused. Turn it back on to use Soulseek."
-                                share.phase == SharePhase.SCANNING -> "Counting your shared songs"
-                                else -> "${share.files.coerceAtMost(ShareState.MIN_SHARED_FILES)} of ${ShareState.MIN_SHARED_FILES} songs " +
-                                    "shared. Everyone on Soulseek gives back."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
+            Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Icon(Icons.Rounded.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text(
+                        when {
+                            !sharingOn -> "Sharing is paused, so search and downloads are locked"
+                            share.phase == SharePhase.SCANNING -> "Counting your shared songs"
+                            else -> "${share.files.coerceAtMost(ShareState.MIN_SHARED_FILES)} of ${ShareState.MIN_SHARED_FILES} " +
+                                "songs shared to search and download"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f),
+                    )
+                    FilledTonalButton(onClick = onShare, shapes = ButtonDefaults.shapes()) {
+                        Text(if (sharingOn) "Share" else "Resume")
                     }
                 }
-                if (sharingOn) {
-                    LinearWavyProgressIndicator(progress = { progress.coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
-                }
-                FilledTonalButton(onClick = onShare, shapes = ButtonDefaults.shapes(), modifier = Modifier.align(Alignment.End)) {
-                    Text(if (sharingOn) "Share files" else "Open sharing")
+                if (sharingOn && share.phase != SharePhase.SCANNING) {
+                    LinearWavyProgressIndicator(
+                        progress = { progress.coerceIn(0f, 1f) },
+                        modifier = Modifier.fillMaxWidth().padding(end = 8.dp),
+                    )
                 }
             }
         }

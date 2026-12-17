@@ -1,6 +1,7 @@
 package com.tanos.inami.provider.soulseek.network.soulseek
 
 import android.util.Log
+import com.tanos.inami.provider.soulseek.share.RepeatRequestLimiter
 import com.tanos.inami.provider.soulseek.share.SoulseekSharePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -35,6 +36,7 @@ internal class SoulseekPeerHub(
     private val connectBackSlots = Semaphore(MAX_CONNECT_BACKS)
     private val queue = ArrayList<QueuedUpload>()
     private val queueLock = Any()
+    private val repeats = RepeatRequestLimiter()
     private val queueSignal = Channel<Unit>(Channel.CONFLATED)
     private val activePeers: MutableSet<String> = ConcurrentHashMap.newKeySet()
     private val dailyBytes = ConcurrentHashMap<String, Long>()
@@ -73,7 +75,7 @@ internal class SoulseekPeerHub(
                 socket.connectTo(request.address, request.port, CONNECT_TIMEOUT_MS)
                 SoulseekCodec.writePierceFirewall(socket.getOutputStream(), request.token)
                 adopt(socket, request.username)
-            } catch (_: IOException) {
+            } catch (error: IOException) {
                 socket.closeQuietly()
                 runCatching { session.send { SoulseekCodec.writeCantConnectToPeer(it, request.token, request.username) } }
             } finally {
@@ -194,24 +196,27 @@ internal class SoulseekPeerHub(
         val peer = connection.username
         val entry = policy.activeSnapshot()?.find(path)
         val denial = when {
-            policy.isBlocked(peer) -> "Banned"
+            policy.isBlocked(peer) || policy.isBot(peer) -> "Banned"
             entry == null -> "File not shared."
             (dailyBytes[peer.lowercase()] ?: 0L) + entry.size > DAILY_BYTES_PER_PEER -> "Too many megabytes"
             else -> null
         }
         if (denial != null) {
+            if (denial == "Banned" && !policy.isBlocked(peer)) Log.i(TAG, "turned away $peer: name looks like a bot")
             connection.send { SoulseekCodec.writeUploadDenied(it, path, denial) }
             return
         }
         val place = synchronized(queueLock) {
             if (queue.any { it.peer.equals(peer, true) && it.path.equals(path, true) }) return@synchronized placeOf(peer, path)
             if (queue.count { it.peer.equals(peer, true) } >= MAX_QUEUED_PER_PEER) return@synchronized -1
+            if (policy.limitsRepeats && !repeats.allow(peer, entry!!.virtualPath)) return@synchronized -2
             val upload = QueuedUpload(uploadIds.incrementAndGet(), peer, entry!!.virtualPath, entry.size, state.isPrivileged(peer))
             queue += upload
             state.updateUploads { it + SoulseekUpload(upload.id, peer, upload.path, upload.size) }
             placeOf(peer, path)
         }
-        if (place == -1) {
+        if (place == -1 || place == -2) {
+            if (place == -2) Log.i(TAG, "turned away $peer: same file asked for too often")
             connection.send { SoulseekCodec.writeUploadDenied(it, path, "Too many files") }
             return
         }
