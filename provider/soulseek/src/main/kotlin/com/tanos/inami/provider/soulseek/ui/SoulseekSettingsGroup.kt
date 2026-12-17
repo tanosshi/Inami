@@ -85,6 +85,14 @@ import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.feature.shell.HiddenUploader
 import com.tanos.inami.feature.shell.SoulseekUploadersViewModel
+import androidx.compose.material.icons.automirrored.rounded.Chat
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.navigation3.runtime.NavKey
+import com.tanos.inami.provider.soulseek.ui.community.SoulseekCommunityViewModel
+import com.tanos.inami.provider.soulseek.ui.community.presenceLine
+import com.tanos.inami.provider.ui.LocalOpenProviderRoute
+import com.tanos.inami.provider.ui.PeerMessages
+import com.tanos.inami.provider.ui.PeerSharing
 import kotlinx.coroutines.delay
 
 /**
@@ -99,8 +107,10 @@ internal fun SoulseekSettingsGroup(
     onSignIn: (username: String, password: String) -> Unit,
     onSignOut: () -> Unit,
     uploadersViewModel: SoulseekUploadersViewModel = hiltViewModel(),
+    communityViewModel: SoulseekCommunityViewModel = hiltViewModel(),
 ) {
     val hidden by uploadersViewModel.hiddenUploaders.collectAsStateWithLifecycle()
+    val community by communityViewModel.state.collectAsStateWithLifecycle()
     Column(verticalArrangement = Arrangement.spacedBy(SEGMENT_GAP)) {
         AccountSegment(
             account = account,
@@ -109,6 +119,23 @@ internal fun SoulseekSettingsGroup(
             onSignOut = onSignOut,
             shape = segmentShape(SegmentPosition.FIRST),
         )
+        if (account.connectedUsername != null) {
+            CommunitySegment(
+                title = "Sharing",
+                supporting = presenceLine(community.phase, community.share, community.sharingOn),
+                badgeShape = MaterialShapes.Square.toShape(),
+                icon = Icons.Rounded.CloudUpload,
+                route = PeerSharing,
+            )
+            CommunitySegment(
+                title = "Messages",
+                supporting = if (community.unread > 0) "${community.unread} unread" else "Uploaders, rooms and your wishlist",
+                badgeShape = MaterialShapes.Cookie6Sided.toShape(),
+                icon = Icons.AutoMirrored.Rounded.Chat,
+                route = PeerMessages,
+                count = community.unread,
+            )
+        }
         RulesSegment(shape = segmentShape(SegmentPosition.MIDDLE))
         BlockListSegment(
             uploaders = hidden,
@@ -430,6 +457,35 @@ private fun RulesSegment(shape: Shape) {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommunitySegment(title: String, supporting: String, badgeShape: Shape, icon: ImageVector, route: NavKey, count: Int = 0) {
+    val haptic = LocalHapticController.current
+    val openRoute = LocalOpenProviderRoute.current
+    Segment(segmentShape(SegmentPosition.MIDDLE)) {
+        SegmentHeader(
+            badge = {
+                Badge(badgeShape, MaterialTheme.colorScheme.secondaryContainer) {
+                    Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                }
+            },
+            title = title,
+            supporting = supporting,
+            onClick = {
+                haptic.quickClick()
+                openRoute(route)
+            },
+        ) {
+            if (count > 0) {
+                Badge(MaterialTheme.shapes.extraLarge, MaterialTheme.colorScheme.primary) {
+                    Text(if (count > 99) "99+" else count.toString(), color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelMediumEmphasized)
+                }
+            } else {
+                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -70,6 +70,10 @@ enum class SettingsCategory(
         title = "Music sources",
         description = "Streaming sources, search and fallbacks",
     ),
+    SOULSEEK(
+        title = "Soulseek",
+        description = "Sharing, shared songs, messages and rooms",
+    ),
     YOUTUBE_MUSIC(
         title = "YouTube Music",
         description = "Account, playlists and recommendations",
@@ -161,6 +165,7 @@ internal object SettingsCategoryAliases {
 
 fun SettingsCategory.isAvailable(providers: ProviderEnvironment): Boolean = when (this) {
     SettingsCategory.YOUTUBE_MUSIC -> providers.has(ProviderIds.YOUTUBE)
+    SettingsCategory.SOULSEEK -> providers.has(ProviderIds.SOULSEEK)
     SettingsCategory.PROVIDERS -> providers.hasProviders
     SettingsCategory.CROSS_SYNCING -> providers.supports(ProviderCapability.CROSS_SYNC)
     SettingsCategory.DOWNLOADS -> providers.supports(ProviderCapability.DOWNLOAD)

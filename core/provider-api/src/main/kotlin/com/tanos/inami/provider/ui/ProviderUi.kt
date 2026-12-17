@@ -18,6 +18,25 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object HigherQualitySongs : NavKey
 
+@Serializable
+data object PeerMessages : NavKey
+
+@Serializable
+data class PeerThread(val peer: String) : NavKey
+
+@Serializable
+data class PeerRoom(val room: String) : NavKey
+
+@Serializable
+data object PeerSharing : NavKey
+
+@Serializable
+data object PeerSharedSongs : NavKey
+
+const val ACTION_OPEN_ROUTE_PREFIX = "com.tanos.inami.action.OPEN_ROUTE/"
+
+val LocalOpenProviderRoute = staticCompositionLocalOf<(NavKey) -> Unit> { {} }
+
 enum class ProviderSettingsSection { PROVIDERS, DOWNLOADS }
 
 interface ProviderNavigator {
@@ -53,6 +72,15 @@ interface ProviderUi {
     /** Signs in to the provider's own account (e.g. in a browser sheet); [onLoggedIn] gets the session to keep. */
     @Composable
     fun AccountLoginSheet(onDismiss: () -> Unit, onLoggedIn: (String) -> Unit) = Unit
+
+    @Composable
+    fun SettingsPage() = Unit
+
+    @Composable
+    fun ProfileSection(onOpen: (NavKey) -> Unit) = Unit
+
+    @Composable
+    fun profileBadgeCount(): Int = 0
 
     /** One card on the setup guide's Engines page, at [index] of [count] stacked cards. */
     @Composable

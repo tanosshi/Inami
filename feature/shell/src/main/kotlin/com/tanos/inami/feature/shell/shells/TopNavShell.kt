@@ -142,6 +142,7 @@ fun TopNavShell(
     modifier: Modifier = Modifier,
     tabs: List<NavKey> = TOP_NAV_ROUTES,
     showProfileAction: Boolean = true,
+    profileBadgeCount: Int = 0,
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
     tabIndicatorStyle: TabIndicatorStyle = TabIndicatorStyle.UNDERLINE,
     navRailSide: NavRailSide = NavRailSide.LEFT,
@@ -434,21 +435,30 @@ fun TopNavShell(
                                             }
                                         }
                                         if (showProfileAction) {
-                                            InamiTooltip("Profile") {
+                                            val profileLabel = if (profileBadgeCount > 0) "Profile, $profileBadgeCount unread" else "Profile"
+                                            InamiTooltip(profileLabel) {
                                                 IconButton(onClick = onOpenProfile, shapes = IconButtonDefaults.shapes()) {
-                                                    if (avatarUrl.isNullOrEmpty()) {
-                                                        Icon(
-                                                            Icons.Filled.AccountCircle,
-                                                            contentDescription = "Profile",
-                                                            modifier = Modifier.size(32.dp),
-                                                        )
-                                                    } else {
-                                                        ArtworkImage(
-                                                            model = avatarUrl,
-                                                            contentDescription = "Profile",
-                                                            modifier = Modifier.size(32.dp),
-                                                            shape = CircleShape,
-                                                        )
+                                                    BadgedBox(
+                                                        badge = {
+                                                            if (profileBadgeCount > 0) {
+                                                                Badge { Text(if (profileBadgeCount > 99) "99+" else profileBadgeCount.toString()) }
+                                                            }
+                                                        },
+                                                    ) {
+                                                        if (avatarUrl.isNullOrEmpty()) {
+                                                            Icon(
+                                                                Icons.Filled.AccountCircle,
+                                                                contentDescription = profileLabel,
+                                                                modifier = Modifier.size(32.dp),
+                                                            )
+                                                        } else {
+                                                            ArtworkImage(
+                                                                model = avatarUrl,
+                                                                contentDescription = profileLabel,
+                                                                modifier = Modifier.size(32.dp),
+                                                                shape = CircleShape,
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }

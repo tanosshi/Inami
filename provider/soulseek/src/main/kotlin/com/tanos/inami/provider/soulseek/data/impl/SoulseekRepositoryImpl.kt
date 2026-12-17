@@ -17,7 +17,11 @@ import com.tanos.inami.model.SoulseekRanked
 import com.tanos.inami.model.SoulseekLoginResult
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
+import com.tanos.inami.provider.soulseek.chat.SoulseekChatRepository
 import com.tanos.inami.provider.soulseek.network.SoulseekClient
+import com.tanos.inami.provider.soulseek.presence.SoulseekPresence
+import com.tanos.inami.provider.soulseek.share.SoulseekGate
+import com.tanos.inami.provider.soulseek.share.SoulseekShareIndex
 import com.tanos.inami.provider.soulseek.network.soulseek.SoulseekLoginException
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,6 +48,10 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val uploaderFilter: SoulseekUploaderFilter,
     private val tagCleaner: com.tanos.inami.data.DownloadedFileTagCleaner,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    private val gate: SoulseekGate,
+    private val chat: SoulseekChatRepository,
+    private val shareIndex: SoulseekShareIndex,
+    private val presence: dagger.Lazy<SoulseekPresence>,
 ) : SoulseekRepository {
     private val accountState = MutableStateFlow<String?>(null)
     private val accountLoaded = AtomicBoolean(false)
@@ -64,6 +72,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             credentialStore.save(result.username, password)
             accountLoaded.set(true)
             accountState.value = result.username.ifBlank { username.trim() }
+            presence.get().accountChanged()
         }
     } catch (error: SoulseekLoginException) {
         throw clearInvalidSoulseekCredentials(error)
@@ -73,6 +82,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         credentialStore.clear()
         accountLoaded.set(true)
         accountState.value = null
+        presence.get().accountChanged()
         client.disconnect()
     }
 
@@ -82,6 +92,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override fun search(query: String, limit: Int): Flow<SoulseekSearchResult> = flow {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before searching")
+        gate.require()
         val hidden = uploaderFilter.currentHidden()
         emitAll(
             client.search(credentials.username, credentials.password, query.trim(), limit)
@@ -97,6 +108,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override suspend fun download(item: SoulseekSearchItem, destTreeUri: String?): SoulseekDownloadResult {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before downloading")
+        gate.require()
+        chat.noteTransferAttempt(item.username)
         val sanitized = sanitizedName(item, "soulseek_download")
         val tree = destTreeUri?.takeIf { it.isNotBlank() }
 
@@ -106,23 +119,24 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             val destFile = File(directory, sanitized)
             destFile.parentFile?.mkdirs()
             val result = withSoulseekAuthentication {
-                client.download(credentials.username, credentials.password, item, destFile)
+                client.download(credentials.username, credentials.password, item, destFile, waitInQueue = true)
             }
             if (result.ok && result.localFile != null) {
                 tagCleaner.clean(File(result.localFile))
                 MediaScannerConnection.scanFile(context, arrayOf(result.localFile), null, null)
+                shareIndex.refreshDownloads()
             }
-            return result
+            return withCheckHint(item, result)
         }
 
         val cacheDir = File(context.cacheDir, "soulseek").apply { mkdirs() }
         val cacheFile = File(cacheDir, sanitized)
         val result = withSoulseekAuthentication {
-            client.download(credentials.username, credentials.password, item, cacheFile)
+            client.download(credentials.username, credentials.password, item, cacheFile, waitInQueue = true)
         }
         if (!result.ok || !cacheFile.exists()) {
             runCatching { cacheFile.delete() }
-            return result
+            return withCheckHint(item, result)
         }
 
         tagCleaner.clean(cacheFile)
@@ -140,6 +154,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override suspend fun warmUp() {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before streaming")
+        gate.require()
         withSoulseekAuthentication { client.warmUp(credentials.username, credentials.password) }
     }
 
@@ -156,6 +171,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     ): SoulseekDownloadResult {
         val credentials = credentialStore.get()
             ?: error("Log in to Soulseek before streaming")
+        gate.require()
+        chat.noteTransferAttempt(item.username)
         return withSoulseekAuthentication {
             client.download(
                 credentials.username,
@@ -203,6 +220,12 @@ internal class SoulseekRepositoryImpl @Inject constructor(
 
     override fun clearStreamCache() {
         File(context.cacheDir, STREAM_CACHE_DIR).listFiles()?.forEach { runCatching { it.delete() } }
+        File(context.cacheDir, REPLAY_CACHE_DIR).listFiles()?.forEach { runCatching { it.delete() } }
+    }
+
+    private fun withCheckHint(item: SoulseekSearchItem, result: SoulseekDownloadResult): SoulseekDownloadResult {
+        if (result.ok || !chat.hasOpenCheck(item.username)) return result
+        return result.copy(message = "${item.username} needs a check. Reply in Messages, then try again.")
     }
 
     private fun sanitizedName(item: SoulseekSearchItem, fallback: String): String {
@@ -268,6 +291,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private companion object {
         const val TAG = "Soulseek"
         const val STREAM_CACHE_DIR = "soulseek_stream"
+        const val REPLAY_CACHE_DIR = "soulseek_replay"
         val ILLEGAL_NAME_CHARS = Regex("[\\\\/:*?\"<>|]")
     }
 }

@@ -92,7 +92,7 @@ fun InamiNavDisplay(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     animationSpeed: AnimationSpeed = AnimationSpeed.FAST,
-    onNavigateBack: () -> Unit = backStack::removeLast,
+    onNavigateBack: () -> Unit = backStack::navigateBack,
     onOpenAlbum: (AlbumDetail) -> Unit = backStack::add,
     onOpenArtist: (ArtistDetail) -> Unit = backStack::add,
     onOpenSettings: () -> Unit = {},

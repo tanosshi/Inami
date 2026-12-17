@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Lyrics
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.SpatialTracking
@@ -107,6 +108,7 @@ enum class SettingsCategoryGroup(
         listOf(
             SettingsCategory.PROVIDERS,
             SettingsCategory.YOUTUBE_MUSIC,
+            SettingsCategory.SOULSEEK,
             SettingsCategory.DOWNLOADS,
             SettingsCategory.LAST_FM,
             SettingsCategory.NETWORKING,
@@ -306,6 +308,7 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.METADATA -> Icons.Filled.AutoFixHigh
     SettingsCategory.STORAGE -> Icons.Filled.Storage
     SettingsCategory.PROVIDERS -> Icons.Filled.Stream
+    SettingsCategory.SOULSEEK -> Icons.Filled.Hub
     SettingsCategory.YOUTUBE_MUSIC -> Icons.Filled.PlayCircle
     SettingsCategory.DOWNLOADS -> Icons.Filled.Download
     SettingsCategory.LAST_FM -> Icons.Filled.Radio

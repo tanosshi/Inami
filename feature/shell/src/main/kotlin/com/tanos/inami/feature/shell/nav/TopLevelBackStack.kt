@@ -1,6 +1,11 @@
 package com.tanos.inami.feature.shell.nav
 
 import com.tanos.inami.provider.ui.HigherQualitySongs
+import com.tanos.inami.provider.ui.PeerMessages
+import com.tanos.inami.provider.ui.PeerRoom
+import com.tanos.inami.provider.ui.PeerSharedSongs
+import com.tanos.inami.provider.ui.PeerSharing
+import com.tanos.inami.provider.ui.PeerThread
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -56,6 +61,13 @@ class TopLevelBackStack(
     fun add(key: NavKey) {
         val current = stacks.getOrPut(topLevelRoute) { mutableStateListOf(topLevelRoute) }
         if (current.lastOrNull() != key) current.add(key)
+    }
+
+    var backInterceptor: (() -> Boolean)? = null
+
+    fun navigateBack() {
+        if (backInterceptor?.invoke() == true) return
+        removeLast()
     }
 
     fun removeLast() {
@@ -196,6 +208,11 @@ fun keyId(key: NavKey): String = when (key) {
     is Comments -> "comments:${key.trackId ?: ""}"
     EnrichmentProgress -> "enrichmentProgress"
     HigherQualitySongs -> "higherQualitySongs"
+    PeerMessages -> "peerMessages"
+    PeerSharing -> "peerSharing"
+    PeerSharedSongs -> "peerSharedSongs"
+    is PeerThread -> "peerThread:${encodeRoutePart(key.peer)}"
+    is PeerRoom -> "peerRoom:${encodeRoutePart(key.room)}"
     ResolveProgress -> "resolveProgress"
     TranslationProgress -> "translationProgress"
     else -> error("Unsupported navigation key: ${key::class.qualifiedName}")
@@ -318,6 +335,11 @@ fun resolveKey(id: String): NavKey? = when {
     id.startsWith("comments:") -> Comments(id.removePrefix("comments:").toLongOrNull())
     id == "enrichmentProgress" -> EnrichmentProgress
     id == "higherQualitySongs" -> HigherQualitySongs
+    id == "peerMessages" -> PeerMessages
+    id == "peerSharing" -> PeerSharing
+    id == "peerSharedSongs" -> PeerSharedSongs
+    id.startsWith("peerThread:") -> PeerThread(decodeRoutePart(id.removePrefix("peerThread:")))
+    id.startsWith("peerRoom:") -> PeerRoom(decodeRoutePart(id.removePrefix("peerRoom:")))
     id == "resolveProgress" -> ResolveProgress
     id == "translationProgress" -> TranslationProgress
     else -> null

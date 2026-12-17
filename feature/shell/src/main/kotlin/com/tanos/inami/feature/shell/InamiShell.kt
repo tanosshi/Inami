@@ -64,6 +64,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -82,6 +83,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.tanos.inami.designsystem.component.miniPlayerBarHeight
 import com.tanos.inami.model.BottomBarStyle
@@ -165,6 +167,11 @@ import com.tanos.inami.feature.streaming.StreamingScreen
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
 import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.ACTION_OPEN_ROUTE_PREFIX
+import com.tanos.inami.provider.ui.LocalOpenProviderRoute
+import com.tanos.inami.feature.shell.nav.resolveKey
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.tanos.inami.data.ACTION_OPEN_DOWNLOADS
 import com.tanos.inami.data.work.TranslationBatchWorker
 import com.tanos.inami.model.AppSettings
@@ -370,12 +377,51 @@ private fun InamiShellContent(
         haptic.screenTransition()
         backStack.add(route)
     }
+    val openProviderRouteState = rememberUpdatedState<(NavKey) -> Unit> { route ->
+        if (showSettings) {
+            openFromSettings(route)
+        } else {
+            showSearch = false
+            showFullPlayer = false
+            haptic.screenTransition()
+            backStack.add(route)
+        }
+    }
+    val openProviderRoute: (NavKey) -> Unit = remember { { route -> openProviderRouteState.value(route) } }
     LaunchedEffect(backStack.currentTabDepth, backStack.topLevelRoute) {
         val origin = settingsReturnTab ?: return@LaunchedEffect
-        if (backStack.currentTabDepth <= settingsReturnDepth && keyId(backStack.topLevelRoute) == origin) {
-            settingsReturnTab = null
-            showSettings = true
+        when {
+            keyId(backStack.topLevelRoute) != origin -> {
+                settingsReturnTab = null
+                selectedSettingsCategory = null
+                selectedSettingsTargetId = null
+                settingsCategoryTrail = emptyList()
+            }
+            backStack.currentTabDepth <= settingsReturnDepth -> {
+                settingsReturnTab = null
+                showSettings = true
+            }
         }
+    }
+    // Back from a screen opened out of Settings brings Settings in over that screen first and pops it underneath
+    // once covered, so the tab root never flashes between them.
+    val settingsReturnScope = rememberCoroutineScope()
+    DisposableEffect(backStack) {
+        backStack.backInterceptor = {
+            val origin = settingsReturnTab
+            val returning = origin != null && !showSettings && keyId(backStack.topLevelRoute) == origin &&
+                backStack.currentTabDepth - 1 <= settingsReturnDepth
+            if (returning) {
+                settingsReturnTab = null
+                showSettings = true
+                settingsReturnScope.launch {
+                    delay(SETTINGS_RETURN_COVER_MS)
+                    backStack.removeLast()
+                }
+            }
+            returning
+        }
+        onDispose { backStack.backInterceptor = null }
     }
 
     val lastFmConnectViewModel: LastFmConnectViewModel? =
@@ -454,6 +500,14 @@ private fun InamiShellContent(
                 }
             }
             null -> return@LaunchedEffect
+            else -> if (notificationAction.startsWith(ACTION_OPEN_ROUTE_PREFIX)) {
+                resolveKey(notificationAction.removePrefix(ACTION_OPEN_ROUTE_PREFIX))?.let { route ->
+                    showSettings = false
+                    showSearch = false
+                    showFullPlayer = false
+                    if (backStack.currentTop != route) backStack.add(route)
+                }
+            }
         }
         onNotificationActionConsumed()
     }
@@ -524,7 +578,7 @@ private fun InamiShellContent(
         }
     }
     LaunchedEffect(showSettings) {
-        if (!showSettings) {
+        if (!showSettings && settingsReturnTab == null) {
             settingsSearchActive = false
             selectedSettingsCategory = null
             selectedSettingsTargetId = null
@@ -563,6 +617,7 @@ private fun InamiShellContent(
             backStack = backStack,
             avatarUrl = profileState.avatarUrl,
             onOpenProfile = { showProfileSheet = true },
+            profileBadgeCount = LocalProviders.current.uis.sumOf { it.profileBadgeCount() },
             modifier = modifier.fillMaxSize(),
             tabs = tabs,
             showProfileAction = showProfileAction,
@@ -607,6 +662,15 @@ private fun InamiShellContent(
         ) {
             ProfileSheetContent(
                 state = profileState,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                additionalContent = {
+                    LocalProviders.current.uis.forEach { ui ->
+                        ui.ProfileSection { route ->
+                            showProfileSheet = false
+                            openProviderRoute(route)
+                        }
+                    }
+                },
                 lastFmEnabled = settings.networking.lastFmTrackingEnabled,
                 onOpenLastFm = {
                     lastFmProfileUrl(profileState.username)?.let { url ->
@@ -986,6 +1050,7 @@ private fun InamiShellContent(
 
     SharedTransitionLayout(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
+            LocalOpenProviderRoute provides openProviderRoute,
             LocalPlayerSharedTransition provides if (inWindowPlayer) {
                 PlayerSharedTransition(scope = this, expanded = showFullPlayer)
             } else {
@@ -1443,3 +1508,4 @@ private fun TopBarContent(
 }
 
 private const val WIDGET_PLAYER_WAIT_MS = 4_000L
+private const val SETTINGS_RETURN_COVER_MS = 320L
