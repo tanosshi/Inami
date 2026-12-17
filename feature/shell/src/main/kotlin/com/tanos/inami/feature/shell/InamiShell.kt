@@ -407,10 +407,14 @@ private fun InamiShellContent(
     // once covered, so the tab root never flashes between them.
     val settingsReturnScope = rememberCoroutineScope()
     DisposableEffect(backStack) {
-        backStack.backInterceptor = {
+        val returnsToSettings = {
             val origin = settingsReturnTab
-            val returning = origin != null && !showSettings && keyId(backStack.topLevelRoute) == origin &&
+            origin != null && !showSettings && keyId(backStack.topLevelRoute) == origin &&
                 backStack.currentTabDepth - 1 <= settingsReturnDepth
+        }
+        backStack.interceptsBack = returnsToSettings
+        backStack.backInterceptor = {
+            val returning = returnsToSettings()
             if (returning) {
                 settingsReturnTab = null
                 showSettings = true
@@ -421,7 +425,10 @@ private fun InamiShellContent(
             }
             returning
         }
-        onDispose { backStack.backInterceptor = null }
+        onDispose {
+            backStack.backInterceptor = null
+            backStack.interceptsBack = { false }
+        }
     }
 
     val lastFmConnectViewModel: LastFmConnectViewModel? =

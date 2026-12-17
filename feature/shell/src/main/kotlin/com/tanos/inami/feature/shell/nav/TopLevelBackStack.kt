@@ -65,6 +65,8 @@ class TopLevelBackStack(
 
     var backInterceptor: (() -> Boolean)? = null
 
+    var interceptsBack: () -> Boolean = { false }
+
     fun navigateBack() {
         if (backInterceptor?.invoke() == true) return
         removeLast()

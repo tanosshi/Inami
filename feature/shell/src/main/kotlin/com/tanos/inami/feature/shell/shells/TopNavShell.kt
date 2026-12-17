@@ -196,7 +196,8 @@ fun TopNavShell(
     LaunchedEffect(backStack.topLevelRoute) {
         if (backStack.topLevelRoute != Tracks) trackSelection.clear()
     }
-    val navigateBack: () -> Unit = {
+    val navigateBack: () -> Unit = navigateBack@{
+        if (backStack.backInterceptor?.invoke() == true) return@navigateBack
         when {
             backStack.currentTabDepth > 2 -> backStack.removeLast()
             backStack.currentTabDepth == 2 && !closingDetail.value -> {
@@ -217,7 +218,8 @@ fun TopNavShell(
     // Registered before the overlay content so a detail screen's own back handler keeps priority.
     // NavDisplay only holds pushed screens, so the first back step over a tab root is driven here:
     // the overlay follows the finger over the real tab page instead of previewing a second copy of it.
-    PredictiveBackHandler(enabled = backStack.currentTabDepth == 2) { progress ->
+    // A back that returns to Settings is taken by the interceptor instead, so the tab root never peeks through.
+    PredictiveBackHandler(enabled = backStack.currentTabDepth == 2 && !backStack.interceptsBack()) { progress ->
         if (closingDetail.value) {
             progress.collect { }
             return@PredictiveBackHandler
