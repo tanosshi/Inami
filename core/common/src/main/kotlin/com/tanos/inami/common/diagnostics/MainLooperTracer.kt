@@ -6,7 +6,7 @@ import android.os.Trace
 import android.util.Printer
 
 // Handler posts and Dispatchers.Main resumptions are untraced by the framework; Choreographer frames already are.
-internal class MainLooperTracer private constructor() : Printer {
+internal class MainLooperTracer private constructor(private val sampler: StallSampler?) : Printer {
     private var depth = 0
     private var dispatch: String? = null
     private var startNs = 0L
@@ -31,6 +31,7 @@ internal class MainLooperTracer private constructor() : Printer {
         traced = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || Trace.isEnabled()
         if (traced) Trace.beginSection(PerfDiagnostics.section("msg: " + label(line)))
         startNs = System.nanoTime()
+        sampler?.begin(startNs)
     }
 
     private fun end() {
@@ -38,10 +39,12 @@ internal class MainLooperTracer private constructor() : Printer {
         val elapsed = System.nanoTime() - startNs
         dispatch = null
         if (traced) Trace.endSection()
+        val stack = sampler?.end()
         if (elapsed >= SLOW_NS) {
             PerfDiagnostics.event("slow_msg") {
                 "ms=${PerfDiagnostics.ms(elapsed)} screen=${PerfDiagnostics.quote(PerfDiagnostics.currentScreen)} " +
-                    "task=${PerfDiagnostics.quote(label(line))}"
+                    "task=${PerfDiagnostics.quote(label(line))}" +
+                    (stack?.let { " stack=${PerfDiagnostics.quote(it)}" } ?: "")
             }
         }
     }
@@ -54,8 +57,9 @@ internal class MainLooperTracer private constructor() : Printer {
         private const val SLOW_NS = 8_000_000L
         private val HASH = Regex("@[0-9a-f]{4,}|\\{[0-9a-f]+\\}")
 
-        fun install() {
-            Looper.getMainLooper().setMessageLogging(MainLooperTracer())
+        fun install(sampleStalls: Boolean) {
+            val sampler = if (sampleStalls) StallSampler(Looper.getMainLooper().thread).also(StallSampler::start) else null
+            Looper.getMainLooper().setMessageLogging(MainLooperTracer(sampler))
         }
 
         /** `>>>>> Dispatching to Handler (cls) {hash} callback: what` -> the most specific readable name. */

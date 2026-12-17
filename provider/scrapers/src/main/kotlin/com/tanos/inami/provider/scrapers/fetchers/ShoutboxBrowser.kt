@@ -2,16 +2,19 @@ package com.tanos.inami.provider.scrapers.fetchers
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.tanos.inami.common.diagnostics.PerfDiagnostics
 import com.tanos.inami.network.http.sanitizeHttpPath
+import java.io.ByteArrayInputStream
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -42,10 +45,12 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
     private var webView: WebView? = null
     private var idleClose: Runnable? = null
     private var lastLoadEndMs = Long.MIN_VALUE / 2
+    private var providerLoaded = false
 
     override suspend fun read(url: String): BrowserShoutbox = mutex.withLock {
         val wait = lastLoadEndMs + MIN_INTERVAL_MS - SystemClock.elapsedRealtime()
         if (wait > 0) delay(wait)
+        loadWebViewProvider()
         try {
             withContext(Dispatchers.Main) {
                 withTimeoutOrNull(LOAD_TIMEOUT_MS) { readOnMain(url) }
@@ -66,6 +71,7 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
             webView.webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                     val url = request.url
+                    if (!request.isForMainFrame && !isNeededSubresource(url)) return blockedResponse()
                     if (url.scheme == "http" || url.scheme == "https") {
                         val screen = PerfDiagnostics.quote(PerfDiagnostics.currentScreen)
                         PerfDiagnostics.event("http") {
@@ -127,6 +133,16 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
         }
     }
 
+    /**
+     * The first WebView in the process loads Chromium, which blocked the main thread for up to 300 ms. Asking for the
+     * default user agent loads the same provider, and that call is allowed off the main thread.
+     */
+    private suspend fun loadWebViewProvider() {
+        if (providerLoaded) return
+        withContext(Dispatchers.IO) { runCatching { WebSettings.getDefaultUserAgent(context.applicationContext) } }
+        providerLoaded = true
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun obtainWebView(): WebView? {
         idleClose?.let { mainHandler.removeCallbacks(it) }
@@ -169,6 +185,16 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
         }
     }
 
+    private fun isNeededSubresource(url: Uri): Boolean {
+        val host = url.host ?: return false
+        if (!host.endsWith(LASTFM_HOST)) return false
+        val path = url.encodedPath.orEmpty()
+        return BLOCKED_EXTENSIONS.none(path::endsWith)
+    }
+
+    private fun blockedResponse() =
+        WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+
     private fun JSONObject.shouts(): List<RawShout> {
         val items = optJSONArray("items") ?: return emptyList()
         return (0 until items.length()).mapNotNull { index ->
@@ -188,7 +214,9 @@ internal class WebViewShoutboxBrowser(private val context: Context) : ShoutboxBr
         const val LOAD_TIMEOUT_MS = 25_000L
         const val POLL_MS = 400L
         const val UNRECOGNIZED_POLLS = 5
-        const val IDLE_CLOSE_MS = 15_000L
+        const val IDLE_CLOSE_MS = 180_000L
+        const val LASTFM_HOST = "last.fm"
+        val BLOCKED_EXTENSIONS = listOf(".css", ".json", ".woff", ".woff2", ".ttf", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico")
 
         val SNAPSHOT_SCRIPT = """
             (function () {

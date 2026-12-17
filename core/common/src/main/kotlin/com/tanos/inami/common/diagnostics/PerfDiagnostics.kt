@@ -42,13 +42,13 @@ object PerfDiagnostics {
         sinks.remove(sink)
     }
 
-    fun install(application: Application) {
+    fun install(application: Application, sampleStallStacks: Boolean = false) {
         if (enabled) return
         enabled = true
         event("session") {
             "sdk=${Build.VERSION.SDK_INT} device=${quote(Build.MODEL)} pid=${Process.myPid()}"
         }
-        MainLooperTracer.install()
+        MainLooperTracer.install(sampleStallStacks)
         PerfActivityMonitor.install(application)
         installStrictMode()
     }

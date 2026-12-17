@@ -18,6 +18,9 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import com.tanos.inami.common.Dispatcher
+import com.tanos.inami.common.InamiDispatcher
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class AlbumMissingUiState(
@@ -44,6 +48,7 @@ class AlbumMissingViewModel @Inject constructor(
     private val playerController: PlayerController,
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
+    @Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val _state = MutableStateFlow(AlbumMissingUiState())
     val state: StateFlow<AlbumMissingUiState> = _state.asStateFlow()
@@ -112,9 +117,11 @@ class AlbumMissingViewModel @Inject constructor(
             } catch (_: Exception) {
                 return@launch
             }
-            val matches = missing.mapNotNull { catalog ->
-                catalog.bestOf(online)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
-            }.toMap()
+            val matches = withContext(defaultDispatcher) {
+                missing.mapNotNull { catalog ->
+                    catalog.bestOf(online)?.let { catalog.title.catalogKey() to it.enrichedBy(catalog) }
+                }.toMap()
+            }
             _state.update { it.copy(streamMatches = matches) }
             matches.values.firstOrNull()?.let { first ->
                 runCatching { streamingRepository.resolveToSpecForLater(first) }

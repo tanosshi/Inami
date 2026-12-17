@@ -88,8 +88,8 @@ object TrackMatching {
 
     fun scrobbleArtist(artist: String): String {
         val trimmed = artist.trim()
-            .replace(Regex("\\s*-\\s*Topic$", RegexOption.IGNORE_CASE), "")
-            .replace(Regex("VEVO$"), "")
+            .replace(TopicSuffixAnyCase, "")
+            .replace(VevoSuffix, "")
             .trim()
         // Duo names joined by "&" stay whole; everything ArtistCredit treats as a list separator splits.
         val shielded = trimmed.replace(" & ", "\u0001")
@@ -101,21 +101,30 @@ object TrackMatching {
     fun scrobbleTitle(title: String, artist: String? = null): String {
         var result = title.trim()
         UploadDecorations.forEach { result = result.replace(it, " ") }
-        val dash = Regex("^([^-–—]{1,60})\\s[-–—]\\s(.+)$").find(result)
+        val dash = ArtistDashPrefix.find(result)
         if (dash != null && !result.contains("(")) {
             val (prefix, rest) = dash.destructured
             val prefixIsArtist = !artist.isNullOrBlank() && sameName(prefix, artist)
             if (prefixIsArtist || !isVersionSuffix(rest)) result = rest
         }
-        return result.replace(Regex("\\s{2,}"), " ").trim().ifBlank { title.trim() }
+        return result.replace(RepeatedSpaces, " ").trim().ifBlank { title.trim() }
     }
 
     fun isVersionSuffix(text: String): Boolean = VersionSuffix.matches(text.trim())
 
     private fun sameName(a: String, b: String): Boolean {
-        fun key(value: String) = normalize(value).replace(Regex("\\s*-\\s*topic$"), "").filter(Char::isLetterOrDigit)
+        fun key(value: String) = normalize(value).replace(TopicSuffix, "").filter(Char::isLetterOrDigit)
         return key(a).isNotEmpty() && key(a) == key(b)
     }
+
+    private val TopicSuffix = Regex("\\s*-\\s*topic$")
+    private val TopicSuffixAnyCase = Regex("\\s*-\\s*Topic$", RegexOption.IGNORE_CASE)
+    private val VevoSuffix = Regex("VEVO$")
+    private val ArtistDashPrefix = Regex("^([^-–—]{1,60})\\s[-–—]\\s(.+)$")
+    private val RepeatedSpaces = Regex("\\s{2,}")
+    private val CombiningMarks = Regex("\\p{Mn}+")
+    private val EmptyBrackets = Regex("[\\(\\[\\{]\\s*[\\)\\]\\}]")
+    private val NonWordRun = Regex("[^\\p{L}\\p{N}']+")
 
     private val UploadDecorations = listOf(
         Regex("[\\(\\[]\\s*(official\\s*)?(music\\s*)?(video|audio|lyric(s)?(\\s*video)?|visuali[sz]er|mv|hd|hq|4k)\\s*[\\)\\]]", RegexOption.IGNORE_CASE),
@@ -124,7 +133,7 @@ object TrackMatching {
     )
 
     fun normalize(value: String): String = Normalizer.normalize(value, Normalizer.Form.NFD)
-        .replace(Regex("\\p{Mn}+"), "")
+        .replace(CombiningMarks, "")
         .lowercase(Locale.ROOT)
         .replace('’', '\'')
         .replace('‘', '\'')
@@ -144,16 +153,16 @@ object TrackMatching {
         var core = normalized
         NeutralPatterns.forEach { core = core.replace(it, " ") }
         core = core.replace(FeaturePattern, " ")
-        core = core.replace(Regex("[\\(\\[\\{]\\s*[\\)\\]\\}]"), " ")
-        val words = core.replace(Regex("[^\\p{L}\\p{N}']+"), " ").split(' ').filter(String::isNotBlank)
+        core = core.replace(EmptyBrackets, " ")
+        val words = core.replace(NonWordRun, " ").split(' ').filter(String::isNotBlank)
         val withoutArtist = words.filterNot { it in artistTokens }.ifEmpty { words }
         return withoutArtist.joinToString(" ")
     }
 
     private fun artistTokens(artist: String?): Set<String> = artist
         ?.let(::normalize)
-        ?.replace(Regex("\\s*-\\s*topic$"), "")
-        ?.split(Regex("[^\\p{L}\\p{N}']+"))
+        ?.replace(TopicSuffix, "")
+        ?.split(NonWordRun)
         ?.filter { it.length > 1 && it !in ArtistStopWords }
         ?.toSet()
         .orEmpty()

@@ -124,7 +124,7 @@ class InamiApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         CrashReports.install(this)
-        if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this)
+        if (BuildConfig.PERF_DIAGNOSTICS) PerfDiagnostics.install(this, sampleStallStacks = BuildConfig.PROFILE_DIAGNOSTICS)
         if (BuildConfig.PROFILE_DIAGNOSTICS) ProfiledDiagnostics.install(this)
         if (BuildConfig.TESTERS_BUILD) TestersBuild.enable()
         if (BuildConfig.DEBUG) PerfDiagnostics.installStrictMode()
@@ -134,7 +134,10 @@ class InamiApplication : Application(), Configuration.Provider {
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
-                    components { add(RemoteArtworkInterceptor { activeBackend.get().services.value }) }
+                    components {
+                        add(RemoteArtworkInterceptor { activeBackend.get().services.value })
+                        add(SizedThumbnailInterceptor())
+                    }
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
                     val clientBuilder = HttpClientProvider.instrument(OkHttpClient.Builder())
                     hostGuard.getOrNull()?.let { guard ->

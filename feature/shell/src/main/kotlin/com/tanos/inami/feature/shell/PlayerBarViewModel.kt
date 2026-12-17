@@ -49,6 +49,8 @@ class PlayerBarViewModel @Inject constructor(
     /** Called once the first frame is out: binding the session creates the playback service in this process. */
     fun connect() = playerController.connect()
 
+    private var preloadedCommentsSongId: Long? = null
+
     init {
         viewModelScope.launch {
             val playbackTarget = state
@@ -74,6 +76,7 @@ class PlayerBarViewModel @Inject constructor(
                 playback.takeIf { enabled && playback.third && playback.first != null }
             }.collectLatest { target ->
                 val song: Song = target?.first ?: return@collectLatest
+                if (song.id == preloadedCommentsSongId) return@collectLatest
                 delay(COMMENTS_PRELOAD_DELAY_MS)
                 try {
                     metadataRepository.fetchComments(
@@ -87,6 +90,7 @@ class PlayerBarViewModel @Inject constructor(
                 } catch (_: Exception) {
                     Unit
                 }
+                preloadedCommentsSongId = song.id
             }
         }
     }
