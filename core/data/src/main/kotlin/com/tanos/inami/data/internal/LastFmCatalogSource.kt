@@ -18,7 +18,11 @@ import com.tanos.inami.network.lastFmLong
 import com.tanos.inami.network.lastFmObjects
 import com.tanos.inami.network.lastFmPlainText
 import com.tanos.inami.network.lastFmString
+import com.tanos.inami.network.health.ProviderCircuitOpenException
+import com.tanos.inami.network.lastfm.LASTFM_PRO_REQUIRED
+import com.tanos.inami.network.lastfm.LastFmApiException
 import com.tanos.inami.network.lastfm.LastFmDebugLog
+import com.tanos.inami.network.lastfm.LastFmPausedException
 import com.tanos.inami.network.string
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -50,14 +54,25 @@ internal class LastFmCatalogSource @Inject constructor(
                 throw error
             } catch (error: Throwable) {
                 LastFmDebugLog.w("catalog", "Lookup failed for $key", error)
-                // Brief negative cache so a failing lookup is not retried on every recomposition.
-                cache[key] = Entry(null, System.currentTimeMillis() + NegativeTtlMs)
+                cache[key] = Entry(null, negativeUntil(error, System.currentTimeMillis()))
                 return@withLock null
             }
             if (cache.size > MaxEntries) trim()
             cache[key] = Entry(value, System.currentTimeMillis() + ttlMs)
             value
         }
+    }
+
+    private fun negativeUntil(error: Throwable, now: Long): Long {
+        val retryAt = generateSequence(error) { it.cause }.firstNotNullOfOrNull { cause ->
+            when (cause) {
+                is LastFmPausedException -> cause.untilMs.coerceAtMost(now + PausedTtlCapMs)
+                is ProviderCircuitOpenException -> cause.cooldownUntilMillis?.coerceAtMost(now + PausedTtlCapMs)
+                is LastFmApiException -> (now + ProOnlyTtlMs).takeIf { cause.code == LASTFM_PRO_REQUIRED }
+                else -> null
+            }
+        }
+        return maxOf(now + NegativeTtlMs, retryAt ?: 0L)
     }
 
     private fun trim() {
@@ -248,6 +263,8 @@ internal class LastFmCatalogSource @Inject constructor(
         const val ChartTtlMs = 30 * 60 * 1000L
         const val RecentTtlMs = 60 * 1000L
         const val NegativeTtlMs = 2 * 60 * 1000L
+        const val ProOnlyTtlMs = 6 * 60 * 60 * 1000L
+        const val PausedTtlCapMs = 10 * 60 * 1000L
         const val MaxEntries = 600
         const val MaxTags = 6
     }

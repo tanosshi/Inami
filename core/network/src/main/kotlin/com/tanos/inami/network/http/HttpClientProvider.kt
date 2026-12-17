@@ -47,7 +47,9 @@ object HttpClientProvider {
             BoundedRetryInterceptor(
                 healthRegistry = providerHealthRegistry,
                 isCaptchaWallHost = { host -> dns?.isCaptchaWallHost(host) == true },
-                isPerRequestRefusal = { host, path -> dns?.isPerRequestRefusal(host, path) == true },
+                isPerRequestRefusal = { host, path ->
+                    host.endsWith(LASTFM_API_HOST) || dns?.isPerRequestRefusal(host, path) == true
+                },
             ),
         )
         // Inside the retry loop so every retry also waits for a permit.
@@ -64,6 +66,10 @@ object HttpClientProvider {
         return builder.build()
     }
 }
+
+// Last.fm answers API errors for one method or key (error 33 Pro Required, bad parameters) with HTTP 403: retrying
+// them cost three exchanges and opened the circuit for every other Last.fm call.
+private const val LASTFM_API_HOST = "audioscrobbler.com"
 
 private val SECRET_QUERY = Regex("(?i)\\b(sk|api_key|api_sig|token|key|password|auth)=[^&\\s]+")
 

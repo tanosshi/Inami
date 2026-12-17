@@ -7,6 +7,7 @@ import com.tanos.inami.model.LastFmKeyProblem
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.net.SocketTimeoutException
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -23,6 +24,8 @@ data class LastFmGuardState(
     val keyProblem: LastFmKeyProblem? = null,
 )
 
+const val LASTFM_PRO_REQUIRED = 33
+
 class LastFmPausedException(val untilMs: Long) : IOException("Last.fm is paused after repeated failures")
 
 @Singleton
@@ -33,6 +36,7 @@ class LastFmGuard @Inject constructor(
     private val prefs: SharedPreferences by lazy { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     private val lock = Any()
     private val _state = MutableStateFlow(LastFmGuardState())
+    private val proOnlyUntil = ConcurrentHashMap<String, Long>()
     private val publicState = _state.asStateFlow()
 
     @Volatile
@@ -52,6 +56,20 @@ class LastFmGuard @Inject constructor(
         ensureLoaded()
         val until = _state.value.breaker.pausedUntilMs
         if (until > System.currentTimeMillis()) throw LastFmPausedException(until)
+    }
+
+    /**
+     * Last.fm answers error 33 for methods it keeps for Pro keys (artist.getInfo, track.getSimilar): the same answer
+     * on every call, so the method is answered locally until a later recheck instead of costing a round trip each time.
+     */
+    fun checkMethod(method: String) {
+        val until = proOnlyUntil[method] ?: return
+        if (until > System.currentTimeMillis()) throw LastFmApiException(LASTFM_PRO_REQUIRED, method, "Pro Required")
+        proOnlyUntil.remove(method, until)
+    }
+
+    fun recordProOnly(method: String) {
+        if (method.isNotBlank()) proOnlyUntil[method] = System.currentTimeMillis() + PRO_ONLY_RECHECK_MS
     }
 
     fun recordSuccess(signedByInami: Boolean) {
@@ -139,6 +157,7 @@ class LastFmGuard @Inject constructor(
         const val KEY_PAUSED_UNTIL = "paused_until"
         const val KEY_LONG_PAUSE = "long_pause"
         const val KEY_PROBLEM = "key_problem"
+        const val PRO_ONLY_RECHECK_MS = 6 * 60 * 60_000L
 
         val STRIKE_API_CODES = setOf(8, 10, 11, 13, 16, 26, 29)
     }
@@ -155,11 +174,13 @@ class LastFmGuardInterceptor(private val guard: LastFmGuard) : Interceptor {
 
         val method = original.param("method").orEmpty()
         guard.checkAllowed(userAction = method.startsWith("auth."))
+        guard.checkMethod(method)
         val signedByInami = original.param("api_key") == null
 
         val response = try {
             chain.proceed(original)
         } catch (error: LastFmApiException) {
+            if (error.code == LASTFM_PRO_REQUIRED) guard.recordProOnly(method)
             guard.recordFailure(apiCode = error.code, httpCode = null, error = error)
             throw error
         } catch (error: IOException) {
@@ -169,6 +190,7 @@ class LastFmGuardInterceptor(private val guard: LastFmGuard) : Interceptor {
 
         val apiCode = runCatching { response.peekBody(ERROR_PEEK_BYTES).string() }.getOrNull()
             ?.let(LastFmDebugLog::parseApiError)?.code
+        if (apiCode == LASTFM_PRO_REQUIRED) guard.recordProOnly(method)
         if (apiCode == null && response.isSuccessful) {
             guard.recordSuccess(signedByInami)
         } else {
