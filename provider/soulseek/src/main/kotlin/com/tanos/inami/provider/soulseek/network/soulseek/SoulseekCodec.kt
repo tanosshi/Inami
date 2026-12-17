@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.security.MessageDigest
+import java.util.zip.DeflaterOutputStream
 import java.util.zip.InflaterInputStream
 
 internal object SoulseekCodec {
@@ -29,6 +30,50 @@ internal object SoulseekCodec {
     const val PIERCE_FIREWALL = 0
     const val PEER_CONNECTION = "P"
     const val FILE_CONNECTION = "F"
+    const val DISTRIBUTED_CONNECTION = "D"
+
+    const val WATCH_USER = 5
+    const val GET_USER_STATUS = 7
+    const val SAY_CHATROOM = 13
+    const val JOIN_ROOM = 14
+    const val LEAVE_ROOM = 15
+    const val USER_JOINED_ROOM = 16
+    const val USER_LEFT_ROOM = 17
+    const val MESSAGE_USER = 22
+    const val MESSAGE_ACKED = 23
+    const val SET_STATUS = 28
+    const val SHARED_FOLDERS_FILES = 35
+    const val GET_USER_STATS = 36
+    const val ROOM_LIST = 64
+    const val PRIVILEGED_USERS = 69
+    const val HAVE_NO_PARENT = 71
+    const val CHECK_PRIVILEGES = 92
+    const val EMBEDDED_MESSAGE = 93
+    const val ACCEPT_CHILDREN = 100
+    const val POSSIBLE_PARENTS = 102
+    const val WISHLIST_SEARCH = 103
+    const val WISHLIST_INTERVAL = 104
+    const val SEND_UPLOAD_SPEED = 121
+    const val BRANCH_LEVEL = 126
+    const val BRANCH_ROOT = 127
+    const val RESET_DISTRIBUTED = 130
+    const val CANT_CONNECT_TO_PEER = 1001
+
+    const val SHARED_FILE_LIST_REQUEST = 4
+    const val SHARED_FILE_LIST_RESPONSE = 5
+    const val USER_INFO_REQUEST = 15
+    const val USER_INFO_RESPONSE = 16
+    const val FOLDER_CONTENTS_REQUEST = 36
+    const val FOLDER_CONTENTS_RESPONSE = 37
+    const val PLACE_IN_QUEUE_REQUEST = 51
+
+    const val DISTRIB_SEARCH = 3
+    const val DISTRIB_BRANCH_LEVEL = 4
+    const val DISTRIB_BRANCH_ROOT = 5
+
+    const val STATUS_AWAY = 1
+    const val STATUS_ONLINE = 2
+    const val UPLOAD_PERMISSION_EVERYONE = 1
     /**
      * The server shortchanges majors it does not recognise: the login reply drops the hash and searches get
      * almost no peer relays. 170 is the value Inami shipped with before that was noticed.
@@ -41,6 +86,10 @@ internal object SoulseekCodec {
     private const val MAX_STRING_BYTES = 4 * 1024 * 1024
     private const val MAX_FILES_PER_RESPONSE = 10_000
     private const val MAX_ATTRIBUTES = 32
+    private const val MAX_ROOM_USERS = 100_000
+    private const val MAX_ROOMS = 100_000
+    private const val MAX_PRIVILEGED = 1_000_000
+    private const val MAX_PARENTS = 64
 
     fun writeLogin(output: OutputStream, username: String, password: String) {
         writeServerMessage(output, LOGIN) {
@@ -83,6 +132,17 @@ internal object SoulseekCodec {
     }
 
     fun readRawIntLe(input: InputStream): Int = input.readIntLe()
+
+    fun writeRawIntLe(output: OutputStream, value: Int) {
+        output.writeIntLe(value)
+        output.flush()
+    }
+
+    fun readRawLongLe(input: InputStream): Long {
+        val low = input.readIntLe().toLong() and 0xffffffffL
+        val high = input.readIntLe().toLong() and 0xffffffffL
+        return low or (high shl 32)
+    }
 
     fun writeRawLongLe(output: OutputStream, value: Long) {
         output.writeIntLe((value and 0xffffffffL).toInt())
@@ -241,6 +301,354 @@ internal object SoulseekCodec {
         )
     }
 
+    fun writeMessageUser(output: OutputStream, username: String, text: String) =
+        writeServerMessage(output, MESSAGE_USER) {
+            writeString(username)
+            writeString(text)
+        }
+
+    fun writeMessageAcked(output: OutputStream, id: Int) =
+        writeServerMessage(output, MESSAGE_ACKED) { writeIntLe(id) }
+
+    fun parseMessageUser(frame: ByteArray): PrivateMessage {
+        val reader = Reader(frame, 4)
+        val id = reader.readInt()
+        val timestamp = reader.readInt().toLong() and 0xffffffffL
+        val username = reader.readString()
+        val text = reader.readString()
+        val isNew = reader.remaining > 0 && reader.readByte() != 0
+        return PrivateMessage(id, timestamp, username, text, isNew)
+    }
+
+    fun writeSetStatus(output: OutputStream, status: Int) =
+        writeServerMessage(output, SET_STATUS) { writeIntLe(status) }
+
+    fun writeSharedFoldersFiles(output: OutputStream, folders: Int, files: Int) =
+        writeServerMessage(output, SHARED_FOLDERS_FILES) {
+            writeIntLe(folders)
+            writeIntLe(files)
+        }
+
+    fun writeWatchUser(output: OutputStream, username: String) =
+        writeServerMessage(output, WATCH_USER) { writeString(username) }
+
+    fun parseWatchUser(frame: ByteArray): UserStats? {
+        val reader = Reader(frame, 4)
+        val username = reader.readString()
+        if (reader.readByte() == 0) return null
+        val status = reader.readInt()
+        val speed = reader.readInt().toLong() and 0xffffffffL
+        reader.skip(8)
+        val files = reader.readInt()
+        val folders = reader.readInt()
+        return UserStats(username, status, speed, files, folders)
+    }
+
+    fun parseUserStatus(frame: ByteArray): UserStatus {
+        val reader = Reader(frame, 4)
+        val username = reader.readString()
+        val status = reader.readInt()
+        val privileged = reader.remaining > 0 && reader.readByte() != 0
+        return UserStatus(username, status, privileged)
+    }
+
+    fun parseUserStats(frame: ByteArray): UserStats {
+        val reader = Reader(frame, 4)
+        val username = reader.readString()
+        val speed = reader.readInt().toLong() and 0xffffffffL
+        reader.skip(8)
+        return UserStats(username, STATUS_ONLINE, speed, reader.readInt(), reader.readInt())
+    }
+
+    fun writeSayChatroom(output: OutputStream, room: String, text: String) =
+        writeServerMessage(output, SAY_CHATROOM) {
+            writeString(room)
+            writeString(text)
+        }
+
+    fun parseSayChatroom(frame: ByteArray): RoomMessage {
+        val reader = Reader(frame, 4)
+        return RoomMessage(reader.readString(), reader.readString(), reader.readString())
+    }
+
+    fun writeJoinRoom(output: OutputStream, room: String) =
+        writeServerMessage(output, JOIN_ROOM) {
+            writeString(room)
+            writeIntLe(0)
+        }
+
+    fun parseJoinRoom(frame: ByteArray): JoinedRoom {
+        val reader = Reader(frame, 4)
+        val room = reader.readString()
+        val names = List(reader.readCount(MAX_ROOM_USERS, "room user")) { reader.readString() }
+        val statuses = List(reader.readCount(MAX_ROOM_USERS, "room status")) { reader.readInt() }
+        val stats = List(reader.readCount(MAX_ROOM_USERS, "room stats")) {
+            reader.skip(12)
+            reader.readInt() to reader.readInt()
+        }
+        val users = names.mapIndexed { index, name ->
+            RoomUser(
+                username = name,
+                status = statuses.getOrElse(index) { STATUS_ONLINE },
+                files = stats.getOrNull(index)?.first ?: 0,
+                folders = stats.getOrNull(index)?.second ?: 0,
+            )
+        }
+        return JoinedRoom(room, users)
+    }
+
+    fun writeLeaveRoom(output: OutputStream, room: String) =
+        writeServerMessage(output, LEAVE_ROOM) { writeString(room) }
+
+    fun parseRoomName(frame: ByteArray): String = Reader(frame, 4).readString()
+
+    fun parseUserJoinedRoom(frame: ByteArray): Pair<String, RoomUser> {
+        val reader = Reader(frame, 4)
+        val room = reader.readString()
+        val username = reader.readString()
+        val status = reader.readInt()
+        reader.skip(12)
+        val files = reader.readInt()
+        val folders = reader.readInt()
+        return room to RoomUser(username, status, files, folders)
+    }
+
+    fun parseUserLeftRoom(frame: ByteArray): Pair<String, String> {
+        val reader = Reader(frame, 4)
+        return reader.readString() to reader.readString()
+    }
+
+    fun writeRoomList(output: OutputStream) = writeServerMessage(output, ROOM_LIST) {}
+
+    fun parseRoomList(frame: ByteArray): List<RoomListing> {
+        val reader = Reader(frame, 4)
+        fun names() = List(reader.readCount(MAX_ROOMS, "room")) { reader.readString() }
+        fun counts() = List(reader.readCount(MAX_ROOMS, "room count")) { reader.readInt() }
+        val publicRooms = names().zip(counts()) { name, count -> RoomListing(name, count, private = false) }
+        val owned = names().zip(counts()) { name, count -> RoomListing(name, count, private = true) }
+        val other = names().zip(counts()) { name, count -> RoomListing(name, count, private = true) }
+        return owned + other + publicRooms
+    }
+
+    fun parseUsernameList(frame: ByteArray): Set<String> {
+        val reader = Reader(frame, 4)
+        return HashSet<String>().apply {
+            repeat(reader.readCount(MAX_PRIVILEGED, "privileged user")) { add(reader.readString().lowercase()) }
+        }
+    }
+
+    fun parseUInt(frame: ByteArray): Long = Reader(frame, 4).readInt().toLong() and 0xffffffffL
+
+    fun writeCheckPrivileges(output: OutputStream) = writeServerMessage(output, CHECK_PRIVILEGES) {}
+
+    fun writeWishlistSearch(output: OutputStream, token: Int, query: String) =
+        writeServerMessage(output, WISHLIST_SEARCH) {
+            writeIntLe(token)
+            writeString(query)
+        }
+
+    fun writeSendUploadSpeed(output: OutputStream, bytesPerSecond: Int) =
+        writeServerMessage(output, SEND_UPLOAD_SPEED) { writeIntLe(bytesPerSecond) }
+
+    fun writeCantConnectToPeer(output: OutputStream, token: Int, username: String) =
+        writeServerMessage(output, CANT_CONNECT_TO_PEER) {
+            writeIntLe(token)
+            writeString(username)
+        }
+
+    fun writeHaveNoParent(output: OutputStream, noParent: Boolean) =
+        writeServerMessage(output, HAVE_NO_PARENT) { write(if (noParent) 1 else 0) }
+
+    fun writeAcceptChildren(output: OutputStream, accept: Boolean) =
+        writeServerMessage(output, ACCEPT_CHILDREN) { write(if (accept) 1 else 0) }
+
+    fun writeBranchLevel(output: OutputStream, level: Int) =
+        writeServerMessage(output, BRANCH_LEVEL) { writeIntLe(level) }
+
+    fun writeBranchRoot(output: OutputStream, root: String) =
+        writeServerMessage(output, BRANCH_ROOT) { writeString(root) }
+
+    fun parsePossibleParents(frame: ByteArray): List<PeerAddress> {
+        val reader = Reader(frame, 4)
+        return List(reader.readCount(MAX_PARENTS, "parent")) {
+            val username = reader.readString()
+            val address = InetAddress.getByAddress(reader.readBytes(4).reversedArray())
+            PeerAddress(username, address, reader.readInt())
+        }
+    }
+
+    fun parseServerSearch(frame: ByteArray): SearchRequest {
+        val reader = Reader(frame, 4)
+        return SearchRequest(username = reader.readString(), token = reader.readInt(), query = reader.readString())
+    }
+
+    fun distributedCode(frame: ByteArray): Int {
+        require(frame.isNotEmpty()) { "Soulseek distributed frame is empty" }
+        return frame[0].toInt() and 0xff
+    }
+
+    fun parseDistribSearch(frame: ByteArray): SearchRequest? {
+        val reader = Reader(frame, 1)
+        reader.readInt()
+        return SearchRequest(username = reader.readString(), token = reader.readInt(), query = reader.readString())
+    }
+
+    fun parseDistribBranchLevel(frame: ByteArray): Int = Reader(frame, 1).readInt()
+
+    fun parseDistribBranchRoot(frame: ByteArray): String = Reader(frame, 1).readString()
+
+    fun parseFolderContentsRequest(frame: ByteArray): Pair<Int, String> {
+        val reader = Reader(frame, 4)
+        return reader.readInt() to reader.readString()
+    }
+
+    fun parseFilePath(frame: ByteArray): String = Reader(frame, 4).readString()
+
+    fun parseTransferResponse(frame: ByteArray): TransferResponse {
+        val reader = Reader(frame, 4)
+        val token = reader.readInt()
+        val allowed = reader.readByte() != 0
+        val reason = if (!allowed && reader.remaining >= 4) reader.readString() else ""
+        return TransferResponse(token, allowed, reason)
+    }
+
+    fun writeUploadTransferRequest(output: OutputStream, token: Int, path: String, size: Long) =
+        writeServerMessage(output, TRANSFER_REQUEST) {
+            writeIntLe(1)
+            writeIntLe(token)
+            writeString(path)
+            writeLongLe(size)
+        }
+
+    fun writeTransferDenied(output: OutputStream, token: Int, reason: String) =
+        writeServerMessage(output, TRANSFER_RESPONSE) {
+            writeIntLe(token)
+            write(0)
+            writeString(reason)
+        }
+
+    fun writePlaceInQueue(output: OutputStream, path: String, place: Int) =
+        writeServerMessage(output, PLACE_IN_QUEUE_RESPONSE) {
+            writeString(path)
+            writeIntLe(place)
+        }
+
+    fun writePlaceInQueueRequest(output: OutputStream, path: String) =
+        writeServerMessage(output, PLACE_IN_QUEUE_REQUEST) { writeString(path) }
+
+    fun writeUploadFailed(output: OutputStream, path: String) =
+        writeServerMessage(output, UPLOAD_FAILED) { writeString(path) }
+
+    fun writeUploadDenied(output: OutputStream, path: String, reason: String) =
+        writeServerMessage(output, UPLOAD_DENIED) {
+            writeString(path)
+            writeString(reason)
+        }
+
+    fun writeUserInfoResponse(
+        output: OutputStream,
+        description: String,
+        picture: ByteArray?,
+        uploadSlots: Int,
+        queuedUploads: Int,
+        slotFree: Boolean,
+    ) = writeServerMessage(output, USER_INFO_RESPONSE) {
+        writeString(description)
+        if (picture != null && picture.isNotEmpty()) {
+            write(1)
+            writeIntLe(picture.size)
+            write(picture)
+        } else {
+            write(0)
+        }
+        writeIntLe(uploadSlots)
+        writeIntLe(queuedUploads)
+        write(if (slotFree) 1 else 0)
+        writeIntLe(UPLOAD_PERMISSION_EVERYONE)
+    }
+
+    fun compressSharedFileList(folders: List<SharedFolder>): ByteArray = deflate {
+        writeIntLe(folders.size)
+        folders.forEach { writeFolder(it) }
+        writeIntLe(0)
+        writeIntLe(0)
+    }
+
+    fun writeCompressedPeerMessage(output: OutputStream, code: Int, compressed: ByteArray) {
+        output.writeIntLe(compressed.size + 4)
+        output.writeIntLe(code)
+        output.write(compressed)
+        output.flush()
+    }
+
+    fun writeFolderContentsResponse(output: OutputStream, token: Int, folder: String, folders: List<SharedFolder>) {
+        val compressed = deflate {
+            writeIntLe(token)
+            writeString(folder)
+            writeIntLe(folders.size)
+            folders.forEach { writeFolder(it) }
+        }
+        writeCompressedPeerMessage(output, FOLDER_CONTENTS_RESPONSE, compressed)
+    }
+
+    fun writeSearchResponse(
+        output: OutputStream,
+        username: String,
+        token: Int,
+        results: List<SharedSearchHit>,
+        slotFree: Boolean,
+        uploadSpeed: Int,
+        queueLength: Int,
+    ) {
+        val compressed = deflate {
+            writeString(username)
+            writeIntLe(token)
+            writeIntLe(results.size)
+            results.forEach { hit ->
+                write(1)
+                writeString(hit.path)
+                writeLongLe(hit.file.size)
+                writeString("")
+                writeAttributes(hit.file.attributes)
+            }
+            write(if (slotFree) 1 else 0)
+            writeIntLe(uploadSpeed)
+            writeIntLe(queueLength)
+            writeIntLe(0)
+            writeIntLe(0)
+        }
+        writeCompressedPeerMessage(output, PEER_SEARCH_RESPONSE, compressed)
+    }
+
+    private fun ByteArrayOutputStream.writeFolder(folder: SharedFolder) {
+        writeString(folder.path)
+        writeIntLe(folder.files.size)
+        folder.files.forEach { file ->
+            write(1)
+            writeString(file.name)
+            writeLongLe(file.size)
+            writeString("")
+            writeAttributes(file.attributes)
+        }
+    }
+
+    private fun ByteArrayOutputStream.writeAttributes(attributes: IntArray) {
+        writeIntLe(attributes.size / 2)
+        attributes.forEach { writeIntLe(it) }
+    }
+
+    private fun ByteArrayOutputStream.writeLongLe(value: Long) {
+        writeIntLe((value and 0xffffffffL).toInt())
+        writeIntLe((value ushr 32).toInt())
+    }
+
+    private fun deflate(payload: ByteArrayOutputStream.() -> Unit): ByteArray {
+        val raw = ByteArrayOutputStream().apply(payload)
+        val compressed = ByteArrayOutputStream(raw.size() / 3 + 64)
+        DeflaterOutputStream(compressed).use { raw.writeTo(it) }
+        return compressed.toByteArray()
+    }
+
     private fun writeServerMessage(
         output: OutputStream,
         code: Int,
@@ -338,6 +746,36 @@ internal object SoulseekCodec {
         val type: String,
         val token: Int,
     )
+
+    data class PrivateMessage(
+        val id: Int,
+        val timestampSeconds: Long,
+        val username: String,
+        val text: String,
+        val isNew: Boolean,
+    )
+
+    data class RoomMessage(val room: String, val username: String, val text: String)
+
+    data class RoomUser(val username: String, val status: Int, val files: Int, val folders: Int)
+
+    data class JoinedRoom(val room: String, val users: List<RoomUser>)
+
+    data class RoomListing(val name: String, val users: Int, val private: Boolean)
+
+    data class UserStatus(val username: String, val status: Int, val privileged: Boolean)
+
+    data class UserStats(val username: String, val status: Int, val speed: Long, val files: Int, val folders: Int)
+
+    data class SearchRequest(val username: String, val token: Int, val query: String)
+
+    data class TransferResponse(val token: Int, val allowed: Boolean, val reason: String)
+
+    class SharedFile(val name: String, val size: Long, val attributes: IntArray)
+
+    class SharedFolder(val path: String, val files: List<SharedFile>)
+
+    class SharedSearchHit(val path: String, val file: SharedFile)
 
     data class ParsedSearchResponse(
         val username: String,

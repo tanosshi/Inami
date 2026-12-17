@@ -268,9 +268,10 @@ internal class SoulseekLiveStream(
 
     private companion object {
         const val TAG = "Soulseek"
-        const val MAX_PARALLEL = 3
+        /** Two peers per song: a third tripled abandoned requests at uploaders for little gain. */
+        const val MAX_PARALLEL = 2
         const val MAX_RESUME_PEERS = 4
-        val HEDGE_DELAY = 2_500.milliseconds
+        val HEDGE_DELAY = 3_500.milliseconds
         val FIRST_BYTE_TIMEOUT = 15.seconds
         val RACE_TIMEOUT = 45.seconds
         val STALL_POLL = 1.seconds

@@ -66,10 +66,9 @@ internal fun SoulseekEnableDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) 
     )
 }
 
-/** What the Soulseek rules page asks, plus sharing back since Inami itself can only download. */
 internal val SOULSEEK_RULES = listOf(
-    "Inami can only download. Share a music folder back from the official Soulseek client on a computer, and keep " +
-        "it shared.",
+    "Share back. Pick a music folder in Profile, Sharing: Soulseek unlocks once at least 5 songs are shared, and " +
+        "others can download from you while Inami is open.",
     "Only share and download music you are legally allowed to.",
     "Access is a privilege the Soulseek team can revoke at any time. Respect uploaders' queues and limits.",
 )

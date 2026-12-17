@@ -34,6 +34,25 @@ interface SoulseekClient {
         destFile: java.io.File,
         offset: Long = 0L,
         keepPartial: Boolean = false,
+        waitInQueue: Boolean = false,
         onProgress: (bytes: Long, total: Long) -> Unit = { _, _ -> },
     ): SoulseekDownloadResult
+
+    suspend fun stayOnline(username: String, password: String, onOnline: () -> Unit = {})
+
+    fun announceShares()
+
+    suspend fun sendPrivateMessage(username: String, password: String, peer: String, text: String)
+
+    suspend fun joinRoom(username: String, password: String, room: String)
+
+    suspend fun leaveRoom(username: String, password: String, room: String)
+
+    suspend fun sayInRoom(username: String, password: String, room: String, text: String)
+
+    suspend fun requestRoomList(username: String, password: String)
+
+    suspend fun watchUser(username: String, password: String, peer: String)
+
+    fun wishlistSearch(username: String, password: String, query: String, limit: Int = 40): Flow<SoulseekSearchResult>
 }

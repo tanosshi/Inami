@@ -28,9 +28,10 @@ class StreamCacheCleaner @Inject constructor(
 
     private val mediaDir get() = File(context.cacheDir, MEDIA_CACHE_DIR)
     private val soulseekDir get() = File(context.cacheDir, SOULSEEK_STREAM_DIR)
+    private val replayDir get() = File(context.cacheDir, SOULSEEK_REPLAY_DIR)
 
     override suspend fun sizeBytes(): Long = withContext(io) {
-        mediaDir.treeSize() + staleFiles(soulseekDir).sumOf(File::length)
+        mediaDir.treeSize() + staleFiles(soulseekDir).sumOf(File::length) + replayDir.treeSize()
     }
 
     override suspend fun clean(): Long = withContext(io) {
@@ -38,6 +39,7 @@ class StreamCacheCleaner @Inject constructor(
         val cache = streamMediaCache.cache
         cache.keys.toList().forEach { key -> runCatching { cache.removeResource(key) } }
         staleFiles(soulseekDir).forEach { runCatching { it.delete() } }
+        replayDir.listFiles()?.forEach { runCatching { it.delete() } }
         (before - sizeBytes()).coerceAtLeast(0L)
     }
 
@@ -49,6 +51,7 @@ class StreamCacheCleaner @Inject constructor(
     private companion object {
         const val MEDIA_CACHE_DIR = "media_stream_cache"
         const val SOULSEEK_STREAM_DIR = "soulseek_stream"
+        const val SOULSEEK_REPLAY_DIR = "soulseek_replay"
         const val ACTIVE_WINDOW_MS = 60L * 60L * 1000L
     }
 }

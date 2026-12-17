@@ -1,3 +1,5 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
 package com.tanos.inami.provider.soulseek.network.soulseek
 
 import android.util.Log
@@ -9,6 +11,7 @@ import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.SoulseekSearchResult
 import com.tanos.inami.provider.soulseek.network.SoulseekClient
 import com.tanos.inami.network.http.NetworkAccessPolicy
+import com.tanos.inami.provider.soulseek.share.SoulseekSharePolicy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -42,9 +45,11 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 @Singleton
-class RealSoulseekClient @Inject constructor(
+internal class RealSoulseekClient @Inject constructor(
     @Dispatcher(InamiDispatcher.IO) ioDispatcher: CoroutineDispatcher,
     private val networkAccessPolicy: NetworkAccessPolicy,
+    private val sharePolicy: SoulseekSharePolicy,
+    private val networkState: SoulseekNetworkState,
 ) : SoulseekClient {
 
     private val socketDispatcher = ioDispatcher.limitedParallelism(SOCKET_PARALLELISM)
@@ -70,6 +75,65 @@ class RealSoulseekClient @Inject constructor(
             session = null
         }
     }
+
+    override suspend fun stayOnline(username: String, password: String, onOnline: () -> Unit): Unit =
+        withContext(socketDispatcher) {
+            throw withSession(username, password) { session ->
+                onOnline()
+                session.closed.await()
+            }
+        }
+
+    override fun announceShares() {
+        val open = session?.takeIf { it.isOpen } ?: return
+        scope.launch { runCatching { open.announceShares() } }
+    }
+
+    override suspend fun sendPrivateMessage(username: String, password: String, peer: String, text: String) =
+        serverCall(username, password) { SoulseekCodec.writeMessageUser(it, peer, text) }
+
+    override suspend fun joinRoom(username: String, password: String, room: String) =
+        serverCall(username, password) { SoulseekCodec.writeJoinRoom(it, room) }
+
+    override suspend fun leaveRoom(username: String, password: String, room: String) =
+        serverCall(username, password) { SoulseekCodec.writeLeaveRoom(it, room) }
+
+    override suspend fun sayInRoom(username: String, password: String, room: String, text: String) =
+        serverCall(username, password) { SoulseekCodec.writeSayChatroom(it, room, text) }
+
+    override suspend fun requestRoomList(username: String, password: String) =
+        serverCall(username, password) { SoulseekCodec.writeRoomList(it) }
+
+    override suspend fun watchUser(username: String, password: String, peer: String) =
+        serverCall(username, password) { SoulseekCodec.writeWatchUser(it, peer) }
+
+    private suspend fun serverCall(username: String, password: String, write: (java.io.OutputStream) -> Unit) =
+        withContext(socketDispatcher) { withSession(username, password) { it.send(write) } }
+
+    override fun wishlistSearch(username: String, password: String, query: String, limit: Int): Flow<SoulseekSearchResult> =
+        channelFlow {
+            withSession(username, password) { session ->
+                val search = session.startWishlistSearch(query.trim(), limit)
+                val started = TimeSource.Monotonic.markNow()
+                var sent = -1
+                try {
+                    while (!search.isFull) {
+                        val remaining = SEARCH_WINDOW - started.elapsedNow()
+                        if (!remaining.isPositive()) break
+                        withTimeoutOrNull(remaining) { search.awaitUpdate() } ?: break
+                        search.failure?.let { if (sent <= 0) throw it else return@withSession }
+                        val snapshot = search.snapshot()
+                        if (snapshot.items.size != sent) {
+                            send(snapshot)
+                            sent = snapshot.items.size
+                        }
+                    }
+                    search.snapshot().takeIf { it.items.size != sent }?.let { send(it) }
+                } finally {
+                    session.endSearch(search)
+                }
+            }
+        }.flowOn(socketDispatcher)
 
     override fun search(
         username: String,
@@ -169,6 +233,7 @@ class RealSoulseekClient @Inject constructor(
         destFile: File,
         offset: Long,
         keepPartial: Boolean,
+        waitInQueue: Boolean,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): SoulseekDownloadResult = withContext(socketDispatcher) {
         require(item.username.isNotBlank()) { "Soulseek result is missing an uploader" }
@@ -184,7 +249,7 @@ class RealSoulseekClient @Inject constructor(
         val failure = withSession(username, password) { session ->
             try {
                 received = session.withDownloadRoute(item.username) { route ->
-                    transfer(session, route, username, item, destFile, offset, report)
+                    transfer(session, route, username, item, destFile, offset, waitInQueue, report)
                 }
                 null
             } catch (error: CancellationException) {
@@ -212,6 +277,7 @@ class RealSoulseekClient @Inject constructor(
         item: SoulseekSearchItem,
         destFile: File,
         offset: Long,
+        waitInQueue: Boolean,
         onProgress: (bytes: Long, total: Long) -> Unit,
     ): Long {
         // Direct and indirect routes race: behind NAT the uploader's connect-back is often the only one that
@@ -235,14 +301,15 @@ class RealSoulseekClient @Inject constructor(
         } ?: throw SoulseekTransferException("Could not open a connection to ${item.username}")
 
         Log.i(TAG, "peer connected; sending QueueUpload for ${item.fileName}")
-        val request = route.sockets.blocking {
+        route.expectedFile = item.fileName
+        val (request, answerOn) = route.sockets.blocking {
             peer.soTimeout = SOCKET_POLL_TIMEOUT_MS
             SoulseekCodec.writeQueueUpload(peer.getOutputStream(), item.fileName)
-            awaitTransferRequest(peer)
+            awaitTransferRequest(peer, route, item.fileName, waitInQueue)
         }
         Log.i(TAG, "TransferRequest size=${request.filesize}; accepting")
         route.sockets.blocking {
-            SoulseekCodec.writeTransferResponse(peer.getOutputStream(), request.token, allowed = true)
+            SoulseekCodec.writeTransferResponse(answerOn.getOutputStream(), request.token, allowed = true)
         }
 
         val total = if (request.filesize > 0) request.filesize else item.sizeBytes
@@ -300,38 +367,82 @@ class RealSoulseekClient @Inject constructor(
         }
     }
 
-    private fun awaitTransferRequest(peer: Socket): SoulseekCodec.TransferRequest {
+    private fun awaitTransferRequest(
+        peer: Socket,
+        route: DownloadRoute,
+        fileName: String,
+        waitInQueue: Boolean,
+    ): Pair<SoulseekCodec.TransferRequest, Socket> {
         val input = peer.getInputStream()
-        val deadline = System.currentTimeMillis() + QUEUE_WAIT_MS
+        val started = System.currentTimeMillis()
+        var deadline = started + QUEUE_WAIT_MS
+        var lastPlace = Int.MAX_VALUE
+        var lastAsk = started
         while (System.currentTimeMillis() < deadline) {
+            if (route.lateOffer.isCompleted) {
+                val offer = route.lateOffer.getCompleted()
+                return offer.request to offer.socket
+            }
+            if (waitInQueue && lastPlace != Int.MAX_VALUE && System.currentTimeMillis() - lastAsk > PLACE_ASK_MS) {
+                lastAsk = System.currentTimeMillis()
+                runCatching { SoulseekCodec.writePlaceInQueueRequest(peer.getOutputStream(), fileName) }
+            }
             val frame = try {
                 SoulseekCodec.readFrame(input)
             } catch (_: SocketTimeoutException) {
                 continue
             } catch (_: EOFException) {
+                if (waitInQueue && lastPlace != Int.MAX_VALUE) return awaitLateOffer(route, deadline)
                 throw SoulseekTransferException("Connection closed by uploader")
             }
             when (SoulseekCodec.peerCode(frame)) {
                 SoulseekCodec.TRANSFER_REQUEST -> {
                     val request = runCatching { SoulseekCodec.parseTransferRequest(frame) }.getOrNull() ?: continue
-                    if (request.direction == 1) return request
+                    if (request.direction == 1) return request to peer
                 }
                 SoulseekCodec.UPLOAD_DENIED -> {
-                    val reason = runCatching { SoulseekCodec.parseUploadDenied(frame) }.getOrNull()?.reason
-                    throw SoulseekTransferException("Uploader denied: ${reason?.ifBlank { null } ?: "no reason"}")
+                    val reason = runCatching { SoulseekCodec.parseUploadDenied(frame) }.getOrNull()?.reason.orEmpty()
+                    throw SoulseekTransferException(denialMessage(reason))
                 }
                 SoulseekCodec.UPLOAD_FAILED ->
-                    throw SoulseekTransferException("Uploader reported the upload failed")
+                    throw SoulseekTransferException("Their file couldn't be read")
                 SoulseekCodec.PLACE_IN_QUEUE_RESPONSE -> {
                     val place = runCatching { SoulseekCodec.parsePlaceInQueue(frame) }.getOrNull() ?: -1
-                    // Next in line usually starts within moments; only a real queue is worth giving up on.
-                    if (place !in 0..NEXT_IN_QUEUE) {
-                        throw SoulseekTransferException("Queued by uploader (position $place) — no free upload slot")
+                    if (place in 0..NEXT_IN_QUEUE) continue
+                    if (!waitInQueue) throw SoulseekTransferException("Waiting in their queue (place $place)")
+                    if (place < lastPlace) {
+                        lastPlace = place
+                        deadline = minOf(System.currentTimeMillis() + QUEUE_STALL_MS, started + QUEUE_MAX_MS)
+                        Log.i(TAG, "queued at place $place; waiting while it moves")
                     }
                 }
             }
         }
-        throw SoulseekTransferException("Uploader did not start the transfer in time")
+        throw SoulseekTransferException(
+            if (lastPlace != Int.MAX_VALUE) "Their queue stopped moving (place $lastPlace)" else "Uploader did not start the transfer in time",
+        )
+    }
+
+    private fun awaitLateOffer(route: DownloadRoute, deadline: Long): Pair<SoulseekCodec.TransferRequest, Socket> {
+        while (System.currentTimeMillis() < deadline) {
+            if (route.lateOffer.isCompleted) {
+                val offer = route.lateOffer.getCompleted()
+                return offer.request to offer.socket
+            }
+            Thread.sleep(SOCKET_POLL_TIMEOUT_MS.toLong())
+        }
+        throw SoulseekTransferException("Their queue stopped moving")
+    }
+
+    private fun denialMessage(reason: String): String = when {
+        reason.equals("Banned", true) -> "This uploader blocks your account"
+        reason.startsWith("File not shared", true) -> "This file is no longer shared"
+        reason.equals("Queued", true) -> "Waiting in their queue"
+        reason.startsWith("Too many", true) -> "Their limit is reached"
+        reason.startsWith("File read error", true) -> "Their file couldn't be read"
+        reason.startsWith("Pending shutdown", true) -> "The uploader is going offline"
+        reason.isBlank() -> "The uploader declined"
+        else -> "The uploader declined: $reason"
     }
 
     private fun receiveFile(
@@ -416,7 +527,7 @@ class RealSoulseekClient @Inject constructor(
             networkAccessPolicy.requireOnline()
             require(username.isNotBlank()) { "Enter your Soulseek username" }
             require(password.isNotEmpty()) { "Enter your Soulseek password" }
-            SoulseekSession.open(username, password, scope).also { opened ->
+            SoulseekSession.open(username, password, scope, sharePolicy, networkState).also { opened ->
                 opened.retain()
                 session = opened
             }
@@ -441,12 +552,15 @@ class RealSoulseekClient @Inject constructor(
 
     private companion object {
         const val TAG = "Soulseek"
-        const val SOCKET_PARALLELISM = 48
+        const val SOCKET_PARALLELISM = 96
         const val SOCKET_POLL_TIMEOUT_MS = 500
         const val TRANSFER_CONNECT_TIMEOUT_MS = 8_000
         const val TRANSFER_READ_TIMEOUT_MS = 30_000
         const val PEER_WAIT_MS = 15_000L
         const val QUEUE_WAIT_MS = 20_000L
+        const val QUEUE_STALL_MS = 90_000L
+        const val QUEUE_MAX_MS = 15 * 60_000L
+        const val PLACE_ASK_MS = 30_000L
         const val PREFETCH_PEERS = 24
         const val RESUME_OVERLAP_BYTES = 64 * 1024L
         const val NEXT_IN_QUEUE = 1

@@ -13,6 +13,7 @@ import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SoulseekPeerStream
 import com.tanos.inami.model.SoulseekSearchItem
+import com.tanos.inami.provider.soulseek.share.SoulseekGate
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -23,6 +24,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -47,13 +50,14 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val telemetry: TelemetryRepository,
+    private val gate: SoulseekGate,
 ) : SoulseekStreamEngine {
 
     private class Slot(
         val songKey: String,
         val streamKey: String,
-        val stream: SoulseekLiveStream,
-        val job: Job,
+        val stream: SoulseekStreamHandle,
+        val job: Job?,
         val cacheDir: File?,
         val handle: SoulseekPeerStreamHandle,
         var ahead: Boolean,
@@ -131,8 +135,9 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
     private suspend fun establish(track: RemoteTrack, key: String, ahead: Boolean): SoulseekPeerStreamHandle? {
         val started = TimeSource.Monotonic.markNow()
         val repository = soulseek.get()
-        if (repository.savedUsername() == null) return null
+        if (repository.savedUsername() == null || !gate.isOpen()) return null
         clearStaleFiles(repository)
+        replayed(track, key, repository)?.let { return it }
         val (artist, title) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title)
         val query = SoulseekMatching.buildQuery(artist, title)
         if (query.isBlank()) return miss(key, "no query")
@@ -240,18 +245,55 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
     private fun release(slot: Slot) {
         if (slots[slot.songKey] === slot) slots.remove(slot.songKey)
         cancelRelease(slot.songKey)
-        discard(slot.stream, slot.job, slot.streamKey, slot.cacheDir)
+        discard(slot.stream, slot.job, slot.streamKey, slot.cacheDir, slot.songKey)
     }
 
-    private fun discard(stream: SoulseekLiveStream, job: Job, streamKey: String, cacheDir: File?) {
+    private fun discard(stream: SoulseekStreamHandle, job: Job?, streamKey: String, cacheDir: File?, songKey: String? = null) {
+        val completed = stream.completion.value?.status == SoulseekStreamStatus.COMPLETED
+        val finished = stream.cacheFile
         stream.cancel()
-        job.cancel()
+        job?.cancel()
         streamServer.unregister(streamKey)
         if (cacheDir == null) return
         appScope.launch(ioDispatcher) {
-            job.join()
+            job?.join()
+            if (completed && songKey != null) keepForReplay(cacheDir, songKey, finished)
             cacheDir.listFiles { file -> file.name.startsWith(streamKey) }?.forEach { runCatching { it.delete() } }
         }
+    }
+
+    private fun keepForReplay(cacheDir: File, songKey: String, file: File) {
+        if (!file.isFile || file.length() <= 0L) return
+        val replayDir = File(cacheDir.parentFile, REPLAY_DIR).apply { mkdirs() }
+        val target = File(replayDir, "${hashOf(songKey)}.${file.extension.lowercase().ifBlank { "bin" }}")
+        if (!file.renameTo(target)) return
+        target.setLastModified(System.currentTimeMillis())
+        val files = replayDir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
+        var bytes = 0L
+        files.forEachIndexed { index, cached ->
+            bytes += cached.length()
+            if (index >= REPLAY_MAX_FILES || bytes > REPLAY_MAX_BYTES) cached.delete()
+        }
+    }
+
+    private fun replayed(track: RemoteTrack, key: String, repository: SoulseekRepository): SoulseekPeerStreamHandle? {
+        val probe = SoulseekSearchItem(username = "", fileName = "probe", sizeBytes = 0L)
+        val replayDir = File(repository.streamCacheFile(SoulseekPeerStream.KEY_PREFIX, probe).parentFile?.parentFile, REPLAY_DIR)
+        val hash = hashOf(key)
+        val file = replayDir.listFiles { candidate -> candidate.nameWithoutExtension == hash }?.firstOrNull() ?: return null
+        file.setLastModified(System.currentTimeMillis())
+        val streamKey = SoulseekPeerStream.KEY_PREFIX + "replay-" + hash
+        val handle = ReplayStreamHandle(streamKey, file)
+        val url = streamServer.register(streamKey, handle)
+        val peerHandle = SoulseekPeerStreamHandle(url = url, mimeType = mimeTypeOf(file.name))
+        synchronized(lock) {
+            val slot = Slot(key, streamKey, handle, null, null, peerHandle, ahead = false)
+            slots.put(key, slot)?.takeIf { it !== slot }?.let(::release)
+            if (key !in retained) scheduleRelease(slot)
+        }
+        Log.i(TAG, "replaying \"${track.title}\" from disk")
+        telemetry.record(TELEMETRY_AREA, "replay")
+        return peerHandle
     }
 
     private fun clearStaleFiles(repository: SoulseekRepository) {
@@ -289,7 +331,19 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
         const val MISS_SKIP_MS = 10 * 60_000L
         const val ERROR_SKIP_MS = 60_000L
         const val UNPLAYABLE_SKIP_MS = 30 * 60_000L
+        const val REPLAY_DIR = "soulseek_replay"
+        const val REPLAY_MAX_FILES = 200
+        const val REPLAY_MAX_BYTES = 2L * 1024 * 1024 * 1024
         const val FNV_OFFSET = -0x340d631b7bdddcdbL
         const val FNV_PRIME = 0x100000001b3L
     }
+}
+
+private class ReplayStreamHandle(override val id: String, override val cacheFile: File) : SoulseekStreamHandle {
+    override val total: Long = cacheFile.length()
+    override val watermark: StateFlow<Long> = MutableStateFlow(total)
+    override val completion: StateFlow<SoulseekStreamCompletion?> =
+        MutableStateFlow(SoulseekStreamCompletion(SoulseekStreamStatus.COMPLETED, null, null))
+
+    override fun cancel() = Unit
 }
