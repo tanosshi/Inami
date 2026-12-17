@@ -100,6 +100,7 @@ internal fun SoulseekSettingsPage(viewModel: SoulseekCommunityViewModel = hiltVi
             badgeCount = state.unread,
             enabled = state.account != null,
         )
+        ReplayCacheSection()
         Text(
             "Soulseek search and streaming are switched on in Music sources.",
             style = MaterialTheme.typography.bodySmall,

@@ -111,13 +111,13 @@ enum class SettingsCategoryGroup(
             SettingsCategory.SOULSEEK,
             SettingsCategory.DOWNLOADS,
             SettingsCategory.LAST_FM,
-            SettingsCategory.NETWORKING,
         ),
     ),
     SYSTEM(
         "System",
         SettingsGroupTint.TERTIARY,
         listOf(
+            SettingsCategory.NETWORKING,
             SettingsCategory.BACKUP_SYNC,
             SettingsCategory.REMOTE,
             SettingsCategory.DIAGNOSTICS,

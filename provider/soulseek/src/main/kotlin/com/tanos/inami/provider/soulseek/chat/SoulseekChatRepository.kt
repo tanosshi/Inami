@@ -57,7 +57,7 @@ internal class SoulseekChatRepository @Inject constructor(
     @param:ApplicationScope private val appScope: CoroutineScope,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
-    private val accountFlow = MutableStateFlow(credentials.get()?.username)
+    private val accountFlow = MutableStateFlow<String?>(null)
     private val roomsFlow = MutableStateFlow(RoomsState())
     private val recentUploaders = ConcurrentHashMap<String, Long>()
     private var lineIds = 0L
@@ -72,6 +72,7 @@ internal class SoulseekChatRepository @Inject constructor(
     val account: StateFlow<String?> = accountFlow.asStateFlow()
 
     init {
+        appScope.launch(ioDispatcher) { accountFlow.compareAndSet(null, credentials.get()?.username) }
         appScope.launch(ioDispatcher) { networkState.serverEvents.collect(::handle) }
     }
 

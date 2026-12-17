@@ -27,6 +27,9 @@ data class SoulseekShareConfig(
     val blockedUsers: Set<String> = emptySet(),
     val excludedFiles: Set<String> = emptySet(),
     val includedFiles: Set<String> = emptySet(),
+    val blockBots: Boolean = true,
+    val limitRepeats: Boolean = true,
+    val replayCacheMb: Int = 2048,
 ) {
     val hasSources: Boolean get() = folders.isNotEmpty() || shareDownloads
 
@@ -69,6 +72,9 @@ internal class SoulseekShareSettings @Inject constructor(@ApplicationContext con
         blockedUsers = prefs.stringList(KEY_BLOCKED).toSet(),
         excludedFiles = prefs.stringList(KEY_EXCLUDED).toSet(),
         includedFiles = prefs.stringList(KEY_INCLUDED).toSet(),
+        blockBots = prefs.getBoolean(KEY_BLOCK_BOTS, true),
+        limitRepeats = prefs.getBoolean(KEY_LIMIT_REPEATS, true),
+        replayCacheMb = prefs.getInt(KEY_REPLAY_MB, 2048),
     )
 
     private fun write(config: SoulseekShareConfig) {
@@ -90,6 +96,9 @@ internal class SoulseekShareSettings @Inject constructor(@ApplicationContext con
             putString(KEY_BLOCKED, JSONArray(config.blockedUsers.toList()).toString())
             putString(KEY_EXCLUDED, JSONArray(config.excludedFiles.toList()).toString())
             putString(KEY_INCLUDED, JSONArray(config.includedFiles.toList()).toString())
+            putBoolean(KEY_BLOCK_BOTS, config.blockBots)
+            putBoolean(KEY_LIMIT_REPEATS, config.limitRepeats)
+            putInt(KEY_REPLAY_MB, config.replayCacheMb)
         }
     }
 
@@ -111,5 +120,8 @@ internal class SoulseekShareSettings @Inject constructor(@ApplicationContext con
         const val KEY_BLOCKED = "blocked_users"
         const val KEY_EXCLUDED = "excluded_files"
         const val KEY_INCLUDED = "included_files"
+        const val KEY_BLOCK_BOTS = "block_bots"
+        const val KEY_LIMIT_REPEATS = "limit_repeats"
+        const val KEY_REPLAY_MB = "replay_cache_mb"
     }
 }

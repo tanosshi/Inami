@@ -28,6 +28,8 @@ data class ChatMessage(
     val checkState: CheckState? = null,
 )
 
+data class BackupMessage(val account: String, val peer: String, val timestamp: Long, val text: String, val outgoing: Boolean)
+
 data class ChatThread(
     val peer: String,
     val lastAt: Long,
@@ -167,6 +169,68 @@ internal class SoulseekChatStore @Inject constructor(@ApplicationContext context
     fun unread(account: String): Int = helper.readableDatabase
         .rawQuery("SELECT COALESCE(SUM(unread), 0) FROM $THREADS WHERE account = ?", arrayOf(account))
         .use { if (it.moveToFirst()) it.getInt(0) else 0 }
+
+    fun exportAll(): List<BackupMessage> = helper.readableDatabase.query(
+        MESSAGES,
+        arrayOf("account", "peer", "timestamp", "text", "outgoing"),
+        null,
+        null,
+        null,
+        null,
+        "timestamp ASC",
+    ).use { cursor ->
+        buildList {
+            while (cursor.moveToNext()) {
+                add(
+                    BackupMessage(
+                        account = cursor.getString(0),
+                        peer = cursor.getString(1),
+                        timestamp = cursor.getLong(2),
+                        text = cursor.getString(3),
+                        outgoing = cursor.getInt(4) == 1,
+                    ),
+                )
+            }
+        }
+    }
+
+    fun importAll(messages: List<BackupMessage>) {
+        if (messages.isEmpty()) return
+        val db = helper.writableDatabase
+        db.beginTransaction()
+        try {
+            messages.forEach { message ->
+                val exists = db.query(
+                    MESSAGES,
+                    arrayOf("_id"),
+                    "account=? AND peer=? AND timestamp=? AND outgoing=? AND text=?",
+                    arrayOf(message.account, message.peer, message.timestamp.toString(), if (message.outgoing) "1" else "0", message.text),
+                    null,
+                    null,
+                    null,
+                    "1",
+                ).use { it.moveToFirst() }
+                if (exists) return@forEach
+                db.insert(
+                    MESSAGES,
+                    null,
+                    ContentValues().apply {
+                        put("account", message.account)
+                        put("peer", message.peer)
+                        put("timestamp", message.timestamp)
+                        put("text", message.text)
+                        put("outgoing", if (message.outgoing) 1 else 0)
+                        put("state", if (message.outgoing) MessageState.SENT.name else MessageState.RECEIVED.name)
+                    },
+                )
+                touchThread(db, message.account, message.peer, message.timestamp, unreadDelta = 0)
+            }
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
+        bump()
+    }
 
     private fun touchThread(db: SQLiteDatabase, account: String, peer: String, at: Long, unreadDelta: Int) {
         db.execSQL(

@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek
 
+import com.tanos.inami.data.BackupContributor
+import com.tanos.inami.provider.soulseek.share.SoulseekBackupContributor
 import android.content.Context
 import com.tanos.inami.data.LibraryUpgradeController
 import com.tanos.inami.provider.soulseek.data.LibraryUpgradeControllerImpl
@@ -64,6 +66,10 @@ internal interface SoulseekProviderModule {
     @Binds
     @IntoSet
     fun bindSoulseekUi(impl: SoulseekUi): ProviderUi
+
+    @Binds
+    @IntoSet
+    fun bindSoulseekBackup(impl: SoulseekBackupContributor): BackupContributor
 
     companion object {
         @Provides

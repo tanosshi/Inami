@@ -12,6 +12,7 @@ dependencies {
     implementation(project(":core:metadata"))
     implementation(libs.security.crypto)
     implementation(libs.documentfile)
+    implementation(libs.serialization.json)
 
     testImplementation(libs.robolectric)
     testImplementation("org.json:json:20240303")

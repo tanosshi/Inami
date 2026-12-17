@@ -51,6 +51,7 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val telemetry: TelemetryRepository,
     private val gate: SoulseekGate,
+    private val replayCache: SoulseekReplayCache,
 ) : SoulseekStreamEngine {
 
     private class Slot(
@@ -137,7 +138,7 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
         val repository = soulseek.get()
         if (repository.savedUsername() == null || !gate.isOpen()) return null
         clearStaleFiles(repository)
-        replayed(track, key, repository)?.let { return it }
+        replayed(track, key)?.let { return it }
         val (artist, title) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title)
         val query = SoulseekMatching.buildQuery(artist, title)
         if (query.isBlank()) return miss(key, "no query")
@@ -257,31 +258,14 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
         if (cacheDir == null) return
         appScope.launch(ioDispatcher) {
             job?.join()
-            if (completed && songKey != null) keepForReplay(cacheDir, songKey, finished)
+            if (completed && songKey != null) replayCache.keep(songKey, finished)
             cacheDir.listFiles { file -> file.name.startsWith(streamKey) }?.forEach { runCatching { it.delete() } }
         }
     }
 
-    private fun keepForReplay(cacheDir: File, songKey: String, file: File) {
-        if (!file.isFile || file.length() <= 0L) return
-        val replayDir = File(cacheDir.parentFile, REPLAY_DIR).apply { mkdirs() }
-        val target = File(replayDir, "${hashOf(songKey)}.${file.extension.lowercase().ifBlank { "bin" }}")
-        if (!file.renameTo(target)) return
-        target.setLastModified(System.currentTimeMillis())
-        val files = replayDir.listFiles()?.sortedByDescending { it.lastModified() } ?: return
-        var bytes = 0L
-        files.forEachIndexed { index, cached ->
-            bytes += cached.length()
-            if (index >= REPLAY_MAX_FILES || bytes > REPLAY_MAX_BYTES) cached.delete()
-        }
-    }
-
-    private fun replayed(track: RemoteTrack, key: String, repository: SoulseekRepository): SoulseekPeerStreamHandle? {
-        val probe = SoulseekSearchItem(username = "", fileName = "probe", sizeBytes = 0L)
-        val replayDir = File(repository.streamCacheFile(SoulseekPeerStream.KEY_PREFIX, probe).parentFile?.parentFile, REPLAY_DIR)
-        val hash = hashOf(key)
-        val file = replayDir.listFiles { candidate -> candidate.nameWithoutExtension == hash }?.firstOrNull() ?: return null
-        file.setLastModified(System.currentTimeMillis())
+    private fun replayed(track: RemoteTrack, key: String): SoulseekPeerStreamHandle? {
+        val file = replayCache.find(key) ?: return null
+        val hash = file.nameWithoutExtension
         val streamKey = SoulseekPeerStream.KEY_PREFIX + "replay-" + hash
         val handle = ReplayStreamHandle(streamKey, file)
         val url = streamServer.register(streamKey, handle)
@@ -331,9 +315,6 @@ internal class SoulseekStreamEngineImpl @Inject constructor(
         const val MISS_SKIP_MS = 10 * 60_000L
         const val ERROR_SKIP_MS = 60_000L
         const val UNPLAYABLE_SKIP_MS = 30 * 60_000L
-        const val REPLAY_DIR = "soulseek_replay"
-        const val REPLAY_MAX_FILES = 200
-        const val REPLAY_MAX_BYTES = 2L * 1024 * 1024 * 1024
         const val FNV_OFFSET = -0x340d631b7bdddcdbL
         const val FNV_PRIME = 0x100000001b3L
     }

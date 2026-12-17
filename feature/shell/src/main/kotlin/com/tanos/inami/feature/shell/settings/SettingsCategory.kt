@@ -70,13 +70,13 @@ enum class SettingsCategory(
         title = "Music sources",
         description = "Streaming sources, search and fallbacks",
     ),
-    SOULSEEK(
-        title = "Soulseek",
-        description = "Sharing, shared songs, messages and rooms",
-    ),
     YOUTUBE_MUSIC(
         title = "YouTube Music",
         description = "Account, playlists and recommendations",
+    ),
+    SOULSEEK(
+        title = "Soulseek",
+        description = "Sharing, shared songs, messages and rooms",
     ),
     DOWNLOADS(
         title = "Downloads",
