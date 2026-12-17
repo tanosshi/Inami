@@ -31,6 +31,20 @@ class CommentTranslationTest {
     }
 
     @Test
+    fun `multi-line comments translate line by line and keep their breaks`() {
+        val multiLine = listOf(
+            EnrichedComment("Test", "Ana", "Primera línea\n\nSegunda línea", "", "today"),
+            EnrichedComment("Test", "Kenji", "すばらしい曲", "", "yesterday"),
+        )
+
+        assertEquals(listOf("Primera línea", "Segunda línea", "すばらしい曲"), commentTranslationLines(multiLine))
+        val translated = applyCommentTranslations(multiLine, listOf("First line", "Second line", "Wonderful song"))
+
+        assertEquals("First line\n\nSecond line", translated[0].text)
+        assertEquals("Wonderful song", translated[1].text)
+    }
+
+    @Test
     fun `blank and unchanged translations preserve original comment instances`() {
         val translated = applyCommentTranslations(
             comments,

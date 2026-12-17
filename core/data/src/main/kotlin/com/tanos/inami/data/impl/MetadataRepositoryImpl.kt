@@ -28,6 +28,7 @@ import com.tanos.inami.data.MetadataInspectorSummary
 import com.tanos.inami.data.SkipEnrichmentException
 import com.tanos.inami.data.internal.LrcParser
 import com.tanos.inami.data.internal.applyCommentTranslations
+import com.tanos.inami.data.internal.commentTranslationLines
 import com.tanos.inami.data.internal.resolveTargetLanguage
 import com.tanos.inami.data.metadata.MusicBrainzRateLimiter
 import com.tanos.inami.data.internal.toSong
@@ -411,7 +412,7 @@ internal class MetadataRepositoryImpl @Inject constructor(
         )
         return comments.chunked(COMMENT_TRANSLATION_BATCH_SIZE).flatMap { batch ->
             val translated = fetcher.translateLyrics(
-                lines = batch.map(EnrichedComment::text),
+                lines = commentTranslationLines(batch),
                 targetLang = targetLanguage,
                 sourceLangHint = null,
                 providers = providers,

@@ -6,6 +6,7 @@ import com.tanos.inami.data.metadata.sources.TranslationSource
 import com.tanos.inami.data.metadata.sources.TranslationTrack
 import com.tanos.inami.data.metadata.metaEncoded
 import com.tanos.inami.model.TranslationProvider
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -22,6 +23,8 @@ class LyricsTranslator(
     sources: List<TranslationSource> = emptyList(),
 ) {
     private val contributed = sources.associateBy { it.provider }
+    private val failureStreaks = ConcurrentHashMap<TranslationProvider, Int>()
+    private val restingUntil = ConcurrentHashMap<TranslationProvider, Long>()
 
     data class TrackContext(val artist: String, val title: String)
 
@@ -36,8 +39,9 @@ class LyricsTranslator(
     ): Result? {
         if (lines.isEmpty() || targetLang.isBlank()) return null
         val ua = InamiConstants.USER_AGENT
+        val now = System.currentTimeMillis()
         return supervisorScope {
-            providers.map { provider ->
+            providers.filterNot { (restingUntil[it] ?: 0L) > now }.map { provider ->
                 async(Dispatchers.IO) {
                     val translated = try {
                         if (provider == TranslationProvider.MYMEMORY) {
@@ -56,10 +60,23 @@ class LyricsTranslator(
                     } catch (_: Throwable) {
                         null
                     }
+                    recordOutcome(provider, succeeded = translated != null)
                     translated?.let { Result(it, provider) }
                 }
             }.awaitAll().filterNotNull().firstOrNull()
         }
+    }
+
+    private fun recordOutcome(provider: TranslationProvider, succeeded: Boolean) {
+        if (provider !in MACHINE_PROVIDERS) return
+        if (succeeded) {
+            failureStreaks.remove(provider)
+            return
+        }
+        val streak = failureStreaks.merge(provider, 1, Int::plus) ?: 1
+        if (streak < FAILURES_TO_REST) return
+        failureStreaks.remove(provider)
+        restingUntil[provider] = System.currentTimeMillis() + REST_MS
     }
 
     private fun translateMyMemory(
@@ -85,3 +102,10 @@ class LyricsTranslator(
 }
 
 internal const val TRANSLATION_CALL_TIMEOUT_MS = 10_000L
+private const val FAILURES_TO_REST = 3
+private const val REST_MS = 15 * 60_000L
+private val MACHINE_PROVIDERS = setOf(
+    TranslationProvider.GOOGLE_GTX,
+    TranslationProvider.GOOGLE_CLIENTS5,
+    TranslationProvider.MOZHI,
+)

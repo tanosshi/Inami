@@ -93,6 +93,20 @@ class LyricsTranslatorTest {
     }
 
     @Test
+    fun `gtx merged batch splits in halves instead of one request per line`() = runTest {
+        val server = FakeServer()
+        server.enqueue("translate.googleapis.com", """[[["One Two\n","...",null,null,1],["Three\n","...",null,null,1],["Four","...",null,null,1]],null,"ja"]""")
+        server.enqueue("translate.googleapis.com", """[[["One\n","一\n",null,null,1],["Two","二",null,null,1]],null,"ja"]""")
+        server.enqueue("translate.googleapis.com", """[[["Three\n","三\n",null,null,1],["Four","四",null,null,1]],null,"ja"]""")
+
+        val result = translator(server).translate(
+            listOf("一", "二", "三", "四"), "en", "ja", listOf(TranslationProvider.GOOGLE_GTX), null,
+        )
+        assertEquals(listOf("One", "Two", "Three", "Four"), result?.lines)
+        assertEquals(3, server.requestedUrls.size)
+    }
+
+    @Test
     fun `gtx retries an unchanged CJK batch line in isolation`() = runTest {
         val server = FakeServer()
         val mixedLines = listOf("君の名前を呼ぶよ", "嘟嘟噜", "ずっとそばにいる")

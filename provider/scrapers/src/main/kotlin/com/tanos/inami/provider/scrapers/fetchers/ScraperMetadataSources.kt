@@ -8,6 +8,7 @@ import com.tanos.inami.data.metadata.sources.ListenerCountSource
 import com.tanos.inami.data.metadata.sources.TranslationSource
 import com.tanos.inami.data.metadata.sources.TranslationTrack
 import com.tanos.inami.data.metadata.translation.alignTranslated
+import com.tanos.inami.data.metadata.translation.chunkLinesByBytes
 import com.tanos.inami.data.metadata.translation.parseClients5Response
 import com.tanos.inami.data.metadata.translation.parseGtxResponse
 import com.tanos.inami.data.metadata.translation.parseMozhiResponse
@@ -16,6 +17,9 @@ import com.tanos.inami.model.MetadataEnricherOption
 import com.tanos.inami.model.TranslationProvider
 import com.tanos.inami.data.metadata.fetchers.ArtistImage
 import com.tanos.inami.data.metadata.fetchers.MetadataHttp
+
+/** Long batches were refused with HTTP 414; this keeps the encoded query well under Google's URL limit. */
+private const val GTX_CHUNK_BYTES = 1_500
 
 internal class GoogleGtxTranslation : TranslationSource {
     override val provider = TranslationProvider.GOOGLE_GTX
@@ -27,26 +31,38 @@ internal class GoogleGtxTranslation : TranslationSource {
         userAgent: String,
         http: MetadataHttp,
     ): List<String>? {
-        val batched = request(lines.joinToString("\n"), targetLang, userAgent, http)
-            ?.let { alignTranslated(lines, it) }
-        if (batched != null) {
-            val isolated = mutableMapOf<String, String?>()
-            return batched.mapIndexed { index, translated ->
-                val original = lines[index]
-                if (!shouldRetryCjkLine(original, translated)) {
-                    translated
-                } else {
-                    if (!isolated.containsKey(original)) {
-                        isolated[original] = request(original, targetLang, userAgent, http)?.trim()?.takeIf { it.isNotBlank() }
-                    }
-                    isolated[original] ?: translated
+        val translated = ArrayList<String>(lines.size)
+        for (chunk in chunkLinesByBytes(lines, GTX_CHUNK_BYTES)) {
+            translated += translateChunk(chunk, targetLang, userAgent, http) ?: return null
+        }
+        val isolated = mutableMapOf<String, String?>()
+        return translated.mapIndexed { index, line ->
+            val original = lines[index]
+            if (!shouldRetryCjkLine(original, line)) {
+                line
+            } else {
+                if (!isolated.containsKey(original)) {
+                    isolated[original] = request(original, targetLang, userAgent, http)?.trim()?.takeIf { it.isNotBlank() }
                 }
+                isolated[original] ?: line
             }
         }
-        // Some inputs make Google merge segments; retry every non-blank line individually.
-        return lines.map { line ->
-            if (line.isBlank()) line else request(line, targetLang, userAgent, http)?.trim() ?: return null
-        }
+    }
+
+    /**
+     * Google sometimes merges segments, so the batch comes back with fewer lines. Halving the batch until it aligns
+     * costs a few requests; retrying every line on its own cost one request per lyric or comment line. A failed
+     * request fails the whole translation instead of multiplying into more failing requests.
+     */
+    private fun translateChunk(lines: List<String>, target: String, ua: String, http: MetadataHttp): List<String>? {
+        if (lines.all(String::isBlank)) return lines
+        if (lines.size == 1) return listOf(request(lines[0], target, ua, http)?.trim() ?: return null)
+        val blob = request(lines.joinToString("\n"), target, ua, http) ?: return null
+        alignTranslated(lines, blob)?.let { return it }
+        val middle = lines.size / 2
+        val head = translateChunk(lines.subList(0, middle), target, ua, http) ?: return null
+        val tail = translateChunk(lines.subList(middle, lines.size), target, ua, http) ?: return null
+        return head + tail
     }
 
     private fun shouldRetryCjkLine(original: String, translated: String): Boolean {
