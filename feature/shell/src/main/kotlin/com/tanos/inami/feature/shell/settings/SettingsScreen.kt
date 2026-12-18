@@ -632,6 +632,11 @@ fun SettingsScreen(
                                     },
                                 )
                             }
+                            settingsDirectory(
+                                providers = providers,
+                                rowState = { directoryRowState(it, settings) },
+                                onOpenCategory = { onSelectCategory(it, null) },
+                            )
                         }
                         if (visibleCategory != null) {
                             item(key = "category-header-${visibleCategory.name}") {
@@ -642,7 +647,7 @@ fun SettingsScreen(
                                 )
                             }
                         }
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Look & feel") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Look & feel") {
         SettingsSubheader("Colours")
         ThemeModeSelector(selected = settings.themeMode, onSelect = onThemeModeChange)
         SwitchRow(
@@ -721,7 +726,7 @@ fun SettingsScreen(
         AdaptiveSettingsSection()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Navigation") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Navigation") {
         NavigationSettingsContent(
             navMode = settings.navMode,
             bottomBarStyle = settings.bottomBarStyle,
@@ -745,17 +750,17 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Home") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Home") {
         HomeSettingsContent(onOpenCategory = onOpenCategory)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Widgets") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Widgets") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Notifications") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Notifications") {
         NotificationsCategoryContent()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Playback") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Playback") {
         SettingsSubheader("Sound")
         SettingsNavigationRow(
             icon = settingsIconFor("Equalizer"),
@@ -857,7 +862,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Player") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Player") {
         SettingsSubheader("Appearance")
         SettingsNavigationRow(
             icon = settingsIconFor("Player look"),
@@ -903,7 +908,7 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Lyrics") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Lyrics") {
         LyricsSettingsContent(
             settings = settings,
             lyricsExportState = lyricsExportState,
@@ -933,11 +938,11 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Ambience") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Ambience") {
         AmbienceCategoryContent(onOpenNotificationStyle = onOpenNotificationStyle)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Audio output") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Audio output") {
         SettingsNavigationRow(
             icon = settingsCategoryIcon(SettingsCategory.DEVICE_CAPABILITIES),
             title = "Device capabilities",
@@ -953,11 +958,11 @@ fun SettingsScreen(
         ExternalAudioCategoryContent()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Head gestures") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Head gestures") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Device capabilities") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Device capabilities") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Library") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Library") {
         SettingsSubheader("Folders")
         SettingsNavigationRow(
             icon = settingsIconFor("Music folders"),
@@ -1028,7 +1033,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Collections") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Collections") {
         SettingsSubheader("Tabs")
         LibraryLayoutSettings()
         SettingsSubheader("Pages")
@@ -1038,7 +1043,7 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Metadata") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Metadata") {
         val selectedEnricherCount = settings.metadataEnricherOptions.size +
             settings.customMetadataProviders.count { it.enabled }
         val hasEnricherSources = selectedEnricherCount > 0
@@ -1133,13 +1138,13 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Storage") {}
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Storage") {}
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Plugins") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Plugins") {
         PluginsSettings()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Music sources") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Music sources") {
         val hasYouTube = providers.has(ProviderIds.YOUTUBE)
         val youTubeOn = hasYouTube && settings.streamingEnabled
         if (hasYouTube) SwitchRow(
@@ -1230,10 +1235,7 @@ fun SettingsScreen(
     settingsSection(
         providers = providers,
         visibleCategory = visibleCategory,
-        onOpenCategory = onSelectCategory,
         title = "YouTube Music",
-        enabled = settings.streamingEnabled,
-        description = if (settings.streamingEnabled) null else "Turn on YouTube in Music sources first",
     ) {
         YouTubeMusicSettingsContent(
             settings = settings,
@@ -1243,13 +1245,13 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Soulseek") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Soulseek") {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) {
             LocalProviders.current.uis.forEach { it.SettingsPage() }
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Downloads") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Downloads") {
         SettingsActionRow(
             title = "Download folder",
             subtitle = settings.downloadTreeUri?.let(::readableTreeUri) ?: "No folder chosen",
@@ -1301,7 +1303,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Last.fm") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Last.fm") {
         LastFmSettingsContent(
             settings = settings,
             profile = profile,
@@ -1316,11 +1318,11 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Discord") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Discord") {
         DiscordSettingsContent(onOpenCoverSources = onOpenEnricherSettings)
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Data & offline") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Data & offline") {
         SwitchRow(
             title = "Offline mode",
             subtitle = if (settings.networking.offlineMode) "All network access blocked" else "Block all network access",
@@ -1371,11 +1373,11 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Playlist sync") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Playlist sync") {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { crossSyncingContent() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Translation") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Translation") {
         TranslationSettingsSection(
             settings = settings,
             deviceLanguage = deviceLanguage,
@@ -1396,17 +1398,17 @@ fun SettingsScreen(
         )
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Backup & sync") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Backup & sync") {
         SettingsNote("Back up settings, playlists and stats to a file")
         BackupButtonGroup(onExport = onExportBackup, onImport = onImportBackup)
         LoginTransferSettings()
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Remote") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Remote") {
         Box(Modifier.settingsRole(SettingsItemRole.PLAIN)) { remoteContent() }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Diagnostics") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Diagnostics") {
         SettingsSubheader("Telemetry")
         TelemetrySettingRow(
             checked = settings.telemetryEnabled,
@@ -1472,7 +1474,7 @@ fun SettingsScreen(
         }
     }
 
-    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "About") {
+    settingsSection(providers = providers, visibleCategory = visibleCategory, title = "About") {
         AboutSettings(onRunSetupAgain = onRunSetupAgain)
     }
                 }
@@ -1681,36 +1683,27 @@ private fun LazyListScope.settingsSection(
     providers: ProviderEnvironment,
     title: String,
     visibleCategory: SettingsCategory?,
-    onOpenCategory: (SettingsCategory, String?) -> Unit,
-    enabled: Boolean = true,
-    description: String? = null,
     content: @Composable () -> Unit,
 ) {
     val category = checkNotNull(SettingsCategory.fromTitle(title)) {
         "Unknown settings category: $title"
     }
-    if (!category.isAvailable(providers)) return
-    when {
-        visibleCategory == null && SettingsCategoryGroup.of(category) == null -> Unit
-        visibleCategory == null -> item(key = title) {
-            val onSectionOpened = LocalSettingsSectionTelemetry.current
-            InamiSettingsCategoryRow(
-                category = category,
-                enabled = enabled,
-                description = description,
-                onClick = {
-                    onSectionOpened(category.title)
-                    onOpenCategory(category, null)
-                },
-            )
-        }
-        visibleCategory == category -> item(key = "content-${category.name}") {
-            CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {
-                SettingsGroupedColumn { content() }
-            }
+    if (visibleCategory != category || !category.isAvailable(providers)) return
+    item(key = "content-${category.name}") {
+        CompositionLocalProvider(LocalSettingsGroupTint provides category.groupTint()) {
+            SettingsGroupedColumn { content() }
         }
     }
 }
+
+private fun directoryRowState(category: SettingsCategory, settings: AppSettings): SettingsDirectoryRowState =
+    when {
+        category == SettingsCategory.YOUTUBE_MUSIC && !settings.streamingEnabled -> SettingsDirectoryRowState(
+            enabled = false,
+            description = "Turn on YouTube in Music sources first",
+        )
+        else -> SettingsDirectoryRowState()
+    }
 
 private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
     val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()

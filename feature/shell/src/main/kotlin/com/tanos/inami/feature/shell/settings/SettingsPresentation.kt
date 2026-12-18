@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -47,6 +48,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -58,10 +60,11 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.provider.ui.LocalProviders
+import com.tanos.inami.provider.ui.ProviderEnvironment
 
 enum class SettingsGroupTint { PRIMARY, TERTIARY, SECONDARY }
 
-/** Directory blocks. A group holds at most five rows, and each group owns one icon tint so rows read as blocks. */
+/** Directory blocks in display order. A group holds at most six rows, and each group owns one icon tint so rows read as blocks. */
 enum class SettingsCategoryGroup(
     val title: String,
     val tint: SettingsGroupTint,
@@ -74,8 +77,8 @@ enum class SettingsCategoryGroup(
             SettingsCategory.PERSONALIZATION,
             SettingsCategory.NAVIGATION,
             SettingsCategory.HOME,
+            SettingsCategory.COLLECTIONS,
             SettingsCategory.WIDGETS,
-            SettingsCategory.NOTIFICATIONS,
         ),
     ),
     LISTENING(
@@ -85,8 +88,8 @@ enum class SettingsCategoryGroup(
             SettingsCategory.PLAYBACK,
             SettingsCategory.PLAYER,
             SettingsCategory.LYRICS,
-            SettingsCategory.AMBIENCE,
             SettingsCategory.EXTERNAL_AUDIO,
+            SettingsCategory.AMBIENCE,
         ),
     ),
     LIBRARY(
@@ -94,7 +97,7 @@ enum class SettingsCategoryGroup(
         SettingsGroupTint.SECONDARY,
         listOf(
             SettingsCategory.LIBRARY,
-            SettingsCategory.COLLECTIONS,
+            SettingsCategory.DOWNLOADS,
             SettingsCategory.METADATA,
             SettingsCategory.STORAGE,
         ),
@@ -106,7 +109,6 @@ enum class SettingsCategoryGroup(
             SettingsCategory.PROVIDERS,
             SettingsCategory.YOUTUBE_MUSIC,
             SettingsCategory.SOULSEEK,
-            SettingsCategory.DOWNLOADS,
             SettingsCategory.LAST_FM,
             SettingsCategory.DISCORD,
         ),
@@ -115,6 +117,7 @@ enum class SettingsCategoryGroup(
         "System",
         SettingsGroupTint.TERTIARY,
         listOf(
+            SettingsCategory.NOTIFICATIONS,
             SettingsCategory.NETWORKING,
             SettingsCategory.BACKUP_SYNC,
             SettingsCategory.REMOTE,
@@ -140,6 +143,36 @@ fun SettingsCategory.groupTint(): SettingsGroupTint = SettingsCategoryGroup.of(t
     SettingsCategory.PLUGINS, SettingsCategory.METADATA_PROGRESS -> SettingsCategoryGroup.LIBRARY.tint
     SettingsCategory.CROSS_SYNCING -> SettingsCategoryGroup.ONLINE.tint
     else -> SettingsGroupTint.SECONDARY
+}
+
+@Immutable
+data class SettingsDirectoryRowState(
+    val enabled: Boolean = true,
+    val description: String? = null,
+)
+
+internal fun LazyListScope.settingsDirectory(
+    providers: ProviderEnvironment,
+    rowState: (SettingsCategory) -> SettingsDirectoryRowState,
+    onOpenCategory: (SettingsCategory) -> Unit,
+) {
+    SettingsCategoryGroup.entries.forEach { group ->
+        group.members.filter { it.isAvailable(providers) }.forEach { category ->
+            item(key = category.title, contentType = "settings-directory-row") {
+                val onSectionOpened = LocalSettingsSectionTelemetry.current
+                val state = rowState(category)
+                InamiSettingsCategoryRow(
+                    category = category,
+                    enabled = state.enabled,
+                    description = state.description,
+                    onClick = {
+                        onSectionOpened(category.title)
+                        onOpenCategory(category)
+                    },
+                )
+            }
+        }
+    }
 }
 
 private val GroupOuterCorner = 28.dp

@@ -22,13 +22,13 @@ enum class SettingsCategory(
         title = "Home",
         description = "Sections and suggestions",
     ),
+    COLLECTIONS(
+        title = "Collections",
+        description = "Album, artist and playlist page layouts",
+    ),
     WIDGETS(
         title = "Widgets",
         description = "Music widgets for your home screen",
-    ),
-    NOTIFICATIONS(
-        title = "Notifications",
-        description = "Status bar icon and notification buttons",
     ),
     PLAYBACK(
         title = "Playback",
@@ -42,21 +42,21 @@ enum class SettingsCategory(
         title = "Lyrics",
         description = "Look, timing, sources and translation",
     ),
-    AMBIENCE(
-        title = "Ambience",
-        description = "Background sounds",
-    ),
     EXTERNAL_AUDIO(
         title = "Audio output",
         description = "Bluetooth, DACs, Dolby Atmos and bit-perfect playback",
+    ),
+    AMBIENCE(
+        title = "Ambience",
+        description = "Background sounds",
     ),
     LIBRARY(
         title = "Library",
         description = "Folders, duplicates, playlists and cleanup",
     ),
-    COLLECTIONS(
-        title = "Collections",
-        description = "Album, artist and playlist page layouts",
+    DOWNLOADS(
+        title = "Downloads",
+        description = "Folder, source and automatic downloads",
     ),
     METADATA(
         title = "Metadata",
@@ -78,10 +78,6 @@ enum class SettingsCategory(
         title = "Soulseek",
         description = "Sharing, shared songs, messages and rooms",
     ),
-    DOWNLOADS(
-        title = "Downloads",
-        description = "Folder, source and automatic downloads",
-    ),
     LAST_FM(
         title = "Last.fm",
         description = "Scrobbling, history and profile",
@@ -89,6 +85,10 @@ enum class SettingsCategory(
     DISCORD(
         title = "Discord",
         description = "Show what you're listening to on your profile",
+    ),
+    NOTIFICATIONS(
+        title = "Notifications",
+        description = "Status bar icon and notification buttons",
     ),
     NETWORKING(
         title = "Data & offline",
