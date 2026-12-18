@@ -3,11 +3,14 @@ package com.tanos.inami.feature.shell.settings
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
@@ -55,6 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiMotion
@@ -153,11 +158,20 @@ data class SettingsDirectoryRowState(
 
 internal fun LazyListScope.settingsDirectory(
     providers: ProviderEnvironment,
+    selected: SettingsCategory?,
     rowState: (SettingsCategory) -> SettingsDirectoryRowState,
     onOpenCategory: (SettingsCategory) -> Unit,
 ) {
     SettingsCategoryGroup.entries.forEach { group ->
-        group.members.filter { it.isAvailable(providers) }.forEach { category ->
+        val members = group.members.filter { it.isAvailable(providers) }
+        if (members.isEmpty()) return@forEach
+        item(key = "gap-${group.name}", contentType = "settings-directory-gap") {
+            Spacer(Modifier.height(GroupGap))
+        }
+        stickyHeader(key = "header-${group.name}", contentType = "settings-directory-header") {
+            SettingsDirectoryHeader(group)
+        }
+        members.forEach { category ->
             item(key = category.title, contentType = "settings-directory-row") {
                 val onSectionOpened = LocalSettingsSectionTelemetry.current
                 val state = rowState(category)
@@ -165,6 +179,7 @@ internal fun LazyListScope.settingsDirectory(
                     category = category,
                     enabled = state.enabled,
                     description = state.description,
+                    selected = category == selected,
                     onClick = {
                         onSectionOpened(category.title)
                         onOpenCategory(category)
@@ -175,6 +190,26 @@ internal fun LazyListScope.settingsDirectory(
     }
 }
 
+@Composable
+private fun SettingsDirectoryHeader(group: SettingsCategoryGroup) {
+    val colors = MaterialTheme.colorScheme
+    Text(
+        text = group.title,
+        style = MaterialTheme.typography.titleSmallEmphasized,
+        color = when (group.tint) {
+            SettingsGroupTint.PRIMARY -> colors.primary
+            SettingsGroupTint.TERTIARY -> colors.tertiary
+            SettingsGroupTint.SECONDARY -> colors.secondary
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(colors.surface)
+            .padding(start = 8.dp, top = 8.dp, bottom = 10.dp)
+            .semantics { heading() },
+    )
+}
+
+private val GroupGap = 24.dp
 private val GroupOuterCorner = 28.dp
 private val GroupInnerCorner = 4.dp
 private val PressedInnerCorner = 20.dp
@@ -212,15 +247,7 @@ fun InamiSettingsCategoryRow(
     }
     val contentAlpha = if (enabled) 1f else SettingsDisabledAlpha
 
-    Column(Modifier.fillMaxWidth().padding(top = if (isFirst) 0.dp else GroupItemGap)) {
-        if (isFirst && group != null) {
-            Text(
-                text = group.title,
-                style = MaterialTheme.typography.titleSmallEmphasized,
-                color = colors.primary,
-                modifier = Modifier.padding(start = 8.dp, top = 24.dp, bottom = 10.dp),
-            )
-        }
+    Box(Modifier.fillMaxWidth().padding(top = if (isFirst) 0.dp else GroupItemGap)) {
         Surface(
             onClick = {
                 haptic.screenTransition()

@@ -590,7 +590,7 @@ fun SettingsScreen(
                             .nestedScroll(pullSearch)
                             .padding(contentPadding)
                             .padding(horizontal = 16.dp)
-                            .scrollTopFade(paneListState),
+                            .then(if (visibleCategory == null) Modifier else Modifier.scrollTopFade(paneListState)),
                         contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp),
                         verticalArrangement = Arrangement.spacedBy(if (visibleCategory == null) 0.dp else 16.dp),
                     ) {
@@ -634,7 +634,17 @@ fun SettingsScreen(
                             }
                             settingsDirectory(
                                 providers = providers,
-                                rowState = { directoryRowState(it, settings) },
+                                selected = selectedCategory.takeIf { allowTwoPane },
+                                rowState = {
+                                    directoryRowState(
+                                        category = it,
+                                        settings = settings,
+                                        profile = profile,
+                                        downloadItems = downloadItems,
+                                        youtubeMusicConnection = youtubeMusicConnection,
+                                        sleepTimerState = sleepTimerState,
+                                    )
+                                },
                                 onOpenCategory = { onSelectCategory(it, null) },
                             )
                         }
@@ -1696,14 +1706,53 @@ private fun LazyListScope.settingsSection(
     }
 }
 
-private fun directoryRowState(category: SettingsCategory, settings: AppSettings): SettingsDirectoryRowState =
-    when {
-        category == SettingsCategory.YOUTUBE_MUSIC && !settings.streamingEnabled -> SettingsDirectoryRowState(
+private fun directoryRowState(
+    category: SettingsCategory,
+    settings: AppSettings,
+    profile: ProfileUiState,
+    downloadItems: List<DownloadItem>,
+    youtubeMusicConnection: YouTubeMusicConnection,
+    sleepTimerState: SleepTimerState,
+): SettingsDirectoryRowState = when (category) {
+    SettingsCategory.YOUTUBE_MUSIC -> when {
+        !settings.streamingEnabled -> SettingsDirectoryRowState(
             enabled = false,
             description = "Turn on YouTube in Music sources first",
         )
+        youtubeMusicConnection is YouTubeMusicConnection.Connected -> {
+            val playlists = youtubeMusicConnection.library.playlists.size
+            SettingsDirectoryRowState(
+                description = "Signed in · $playlists ${if (playlists == 1) "playlist" else "playlists"}",
+            )
+        }
+        youtubeMusicConnection is YouTubeMusicConnection.Error ->
+            SettingsDirectoryRowState(description = "Sign-in needs attention")
         else -> SettingsDirectoryRowState()
     }
+    SettingsCategory.LAST_FM -> SettingsDirectoryRowState(
+        description = when {
+            !profile.isLoggedIn || profile.username.isBlank() -> null
+            settings.scrobblingEnabled -> "Scrobbling as ${profile.username}"
+            else -> "Signed in as ${profile.username} · scrobbling off"
+        },
+    )
+    SettingsCategory.DOWNLOADS -> {
+        val active = downloadItems.activeDownloads().size
+        SettingsDirectoryRowState(description = if (active > 0) "$active in progress" else null)
+    }
+    SettingsCategory.PLAYBACK -> SettingsDirectoryRowState(
+        description = when (sleepTimerState) {
+            is SleepTimerState.Running -> "Sleep timer is running"
+            is SleepTimerState.Paused -> "Sleep timer is paused"
+            SleepTimerState.EndOfTrack -> "Sleep timer stops after this song"
+            SleepTimerState.Inactive -> null
+        },
+    )
+    SettingsCategory.NETWORKING -> SettingsDirectoryRowState(
+        description = if (settings.networking.offlineMode) "Offline mode is on" else null,
+    )
+    else -> SettingsDirectoryRowState()
+}
 
 private fun rootSettingsWarning(settings: AppSettings): Pair<String, String>? {
     val enricherCustomized = settings.metadataEnricherOptions.isNotEmpty()
