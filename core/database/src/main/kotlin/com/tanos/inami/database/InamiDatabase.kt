@@ -90,6 +90,7 @@ abstract class InamiDatabase : RoomDatabase() {
     abstract fun smartPlaylistDao(): SmartPlaylistDao
     abstract fun playStatsDao(): PlayStatsDao
     abstract fun recapDao(): RecapDao
+    abstract fun recapInsightsDao(): RecapInsightsDao
     abstract fun smartShuffleDao(): SmartShuffleDao
     abstract fun listeningHabitsDao(): ListeningHabitsDao
     abstract fun commentDao(): CommentDao

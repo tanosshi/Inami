@@ -20,6 +20,10 @@ interface TelemetryRepository {
     /** Logged occurrences and summed values per (category, key) since [sinceMs]. */
     suspend fun totalsSince(sinceMs: Long, categories: Set<String>): List<TelemetryTotal> = emptyList()
 
+    suspend fun totalsBetween(sinceMs: Long, untilMs: Long, categories: Set<String>): List<TelemetryTotal> = emptyList()
+
+    suspend fun oldestEventAtMs(): Long? = null
+
     /** Start times of logged rows since [sinceMs] whose key starts with [keyPrefix], oldest first. */
     suspend fun timesSince(sinceMs: Long, category: String, keyPrefix: String = ""): List<Long> = emptyList()
 

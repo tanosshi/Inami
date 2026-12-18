@@ -362,6 +362,14 @@ class TelemetryRepositoryImpl @Inject constructor(
             dao.totalsSince(sinceMs, categories.toList()).map { TelemetryTotal(it.category, it.key, it.count, it.value) }
         }
 
+    override suspend fun totalsBetween(sinceMs: Long, untilMs: Long, categories: Set<String>): List<TelemetryTotal> =
+        withContext(ioDispatcher) {
+            flush()
+            dao.totalsBetween(sinceMs, untilMs, categories.toList()).map { TelemetryTotal(it.category, it.key, it.count, it.value) }
+        }
+
+    override suspend fun oldestEventAtMs(): Long? = withContext(ioDispatcher) { dao.oldestEventAtMs() }
+
     override suspend fun timesSince(sinceMs: Long, category: String, keyPrefix: String): List<Long> =
         withContext(ioDispatcher) {
             flush()

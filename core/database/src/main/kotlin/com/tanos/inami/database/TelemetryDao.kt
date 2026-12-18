@@ -171,6 +171,12 @@ interface TelemetryDao {
     suspend fun totalsSince(sinceMs: Long, categories: List<String>): List<TelemetryTotalRow>
 
     @Query(
+        "SELECT category, `key`, SUM(count) AS count, SUM(value) AS value FROM telemetry_events " +
+            "WHERE atMs >= :sinceMs AND atMs < :untilMs AND category IN (:categories) GROUP BY category, `key`",
+    )
+    suspend fun totalsBetween(sinceMs: Long, untilMs: Long, categories: List<String>): List<TelemetryTotalRow>
+
+    @Query(
         "SELECT atMs, `key`, count, value FROM telemetry_events WHERE atMs >= :sinceMs AND category = :category " +
             "AND substr(`key`, 1, length(:keyPrefix)) = :keyPrefix ORDER BY atMs",
     )

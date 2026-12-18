@@ -137,6 +137,8 @@ import com.tanos.inami.data.impl.AutoPlaylistRepositoryImpl
 import com.tanos.inami.data.impl.OnlineMixRepositoryImpl
 
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
+import com.tanos.inami.data.recap.RecapRepositoryImpl
+import com.tanos.inami.data.RecapRepository
 
 import com.tanos.inami.data.impl.SearchHistoryRepositoryImpl
 
@@ -390,6 +392,9 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindPlayStatsRepository(impl: PlayStatsRepositoryImpl): PlayStatsRepository
+
+    @Binds @Singleton
+    fun bindRecapRepository(impl: RecapRepositoryImpl): RecapRepository
 
 
 

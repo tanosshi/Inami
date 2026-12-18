@@ -20,6 +20,7 @@ import com.tanos.inami.database.MetadataCacheDao
 import com.tanos.inami.database.PlayStatsDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.RecapDao
+import com.tanos.inami.database.RecapInsightsDao
 import com.tanos.inami.database.PlaylistDao
 import com.tanos.inami.database.SmartPlaylistDao
 import com.tanos.inami.database.SmartShuffleDao
@@ -62,6 +63,8 @@ object DatabaseModule {
     @Provides fun providePlayStatsDao(db: InamiDatabase): PlayStatsDao = db.playStatsDao()
 
     @Provides fun provideRecapDao(db: InamiDatabase): RecapDao = db.recapDao()
+
+    @Provides fun provideRecapInsightsDao(db: InamiDatabase): RecapInsightsDao = db.recapInsightsDao()
 
     @Provides fun provideSmartShuffleDao(db: InamiDatabase): SmartShuffleDao = db.smartShuffleDao()
     @Provides fun provideListeningHabitsDao(db: InamiDatabase): ListeningHabitsDao = db.listeningHabitsDao()
