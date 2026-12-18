@@ -692,6 +692,13 @@ private val baseSettingsSearchAliases: Map<SettingsSearchId, List<String>> = map
         "automatically accept pairing requests",
         "security for new devices",
     ),
+    SettingsSearchId.DISCORD_STATUS to listOf(
+        "discord rich presence",
+        "discord rpc",
+        "listening to on discord",
+        "discord activity status",
+        "connect discord account",
+    ),
     SettingsSearchId.TAILDRIVE to listOf(
         "tailscale drive webdav music share",
         "play music from my nas or computer",
@@ -1431,6 +1438,12 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "what inami tuned on its own",
         "automatic tuning log",
         "smart adjustments list",
+    ),
+    SettingsSearchId.DISCORD_STATUS to listOf(
+        "show friends what song i am playing",
+        "share now playing on my profile",
+        "song cover on discord status",
+        "stop discord showing my music",
     ),
     SettingsSearchId.TAILDRIVE to listOf(
         "stream songs over vpn from home server",

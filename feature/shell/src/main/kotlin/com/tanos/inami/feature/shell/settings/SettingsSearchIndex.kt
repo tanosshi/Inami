@@ -118,6 +118,7 @@ internal enum class SettingsSearchId {
     NAVIGATION_LAYOUT,
     BOTTOM_BAR_STYLE,
     SETUP_GUIDE,
+    DISCORD_STATUS,
 }
 
 internal data class SettingsSearchEntry(
@@ -793,6 +794,12 @@ internal val settingsSearchEntries = listOf(
         "Library",
         TaildriveSearchTitle,
         "Stream or save music shared over Tailscale, and choose what tapping a song does.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.DISCORD_STATUS,
+        "Discord",
+        DiscordSearchTitle,
+        "Show \"Listening to\" the artist, the song and its cover on your Discord profile.",
     ),
     SettingsSearchEntry(
         SettingsSearchId.PLAYLIST_PAGE_STYLE,

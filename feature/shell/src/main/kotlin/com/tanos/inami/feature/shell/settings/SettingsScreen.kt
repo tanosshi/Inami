@@ -1316,6 +1316,10 @@ fun SettingsScreen(
         )
     }
 
+    settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Discord") {
+        DiscordSettingsContent(onOpenCoverSources = onOpenEnricherSettings)
+    }
+
     settingsSection(providers = providers, visibleCategory = visibleCategory, onOpenCategory = onSelectCategory, title = "Data & offline") {
         SwitchRow(
             title = "Offline mode",

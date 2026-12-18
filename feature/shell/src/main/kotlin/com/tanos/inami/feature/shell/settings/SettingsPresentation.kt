@@ -111,6 +111,7 @@ enum class SettingsCategoryGroup(
             SettingsCategory.SOULSEEK,
             SettingsCategory.DOWNLOADS,
             SettingsCategory.LAST_FM,
+            SettingsCategory.DISCORD,
         ),
     ),
     SYSTEM(
@@ -323,4 +324,5 @@ fun settingsCategoryIcon(category: SettingsCategory): ImageVector = when (catego
     SettingsCategory.DEVICE_CAPABILITIES -> Icons.Filled.Memory
     SettingsCategory.PLUGINS -> Icons.Filled.Extension
     SettingsCategory.METADATA_PROGRESS -> Icons.Filled.Sync
+    SettingsCategory.DISCORD -> DiscordLogo
 }

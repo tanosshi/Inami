@@ -86,6 +86,10 @@ enum class SettingsCategory(
         title = "Last.fm",
         description = "Scrobbling, history and profile",
     ),
+    DISCORD(
+        title = "Discord",
+        description = "Show what you're listening to on your profile",
+    ),
     NETWORKING(
         title = "Data & offline",
         description = "Offline mode, comments and preloading",
