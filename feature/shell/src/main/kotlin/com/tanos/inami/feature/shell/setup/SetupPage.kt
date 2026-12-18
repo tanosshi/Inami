@@ -1,10 +1,10 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.feature.shell.settings.LastFmLogo
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Celebration
 import androidx.compose.material.icons.rounded.Dashboard
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -19,7 +19,7 @@ internal enum class SetupPage(val shortTitle: String, val icon: ImageVector) {
     LIBRARY("Library", Icons.Rounded.LibraryMusic),
     IMPORT("Import", Icons.Rounded.SwapHoriz),
     ENGINES("Engines", Icons.Rounded.TravelExplore),
-    LAST_FM("Last.fm", Icons.Rounded.GraphicEq),
+    LAST_FM("Last.fm", LastFmLogo),
     PERSONALIZE("Personalize", Icons.Rounded.Palette),
     LAYOUT("Layout", Icons.Rounded.Dashboard),
     ENRICHER("Enricher", Icons.Rounded.AutoAwesome),

@@ -37,7 +37,6 @@ import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.HighQuality
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Inventory2
@@ -63,7 +62,6 @@ import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QueryStats
-import androidx.compose.material.icons.filled.Radio
 import androidx.compose.material.icons.filled.Recommend
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
@@ -71,7 +69,6 @@ import androidx.compose.material.icons.filled.SavedSearch
 import androidx.compose.material.icons.filled.SettingsRemote
 import androidx.compose.material.icons.filled.ShuffleOn
 import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SmartDisplay
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Speaker
 import androidx.compose.material.icons.filled.Speed
@@ -150,7 +147,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Use fallbacks" to { Icons.Filled.AltRoute },
     "Alternate YouTube client" to { Icons.Filled.ViewInAr },
     "YouTube Music search fallback" to { Icons.AutoMirrored.Filled.ManageSearch },
-    "SoundCloud fallback" to { Icons.Filled.Cloud },
+    "SoundCloud fallback" to { SoundCloudLogo },
     "Invidious fallback" to { Icons.Filled.Shield },
     "Parallel fallbacks" to { Icons.AutoMirrored.Filled.CallSplit },
     "yt-dlp nightly builds" to { Icons.Filled.NightsStay },
@@ -184,12 +181,12 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Autoplay online recommendations" to { Icons.Filled.Recommend },
     "Keep YouTube Music playlists offline" to { Icons.Filled.DownloadForOffline },
     "Keep YouTube Music likes offline" to { Icons.Filled.Favorite },
-    "Improve Song Radio with Last.fm" to { Icons.Filled.Radio },
-    "Last.fm scrobbling" to { Icons.Filled.History },
+    "Improve Song Radio with Last.fm" to { LastFmLogo },
+    "Last.fm scrobbling" to { LastFmLogo },
     "Profile picture in top bar" to { Icons.Filled.ManageAccounts },
-    "YouTube" to { Icons.Filled.SmartDisplay },
-    "SoundCloud" to { Icons.Filled.Cloud },
-    "Soulseek" to { Icons.Filled.Hub },
+    "YouTube" to { YouTubeLogo },
+    "SoundCloud" to { SoundCloudLogo },
+    "Soulseek" to { SoulseekLogo },
     "Offline mode" to { Icons.Filled.AirplanemodeActive },
     "Show missing album songs" to { Icons.Filled.LibraryAddCheck },
     "Automatic comment fetching" to { Icons.Filled.Forum },

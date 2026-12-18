@@ -106,22 +106,22 @@ private fun dataSourceCredits(
     translations: Set<TranslationProvider>,
 ): List<DataSourceCredit> = buildList {
     if (MetadataEnricherOption.TAGS_MUSICBRAINZ in options) {
-        add(DataSourceCredit("MusicBrainz", "Artist, album and recording data, CC0", "https://musicbrainz.org", Icons.Rounded.Sell))
+        add(DataSourceCredit("MusicBrainz", "Artist, album and recording data, CC0", "https://musicbrainz.org", MusicBrainzLogo))
     }
     if (MetadataEnricherOption.COVERS_COVER_ART_ARCHIVE in options) {
         add(DataSourceCredit("Cover Art Archive", "Album covers from MusicBrainz and the Internet Archive", "https://coverartarchive.org", Icons.Rounded.Album))
     }
     if (MetadataEnricherOption.ARTIST_IMAGES_WIKIMEDIA in options) {
-        add(DataSourceCredit("Wikidata", "Artist links, CC0", "https://www.wikidata.org", Icons.Rounded.Image))
+        add(DataSourceCredit("Wikidata", "Artist links, CC0", "https://www.wikidata.org", WikidataLogo))
     }
     if (MetadataEnricherOption.TAGS_DISCOGS in options) {
-        add(DataSourceCredit("Discogs", "Data provided by Discogs", "https://www.discogs.com", Icons.Rounded.Sell))
+        add(DataSourceCredit("Discogs", "Data provided by Discogs", "https://www.discogs.com", DiscogsLogo))
     }
     if (MetadataEnricherOption.COVERS_DEEZER in options || MetadataEnricherOption.ARTIST_IMAGES_DEEZER in options) {
-        add(DataSourceCredit("Deezer", "Album covers and artist photos", "https://www.deezer.com", Icons.Rounded.Image))
+        add(DataSourceCredit("Deezer", "Album covers and artist photos", "https://www.deezer.com", DeezerLogo))
     }
     if (MetadataEnricherOption.COVERS_ITUNES in options || MetadataEnricherOption.TAGS_ITUNES in options) {
-        add(DataSourceCredit("iTunes Search", "Covers and track details from Apple's catalog", "https://www.apple.com/itunes/", Icons.Rounded.Album))
+        add(DataSourceCredit("iTunes Search", "Covers and track details from Apple's catalog", "https://www.apple.com/itunes/", ITunesLogo))
     }
     if (MetadataEnricherOption.LYRICS_LRCLIB in options) {
         add(DataSourceCredit("LRCLIB", "Synced lyrics shared by its community", "https://lrclib.net", Icons.Rounded.Lyrics))

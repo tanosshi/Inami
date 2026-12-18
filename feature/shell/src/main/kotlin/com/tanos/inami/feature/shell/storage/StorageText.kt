@@ -1,19 +1,20 @@
 package com.tanos.inami.feature.shell.storage
 
+import com.tanos.inami.feature.shell.settings.LastFmLogo
+import com.tanos.inami.feature.shell.settings.SoulseekLogo
+import com.tanos.inami.feature.shell.settings.YouTubeLogo
 import android.content.Context
 import android.text.format.Formatter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Android
 import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.LinkOff
 import androidx.compose.material.icons.filled.PhotoLibrary
-import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Podcasts
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Stream
@@ -66,9 +67,9 @@ internal fun StorageArea.icon(): ImageVector = when (this) {
     StorageArea.SAVED_ARTWORK -> Icons.Filled.PhotoLibrary
     StorageArea.STREAM_CACHE -> Icons.Filled.Stream
     StorageArea.WAVEFORMS -> Icons.Filled.Waves
-    StorageArea.LAST_FM -> Icons.Filled.Podcasts
-    StorageArea.YOUTUBE -> Icons.Filled.PlayCircle
-    StorageArea.SOULSEEK -> Icons.Filled.CloudDownload
+    StorageArea.LAST_FM -> LastFmLogo
+    StorageArea.YOUTUBE -> YouTubeLogo
+    StorageArea.SOULSEEK -> SoulseekLogo
     StorageArea.TEMPORARY -> Icons.Filled.DeleteSweep
     StorageArea.CRASH_REPORTS -> Icons.Filled.BugReport
     StorageArea.OTHER -> Icons.Filled.Inventory2

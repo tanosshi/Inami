@@ -572,7 +572,7 @@ private fun PolicyChooser(draft: LinkDraft, onChange: (LinkDraft) -> Unit) {
             selected = draft.primary,
             onSelect = { onChange(draft.copy(primary = it)) },
             label = { if (it == CrossSyncPrimary.YOUTUBE_MUSIC) "YouTube Music" else "This device" },
-            icon = { if (it == CrossSyncPrimary.YOUTUBE_MUSIC) Icons.Rounded.Cloud else Icons.Rounded.PhoneAndroid },
+            icon = { if (it == CrossSyncPrimary.YOUTUBE_MUSIC) YouTubeMusicLogo else Icons.Rounded.PhoneAndroid },
             modifier = Modifier.fillMaxWidth(),
         )
         Text(

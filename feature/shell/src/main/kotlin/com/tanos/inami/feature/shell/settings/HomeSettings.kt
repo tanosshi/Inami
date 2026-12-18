@@ -96,7 +96,6 @@ import com.tanos.inami.model.HomeDataSource
 import com.tanos.inami.model.LibraryTab
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.SmartDisplay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -314,8 +313,8 @@ private fun HomeSourceRow(
 private val HomeDataSource.icon: ImageVector
     get() = when (this) {
         HomeDataSource.STREAMED -> Icons.Rounded.Cloud
-        HomeDataSource.LAST_FM -> Icons.Rounded.GraphicEq
-        HomeDataSource.YOUTUBE_MUSIC -> Icons.Rounded.SmartDisplay
+        HomeDataSource.LAST_FM -> LastFmLogo
+        HomeDataSource.YOUTUBE_MUSIC -> YouTubeMusicLogo
     }
 
 private fun sourceSubtitle(source: HomeDataSource, context: HomeSettingsContext, lastFmConnected: Boolean): String = when (source) {

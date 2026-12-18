@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.setup
 
+import com.tanos.inami.feature.shell.settings.YouTubeLogo
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -479,7 +480,7 @@ private fun ReceiptRow(receipt: ImportReceipt) {
         ReceiptKind.PLAYLISTS -> Icons.Rounded.LibraryMusic
         ReceiptKind.BACKUP -> Icons.Rounded.Restore
         ReceiptKind.EQUALIZER -> Icons.Rounded.GraphicEq
-        ReceiptKind.YOUTUBE -> Icons.Rounded.SmartDisplay
+        ReceiptKind.YOUTUBE -> YouTubeLogo
     }
     SetupNote(icon = icon, text = "${receipt.title}. ${receipt.detail}.", tone = MaterialTheme.colorScheme.secondaryContainer)
 }
