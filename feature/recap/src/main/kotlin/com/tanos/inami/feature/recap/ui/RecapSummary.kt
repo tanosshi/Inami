@@ -54,7 +54,13 @@ fun recapFacts(story: RecapStory, is24Hour: Boolean): List<Pair<String, String>>
         add("Active days" to RecapFormat.count(it.activeDays))
         if (it.longestStreak >= 3) add("Longest run" to RecapFormat.plural(it.longestStreak, "day", "days"))
     }
-    story.discoveries?.let { add("New artists" to RecapFormat.count(it.newArtistCount)) }
+    story.discoveries?.let {
+        add("New artists" to RecapFormat.count(it.newArtistCount))
+        if (it.newSongCount > 0) add("New songs" to RecapFormat.count(it.newSongCount))
+    }
+    story.completion?.let { add("Finished" to RecapFormat.percent(it.rate)) }
+    story.versusLastYear?.let { add("vs ${it.previousYear}" to RecapFormat.signedListening(it.differenceMs)) }
+    story.lastPlay?.let { add("Last song" to it.title) }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -70,7 +76,7 @@ fun SummaryChapter(
     val story = ready.deck.story
     val totals = story.recap.totals
     val haptic = LocalHapticController.current
-    val amount = RecapFormat.listening(totals.msPlayed)
+    val amount = RecapFormat.listening(story.listeningMs)
     val facts = remember(story, context.is24Hour) { recapFacts(story, context.is24Hour) }
     val head = rememberReveal(0)
     val card = rememberReveal(1)

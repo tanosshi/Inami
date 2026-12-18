@@ -147,6 +147,10 @@ fun DiscoveriesChapter(chapter: RecapChapter.Discoveries, year: Int) {
                 )
                 Spacer(Modifier.height(6.dp))
                 MonoLabel("Out of ${RecapFormat.count(found.artistCount)} you played in $year", tone.inkMuted)
+                if (found.newSongCount > 0) {
+                    Spacer(Modifier.height(4.dp))
+                    MonoLabel("Plus ${RecapFormat.plural(found.newSongCount, "song", "songs")} you finished for the first time", tone.inkMuted)
+                }
             }
             DiscoveryGrid(
                 filled = filled,
@@ -321,6 +325,7 @@ fun SourcesChapter(chapter: RecapChapter.Sources) {
         SourcePart("Streamed", sources.streamMs, tone.scheme.secondary),
         SourcePart("Other devices", sources.remoteMs, tone.ink),
         SourcePart("Outside your library", sources.outsideLibraryMs, tone.scheme.outline),
+        SourcePart("Other players", sources.elsewhereMs, tone.scheme.tertiary),
     ).filter { it.ms > 0 }
     val (yearUnits, unit) = RecapFormat.listeningUnits(chapter.yearMs)
     val units = RecapFormat.apportion(parts.map { it.ms }, yearUnits)
@@ -339,6 +344,7 @@ fun SourcesChapter(chapter: RecapChapter.Sources) {
                         "Your own files" -> if (parts.size == 1) "Every minute came from your own files." else "Mostly from your own files."
                         "Streamed" -> "Mostly streamed."
                         "Other devices" -> "Mostly from your other devices."
+                        "Other players" -> "Mostly away from Inami."
                         else -> "Mostly songs that are no longer in your library."
                     },
                     style = headlineStyle(36),
@@ -397,6 +403,9 @@ fun SourcesChapter(chapter: RecapChapter.Sources) {
                     },
                     tone.inkMuted,
                 )
+                if (sources.elsewhereMs > 0L) {
+                    MonoLabel("Other players: Last.fm scrobbles, timed by the gap to the next one", tone.inkMuted)
+                }
             }
         },
     )

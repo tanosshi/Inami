@@ -16,6 +16,13 @@ private const val RECAP_WINDOW = "p.playedAtSec BETWEEN :fromSec AND :toSec AND 
 private const val RECAP_ARTIST = "COALESCE(p.artist, s.artist)"
 private const val RECAP_TITLE = "COALESCE(p.title, s.title)"
 
+/** Starts that count: finished, or heard for at least five seconds. Shorter unfinished starts are accidental taps. */
+private const val RECAP_COUNTED = "(p.completed = 1 OR p.msPlayed >= 5000)"
+
+/** The same key `recap_song_stats.trackKey` is written with, built from a history row. */
+private const val RECAP_EVENT_KEY =
+    "lower(trim(COALESCE(p.artist, s.artist, ''))) || char(31) || lower(trim(COALESCE(p.title, s.title, '')))"
+
 /** Off-library streamed plays use ids at or below this (see `onlineSongId`); SAF library files sit just below zero. */
 private const val ONLINE_ID_CEILING = "-1000000000000"
 
@@ -30,6 +37,10 @@ data class RecapMomentRow(val songId: Long, val title: String, val artist: Strin
 data class RecapRepeatRow(val day: String, val songId: Long, val title: String, val artist: String, val plays: Int)
 
 data class RecapSourceRow(val kind: String, val msPlayed: Long)
+
+data class RecapCountedRow(val starts: Int, val plays: Int)
+
+data class RecapPlaySpanRow(val startSec: Long, val msPlayed: Long)
 
 data class RecapNewArtistRow(val name: String, val plays: Int, val msPlayed: Long, val firstPlayedSec: Long)
 
@@ -82,6 +93,25 @@ interface RecapInsightsDao {
     suspend fun firstListen(year: String, fromSec: Long, toSec: Long): RecapMomentRow?
 
     @Query(
+        "SELECT p.songId AS songId, $RECAP_TITLE AS title, $RECAP_ARTIST AS artist, p.playedAtSec AS playedAtSec " +
+            "FROM play_events p LEFT JOIN songs s ON s.id = p.songId " +
+            "WHERE $RECAP_WINDOW AND $RECAP_TITLE IS NOT NULL AND $RECAP_ARTIST IS NOT NULL " +
+            "AND (p.completed = 1 OR p.msPlayed >= 30000) " +
+            "ORDER BY p.playedAtSec DESC, p.id DESC LIMIT 1",
+    )
+    suspend fun lastListen(year: String, fromSec: Long, toSec: Long): RecapMomentRow?
+
+    @Query("SELECT COUNT(*) AS starts, COALESCE(SUM(p.completed), 0) AS plays FROM play_events p WHERE $RECAP_WINDOW AND $RECAP_COUNTED")
+    suspend fun countedStarts(year: String, fromSec: Long, toSec: Long): RecapCountedRow
+
+    /** Listening up to and including local day-of-year [throughDay], for comparing a year in progress with the same stretch of the one before. */
+    @Query(
+        "SELECT COALESCE(SUM(p.msPlayed), 0) FROM play_events p WHERE $RECAP_WINDOW " +
+            "AND CAST(strftime('%j', p.playedAtSec, 'unixepoch', 'localtime') AS INTEGER) <= :throughDay",
+    )
+    suspend fun listenedThrough(year: String, fromSec: Long, toSec: Long, throughDay: Int): Long
+
+    @Query(
         "SELECT strftime('%Y-%m-%d', p.playedAtSec, 'unixepoch', 'localtime') AS day, MAX(p.songId) AS songId, " +
             "MAX($RECAP_TITLE) AS title, MAX($RECAP_ARTIST) AS artist, COUNT(*) AS plays " +
             "FROM play_events p LEFT JOIN songs s ON s.id = p.songId " +
@@ -99,6 +129,13 @@ interface RecapInsightsDao {
             "FROM play_events p LEFT JOIN songs s ON s.id = p.songId WHERE $RECAP_WINDOW GROUP BY kind",
     )
     suspend fun sources(year: String, fromSec: Long, toSec: Long): List<RecapSourceRow>
+
+    /** Every play on this phone in an exact window, oldest first, so scrobbles it already made can be matched. */
+    @Query(
+        "SELECT playedAtSec AS startSec, msPlayed FROM play_events " +
+            "WHERE playedAtSec BETWEEN :fromSec AND :toSec ORDER BY playedAtSec",
+    )
+    suspend fun playSpans(fromSec: Long, toSec: Long): List<RecapPlaySpanRow>
 
     @Query("SELECT MIN(playedAtSec) FROM play_events")
     suspend fun firstEverPlaySec(): Long?
@@ -127,11 +164,25 @@ interface RecapInsightsDao {
     )
     suspend fun artistSongs(year: Int, artist: String): List<RecapSongStatEntity>
 
+    /** Songs started often but mostly left unfinished, counting only starts past the five-second floor. */
     @Query(
-        "SELECT * FROM recap_song_stats WHERE year = :year AND starts >= :minStarts AND plays * 2 < starts " +
-            "ORDER BY starts DESC, msPlayed DESC LIMIT :limit",
+        "SELECT r.year, r.trackKey, r.songId, r.title, r.artist, r.album, r.durationMs, c.counted AS starts, " +
+            "c.done AS plays, r.skips, r.earlySkips, r.msPlayed, r.firstPlayedSec, r.lastPlayedSec, r.sourceUrl " +
+            "FROM recap_song_stats r JOIN (" +
+            "SELECT $RECAP_EVENT_KEY AS k, COUNT(*) AS counted, SUM(p.completed) AS done " +
+            "FROM play_events p LEFT JOIN songs s ON s.id = p.songId " +
+            "WHERE $RECAP_WINDOW AND $RECAP_COUNTED GROUP BY k" +
+            ") c ON c.k = r.trackKey " +
+            "WHERE r.year = CAST(:year AS INTEGER) AND c.counted >= :minStarts AND c.done * 2 < c.counted " +
+            "ORDER BY c.counted DESC, r.msPlayed DESC LIMIT :limit",
     )
-    suspend fun almostMadeIt(year: Int, minStarts: Int, limit: Int): List<RecapSongStatEntity>
+    suspend fun almostMadeIt(year: String, fromSec: Long, toSec: Long, minStarts: Int, limit: Int): List<RecapSongStatEntity>
+
+    @Query(
+        "SELECT COUNT(*) FROM recap_song_stats r WHERE r.year = :year AND r.plays > 0 AND r.trackKey NOT IN " +
+            "(SELECT trackKey FROM recap_song_stats WHERE year < :year)",
+    )
+    suspend fun newTrackCount(year: Int): Int
 
     @Query("SELECT id, artworkUri FROM songs WHERE id IN (:ids) AND artworkUri IS NOT NULL AND artworkUri <> ''")
     suspend fun songArtwork(ids: List<Long>): List<RecapSongArtworkRow>

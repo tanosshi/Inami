@@ -101,7 +101,7 @@ fun RecapPoster(
 ) {
     val scheme = tone.scheme
     val totals = story.recap.totals
-    val amount = RecapFormat.listening(totals.msPlayed)
+    val amount = RecapFormat.listening(story.listeningMs)
     val square = format == PosterFormat.SQUARE
     val artistLimit = when {
         square -> if (includeSongs) 1 else 2

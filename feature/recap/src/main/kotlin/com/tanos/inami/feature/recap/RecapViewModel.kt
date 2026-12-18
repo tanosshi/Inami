@@ -108,7 +108,7 @@ class RecapViewModel @Inject constructor(
                     val tones = withContext(Dispatchers.Default) { recapTones(seed) }
                     val start = if (!fromStart && seenStore.seen(year)) deck.chapters.lastIndex else 0
                     val totals = story.recap.totals
-                    RecapUiState.Ready(deck, years, tones, start, RecapFormat.serial(year, totals.plays, totals.msPlayed))
+                    RecapUiState.Ready(deck, years, tones, start, RecapFormat.serial(year, totals.plays, story.listeningMs))
                 }
             } catch (cancel: CancellationException) {
                 throw cancel

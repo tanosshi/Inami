@@ -39,6 +39,25 @@ object RecapFormat {
 
     fun fullDays(ms: Long): Float = ms / (24f * HOUR_MS)
 
+    /** "+12 h" or "−3 h" for the summary's year-over-year fact. */
+    fun signedListening(ms: Long): String = when {
+        kotlin.math.abs(ms) < MINUTE_MS -> "Same"
+        ms > 0 -> "+${hoursShort(ms)}"
+        else -> "−${hoursShort(-ms)}"
+    }
+
+    /** "On this phone, 12 hours more than in 2025 by this point." Elsewhere scrobbles are left out on both sides. */
+    fun versusLastYear(versus: com.tanos.inami.model.RecapYearOverYear): String {
+        val diff = versus.differenceMs
+        val stretch = if (versus.sameStretch) " by this point" else ""
+        val share = if (versus.previousYearMs > 0) kotlin.math.abs(diff).toFloat() / versus.previousYearMs else 0f
+        return when {
+            kotlin.math.abs(diff) < HOUR_MS || share < 0.02f -> "About the same as ${versus.previousYear}$stretch."
+            diff > 0 -> "${listeningText(diff)} more than ${versus.previousYear}$stretch."
+            else -> "${listeningText(-diff)} less than ${versus.previousYear}$stretch."
+        }
+    }
+
     fun percent(share: Float): String = "${(share * 100f).roundToInt().coerceIn(0, 100)}%"
 
     fun day(epochDay: Long): String = LocalDate.ofEpochDay(epochDay).format(DateTimeFormatter.ofPattern("d MMMM", CopyLocale))

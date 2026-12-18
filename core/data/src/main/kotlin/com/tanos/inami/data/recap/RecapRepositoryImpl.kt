@@ -15,11 +15,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class RecapRepositoryImpl @Inject constructor(
+internal class RecapRepositoryImpl @Inject constructor(
     playStats: PlayStatsRepository,
     insights: RecapInsightsDao,
     telemetry: TelemetryRepository,
     settings: SettingsRepository,
+    scrobbleTime: RecapScrobbleTime,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : RecapRepository {
 
@@ -28,6 +29,7 @@ class RecapRepositoryImpl @Inject constructor(
         insights = insights,
         telemetry = telemetry,
         telemetryEnabled = { settings.observeSettings().first().telemetryEnabled },
+        elsewhere = scrobbleTime::elsewhere,
     )
 
     override suspend fun years(): List<Int> = withContext(ioDispatcher) { builder.years() }

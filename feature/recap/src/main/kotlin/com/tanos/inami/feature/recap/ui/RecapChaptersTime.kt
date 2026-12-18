@@ -153,6 +153,23 @@ fun TimeChapter(chapter: RecapChapter.Time) {
                         modifier = Modifier.reveal(unit),
                     )
                 }
+                chapter.versusLastYear?.let { versus ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = RecapFormat.versusLastYear(versus),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = tone.ink,
+                        modifier = Modifier.reveal(unit),
+                    )
+                }
+                if (chapter.elsewhereMs > 0L) {
+                    Spacer(Modifier.height(8.dp))
+                    MonoLabel(
+                        "Includes ${RecapFormat.listeningText(chapter.elsewhereMs)} scrobbled from other players",
+                        tone.inkMuted,
+                        modifier = Modifier.reveal(unit),
+                    )
+                }
             }
         },
         bottom = {
@@ -177,8 +194,8 @@ fun TimeChapter(chapter: RecapChapter.Time) {
                     modifier = Modifier.weight(1f),
                 )
                 TimeTile(
-                    value = RecapFormat.count(chapter.plays),
-                    label = "finished",
+                    value = chapter.completion?.let { RecapFormat.percent(it.rate) } ?: RecapFormat.count(chapter.plays),
+                    label = if (chapter.completion != null) "finished" else "plays",
                     color = scheme.surfaceContainerHigh,
                     ink = scheme.onSurface,
                     shape = RectangleShape,
@@ -202,16 +219,22 @@ fun TimeChapter(chapter: RecapChapter.Time) {
                     order = 4,
                 )
             }
-            chapter.firstPlay?.let { firstPlay ->
+            val moments = listOfNotNull(
+                chapter.firstPlay?.let { "First song of the year" to it },
+                chapter.lastPlay?.let { "And the last" to it },
+            )
+            if (moments.isNotEmpty()) {
                 Column(Modifier.reveal(first), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     HorizontalDivider(color = scheme.outlineVariant)
-                    MonoLabel("First song of the year", tone.inkMuted)
-                    Text(
-                        text = "“${firstPlay.title}” by ${firstPlay.artist}, " +
-                            "${RecapFormat.daySec(firstPlay.playedAtSec)} at ${RecapFormat.clock(firstPlay.playedAtSec, context.is24Hour)}.",
-                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerif, fontStyle = FontStyle.Italic),
-                        color = tone.ink,
-                    )
+                    moments.forEach { (label, moment) ->
+                        MonoLabel(label, tone.inkMuted)
+                        Text(
+                            text = "“${moment.title}” by ${moment.artist}, " +
+                                "${RecapFormat.daySec(moment.playedAtSec)} at ${RecapFormat.clock(moment.playedAtSec, context.is24Hour)}.",
+                            style = MaterialTheme.typography.titleLarge.copy(fontFamily = EditorialSerif, fontStyle = FontStyle.Italic),
+                            color = tone.ink,
+                        )
+                    }
                 }
             }
         },

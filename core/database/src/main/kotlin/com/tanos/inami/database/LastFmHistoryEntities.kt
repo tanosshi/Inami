@@ -159,3 +159,5 @@ data class MusicMercyStateEntity(
     val aggregateVersion: Int,
     val generatedAtEpochMs: Long,
 )
+
+data class LastFmScrobbleTimeRow(val eventKey: String, val timestampEpochSec: Long)

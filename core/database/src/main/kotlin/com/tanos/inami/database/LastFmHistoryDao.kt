@@ -70,6 +70,14 @@ interface LastFmHistoryDao {
 
     @Query(
         """
+        SELECT eventKey, timestampEpochSec FROM lastfm_history_staging
+        WHERE username = :username COLLATE NOCASE AND timestampEpochSec BETWEEN :fromSec AND :toSec
+        """,
+    )
+    suspend fun stagedScrobblesBetween(username: String, fromSec: Long, toSec: Long): List<LastFmScrobbleTimeRow>
+
+    @Query(
+        """
         DELETE FROM lastfm_history_staging
         WHERE rowid IN (
             SELECT rowid FROM lastfm_history_staging

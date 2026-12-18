@@ -10,8 +10,10 @@ import com.tanos.inami.database.RecapSongStatEntity
 import com.tanos.inami.model.AmbienceSound
 import com.tanos.inami.model.RecapArtistDetail
 import com.tanos.inami.model.RecapArtwork
+import com.tanos.inami.model.RecapCompletion
 import com.tanos.inami.model.RecapDays
 import com.tanos.inami.model.RecapDiscoveries
+import com.tanos.inami.model.RecapElsewhere
 import com.tanos.inami.model.RecapHabits
 import com.tanos.inami.model.RecapMoment
 import com.tanos.inami.model.RecapMonth
@@ -20,6 +22,7 @@ import com.tanos.inami.model.RecapRepeatDay
 import com.tanos.inami.model.RecapRhythm
 import com.tanos.inami.model.RecapSources
 import com.tanos.inami.model.RecapStory
+import com.tanos.inami.model.RecapYearOverYear
 import com.tanos.inami.model.YearRecap
 import com.tanos.inami.model.YearRecapSong
 import com.tanos.inami.model.recapKey
@@ -34,6 +37,7 @@ class RecapStoryBuilder(
     private val telemetryEnabled: suspend () -> Boolean,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val today: () -> LocalDate = { LocalDate.now(zone()) },
+    private val elsewhere: suspend (year: Int, zone: ZoneId) -> RecapElsewhere? = { _, _ -> null },
 ) {
 
     suspend fun years(): List<Int> = playStats.recapYears()
@@ -57,11 +61,19 @@ class RecapStoryBuilder(
         val repeat = insights.mostRepeatedDay(yearText, fromSec, toSec)
             ?.takeIf { it.plays >= MIN_REPEAT_PLAYS }
             ?.let { RecapRepeatDay(it.songId, it.title, it.artist, LocalDate.parse(it.day).toEpochDay(), it.plays) }
-        val almost = insights.almostMadeIt(year, MIN_ALMOST_STARTS, ALMOST_LIMIT).map { it.toRecapSong() }
+        val lastListen = if (inProgress) null else insights.lastListen(yearText, fromSec, toSec)
+            ?.let { RecapMoment(it.songId, it.title, it.artist, it.playedAtSec) }
+            ?.takeIf { it.playedAtSec != firstListen?.playedAtSec }
+        val completion = insights.countedStarts(yearText, fromSec, toSec)
+            .takeIf { it.starts >= MIN_COMPLETION_STARTS }
+            ?.let { RecapCompletion(it.starts, it.plays) }
+        val almost = insights.almostMadeIt(yearText, fromSec, toSec, MIN_ALMOST_STARTS, ALMOST_LIMIT).map { it.toRecapSong() }
         val topArtist = topArtist(year, recap, monthArtists)
         val discoveries = discoveries(year, recap)
         val telemetryTotals = coveredTelemetry(year, recap)
-        val sources = telemetryTotals?.let(::telemetrySources) ?: historySources(yearText, fromSec, toSec)
+        val scrobbled = elsewhere(year, zone())
+        val sources = (telemetryTotals?.let(::telemetrySources) ?: historySources(yearText, fromSec, toSec))
+            .copy(elsewhereMs = scrobbled?.ms ?: 0L)
 
         return RecapStory(
             year = year,
@@ -76,9 +88,13 @@ class RecapStoryBuilder(
             discoveries = discoveries,
             topArtist = topArtist,
             almostMadeIt = almost,
-            sources = sources?.takeIf { it.totalMs >= MIN_SOURCE_MS },
+            sources = sources.takeIf { it.totalMs >= MIN_SOURCE_MS },
             habits = telemetryTotals?.let(::habits)?.takeIf { !it.isEmpty },
-            artwork = artwork(year, recap, almost, firstListen, repeat, monthArtists, discoveries),
+            artwork = artwork(year, recap, almost, listOfNotNull(firstListen, lastListen), repeat, monthArtists, discoveries),
+            elsewhere = scrobbled,
+            lastPlay = lastListen,
+            completion = completion,
+            versusLastYear = yearOverYear(year, through, inProgress),
         )
     }
 
@@ -99,6 +115,23 @@ class RecapStoryBuilder(
         habits = null,
         artwork = RecapArtwork(),
     )
+
+    /** Needs history from the start of the previous year, or the comparison would credit the app's first months as growth. */
+    private suspend fun yearOverYear(year: Int, through: LocalDate, inProgress: Boolean): RecapYearOverYear? {
+        val previous = year - 1
+        val firstEver = insights.firstEverPlaySec() ?: return null
+        val previousStart = LocalDate.of(previous, 1, 1).atStartOfDay(zone()).toEpochSecond()
+        if (firstEver > previousStart + HISTORY_GRACE_SEC) return null
+        val throughDay = if (inProgress) through.dayOfYear else 366
+        fun window(of: Int) = LocalDate.of(of, 1, 1).atStartOfDay(ZoneOffset.UTC).toEpochSecond() - WINDOW_SLACK_SEC to
+            LocalDate.of(of + 1, 1, 1).atStartOfDay(ZoneOffset.UTC).toEpochSecond() + WINDOW_SLACK_SEC
+        val (thisFrom, thisTo) = window(year)
+        val (previousFrom, previousTo) = window(previous)
+        val previousMs = insights.listenedThrough(previous.toString(), previousFrom, previousTo, throughDay)
+        if (previousMs < MIN_YEAR_OVER_YEAR_MS) return null
+        val thisMs = insights.listenedThrough(year.toString(), thisFrom, thisTo, throughDay)
+        return RecapYearOverYear(previous, thisMs, previousMs, sameStretch = inProgress)
+    }
 
     private suspend fun rhythm(year: String, fromSec: Long, toSec: Long): RecapRhythm? {
         val hours = LongArray(24)
@@ -187,6 +220,7 @@ class RecapStoryBuilder(
             artistCount = recap.totals.artists,
             newSongShareOfTime = if (recap.totals.msPlayed > 0) newMs.toFloat() / recap.totals.msPlayed else 0f,
             newArtists = fresh.take(DISCOVERY_LIMIT).map { RecapNewArtist(it.name.trim(), it.plays, it.firstPlayedSec) },
+            newSongCount = insights.newTrackCount(year),
         )
     }
 
@@ -253,12 +287,12 @@ class RecapStoryBuilder(
         year: Int,
         recap: YearRecap,
         almost: List<YearRecapSong>,
-        first: RecapMoment?,
+        moments: List<RecapMoment>,
         repeat: RecapRepeatDay?,
         monthArtists: List<RecapMonthArtistRow>,
         discoveries: RecapDiscoveries?,
     ): RecapArtwork {
-        val songIds = (recap.topSongs + almost).map { it.songId } + listOfNotNull(first?.songId, repeat?.songId)
+        val songIds = (recap.topSongs + almost).map { it.songId } + moments.map { it.songId } + listOfNotNull(repeat?.songId)
         val songs = insights.songArtwork(songIds.distinct()).associate { it.id to it.artworkUri }
         val covers = insights.artistCovers(year).associate { recapKey(it.name) to it.artworkUri }
         val artists = covers.toMutableMap()
@@ -269,7 +303,7 @@ class RecapStoryBuilder(
         }
         val albums = insights.albumCovers(year).associate { recapKey(it.name) + '\u001f' + recapKey(it.artist) to it.artworkUri }
         val shown = (recap.topSongs + almost).associate { it.songId to (it.album to it.artist) } +
-            listOfNotNull(first?.let { it.songId to (null to it.artist) }, repeat?.let { it.songId to (null to it.artist) })
+            (moments.map { it.songId to (null to it.artist) } + listOfNotNull(repeat?.let { it.songId to (null to it.artist) }))
                 .filter { (id, _) -> recap.topSongs.none { it.songId == id } && almost.none { it.songId == id } }
         val fallbacks = shown.mapNotNull { (id, meta) ->
             val (album, artist) = meta
@@ -305,6 +339,9 @@ class RecapStoryBuilder(
         const val MAX_ARTIST_IMAGE_LOOKUPS = 400
         const val MIN_RHYTHM_MS = 30 * 60_000L
         const val MIN_SOURCE_MS = 60 * 60_000L
+        const val MIN_COMPLETION_STARTS = 20
+        const val MIN_YEAR_OVER_YEAR_MS = 60 * 60_000L
+        const val HISTORY_GRACE_SEC = 14L * 86_400L
         const val WINDOW_SLACK_SEC = 86_400L
 
         const val MIN_HISTORY_BEFORE_SEC = 90L * 86_400L

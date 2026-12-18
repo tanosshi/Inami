@@ -4,7 +4,9 @@ import com.tanos.inami.model.GenrePlayCount
 import com.tanos.inami.model.RecapArtistDetail
 import com.tanos.inami.model.RecapDays
 import com.tanos.inami.model.RecapDiscoveries
+import com.tanos.inami.model.RecapCompletion
 import com.tanos.inami.model.RecapMoment
+import com.tanos.inami.model.RecapYearOverYear
 import com.tanos.inami.model.RecapMonth
 import com.tanos.inami.model.RecapRepeatDay
 import com.tanos.inami.model.RecapSources
@@ -30,6 +32,10 @@ sealed interface RecapChapter {
         val artists: Int,
         val firstPlay: RecapMoment?,
         val days: RecapDays?,
+        val elsewhereMs: Long = 0L,
+        val lastPlay: RecapMoment? = null,
+        val completion: RecapCompletion? = null,
+        val versusLastYear: RecapYearOverYear? = null,
     ) : RecapChapter {
         override val label = "Time"
     }
@@ -114,7 +120,20 @@ object RecapDeckBuilder {
         val quiet = totals.plays < QUIET_PLAYS
         val chapters = buildList {
             add(RecapChapter.Opening(story.year, story.inProgress, through, quiet))
-            add(RecapChapter.Time(totals.msPlayed, totals.plays, totals.songs, totals.artists, story.firstPlay, story.days))
+            add(
+                RecapChapter.Time(
+                    msPlayed = story.listeningMs,
+                    plays = totals.plays,
+                    songs = totals.songs,
+                    artists = totals.artists,
+                    firstPlay = story.firstPlay,
+                    days = story.days,
+                    elsewhereMs = story.elsewhere?.ms ?: 0L,
+                    lastPlay = story.lastPlay,
+                    completion = story.completion,
+                    versusLastYear = story.versusLastYear,
+                ),
+            )
             if (!quiet) {
                 story.rhythm?.let { clock(it.hourMs, it.weekdayMs) }?.let(::add)
                 seasons(story.months)?.let(::add)
@@ -133,7 +152,7 @@ object RecapDeckBuilder {
                 story.almostMadeIt.takeIf { it.isNotEmpty() }?.let { add(RecapChapter.Almost(it)) }
                 story.discoveries?.let { add(RecapChapter.Discoveries(it)) }
                 collection(recap.topAlbums, recap.topGenres)?.let(::add)
-                story.sources?.let { add(RecapChapter.Sources(it, totals.msPlayed)) }
+                story.sources?.let { add(RecapChapter.Sources(it, story.listeningMs)) }
                 habitNotes(story).take(MAX_HABIT_NOTES).takeIf { it.isNotEmpty() }?.let { add(RecapChapter.Habits(it)) }
             }
             add(RecapChapter.Summary)
