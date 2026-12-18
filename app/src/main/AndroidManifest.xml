@@ -69,6 +69,21 @@
             </intent-filter>
         </activity>
 
+        <!-- Discord's sign-in returns here; the scheme is the redirect registered on Inami's Discord application. -->
+        <activity
+            android:name=".DiscordSignInActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="discord-1582198388365983876" />
+            </intent-filter>
+        </activity>
+
         <!-- Launcher icon x name variants; LauncherAliasSwitcher keeps exactly one enabled. -->
         <activity-alias
             android:name=".LauncherDefault"

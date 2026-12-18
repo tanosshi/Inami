@@ -66,6 +66,9 @@ class InamiApplication : Application(), Configuration.Provider {
     lateinit var playbackTelemetry: Lazy<PlaybackTelemetry>
 
     @Inject
+    lateinit var discordPresence: Lazy<com.tanos.inami.data.DiscordPresenceRepository>
+
+    @Inject
     lateinit var recyclingBin: Lazy<RecyclingBinRepository>
 
     @Inject
@@ -184,6 +187,9 @@ class InamiApplication : Application(), Configuration.Provider {
                     runStartupTask("Playback telemetry") {
                         playbackTelemetry.get().attach(applicationScope)
                     }
+                }
+                launch {
+                    runStartupTask("Discord status") { discordPresence.get().attach(applicationScope) }
                 }
                 // Graph construction (network client, Room, plugin store) stays off the main thread.
                 launch {
