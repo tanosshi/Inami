@@ -34,6 +34,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.navigation3.ui.NavDisplay
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import com.tanos.inami.feature.library.picker.FolderPickerScreen
+import com.tanos.inami.feature.library.insight.MusicInsightScreen
 import com.tanos.inami.feature.library.taildrive.TaildriveScreen
 import com.tanos.inami.feature.lyrics.LyricsRoute
 import com.tanos.inami.feature.profile.screen.CommentsScreen
@@ -482,6 +483,16 @@ fun InamiNavDisplay(
                     onOpenProperties = { backStack.add(SongProperties(it)) },
                 )
             }
+            entry<MusicInsight> {
+                MusicInsightScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    contentPadding = contentPadding,
+                    onOpenArtist = { backStack.add(ArtistDetail(it.toString())) },
+                    onOpenAlbum = { backStack.add(AlbumDetail(it.toString())) },
+                    onOpenPlaylist = { backStack.add(PlaylistDetail(it)) },
+                    onOpenHistory = { backStack.add(RecentlyPlayed) },
+                )
+            }
             entry<FolderPicker> {
                 FolderPickerScreen(onNavigateUp = { onNavigateBack() })
             }
@@ -492,6 +503,7 @@ fun InamiNavDisplay(
             entry<Settings> {
                 SettingsRoute(
                     contentPadding = contentPadding,
+                    onOpenMusicInsight = { backStack.add(MusicInsight) },
                     onOpenMetadataInspector = { backStack.add(MetadataInspector) },
                     onOpenEnricherSettings = { backStack.add(MetadataEnricherSettings) },
                     onOpenEqualizer = { backStack.add(EqualizerSettings) },
@@ -517,6 +529,7 @@ fun InamiNavDisplay(
                     contentPadding = contentPadding,
                     selectedCategory = key.category,
                     selectedSettingId = key.targetSettingId,
+                    onOpenMusicInsight = { backStack.add(MusicInsight) },
                     onNavigateUp = { onNavigateBack() },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
@@ -692,7 +705,7 @@ private fun ((NavKey) -> NavEntry<NavKey>).clearOfBottomChrome(bottom: Dp): (Nav
 
 private fun NavKey.padsItsOwnBottom(): Boolean = when (this) {
     Home, Tracks, Albums, Artists, Playlists, Folders, Genres, Favourites, Settings, NotificationStyle, Help,
-    YouTubeLogin, MostPlayed, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
+    YouTubeLogin, MostPlayed, MusicInsight, RecentlyPlayed, RecentlyAdded, OnThisDay, FavouritesDetail, GenresDetail,
     is SettingsCategoryDetail, is AlbumDetail, is ArtistDetail, is ArtistOnlineSongs, is ArtistLocalSongs,
     is PlaylistDetail, is PlaylistCrossSync, is OnlinePlaylistDetail, is SpotifyPlaylistOpen, is GenreDetail, is SongProperties,
     is OnlineSongProperties,

@@ -197,6 +197,7 @@ fun keyId(key: NavKey): String = when (key) {
         key.durationMs.toString(),
     ).joinToString("|") { encodeRoutePart(it) }.let { "onlineSongProps:$it" }
     MostPlayed -> "mostPlayed"
+    MusicInsight -> "musicInsight"
     RecentlyPlayed -> "recentlyPlayed"
     RecentlyAdded -> "recentlyAdded"
     OnThisDay -> "onThisDay"
@@ -324,6 +325,7 @@ fun resolveKey(id: String): NavKey? = when {
         }
     }
     id == "mostPlayed" -> MostPlayed
+    id == "musicInsight" -> MusicInsight
     id == "recentlyPlayed" -> RecentlyPlayed
     id == "recentlyAdded" -> RecentlyAdded
     id == "onThisDay" -> OnThisDay

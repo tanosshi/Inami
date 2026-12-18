@@ -1513,6 +1513,18 @@ private val logicalSettingsSearchAliases: Map<SettingsSearchId, List<String>> = 
         "material navigation bar",
         "liquid tab indicator",
     ),
+    SettingsSearchId.MUSIC_INSIGHT to listOf(
+        "stats",
+        "statistics",
+        "listening stats",
+        "listening time",
+        "top songs",
+        "top artists",
+        "top albums",
+        "streak",
+        "insights",
+        "how much did i listen",
+    ),
     SettingsSearchId.SETUP_GUIDE to listOf(
         "onboarding",
         "onboard",

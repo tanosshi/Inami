@@ -390,6 +390,7 @@ fun SettingsScreen(
     onOpenDebug: () -> Unit = {},
     onOpenPerfLab: () -> Unit = {},
     onOpenBpmPredictor: () -> Unit = {},
+    onOpenMusicInsight: () -> Unit = {},
     onOpenRecommendationAnalysis: () -> Unit = {},
     onOpenTelemetry: () -> Unit = {},
     onOpenSleepTimer: () -> Unit = {},
@@ -944,7 +945,6 @@ fun SettingsScreen(
             onClearLyricsIndex = onClearLyricsIndex,
             onExportSyncedLyrics = onExportSyncedLyrics,
             onCancelLyricsExport = onCancelLyricsExport,
-            onOpenTranslation = { onOpenCategory(SettingsCategory.TRANSLATION, null) },
         )
     }
 
@@ -973,6 +973,13 @@ fun SettingsScreen(
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Device capabilities") {}
 
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Library") {
+        SettingsSubheader("Your listening")
+        SettingsNavigationRow(
+            icon = settingsIconFor("Music Insight"),
+            title = "Music Insight",
+            subtitle = "Listening time, top songs, streaks and habits",
+            onClick = onOpenMusicInsight,
+        )
         SettingsSubheader("Folders")
         SettingsNavigationRow(
             icon = settingsIconFor("Music folders"),
@@ -1750,6 +1757,14 @@ private fun directoryRowState(
     )
     SettingsCategory.NETWORKING -> SettingsDirectoryRowState(
         description = if (settings.networking.offlineMode) "Offline mode is on" else null,
+    )
+    SettingsCategory.TRANSLATION -> SettingsDirectoryRowState(
+        description = when {
+            settings.networking.offlineMode -> "Off while offline mode is on"
+            !settings.networking.translationsEnabled -> "Off"
+            settings.autoTranslateLyrics -> "Translates lyrics automatically"
+            else -> null
+        },
     )
     else -> SettingsDirectoryRowState()
 }

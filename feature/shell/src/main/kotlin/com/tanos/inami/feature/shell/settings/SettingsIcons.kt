@@ -245,6 +245,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Notification style" to { Icons.Filled.Notifications },
     "Customize floating lyrics" to { Icons.Filled.PictureInPictureAlt },
     "Music folders" to { Icons.Filled.Folder },
+    "Music Insight" to { Icons.Filled.Insights },
     "Upgrade to lossless" to { Icons.Filled.HighQuality },
     "Lyrics providers" to { Icons.Filled.Source },
     "Export synced lyrics" to { Icons.Filled.IosShare },

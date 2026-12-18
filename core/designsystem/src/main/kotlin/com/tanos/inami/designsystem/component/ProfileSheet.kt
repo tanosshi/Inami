@@ -16,12 +16,13 @@ import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.icons.filled.Insights
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -46,6 +47,7 @@ fun ProfileSheetContent(
     onConfigure: () -> Unit = {},
     onSignIn: () -> Unit = {},
     onOpenLastFm: () -> Unit = {},
+    onOpenInsights: () -> Unit = {},
     lastFmEnabled: Boolean = true,
     additionalContent: @Composable ColumnScope.() -> Unit = {},
 ) {
@@ -139,7 +141,7 @@ fun ProfileSheetContent(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterHorizontally),
         ) {
-            OutlinedButton(onClick = { haptic.quickClick(); onConfigure() }, shape = MaterialTheme.shapes.extraLarge) {
+            OutlinedButton(onClick = { haptic.quickClick(); onConfigure() }, shapes = ButtonDefaults.shapes()) {
                 Icon(
                     imageVector = Icons.Filled.Settings,
                     contentDescription = null,
@@ -148,18 +150,17 @@ fun ProfileSheetContent(
                 Spacer(Modifier.width(8.dp))
                 Text("Configure")
             }
-            OutlinedButton(
-                onClick = { haptic.quickClick(); onOpenLastFm() },
-                enabled = state.isLoggedIn && state.username.isNotBlank(),
-                shape = MaterialTheme.shapes.extraLarge,
+            FilledTonalButton(
+                onClick = { haptic.quickClick(); onOpenInsights() },
+                shapes = ButtonDefaults.shapes(),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.OpenInNew,
+                    imageVector = Icons.Filled.Insights,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(Modifier.width(8.dp))
-                Text("Last.fm")
+                Text("Insights")
             }
         }
 

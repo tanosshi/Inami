@@ -157,6 +157,9 @@ data class OnlineSongProperties(
 data object MostPlayed : NavKey
 
 @Serializable
+data object MusicInsight : NavKey
+
+@Serializable
 data object RecentlyPlayed : NavKey
 
 @Serializable

@@ -141,6 +141,7 @@ import com.tanos.inami.feature.shell.settings.RecyclingBinScreen
 import com.tanos.inami.feature.shell.nav.EnrichmentProgress
 import com.tanos.inami.provider.ui.HigherQualitySongs
 import com.tanos.inami.feature.shell.nav.TaildriveBrowser
+import com.tanos.inami.feature.shell.nav.MusicInsight
 import com.tanos.inami.feature.shell.nav.ResolveProgress
 import com.tanos.inami.feature.shell.nav.TranslationProgress
 import com.tanos.inami.feature.shell.nav.AlbumDetail
@@ -685,6 +686,10 @@ private fun InamiShellContent(
                         uriHandler.openUri(url)
                     }
                 },
+                onOpenInsights = {
+                    showProfileSheet = false
+                    openProviderRoute(MusicInsight)
+                },
                 onConfigure = {
                     showProfileSheet = false
                     showSettings = true
@@ -858,6 +863,7 @@ private fun InamiShellContent(
                         showHeadGestures = true
                     },
                     onOpenBpmPredictor = { showBpmPredictor = true },
+                    onOpenMusicInsight = { openFromSettings(MusicInsight) },
                     onOpenRecommendationAnalysis = { showRecommendationAnalysis = true },
                     onOpenAudioIndex = { showAudioIndex = true },
                     onOpenTelemetry = { showTelemetry = true },

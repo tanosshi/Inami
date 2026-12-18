@@ -138,6 +138,8 @@ import com.tanos.inami.data.impl.OnlineMixRepositoryImpl
 
 import com.tanos.inami.data.impl.PlayStatsRepositoryImpl
 import com.tanos.inami.data.recap.RecapRepositoryImpl
+import com.tanos.inami.data.insight.MusicInsightRepositoryImpl
+import com.tanos.inami.data.MusicInsightRepository
 import com.tanos.inami.data.RecapRepository
 
 import com.tanos.inami.data.impl.SearchHistoryRepositoryImpl
@@ -395,6 +397,9 @@ internal interface DataModule {
 
     @Binds @Singleton
     fun bindRecapRepository(impl: RecapRepositoryImpl): RecapRepository
+
+    @Binds @Singleton
+    fun bindMusicInsightRepository(impl: MusicInsightRepositoryImpl): MusicInsightRepository
 
 
 

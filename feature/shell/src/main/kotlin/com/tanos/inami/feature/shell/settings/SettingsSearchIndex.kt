@@ -119,6 +119,7 @@ internal enum class SettingsSearchId {
     BOTTOM_BAR_STYLE,
     SETUP_GUIDE,
     DISCORD_STATUS,
+    MUSIC_INSIGHT,
 }
 
 internal data class SettingsSearchEntry(
@@ -836,6 +837,12 @@ internal val settingsSearchEntries = listOf(
         "About",
         "Setup guide",
         "Run the welcome setup again: library, import, providers, theme, layout and enrichment.",
+    ),
+    SettingsSearchEntry(
+        SettingsSearchId.MUSIC_INSIGHT,
+        "Library",
+        "Music Insight",
+        "Listening time, top songs, artists, albums and genres, streaks and habits for this week, month, year or all time.",
     ),
 )
 
