@@ -86,6 +86,10 @@ enum class SettingsCategory(
         title = "Discord",
         description = "Show what you're listening to on your profile",
     ),
+    TRANSLATION(
+        title = "Translation",
+        description = "Lyrics and comments, engines and language",
+    ),
     NOTIFICATIONS(
         title = "Notifications",
         description = "Status bar icon and notification buttons",
@@ -109,10 +113,6 @@ enum class SettingsCategory(
     ABOUT(
         title = "About",
         description = "Version, setup guide, updates and source code",
-    ),
-    TRANSLATION(
-        title = "Translation",
-        description = "Engines, language and auto-translate",
     ),
     CROSS_SYNCING(
         title = "Playlist sync",

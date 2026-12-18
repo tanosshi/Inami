@@ -116,6 +116,7 @@ enum class SettingsCategoryGroup(
             SettingsCategory.SOULSEEK,
             SettingsCategory.LAST_FM,
             SettingsCategory.DISCORD,
+            SettingsCategory.TRANSLATION,
         ),
     ),
     SYSTEM(
@@ -141,7 +142,6 @@ enum class SettingsCategoryGroup(
 }
 
 fun SettingsCategory.groupTint(): SettingsGroupTint = SettingsCategoryGroup.of(this)?.tint ?: when (this) {
-    SettingsCategory.TRANSLATION,
     SettingsCategory.HEAD_GESTURES,
     SettingsCategory.DEVICE_CAPABILITIES,
     -> SettingsCategoryGroup.LISTENING.tint

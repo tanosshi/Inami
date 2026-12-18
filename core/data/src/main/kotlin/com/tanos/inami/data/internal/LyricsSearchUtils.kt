@@ -1,129 +1,125 @@
 package com.tanos.inami.data.internal
 
-import com.tanos.inami.database.LyricsSearchIndexEntity
 import com.tanos.inami.model.Lyrics
 
 /**
- * Utility functions for fuzzy search on lyrics with typo tolerance and partial matching.
+ * Lyrics search matcher. Every query word must appear on the line as a whole word; only the word
+ * still being typed (the last one, 3+ chars) may match as a prefix, and only long words (5+ chars)
+ * tolerate a single typo. Lines that contain the query as a consecutive phrase rank above lines
+ * that merely contain all the words.
  */
 object LyricsSearchUtils {
 
     private val WORD_SPLIT = Regex("\\s+")
-    private val PUNCTUATION = Regex("[^a-z0-9']")
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}']")
 
-    fun tokenizeQuery(query: String): List<String> =
-        query.trim().lowercase()
-            .split(WORD_SPLIT)
-            .map { it.replace(PUNCTUATION, "") }
-            .filter { it.length >= 2 }
-            .distinct()
+    private const val MIN_PREFIX_LENGTH = 3
+    private const val MIN_TYPO_LENGTH = 5
+    private const val LONG_WORD_LENGTH = 8
+
+    enum class MatchQuality { TYPO, ALL_WORDS, PHRASE }
+
+    data class LineMatch(val line: String, val quality: MatchQuality)
+
+    private fun normalizeWord(raw: String): String =
+        raw.replace('\u2019', '\'').replace(NON_WORD, "").trim('\'')
+
+    private fun words(text: String): List<String> =
+        text.lowercase().split(WORD_SPLIT).map(::normalizeWord).filter { it.isNotEmpty() }
+
+    /** Ordered query terms, duplicates kept so phrase order survives. */
+    fun queryTerms(query: String): List<String> = words(query.trim())
 
     fun tokenizeLine(line: String): List<String> =
-        line.lowercase()
-            .split(WORD_SPLIT)
-            .map { it.replace(PUNCTUATION, "") }
-            .filter { it.length >= 2 }
-            .distinct()
+        words(line).filter { it.length >= 2 }.distinct()
 
-    fun collectIndexedLineMatches(
-        entries: List<LyricsSearchIndexEntity>,
-        queryWords: List<String>,
-    ): List<String> {
-        if (entries.isEmpty() || queryWords.isEmpty()) return emptyList()
-        return entries
-            .groupBy { it.lineNumber }
-            .values
-            .mapNotNull { lineEntries ->
-                val wordsInLine = lineEntries.map { it.word }.toSet()
-                if (queryWords.all(wordsInLine::contains)) {
-                    lineEntries.first().lineText
-                } else {
-                    null
-                }
+    fun findMatchingLines(lyrics: Lyrics, query: String): List<String> =
+        rankLines(lyricLines(lyrics), queryTerms(query)).map(LineMatch::line)
+
+    fun lyricLines(lyrics: Lyrics): List<String> = when (lyrics) {
+        is Lyrics.Synced -> lyrics.lines.map { it.text }
+        is Lyrics.Plain -> lyrics.text.lines()
+        else -> emptyList()
+    }.filter(String::isNotBlank)
+
+    /**
+     * Matches [lines] against [terms], best matches first. A phrase that wraps onto the next line
+     * still counts as a phrase match on the line it starts on.
+     */
+    fun rankLines(lines: List<String>, terms: List<String>): List<LineMatch> {
+        if (terms.isEmpty() || lines.isEmpty()) return emptyList()
+        val tokenized = lines.map(::words)
+        val matches = ArrayList<LineMatch>()
+        val seen = HashSet<String>()
+        tokenized.forEachIndexed { index, tokens ->
+            val wrapped = if (terms.size > 1) tokenized.getOrNull(index + 1) else null
+            val quality = matchLine(tokens, wrapped, terms) ?: return@forEachIndexed
+            val line = lines[index].trim()
+            if (seen.add(line)) matches += LineMatch(line, quality)
+        }
+        return matches.sortedByDescending(LineMatch::quality)
+    }
+
+    private fun matchLine(tokens: List<String>, next: List<String>?, terms: List<String>): MatchQuality? {
+        if (tokens.isEmpty()) return null
+        if (containsPhrase(tokens, terms)) return MatchQuality.PHRASE
+        if (next != null && containsPhrase(tokens + next, terms, mustCross = tokens.size)) return MatchQuality.PHRASE
+        var typos = 0
+        terms.forEachIndexed { index, term ->
+            val isLast = index == terms.lastIndex
+            when {
+                tokens.any { termMatches(it, term, isLast) } -> Unit
+                term.length >= MIN_TYPO_LENGTH && tokens.any { isTypoOf(it, term) } -> typos++
+                else -> return null
             }
-            .distinct()
-    }
-
-    fun matchesIndexedLine(wordsInLine: Collection<String>, queryWords: Collection<String>): Boolean =
-        queryWords.isNotEmpty() && queryWords.all(wordsInLine::contains)
-
-    /**
-     * Finds all lines in lyrics that match the query using fuzzy matching.
-     * Supports typos (Levenshtein distance) and partial word matches.
-     *
-     * @param lyrics The lyrics to search through
-     * @param query The search query
-     * @param maxEdits Maximum Levenshtein distance for typo tolerance (default: 2)
-     * @return List of matching lyric lines
-     */
-    fun findMatchingLines(lyrics: Lyrics, query: String, maxEdits: Int = 2): List<String> {
-        if (query.isBlank()) return emptyList()
-        val normalizedQuery = query.trim().lowercase()
-        
-        return when (lyrics) {
-            is Lyrics.Synced -> lyrics.lines
-                .map { it.text }
-                .filter { line -> lineMatchesQuery(line, normalizedQuery, maxEdits) }
-            is Lyrics.Plain -> lyrics.text
-                .lines()
-                .filter { line -> lineMatchesQuery(line, normalizedQuery, maxEdits) }
-            else -> emptyList()
+        }
+        return when {
+            typos == 0 -> MatchQuality.ALL_WORDS
+            typos == 1 -> MatchQuality.TYPO
+            else -> null
         }
     }
 
-    /**
-     * Checks if a line matches the query using fuzzy matching.
-     * Supports exact matches, partial word matches, and typo-tolerant matches.
-     */
-    private fun lineMatchesQuery(line: String, query: String, maxEdits: Int): Boolean {
-        val normalizedLine = line.lowercase()
-        val words = tokenizeLine(normalizedLine)
-        val queryWords = tokenizeQuery(query)
-
-        if (queryWords.isEmpty()) return false
-        
-        fun tokenMatches(word: String, term: String): Boolean =
-            word == term || word.startsWith(term) ||
-                (term.length >= 3 && word.firstOrNull() == term.firstOrNull() &&
-                    levenshteinDistance(word, term) <= maxEdits)
-
-        if (queryWords.size > 1 && normalizedLine.contains(query.trim().lowercase())) return true
-
-        return if (queryWords.size == 1) {
-            val term = queryWords.single()
-            words.any { word -> tokenMatches(word, term) }
-        } else {
-            queryWords.all { term -> words.any { word -> tokenMatches(word, term) } }
+    /** [mustCross] forces the phrase to start before and end at or after that token index. */
+    private fun containsPhrase(tokens: List<String>, terms: List<String>, mustCross: Int = -1): Boolean {
+        if (tokens.size < terms.size) return false
+        for (start in 0..tokens.size - terms.size) {
+            if (mustCross >= 0 && (start >= mustCross || start + terms.size <= mustCross)) continue
+            val hit = terms.indices.all { offset ->
+                termMatches(tokens[start + offset], terms[offset], offset == terms.lastIndex)
+            }
+            if (hit) return true
         }
+        return false
     }
 
-    /**
-     * Calculates Levenshtein distance between two strings.
-     * Used for typo-tolerant matching.
-     */
-    private fun levenshteinDistance(s1: String, s2: String): Int {
-        val len1 = s1.length
-        val len2 = s2.length
-        
-        if (len1 == 0) return len2
-        if (len2 == 0) return len1
-        
-        val dp = Array(len1 + 1) { IntArray(len2 + 1) }
-        
-        for (i in 0..len1) dp[i][0] = i
-        for (j in 0..len2) dp[0][j] = j
-        
-        for (i in 1..len1) {
-            for (j in 1..len2) {
+    private fun termMatches(word: String, term: String, allowPrefix: Boolean): Boolean =
+        word == term || (allowPrefix && term.length >= MIN_PREFIX_LENGTH && word.startsWith(term))
+
+    private fun isTypoOf(word: String, term: String): Boolean {
+        if (word.firstOrNull() != term.firstOrNull()) return false
+        val maxEdits = if (term.length >= LONG_WORD_LENGTH) 2 else 1
+        if (kotlin.math.abs(word.length - term.length) > maxEdits) return false
+        return levenshteinDistance(word, term, maxEdits) <= maxEdits
+    }
+
+    /** Two-row Levenshtein with early exit once every cell in a row exceeds [limit]. */
+    private fun levenshteinDistance(s1: String, s2: String, limit: Int): Int {
+        var previous = IntArray(s2.length + 1) { it }
+        var current = IntArray(s2.length + 1)
+        for (i in 1..s1.length) {
+            current[0] = i
+            var rowMin = i
+            for (j in 1..s2.length) {
                 val cost = if (s1[i - 1] == s2[j - 1]) 0 else 1
-                dp[i][j] = minOf(
-                    dp[i - 1][j] + 1,      // deletion
-                    dp[i][j - 1] + 1,      // insertion
-                    dp[i - 1][j - 1] + cost // substitution
-                )
+                current[j] = minOf(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + cost)
+                if (current[j] < rowMin) rowMin = current[j]
             }
+            if (rowMin > limit) return limit + 1
+            val swap = previous
+            previous = current
+            current = swap
         }
-        
-        return dp[len1][len2]
+        return previous[s2.length]
     }
 }

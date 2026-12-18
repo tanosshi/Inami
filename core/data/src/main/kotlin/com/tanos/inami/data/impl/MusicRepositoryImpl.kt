@@ -53,6 +53,8 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -282,58 +284,72 @@ internal class MusicRepositoryImpl @Inject constructor(
     override suspend fun sampleArtworkUri(): String? = songDao.randomArtworkUri()
 
     override suspend fun searchByLyrics(query: String): List<SongWithMatchedLyrics> = withContext(defaultDispatcher) {
-        if (query.isBlank()) return@withContext emptyList()
+        val terms = LyricsSearchUtils.queryTerms(query)
+        if (terms.isEmpty()) return@withContext emptyList()
 
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.lyricsPreIndexEnabled) {
-            return@withContext searchByLyricsFullScan(query)
-        }
-
-        val indexedResults = searchByLyricsIndexed(query)
-        if (indexedResults.isEmpty()) {
-            return@withContext searchByLyricsFullScan(query)
-        }
-
-        val indexedSongIds = indexedResults.map { it.song.id }.toSet()
-        val fallbackResults = searchByLyricsFullScan(query)
-            .filterNot { it.song.id in indexedSongIds }
-        (indexedResults + fallbackResults).take(20)
+        val indexed = if (settings.lyricsPreIndexEnabled) searchByLyricsIndexed(terms) else null
+        val scanned = searchByLyricsFullScan(terms, skipSongIds = indexed?.coveredSongIds.orEmpty())
+        (indexed?.matches.orEmpty() + scanned)
+            .sortedWith(compareByDescending<RankedLyricsMatch> { it.quality }.thenByDescending { it.lineCount })
+            .distinctBy { it.result.song.id }
+            .take(LYRICS_SEARCH_LIMIT)
+            .map { it.result }
     }
 
-    private suspend fun searchByLyricsIndexed(query: String): List<SongWithMatchedLyrics> {
-        val words = LyricsSearchUtils.tokenizeQuery(query)
-        if (words.isEmpty()) return emptyList()
+    private class RankedLyricsMatch(
+        val result: SongWithMatchedLyrics,
+        val quality: LyricsSearchUtils.MatchQuality,
+        val lineCount: Int,
+    )
 
-        val hits = metadataCacheDao.searchByWords(words)
-        if (hits.isEmpty()) return emptyList()
+    private class IndexedLyricsMatches(val matches: List<RankedLyricsMatch>, val coveredSongIds: Set<Long>)
 
-        return hits.groupBy { it.songId }
+    private fun rankedMatch(song: Song, lines: List<LyricsSearchUtils.LineMatch>): RankedLyricsMatch? {
+        if (lines.isEmpty()) return null
+        return RankedLyricsMatch(
+            result = SongWithMatchedLyrics(song = song, matchedLyrics = lines.take(3).map { it.line }),
+            quality = lines.first().quality,
+            lineCount = lines.size,
+        )
+    }
+
+    /**
+     * The index holds whole words, so every term but the last (which may still be mid-typing) is
+     * looked up exactly and each candidate line is re-checked by the matcher. A single-word query is
+     * looked up exactly too, but its prefix matches only exist in the full scan, so nothing is
+     * marked covered. Returns null when nothing is indexed yet.
+     */
+    private suspend fun searchByLyricsIndexed(terms: List<String>): IndexedLyricsMatches? {
+        val processed = metadataCacheDao.getProcessedSongIds().toHashSet()
+        if (processed.isEmpty()) return null
+        val lookupWords = (if (terms.size > 1) terms.dropLast(1) else terms).filter { it.length >= 2 }.distinct()
+        if (lookupWords.isEmpty()) return null
+
+        val matches = metadataCacheDao.searchByWords(lookupWords)
+            .groupBy { it.songId }
+            .filterValues { entries -> lookupWords.all { word -> entries.any { it.word == word } } }
             .mapNotNull { (songId, entries) ->
-                val matchedLines = LyricsSearchUtils.collectIndexedLineMatches(entries, words)
-                if (matchedLines.isEmpty()) return@mapNotNull null
+                val ranked = entries.distinctBy { it.lineNumber }
+                    .sortedBy { it.lineNumber }
+                    .flatMap { LyricsSearchUtils.rankLines(listOf(it.lineText), terms) }
+                    .distinctBy { it.line }
+                    .sortedByDescending { it.quality }
+                if (ranked.isEmpty()) return@mapNotNull null
                 val song = songDao.getById(songId)?.toSong() ?: return@mapNotNull null
-                SongWithMatchedLyrics(
-                    song = song,
-                    matchedLyrics = matchedLines.take(3),
-                )
+                rankedMatch(song, ranked)
             }
-            .take(20)
+        return IndexedLyricsMatches(matches, coveredSongIds = if (terms.size > 1) processed else emptySet())
     }
 
-    private suspend fun searchByLyricsFullScan(query: String): List<SongWithMatchedLyrics> {
-        val cachedLyrics = metadataCacheDao.getAllWithLyrics()
-        val results = mutableListOf<SongWithMatchedLyrics>()
-
-        for (cached in cachedLyrics) {
-            val lyrics = SimpleLrcParser.parse(cached.metadata.lyrics)
-            val matchedLines = LyricsSearchUtils.findMatchingLines(lyrics, query)
-
-            if (matchedLines.isNotEmpty()) {
-                results.add(SongWithMatchedLyrics(cached.song.toSong(), matchedLines.take(3)))
-            }
-        }
-
-        return results.take(20)
+    private suspend fun searchByLyricsFullScan(
+        terms: List<String>,
+        skipSongIds: Set<Long>,
+    ): List<RankedLyricsMatch> = metadataCacheDao.getAllWithLyrics().mapNotNull { cached ->
+        if (cached.song.id in skipSongIds) return@mapNotNull null
+        currentCoroutineContext().ensureActive()
+        val lines = LyricsSearchUtils.lyricLines(SimpleLrcParser.parse(cached.metadata.lyrics))
+        rankedMatch(cached.song.toSong(), LyricsSearchUtils.rankLines(lines, terms))
     }
 
     private fun comparator(sortOrder: SortOrder): Comparator<Song> = when (sortOrder) {
@@ -384,6 +400,7 @@ private fun ArtistWithCountsRow.toArtist(): Artist = Artist(
 )
 
 private const val SONG_PAGE_SIZE = 80
+private const val LYRICS_SEARCH_LIMIT = 20
 private const val SONG_PREFETCH_DISTANCE = 20
 
 private const val SQLITE_BIND_LIMIT = 900

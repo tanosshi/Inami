@@ -78,7 +78,6 @@ internal fun LyricsSettingsContent(
     onClearLyricsIndex: () -> Unit,
     onExportSyncedLyrics: () -> Unit,
     onCancelLyricsExport: () -> Unit,
-    onOpenTranslation: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
@@ -160,19 +159,6 @@ internal fun LyricsSettingsContent(
         )
     }
 
-    SettingsSubheader("Translation")
-    val translations = settings.networking.translationsEnabled && !settings.networking.offlineMode
-    SettingsNavigationRow(
-        icon = settingsIconFor("Online translations"),
-        title = "Translation",
-        subtitle = when {
-            settings.networking.offlineMode -> "Off while offline mode is on"
-            !translations -> "Off"
-            settings.autoTranslateLyrics -> "On · translates lyrics automatically"
-            else -> "On"
-        },
-        onClick = onOpenTranslation,
-    )
 
     SettingsSubheader("Floating lyrics")
     SwitchRow(

@@ -38,7 +38,10 @@ class MusicSearchTest {
         val indexedSong = songEntity(1, "Indexed track")
         val fallbackSong = songEntity(2, "Fallback track")
 
-        coEvery { metadataCacheDao.searchByWords(listOf("hello", "world")) } returns listOf(
+        val unrelatedSong = songEntity(3, "Unrelated track")
+
+        coEvery { metadataCacheDao.getProcessedSongIds() } returns listOf(indexedSong.id)
+        coEvery { metadataCacheDao.searchByWords(listOf("hello")) } returns listOf(
             com.tanos.inami.database.LyricsSearchIndexEntity(
                 word = "hello",
                 songId = indexedSong.id,
@@ -57,6 +60,10 @@ class MusicSearchTest {
             MetadataWithSong(
                 song = fallbackSong,
                 metadata = MetadataCacheEntity(songId = fallbackSong.id, lyrics = "hello world from the fallback path"),
+            ),
+            MetadataWithSong(
+                song = unrelatedSong,
+                metadata = MetadataCacheEntity(songId = unrelatedSong.id, lyrics = "yellow words\nhelp the world"),
             ),
         )
 
