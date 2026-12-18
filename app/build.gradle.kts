@@ -203,6 +203,7 @@ dependencies {
     implementation(project(":feature:streaming"))
     implementation(project(":feature:profile"))
     implementation(project(":feature:widget"))
+    implementation(project(":feature:recap"))
 
     implementation(libs.activity.compose)
     implementation(libs.bundles.nav3)

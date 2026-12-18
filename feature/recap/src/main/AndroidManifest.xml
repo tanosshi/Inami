@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <activity
+            android:name=".RecapActivity"
+            android:exported="false"
+            android:label="Recap"
+            android:theme="@style/Theme.InamiRecap" />
+
+        <provider
+            android:name=".RecapFileProvider"
+            android:authorities="${applicationId}.recap.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/recap_shared_files" />
+        </provider>
+    </application>
+</manifest>
