@@ -112,8 +112,9 @@ class SearchSweepProbe {
         return "$status${if (wanted >= 0) " (#${wanted + 1})" else ""}\n" + rows.joinToString("\n")
     }
 
+    // INAMI_SWEEP_SPOTIFY=off shows the app with Spotify benched: iTunes rarely renames an upload, so rows keep their own credit.
     private suspend fun name(key: String, info: com.tanos.inami.data.internal.SoulseekTrackInfo, seconds: Int?): CoverMatch? =
-        names.getOrPut(key) {
+        if (System.getenv("INAMI_SWEEP_SPOTIFY") == "off") null else names.getOrPut(key) {
             runCatching {
                 val query = TrackNamer.catalogQuery(info)
                 suspend fun ask(source: CatalogNameSource, q: String) =

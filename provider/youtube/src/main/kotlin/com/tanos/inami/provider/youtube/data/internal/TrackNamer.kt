@@ -8,6 +8,8 @@ import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.searchWordsMatch
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -84,6 +86,9 @@ internal class TrackNamer @Inject constructor(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            // A cancelled lookup interrupts its call (OkHttp: "retry interrupted"). That is not Spotify failing;
+            // counting it benched Spotify for an hour after one burst of cancelled searches.
+            currentCoroutineContext().ensureActive()
             if (source === spotify) spotifyFailed(error)
             Log.i(TAG, "${source.label} could not name \"$query\": ${error.message}")
             return null
@@ -149,9 +154,13 @@ internal class TrackNamer @Inject constructor(
                 // A label channel never names the act; the full title and the length must vouch instead.
                 val labelUpload = LABEL_CHANNEL.containsMatchIn(info.artist.orEmpty())
                 val uploadMs = durationSeconds?.takeIf { it > 0 }?.times(1000L)
-                if (!labelUpload || uploadMs == null || candidate.durationMs <= 0L || candidateTitle.size < LABEL_MIN_TITLE_WORDS ||
-                    !lengthsAgree(uploadMs, candidate.durationMs)
-                ) {
+                val lengthVouches = uploadMs != null && candidate.durationMs > 0L && lengthsAgree(uploadMs, candidate.durationMs)
+                // YouTube Music credits "Groovin' Magic" to the featured singer alone ("Nino"); the catalog's full
+                // credit "ROUND TABLE featuring Nino" still names her, and the length must agree.
+                val featuredUpload = words(ArtistCredit.primary(info.artist.orEmpty())).let { upload ->
+                    upload.isNotEmpty() && words(candidate.artist).toSet().let { credit -> upload.all { credit.containsLoosely(it) } }
+                }
+                if (!(featuredUpload && lengthVouches) && !(labelUpload && lengthVouches && candidateTitle.size >= LABEL_MIN_TITLE_WORDS)) {
                     return false
                 }
             }
