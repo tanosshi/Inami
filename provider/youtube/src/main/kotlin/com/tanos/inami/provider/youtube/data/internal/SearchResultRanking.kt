@@ -26,8 +26,9 @@ internal object SearchResultRanking {
         val soulseek = results[StreamSource.SOULSEEK].orEmpty().distinctBy { it.sourceUrl }.mapIndexed { position, track ->
             Entry(track, position)
         }
+        val intent = catalogIntent(streaming)?.takeUnless { yieldsToNamedRow(it, streaming, normalizedQuery, queryTokens) }
         val scored = (mergeStreaming(streaming) + soulseek.map(::Merged)).map { merged ->
-            Scored(merged, score(merged, normalizedQuery, queryTokens))
+            Scored(merged, score(merged, normalizedQuery, queryTokens, intent != null && intent in merged.members))
         }
         val seen = HashMap<String, Int>()
         return scored
@@ -69,7 +70,55 @@ internal object SearchResultRanking {
         return long.split(' ').containsAll(short.split(' '))
     }
 
-    private fun score(merged: Merged, query: String, queryTokens: List<String>): Double {
+    /**
+     * YouTube Music's top song when regular YouTube agrees within its first rows: both engines read lyrics and
+     * descriptions, so "and im going back to 505" or "marisa stole the precious thing" still lands on the song
+     * whose name shares few words with the query. One engine alone is not trusted.
+     */
+    private fun catalogIntent(entries: List<Entry>): Entry? {
+        val top = entries.firstOrNull { it.track.youtubeInfo?.catalogRank == 0 && it.track.backend in YOUTUBE_SOURCES } ?: return null
+        if ((top.track.youtubeInfo?.videoRank ?: Int.MAX_VALUE) < INTENT_HEAD_ROWS) return top
+        val head = entries.filter { video ->
+            video !== top && video.track.backend in YOUTUBE_SOURCES && (video.track.youtubeInfo?.videoRank ?: Int.MAX_VALUE) < INTENT_HEAD_ROWS
+        }
+        return top.takeIf { head.any { video -> agrees(top, video) } }
+    }
+
+    /**
+     * "Snafu why as soon as we become so close…" names an upload YouTube lacks, so both engines fall back to the
+     * artist's hit. A row whose artist and title spell out the whole query outranks a catalog guess that does not.
+     * When the guess covers the query too ("Nightcore How Do You Do"), only a named row regular YouTube also put
+     * first outranks it; a lone SoundCloud split ("Dark Night - Kara" as artist "Dark Night") does not.
+     */
+    private fun yieldsToNamedRow(intent: Entry, entries: List<Entry>, query: String, queryTokens: List<String>): Boolean {
+        if (queryTokens.isEmpty()) return false
+        val guessCovers = covers(intent, queryTokens)
+        return entries.any { entry ->
+            if (guessCovers && (entry.track.youtubeInfo?.videoRank ?: Int.MAX_VALUE) >= INTENT_HEAD_ROWS) return@any false
+            val lead = entry.artistKeys.firstOrNull()
+            val typed = query.split(' ')
+            val titleWords = entry.titleKey.split(' ').filter(String::isNotEmpty)
+            entry !== intent && lead != null && titleWords.isNotEmpty() && containsPhrase(typed, lead.split(' ')) &&
+                containsPhrase(typed, titleWords) && covers(entry, queryTokens)
+        }
+    }
+
+    private fun covers(entry: Entry, queryTokens: List<String>): Boolean {
+        val words = "${normalize(entry.track.title)} ${entry.artistKeys.joinToString(" ")}".split(' ').filter(String::isNotEmpty).toSet()
+        return queryTokens.all { token -> token in words || words.any { it.startsWith(token) || searchWordsMatch(token, it) } }
+    }
+
+    private fun agrees(song: Entry, video: Entry): Boolean {
+        val songWords = song.titleKey.split(' ').filter(String::isNotEmpty)
+        if (!containsPhrase(video.titleKey.split(' '), songWords)) return false
+        val lead = song.artistKeys.firstOrNull()
+        val sameArtist = lead != null && video.artistKeys.any { it == lead || leadsNest(it, lead) }
+        val sameLength = song.track.durationMs > 0L && video.track.durationMs > 0L &&
+            abs(song.track.durationMs - video.track.durationMs) <= INTENT_DURATION_TOLERANCE_MS
+        return sameArtist || sameLength
+    }
+
+    private fun score(merged: Merged, query: String, queryTokens: List<String>, intended: Boolean): Double {
         val track = merged.lead.track
         val title = normalize(track.title)
         val artist = normalize(merged.artist)
@@ -89,6 +138,10 @@ internal object SearchResultRanking {
         }
         if (queryTokens.isNotEmpty() && matched == queryTokens.size) {
             merged.youTubePosition?.let { position -> score += YOUTUBE_HEAD_BONUS.getOrElse(position) { 0.0 } }
+        }
+        if (intended && queryTokens.isNotEmpty()) {
+            score += CATALOG_INTENT_BONUS + YOUTUBE_HEAD_BONUS.first()
+            if (matched < queryTokens.size) score += MATCH_WEIGHT * (queryTokens.size - matched) / queryTokens.size
         }
         score += popularityBonus(merged.viewCount)
         if (primary == query || artist == query) score += ARTIST_EXACT_BONUS
@@ -153,7 +206,7 @@ internal object SearchResultRanking {
         val songKey = "$titleKey|${artistKeys.firstOrNull().orEmpty()}"
     }
 
-    internal class Merged(val lead: Entry, members: List<Entry> = listOf(lead)) {
+    internal class Merged(val lead: Entry, val members: List<Entry> = listOf(lead)) {
         val artist: String = run {
             val leadCredit = lead.track.artist.orEmpty()
             val richest = members.map { it.track.artist.orEmpty() }.maxBy { ArtistCredit.split(it).size }
@@ -224,6 +277,9 @@ internal object SearchResultRanking {
     private const val TITLE_EXACT_BONUS = 25.0
     private const val FULL_EXACT_BONUS = 25.0
     private const val TITLE_CONTAINS_BONUS = 8.0
+    private const val CATALOG_INTENT_BONUS = 30.0
+    private const val INTENT_HEAD_ROWS = 3
+    private const val INTENT_DURATION_TOLERANCE_MS = 3_000L
     private const val VERSION_TAIL_MAX_WORDS = 6
     private const val POSITION_WEIGHT = 1.5
     private const val CORROBORATION_BONUS = 4.0

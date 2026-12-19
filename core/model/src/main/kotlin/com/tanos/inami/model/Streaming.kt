@@ -32,6 +32,10 @@ data class YouTubeMusicResultInfo(
     val resultType: String? = null,
     val category: String? = null,
     val videoId: String? = null,
+    /** Place in YouTube Music's song search (0 = its top answer); null for rows it did not return. */
+    val catalogRank: Int? = null,
+    /** Place in the regular YouTube search before any filtering; null for rows only the song search returned. */
+    val videoRank: Int? = null,
 )
 
 data class RemoteArtist(

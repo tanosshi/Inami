@@ -1373,6 +1373,8 @@ internal fun applyStrictYouTubeSearch(
         if (track.backend == StreamSource.SOULSEEK) return@filter true
         val index = if (track.backend == StreamSource.SOUNDCLOUD) Int.MAX_VALUE else seen.merge(track.backend, 1, Int::plus)!!
         if (index <= STRICT_SEARCH_FREE_RESULTS) return@filter true
+        // YouTube Music's top song answers lyric and description queries ("and im going back to 505") by name.
+        if (track.youtubeInfo?.catalogRank == 0) return@filter true
         val text = java.text.Normalizer.normalize("${track.title} ${track.artist.orEmpty()}", java.text.Normalizer.Form.NFKC)
         val found = SEARCH_TOKEN_REGEX.findAll(text.lowercase()).map { it.value }.toList()
         required.all { (token, count) ->
