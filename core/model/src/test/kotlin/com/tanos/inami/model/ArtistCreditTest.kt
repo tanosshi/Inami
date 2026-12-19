@@ -75,4 +75,13 @@ class ArtistCreditTest {
         assertEquals("CA7RIEL & Paco Amoroso", ArtistCredit.primary("CA7RIEL & Paco Amoroso, PinkPantheress, Fred again.. & Etienne de Crécy"))
         assertEquals(listOf("Fred again..", "Etienne de Crécy"), ArtistCredit.split("Fred again.. & Etienne de Crécy"))
     }
+
+    @Test
+    fun `the billed act stops at a list comma but keeps one act whole`() {
+        assertEquals("VALORANT", ArtistCredit.billedAct("VALORANT, Grabbitz, Oli Sykes, Courtney LaPlante"))
+        assertEquals("ROUND TABLE featuring Nino", ArtistCredit.billedAct("ROUND TABLE featuring Nino"))
+        assertEquals("MYTH & ROID", ArtistCredit.billedAct("MYTH & ROID"))
+        assertEquals("Tyler, The Creator", ArtistCredit.billedAct("Tyler, The Creator"))
+        assertEquals("Skrillex", ArtistCredit.billedAct("Skrillex; Fred again.."))
+    }
 }

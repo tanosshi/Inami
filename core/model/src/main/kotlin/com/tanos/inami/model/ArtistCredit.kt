@@ -13,6 +13,8 @@ object ArtistCredit {
         RegexOption.IGNORE_CASE,
     )
 
+    private val LIST_SEPARATOR = Regex("""\s*;\s*|\s*,\s*""")
+
     // Lists end in "& last"; an "&" with a comma still after it is inside one name ("CA7RIEL & Paco Amoroso, PinkPantheress").
     // "Tyler, The Creator" is one artist; a comma followed by "The" never starts a new credit.
     private val COMMA_ARTICLE = Regex("""^\s*,\s*the\s""", RegexOption.IGNORE_CASE)
@@ -29,6 +31,19 @@ object ArtistCredit {
     }
 
     fun primary(credit: String): String = split(credit).firstOrNull() ?: credit.trim()
+
+    /**
+     * The credit up to its first list comma or semicolon: "VALORANT, Grabbitz, Oli Sykes" shows "VALORANT", while one
+     * billed act ("ROUND TABLE featuring Nino", "MYTH & ROID", "Tyler, The Creator") stays whole, as catalogs credit it.
+     */
+    fun billedAct(credit: String): String {
+        val trimmed = credit.trim()
+        return splitWhere(trimmed, LIST_SEPARATOR) { match ->
+            match.range.first == 0 ||
+                COMMA_ARTICLE.containsMatchIn(trimmed.substring(match.range.first)) ||
+                (match.value.trim() == "," && continuesOneName(trimmed.substring(match.range.last + 1)))
+        }.firstOrNull() ?: trimmed
+    }
 
     /** [String.split] on [separator] that keeps same-case "&" and "/" names whole and drops blank parts. */
     fun splitOn(credit: String, separator: Regex): List<String> = splitWhere(credit.trim(), separator) { false }

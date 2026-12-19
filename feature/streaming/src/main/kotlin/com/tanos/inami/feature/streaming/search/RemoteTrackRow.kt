@@ -39,8 +39,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.StreamSource
@@ -111,7 +111,7 @@ fun RemoteTrackRow(
                 TrackStatusIcons(isLiked = isLiked, isDownloaded = isDownloaded)
                 val subtitle = remember(track.artist, track.durationMs, track.soulseekItem) {
                     listOfNotNull(
-                        track.artist?.let(ArtistCredit::primary)?.takeIf(String::isNotBlank) ?: "Unknown artist",
+                        track.artist?.let(ArtistCredit::billedAct)?.takeIf(String::isNotBlank) ?: "Unknown artist",
                         track.durationMs.takeIf { it > 0 }?.formatDuration(),
                         track.soulseekItem?.let(::soulseekPeerDetails),
                     ).joinToString(" · ")
