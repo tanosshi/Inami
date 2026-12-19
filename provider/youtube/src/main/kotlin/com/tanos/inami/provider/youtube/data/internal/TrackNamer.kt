@@ -8,10 +8,6 @@ import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.searchWordsMatch
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -22,15 +18,16 @@ import javax.inject.Singleton
  * Names streamed uploads from music catalogs so iTunes is not asked for every song.
  *
  * Songs are split between two lanes by a stable hash of the song:
- * - LyricsPlus answers alone for its first second; after that iTunes races it, and a LyricsPlus miss
- *   hands over to iTunes at once. When both miss, Spotify (unless benched) gets a try.
+ * - iTunes names one half; when it misses, Spotify (unless benched) gets a try.
  * - Spotify takes the other half. Three failed Spotify calls in a row sit Spotify out for an hour
  *   (longer if Spotify asks), and iTunes names that lane meanwhile. The bench follows Adapt Inami to me:
  *   with adaptation off every Spotify song still tries Spotify first.
+ *
+ * LyricsPlus used to lead the first lane; its catalog search took ~6 s per uncached query, past
+ * [SOURCE_TIMEOUT_MS], so it lost nearly every race and was dropped.
  */
 @Singleton
 internal class TrackNamer @Inject constructor(
-    private val lyricsPlus: LyricsPlusNameSource,
     private val spotify: SpotifyNameSource,
     private val adaptive: AdaptiveRepository,
 ) {
@@ -46,8 +43,8 @@ internal class TrackNamer @Inject constructor(
         val query = catalogQuery(info)
         if (query.isEmpty()) return itunes()
         val lane = if (VERSIONED.containsMatchIn(info.title) && !spotifyBenched()) Lane.SPOTIFY else laneOf(key)
-        val named = if (lane == Lane.LYRICS_PLUS) {
-            lyricsPlusLane(query, info, durationSeconds, itunes) ?: spotifyUnlessBenched(query, info, durationSeconds)
+        val named = if (lane == Lane.ITUNES) {
+            itunes() ?: spotifyUnlessBenched(query, info, durationSeconds)
         } else {
             spotifyLane(query, info, durationSeconds, itunes)
         }
@@ -58,21 +55,6 @@ internal class TrackNamer @Inject constructor(
         }
         val dashed = refined?.let { match -> match.displayTitle?.let { match } ?: match.copy(displayTitle = lastFmDashed(match.title)) }
         return dashed.also { SearchTrace.record("NAME", lane, info.artist, info.title, durationSeconds ?: 0, it?.title, it?.artist, it?.durationMs ?: 0) }
-    }
-
-    private suspend fun lyricsPlusLane(
-        query: String,
-        info: SoulseekTrackInfo,
-        durationSeconds: Int?,
-        itunes: suspend () -> CoverMatch?,
-    ): CoverMatch? = coroutineScope {
-        val catalog = async { ask(lyricsPlus, query, info, durationSeconds) }
-        val early = withTimeoutOrNull(ITUNES_HEAD_START_MS) { catalog.await() }
-        when {
-            early != null -> early
-            catalog.isCompleted -> itunes()
-            else -> firstNonNull(catalog, async { itunes() })
-        }
     }
 
     private suspend fun spotifyLane(
@@ -119,29 +101,16 @@ internal class TrackNamer @Inject constructor(
         Log.i(TAG, "Spotify failed $failures times in a row; iTunes names its songs for the next ${maxOf(SPOTIFY_BENCH_MS, askedFor) / 60_000} min")
     }
 
-    private suspend fun firstNonNull(a: Deferred<CoverMatch?>, b: Deferred<CoverMatch?>): CoverMatch? {
-        val first = select {
-            a.onAwait { it to b }
-            b.onAwait { it to a }
-        }
-        first.first?.let { winner ->
-            first.second.cancel()
-            return winner
-        }
-        return first.second.await()
-    }
-
-    private enum class Lane { LYRICS_PLUS, SPOTIFY }
+    private enum class Lane { ITUNES, SPOTIFY }
 
     private val VERSIONED = Regex("\\s[-–—]\\s|[(\\[]")
 
-    private fun laneOf(key: String) = if (key.hashCode() and 1 == 0) Lane.LYRICS_PLUS else Lane.SPOTIFY
+    private fun laneOf(key: String) = if (key.hashCode() and 1 == 0) Lane.ITUNES else Lane.SPOTIFY
 
     internal companion object {
         private val LABEL_CHANNEL = Regex("\\b(records|recordings|music|entertainment)\\b", RegexOption.IGNORE_CASE)
         private const val LABEL_MIN_TITLE_WORDS = 3
         private const val TAG = "TrackNamer"
-        private const val ITUNES_HEAD_START_MS = 1_000L
         private const val SOURCE_TIMEOUT_MS = 6_000L
         private const val SPOTIFY_STRIKES = 3
         private const val SPOTIFY_BENCH_MS = 60 * 60_000L

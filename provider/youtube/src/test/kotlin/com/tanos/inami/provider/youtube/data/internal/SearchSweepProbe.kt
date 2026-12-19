@@ -41,7 +41,6 @@ class SearchSweepProbe {
     }
 
     private val client = OkHttpClient.Builder().callTimeout(20, TimeUnit.SECONDS).build()
-    private val lyricsPlus = LyricsPlusNameSource(client, Dispatchers.IO)
     private val spotify = SpotifyNameSource(client, Dispatchers.IO)
     private val names = ConcurrentHashMap<String, Result<CoverMatch?>>()
 
@@ -120,8 +119,7 @@ class SearchSweepProbe {
                 suspend fun ask(source: CatalogNameSource, q: String) =
                     runCatching { source.search(q) }.getOrDefault(emptyList()).firstOrNull { TrackNamer.accepts(info, seconds, it) }
                 val versioned = Regex("\\s[-–—]\\s|[(\\[]")
-                val sources = if (versioned.containsMatchIn(info.title)) listOf(spotify, lyricsPlus) else listOf(lyricsPlus, spotify)
-                val found = sources.firstNotNullOfOrNull { ask(it, query) }
+                val found = ask(spotify, query)
                 if (found != null && found.displayTitle == null && versioned.containsMatchIn(found.title)) {
                     ask(spotify, "${com.tanos.inami.model.ArtistCredit.primary(found.artist)} ${found.title}") ?: found
                 } else {

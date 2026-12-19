@@ -16,7 +16,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -33,42 +32,6 @@ internal interface CatalogNameSource {
 }
 
 internal class CatalogRateLimitedException(val retryAfterMs: Long) : IOException("rate limited for ${retryAfterMs / 1000} s")
-
-@Singleton
-internal class LyricsPlusNameSource @Inject constructor(
-    private val client: OkHttpClient,
-    @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
-) : CatalogNameSource {
-    override val label = "LyricsPlus"
-
-    override suspend fun search(query: String): List<CoverMatch> {
-        val url = SEARCH_URL.toHttpUrl().newBuilder().addQueryParameter("q", query).build()
-        val body = getJson(
-            client,
-            ioDispatcher,
-            Request.Builder().url(url)
-                .header("User-Agent", USER_AGENT)
-                .tag(HttpOriginTag::class.java, HttpOriginTag("LyricsPlusNameSource.search", "provider.youtube"))
-                .build(),
-        )
-        return (body["results"] as? JsonArray).orEmpty().mapNotNull { item ->
-            val song = item as? JsonObject ?: return@mapNotNull null
-            val title = song.text("title") ?: return@mapNotNull null
-            val artist = song.text("artist") ?: return@mapNotNull null
-            CoverMatch(
-                artist = artist,
-                title = title,
-                album = song.text("album"),
-                artworkUrl = song.text("albumArtUrl"),
-                durationMs = (song["durationMs"] as? JsonPrimitive)?.longOrNull ?: 0L,
-            )
-        }
-    }
-
-    private companion object {
-        const val SEARCH_URL = "https://lyricsplus.binimum.org/v1/songlist/search"
-    }
-}
 
 /**
  * Spotify's catalog search through the web player's search query, with the anonymous token the embed
