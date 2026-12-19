@@ -5,6 +5,8 @@ import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.YouTubeMusicResultInfo
+import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.searchFold
 import com.tanos.inami.provider.youtube.data.impl.applyStrictYouTubeSearch
 
 internal object SearchPipeline {
@@ -16,8 +18,9 @@ internal object SearchPipeline {
     fun normalizedDisplay(track: RemoteTrack, query: String? = null): RemoteTrack {
         if (track.namedByCatalog) return track
         if (track.youtubeInfo?.resultType == "song") return catalogSongDisplay(track, query)
-        val (cleanArtist, cleanTitle) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title)
-        val (artist, title) = withBandFromChannel(cleanArtist, cleanTitle)
+        val (cleanArtist, cleanTitle) = SoulseekMatching.normalizeArtistTitle(track.artist.orEmpty(), track.title.replace(SPACED_UNDERSCORE, " - "))
+        val (artist, banded) = withBandFromChannel(cleanArtist, cleanTitle)
+        val title = withoutByline(banded, artist)
         return track.copy(
             artist = artist.takeIf { it.isNotBlank() } ?: track.artist,
             title = title.takeIf { it.isNotBlank() } ?: track.title,
@@ -31,6 +34,47 @@ internal object SearchPipeline {
         val bare = title.replace(band, " ", ignoreCase = true).replace(EDGE_SPACES, "").trim()
         return band to bare.ifEmpty { title }
     }
+
+    /**
+     * "repeat by ɖʝ ʐʊք ʀǟɨɨɨ": a byline repeating the credited act, often in decorative letters, is not part of the title.
+     */
+    private fun withoutByline(title: String, artist: String): String {
+        val match = BYLINE.matchEntire(title) ?: return title
+        val (song, by) = match.destructured
+        if (artist.isBlank() || song.isBlank()) return title
+        val sameAct = searchFold(by.lowercase()).replace(NON_WORD, " ").trim() ==
+            searchFold(ArtistCredit.primary(artist).lowercase()).replace(NON_WORD, " ").trim()
+        return if (sameAct || by.isDecorative()) song.trim() else title
+    }
+
+    private fun String.isDecorative(): Boolean {
+        val letters = codePoints().toArray().filter(Character::isLetter)
+        return letters.isNotEmpty() && letters.count { cp -> DECORATIVE_BLOCKS.any { cp in it } } * 2 > letters.size
+    }
+
+    /**
+     * Catalog naming spells an act its own way ("DJ ZUP RAlii") while uploads use a look-alike ("DJ ZUP RAIii");
+     * every row of that act takes the catalog spelling so one artist never reads two ways in one list.
+     */
+    private fun withCatalogSpelling(results: Map<StreamSource, List<RemoteTrack>>): Map<StreamSource, List<RemoteTrack>> {
+        val spellings = results.values.flatten().filter { it.namedByCatalog }
+            .mapNotNull { track -> track.artist?.let(ArtistCredit::primary)?.takeIf(String::isNotBlank) }
+            .groupBy(::lookAlikeKey)
+            .mapValues { (_, names) -> names.groupingBy { it }.eachCount().maxBy { it.value }.key }
+        if (spellings.isEmpty()) return results
+        return results.mapValues { (source, tracks) ->
+            if (source == StreamSource.SOULSEEK) return@mapValues tracks
+            tracks.map { track ->
+                val lead = track.artist?.let(ArtistCredit::primary)?.takeIf(String::isNotBlank)
+                val spelling = lead?.let { spellings[lookAlikeKey(it)] }
+                if (track.namedByCatalog || spelling == null || spelling == lead) track
+                else track.copy(artist = track.artist!!.replaceFirst(lead, spelling))
+            }
+        }
+    }
+
+    private fun lookAlikeKey(name: String): String =
+        searchFold(name.lowercase()).replace('l', 'i').replace('1', 'i').replace('0', 'o').replace(NON_WORD, " ").trim()
 
     fun agreed(results: Map<StreamSource, List<RemoteTrack>>): Map<StreamSource, List<RemoteTrack>> =
         SearchCreditConsensus.apply(withoutPreviewCopies(results))
@@ -52,7 +96,7 @@ internal object SearchPipeline {
     fun rank(query: String, results: Map<StreamSource, List<RemoteTrack>>, covers: Map<String, CoverMatch>): List<RemoteTrack> {
         val agreed = agreed(results)
         val named = if (covers.isEmpty()) agreed else agreed.mapValues { (_, tracks) -> tracks.map { SearchNaming.withCover(it, covers) } }
-        return SearchResultRanking.rank(query, named)
+        return SearchResultRanking.rank(query, withCatalogSpelling(named))
     }
 
     /**
@@ -109,6 +153,11 @@ internal object SearchPipeline {
     }
 
     private const val CATALOG_SONG_LIMIT = 6
+    private val SPACED_UNDERSCORE = Regex("\\s_\\s")
+    private val BYLINE = Regex("^(.+?)\\s+by\\s+(\\S.*)$", RegexOption.IGNORE_CASE)
+    private val DECORATIVE_BLOCKS = listOf(
+        0x0180..0x024F, 0x0250..0x02AF, 0x0530..0x058F, 0x1D00..0x1DBF, 0x1D400..0x1D7FF, 0x24B6..0x24E9, 0xFF21..0xFF5A,
+    )
     private val CHANNEL_BAND = Regex("^[^（(]+[（(]([^）)]+)[）)]$")
     private val EDGE_SPACES = Regex("^[\\s\\u3000]+|[\\s\\u3000]+$")
     private val DOUBLED_OPEN = Regex("\\(\\(")

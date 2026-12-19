@@ -104,6 +104,15 @@ class SearchCatalogIntentTest {
         assertNull(kept.firstOrNull { it.title == "Sailor Song" })
     }
 
+    @Test
+    fun `decorative bylines, spaced underscores and em dash credits read cleanly`() {
+        assertEquals("repeat", SearchPipeline.normalizedDisplay(cloud("a", "repeat by ɖʝ ʐʊք ʀǟɨɨɨ", "DJ ZUP RAIii", 92_000)).title)
+        val underscored = SearchPipeline.normalizedDisplay(cloud("b", "DJ ZUP RAIii _ Тараканы в моей коже", "namebyJuzo", 109_000))
+        assertEquals("DJ ZUP RAIii" to "Тараканы в моей коже", underscored.artist to underscored.title)
+        val dashed = SearchPipeline.normalizedDisplay(video("c", "губам — DJ ZUP RAIii", "zenin", 69_000))
+        assertEquals("DJ ZUP RAIii" to "губам", dashed.artist to dashed.title)
+    }
+
     private fun rank(query: String, regular: List<RemoteTrack>, songs: List<RemoteTrack>, soundCloud: List<RemoteTrack>): List<RemoteTrack> {
         val youtube = SearchPipeline.cleanProviderRows(query, SearchPipeline.withCatalogSongs(regular, songs), strict = true, musicOnly = true)
         val cloud = SearchPipeline.cleanProviderRows(query, soundCloud, strict = true, musicOnly = true)

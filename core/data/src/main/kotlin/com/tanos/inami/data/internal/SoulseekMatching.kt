@@ -205,7 +205,11 @@ object SoulseekMatching {
             } else if (before.isNotBlank() && DESCRIPTOR_TAIL.containsMatchIn(after)) {
                 resolvedTitle = before
             } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
-                if (before.isMostlyNonLatin() && after.hasLatinLetters()) {
+                if (before.isMostlyNonLatin() && after.hasLatinLetters() && firstSeparator.value.trim() == "—") {
+                    // "губам — DJ ZUP RAIii": an em dash after a native title names the act, it is not a translation.
+                    resolvedArtist = after
+                    resolvedTitle = before
+                } else if (before.isMostlyNonLatin() && after.hasLatinLetters()) {
                     resolvedTitle = after
                 } else {
                     resolvedArtist = before
