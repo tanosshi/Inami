@@ -23,6 +23,9 @@ import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.OnlineRowPurpose
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.feature.library.model.toUiState
 import com.tanos.inami.model.Playlist
@@ -276,6 +279,7 @@ class PlaylistViewModel @Inject constructor(
                     }
                 }
                 youtubeMusicRepository.playlistTracks(playlist.id, preferCache = false)
+                    .map { displayRows(it) }
                     .onSuccess { tracks ->
                         _youtubeMusicDetail.update { current ->
                             if (current.playlist?.id != playlist.id) current
@@ -355,12 +359,14 @@ class PlaylistViewModel @Inject constructor(
                 }
             youtubeMusicRepository.playlistTracks(playlist.id)
                 .onSuccess { tracks ->
+                    // Sync bookkeeping keeps the provider's own rows; only what the screen shows is cleaned.
+                    val shown = displayRows(tracks)
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        tracks = tracks,
+                        tracks = shown,
                         loading = false,
                         error = null,
                     )
-                    prefetchStreamingTracks(tracks)
+                    prefetchStreamingTracks(shown)
                     if (existingLink != null) {
                         runCatching {
                             val syncedAtSec = Instant.now().epochSecond
@@ -488,9 +494,14 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    /** A YouTube Music playlist as the detail screen shows it: search's title and credit clean-up, every row kept. */
+    private suspend fun displayRows(tracks: List<RemoteTrack>): List<RemoteTrack> =
+        withContext(Dispatchers.Default) { streamingRepository.cleanOnlineRows(tracks, OnlineRowPurpose.COLLECTION) }
+
     fun playYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
         viewModelScope.launch {
             youtubeMusicRepository.playlistTracks(playlist.id)
+                .map { displayRows(it) }
                 .onSuccess { tracks ->
                     val first = tracks.firstOrNull() ?: return@onSuccess
                     _youtubeMusicDetail.value = YouTubeMusicPlaylistDetailState(

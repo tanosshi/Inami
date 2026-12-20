@@ -104,8 +104,11 @@ internal fun prepareRadioCandidatesWithDiagnostics(
     return RadioCandidatePreparation(emitted, rejected)
 }
 
-internal fun RecommendationCandidate.trackIdentityKey(): String =
-    "${normalizeIdentity(artists.firstOrNull().orEmpty())}|${normalizeIdentity(title)}"
+// "Song (Official Video)" from the act's channel and the topic upload of "Song" are one radio pick.
+internal fun RecommendationCandidate.trackIdentityKey(): String = radioTrackKey(artists.firstOrNull().orEmpty(), title)
+
+/** The one key radio compares picks, plays, skips and Last.fm signals by. */
+internal fun radioTrackKey(artist: String, title: String): String = com.tanos.inami.common.songVersionKey(title, artist)
 
 internal fun RecommendationCandidate.mainArtistKey(): String =
     normalizeIdentity(artists.firstOrNull().orEmpty())
@@ -136,7 +139,7 @@ internal class LastFmSignalIndex(signals: LastFmSignalBundle) {
             (if (similarArtists.isNotEmpty() && artist !in similarArtists && artist !in topArtists) UNRELATED_ARTIST_PENALTY else 0f)
     }
 
-    private fun trackKey(artist: String, title: String) = "${normalizeIdentity(artist)}|${normalizeIdentity(title)}"
+    private fun trackKey(artist: String, title: String) = radioTrackKey(artist, title)
 }
 
 internal fun rerankRadioCandidates(

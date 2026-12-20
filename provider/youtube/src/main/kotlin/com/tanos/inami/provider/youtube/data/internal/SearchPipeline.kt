@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.common.OnlineRowPurpose
+import com.tanos.inami.common.collapseTrackVersions
 import com.tanos.inami.data.internal.SoulseekMatching
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.RemoteTrack
@@ -13,6 +15,24 @@ internal object SearchPipeline {
 
     fun cleanProviderRows(query: String, rows: List<RemoteTrack>, strict: Boolean, musicOnly: Boolean): List<RemoteTrack> =
         MusicResultFilter.apply(applyStrictYouTubeSearch(query, rows, strict), musicOnly).map { normalizedDisplay(it, query) }
+
+    /** The search screen's clean-up without its filters; the caller decides which rows fit. */
+    fun cleanVideoRows(query: String, rows: List<RemoteTrack>): List<RemoteTrack> =
+        cleanProviderRows(query, rows, strict = false, musicOnly = false)
+
+    /** See [com.tanos.inami.data.StreamingRepository.cleanOnlineRows]; [purpose] decides whether rows may drop or fold. */
+    fun cleanOnlineRows(rows: List<RemoteTrack>, purpose: OnlineRowPurpose): List<RemoteTrack> {
+        if (rows.isEmpty()) return rows
+        if (purpose == OnlineRowPurpose.COLLECTION) return rows.map { normalizedDisplay(it) }
+        val named = rows.filterNot(MusicResultFilter::isTalk).map { normalizedDisplay(it) }
+        return collapseTrackVersions(agreedInOrder(named))
+    }
+
+    // Credit agreement works per source and keeps each source's rows in place, so the mixed order can be rebuilt.
+    private fun agreedInOrder(rows: List<RemoteTrack>): List<RemoteTrack> {
+        val agreed = SearchCreditConsensus.apply(rows.groupBy(RemoteTrack::backend)).mapValues { it.value.iterator() }
+        return rows.map { agreed.getValue(it.backend).next() }
+    }
 
     /** [query] picks the script of a bilingual catalog title: whatever the listener typed in wins. */
     fun normalizedDisplay(track: RemoteTrack, query: String? = null): RemoteTrack {

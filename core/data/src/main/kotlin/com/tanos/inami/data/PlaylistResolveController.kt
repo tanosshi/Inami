@@ -12,6 +12,8 @@ import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.TrackMatching
+import com.tanos.inami.common.isFullLengthUpload
 import com.tanos.inami.model.PlaylistImportItem
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.ScanSource
@@ -308,8 +310,10 @@ class PlaylistResolveController @Inject constructor(
             val result = runCatching {
                 streaming.get().search(query, limit = RESOLVE_SEARCH_LIMIT).first { it !is InamiResult.Loading }
             }.getOrNull()
-            val best = (result as? InamiResult.Success)?.data.orEmpty()
-                .filter { it.backend != StreamSource.SOULSEEK }
+            val streamable = (result as? InamiResult.Success)?.data.orEmpty().filter { it.backend != StreamSource.SOULSEEK }
+            // A slowed edit, cover or store preview scores as well on names alone; only fall back to one when nothing else is there.
+            val takes = streamable.filter { isFullLengthUpload(it) && !TrackMatching.isOtherVersion(parsed.title, it.title) }
+            val best = takes.ifEmpty { streamable }
                 .map { it to matchScore(parsed, it) }
                 .maxByOrNull { it.second }
             if (best != null && best.second >= MIN_MATCH_SCORE) {

@@ -37,7 +37,7 @@ fun focusResults(query: String, groups: List<TrackGroup>): FocusedResults {
 
     val namedCredit = queryWords.any { typed -> leadCore.none { matches(typed, it) } && creditWords.any { matches(typed, it) } }
     val kept = mutableListOf(0)
-    fun copiesKept(index: Int) = kept.any { sameRecording(groups[it].lead, groups[index].lead) }
+    fun copiesKept(index: Int) = kept.any { isSameRecording(groups[it].lead, groups[index].lead) }
     for (index in 1 until groups.size) {
         if (kept.size >= MAX_SHOWN) break
         if (!namedCredit && !copiesKept(index) && isNamesake(groups[index].lead, lead, leadCore)) kept += index
@@ -49,7 +49,7 @@ fun focusResults(query: String, groups: List<TrackGroup>): FocusedResults {
     val tail = ArrayList<TrackGroup>()
     groups.forEachIndexed { index, group ->
         if (index in kept) return@forEachIndexed
-        val home = shown.indexOfFirst { sameRecording(it.lead, group.lead) }
+        val home = shown.indexOfFirst { isSameRecording(it.lead, group.lead) }
         if (home >= 0) {
             shown[home] = shown[home].copy(versions = shown[home].versions + group.lead + group.versions)
         } else {
@@ -68,7 +68,7 @@ private inline fun runnerUp(groups: List<TrackGroup>, leadCore: List<String>, fr
     val open = (1 until groups.size).filter(free)
     val window = open.take(RUNNER_UP_WINDOW)
     val lead = groups.first().lead
-    val sameTitle = window.filter { coreWords(groups[it].lead.title) == leadCore && fullLength(groups[it].lead) }
+    val sameTitle = window.filter { coreWords(groups[it].lead.title) == leadCore && isFullLengthUpload(groups[it].lead) }
     val clean = sameTitle.filter {
         val title = groups[it].lead.title
         TrackMatching.variantsOf(title).isEmpty() && !TrackMatching.isOtherVersion(lead.title, title)
@@ -76,7 +76,7 @@ private inline fun runnerUp(groups: List<TrackGroup>, leadCore: List<String>, fr
     return clean.maxByOrNull { groups[it].lead.viewCount }
         ?: sameTitle.firstOrNull { groups[it].lead.namedByCatalog }
         ?: sameTitle.firstOrNull()
-        ?: open.firstOrNull { fullLength(groups[it].lead) }
+        ?: open.firstOrNull { isFullLengthUpload(groups[it].lead) }
         ?: open.firstOrNull()
 }
 
@@ -84,17 +84,18 @@ private inline fun runnerUp(groups: List<TrackGroup>, leadCore: List<String>, fr
 private fun isNamesake(track: RemoteTrack, lead: RemoteTrack, leadCore: List<String>): Boolean {
     if (coreWords(track.title) != leadCore || words(track.title) != coreWords(track.title)) return false
     if (TrackMatching.variantsOf(track.title).isNotEmpty() || TrackMatching.isOtherVersion(lead.title, track.title)) return false
-    if (!fullLength(track)) return false
+    if (!isFullLengthUpload(track)) return false
     // Catalog naming alone is weak (covers get catalogued too); against a lead with a play count, a namesake must
     // be heard at least as much to count as its own original ("I Will Survive": Demi Lovato, then Gloria Gaynor).
     if (lead.viewCount > 0L) return track.viewCount >= lead.viewCount
     return track.namedByCatalog || track.youtubeInfo?.resultType == "song"
 }
 
-private fun fullLength(track: RemoteTrack): Boolean = track.durationMs !in 1 until PREVIEW_MS && track.durationMs <= LONG_FORM_MS
+/** Neither a store preview clip nor a long-form mix or stream. */
+fun isFullLengthUpload(track: RemoteTrack): Boolean = track.durationMs !in 1 until PREVIEW_MS && track.durationMs <= LONG_FORM_MS
 
 /** Uploads of one recording under another channel: same title and length within a couple of seconds. */
-private fun sameRecording(kept: RemoteTrack, other: RemoteTrack): Boolean {
+fun isSameRecording(kept: RemoteTrack, other: RemoteTrack): Boolean {
     if (kept.durationMs <= 0L || other.durationMs <= 0L || abs(kept.durationMs - other.durationMs) > SAME_RECORDING_MS) return false
     if (TrackMatching.variantsOf(other.title) != TrackMatching.variantsOf(kept.title)) return false
     return coreWords(other.title) == coreWords(kept.title)

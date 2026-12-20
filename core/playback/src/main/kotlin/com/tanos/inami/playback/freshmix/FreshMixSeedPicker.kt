@@ -4,6 +4,7 @@ import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
+import com.tanos.inami.common.bestRecordingFor
 import com.tanos.inami.data.FavoritesRepository
 import com.tanos.inami.data.MusicMercyRepository
 import com.tanos.inami.data.MusicRepository
@@ -86,7 +87,10 @@ class FreshMixSeedPicker @Inject constructor(
     suspend fun radioSeed(title: String, artist: String, album: String?, localSongId: Long?): RecommendationSeed {
         val match = withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
             streaming.search("$artist $title", SEARCH_LIMIT)
-                .mapNotNull { (it as? InamiResult.Success<List<RemoteTrack>>)?.data?.firstOrNull(::isYouTube) }
+                .mapNotNull { result ->
+                    val youTube = (result as? InamiResult.Success<List<RemoteTrack>>)?.data?.filter(::isYouTube)
+                    youTube?.bestRecordingFor(title, artist) ?: youTube?.firstOrNull()
+                }
                 .firstOrNull()
         }
         return RecommendationSeed(

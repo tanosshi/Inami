@@ -5,6 +5,7 @@ import com.tanos.inami.common.userMessage
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.collapseTrackVersions
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.SettingsRepository
 
@@ -410,13 +411,14 @@ fun artistHasMoreSongs(
     (previousSize == 0 || resultSize > previousSize)
 
 // The same upload can come back twice with different metadata; lists key rows by source, so it must stay unique.
+// Reuploads and video/topic copies of one song version fold the way search groups them; live takes and remixes stay.
 fun List<RemoteTrack>.dedupeArtistTracks(): List<RemoteTrack> =
     distinctBy { it.backend to it.sourceId }.distinctBy { track ->
         listOf(
             track.title.normalizedArtistTrackKey(),
             track.artist.orEmpty().normalizedArtistTrackKey(),
         )
-    }
+    }.let(::collapseTrackVersions)
 
 fun List<Song>.withoutCrossSpellingDuplicates(): List<Song> {
     val kept = ArrayList<Song>(size)

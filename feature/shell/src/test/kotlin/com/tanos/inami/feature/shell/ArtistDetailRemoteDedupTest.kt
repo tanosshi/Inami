@@ -40,6 +40,17 @@ class ArtistDetailRemoteDedupTest {
     }
 
     @Test
+    fun `dedupe artist tracks folds video copies but keeps live takes`() {
+        val tracks = listOf(
+            track(id = "video", title = "Hello (Official Video)", artist = "Adele"),
+            track(id = "topic", title = "Hello", artist = "Adele"),
+            track(id = "live", title = "Hello (Live)", artist = "Adele"),
+        )
+
+        assertEquals(listOf("video", "live"), tracks.dedupeArtistTracks().map { it.sourceId })
+    }
+
+    @Test
     fun `artist songs page into groups of five`() {
         val songs = (1L..12L).map { song(it) }
 

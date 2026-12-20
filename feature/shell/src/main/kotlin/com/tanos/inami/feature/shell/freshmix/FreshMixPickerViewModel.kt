@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.focusedSearchTracks
 import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.FreshMixChoice
@@ -108,10 +109,9 @@ class FreshMixPickerViewModel @Inject constructor(
             streaming.search(query, ONLINE_LIMIT).collect { result ->
                 if (result !is InamiResult.Success) return@collect
                 answered = true
-                val merged = (current.online + result.data.filter { it.backend != StreamSource.SOULSEEK })
-                    .distinctBy(RemoteTrack::sourceId)
-                    .take(ONLINE_LIMIT)
-                current = current.copy(online = merged)
+                // Each answer is the whole ranked list so far; focus it like search so one song's copies take one row.
+                val streamable = result.data.filter { it.backend != StreamSource.SOULSEEK }
+                current = current.copy(online = focusedSearchTracks(query, streamable).take(ONLINE_LIMIT))
                 emit(current)
             }
         }

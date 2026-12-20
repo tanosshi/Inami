@@ -2,6 +2,8 @@ package com.tanos.inami.provider.youtube.network.newpipe
 
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.OnlineRowPurpose
+import com.tanos.inami.provider.youtube.data.internal.SearchPipeline
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.uploaderArtistOrNull
@@ -31,8 +33,9 @@ class NewPipeRelatedItemsProvider @Inject constructor(
                 .filter { it.duration > 0L && it.name?.isNotBlank() == true }
                 .mapNotNull { it.toRemoteTrack() }
                 .distinctBy(RemoteTrack::sourceId)
-                .take(limit.coerceIn(1, MAX_RELATED_ITEMS))
                 .toList()
+                .let { SearchPipeline.cleanOnlineRows(it, OnlineRowPurpose.DISCOVERY) }
+                .take(limit.coerceIn(1, MAX_RELATED_ITEMS))
         }
 
     private fun StreamInfoItem.toRemoteTrack(): RemoteTrack? {

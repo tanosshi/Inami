@@ -31,9 +31,44 @@ fun groupTrackVersions(tracks: List<RemoteTrack>): List<TrackGroup> {
     return groups
 }
 
-private fun familyKey(track: RemoteTrack): String? {
-    if (track.backend == StreamSource.SOULSEEK) return null
-    val words = TrackMatching.normalize(latinTitle(track.title))
+/**
+ * One row per song version, for lists with no room to expand a group: "Song (Official Video)" and the topic upload of
+ * "Song" by the same act fold under whichever comes first, while "Song (Live)" or a remix keeps its own row.
+ */
+fun collapseTrackVersions(tracks: List<RemoteTrack>): List<RemoteTrack> {
+    if (tracks.size < 2) return tracks
+    val kept = ArrayList<RemoteTrack>(tracks.size)
+    val seenUploads = HashSet<String>(tracks.size)
+    val byVersion = HashMap<String, MutableList<Int>>()
+    tracks.forEach { track ->
+        if (!seenUploads.add(track.backend.name + ":" + track.sourceId)) return@forEach
+        val family = familyKey(track)?.let { byVersion.getOrPut(it + VERSION_SEPARATOR + versionTags(track.title), ::mutableListOf) }
+        if (family?.any { sameAct(kept[it], track) } == true) return@forEach
+        kept += track
+        family?.add(kept.lastIndex)
+    }
+    return kept
+}
+
+/**
+ * Identity of one version of a song by its lead act, for de-duplicating rows that never meet in one list (queued
+ * radio pages, merged feeds). Upload decorations drop out; version tags such as "live" or "slowed" stay in.
+ */
+fun songVersionKey(title: String, artist: String?): String {
+    val family = (familyOf(title) ?: TrackMatching.normalize(title)).wordsOnly()
+    val act = actWordsOf(artist).joinToString(" ").wordsOnly().split(' ').sorted().joinToString(" ")
+    return family + VERSION_SEPARATOR + versionTags(title) + VERSION_SEPARATOR + act
+}
+
+private fun String.wordsOnly(): String = replace(NON_WORD, " ").trim()
+
+private fun versionTags(title: String): String = TrackMatching.variantsOf(title).sorted().joinToString(",")
+
+private fun familyKey(track: RemoteTrack): String? =
+    if (track.backend == StreamSource.SOULSEEK) null else familyOf(track.title)
+
+private fun familyOf(title: String): String? {
+    val words = TrackMatching.normalize(latinTitle(title))
         .split(' ').filter(String::isNotEmpty)
     return words.takeIf(List<String>::isNotEmpty)?.joinToString(" ")
 }
@@ -58,8 +93,12 @@ private fun sameAct(lead: RemoteTrack, track: RemoteTrack): Boolean {
     return left.containsAll(right) || right.containsAll(left)
 }
 
-private fun actWords(track: RemoteTrack): Set<String> =
-    TrackMatching.normalize(ArtistCredit.primary(track.artist.orEmpty()))
+private fun actWords(track: RemoteTrack): Set<String> = actWordsOf(track.artist)
+
+private fun actWordsOf(artist: String?): Set<String> =
+    TrackMatching.normalize(ArtistCredit.primary(artist.orEmpty()))
         .split(' ').filter { it.length > 1 }.toSet()
 
+private const val VERSION_SEPARATOR = "\u001f"
+private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
 private val BRACKETED = Regex("[(\\[{【][^)\\]}】]*[)\\]}】]")

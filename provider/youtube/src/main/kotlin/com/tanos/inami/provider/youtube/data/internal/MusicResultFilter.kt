@@ -17,6 +17,16 @@ internal object MusicResultFilter {
         return !looksLikeTalk(track)
     }
 
+    /**
+     * A talk, lecture, reaction or similar upload. Unlike [isMusic] a row without search metadata (related videos,
+     * playlist items) is judged by its title and length alone instead of being dropped.
+     */
+    fun isTalk(track: RemoteTrack): Boolean {
+        if (track.backend == StreamSource.SOULSEEK || track.backend == StreamSource.SOUNDCLOUD) return false
+        if (track.namedByCatalog || track.youtubeInfo?.resultType?.trim()?.lowercase() == "song") return false
+        return looksLikeTalk(track)
+    }
+
     private fun looksLikeTalk(track: RemoteTrack): Boolean {
         val title = track.title
         val words = WORD.findAll(title.lowercase()).map { it.value }.toList()

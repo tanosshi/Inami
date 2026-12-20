@@ -20,6 +20,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.OnlineRowPurpose
 import com.tanos.inami.feature.library.lastfm.LastFmLaunchResult
 import com.tanos.inami.feature.library.lastfm.notInLibraryMessage
 import com.tanos.inami.feature.library.lastfm.LastFmLibraryBridge
@@ -271,8 +272,8 @@ class HomeViewModel @Inject constructor(
                 val history = async { youTubeMusicRepository.listeningHistory(preferCache = !forced).getOrDefault(emptyList()) }
                 val liked = async { youTubeMusicRepository.playlistTracks(LIKED_PLAYLIST, preferCache = !forced).getOrDefault(emptyList()) }
                 YouTubeTaste(
-                    history = history.await().mapNotNull { searchNames(it, query.quickFilter) },
-                    liked = liked.await().mapNotNull { searchNames(it, query.quickFilter) },
+                    history = searchNames(history.await(), query.quickFilter),
+                    liked = searchNames(liked.await(), query.quickFilter),
                 )
             }
         }
@@ -280,8 +281,8 @@ class HomeViewModel @Inject constructor(
         .catch { emit(YouTubeTaste()) }
         .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
 
-    private fun searchNames(track: RemoteTrack, quickFilter: Boolean): RemoteTrack? =
-        streamingRepository.normalizeTrackMetadata(track).applyMinimalQuickFilter(quickFilter)
+    private fun searchNames(tracks: List<RemoteTrack>, quickFilter: Boolean): List<RemoteTrack> =
+        streamingRepository.cleanOnlineRows(tracks, OnlineRowPurpose.COLLECTION).mapNotNull { it.applyMinimalQuickFilter(quickFilter) }
 
     private val polisher = HomeOnlinePolisher(streamingRepository, viewModelScope)
 

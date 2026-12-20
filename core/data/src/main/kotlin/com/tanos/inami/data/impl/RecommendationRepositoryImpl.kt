@@ -17,6 +17,8 @@ import com.tanos.inami.data.internal.lastFmScoreAdjustment
 import com.tanos.inami.data.internal.LastFmSignalIndex
 import com.tanos.inami.data.internal.interleave
 import com.tanos.inami.data.internal.normalizeIdentity
+import com.tanos.inami.common.bestRecordingFor
+import com.tanos.inami.data.internal.radioTrackKey
 import com.tanos.inami.data.internal.RailSeedIdStore
 import com.tanos.inami.common.TrackMatching
 import kotlinx.coroutines.async
@@ -339,7 +341,7 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             playStatsDao.recentListeningSignals(skipSinceSec, EARLY_SKIP_MS, LISTENING_GUARD_ROW_LIMIT)
                 .asSequence()
                 .filter { row -> row.lastPlayedSec >= recentSinceSec || row.skipCount >= MAX_EARLY_SKIPS }
-                .map { row -> "${normalizeIdentity(row.artist)}|${normalizeIdentity(row.title)}" }
+                .map { row -> radioTrackKey(row.artist, row.title) }
                 .toSet()
         } catch (error: CancellationException) {
             throw error
@@ -557,7 +559,11 @@ internal class RecommendationRepositoryImpl @Inject constructor(
             withTimeoutOrNull(SEED_SEARCH_WAIT_MS) {
                 streamingRepository.search(query, limit = SEED_SEARCH_LIMIT)
                     .map { result ->
-                        (result as? InamiResult.Success)?.data?.firstNotNullOfOrNull(::videoIdOfTrack)
+                        val tracks = (result as? InamiResult.Success)?.data ?: return@map null
+                        // The seed song itself before a cover, edit or namesake the search happened to rank first.
+                        tracks.filter { videoIdOfTrack(it) != null }.bestRecordingFor(seed.title, seed.artist)
+                            ?.let(::videoIdOfTrack)
+                            ?: tracks.firstNotNullOfOrNull(::videoIdOfTrack)
                     }
                     .first { it != null }
             }

@@ -1,6 +1,8 @@
 package com.tanos.inami.data
 
 import com.tanos.inami.common.InamiResult
+import com.tanos.inami.common.OnlineRowPurpose
+import com.tanos.inami.common.collapseTrackVersions
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.CatalogTrack
 import com.tanos.inami.model.RemoteArtist
@@ -35,6 +37,15 @@ interface StreamingRepository {
     suspend fun withAlbumCover(track: RemoteTrack): RemoteTrack = track
 
     fun normalizeTrackMetadata(track: RemoteTrack): RemoteTrack = track
+
+    /**
+     * Online [rows] from outside the search screen (radio, feeds, playlists) cleaned the way search cleans its own,
+     * order kept. Synchronous and network-free; run it off the main thread for long lists.
+     */
+    fun cleanOnlineRows(rows: List<RemoteTrack>, purpose: OnlineRowPurpose): List<RemoteTrack> {
+        val named = rows.map(::normalizeTrackMetadata)
+        return if (purpose == OnlineRowPurpose.DISCOVERY) collapseTrackVersions(named) else named
+    }
 
     suspend fun albumTracks(artist: String, album: String): List<CatalogTrack>
 

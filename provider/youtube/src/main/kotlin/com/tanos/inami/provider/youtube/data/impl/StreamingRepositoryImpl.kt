@@ -512,6 +512,9 @@ internal class StreamingRepositoryImpl @Inject constructor(
         )
     }
 
+    override fun cleanOnlineRows(rows: List<RemoteTrack>, purpose: com.tanos.inami.common.OnlineRowPurpose): List<RemoteTrack> =
+        SearchPipeline.cleanOnlineRows(rows, purpose)
+
     override suspend fun cleanTrackMetadata(track: RemoteTrack): RemoteTrack {
         if (track.namedByCatalog) return track
         val visibleArtist = track.artist?.visibleTextOrNull()
