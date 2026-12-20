@@ -1,6 +1,16 @@
 package com.tanos.inami.feature.streaming.search
 
 import com.tanos.inami.common.groupTrackVersions
+import com.tanos.inami.common.focusResults
+import com.tanos.inami.common.FocusedResults
+import com.tanos.inami.common.TrackGroup
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.ui.unit.Dp
+import androidx.compose.material3.ripple
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.provider.ui.LocalProviders
@@ -125,6 +135,63 @@ fun StreamResultsList(
     ) { mutableStateOf(emptySet<String>()) }
     val remoteArtists = (phase as? SearchPhase.Results)?.artists.orEmpty()
     val topArtist = remember(searchQuery, remoteArtists, sourceFilteredTracks) {
+    val focused = remember(searchQuery, groupedTracks, topArtist, filter) {
+        if (filter == SearchFilter.All && topArtist == null) focusResults(searchQuery, groupedTracks) else FocusedResults(groupedTracks)
+    }
+    var tailExpanded by rememberSaveable(searchQuery) { mutableStateOf(false) }
+
+    fun LazyListScope.trackGroups(groups: List<TrackGroup>) = items(
+        items = groups,
+        key = { group -> "track:" + group.key },
+        contentType = { "remote-track" },
+    ) { group ->
+        SearchTrackRow(
+            track = group.lead,
+            resolvingIds = resolvingIds,
+            normalizedDownloadedTitles = normalizedDownloadedTitles,
+            onPlay = onPlay,
+            onEnqueue = onEnqueue,
+            onDownload = onDownload,
+            searchQuery = searchQuery,
+            modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
+        )
+        if (group.versions.isNotEmpty()) {
+            val expanded = group.key in expandedGroups
+            ResultsExpander(
+                label = when {
+                    expanded -> "Hide versions"
+                    group.versions.size == 1 -> "1 more version"
+                    else -> "${group.versions.size} more versions"
+                },
+                expanded = expanded,
+                onToggle = {
+                    expandedGroups =
+                        if (expanded) expandedGroups - group.key else expandedGroups + group.key
+                },
+            )
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(motion.spatial(), expandFrom = Alignment.Top) +
+                    fadeIn(motion.effects()),
+                exit = shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top) +
+                    fadeOut(motion.effects()),
+            ) {
+                Column {
+                    group.versions.forEach { version ->
+                        SearchTrackRow(
+                            track = version,
+                            resolvingIds = resolvingIds,
+                            normalizedDownloadedTitles = normalizedDownloadedTitles,
+                            onPlay = onPlay,
+                            onEnqueue = onEnqueue,
+                            onDownload = onDownload,
+                            searchQuery = searchQuery,
+                        )
+                    }
+                }
+            }
+        }
+    }
         topResultArtist(searchQuery, remoteArtists, sourceFilteredTracks)
     }
 
@@ -253,57 +320,22 @@ fun StreamResultsList(
                                     },
                                 )
                             }
-                            items(
-                                items = groupedTracks,
-                                key = { group -> "track:" + group.key },
-                                contentType = { "remote-track" },
-                            ) { group ->
-                                SearchTrackRow(
-                                    track = group.lead,
-                                    resolvingIds = resolvingIds,
-                                    normalizedDownloadedTitles = normalizedDownloadedTitles,
-                                    onPlay = onPlay,
-                                    onEnqueue = onEnqueue,
-                                    onDownload = onDownload,
-                                    searchQuery = searchQuery,
-                                    modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
-                                )
-                                if (group.versions.isNotEmpty()) {
-                                    val expanded = group.key in expandedGroups
-                                    VersionExpander(
-                                        count = group.versions.size,
-                                        expanded = expanded,
-                                        onToggle = {
-                                            expandedGroups =
-                                                if (expanded) expandedGroups - group.key else expandedGroups + group.key
-                                        },
+                            trackGroups(focused.shown)
+                            if (focused.tail.isNotEmpty()) {
+                                item(key = "tail-expander", contentType = "results-expander") {
+                                    ResultsExpander(
+                                        label = if (tailExpanded) "Show fewer" else "Show ${focused.tail.size} more results",
+                                        expanded = tailExpanded,
+                                        onToggle = { tailExpanded = !tailExpanded },
+                                        startPadding = 16.dp,
+                                        modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
                                     )
-                                    AnimatedVisibility(
-                                        visible = expanded,
-                                        enter = expandVertically(motion.spatial(), expandFrom = Alignment.Top) +
-                                            fadeIn(motion.effects()),
-                                        exit = shrinkVertically(motion.spatial(), shrinkTowards = Alignment.Top) +
-                                            fadeOut(motion.effects()),
-                                    ) {
-                                        Column {
-                                            group.versions.forEach { version ->
-                                                SearchTrackRow(
-                                                    track = version,
-                                                    resolvingIds = resolvingIds,
-                                                    normalizedDownloadedTitles = normalizedDownloadedTitles,
-                                                    onPlay = onPlay,
-                                                    onEnqueue = onEnqueue,
-                                                    onDownload = onDownload,
-                                                    searchQuery = searchQuery,
-                                                )
-                                            }
-                                        }
-                                    }
                                 }
                             }
                         }
                         if (filter == SearchFilter.All && topArtist == null && phase.artists.isNotEmpty()) {
                             item { SectionLabel("Artists") }
+                                if (tailExpanded) trackGroups(focused.tail)
                             items(
                                 items = phase.artists.take(TRAILING_ARTIST_LIMIT),
                                 key = { artist -> "artist:${artist.sourceId}" },
@@ -521,38 +553,43 @@ private fun SearchTrackRow(
 }
 
 @Composable
-private fun VersionExpander(
-    count: Int,
+private fun ResultsExpander(
+    label: String,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
+    modifier: Modifier = Modifier,
+    startPadding: Dp = 76.dp,
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
     val turn by animateFloatAsState(
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
         targetValue = if (expanded) HALF_TURN else 0f,
         animationSpec = motion.spatial(),
-        label = "version-chevron",
+        label = "expander-chevron",
+    )
+    val corner by animateDpAsState(
+        targetValue = if (pressed) EXPANDER_PRESSED_CORNER else EXPANDER_CORNER,
+        animationSpec = motion.fastSpatial(),
+        label = "expander-corner",
     )
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .clickable {
+            .clip(RoundedCornerShape(corner))
+            .clickable(interactionSource = interactionSource, indication = ripple()) {
                 haptic.quickClick()
                 onToggle()
             }
-            .padding(start = 76.dp, end = 16.dp, top = 4.dp, bottom = 4.dp)
+            .padding(start = startPadding, end = 16.dp, top = 4.dp, bottom = 4.dp)
             .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = when {
-                expanded -> "Hide versions"
-                count == 1 -> "1 more version"
-                else -> "$count more versions"
-            },
+            text = label,
             style = MaterialTheme.typography.labelLargeEmphasized,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -568,6 +605,8 @@ private fun VersionExpander(
 }
 
 private const val HALF_TURN = 180f
+private val EXPANDER_CORNER = 12.dp
+private val EXPANDER_PRESSED_CORNER = 20.dp
 
 @Composable
 internal fun SectionLabel(text: String) {

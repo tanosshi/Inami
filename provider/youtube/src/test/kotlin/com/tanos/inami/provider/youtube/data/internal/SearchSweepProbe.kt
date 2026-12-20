@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.common.focusResults
 import com.tanos.inami.common.groupTrackVersions
 import com.tanos.inami.data.metadata.CoverMatch
 import com.tanos.inami.model.RemoteTrack
@@ -85,7 +86,9 @@ class SearchSweepProbe {
         val rawById = (youtube + soundCloud).associate { it.sourceId to "${it.title} ‖ ${it.artist.orEmpty()}" }
         val shown = System.getenv("INAMI_SWEEP_TOP")?.toIntOrNull() ?: TOP_SHOWN
         val showRaw = System.getenv("INAMI_SWEEP_RAW") != null
-        val grouped = groupTrackVersions(ranked)
+        val focus = focusResults(case.query, groupTrackVersions(ranked))
+        val grouped = focus.shown + focus.tail
+        val shownFamilies = focus.shown.flatMap { group -> listOf(group.lead) + group.versions }.toSet()
         val flat = grouped.flatMap { group -> listOf(group.lead) + group.versions }
         val rows = grouped.take(shown).mapIndexed { index, group ->
             val track = group.lead
@@ -96,13 +99,15 @@ class SearchSweepProbe {
                 else -> ""
             } + if (showRaw) "  raw: ${rawById[track.sourceId]}" else ""
             val versions = if (group.versions.isEmpty()) "" else " +${group.versions.size} versions"
-            "${index + 1}. ${track.title} — ${track.artist.orEmpty()} (${track.durationMs / 1000}s, ${track.backend}${if (track.namedByCatalog) ", catalog" else ""})$versions$mark"
+            val cut = if (focus.tail.isNotEmpty() && index == focus.shown.size) "■■■ CUT (${focus.shown.size} shown, ${focus.tail.size} folded away) ■■■\n" else ""
+            "$cut${index + 1}. ${track.title} — ${track.artist.orEmpty()} (${track.durationMs / 1000}s, ${track.viewCount}v, ${track.backend}${if (track.namedByCatalog) ", catalog" else ""})$versions$mark"
         }
         val wanted = flat.indexOfFirst { isWanted(case, it) }
         val flipped = case.artist != null && flat.take(TOP_SHOWN).any { isFlipped(case, it) }
         val status = when {
             ranked.isEmpty() -> "NO RESULTS"
             flipped -> "FLIPPED"
+            case.artist != null && wanted >= 0 && flat[wanted] !in shownFamilies && flat.none { it in shownFamilies && isWanted(case, it) } -> "HIDDEN"
             case.artist == null -> "NO ARTIST GIVEN"
             wanted == 0 -> "TOP 1"
             wanted in 1..2 -> "TOP 3"
@@ -179,7 +184,7 @@ class SearchSweepProbe {
     private companion object {
         const val SEARCH_LIMIT = 12
         const val TOP_SHOWN = 8
-        val STATUS_ORDER = listOf("ERROR", "NO RESULTS", "FLIPPED", "MISSING", "LOW", "TOP 3", "TOP 1", "NO ARTIST GIVEN")
+        val STATUS_ORDER = listOf("ERROR", "NO RESULTS", "FLIPPED", "HIDDEN", "MISSING", "LOW", "TOP 3", "TOP 1", "NO ARTIST GIVEN")
         val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
         val LEADING_NUMBER = Regex("^#\\d+\\s+")
         val TRAILING_PLAYS = Regex("\\s+-\\s+\\d+\\s+plays?$")
