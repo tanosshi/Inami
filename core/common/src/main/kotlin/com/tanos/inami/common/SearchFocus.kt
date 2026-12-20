@@ -1,6 +1,7 @@
 package com.tanos.inami.common
 
 import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.HangulAlias
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.searchFold
 import com.tanos.inami.model.searchWordsMatch
@@ -117,7 +118,9 @@ private fun primaryAct(track: RemoteTrack): String =
 private fun coreWords(title: String): List<String> {
     val normalized = TrackMatching.normalize(title)
     val cut = CORE_END.find(normalized)?.range?.first ?: normalized.length
-    return words(normalized.substring(0, cut))
+    val core = normalized.substring(0, cut)
+    // "러시안 룰렛 Russian Roulette" is the song "Russian Roulette"; its Hangul twin is no extra title word.
+    return words(HangulAlias.latinName(core) ?: core)
 }
 
 private fun words(text: String): List<String> =

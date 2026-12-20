@@ -113,6 +113,11 @@ internal class TrackNamer @Inject constructor(
     private fun laneOf(key: String) = if (key.hashCode() and 1 == 0) Lane.ITUNES else Lane.SPOTIFY
 
     internal companion object {
+        private val STAGE_CLIP = Regex(
+            "\\b(?:music\\s*core|inkigayo|m\\s?countdown|music\\s*bank|show\\s*champion|comeback\\s*stage|the\\s+show|" +
+                "fan\\s*cam|focus\\s*cam|stage\\s*cam)\\b|인기가요|뮤직뱅크|음악중심",
+            RegexOption.IGNORE_CASE,
+        )
         private val LABEL_CHANNEL = Regex("\\b(records|recordings|music|entertainment)\\b", RegexOption.IGNORE_CASE)
         private const val LABEL_MIN_TITLE_WORDS = 3
         private const val TAG = "TrackNamer"
@@ -145,6 +150,8 @@ internal class TrackNamer @Inject constructor(
         fun accepts(info: SoulseekTrackInfo, durationSeconds: Int?, candidate: CoverMatch): Boolean {
             // Same versions only (remix, live, Japanese ver.); the upload's extra words (hangul name, "OFFICIAL MV") may stay unmatched.
             if (TrackMatching.variantsOf(info.title) != TrackMatching.variantsOf(candidate.title)) return false
+            // A broadcast stage or fancam is not the studio song, however close its length (dance practices still are).
+            if (STAGE_CLIP.containsMatchIn(info.title) && !STAGE_CLIP.containsMatchIn(candidate.title)) return false
             val candidateTitle = words(FEATURE_CREDIT.replace(candidate.title, " "))
             val uploadWords = words("${info.artist.orEmpty()} ${info.title}").toSet()
             if (candidateTitle.isNotEmpty() && candidateTitle.any { !uploadWords.containsLoosely(it) }) return false

@@ -423,4 +423,20 @@ class SoulseekMatchingTest {
         assertEquals("AZALI" to "game over", SoulseekMatching.normalizeArtistTitle("AZALI.mp3", "game over"))
         assertEquals("AZALI" to "game over", SoulseekMatching.normalizeArtistTitle("someone", "AZALI.mp3 - game over"))
     }
+
+    @Test
+    fun `k-pop uploads read as the act and the song`() {
+        fun parse(uploader: String, title: String) = SoulseekMatching.normalizeArtistTitle(uploader, title)
+        assertEquals("ILLIT" to "체포하겠어 (You’re Under Arrest)", parse("HYBE LABELS and ILLIT", "ILLIT (아일릿) '체포하겠어 (You’re Under Arrest)’ Official MV"))
+        assertEquals("YENA" to "Catch Catch (캐치 캐치) (MusicCore)", parse("MBC", "YENA (최예나) - Catch Catch (캐치 캐치) | Show! MusicCore | MBC260321방송"))
+        assertEquals("NewJeans" to "ETA (inkigayo)", parse("SBSKPOP X INKIGAYO", "NewJeans(뉴진스) - ETA @인기가요 inkigayo 20230723"))
+        assertEquals("Red Velvet" to "Russian Roulette (Comeback Stage M COUNTDOWN)", parse("Mnet K-POP", "[Red Velvet - Russian Roulette] Comeback Stage | M COUNTDOWN 160908 EP.492"))
+        assertEquals("LOONA" to "Hi High", parse("loonatheworld", "[MV] 이달의 소녀 (LOONA) \"Hi High\""))
+        assertEquals("YENA" to "Catch Catch (Performance ver.)", parse("YENA(최예나)", "YENA (Choi Yena) - 'Catch Catch' M/V (Performance ver.)"))
+        assertEquals("YENA" to "FIESTA + SMILEY + Catch Catch", parse("멜론", "[#MMA2026] YENA - FIESTA + SMILEY + Catch Catch (4K)"))
+        assertEquals("YENA" to "캐치 캐치 (Catch Catch) (PUNK Ver.)", parse("KBS Kpop", "캐치 캐치 (Catch Catch) (PUNK Ver.) - YENA(최예나) [2026 KBS 가요대축제 글로벌 페스티벌] | KBS 261218 방송"))
+        assertEquals("ILLIT" to "체포하겠어 + It’s Me", parse("멜론", "[#MMA2026] ILLIT - 체포하겠어 + It’s Me (4K) | #ILLIT #아일릿 #20261115"))
+        assertEquals("T-ARA" to "SEXY LOVE", parse("Tạ Trang", "티아라  (T-ARA) - SEXY LOVE"))
+        assertEquals("TWICE" to "RIGHT HAND GIRL (Live Stage @ WORLD TOUR)", parse("TWICE", "TWICE \"RIGHT HAND GIRL\" Live Stage @ WORLD TOUR"))
+    }
 }

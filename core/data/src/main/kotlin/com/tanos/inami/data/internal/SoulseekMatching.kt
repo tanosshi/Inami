@@ -2,6 +2,7 @@ package com.tanos.inami.data.internal
 
 import com.tanos.inami.common.TrackMatching
 import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.HangulAlias
 import com.tanos.inami.model.SoulseekSearchItem
 import com.tanos.inami.model.withSpeedTagsFrom
 import com.tanos.inami.model.withoutSpeedTags
@@ -34,10 +35,29 @@ object SoulseekMatching {
         RegexOption.IGNORE_CASE,
     )
     private val PIPED_QUOTED_SONG = Regex("^([^\"“”|]+?)\\s+[\"“]([^\"“”]+)[\"”]\\s+[|\\-–—]\\s+(.+)$")
-    private val BROADCAST_TAIL = Regex(
-        "\\s+\\|\\s+[^|]*\\b(?:KBS|MBC|SBS|Mnet|JTBC|M\\s?COUNTDOWN|Music\\s+Bank|Inkigayo|Music\\s+Core|THE\\s+SHOW|Show\\s+Champion)\\b[^|]*$",
+    private const val BROADCASTERS =
+        "(?:KBS|MBC|SBS|Mnet|JTBC|M\\s?COUNTDOWN|Music\\s*Bank|Inkigayo|Music\\s*Core|THE\\s+SHOW|Show\\s+Champion|인기가요|뮤직뱅크|음악중심)"
+    // "MBC260321방송": a broadcaster glued to its air date still ends the name.
+    private val BROADCAST_TAIL = Regex("\\s+\\|\\s+(?:[^|]*\\|)*?[^|]*\\b$BROADCASTERS(?![A-Za-z]).*$", RegexOption.IGNORE_CASE)
+    private val PROGRAM = Regex(
+        "M\\s?COUNTDOWN|Music\\s*Bank|Inkigayo|Music\\s*Core|THE\\s+SHOW|Show\\s+Champion|인기가요|뮤직뱅크|음악중심",
         RegexOption.IGNORE_CASE,
     )
+    private val HASHTAG_TAIL = Regex("\\s+\\|\\s*(?:#\\S+\\s*)+$")
+    // "캐치 캐치 (Catch Catch) - YENA(최예나)": a Latin name with its Hangul twin in brackets is the act, wherever it sits.
+    private val ACT_WITH_HANGUL = Regex("^[^()（）]*\\p{IsLatin}[^()（）]*?\\s*[(（][\\p{IsHangul}\\s]+[)）]$")
+    private val BROADCAST_AT = Regex("\\s+@\\s*[^@]*$BROADCASTERS(?![A-Za-z]).*$", RegexOption.IGNORE_CASE)
+    private val BROADCAST_BARE = Regex(
+        "\\s+(?:Show!?\\s*)?(?:M\\s?COUNTDOWN|Music\\s*Bank|Inkigayo|Music\\s*Core|Show\\s+Champion)\\s*\\d{6,8}\\s*$",
+        RegexOption.IGNORE_CASE,
+    )
+    private val BROADCAST_BRACKET = Regex("\\s*\\[[^\\]]*$BROADCASTERS(?![A-Za-z])[^\\]]*]", RegexOption.IGNORE_CASE)
+    private val BRACKETED_PAIR = Regex("^\\[([^\\]\\-–—]*[\\p{L}\\p{N}])\\s*[-–—]\\s+([^\\]]+)]\\s*(.*)$")
+    private val QUOTED_TITLE = Regex("^['‘\"“]((?:[^'’\"”]|(?<=\\p{L})['’](?=\\p{L}))+)['’\"”]\\s*(.*)$")
+    private val ARTIST_TAG = Regex("^\\s*(?:\\[(?:#[^\\]]*|[A-Z]{2,6})]|【[^】]*】)\\s*(?=\\S)")
+    private val VERSION_BRACKET = Regex("[(\\[]([^)\\]]*(?:ver\\.?|version|remix|mix|live|edit|acoustic|instrumental)[^)\\]]*)[)\\]]", RegexOption.IGNORE_CASE)
+    private val REAL_NAME_ALIAS = Regex("^(\\S+(?:\\s\\S+)?)\\s*\\(((?:\\p{Lu}[\\p{L}'-]*)(?:\\s\\p{Lu}[\\p{L}'-]*){1,2})\\)$")
+    private val ARTIST_TRAILING_SEPARATOR = Regex("\\s+[-–—|:]\\s*$")
     private val EPISODE_TAG = Regex("\\s*\\[[^\\]]*\\bEP\\.?\\s*\\d+[^\\]]*]", RegexOption.IGNORE_CASE)
     private val FULLWIDTH_SLASH = Regex("\\s*／\\s*")
     private val BY_CREDIT = Regex("\\s*[(\\[]by\\s+([^)\\]]+)[)\\]]", RegexOption.IGNORE_CASE)
@@ -72,7 +92,8 @@ object SoulseekMatching {
     private val CORNER_QUOTE = Regex("「([^」]+)」")
     private val WHITE_CORNER_QUOTE = Regex("『([^』]+)』")
     private val QUOTED_LEAD = Regex("^[^\\p{L}\\p{N}\"“”]*[\"“]([^\"“”]+)[\"”]\\W*$")
-    private val QUOTED_SONG = Regex("^([^'‘’\"“”]+?)\\s*(?:\\([^)]*\\)\\s*)?\\s['‘\"“]([^'’\"”]+)['’\"”](?=\\s|$)\\s*(.*)$")
+    // The lead keeps its "(아일릿)" or "(LOONA)" group for groupCredit; an apostrophe inside a word ("You’re") is no quote.
+    private val QUOTED_SONG = Regex("^([^'‘’\"“”]+?)\\s['‘\"“]((?:[^'’\"”]|(?<=\\p{L})['’](?=\\p{L}))+)['’\"”](?=\\s|$)\\s*(.*)$")
     private val QUOTED_SONG_TAIL = Regex(
         "^(?:official|m/?v|music|video|performance|film|teaser|dance|practice|special|lyrics?|visuali[sz]er|clip|" +
             "choreography|[\\s\\-–—|:,.!()\\[\\]])*(?:with\\s+.+)?$",
@@ -142,8 +163,13 @@ object SoulseekMatching {
             .let { TITLE_NOISE_BARE.replace(it, " ") }
             .let { MULTISPACE.replace(it, " ") }
             .trim()
-        resolvedTitle = MULTISPACE.replace(EPISODE_TAG.replace(BROADCAST_TAIL.replace(resolvedTitle, ""), " "), " ").trim()
+        resolvedTitle = withoutBroadcast(HASHTAG_TAIL.replace(resolvedTitle, ""))
         resolvedTitle = ORNAMENT_EDGES.replace(resolvedTitle, "").trim()
+        BRACKETED_PAIR.matchEntire(resolvedTitle)?.let { pair ->
+            // "[Red Velvet - Russian Roulette] Comeback Stage": a bracketed "Artist - Song" leads a broadcast clip.
+            val (act, song, tail) = pair.destructured
+            if (act.any(Char::isLetter) && song.isNotBlank()) return finishedArtist(act) to withContext(song.trim(), tail)
+        }
         SOUNDTRACK_CREDIT.matchEntire(resolvedTitle)?.let { credit ->
             val (song, _, act) = credit.destructured
             if (act.any(Char::isLetter)) return act.trim() to song.trim()
@@ -169,6 +195,11 @@ object SoulseekMatching {
                 if (lead.any(Char::isLetter) && song.isNotBlank() && QUOTED_SONG_TAIL.matches(rest.trim())) {
                     return groupCredit(lead) to "${song.trim()} (${tag.trim()})"
                 }
+            }
+            // "TWICE "RIGHT HAND GIRL" Live Stage @ …": a short capitalised act before the quote still names it; the
+            // tail is kept as context so the stage clip stays apart from the song.
+            if (song.isNotBlank() && namesAnAct(lead) && tail.isNotBlank() && !TITLE_SPLIT.containsMatchIn(lead)) {
+                return groupCredit(lead) to withContext(song.trim(), tail)
             }
         }
         PIPED_QUOTED_SONG.matchEntire(resolvedTitle)?.let { piped ->
@@ -205,7 +236,10 @@ object SoulseekMatching {
             } else if (before.isNotBlank() && DESCRIPTOR_TAIL.containsMatchIn(after)) {
                 resolvedTitle = before
             } else if (before.isNotBlank() && after.isNotBlank() && !TrackMatching.isVersionSuffix(after)) {
-                if (before.isMostlyNonLatin() && after.hasLatinLetters() && firstSeparator.value.trim() == "—") {
+                if (ACT_WITH_HANGUL.matches(after) && !ACT_WITH_HANGUL.matches(before)) {
+                    resolvedArtist = after
+                    resolvedTitle = before
+                } else if (before.isMostlyNonLatin() && after.hasLatinLetters() && firstSeparator.value.trim() == "—") {
                     // "губам — DJ ZUP RAIii": an em dash after a native title names the act, it is not a translation.
                     resolvedArtist = after
                     resolvedTitle = before
@@ -217,6 +251,11 @@ object SoulseekMatching {
                 }
             }
         }
+        QUOTED_TITLE.matchEntire(resolvedTitle)?.let { quoted ->
+            val (song, tail) = quoted.destructured
+            if (song.isNotBlank()) resolvedTitle = withContext(song.trim(), tail)
+        }
+        resolvedArtist = finishedArtist(resolvedArtist)
         if (resolvedArtist.isNotBlank()) {
             val escaped = Regex.escape(resolvedArtist)
             val withoutArtistPrefix = resolvedTitle
@@ -242,6 +281,52 @@ object SoulseekMatching {
         return resolvedArtist to resolvedTitle
     }
 
+    /**
+     * Air dates, channel and episode tags go; a weekly music show stays as context ("Catch Catch (Music Core)"), so
+     * its stage clip never passes for the studio song when it is named or ranked. A bare channel name is dropped.
+     */
+    private fun withoutBroadcast(title: String): String {
+        var program: String? = null
+        var rest = title
+        listOf(BROADCAST_TAIL, BROADCAST_AT, BROADCAST_BRACKET, BROADCAST_BARE).forEach { pattern ->
+            pattern.find(rest)?.let { match ->
+                program = program ?: programIn(match.value)
+                rest = rest.removeRange(match.range)
+            }
+        }
+        rest = MULTISPACE.replace(EPISODE_TAG.replace(rest, " "), " ").trim()
+        return if (program != null && rest.isNotEmpty()) "$rest ($program)" else rest
+    }
+
+    private fun programIn(text: String): String? {
+        val shows = PROGRAM.findAll(text).map { it.value.trim() }.toList()
+        return shows.firstOrNull { show -> show.any { it in 'A'..'Z' || it in 'a'..'z' } } ?: shows.firstOrNull()
+    }
+
+    /** "[#MMA2026] YENA", "YENA (Choi Yena) -", "Red Velvet 레드벨벳": tags, dangling separators and Hangul twins go. */
+    private fun finishedArtist(artist: String): String {
+        val stripped = ARTIST_TRAILING_SEPARATOR.replace(ARTIST_TAG.replace(artist, ""), "").trim()
+        HangulAlias.latinName(stripped)?.let { return it }
+        // "YENA (Choi Yena)": a bracketed real name after a short stage name is an alias, not part of the act.
+        return REAL_NAME_ALIAS.matchEntire(stripped)?.groupValues?.get(1)?.trim() ?: stripped
+    }
+
+    private fun namesAnAct(lead: String): Boolean {
+        val words = lead.trim().split(MULTISPACE).filter { it.any(Char::isLetterOrDigit) }
+        // One word may be lowercase ("aespa 'LEMONADE' …"); longer leads must read as a capitalised name.
+        if (words.size == 1) return true
+        return words.size in 1..QUOTED_ACT_MAX_WORDS && words.all { it.first().let { c -> c.isUpperCase() || c.isDigit() || !c.isLetter() } }
+    }
+
+    /** The song, plus whatever tail is more than packaging as a bracket: "Russian Roulette (Comeback Stage)". */
+    private fun withContext(song: String, tail: String): String {
+        VERSION_BRACKET.find(tail)?.let { version ->
+            if (QUOTED_SONG_TAIL.matches(tail.removeRange(version.range).trim())) return "$song (${version.groupValues[1].trim()})"
+        }
+        val context = tail.trim().trim('-', '–', '—', '|', ':', ' ').replace("(", "").replace(")", "").let { MULTISPACE.replace(it, " ") }
+        return if (context.isEmpty() || QUOTED_SONG_TAIL.matches(context)) song else "$song (${context.removeSurrounding("(", ")")})"
+    }
+
     private fun groupCredit(lead: String): String {
         val withoutTranslations = TRANSLATION_GROUP.replace(SQUARE_TAG.replace(lead, " ")) { group ->
             if (group.value.any { it.isLetter() && it.code <= 0x02FF }) group.value else " "
@@ -250,6 +335,7 @@ object SoulseekMatching {
             .map { MULTISPACE.replace(it, " ").trim() }
             .filter(String::isNotEmpty)
             .joinToString(", ")
+            .let(::finishedArtist)
     }
 
     private fun topLevelSeparators(text: String): List<MatchResult> {
@@ -595,6 +681,7 @@ object SoulseekMatching {
     private const val CATALOG_LENGTH_TOLERANCE_SECONDS = 6
     private const val CATALOG_LENGTH_TOLERANCE_PERCENT = 4
     private const val LONG_TITLE_WORDS = 5
+    private const val QUOTED_ACT_MAX_WORDS = 3
     private val DASH_SEPARATOR = Regex("\\s+[-–—]\\s+")
     private val YEAR = Regex("""(?:19|20)\d{2}""")
     private val UNDERSCORE_TRACK = Regex("""([^_]+)_([^_]+)_\d{1,3}_(.+)""")

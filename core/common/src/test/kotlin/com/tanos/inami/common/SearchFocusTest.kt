@@ -102,6 +102,19 @@ class SearchFocusTest {
         assertEquals(2, focused.tail.size)
     }
 
+    @Test
+    fun `a hangul twin in the lead title still reads as the song`() {
+        val focused = focus(
+            "red velvet russian roulette",
+            track("러시안 룰렛 Russian Roulette", "Red Velvet", 211, views = 2_000_000),
+            track("Russian Roulette (SHAUN Remix)", "Red Velvet", 231, views = 600_000),
+            track("Russian Roulette (sped up)", "Red Velvet", 174, views = 250_000),
+            track("RED VELVET 'RUSSIAN ROULETTE' mirrored dance fancam", "Mike Sandoval", 220, views = 1_000_000),
+        )
+        assertEquals(2, focused.shown.size)
+        assertEquals(2, focused.tail.size)
+    }
+
     private fun focus(query: String, vararg tracks: RemoteTrack) = focusResults(query, tracks.map(::TrackGroup))
 
     private fun track(title: String, artist: String, seconds: Long, views: Long = 0) =

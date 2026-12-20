@@ -28,6 +28,15 @@ class MusicResultFilterTest {
         assertTrue(isMusic("How Do I Live", "LeAnn Rimes", 260))
     }
 
+    @Test
+    fun `long fan compilations titled as a sentence are not music`() {
+        assertFalse(isMusic("ILLIT forgot that they’re idols 💔", "rohaalit", 630))
+        assertFalse(isMusic("every member of ILLIT is weird", "jiwooyo", 484))
+        assertFalse(isMusic("BTS have entered their No-Filter era", "btsbunt", 684))
+        assertTrue(isMusic("Dreams Of A Better Tomorrow", "Aphex Gemini", 520))
+        assertTrue(isMusic("Komm, süsser Tod - M-10 Director's Edit Version", "Arianne", 473))
+    }
+
     private fun isMusic(title: String, channel: String, seconds: Long) = MusicResultFilter.isMusic(
         RemoteTrack(
             sourceId = title,

@@ -1,6 +1,7 @@
 package com.tanos.inami.provider.youtube.data.internal
 
 import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.HangulAlias
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.searchFold
@@ -48,8 +49,10 @@ internal object SearchResultRanking {
             if (group != null) group += entry else groups += mutableListOf(entry)
         }
         return groups.map { members ->
-            val lead = members.filter { it.track.backend == StreamSource.SOUNDCLOUD }.minByOrNull { it.position }
-                ?: members.minBy { it.position }
+            // A catalog-named copy carries the real title ("러시안 룰렛 Russian Roulette"), so it leads its source.
+            val leadOrder = compareBy<Entry>({ !it.track.namedByCatalog }, { it.position })
+            val lead = members.filter { it.track.backend == StreamSource.SOUNDCLOUD }.minWithOrNull(leadOrder)
+                ?: members.minWith(leadOrder)
             Merged(lead, members)
         }
     }
@@ -196,7 +199,8 @@ internal object SearchResultRanking {
             .let { NOISE_BRACKET.replace(it, " ") }
             .let { SOURCE_BRACKET.replace(it, " ") }
             .let { FEATURE_TAIL.replace(it, " ") }
-        return normalize(stripped)
+        // "캐치 캐치 (Catch Catch)" and "Catch Catch" are one song; the Hangul twin of a title does not count.
+        return normalize(HangulAlias.latinName(stripped) ?: stripped)
     }
 
 

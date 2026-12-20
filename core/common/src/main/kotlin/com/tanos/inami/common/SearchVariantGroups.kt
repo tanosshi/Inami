@@ -1,6 +1,7 @@
 package com.tanos.inami.common
 
 import com.tanos.inami.model.ArtistCredit
+import com.tanos.inami.model.HangulAlias
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 
@@ -32,9 +33,22 @@ fun groupTrackVersions(tracks: List<RemoteTrack>): List<TrackGroup> {
 
 private fun familyKey(track: RemoteTrack): String? {
     if (track.backend == StreamSource.SOULSEEK) return null
-    val words = TrackMatching.normalize(BRACKETED.replace(track.title, " "))
+    val words = TrackMatching.normalize(latinTitle(track.title))
         .split(' ').filter(String::isNotEmpty)
     return words.takeIf(List<String>::isNotEmpty)?.joinToString(" ")
+}
+
+/**
+ * The title without brackets, read in Latin when it has a Hangul twin: "캐치 캐치 (Catch Catch) (PUNK Ver.)" and
+ * "Catch Catch" share "Catch Catch", while the version bracket still stays out of the family name.
+ */
+private fun latinTitle(title: String): String {
+    val stripped = BRACKETED.replace(title, " ")
+    HangulAlias.latinName(stripped)?.let { return it }
+    if (stripped.any { it in 'a'..'z' || it in 'A'..'Z' }) return stripped
+    val twin = BRACKETED.findAll(title).map { it.value.drop(1).dropLast(1) }
+        .firstOrNull { inner -> inner.any { it in 'a'..'z' || it in 'A'..'Z' } }
+    return if (twin != null && HangulAlias.latinName("$stripped ($twin)") != null) twin else stripped
 }
 
 private fun sameAct(lead: RemoteTrack, track: RemoteTrack): Boolean {
