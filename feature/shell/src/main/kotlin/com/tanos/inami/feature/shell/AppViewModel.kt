@@ -1,5 +1,9 @@
 package com.tanos.inami.feature.shell
 
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.Flow
+import com.tanos.inami.data.PlaylistOfflineController
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -10,7 +14,6 @@ import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.ScanSource
-import com.tanos.inami.model.SyncProvider
 import dagger.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -31,6 +34,7 @@ class AppViewModel @Inject constructor(
     private val libraryRepository: Lazy<LibraryRepository>,
     private val crossSyncRepository: Lazy<CrossSyncRepository>,
     private val youtubeMusicRepository: Lazy<YouTubeMusicRepository>,
+    private val offlineController: Lazy<PlaylistOfflineController>,
 ) : ViewModel() {
 
     private val libraryInitializationStarted = AtomicBoolean(false)
@@ -43,6 +47,9 @@ class AppViewModel @Inject constructor(
                 started = SharingStarted.WhileSubscribed(5_000),
                 initialValue = null,
             )
+
+    /** What became of playlist downloads the user started, on whatever screen they are by then. */
+    val downloadMessages: Flow<String> = flow { emitAll(offlineController.get().messages) }
 
     fun onFirstFrameRendered() {
         if (!libraryInitializationStarted.compareAndSet(false, true)) return
@@ -65,15 +72,10 @@ class AppViewModel @Inject constructor(
                     launch {
                         if (
                             current.crossSyncEnabled &&
-                            current.crossSyncTrigger == CrossSyncTrigger.ON_LAUNCH &&
-                            SyncProvider.YOUTUBE_MUSIC in current.crossSyncProviders
+                            current.crossSyncTrigger == CrossSyncTrigger.ON_LAUNCH
                         ) {
-                            runOptionalStartupTask("YouTube Music cross-sync") {
-                                crossSyncRepository.get()
-                                    .syncYouTubeMusic(current.crossSyncStrategy, current.crossSyncMethod)
-                                    .onFailure { error ->
-                                        Log.w(TAG, "YouTube Music cross-sync on launch failed", error)
-                                    }
+                            runOptionalStartupTask("Playlist sync") {
+                                crossSyncRepository.get().syncInBackground()
                             }
                         }
                     }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell
 
+import android.util.Log
+import com.tanos.inami.feature.shell.nav.PlaylistCrossSync
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.material3.TopAppBarDefaults
@@ -548,6 +550,7 @@ private fun InamiShellContent(
         }
         LaunchedEffect(telemetryViewModel) {
             snapshotFlow { backStack.currentTop }.collect { top ->
+                Log.i("InamiNav", "page: ${top?.let { it::class.simpleName }}")
                 when {
                     top == null || top == backStack.topLevelRoute -> Unit
                     top is ArtistDetail -> {
@@ -822,19 +825,22 @@ private fun InamiShellContent(
                     }
                 },
             ) { padding ->
+                val openCategory: (SettingsCategory, String?) -> Unit = { category, targetSettingId ->
+                    selectedSettingsCategory?.let { current ->
+                        settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
+                    }
+                    selectedSettingsCategory = category
+                    selectedSettingsTargetId = targetSettingId
+                }
                 SettingsRoute(
+                    onOpenPlaylistSync = { openFromSettings(PlaylistCrossSync(it)) },
+                    onConnectYouTubeMusic = { openCategory(SettingsCategory.YOUTUBE_MUSIC, null) },
                     contentPadding = padding,
                     searchActive = settingsSearchActive,
                     onSearchActiveChange = { settingsSearchActive = it },
                     selectedCategory = selectedSettingsCategory,
                     selectedSettingId = selectedSettingsTargetId,
-                    onOpenCategory = { category, targetSettingId ->
-                        selectedSettingsCategory?.let { current ->
-                            settingsCategoryTrail = settingsCategoryTrail + "${current.name}|${selectedSettingsTargetId.orEmpty()}"
-                        }
-                        selectedSettingsCategory = category
-                        selectedSettingsTargetId = targetSettingId
-                    },
+                    onOpenCategory = openCategory,
                     onSelectCategory = { category, targetSettingId ->
                         settingsCategoryTrail = emptyList()
                         selectedSettingsCategory = category

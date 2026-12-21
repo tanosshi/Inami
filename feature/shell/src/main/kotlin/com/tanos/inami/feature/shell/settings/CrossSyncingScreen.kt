@@ -1,22 +1,17 @@
 package com.tanos.inami.feature.shell.settings
 
-import com.tanos.inami.designsystem.artwork.coverModel
-
-import com.tanos.inami.designsystem.component.InamiSwitch
-import com.tanos.inami.designsystem.component.InamiTooltip
+import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,39 +19,27 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Cloud
-import androidx.compose.material.icons.rounded.LinkOff
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.SyncAlt
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -64,40 +47,38 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.CrossSyncPrimary
+import com.tanos.inami.data.CrossSyncStatus
 import com.tanos.inami.data.YouTubeMusicConnection
 import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
 import com.tanos.inami.designsystem.component.ArtworkImage
 import com.tanos.inami.designsystem.component.InamiConnectedChoiceGroup
+import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.WorkflowStatusCard
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
 import com.tanos.inami.designsystem.component.scrollTopFade
-import com.tanos.inami.model.CrossSyncStrategy
-import com.tanos.inami.model.songCountLabel
 import com.tanos.inami.model.CrossSyncTrigger
 import com.tanos.inami.model.Playlist
-import com.tanos.inami.model.SyncProvider
-import com.tanos.inami.model.YouTubeMusicPlaylist
-import java.text.DateFormat
-import java.util.Date
+import com.tanos.inami.model.songCountLabel
 
 @Composable
 fun CrossSyncingScreen(
     onNavigateUp: () -> Unit,
+    onOpenPlaylistSync: (Long) -> Unit,
+    onConnectYouTubeMusic: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
@@ -107,6 +88,8 @@ fun CrossSyncingScreen(
         topBar = { InamiTopBar(title = "Playlist sync", onNavigateUp = onNavigateUp) },
     ) { innerPadding ->
         CrossSyncingSettingsContent(
+            onOpenPlaylistSync = onOpenPlaylistSync,
+            onConnectYouTubeMusic = onConnectYouTubeMusic,
             modifier = Modifier
                 .padding(innerPadding)
                 .fillMaxSize()
@@ -118,445 +101,303 @@ fun CrossSyncingScreen(
     }
 }
 
+/** Every synced playlist and how it is doing. Each one is set up and looked after on its own sync screen. */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun CrossSyncingSettingsContent(
+    onOpenPlaylistSync: (Long) -> Unit,
+    onConnectYouTubeMusic: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
-    val syncState by viewModel.crossSyncState.collectAsStateWithLifecycle()
+    val status by viewModel.crossSyncStatus.collectAsStateWithLifecycle()
     val localPlaylists by viewModel.localPlaylists.collectAsStateWithLifecycle()
     val links by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
-    var linkDraft by remember { mutableStateOf<LinkDraft?>(null) }
-    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val openSongs by viewModel.songsNeedingAnswer.collectAsStateWithLifecycle()
+    var picking by rememberSaveable { mutableStateOf(false) }
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
 
     val connected = connection is YouTubeMusicConnection.Connected
-    val providerSelected = SyncProvider.YOUTUBE_MUSIC in settings.crossSyncProviders
-    val remotePlaylists = (connection as? YouTubeMusicConnection.Connected)?.library?.playlists.orEmpty()
-    val workflow = crossSyncWorkflow(
+    val hub = playlistSyncHub(
         enabled = settings.crossSyncEnabled,
-        connected = connected,
-        providerSelected = providerSelected,
-        linkCount = links.size,
-        syncState = syncState,
+        connected = connected || connection is YouTubeMusicConnection.Loading,
+        links = links,
+        status = status,
+        openSongs = openSongs,
     )
-    val ready = settings.crossSyncEnabled && connected && providerSelected
 
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        WorkflowStatusCard(
-            statusKey = workflow.key,
-            icon = workflow.icon,
-            title = workflow.title,
-            supportingText = workflow.supportingText,
-            animationSpeed = settings.animationSpeed,
-            indeterminateProgress = syncState is CrossSyncUiState.Running,
-        ) {
-            if (ready && links.isNotEmpty()) {
-                Button(
-                    onClick = {
-                        haptic.quickClick()
-                        viewModel.syncNow()
-                    },
-                    enabled = syncState !is CrossSyncUiState.Running,
-                    shapes = ButtonDefaults.shapes(),
-                ) {
-                    Icon(Icons.Filled.Sync, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                    Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                    Text(
-                        when (syncState) {
-                            is CrossSyncUiState.Running -> "Syncing…"
-                            is CrossSyncUiState.Complete, is CrossSyncUiState.Error -> "Sync again"
-                            else -> "Sync now"
-                        },
-                    )
-                }
+    Column(modifier = modifier) {
+        SyncHubHero(hub, status) {
+            when (hub.phase) {
+                PlaylistSyncHubPhase.OFF -> viewModel.setCrossSyncEnabled(true)
+                PlaylistSyncHubPhase.DISCONNECTED -> onConnectYouTubeMusic()
+                PlaylistSyncHubPhase.EMPTY -> picking = true
+                else -> viewModel.syncNow()
             }
         }
-
-        SetupSteps(
-            enabled = settings.crossSyncEnabled,
-            connected = connected,
-            hasLinks = links.isNotEmpty(),
-            onEnabledChange = viewModel::setCrossSyncEnabled,
-        )
-
-        AnimatedVisibility(visible = settings.crossSyncEnabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitle("Linked playlists", "Tap a link to change how it syncs.")
-                if (links.isEmpty()) {
-                    EmptyLinks()
-                } else {
-                    links.forEach { link ->
-                        LinkCard(
-                            link = link,
-                            local = localPlaylists.firstOrNull { it.id == link.localPlaylistId },
-                            remote = remotePlaylists.firstOrNull { it.id == link.remotePlaylistId },
-                            onClick = {
-                                haptic.quickClick()
-                                linkDraft = LinkDraft.from(link)
-                            },
-                        )
-                    }
+        AnimatedVisibility(
+            visible = settings.crossSyncEnabled && links.isNotEmpty(),
+            enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+            exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+                SegmentedListHeader("Synced playlists")
+                links.forEachIndexed { index, link ->
+                    SyncedPlaylistRow(
+                        index = index,
+                        count = links.size,
+                        playlist = localPlaylists.firstOrNull { it.id == link.localPlaylistId },
+                        link = link,
+                        syncing = link.localPlaylistId in status.syncing,
+                        failure = status.failures[link.localPlaylistId],
+                        openSongs = openSongs[link.localPlaylistId] ?: 0,
+                        onClick = { onOpenPlaylistSync(link.localPlaylistId) },
+                    )
                 }
                 val height = ButtonDefaults.MediumContainerHeight
                 FilledTonalButton(
                     onClick = {
                         haptic.quickClick()
-                        pickerOpen = true
+                        picking = true
                     },
                     enabled = connected,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = height),
+                    modifier = Modifier.padding(top = 12.dp).heightIn(min = height),
                     shapes = ButtonDefaults.shapesFor(height),
+                    contentPadding = ButtonDefaults.contentPaddingFor(height),
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
                     Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
-                    Text(if (connected) "Link a playlist" else "Connect YouTube Music to link playlists", style = ButtonDefaults.textStyleFor(height))
+                    Text("Sync a playlist", style = ButtonDefaults.textStyleFor(height))
                 }
-
-                SectionTitle("When to sync", "Linked playlists update at these moments.")
-                InamiConnectedChoiceGroup(
-                    options = listOf(CrossSyncTrigger.MANUAL, CrossSyncTrigger.ON_LAUNCH),
-                    selected = settings.crossSyncTrigger.takeIf { it != CrossSyncTrigger.PERIODIC } ?: CrossSyncTrigger.MANUAL,
-                    onSelect = viewModel::setCrossSyncTrigger,
-                    label = ::triggerLabel,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                SectionTitle("How to sync", strategyDescription(settings.crossSyncStrategy))
-                InamiConnectedChoiceGroup(
-                    options = listOf(CrossSyncStrategy.MAIN_SOURCE, CrossSyncStrategy.ADDED_DATE),
-                    selected = settings.crossSyncStrategy,
-                    onSelect = viewModel::setCrossSyncStrategy,
-                    label = ::strategyLabel,
-                    modifier = Modifier.fillMaxWidth(),
-                )
             }
         }
-    }
-
-    if (pickerOpen) {
-        val linkedRemote = links.mapTo(HashSet()) { it.remotePlaylistId }
-        val remoteNames = remotePlaylists.associate { it.id.removePrefix("VL") to it.title }
-        LinkWizardSheet(
-            localPlaylists = localPlaylists,
-            linkedTo = links.associate { link ->
-                link.localPlaylistId to (remoteNames[link.remotePlaylistId.removePrefix("VL")] ?: "YouTube Music")
-            },
-            remotePlaylists = remotePlaylists.filter { it.id !in linkedRemote },
-            onDismiss = { pickerOpen = false },
-            onLink = { draft ->
-                viewModel.linkPlaylists(draft.localPlaylistId, draft.remotePlaylistId, draft.primary, draft.missingTrackPolicy)
-                pickerOpen = false
-            },
-        )
-    }
-
-    linkDraft?.let { draft ->
-        EditLinkSheet(
-            draft = draft,
-            localName = localPlaylists.firstOrNull { it.id == draft.localPlaylistId }?.name ?: "Local playlist",
-            remoteName = remotePlaylists.firstOrNull { it.id == draft.remotePlaylistId }?.title ?: "YouTube Music playlist",
-            onDismiss = { linkDraft = null },
-            onSave = { updated ->
-                viewModel.linkPlaylists(updated.localPlaylistId, updated.remotePlaylistId, updated.primary, updated.missingTrackPolicy)
-                linkDraft = null
-            },
-            onUnlink = {
-                viewModel.unlinkPlaylist(draft.localPlaylistId)
-                linkDraft = null
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SetupSteps(enabled: Boolean, connected: Boolean, hasLinks: Boolean, onEnabledChange: (Boolean) -> Unit) {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerLow, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 8.dp)) {
-            StepRow(
-                number = 1,
-                done = enabled,
-                title = "Turn on cross-syncing",
-                detail = "Keeps your local and YouTube Music playlists in step.",
-                trailing = { InamiSwitch(checked = enabled, onCheckedChange = onEnabledChange) },
-            )
-            StepRow(
-                number = 2,
-                done = connected,
-                title = "Connect YouTube Music",
-                detail = if (connected) "Your account is linked." else "Link your account in Settings › YouTube Music.",
-            )
-            StepRow(
-                number = 3,
-                done = hasLinks,
-                title = "Link a playlist",
-                detail = if (hasLinks) "You're all set. Sync whenever you like." else "Pair a local playlist with one on YouTube Music.",
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun StepRow(number: Int, done: Boolean, title: String, detail: String, trailing: (@Composable () -> Unit)? = null) {
-    val motion = InamiMotion.current
-    val container by animateColorAsState(
-        if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
-        motion.effects(),
-        label = "crossSyncStep",
-    )
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(36.dp).background(container, CircleShape), contentAlignment = Alignment.Center) {
-            if (done) {
-                Icon(Icons.Rounded.Check, contentDescription = "Done", tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-            } else {
-                Text("$number", style = MaterialTheme.typography.labelLargeEmphasized, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmallEmphasized)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        trailing?.invoke()
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun SectionTitle(title: String, subtitle: String) {
-    Column(Modifier.padding(start = 4.dp, top = 8.dp)) {
-        Text(title, style = MaterialTheme.typography.titleLargeEmphasized)
-        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun EmptyLinks() {
-    Surface(shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.SyncAlt, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(Modifier.size(16.dp))
-            Text(
-                "No linked playlists yet",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LinkCard(link: CrossSyncPlaylistLink, local: Playlist?, remote: YouTubeMusicPlaylist?, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = MaterialTheme.shapes.extraLarge, color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                PlaylistEnd(
-                    artwork = local?.customArtworkUri ?: local?.artworkUris?.firstOrNull(),
-                    name = local?.name ?: "Local playlist",
-                    caption = "On this device",
-                    icon = Icons.Rounded.PhoneAndroid,
-                    primary = link.primary == CrossSyncPrimary.LOCAL,
-                    modifier = Modifier.weight(1f),
-                )
-                Box(
-                    Modifier.padding(horizontal = 8.dp).size(36.dp).background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.SyncAlt, contentDescription = "Linked with", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp))
-                }
-                PlaylistEnd(
-                    artwork = remote?.thumbnailUrl,
-                    name = remote?.title ?: "YouTube Music playlist",
-                    caption = "YouTube Music",
-                    icon = Icons.Rounded.Cloud,
-                    primary = link.primary == CrossSyncPrimary.YOUTUBE_MUSIC,
-                    modifier = Modifier.weight(1f),
-                )
-            }
-            Text(
-                text = buildString {
-                    append(if (link.missingTrackPolicy == CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD) "Downloads missing songs" else "Missing songs play online")
-                    append(" · Last synced ")
-                    append(formatLastSync(link.lastSyncedAtSec))
-                },
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PlaylistEnd(artwork: String?, name: String, caption: String, icon: ImageVector, primary: Boolean, modifier: Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        ArtworkImage(
-            model = artwork,
-            contentDescription = null,
-            modifier = Modifier.size(48.dp),
-            shape = MaterialTheme.shapes.medium,
-            fallbackIcon = { Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
-        )
-        Column(Modifier.padding(start = 10.dp)) {
-            Text(name, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(
-                if (primary) "$caption · main" else caption,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (primary) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
-private enum class WizardStep { LOCAL, REMOTE, POLICY }
-
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun LinkWizardSheet(
-    localPlaylists: List<Playlist>,
-    linkedTo: Map<Long, String>,
-    remotePlaylists: List<YouTubeMusicPlaylist>,
-    onDismiss: () -> Unit,
-    onLink: (LinkDraft) -> Unit,
-) {
-    var step by rememberSaveable { mutableStateOf(WizardStep.LOCAL) }
-    var localId by rememberSaveable { mutableStateOf<Long?>(null) }
-    var remoteId by rememberSaveable { mutableStateOf<String?>(null) }
-    var draft by remember { mutableStateOf<LinkDraft?>(null) }
-    val motion = InamiMotion.current
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (step != WizardStep.LOCAL) {
-                    InamiTooltip("Back") {
-                        IconButton(
-                            onClick = { step = if (step == WizardStep.POLICY) WizardStep.REMOTE else WizardStep.LOCAL },
-                            shapes = IconButtonDefaults.shapes(),
-                        ) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back") }
-                    }
-                }
+        Column(verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap)) {
+            SegmentedListHeader("Options")
+            SegmentedListItem(index = 0, count = 2) {
                 Column(Modifier.weight(1f)) {
-                    Text("Step ${step.ordinal + 1} of 3", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                    Text("Playlist sync", style = MaterialTheme.typography.titleMediumEmphasized)
                     Text(
-                        when (step) {
-                            WizardStep.LOCAL -> "Pick a playlist on this device"
-                            WizardStep.REMOTE -> "Pick its YouTube Music twin"
-                            WizardStep.POLICY -> "Choose how they sync"
-                        },
-                        style = MaterialTheme.typography.headlineSmallEmphasized,
+                        if (settings.crossSyncEnabled) "Songs you add go online right away" else "Changes wait on this phone",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                InamiSwitch(
+                    checked = settings.crossSyncEnabled,
+                    onCheckedChange = {
+                        haptic.toggleSwitch()
+                        viewModel.setCrossSyncEnabled(it)
+                    },
+                    modifier = Modifier.semantics { contentDescription = "Playlist sync" },
+                )
+            }
+            SegmentedListItem(index = 1, count = 2, enabled = settings.crossSyncEnabled) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Check for songs added online", style = MaterialTheme.typography.titleMediumEmphasized)
+                    InamiConnectedChoiceGroup(
+                        options = listOf(CrossSyncTrigger.ON_LAUNCH, CrossSyncTrigger.MANUAL),
+                        selected = if (settings.crossSyncTrigger == CrossSyncTrigger.MANUAL) CrossSyncTrigger.MANUAL else CrossSyncTrigger.ON_LAUNCH,
+                        onSelect = viewModel::setCrossSyncTrigger,
+                        label = { if (it == CrossSyncTrigger.MANUAL) "When I ask" else "When Inami opens" },
+                        disabledReason = { if (settings.crossSyncEnabled) null else "Playlist sync is off" },
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
+        }
+    }
+
+    if (picking) {
+        val linkedIds = remember(links) { links.mapTo(HashSet()) { it.localPlaylistId } }
+        PlaylistPickSheet(
+            playlists = remember(localPlaylists, linkedIds) { localPlaylists.filterNot { it.id in linkedIds } },
+            onDismiss = { picking = false },
+            onPick = {
+                picking = false
+                onOpenPlaylistSync(it)
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SyncHubHero(hub: PlaylistSyncHub, status: CrossSyncStatus, onAction: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    Surface(
+        shape = HubHeroShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(Modifier.padding(24.dp)) {
             AnimatedContent(
-                targetState = step,
-                transitionSpec = {
-                    val forward = targetState.ordinal > initialState.ordinal
-                    (slideInHorizontally(motion.spatial()) { if (forward) it / 4 else -it / 4 } + fadeIn(motion.effects())) togetherWith
-                        (slideOutHorizontally(motion.spatial()) { if (forward) -it / 4 else it / 4 } + fadeOut(motion.fastEffects()))
-                },
-                label = "crossSyncWizard",
-            ) { current ->
-                when (current) {
-                    WizardStep.LOCAL -> PickerList(
-                        items = localPlaylists,
-                        empty = "Create a playlist on this device first.",
-                        key = { "local-${it.id}" },
-                        title = Playlist::name,
-                        subtitle = { playlist ->
-                            linkedTo[playlist.id]?.let { "Synced with $it" } ?: playlist.songCountLabel()
-                        },
-                        artwork = { it.coverModel },
-                        selected = { it.id == localId },
-                        onPick = {
-                            localId = it.id
-                            step = WizardStep.REMOTE
-                        },
-                    )
-                    WizardStep.REMOTE -> PickerList(
-                        items = remotePlaylists,
-                        empty = "No unlinked YouTube Music playlists. Refresh your account in YouTube Music settings.",
-                        key = { "remote-${it.id}" },
-                        title = YouTubeMusicPlaylist::title,
-                        subtitle = { playlist -> playlist.trackCount?.let { "$it songs" } ?: "YouTube Music" },
-                        artwork = YouTubeMusicPlaylist::thumbnailUrl,
-                        selected = { it.id == remoteId },
-                        onPick = {
-                            remoteId = it.id
-                            draft = LinkDraft(localPlaylistId = requireNotNull(localId), remotePlaylistId = it.id)
-                            step = WizardStep.POLICY
-                        },
-                    )
-                    WizardStep.POLICY -> draft?.let { current ->
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            PolicyChooser(current) { draft = it }
-                            val height = ButtonDefaults.MediumContainerHeight
-                            Button(
-                                onClick = { onLink(current) },
-                                modifier = Modifier.fillMaxWidth().heightIn(min = height),
-                                shapes = ButtonDefaults.shapesFor(height),
-                            ) {
-                                Text(
-                                    if (current.localPlaylistId in linkedTo) "Replace link and sync" else "Link and sync",
-                                    style = ButtonDefaults.textStyleFor(height),
-                                )
-                            }
-                        }
-                    }
+                targetState = hub.title to hub.text,
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "syncHub",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) { (title, text) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(title, style = MaterialTheme.typography.displaySmallEmphasized)
+                    Text(text, style = MaterialTheme.typography.bodyLarge)
                 }
             }
+            AnimatedVisibility(
+                visible = hub.phase == PlaylistSyncHubPhase.SYNCING,
+                enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+                exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+            ) {
+                val progress by animateFloatAsState(
+                    targetValue = if (status.total == 0) 0f else status.done.toFloat() / status.total,
+                    animationSpec = motion.effects(),
+                    label = "syncHubProgress",
+                )
+                LinearWavyProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
+            }
+            Spacer(Modifier.size(20.dp))
+            val height = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = {
+                    haptic.successPulse()
+                    onAction()
+                },
+                enabled = hub.phase != PlaylistSyncHubPhase.SYNCING,
+                modifier = Modifier.heightIn(min = height),
+                shapes = ButtonDefaults.shapesFor(height),
+                contentPadding = ButtonDefaults.contentPaddingFor(height),
+            ) { Text(hub.action, style = ButtonDefaults.textStyleFor(height)) }
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun <T> PickerList(
-    items: List<T>,
-    empty: String,
-    key: (T) -> String,
-    title: (T) -> String,
-    subtitle: (T) -> String,
-    artwork: (T) -> String?,
-    selected: (T) -> Boolean,
-    onPick: (T) -> Unit,
+private fun SyncedPlaylistRow(
+    index: Int,
+    count: Int,
+    playlist: Playlist?,
+    link: CrossSyncPlaylistLink,
+    syncing: Boolean,
+    failure: String?,
+    openSongs: Int,
+    onClick: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    if (items.isEmpty()) {
-        Text(empty, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 24.dp))
-        return
+    val problem = when {
+        failure != null -> failure
+        openSongs == 1 -> "1 song needs you"
+        openSongs > 1 -> "$openSongs songs need you"
+        else -> null
     }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        items(items, key = key) { item ->
-            val isSelected = selected(item)
-            Surface(
-                onClick = {
-                    haptic.quickClick()
-                    onPick(item)
+    SegmentedListItem(
+        index = index,
+        count = count,
+        onClick = {
+            haptic.quickClick()
+            onClick()
+        },
+        onClickLabel = "Open sync details",
+    ) {
+        ArtworkImage(
+            model = playlist?.coverModel,
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+            shape = MaterialTheme.shapes.medium,
+            fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                playlist?.name ?: "Playlist",
+                style = MaterialTheme.typography.titleMediumEmphasized,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = when {
+                    syncing -> "Syncing"
+                    problem != null -> problem
+                    else -> listOfNotNull("Kept offline".takeIf { link.keepsOffline }, checkedLabel(link.lastSyncedAtSec)).joinToString(" · ")
                 },
-                shape = MaterialTheme.shapes.largeIncreased,
-                color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                modifier = Modifier.fillMaxWidth().semantics {
-                    role = Role.RadioButton
-                    this.selected = isSelected
-                },
-            ) {
-                Row(Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (problem != null && !syncing) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (syncing) {
+            LoadingIndicator(Modifier.size(32.dp))
+        } else {
+            Icon(
+                Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private fun checkedLabel(epochSec: Long?): String =
+    if (epochSec == null) {
+        "Not synced yet"
+    } else {
+        "Checked " + DateUtils.getRelativeTimeSpanString(epochSec * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+    }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlaylistPickSheet(playlists: List<Playlist>, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val haptic = LocalHapticController.current
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState()) {
+        Text(
+            "Which playlist?",
+            style = MaterialTheme.typography.headlineSmallEmphasized,
+            modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 16.dp),
+        )
+        if (playlists.isEmpty()) {
+            Text(
+                "All your playlists sync already. Create a new one in the Playlists tab first.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp),
+            )
+            return@ModalBottomSheet
+        }
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
+        ) {
+            itemsIndexed(playlists, key = { _, playlist -> playlist.id }) { index, playlist ->
+                SegmentedListItem(
+                    index = index,
+                    count = playlists.size,
+                    onClick = {
+                        haptic.quickClick()
+                        onPick(playlist.id)
+                    },
+                ) {
                     ArtworkImage(
-                        model = artwork(item),
+                        model = playlist.coverModel,
                         contentDescription = null,
                         modifier = Modifier.size(48.dp),
                         shape = MaterialTheme.shapes.medium,
-                        fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
                     )
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(title(item), style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(subtitle(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(playlist.name, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(
+                            playlist.songCountLabel(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }
@@ -564,188 +405,69 @@ private fun <T> PickerList(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun PolicyChooser(draft: LinkDraft, onChange: (LinkDraft) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Which copy is the main one?", style = MaterialTheme.typography.titleSmallEmphasized)
-        InamiConnectedChoiceGroup(
-            options = listOf(CrossSyncPrimary.YOUTUBE_MUSIC, CrossSyncPrimary.LOCAL),
-            selected = draft.primary,
-            onSelect = { onChange(draft.copy(primary = it)) },
-            label = { if (it == CrossSyncPrimary.YOUTUBE_MUSIC) "YouTube Music" else "This device" },
-            icon = { if (it == CrossSyncPrimary.YOUTUBE_MUSIC) YouTubeMusicLogo else Icons.Rounded.PhoneAndroid },
-            modifier = Modifier.fillMaxWidth(),
-        )
-        Text(
-            if (draft.primary == CrossSyncPrimary.YOUTUBE_MUSIC) {
-                "Your local playlist mirrors YouTube Music: new online songs are added, songs you removed online are removed here."
-            } else {
-                "Your local playlist stays exactly as it is and counts as the real copy."
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.size(4.dp))
-        Text("Songs that aren't on this device", style = MaterialTheme.typography.titleSmallEmphasized)
-        InamiConnectedChoiceGroup(
-            options = listOf(CrossSyncMissingTrackPolicy.SHOW_ONLINE, CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD),
-            selected = draft.missingTrackPolicy,
-            onSelect = { onChange(draft.copy(missingTrackPolicy = it)) },
-            label = { if (it == CrossSyncMissingTrackPolicy.SHOW_ONLINE) "Play online" else "Download" },
-            icon = { if (it == CrossSyncMissingTrackPolicy.SHOW_ONLINE) Icons.Rounded.Cloud else Icons.Rounded.CloudDownload },
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
+internal enum class PlaylistSyncHubPhase { OFF, DISCONNECTED, EMPTY, SYNCING, FAILED, NEEDS_ANSWER, READY }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun EditLinkSheet(
-    draft: LinkDraft,
-    localName: String,
-    remoteName: String,
-    onDismiss: () -> Unit,
-    onSave: (LinkDraft) -> Unit,
-    onUnlink: () -> Unit,
-) {
-    var current by remember(draft) { mutableStateOf(draft) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("$localName ↔ $remoteName", style = MaterialTheme.typography.headlineSmallEmphasized, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            PolicyChooser(current) { current = it }
-            val height = ButtonDefaults.MediumContainerHeight
-            Button(
-                onClick = { onSave(current) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = height),
-                shapes = ButtonDefaults.shapesFor(height),
-            ) { Text("Save and sync", style = ButtonDefaults.textStyleFor(height)) }
-            OutlinedButton(
-                onClick = onUnlink,
-                modifier = Modifier.fillMaxWidth(),
-                shapes = ButtonDefaults.shapes(),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-            ) {
-                Icon(Icons.Rounded.LinkOff, contentDescription = null, modifier = Modifier.size(ButtonDefaults.IconSize))
-                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                Text("Unlink")
-            }
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-        }
-    }
-}
-
-private data class LinkDraft(
-    val localPlaylistId: Long,
-    val remotePlaylistId: String,
-    val primary: CrossSyncPrimary = CrossSyncPrimary.YOUTUBE_MUSIC,
-    val missingTrackPolicy: CrossSyncMissingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
-    val existing: Boolean = false,
-) {
-    companion object {
-        fun from(link: CrossSyncPlaylistLink) = LinkDraft(
-            localPlaylistId = link.localPlaylistId,
-            remotePlaylistId = link.remotePlaylistId,
-            primary = link.primary,
-            missingTrackPolicy = link.missingTrackPolicy,
-            existing = true,
-        )
-    }
-}
-
-private fun strategyLabel(strategy: CrossSyncStrategy): String = when (strategy) {
-    CrossSyncStrategy.MAIN_SOURCE -> "Mirror main side"
-    CrossSyncStrategy.ADDED_DATE -> "Merge both"
-}
-
-private fun strategyDescription(strategy: CrossSyncStrategy): String = when (strategy) {
-    CrossSyncStrategy.MAIN_SOURCE -> "Each link follows its main side, so the other side matches it."
-    CrossSyncStrategy.ADDED_DATE -> "New songs from either side are added to the other. Nothing is removed."
-}
-
-private fun triggerLabel(trigger: CrossSyncTrigger): String = when (trigger) {
-    CrossSyncTrigger.MANUAL -> "Manually"
-    CrossSyncTrigger.ON_LAUNCH -> "On app launch"
-    CrossSyncTrigger.PERIODIC -> "Periodically"
-}
-
-private fun formatLastSync(epochSec: Long?): String = epochSec?.let {
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it * 1_000))
-} ?: "never"
-
-internal data class CrossSyncWorkflow(
-    val key: String,
-    val icon: ImageVector,
+internal data class PlaylistSyncHub(
+    val phase: PlaylistSyncHubPhase,
     val title: String,
-    val supportingText: String,
+    val text: String,
+    val action: String,
 )
 
-internal fun crossSyncWorkflow(
+internal fun playlistSyncHub(
     enabled: Boolean,
     connected: Boolean,
-    providerSelected: Boolean,
-    linkCount: Int,
-    syncState: CrossSyncUiState,
-): CrossSyncWorkflow = when {
-    !enabled -> CrossSyncWorkflow(
-        key = "disabled",
-        icon = Icons.Filled.Sync,
-        title = "Cross-sync is disabled",
-        supportingText = "Enable it to connect local and online playlists.",
-    )
-    !connected || !providerSelected -> CrossSyncWorkflow(
-        key = "needs_connection",
-        icon = Icons.Filled.Sync,
-        title = "Needs connection",
-        supportingText = if (!connected) {
-            "Connect YouTube Music in Settings."
-        } else {
-            "Select YouTube Music as a provider."
-        },
-    )
-    syncState is CrossSyncUiState.Running -> CrossSyncWorkflow(
-        key = "running",
-        icon = Icons.Filled.Sync,
-        title = "Syncing playlists",
-        supportingText = "Working through linked playlists",
-    )
-    syncState is CrossSyncUiState.Complete && syncState.report.downloadsPaused > 0 -> CrossSyncWorkflow(
-        key = "downloads-paused",
-        icon = Icons.Filled.PauseCircle,
-        title = "Synced, downloads paused",
-        supportingText = syncState.report.playlistsSynced.toString() + " playlists • " +
-            syncState.report.downloadsPaused + " missing songs waiting. " +
-            syncState.report.downloadsPausedReason.orEmpty(),
-    )
-    syncState is CrossSyncUiState.Complete -> CrossSyncWorkflow(
-        key = "complete",
-        icon = Icons.Filled.CheckCircle,
-        title = "Sync complete",
-        supportingText = syncState.report.playlistsSynced.toString() + " playlists • " +
-            syncState.report.tracksMatched + " matched • " +
-            syncState.report.tracksNotFound + " not found" +
-            if (syncState.report.downloadsQueued > 0) {
-                " • " + syncState.report.downloadsQueued + " downloads queued"
-            } else {
-                ""
-            },
-    )
-    syncState is CrossSyncUiState.Error -> CrossSyncWorkflow(
-        key = "error",
-        icon = Icons.Filled.ErrorOutline,
-        title = "Sync needs attention",
-        supportingText = syncState.message,
-    )
-    else -> CrossSyncWorkflow(
-        key = "ready",
-        icon = Icons.Filled.Sync,
-        title = "Ready to sync",
-        supportingText = if (linkCount == 0) {
-            "Link a local and YouTube Music playlist to begin."
-        } else {
-            linkCount.toString() + " linked " +
-                if (linkCount == 1) "playlist ready." else "playlists ready."
-        },
-    )
+    links: List<CrossSyncPlaylistLink>,
+    status: CrossSyncStatus,
+    openSongs: Map<Long, Int>,
+): PlaylistSyncHub {
+    val ids = links.map { it.localPlaylistId }
+    val failed = ids.count { it in status.failures }
+    val open = ids.sumOf { openSongs[it] ?: 0 }
+    return when {
+        !enabled -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.OFF,
+            "Sync is off",
+            "Turn it on to have the same playlists here and on YouTube Music.",
+            "Turn on",
+        )
+        !connected && links.none { it.followOnly } -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.DISCONNECTED,
+            "Connect YouTube Music",
+            "Playlist sync needs your account to read and update your playlists there.",
+            "Connect",
+        )
+        links.isEmpty() -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.EMPTY,
+            "Same playlist, both places",
+            "Add a song here or on YouTube Music and it shows up on the other side.",
+            "Pick a playlist",
+        )
+        status.running || status.syncing.isNotEmpty() -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.SYNCING,
+            "Syncing",
+            if (status.total > 1) "${status.done} of ${status.total} playlists checked" else "Comparing with YouTube Music",
+            "Sync now",
+        )
+        failed > 0 -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.FAILED,
+            if (failed == 1) "1 playlist didn't sync" else "$failed playlists didn't sync",
+            "See the reason in the list below.",
+            "Try again",
+        )
+        open > 0 -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.NEEDS_ANSWER,
+            if (open == 1) "1 song needs you" else "$open songs need you",
+            "Open the marked playlist to decide. Everything else is in sync.",
+            "Sync now",
+        )
+        else -> PlaylistSyncHub(
+            PlaylistSyncHubPhase.READY,
+            if (links.any { it.lastSyncedAtSec == null }) "Ready to sync" else "In sync",
+            if (links.size == 1) "1 playlist is the same here and online." else "${links.size} playlists are the same here and online.",
+            "Sync now",
+        )
+    }
 }
 
+private val HubHeroShape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 48.dp, bottomStart = 12.dp)

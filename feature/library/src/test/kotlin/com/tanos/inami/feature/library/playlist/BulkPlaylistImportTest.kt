@@ -97,4 +97,16 @@ class BulkPlaylistImportTest {
         assertEquals(1, entries.online.size)
         assertEquals("Account title", entries.online.single().title)
     }
+
+    @Test
+    fun `a synced playlist is listed once, as the user's own`() {
+        val entries = playlistListEntries(
+            playlists = listOf(Playlist(id = 7, name = "Mine", createdAtSec = 1)),
+            links = listOf(CrossSyncPlaylistLink(7, "VLremote", 1)),
+            accountPlaylists = listOf(YouTubeMusicPlaylist(id = "remote", title = "Mine")),
+        )
+
+        assertEquals(listOf(7L), entries.local.map(Playlist::id))
+        assertEquals(emptyList<YouTubeMusicPlaylist>(), entries.online)
+    }
 }

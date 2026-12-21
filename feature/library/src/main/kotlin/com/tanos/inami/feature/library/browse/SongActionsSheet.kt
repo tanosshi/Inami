@@ -21,7 +21,6 @@ import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import android.widget.Toast
 import com.tanos.inami.designsystem.LocalHapticController
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.isOutsideLibrary
@@ -189,7 +188,8 @@ fun SongActionsSheet(
     onOpenArtistByName: ((String) -> Unit)? = null,
     fromPlayer: Boolean = false,
     onAddToQueue: (() -> Unit)? = null,
-    onDownloadAs: ((DownloadFormat) -> Unit)? = null,
+    /** Downloads the song the caller's way; null uses the sheet's own download. */
+    onDownload: (() -> Unit)? = null,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
     val online = song.source == SongSource.STREAM
@@ -259,25 +259,26 @@ fun SongActionsSheet(
         },
         useActionGrid = false,
         online = online,
-        onDownload = if (viewModel.canDownload(song)) {
-            {
-                haptic.successPulse()
-                val appContext = context.applicationContext
-                viewModel.download(song) { message -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+        onDownload = when {
+            onDownload != null -> {
+                {
+                    haptic.successPulse()
+                    onDownload()
+                }
             }
-        } else {
-            null
+            viewModel.canDownload(song) -> {
+                {
+                    haptic.successPulse()
+                    val appContext = context.applicationContext
+                    viewModel.download(song) { message -> Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show() }
+                }
+            }
+            else -> null
         },
         onAddToQueue = onAddToQueue?.let { add ->
             {
                 haptic.screenTransition()
                 add()
-            }
-        },
-        onDownloadAs = onDownloadAs?.let { download ->
-            { format: DownloadFormat ->
-                haptic.successPulse()
-                download(format)
             }
         },
     )

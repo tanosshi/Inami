@@ -342,6 +342,7 @@ fun TabPageContent(
             onOpenOnlinePlaylist = { pl ->
                 backStack.add(OnlinePlaylistDetail(pl.id, pl.title, pl.thumbnailUrl, pl.trackCount))
             },
+            onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
             onOpenBulkImport = { backStack.add(BulkPlaylistImport) },
             contentPadding = contentPadding,
         )
@@ -368,13 +369,13 @@ fun TabPageContent(
 
 @Composable
 fun PlaylistsScreen(
-    onOpenPlaylist: (Long) -> Unit = {},
-    onOpenSmartPlaylist: (Long) -> Unit = {},
+    onOpenPlaylist: (Long) -> Unit,
+    onOpenSmartPlaylist: (Long) -> Unit,
+    onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit,
+    onOpenCrossSync: (Long) -> Unit,
+    onOpenBulkImport: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
-    onOpenOnlinePlaylist: (com.tanos.inami.model.YouTubeMusicPlaylist) -> Unit = {},
-    onOpenCrossSync: (Long) -> Unit = {},
-    onOpenBulkImport: () -> Unit = {},
 ) {
     LibraryPlaylistsScreen(
         onOpenPlaylist = onOpenPlaylist,
@@ -459,6 +460,7 @@ fun PlaylistDetailScreen(
 fun PlaylistCrossSyncScreen(
     key: PlaylistCrossSync,
     onNavigateUp: () -> Unit,
+    onConnectYouTubeMusic: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -466,6 +468,7 @@ fun PlaylistCrossSyncScreen(
         LibraryPlaylistCrossSyncScreen(
             playlistId = key.id,
             onNavigateUp = onNavigateUp,
+            onConnectYouTubeMusic = onConnectYouTubeMusic,
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         )

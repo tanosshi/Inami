@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.artwork.coverModel
 
 import com.tanos.inami.designsystem.component.InamiEmptyState
@@ -99,7 +100,6 @@ import com.tanos.inami.feature.library.playlist.PlaylistViewModel
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.nav.ArtistOnlineSongs
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamSource
 
@@ -387,27 +387,26 @@ internal fun OnlineTrackActionsSheet(
     val playlists by playlistViewModel.playlists.collectAsStateWithLifecycle()
     val downloads by downloadsViewModel.uiState.collectAsStateWithLifecycle()
     var choosingPlaylist by remember(track.sourceId) { mutableStateOf(false) }
-    var pendingFormat by remember { mutableStateOf<DownloadFormat?>(null) }
+    var choosingFolder by remember { mutableStateOf(false) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
-        val format = pendingFormat
-        pendingFormat = null
-        if (uri != null && format != null) {
+        choosingFolder = false
+        if (uri != null) {
             runCatching {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
                     Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             }
-            downloadsViewModel.downloadToFolder(track = track, format = format, folderUri = uri.toString())
+            downloadsViewModel.downloadToFolder(track = track, folderUri = uri.toString())
             onDismiss()
         }
     }
-    val startDownload = { format: DownloadFormat ->
+    val startDownload = {
         haptic.successPulse()
-        if (downloads.downloadTreeUri.isNullOrBlank()) {
-            pendingFormat = format
+        if (!downloads.folderReady) {
+            choosingFolder = true
         } else {
-            downloadsViewModel.download(track, format)
+            downloadsViewModel.download(track)
             onDismiss()
         }
     }
@@ -457,24 +456,20 @@ internal fun OnlineTrackActionsSheet(
                 }
             }
             OnlineActionRow(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to playlist") { choosingPlaylist = true }
-            if (track.backend == StreamSource.SOULSEEK) {
-                OnlineActionRow(Icons.Filled.Download, "Download FLAC") { startDownload(DownloadFormat.FLAC) }
-            } else {
-                OnlineActionRow(Icons.Filled.Download, "Download MP3") { startDownload(DownloadFormat.MP3) }
-            }
+            OnlineActionRow(Icons.Filled.Download, "Download") { startDownload() }
             OnlineActionRow(Icons.Filled.Info, "Song properties") { onOpenProperties(); onDismiss() }
         }
     }
-    if (pendingFormat != null) {
+    if (choosingFolder) {
         AlertDialog(
-            onDismissRequest = { pendingFormat = null },
+            onDismissRequest = { choosingFolder = false },
             title = { Text("Choose a download folder") },
             text = { Text("Select where songs downloaded from online sources should be saved.") },
             confirmButton = {
-                TextButton(onClick = { folderPicker.launch(null) }, shapes = ButtonDefaults.shapes()) { Text("Choose folder") }
+                TextButton(onClick = { folderPicker.launch(downloadFolderPickerStart(downloads.downloadTreeUri)) }, shapes = ButtonDefaults.shapes()) { Text("Choose folder") }
             },
             dismissButton = {
-                TextButton(onClick = { pendingFormat = null }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+                TextButton(onClick = { choosingFolder = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
             },
         )
     }

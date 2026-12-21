@@ -2,6 +2,7 @@
 
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.DownloadFolderProblem
 import androidx.compose.ui.graphics.Shape
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.PullSearchState
@@ -331,6 +332,7 @@ fun SettingsScreen(
     lyricsIndexState: IndexState = IndexState.Idle,
     translationBatchState: TranslationBatchState = TranslationBatchState.Idle,
     youtubeMusicConnection: YouTubeMusicConnection = YouTubeMusicConnection.Disconnected,
+    downloadFolderProblem: DownloadFolderProblem? = null,
     youtubeMusicAutoDownloadState: YouTubeMusicAutoDownloadState = YouTubeMusicAutoDownloadState(),
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
@@ -1271,8 +1273,10 @@ fun SettingsScreen(
     settingsSection(providers = providers, visibleCategory = visibleCategory, title = "Downloads") {
         SettingsActionRow(
             title = "Download folder",
-            subtitle = settings.downloadTreeUri?.let(::readableTreeUri) ?: "No folder chosen",
-            subtitleColor = if (settings.downloadTreeUri == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            subtitle = settings.downloadTreeUri?.let(::readableTreeUri)
+                ?.let { folder -> downloadFolderProblem?.let { "$folder. ${it.reason} Choose it again." } ?: folder }
+                ?: "No folder chosen",
+            subtitleColor = if (settings.downloadTreeUri == null || downloadFolderProblem != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
             actionLabel = "Choose",
             onClick = onPickDownloadFolder,
             icon = settingsIconFor("Download folder"),
@@ -1300,6 +1304,7 @@ fun SettingsScreen(
         if (providers.has(ProviderIds.YOUTUBE)) {
             YouTubeMusicAutoDownloadRows(
                 settings = settings,
+                hasFolder = !settings.downloadTreeUri.isNullOrBlank() && downloadFolderProblem == null,
                 connection = youtubeMusicConnection,
                 autoDownload = youtubeMusicAutoDownloadState,
                 actions = youTubeMusicActions,

@@ -76,8 +76,12 @@ internal fun playlistListEntries(
             thumbnailUrl = local.coverModel,
         )
     }
+    // A synced playlist is one playlist: it shows as the user's own, which has every song of the online one.
+    val shownAsLocal = links.filter { it !in listedOnline && it.localPlaylistId in playlistById }
+        .mapTo(HashSet()) { it.remotePlaylistId.removePrefix("VL") }
     val online = (accountPlaylists + importedOnline)
         .distinctBy { it.id.removePrefix("VL") }
+        .filterNot { it.id.removePrefix("VL") in shownAsLocal }
     return PlaylistListEntries(
         local = playlists.filterNot { it.id in hiddenLocalIds },
         online = online,

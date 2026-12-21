@@ -30,7 +30,7 @@ internal fun SearchTrackOptionsSheet(
         onPlay = options.onPlay,
         onOpenArtistByName = artist?.let { name -> { _: String -> onOpenArtistByName(name) } },
         onAddToQueue = options.onEnqueue,
-        onDownloadAs = options.onDownload,
+        onDownload = options.onDownload,
     )
 }
 

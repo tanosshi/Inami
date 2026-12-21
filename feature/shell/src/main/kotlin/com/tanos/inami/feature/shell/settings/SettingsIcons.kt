@@ -202,7 +202,7 @@ private val SettingsIcons: Map<String, () -> ImageVector> = mapOf(
     "Automatically translate comments" to { Icons.Filled.Forum },
     "Auto save translations" to { Icons.Filled.Save },
     "Show translate icon on lyrics" to { Icons.Filled.GTranslate },
-    "Enable cross-syncing" to { Icons.Filled.Sync },
+    "Playlist sync" to { Icons.Filled.Sync },
     "Match the output's sample rate" to { Icons.Filled.Speed },
     "Dolby Atmos & sound effects" to { Icons.Filled.SurroundSound },
     "Bit-perfect playback" to { Icons.Filled.HighQuality },

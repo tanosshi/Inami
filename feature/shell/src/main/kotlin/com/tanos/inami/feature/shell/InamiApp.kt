@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import android.widget.Toast
 import com.tanos.inami.common.diagnostics.TestersBuild
 import com.tanos.inami.diagnostics.ProfiledDiagnosticsHost
 import com.tanos.inami.feature.shell.perflab.PerfHudOverlay
@@ -62,6 +63,12 @@ fun InamiAppContent(
         withFrameNanos { }
         onFirstFrameRendered()
         appViewModel.onFirstFrameRendered()
+    }
+
+    val messageContext = LocalContext.current
+    LaunchedEffect(appViewModel) {
+        withFrameNanos { }
+        appViewModel.downloadMessages.collect { Toast.makeText(messageContext, it, Toast.LENGTH_SHORT).show() }
     }
 
     // Detect audio-permission grants/revokes made in system settings while the app was backgrounded.

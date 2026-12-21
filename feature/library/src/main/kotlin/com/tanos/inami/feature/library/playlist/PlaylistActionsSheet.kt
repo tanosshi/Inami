@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.feature.library.browse.PlaylistDownloadAction
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -38,6 +41,8 @@ import com.tanos.inami.model.Playlist
 @Composable
 internal fun PlaylistActionsSheet(
     playlist: Playlist,
+    download: PlaylistDownloadChoice?,
+    onDownload: (PlaylistDownloadChoice) -> Unit,
     crossSyncEnabled: Boolean,
     onPlay: () -> Unit,
     onRename: () -> Unit,
@@ -49,6 +54,7 @@ internal fun PlaylistActionsSheet(
 ) {
     PlaylistActionsPresentation(
         playlist = playlist,
+        download = download?.toMenuAction(onDownload),
         crossSyncEnabled = crossSyncEnabled,
         onDismiss = onDismiss,
         onPlay = onPlay,
@@ -66,11 +72,11 @@ internal fun OnlinePlaylistActionsSheet(
     title: String,
     songCount: Int?,
     artworkModel: Any?,
-    downloadAvailable: Boolean,
+    download: PlaylistDownloadChoice?,
     crossSyncEnabled: Boolean,
     deleteAvailable: Boolean,
     onPlay: () -> Unit,
-    onDownload: () -> Unit,
+    onDownload: (PlaylistDownloadChoice) -> Unit,
     onCrossSync: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -80,14 +86,23 @@ internal fun OnlinePlaylistActionsSheet(
         title = title,
         trackCount = songCount,
         artworkModel = artworkModel,
-        downloadAvailable = downloadAvailable,
+        download = download?.toMenuAction(onDownload),
         crossSyncEnabled = crossSyncEnabled,
         deleteAvailable = deleteAvailable,
         onDismiss = onDismiss,
         onPlay = onPlay,
-        onDownload = onDownload,
         onCrossSync = onCrossSync,
         onShare = onShare,
         onDelete = onDelete,
     )
 }
+
+private fun PlaylistDownloadChoice.toMenuAction(onChoose: (PlaylistDownloadChoice) -> Unit) = PlaylistDownloadAction(
+    label = label,
+    icon = when (this) {
+        PlaylistDownloadChoice.DOWNLOAD, PlaylistDownloadChoice.KEEP_OFFLINE -> Icons.Filled.Download
+        PlaylistDownloadChoice.STOP -> Icons.Filled.Close
+        PlaylistDownloadChoice.STOP_KEEPING_OFFLINE -> Icons.Filled.CloudOff
+    },
+    action = { onChoose(this) },
+)

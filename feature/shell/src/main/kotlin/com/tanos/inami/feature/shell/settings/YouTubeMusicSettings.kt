@@ -113,12 +113,12 @@ internal fun YouTubeMusicSettingsContent(
 @Composable
 internal fun YouTubeMusicAutoDownloadRows(
     settings: AppSettings,
+    hasFolder: Boolean,
     connection: YouTubeMusicConnection,
     autoDownload: YouTubeMusicAutoDownloadState,
     actions: YouTubeMusicSettingsActions,
 ) {
     val connected = connection is YouTubeMusicConnection.Connected
-    val hasFolder = !settings.downloadTreeUri.isNullOrBlank()
     val manualActivity = autoDownload.manual
     SwitchRow(
         title = "Keep YouTube Music playlists offline",

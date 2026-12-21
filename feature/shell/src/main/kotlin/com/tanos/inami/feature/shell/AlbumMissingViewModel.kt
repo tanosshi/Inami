@@ -158,7 +158,7 @@ class AlbumMissingViewModel @Inject constructor(
                     destTreeUri = treeUri,
                 ),
             )
-            showMessage("Download queued.")
+            showMessage("Queued")
         }
     }
 

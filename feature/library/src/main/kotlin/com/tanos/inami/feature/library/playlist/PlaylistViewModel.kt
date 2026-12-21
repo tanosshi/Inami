@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.library.playlist
 
+import kotlinx.coroutines.CoroutineDispatcher
+import com.tanos.inami.common.InamiDispatcher
+import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.userMessage
 
 import androidx.lifecycle.ViewModel
@@ -11,9 +14,7 @@ import com.tanos.inami.data.LibraryRepository
 import com.tanos.inami.data.MissingSongRecovery
 import com.tanos.inami.data.MissingSongRecoveryState
 import com.tanos.inami.data.PlayerController
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
-import com.tanos.inami.model.DownloadRequest
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.ResolveLogEntry
@@ -33,6 +34,7 @@ import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.RecommendationCandidate
 import com.tanos.inami.model.RecommendationProviderResult
 import com.tanos.inami.model.Song
+import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.SpotifyPlaylistLink
 import com.tanos.inami.model.StreamSource
@@ -41,7 +43,6 @@ import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.applyMinimalQuickFilter
 import com.tanos.inami.model.YouTubeMusicPlaylist
-import com.tanos.inami.data.CrossSyncDownloadRequest
 import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.CrossSyncTrackDownloader
@@ -49,7 +50,10 @@ import com.tanos.inami.data.CrossSyncRetry
 import com.tanos.inami.data.PendingCrossSyncState
 import com.tanos.inami.data.PendingPlaylistTrack
 import kotlinx.coroutines.flow.first
-import com.tanos.inami.data.CrossSyncPrimary
+import com.tanos.inami.data.CrossSyncRepository
+import com.tanos.inami.data.PlaylistChange
+import com.tanos.inami.data.PlaylistOfflineController
+import com.tanos.inami.data.PlaylistOnlineRow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Instant
 import java.util.concurrent.atomic.AtomicBoolean
@@ -66,7 +70,14 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,11 +91,13 @@ import com.tanos.inami.data.SongSearchUnavailableException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.CoroutineScope
 import com.tanos.inami.common.ApplicationScope
 import kotlinx.coroutines.coroutineScope
 
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class PlaylistViewModel @Inject constructor(
     private val playlistRepository: PlaylistRepository,
@@ -96,6 +109,9 @@ class PlaylistViewModel @Inject constructor(
     private val musicRepository: MusicRepository,
     private val downloadRepository: DownloadRepository,
     private val crossSyncTrackDownloader: CrossSyncTrackDownloader,
+    private val crossSyncRepository: CrossSyncRepository,
+    private val offlineController: PlaylistOfflineController,
+    @param:Dispatcher(InamiDispatcher.Default) private val defaultDispatcher: CoroutineDispatcher,
     private val resolveController: PlaylistResolveController,
     private val libraryRepository: LibraryRepository,
     private val missingSongRecovery: MissingSongRecovery,
@@ -146,6 +162,11 @@ class PlaylistViewModel @Inject constructor(
 
     private val _detail = MutableStateFlow(PlaylistDetailState())
     val detail: StateFlow<PlaylistDetailState> = _detail.asStateFlow()
+
+    private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** One-line problems for the screen on top; download results show app-wide. */
+    val notices: Flow<String> = _notices
 
     private val _recommendations = MutableStateFlow(PlaylistRecommendationsUi())
     val recommendations: StateFlow<PlaylistRecommendationsUi> = _recommendations.asStateFlow()
@@ -235,9 +256,10 @@ class PlaylistViewModel @Inject constructor(
     }
 
     private suspend fun refreshLinkedOnlinePlaylists() {
-        playlistRepository.crossSyncLinks()
-            .filter { it.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE }
-            .forEach { link ->
+        playlistRepository.crossSyncLinks().forEach { link ->
+            if (link.keepsOffline && !link.autoLinked) {
+                crossSyncRepository.syncInBackground(link.localPlaylistId)
+            } else {
                 syncYouTubeMusicPlaylistItems(
                     playlistId = link.localPlaylistId,
                     remotePlaylistId = link.remotePlaylistId,
@@ -245,6 +267,7 @@ class PlaylistViewModel @Inject constructor(
                     prefetch = false,
                 )
             }
+        }
     }
 
     fun refreshDetail(playlistId: Long) {
@@ -261,7 +284,13 @@ class PlaylistViewModel @Inject constructor(
                         launch { refreshSpotifyPlaylist(spotify.spotifyPlaylistId) }
                     }
                     val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
-                    if (link != null) {
+                    if (link != null && !link.autoLinked) {
+                        launch {
+                            crossSyncRepository.syncYouTubeMusicPlaylist(playlistId).onFailure { error ->
+                                _notices.tryEmit(error.userMessage ?: "Couldn't sync this playlist.")
+                            }
+                        }
+                    } else if (link != null) {
                         launch {
                             syncYouTubeMusicPlaylistItems(
                                 playlistId = playlistId,
@@ -289,10 +318,10 @@ class PlaylistViewModel @Inject constructor(
                 youtubeMusicRepository.playlistMetadata(playlist.id).onSuccess { resolved ->
                     _youtubeMusicDetail.update { current ->
                         if (current.playlist?.id != playlist.id) current
-                        else current.copy(playlist = resolved.copy(isLikedSongs = playlist.isLikedSongs))
+                        else current.copy(playlist = playlist.withDetailsOf(resolved))
                     }
                 }
-                youtubeMusicRepository.playlistTracks(playlist.id, preferCache = false)
+                youtubeMusicRepository.currentPlaylistTracks(playlist.id)
                     .map { displayRows(it) }
                     .onSuccess { tracks ->
                         _youtubeMusicDetail.update { current ->
@@ -347,18 +376,7 @@ class PlaylistViewModel @Inject constructor(
                     ?.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") } == true
             val existingLink = playlistRepository.crossSyncLinks()
                 .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
-            if (!isAccountLibraryPlaylist && existingLink?.autoLinked == true) {
-                runCatching {
-                    playlistRepository.linkYouTubeMusicPlaylist(
-                        localPlaylistId = existingLink.localPlaylistId,
-                        remotePlaylistId = existingLink.remotePlaylistId,
-                        primary = existingLink.primary,
-                        missingTrackPolicy = existingLink.missingTrackPolicy,
-                        autoLinked = false,
-                    )
-                }
-            }
-            val localPlaylistId = existingLink?.localPlaylistId
+            val localPlaylistId = existingLink?.takeUnless { it.autoLinked }?.localPlaylistId
             _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                 isAccountLibraryPlaylist = isAccountLibraryPlaylist,
                 libraryPlaylistId = localPlaylistId,
@@ -367,7 +385,7 @@ class PlaylistViewModel @Inject constructor(
                 .onSuccess { resolvedPlaylist ->
                     if (_youtubeMusicDetail.value.playlist?.id == playlist.id) {
                         _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                            playlist = resolvedPlaylist.copy(isLikedSongs = playlist.isLikedSongs),
+                            playlist = playlist.withDetailsOf(resolvedPlaylist),
                         )
                     }
                 }
@@ -414,26 +432,28 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             runCatching {
                 state.libraryPlaylistId?.let { localPlaylistId ->
-                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
-                    playlistRepository.deletePlaylist(localPlaylistId)
+                    discardLocalPlaylist(localPlaylistId)
                     return@runCatching null
                 }
 
-                val localPlaylistId = playlistRepository.createPlaylist(playlist.title)
+                // Downloading a song of this playlist may have left a hidden copy; saving it turns that copy visible.
+                val hidden = playlistRepository.crossSyncLinks()
+                    .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL") }
+                val localPlaylistId = hidden?.localPlaylistId ?: playlistRepository.createPlaylist(playlist.title)
                 runCatching {
                     playlistRepository.linkYouTubeMusicPlaylist(
                         localPlaylistId = localPlaylistId,
                         remotePlaylistId = playlist.id,
-                        primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-                        missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                        missingTrackPolicy = hidden?.missingTrackPolicy ?: CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                         autoLinked = false,
+                        followOnly = true,
                     )
                     // No playlist art: leave the cover empty so it follows the linked songs as they change.
                     playlistRepository.setPlaylistCover(localPlaylistId, playlist.thumbnailUrl)
                 }.onFailure {
-                    playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
-                    playlistRepository.deletePlaylist(localPlaylistId)
+                    if (hidden == null) playlistRepository.deletePlaylist(localPlaylistId)
                 }.getOrThrow()
+                if (hidden != null) return@runCatching localPlaylistId
                 val syncedAtSec = Instant.now().epochSecond
                 runCatching {
                     playlistRepository.recordYouTubeMusicRemoteItems(
@@ -481,7 +501,6 @@ class PlaylistViewModel @Inject constructor(
                         playlistRepository.linkYouTubeMusicPlaylist(
                             localPlaylistId = playlistId,
                             remotePlaylistId = playlist.id,
-                            primary = CrossSyncPrimary.LOCAL,
                             missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                             autoLinked = true,
                         )
@@ -532,52 +551,29 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    fun downloadYouTubeMusicPlaylist(playlist: YouTubeMusicPlaylist) {
-        viewModelScope.launch {
-            runCatching {
-                val tracks = youtubeMusicRepository.playlistTracks(playlist.id, preferCache = false).getOrThrow()
-                require(tracks.isNotEmpty()) { "This playlist has no downloadable songs." }
-                val normalizedRemoteId = playlist.id.removePrefix("VL")
-                val existingLink = playlistRepository.crossSyncLinks()
-                    .firstOrNull { it.remotePlaylistId.removePrefix("VL") == normalizedRemoteId }
-                val localPlaylistId = existingLink?.localPlaylistId
-                    ?: playlistRepository.createPlaylist(playlist.title)
-                playlistRepository.linkYouTubeMusicPlaylist(
-                    localPlaylistId = localPlaylistId,
-                    remotePlaylistId = playlist.id,
-                    primary = existingLink?.primary ?: CrossSyncPrimary.YOUTUBE_MUSIC,
-                    missingTrackPolicy = CrossSyncMissingTrackPolicy.DOWNLOAD_AND_ADD,
-                    autoLinked = false,
-                )
-                playlistRepository.setPlaylistCover(
-                    localPlaylistId,
-                    playlist.thumbnailUrl ?: tracks.firstNotNullOfOrNull { it.thumbnailUrl },
-                )
-                val syncedAtSec = Instant.now().epochSecond
-                playlistRepository.recordYouTubeMusicRemoteItems(
-                    remotePlaylistId = playlist.id,
-                    tracks = tracks,
-                    firstLoad = existingLink?.lastSyncedAtSec == null,
-                    loadedAtSec = syncedAtSec,
-                )
-                playlistRepository.markYouTubeMusicPlaylistSynced(localPlaylistId, syncedAtSec)
-                val positionById = tracks.mapIndexed { index, track -> track.sourceId to index }.toMap()
-                val onlineTracks = playlistRepository.observeCrossSyncOnlineTracks(localPlaylistId).first()
-                crossSyncTrackDownloader.enqueue(
-                    playlistId = localPlaylistId,
-                    requests = onlineTracks.map { track ->
-                        CrossSyncDownloadRequest(
-                            track = track,
-                            position = positionById[track.sourceId] ?: Int.MAX_VALUE,
-                        )
-                    },
-                )
-            }.onFailure { error ->
-                _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not download this playlist.",
-                )
-            }
-        }
+    fun keepOnlinePlaylistOffline(playlist: YouTubeMusicPlaylist) = offlineController.keepOffline(playlist)
+
+    fun setKeepOffline(playlistId: Long, enabled: Boolean) = offlineController.setKeepOffline(playlistId, enabled)
+
+    val hiddenDownloadBars = offlineController.hiddenBars
+
+    fun hideDownloadBar(key: String) = offlineController.hideBar(key)
+
+    fun retryFailedDownloads(playlistId: Long) = offlineController.retryFailed(playlistId)
+
+    fun downloadTracks(playlistId: Long, tracks: List<RemoteTrack>) =
+        offlineController.download(playlistId, tracks.mapTo(HashSet()) { it.sourceId })
+
+    /** Downloads songs of the online playlist on screen; its rows stay online and play from the file from then on. */
+    fun downloadOnlinePlaylistTracks(tracks: List<RemoteTrack>) {
+        val playlist = _youtubeMusicDetail.value.playlist ?: return
+        offlineController.download(playlist, tracks)
+    }
+
+    /** Stops what still downloads for the playlist before it goes away. */
+    private suspend fun discardLocalPlaylist(playlistId: Long) {
+        playlistRepository.observePendingCrossSyncDownloads(playlistId).first().forEach { crossSyncTrackDownloader.remove(it) }
+        playlistRepository.deletePlaylist(playlistId)
     }
 
     fun deleteYouTubeMusicPlaylist(
@@ -589,9 +585,14 @@ class PlaylistViewModel @Inject constructor(
                 val normalizedRemoteId = playlist.id.removePrefix("VL")
                 val link = playlistRepository.crossSyncLinks()
                     .firstOrNull { it.remotePlaylistId.removePrefix("VL") == normalizedRemoteId }
-                if (link != null) playlistRepository.unlinkYouTubeMusicPlaylist(link.localPlaylistId)
                 youtubeMusicRepository.deletePlaylist(playlist.id).getOrThrow()
-                if (link != null) playlistRepository.deletePlaylist(link.localPlaylistId)
+                when {
+                    link == null -> Unit
+                    // The user's own playlist stays, with its songs; only the online one is gone.
+                    !link.autoLinked && !link.autoDownloadCopy ->
+                        playlistRepository.unlinkYouTubeMusicPlaylist(link.localPlaylistId)
+                    else -> discardLocalPlaylist(link.localPlaylistId)
+                }
             }.onSuccess {
                 onDeleted()
             }.onFailure { error ->
@@ -622,12 +623,14 @@ class PlaylistViewModel @Inject constructor(
     fun playYouTubeMusicTrack(track: RemoteTrack) {
         if (track.sourceId in _youtubeMusicDetail.value.resolvingIds) return
         viewModelScope.launch {
-            val queueTracks = currentStreamingQueueFor(track)
-            val start = queueTracks.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
-            playerController.setPendingStreamQueue(
-                items = queueTracks.map { it.toPendingStreamSpec() },
-                startIndex = start,
-            )
+            val queue = currentQueueFor(track)
+            val start = queue.indexOfFirst { it.first == track.sourceId }.coerceAtLeast(0)
+            val specs = queue.map { it.second }
+            if (specs[start].source != SongSource.STREAM) {
+                playerController.setQueue(specs, start)
+                return@launch
+            }
+            playerController.setPendingStreamQueue(items = specs, startIndex = start)
 
             val cached = _youtubeMusicDetail.value.resolved[track.sourceId]
             if (cached != null) {
@@ -690,8 +693,8 @@ class PlaylistViewModel @Inject constructor(
                 is InamiResult.Error -> {
                     _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
                         resolvingIds = _youtubeMusicDetail.value.resolvingIds - track.sourceId,
-                        error = result.throwable.userMessage ?: "Could not resolve ${cleanedTrack.title}.",
                     )
+                    _notices.tryEmit(result.throwable.userMessage ?: "Couldn't play ${cleanedTrack.title}.")
                 }
                 InamiResult.Loading -> Unit
             }
@@ -717,30 +720,6 @@ class PlaylistViewModel @Inject constructor(
     /** Through the library being shown: another device's songs go to its recycle bin, never this phone's. */
     fun recycleSong(songId: Long) {
         viewModelScope.launch { runCatching { musicRepository.recycleSongs(listOf(songId)) } }
-    }
-
-    fun downloadOnlineTrack(track: RemoteTrack, format: DownloadFormat) {
-        viewModelScope.launch {
-            val treeUri = settings.value.downloadTreeUri?.takeIf { it.isNotBlank() } ?: run {
-                _importState.value = PlaylistImportState.Error(
-                    "Pick a downloads folder in Settings > Downloads first.",
-                )
-                return@launch
-            }
-            runCatching {
-                downloadRepository.enqueue(
-                    DownloadRequest(
-                        track = track,
-                        format = format,
-                        destTreeUri = treeUri,
-                    ),
-                )
-            }.onFailure { error ->
-                _importState.value = PlaylistImportState.Error(
-                    error.userMessage ?: "Could not start the download.",
-                )
-            }
-        }
     }
 
     fun openArtistFor(song: Song, onFound: (Long) -> Unit) {
@@ -773,22 +752,75 @@ class PlaylistViewModel @Inject constructor(
         sourceBackend = streamSourceBackend?.name,
     )
 
-    private fun currentStreamingQueueFor(track: RemoteTrack): List<RemoteTrack> {
-        val targetId = track.sourceId
-        val youtubeDetailTracks = _youtubeMusicDetail.value.tracks
-            .takeIf { tracks -> tracks.any { it.sourceId == targetId } }
-        if (youtubeDetailTracks != null) return youtubeDetailTracks
+    /** The list on screen as a queue, files and online songs mixed; the first of each pair is the online song's id. */
+    private fun currentQueueFor(track: RemoteTrack): List<Pair<String?, MediaItemSpec>> {
+        val online = _youtubeMusicDetail.value.tracks
+        // The address also finds songs whose id differs between extractors.
+        if (online.any { it.sourceId == track.sourceId } || online.any { it.sourceUrl == track.sourceUrl }) {
+            val saved = onlineCopy.value.songs
+            return online.map { item -> item.sourceId to (saved[item.sourceId]?.toSpec() ?: item.toPendingStreamSpec()) }
+        }
+        val rows = _detail.value.rows
+        if (rows.any { it.trackId == track.sourceId }) return rows.toQueue(_detail.value.unavailableSongIds)
+        return listOf(track.sourceId to track.toPendingStreamSpec())
+    }
 
-        val playlistOnlineTracks = _detail.value.onlineTracks
-            .takeIf { tracks -> tracks.any { it.sourceId == targetId } }
-        if (playlistOnlineTracks != null) return playlistOnlineTracks
+    private fun List<PlaylistDisplayRow>.toQueue(unavailable: Set<Long>): List<Pair<String?, MediaItemSpec>> =
+        mapNotNull { row ->
+            when (row) {
+                is PlaylistDisplayRow.Local -> if (row.song.id in unavailable) null else null to row.song.toSpec()
+                is PlaylistDisplayRow.Online -> row.track.sourceId to (row.localSong?.toSpec() ?: row.track.toPendingStreamSpec())
+                is PlaylistDisplayRow.Pending ->
+                    if (settings.value.streamingEnabled) row.trackId to row.item.pending.remoteTrack.toPendingStreamSpec() else null
+            }
+        }
 
-        // Fallback: search by URL if ID didn't match (sometimes happens with different extractors)
-        val youtubeDetailTracksByUrl = _youtubeMusicDetail.value.tracks
-            .takeIf { tracks -> tracks.any { it.sourceUrl == track.sourceUrl } }
-        if (youtubeDetailTracksByUrl != null) return youtubeDetailTracksByUrl
+    /** Plays a playlist that mixes files and online songs, from [songId] or its first song. */
+    fun playMixed(songId: Long? = null, shuffled: Boolean = false) {
+        val detail = _detail.value
+        playRows(detail.rows, detail.unavailableSongIds, songId, shuffled)
+    }
 
-        return listOf(track)
+    private fun playRows(rows: List<PlaylistDisplayRow>, unavailable: Set<Long>, songId: Long?, shuffled: Boolean) {
+        val queue = rows.toQueue(unavailable)
+        if (queue.isEmpty()) return
+        val start = when {
+            shuffled -> queue.indices.random()
+            songId != null -> queue.indexOfFirst { (trackId, spec) -> trackId == null && spec.id == songId.toString() }.coerceAtLeast(0)
+            else -> 0
+        }
+        if (songId == null) playerController.setShuffleEnabled(shuffled)
+        playQueue(queue.map { it.second }, start)
+    }
+
+    private fun playQueue(specs: List<MediaItemSpec>, start: Int) {
+        val first = specs[start]
+        if (first.source != SongSource.STREAM) {
+            playerController.setQueue(specs, start)
+            return
+        }
+        playerController.setPendingStreamQueue(items = specs, startIndex = start)
+        viewModelScope.launch {
+            val cached = _youtubeMusicDetail.value.resolved[first.id]
+            if (cached != null) {
+                playerController.replaceCurrentIfStream(first.id, cached)
+                return@launch
+            }
+            val track = RemoteTrack(
+                sourceId = first.id,
+                sourceUrl = first.sourceUrl ?: first.uri,
+                title = first.title,
+                artist = first.artist,
+                durationMs = 0L,
+                thumbnailUrl = first.artworkUri,
+                backend = StreamSource.entries.firstOrNull { it.name == first.sourceBackend } ?: StreamSource.NEWPIPE,
+            )
+            when (val result = launchResolve(track).await()) {
+                is InamiResult.Success -> playerController.replaceCurrentIfStream(first.id, result.data)
+                is InamiResult.Error -> _notices.tryEmit(result.throwable.userMessage ?: "Couldn't play ${first.title}.")
+                InamiResult.Loading -> Unit
+            }
+        }
     }
 
     private fun RemoteTrack.toPendingStreamSpec(): MediaItemSpec =
@@ -798,7 +830,7 @@ class PlaylistViewModel @Inject constructor(
             title = title,
             artist = artist ?: "YouTube Music",
             artworkUri = thumbnailUrl,
-            source = com.tanos.inami.model.SongSource.STREAM,
+            source = SongSource.STREAM,
             sourceUrl = sourceUrl,
             sourceBackend = backend.name,
             metadataPolished = namedByCatalog,
@@ -902,26 +934,25 @@ class PlaylistViewModel @Inject constructor(
             val metadata = youtubeMusicRepository.playlistMetadata(playlistId).getOrThrow()
             val tracks = youtubeMusicRepository.playlistTracks(playlistId, preferCache = false).getOrThrow()
             val existing = playlistRepository.crossSyncLinks()
-                .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlistId && it.autoLinked }
+                .firstOrNull { it.remotePlaylistId.removePrefix("VL") == playlistId }
             val localPlaylistId = existing?.localPlaylistId
                 ?: playlistRepository.createPlaylist(metadata.title.ifBlank { "YouTube Music playlist" }).also {
                     createdPlaylistId = it
                 }
-            if (existing == null) {
+            if (existing == null || existing.autoLinked) {
                 playlistRepository.linkYouTubeMusicPlaylist(
                     localPlaylistId = localPlaylistId,
-                    remotePlaylistId = playlistId,
-                    primary = CrossSyncPrimary.YOUTUBE_MUSIC,
-                    missingTrackPolicy = CrossSyncMissingTrackPolicy.SHOW_ONLINE,
-                    autoLinked = true,
+                    remotePlaylistId = existing?.remotePlaylistId ?: playlistId,
+                    missingTrackPolicy = existing?.missingTrackPolicy ?: CrossSyncMissingTrackPolicy.SHOW_ONLINE,
+                    autoLinked = false,
+                    followOnly = true,
                 )
-            } else {
-                playlistRepository.renamePlaylist(localPlaylistId, metadata.title)
             }
+            if (existing?.autoLinked == true) playlistRepository.renamePlaylist(localPlaylistId, metadata.title)
             playlistRepository.setPlaylistCover(localPlaylistId, metadata.thumbnailUrl)
             val now = Instant.now().epochSecond
             playlistRepository.recordYouTubeMusicRemoteItems(
-                remotePlaylistId = playlistId,
+                remotePlaylistId = existing?.remotePlaylistId ?: playlistId,
                 tracks = tracks,
                 firstLoad = existing?.lastSyncedAtSec == null,
                 loadedAtSec = now,
@@ -1224,53 +1255,34 @@ class PlaylistViewModel @Inject constructor(
     fun playPlaylist(playlistId: Long) {
         viewModelScope.launch {
             val unavailable = playlistRepository.observeUnavailableSongIds(playlistId).first()
-            val tracks = playlistRepository.observePlaylistTracks(playlistId).first()
-                .filterNot { it.id in unavailable }
-            if (tracks.isNotEmpty()) {
-                playerController.setShuffleEnabled(false)
-                playerController.setQueue(tracks.map { it.toSpec() }, 0)
-                return@launch
-            }
-            val online = playlistRepository.observeResolvedOnlineTracks(playlistId).first()
-            val first = online.firstOrNull() ?: return@launch
-            playerController.setShuffleEnabled(false)
-            playerController.setPendingStreamQueue(
-                items = online.map { it.toPendingStreamSpec() },
-                startIndex = 0,
+            val plan = planPlaylistRows(
+                members = playlistRepository.observePlaylistTracks(playlistId).first(),
+                unavailable = unavailable,
+                onlineRows = playlistRepository.observeOnlineRows(playlistId).first(),
+                pending = emptyMap(),
+                showOnline = settings.first().streamingEnabled,
             )
-            val cached = _youtubeMusicDetail.value.resolved[first.sourceId]
-            if (cached != null) {
-                playerController.replaceCurrentIfStream(first.sourceId, cached)
-                return@launch
-            }
-            when (val result = launchResolve(first).await()) {
-                is InamiResult.Success ->
-                    playerController.replaceCurrentIfStream(first.sourceId, result.data)
-                is InamiResult.Error ->
-                    _youtubeMusicDetail.value = _youtubeMusicDetail.value.copy(
-                        error = result.throwable.userMessage ?: "Could not resolve ${first.title}.",
-                    )
-                InamiResult.Loading -> Unit
-            }
+            if (plan.rows.isEmpty()) _notices.tryEmit("This playlist is empty.")
+            playRows(plan.rows, unavailable, songId = null, shuffled = false)
         }
     }
 
     fun playSelection(selectedSongs: List<Song>, onlineTracks: List<RemoteTrack>) {
-        val unavailable = _detail.value.unavailableSongIds
-        val songs = selectedSongs.filterNot { it.id in unavailable }
-        if (songs.isEmpty() && onlineTracks.isEmpty()) return
-        viewModelScope.launch {
-            val remoteSpecs = onlineTracks.map { track ->
-                async { streamingRepository.resolveToSpecForLater(track) }
-            }.awaitAll().mapNotNull { result ->
-                (result as? InamiResult.Success)?.data
-            }
-            val specs = songs.map { it.toSpec() } + remoteSpecs
-            if (specs.isNotEmpty()) {
-                playerController.setShuffleEnabled(false)
-                playerController.setQueue(specs, 0)
-            }
+        val detail = _detail.value
+        val songIds = selectedSongs.mapTo(HashSet()) { it.id }
+        val trackIds = onlineTracks.mapTo(HashSet()) { it.sourceId }
+        val rows = detail.rows.filter { row ->
+            if (row is PlaylistDisplayRow.Local) row.song.id in songIds else row.trackId in trackIds
         }
+        val saved = onlineCopy.value.songs
+        val queue = if (rows.isNotEmpty()) {
+            rows.toQueue(detail.unavailableSongIds).map { it.second }
+        } else {
+            onlineTracks.map { track -> saved[track.sourceId]?.toSpec() ?: track.toPendingStreamSpec() }
+        }
+        if (queue.isEmpty()) return
+        playerController.setShuffleEnabled(false)
+        playQueue(queue, 0)
     }
 
     fun removeSelection(
@@ -1281,12 +1293,7 @@ class PlaylistViewModel @Inject constructor(
         if (localSongIds.isEmpty() && onlineTrackIds.isEmpty()) return
         viewModelScope.launch {
             localSongIds.forEach { songId -> playlistRepository.removeFromPlaylist(playlistId, songId) }
-            if (onlineTrackIds.isNotEmpty()) {
-                val retained = playlistRepository.observeResolvedOnlineTracks(playlistId).first()
-                    .filterNot { it.sourceId in onlineTrackIds }
-                playlistRepository.clearResolvedOnlineTracks(playlistId)
-                playlistRepository.addResolvedOnlineTracks(playlistId, retained)
-            }
+            playlistRepository.removeOnlineTracks(playlistId, onlineTrackIds)
         }
     }
 
@@ -1295,15 +1302,14 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             youtubeMusicRepository.removeFromPlaylist(
                 remotePlaylistId = remotePlaylistId,
-                setVideoIdByVideoId = onlineTrackIds.associateWith { it },
+                videoIds = onlineTrackIds,
             ).onSuccess {
                 _youtubeMusicDetail.update { state ->
                     state.copy(tracks = state.tracks.filterNot { it.sourceId in onlineTrackIds })
                 }
+                onlineCopy.value.playlistId?.let { playlistRepository.removeOnlineTracks(it, onlineTrackIds) }
             }.onFailure { error ->
-                _youtubeMusicDetail.update { state ->
-                    state.copy(error = error.userMessage ?: "Could not remove the selected songs.")
-                }
+                _notices.tryEmit(error.userMessage ?: "Couldn't remove the selected songs.")
             }
         }
     }
@@ -1312,20 +1318,17 @@ class PlaylistViewModel @Inject constructor(
     internal suspend fun localShareContent(playlistId: Long): PlaylistShareContent? = try {
         val songs = playlistRepository.observePlaylistTracks(playlistId).first()
         val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
-        val onlineTracks = if (settings.value.streamingEnabled) {
-            val linked = if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
-                playlistRepository.observeCrossSyncOnlineTracks(playlistId).first()
-            } else {
-                emptyList()
-            }
-            val linkedIds = linked.mapTo(HashSet()) { it.sourceId }
-            linked + playlistRepository.observeResolvedOnlineTracks(playlistId).first().filterNot { it.sourceId in linkedIds }
-        } else {
-            emptyList()
-        }
+        val plan = planPlaylistRows(
+            members = songs,
+            unavailable = playlistRepository.observeUnavailableSongIds(playlistId).first(),
+            onlineRows = playlistRepository.observeOnlineRows(playlistId).first(),
+            pending = emptyMap(),
+            showOnline = settings.value.streamingEnabled,
+        )
+        val onlineTracks = plan.rows.mapNotNull { (it as? PlaylistDisplayRow.Online)?.track }
         val spotify = if (link == null) playlistRepository.observeSpotifyPlaylistLink(playlistId).first() else null
         PlaylistShareContent(
-            songs = PlaylistShareSongs.Ready(songs, onlineTracks),
+            songs = PlaylistShareSongs.Ready(plan.songs, onlineTracks),
             link = link?.let { youtubeMusicPlaylistLink(it.remotePlaylistId) }
                 ?: spotify?.let { spotifyPlaylistLink(it.spotifyPlaylistId) },
         )
@@ -1350,9 +1353,7 @@ class PlaylistViewModel @Inject constructor(
 
     fun deletePlaylist(playlistId: Long) {
         viewModelScope.launch {
-            val linked = playlistRepository.crossSyncLinks().any { it.localPlaylistId == playlistId }
-            if (linked) playlistRepository.unlinkYouTubeMusicPlaylist(playlistId)
-            playlistRepository.deletePlaylist(playlistId)
+            discardLocalPlaylist(playlistId)
         }
     }
 
@@ -1596,114 +1597,153 @@ class PlaylistViewModel @Inject constructor(
         clearDetailObservers()
         _detail.value = PlaylistDetailState(playlistId = playlistId)
         resetRecommendations()
-        observeDetailAvailability(playlistId)
+        observeDetailRecoveries(playlistId)
         observeDetailSpotifyLink(playlistId)
         resolveController.fillMissingCovers(playlistId)
 
-        data class DetailStateUpdate(
-            val playlist: Playlist?,
-            val tracks: List<Song>,
-            val onlineTracks: List<RemoteTrack>,
-            val pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
-            val loaded: Boolean,
-            val link: CrossSyncPlaylistLink?
-        )
-
         detailPlaylistJob = viewModelScope.launch {
-            val baseUpdates = combine(
+            val stored = combine(
                 playlistRepository.observePlaylist(playlistId),
                 playlistRepository.observePlaylistTracks(playlistId),
-                playlistRepository.observeCrossSyncLinks(),
-                playlistRepository.observeCrossSyncOnlineTracks(playlistId),
-                completedInitialSyncs
-            ) { playlist, tracks, links, onlineTracks, completedSyncs ->
-                val link = links.firstOrNull { it.localPlaylistId == playlistId }
-                val activeOnlineTracks = if (link?.missingTrackPolicy == CrossSyncMissingTrackPolicy.SHOW_ONLINE) {
-                    onlineTracks
-                } else {
-                    emptyList()
-                }
-
-                val isLinked = link != null
-                val hasSynced = link?.lastSyncedAtSec != null
-                val needsInitialSync = isLinked && !hasSynced
-                val initialSyncPending = needsInitialSync && !completedSyncs.contains(playlistId)
-
-                val loaded = !initialSyncPending
-
-                DetailStateUpdate(
-                    playlist = playlist,
-                    tracks = tracks,
-                    onlineTracks = activeOnlineTracks,
-                    loaded = loaded,
-                    link = link
-                )
-            }
-            val onlineFilters = settings
-                .map { it.streamingEnabled to it.minimalQuickFilterEnabled }
+                playlistRepository.observeCrossSyncLinks().map { links -> links.firstOrNull { it.localPlaylistId == playlistId } }
+                    .distinctUntilChanged(),
+                playlistRepository.observeOnlineRows(playlistId),
+                playlistRepository.observeUnavailableSongIds(playlistId),
+                ::StoredPlaylist,
+            )
+            val changes = playlistRepository.observePlaylistChanges()
+                .map { all -> all.filter { it.playlistId == playlistId } }
                 .distinctUntilChanged()
             combine(
-                baseUpdates,
-                playlistRepository.observeResolvedOnlineTracks(playlistId),
-                playlistRepository.observePendingCrossSyncDownloads(playlistId),
-                downloadRepository.observeAllDownloads(),
-                onlineFilters,
-            ) { update, resolved, pending, downloads, (streaming, minimal) ->
-                val linked = if (streaming) update.onlineTracks else emptyList()
-                val extras = if (streaming) {
-                    val linkedIds = linked.mapTo(HashSet()) { it.sourceId }
-                    resolved.filterNot { it.sourceId in linkedIds }
-                } else {
-                    emptyList()
-                }
-                val downloadStates = downloads.associate { it.id to it.state }
-                val pendingItems = pending
-                    .sortedBy { it.position }
-                    .map { association ->
-                        PendingPlaylistTrackItem(
-                            pending = association,
-                            downloadState = downloadStates[association.downloadId]
-                                ?: association.fallbackDownloadState(),
-                        )
-                    }
-                update.copy(
-                    onlineTracks = (linked + extras).mapNotNull { it.applyMinimalQuickFilter(minimal) },
-                    pendingTracks = pendingItems,
-                )
+                stored,
+                observePendingItems(playlistId),
+                combine(changes, offlineController.preparing) { list, preparing -> list to (playlistId in preparing) },
+                completedInitialSyncs,
+                settings.map { it.streamingEnabled to it.minimalQuickFilterEnabled }.distinctUntilChanged(),
+            ) { playlist, pending, (outgoing, preparing), completedSyncs, (streaming, minimal) ->
+                playlist.toDetailUpdate(pending, outgoing, preparing, streaming, minimal, playlistId in completedSyncs)
             }
+                .conflate()
+                .flowOn(defaultDispatcher)
                 .catch { error ->
                     updateDetailIfCurrent(playlistId) {
-                        it.copy(error = error.userMessage ?: "Could not load playlist details")
+                        it.copy(loaded = true, error = error.userMessage ?: "Could not load playlist details")
                     }
                 }
                 .collect { update ->
                     updateDetailIfCurrent(playlistId) { state ->
-                        if (state.isReordering) {
-                            state.copy(
-                                playlist = update.playlist,
-                                crossSyncLink = update.link,
-                                onlineTracks = update.onlineTracks,
-                                pendingTracks = update.pendingTracks,
-                            )
-                        } else {
-                            state.copy(
-                                playlist = update.playlist,
-                                crossSyncLink = update.link,
-                                tracks = update.tracks,
-                                onlineTracks = update.onlineTracks,
-                                pendingTracks = update.pendingTracks,
-                                loaded = update.loaded,
-                                error = null
-                            )
-                        }
+                        // A drag owns the order until it is saved.
+                        if (state.isReordering) state.copy(playlist = update.playlist, crossSyncLink = update.crossSyncLink)
+                        else update.applyTo(state)
                     }
                     pruneAddedRecommendations(update.onlineTracks)
                     prefetchStreamingTracks(update.onlineTracks)
-                    if (update.link != null) {
-                        refreshLinkedOnlineTracksIfNeeded(playlistId)
-                    }
+                    if (update.crossSyncLink != null) refreshLinkedOnlineTracksIfNeeded(playlistId)
                 }
         }
+    }
+
+    private fun observePendingItems(playlistId: Long): Flow<Map<String, PendingPlaylistTrackItem>> =
+        playlistRepository.observePendingCrossSyncDownloads(playlistId).flatMapLatest { pending ->
+            if (pending.isEmpty()) {
+                flowOf(emptyMap())
+            } else {
+                downloadRepository.observeAllDownloads().map { downloads ->
+                    val states = downloads.associate { it.id to it.state }
+                    pending.associate { association ->
+                        // The saved outcome wins: a finished download whose file never turned up did fail.
+                        val state = states[association.downloadId].takeIf { association.state == PendingCrossSyncState.ACTIVE }
+                        association.remoteTrack.sourceId to
+                            PendingPlaylistTrackItem(association, state ?: association.fallbackDownloadState())
+                    }
+                }
+            }
+        }
+
+    private data class StoredPlaylist(
+        val playlist: Playlist?,
+        val members: List<Song>,
+        val link: CrossSyncPlaylistLink?,
+        val onlineRows: List<PlaylistOnlineRow>,
+        val unavailable: Set<Long>,
+    )
+
+    private fun StoredPlaylist.toDetailUpdate(
+        pending: Map<String, PendingPlaylistTrackItem>,
+        changes: List<PlaylistChange>,
+        preparing: Boolean,
+        streaming: Boolean,
+        minimalFilter: Boolean,
+        initialSyncDone: Boolean,
+    ): PlaylistDetailState {
+        val plan = planPlaylistRows(members, unavailable, onlineRows, pending, streaming)
+        val rows = if (!minimalFilter) {
+            plan.rows
+        } else {
+            plan.rows.mapNotNull { row ->
+                if (row is PlaylistDisplayRow.Online) row.track.applyMinimalQuickFilter(true)?.let { row.copy(track = it) } else row
+            }
+        }
+        val shown = plan.songs.mapTo(HashSet()) { it.id }
+        val saved = onlineRows.count { it.localSongId in shown && it.localSongId !in unavailable }
+        return PlaylistDetailState(
+            playlist = playlist,
+            crossSyncLink = link,
+            tracks = plan.songs,
+            memberIds = members.map { it.id },
+            rows = rows,
+            onlineTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Online)?.track },
+            pendingTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Pending)?.item },
+            offline = playlistOfflineUi(rows, saved, link, changes, preparing).takeIf { streaming || pending.isNotEmpty() },
+            unavailableSongIds = unavailable,
+            loaded = link == null || link.lastSyncedAtSec != null || initialSyncDone,
+        )
+    }
+
+    private fun PlaylistDetailState.applyTo(state: PlaylistDetailState) = state.copy(
+        playlist = playlist,
+        crossSyncLink = crossSyncLink,
+        tracks = tracks,
+        memberIds = memberIds,
+        rows = rows,
+        onlineTracks = onlineTracks,
+        pendingTracks = pendingTracks,
+        offline = offline,
+        unavailableSongIds = unavailableSongIds,
+        loaded = loaded,
+        error = null,
+    )
+
+    /** What the library holds of the online playlist on screen: files of its songs and running downloads. */
+    val onlineCopy: StateFlow<OnlinePlaylistCopy> = _youtubeMusicDetail
+        .map { it.playlist?.id?.removePrefix("VL") }
+        .distinctUntilChanged()
+        .flatMapLatest { remoteId ->
+            if (remoteId == null) flowOf(null)
+            else playlistRepository.observeCrossSyncLinks().map { links ->
+                links.firstOrNull { it.remotePlaylistId.removePrefix("VL") == remoteId }
+            }
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { link -> link?.let(::observeOnlineCopy) ?: flowOf(OnlinePlaylistCopy()) }
+        .flowOn(defaultDispatcher)
+        .catch { emit(OnlinePlaylistCopy()) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, OnlinePlaylistCopy())
+
+    private fun observeOnlineCopy(link: CrossSyncPlaylistLink): Flow<OnlinePlaylistCopy> = combine(
+        playlistRepository.observePlaylistTracks(link.localPlaylistId),
+        playlistRepository.observeUnavailableSongIds(link.localPlaylistId),
+        playlistRepository.observeOnlineRows(link.localPlaylistId),
+        observePendingItems(link.localPlaylistId),
+        offlineController.preparing,
+    ) { members, unavailable, rows, pending, preparing ->
+        val files = members.filterNot { it.id in unavailable }.associateBy { it.id }
+        OnlinePlaylistCopy(
+            link = link,
+            songs = buildMap { rows.forEach { row -> files[row.localSongId]?.let { put(row.track.sourceId, it) } } },
+            pending = pending.filterValues { it.pending.state != PendingCrossSyncState.CANCELLED },
+            preparing = link.localPlaylistId in preparing,
+        )
     }
 
     private fun clearDetailObservers() {
@@ -1731,18 +1771,11 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
-    private fun observeDetailAvailability(playlistId: Long) {
+    private fun observeDetailRecoveries(playlistId: Long) {
         detailAvailabilityJob = viewModelScope.launch {
-            combine(
-                playlistRepository.observeUnavailableSongIds(playlistId),
-                missingSongRecovery.states,
-            ) { unavailable, recoveries -> unavailable to recoveries }
-                .catch { emit(emptySet<Long>() to emptyMap()) }
-                .collect { (unavailable, recoveries) ->
-                    updateDetailIfCurrent(playlistId) {
-                        it.copy(unavailableSongIds = unavailable, recoveries = recoveries)
-                    }
-                }
+            missingSongRecovery.states.collect { recoveries ->
+                updateDetailIfCurrent(playlistId) { it.copy(recoveries = recoveries) }
+            }
         }
     }
 
@@ -1803,7 +1836,11 @@ class PlaylistViewModel @Inject constructor(
         updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = true) }
         return try {
             val syncedAtSec = Instant.now().epochSecond
-            val tracks = youtubeMusicRepository.playlistTracks(remotePlaylistId, preferCache).getOrThrow()
+            val tracks = if (preferCache) {
+                youtubeMusicRepository.playlistTracks(remotePlaylistId, preferCache = true).getOrThrow()
+            } else {
+                youtubeMusicRepository.currentPlaylistTracks(remotePlaylistId).getOrThrow()
+            }
             playlistRepository.recordYouTubeMusicRemoteItems(
                 remotePlaylistId = remotePlaylistId,
                 tracks = tracks,
@@ -1813,11 +1850,15 @@ class PlaylistViewModel @Inject constructor(
             playlistRepository.markYouTubeMusicPlaylistSynced(playlistId, syncedAtSec)
             if (prefetch) prefetchStreamingTracks(tracks)
             completedInitialSyncs.value = completedInitialSyncs.value + playlistId
+            updateDetailIfCurrent(playlistId) { it.copy(onlineError = null) }
             Result.success(Unit)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
             completedInitialSyncs.value = completedInitialSyncs.value + playlistId
+            updateDetailIfCurrent(playlistId) {
+                it.copy(onlineError = error.userMessage ?: "Couldn't load this playlist from YouTube Music.")
+            }
             Result.failure(error)
         } finally {
             updateDetailIfCurrent(playlistId) { it.copy(onlineLoading = false) }
@@ -1829,13 +1870,18 @@ class PlaylistViewModel @Inject constructor(
         val list = state.tracks.toMutableList()
         if (fromIndex !in list.indices || toIndex !in list.indices) return
         list.add(toIndex, list.removeAt(fromIndex))
-        _detail.value = state.copy(tracks = list, isReordering = true)
+        val songs = list.iterator()
+        var index = 0
+        val rows = state.rows.map { row ->
+            if (row is PlaylistDisplayRow.Local) PlaylistDisplayRow.Local(index++, songs.next()) else row
+        }
+        _detail.value = state.copy(tracks = list, rows = rows, isReordering = true)
     }
 
     fun commitReorder() {
         val state = _detail.value
         val playlistId = state.playlistId ?: return
-        val order = state.tracks.map { it.id }
+        val order = mergeReorder(state.memberIds, state.tracks.map { it.id })
         viewModelScope.launch {
             playlistRepository.reorder(playlistId, order)
             _detail.value = _detail.value.copy(isReordering = false)
@@ -1923,12 +1969,18 @@ data class PlaylistDetailState(
     val spotifyLink: SpotifyPlaylistLink? = null,
     /** Share of songs searched while a Spotify playlist is still being matched; null when idle. */
     val spotifySyncProgress: Float? = null,
+    /** Songs shown as files; their online stand-ins and the other online songs are in [rows]. */
     val tracks: List<Song> = emptyList(),
+    /** Every stored song in order, also those whose online row plays because the file is gone. */
+    val memberIds: List<Long> = emptyList(),
+    val rows: List<PlaylistDisplayRow> = emptyList(),
+    val offline: PlaylistOfflineUi? = null,
     val loaded: Boolean = false,
     val isReordering: Boolean = false,
     val onlineTracks: List<RemoteTrack> = emptyList(),
     val pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
     val onlineLoading: Boolean = false,
+    val onlineError: String? = null,
     val error: String? = null,
     val unavailableSongIds: Set<Long> = emptySet(),
     val recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
@@ -1939,6 +1991,15 @@ data class PendingPlaylistTrackItem(
     val pending: PendingPlaylistTrack,
     val downloadState: DownloadState,
 )
+
+data class OnlinePlaylistCopy(
+    val link: CrossSyncPlaylistLink? = null,
+    val songs: Map<String, Song> = emptyMap(),
+    val pending: Map<String, PendingPlaylistTrackItem> = emptyMap(),
+    val preparing: Boolean = false,
+) {
+    val playlistId: Long? get() = link?.localPlaylistId
+}
 
 private fun PendingPlaylistTrack.fallbackDownloadState(): DownloadState = when (state) {
     PendingCrossSyncState.ACTIVE -> DownloadState.Queued
@@ -1987,3 +2048,7 @@ sealed interface PlaylistImportState {
     data class Complete(val playlistId: Long, val playlistName: String, val log: PlaylistImportLog) : PlaylistImportState
     data class Error(val message: String) : PlaylistImportState
 }
+
+/** The playlist's own page lists another cover than the account's list, so the one already on screen stays. */
+internal fun YouTubeMusicPlaylist.withDetailsOf(page: YouTubeMusicPlaylist): YouTubeMusicPlaylist =
+    page.copy(isLikedSongs = isLikedSongs, thumbnailUrl = thumbnailUrl ?: page.thumbnailUrl)

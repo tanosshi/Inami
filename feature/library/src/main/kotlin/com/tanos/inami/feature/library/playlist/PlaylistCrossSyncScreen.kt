@@ -1,306 +1,568 @@
 package com.tanos.inami.feature.library.playlist
 
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.foundation.clickable
+import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.PauseCircle
-import androidx.compose.material.icons.filled.Sync
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.SyncAlt
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.tanos.inami.data.PendingCrossSyncState
-import com.tanos.inami.data.PendingPlaylistTrack
-import com.tanos.inami.data.CrossSyncPrimary
-import com.tanos.inami.designsystem.component.InamiTopBar
-import com.tanos.inami.designsystem.component.WorkflowSection
-import com.tanos.inami.designsystem.component.WorkflowStatusCard
-import com.tanos.inami.model.CrossSyncStrategy
-import java.text.DateFormat
-import java.util.Date
+import com.tanos.inami.data.PlaylistChange
+import com.tanos.inami.data.PlaylistChangeKind
+import com.tanos.inami.designsystem.InamiMotion
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.designsystem.artwork.coverModel
+import com.tanos.inami.designsystem.component.ArtworkImage
+import com.tanos.inami.designsystem.component.InamiSwitch
+import com.tanos.inami.designsystem.component.InamiTopBar
+import com.tanos.inami.designsystem.component.SegmentedListDefaults
+import com.tanos.inami.designsystem.component.SegmentedListHeader
+import com.tanos.inami.designsystem.component.SegmentedListItem
+import com.tanos.inami.model.YouTubeMusicPlaylist
 
 @Composable
 fun PlaylistCrossSyncScreen(
     playlistId: Long,
     onNavigateUp: () -> Unit,
+    onConnectYouTubeMusic: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     viewModel: PlaylistCrossSyncViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(playlistId) { viewModel.load(playlistId) }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbars = remember { SnackbarHostState() }
+    LaunchedEffect(viewModel) { viewModel.messages.collect { snackbars.showSnackbar(it) } }
 
-    PlaylistCrossSyncContent(
+    PlaylistSyncContent(
         state = state,
+        actions = remember(viewModel, onConnectYouTubeMusic) {
+            PlaylistSyncActions(
+                onTurnOn = viewModel::turnOn,
+                onConnect = onConnectYouTubeMusic,
+                onSyncNow = viewModel::syncNow,
+                onKeepOffline = viewModel::setKeepOffline,
+                onRetryDownloads = viewModel::retryDownloads,
+                onRetryChanges = viewModel::retryChanges,
+                onSettleRemoved = viewModel::settleRemovedOnline,
+                onStopSyncing = viewModel::stopSyncing,
+                onPickPartner = viewModel::syncWith,
+                onCreatePartner = viewModel::syncWithNewPlaylist,
+            )
+        },
+        snackbars = snackbars,
         onNavigateUp = onNavigateUp,
-        onSetPrimary = viewModel::setPrimary,
-        onSyncNow = viewModel::syncNow,
-        onSyncBasedOnDateModified = viewModel::syncBasedOnDateModified,
         modifier = modifier,
         contentPadding = contentPadding,
     )
 }
 
+internal class PlaylistSyncActions(
+    val onTurnOn: () -> Unit,
+    val onConnect: () -> Unit,
+    val onSyncNow: () -> Unit,
+    val onKeepOffline: (Boolean) -> Unit,
+    val onRetryDownloads: () -> Unit,
+    val onRetryChanges: () -> Unit,
+    val onSettleRemoved: (removeHere: Boolean) -> Unit,
+    val onStopSyncing: () -> Unit,
+    val onPickPartner: (YouTubeMusicPlaylist) -> Unit,
+    val onCreatePartner: () -> Unit,
+)
+
 @Composable
-internal fun PlaylistCrossSyncContent(
-    state: PlaylistCrossSyncUiState,
+internal fun PlaylistSyncContent(
+    state: PlaylistSyncUiState,
+    actions: PlaylistSyncActions,
+    snackbars: SnackbarHostState,
     onNavigateUp: () -> Unit,
-    onSetPrimary: (CrossSyncPrimary) -> Unit,
-    onSyncNow: () -> Unit,
-    onSyncBasedOnDateModified: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    val haptic = LocalHapticController.current
-    val presentation = playlistCrossSyncPresentation(state)
-    val running = state.runState is PlaylistCrossSyncRunState.Running
+    val bottom = contentPadding.calculateBottomPadding()
     Scaffold(
         modifier = modifier,
-        topBar = { InamiTopBar(title = "Cross-sync", onNavigateUp = onNavigateUp) },
+        topBar = { InamiTopBar(title = "Playlist sync", onNavigateUp = onNavigateUp) },
+        snackbarHost = { SnackbarHost(snackbars, Modifier.padding(bottom = bottom)) },
     ) { innerPadding ->
+        if (!state.loaded) {
+            Box(Modifier.fillMaxSize().padding(innerPadding), contentAlignment = Alignment.Center) { LoadingIndicator() }
+            return@Scaffold
+        }
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
                 start = 16.dp,
-                top = innerPadding.calculateTopPadding() + 16.dp,
+                top = innerPadding.calculateTopPadding() + 8.dp,
                 end = 16.dp,
-                bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                bottom = bottom + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(SegmentedListDefaults.Gap),
         ) {
-            item {
-                WorkflowStatusCard(
-                    statusKey = presentation.key,
-                    icon = presentation.icon,
-                    title = presentation.title,
-                    supportingText = presentation.supportingText,
-                    animationSpeed = state.animationSpeed,
-                    indeterminateProgress = running,
-                )
-            }
-            if (state.link != null) {
-                item {
-                    WorkflowSection(
-                        title = "Source and target",
-                        supportingText = "The primary playlist is the source of truth. The secondary playlist receives its changes.",
-                        animationSpeed = state.animationSpeed,
-                    ) {
-                        PrimaryPlaylistChoice(
-                            title = state.playlistName,
-                            provider = "On device",
-                            selected = state.link.primary == CrossSyncPrimary.LOCAL,
-                            enabled = !running && !state.primaryUpdating,
-                            onClick = { onSetPrimary(CrossSyncPrimary.LOCAL) },
-                        )
-                        PrimaryPlaylistChoice(
-                            title = state.remotePlaylistName,
-                            provider = "YouTube Music",
-                            selected = state.link.primary == CrossSyncPrimary.YOUTUBE_MUSIC,
-                            enabled = !running && !state.primaryUpdating,
-                            onClick = { onSetPrimary(CrossSyncPrimary.YOUTUBE_MUSIC) },
-                        )
-                    }
-                }
-                item {
-                    WorkflowSection(
-                        title = "Run sync",
-                        supportingText = "Standard sync mirrors the selected source of truth. Date-modified sync uses the recorded song add and removal timeline.",
-                        animationSpeed = state.animationSpeed,
-                    ) {
-                        Button(
-                            onClick = { haptic.quickClick(); onSyncNow() },
-                            enabled = state.connected && !running && !state.primaryUpdating,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            Text("Sync now")
-                        }
-                        Button(
-                            onClick = { haptic.quickClick(); onSyncBasedOnDateModified() },
-                            enabled = state.connected && !running && !state.primaryUpdating,
-                            modifier = Modifier.fillMaxWidth(),
-                            shapes = ButtonDefaults.shapes(),
-                        ) {
-                            if ((state.runState as? PlaylistCrossSyncRunState.Running)?.strategy == CrossSyncStrategy.ADDED_DATE) {
-                                LoadingIndicator(
-                                    modifier = Modifier.padding(end = 8.dp),
-                                )
-                            }
-                            Text("Sync based off date modified")
-                        }
-                        Text(
-                            "Last sync: ${formatLastSync(state.link.lastSyncedAtSec)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (state.failedDownloads.isNotEmpty()) {
-                item(key = "download-errors") {
-                    WorkflowSection(
-                        title = "Download errors",
-                        supportingText = "Songs this playlist couldn't download. Retry or remove them from the playlist.",
-                        animationSpeed = state.animationSpeed,
-                    ) {
-                        SelectionContainer {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                state.failedDownloads.forEach { failed -> DownloadErrorEntry(failed) }
-                            }
-                        }
-                    }
-                }
-            }
+            if (state.link == null) partnerPicker(state, actions) else linkedPlaylist(state, actions)
         }
     }
 }
 
+private fun LazyListScope.linkedPlaylist(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
+    val link = state.link ?: return
+    item(key = "hero") { SyncHero(state, actions) }
+    item(key = "offline") {
+        Column(Modifier.padding(top = SegmentedListDefaults.SectionSpacing)) {
+            KeepOfflineRow(state, actions.onKeepOffline)
+        }
+    }
+    val removed = state.removedOnline
+    if (removed.isNotEmpty()) {
+        item(key = "removed-header") { SegmentedListHeader("Removed on YouTube Music") }
+        itemsIndexed(removed, key = { _, change -> "removed-${change.key}" }) { index, change ->
+            SongLine(index, removed.size + 1, change.title, change.artist, null, Modifier.animateItem())
+        }
+        item(key = "removed-actions") {
+            RowActions(index = removed.size, count = removed.size + 1) {
+                ActionButton("Keep here", Modifier.weight(1f)) { actions.onSettleRemoved(false) }
+                ActionButton("Remove here too", Modifier.weight(1f)) { actions.onSettleRemoved(true) }
+            }
+        }
+    }
+    val notSent = state.notSent
+    if (notSent.isNotEmpty()) {
+        item(key = "unsent-header") { SegmentedListHeader("Not on YouTube Music yet") }
+        itemsIndexed(notSent, key = { _, change -> "unsent-${change.key}" }) { index, change ->
+            SongLine(index, notSent.size + 1, change.title, change.artist, change.reason(), Modifier.animateItem())
+        }
+        item(key = "unsent-actions") {
+            RowActions(index = notSent.size, count = notSent.size + 1) {
+                ActionButton("Try again", Modifier.weight(1f), actions.onRetryChanges)
+            }
+        }
+    }
+    val failed = state.failedDownloads
+    if (failed.isNotEmpty()) {
+        item(key = "failed-header") { SegmentedListHeader("Downloads that failed") }
+        itemsIndexed(failed, key = { _, item -> "failed-${item.downloadId}" }) { index, item ->
+            SongLine(
+                index = index,
+                count = failed.size + 1,
+                title = item.remoteTrack.title,
+                artist = item.remoteTrack.artist,
+                problem = item.errorReason ?: "The download stopped. Try it again.",
+                modifier = Modifier.animateItem(),
+            )
+        }
+        item(key = "failed-actions") {
+            RowActions(index = failed.size, count = failed.size + 1) {
+                ActionButton("Try again", Modifier.weight(1f), actions.onRetryDownloads)
+            }
+        }
+    }
+    item(key = "stop") { StopSyncing(followOnly = link.followOnly, onStop = actions.onStopSyncing) }
+}
+
+private fun PlaylistChange.reason(): String = when (kind) {
+    PlaylistChangeKind.NOT_FOUND_ONLINE -> "YouTube Music doesn't seem to have this song."
+    PlaylistChangeKind.REMOVING -> errorReason ?: "Couldn't remove it online."
+    else -> errorReason ?: "Couldn't add it online."
+}
+
+/** The screen's one loud spot: which two playlists belong together, and whether they do right now. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun PrimaryPlaylistChoice(
-    title: String,
-    provider: String,
-    selected: Boolean,
-    enabled: Boolean,
-    onClick: () -> Unit,
-) {
+private fun SyncHero(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
     val haptic = LocalHapticController.current
+    val motion = InamiMotion.current
+    val phase = state.phase()
+    val busy = phase == PlaylistSyncPhase.SYNCING || phase == PlaylistSyncPhase.SENDING
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = { haptic.quickClick(); onClick() }),
-        shape = MaterialTheme.shapes.large,
-        color = if (selected) {
-            MaterialTheme.colorScheme.primaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        },
+        shape = HeroShape,
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            RadioButton(selected = selected, onClick = null, enabled = enabled)
-            Column(Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleSmall)
+        Column(Modifier.padding(24.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HeroCover(state.playlist?.coverModel)
+                Icon(Icons.Rounded.SyncAlt, contentDescription = null, modifier = Modifier.padding(horizontal = 16.dp).size(28.dp))
+                HeroCover(state.partner?.thumbnailUrl ?: state.playlist?.coverModel)
+            }
+            Spacer(Modifier.size(20.dp))
+            AnimatedContent(
+                targetState = state.headline(phase) to state.explanation(phase),
+                transitionSpec = { fadeIn(motion.effects()) togetherWith fadeOut(motion.fastEffects()) },
+                label = "syncHeadline",
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            ) { (headline, explanation) ->
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(headline, style = MaterialTheme.typography.displaySmallEmphasized)
+                    Text(explanation, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            AnimatedVisibility(
+                visible = busy,
+                enter = expandVertically(motion.spatial()) + fadeIn(motion.effects()),
+                exit = shrinkVertically(motion.fastSpatial()) + fadeOut(motion.fastEffects()),
+            ) {
+                LinearWavyProgressIndicator(
+                    modifier = Modifier.fillMaxWidth().padding(top = 20.dp),
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
+            }
+            Spacer(Modifier.size(20.dp))
+            val height = ButtonDefaults.MediumContainerHeight
+            Button(
+                onClick = {
+                    haptic.successPulse()
+                    when (phase) {
+                        PlaylistSyncPhase.OFF -> actions.onTurnOn()
+                        PlaylistSyncPhase.DISCONNECTED -> actions.onConnect()
+                        else -> actions.onSyncNow()
+                    }
+                },
+                enabled = phase != PlaylistSyncPhase.SYNCING,
+                modifier = Modifier.heightIn(min = height),
+                shapes = ButtonDefaults.shapesFor(height),
+                contentPadding = ButtonDefaults.contentPaddingFor(height),
+            ) {
                 Text(
-                    "$provider · ${if (selected) "Primary · source of truth" else "Secondary · sync target"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    when (phase) {
+                        PlaylistSyncPhase.OFF -> "Turn on"
+                        PlaylistSyncPhase.DISCONNECTED -> "Connect"
+                        PlaylistSyncPhase.FAILED -> "Try again"
+                        else -> "Sync now"
+                    },
+                    style = ButtonDefaults.textStyleFor(height),
                 )
             }
         }
     }
 }
 
-internal data class PlaylistCrossSyncPresentation(
-    val key: String,
-    val icon: ImageVector,
-    val title: String,
-    val supportingText: String,
-)
-
-internal fun playlistCrossSyncPresentation(state: PlaylistCrossSyncUiState): PlaylistCrossSyncPresentation = when {
-    state.link == null -> PlaylistCrossSyncPresentation(
-        key = "unavailable",
-        icon = Icons.Filled.ErrorOutline,
-        title = "Cross-sync unavailable",
-        supportingText = "This playlist is no longer linked for cross-sync.",
-    )
-    !state.connected -> PlaylistCrossSyncPresentation(
-        key = "disconnected",
-        icon = Icons.Filled.ErrorOutline,
-        title = "YouTube Music is disconnected",
-        supportingText = "Reconnect YouTube Music before syncing this playlist.",
-    )
-    state.runState is PlaylistCrossSyncRunState.Running -> PlaylistCrossSyncPresentation(
-        key = "running",
-        icon = Icons.Filled.Sync,
-        title = if (state.runState.strategy == CrossSyncStrategy.ADDED_DATE) {
-            "Syncing by date modified"
-        } else {
-            "Syncing from source of truth"
-        },
-        supportingText = "${state.playlistName} and ${state.remotePlaylistName} are being reconciled.",
-    )
-    state.runState is PlaylistCrossSyncRunState.Complete && state.runState.report.downloadsPaused > 0 ->
-        PlaylistCrossSyncPresentation(
-            key = "downloads-paused",
-            icon = Icons.Filled.PauseCircle,
-            title = "Synced, downloads paused",
-            supportingText = with(state.runState.report) {
-                "$tracksMatched matched · $downloadsPaused missing songs waiting. ${downloadsPausedReason.orEmpty()}"
-            },
-        )
-    state.runState is PlaylistCrossSyncRunState.Complete -> PlaylistCrossSyncPresentation(
-        key = "complete",
-        icon = Icons.Filled.CheckCircle,
-        title = "Playlist synced",
-        supportingText = with(state.runState.report) {
-            "$tracksMatched matched · $tracksNotFound not found · $downloadsQueued downloads queued"
-        },
-    )
-    state.runState is PlaylistCrossSyncRunState.Error -> PlaylistCrossSyncPresentation(
-        key = "error",
-        icon = Icons.Filled.ErrorOutline,
-        title = "Sync needs attention",
-        supportingText = state.runState.message,
-    )
-    else -> PlaylistCrossSyncPresentation(
-        key = "ready",
-        icon = Icons.Filled.Sync,
-        title = "Ready to sync",
-        supportingText = "Choose the source of truth, then sync this playlist pair.",
+@Composable
+private fun HeroCover(model: Any?) {
+    ArtworkImage(
+        model = model,
+        contentDescription = null,
+        modifier = Modifier.size(88.dp),
+        shape = MaterialTheme.shapes.extraLarge,
+        fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
     )
 }
 
+internal fun PlaylistSyncUiState.headline(phase: PlaylistSyncPhase): String = when (phase) {
+    PlaylistSyncPhase.OFF -> "Sync is off"
+    PlaylistSyncPhase.DISCONNECTED -> "Not connected"
+    PlaylistSyncPhase.SYNCING -> "Syncing"
+    PlaylistSyncPhase.FAILED -> "Sync failed"
+    PlaylistSyncPhase.NEEDS_ANSWER -> {
+        val open = removedOnline.size + notSent.size + failedDownloads.size
+        if (open == 1) "1 song needs you" else "$open songs need you"
+    }
+    PlaylistSyncPhase.SENDING -> "Updating YouTube Music"
+    PlaylistSyncPhase.DOWNLOADING -> "In sync, downloading"
+    PlaylistSyncPhase.UP_TO_DATE -> "In sync"
+    PlaylistSyncPhase.NEVER_SYNCED -> "Ready to sync"
+}
+
+private fun PlaylistSyncUiState.explanation(phase: PlaylistSyncPhase): String {
+    val here = playlist?.name ?: "This playlist"
+    val there = partner?.title?.takeIf { it != here }
+    return when (phase) {
+        PlaylistSyncPhase.OFF -> "Changes wait on this phone until you turn playlist sync on."
+        PlaylistSyncPhase.DISCONNECTED -> "Connect YouTube Music again to keep $here in sync."
+        PlaylistSyncPhase.SYNCING -> "Comparing $here with YouTube Music."
+        PlaylistSyncPhase.FAILED -> failure.orEmpty()
+        PlaylistSyncPhase.NEEDS_ANSWER -> "Everything else is in sync. See the songs below."
+        PlaylistSyncPhase.SENDING -> if (waiting == 1) "Sending 1 change." else "Sending $waiting changes."
+        PlaylistSyncPhase.NEVER_SYNCED -> "The first sync brings both playlists together."
+        PlaylistSyncPhase.DOWNLOADING, PlaylistSyncPhase.UP_TO_DATE -> {
+            val synced = link?.lastSyncedAtSec?.let {
+                DateUtils.getRelativeTimeSpanString(it * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
+            }
+            val pair = when {
+                link?.followOnly == true -> "$here follows the playlist on YouTube Music. New songs come from there."
+                there != null -> "$here and $there on YouTube Music have the same songs."
+                else -> "$here has the same songs here and on YouTube Music."
+            }
+            if (synced == null) pair else "$pair Last checked $synced."
+        }
+    }
+}
+
 @Composable
-private fun DownloadErrorEntry(failed: PendingPlaylistTrack) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-            text = failed.remoteTrack.title,
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            text = listOfNotNull(failed.remoteTrack.artist, "Tried ${formatLastSync(failed.createdAtSec)}").joinToString(" · "),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = when (failed.state) {
-                PendingCrossSyncState.CANCELLED -> "Download cancelled"
-                else -> failed.errorReason ?: "The download failed without a reason."
+private fun KeepOfflineRow(state: PlaylistSyncUiState, onChange: (Boolean) -> Unit) {
+    val haptic = LocalHapticController.current
+    val keeps = state.link?.keepsOffline == true
+    SegmentedListItem(index = 0, count = 1) {
+        Icon(Icons.Rounded.CloudDownload, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(Modifier.weight(1f)) {
+            Text("Keep offline", style = MaterialTheme.typography.titleMediumEmphasized)
+            Text(
+                text = when {
+                    state.preparingDownloads -> "Looking up songs"
+                    state.downloading > 0 -> "${state.saved} of ${state.total} on this phone, ${state.downloading} downloading"
+                    keeps -> "${state.saved} of ${state.total} on this phone. New songs download too."
+                    else -> "${state.saved} of ${state.total} on this phone. The others play online."
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        InamiSwitch(
+            checked = keeps,
+            onCheckedChange = { on ->
+                if (on) haptic.successPulse() else haptic.toggleSwitch()
+                onChange(on)
             },
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.semantics { contentDescription = "Keep this playlist offline" },
         )
     }
 }
 
-private fun formatLastSync(epochSec: Long?): String = epochSec?.let {
-    DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it * 1_000))
-} ?: "Never"
+@Composable
+private fun SongLine(index: Int, count: Int, title: String, artist: String?, problem: String?, modifier: Modifier = Modifier) {
+    SegmentedListItem(index = index, count = count, modifier = modifier) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmallEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (!artist.isNullOrBlank()) {
+                Text(
+                    artist,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (problem != null) {
+                Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+@Composable
+private fun RowActions(index: Int, count: Int, content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    SegmentedListItem(index = index, count = count) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun ActionButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    FilledTonalButton(
+        onClick = {
+            haptic.quickClick()
+            onClick()
+        },
+        modifier = modifier,
+        shapes = ButtonDefaults.shapes(),
+    ) { Text(label) }
+}
+
+@Composable
+private fun StopSyncing(followOnly: Boolean, onStop: () -> Unit) {
+    val haptic = LocalHapticController.current
+    var asking by rememberSaveable { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
+        OutlinedButton(
+            onClick = {
+                haptic.quickClick()
+                asking = true
+            },
+            shapes = ButtonDefaults.shapes(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Text("Stop syncing") }
+    }
+    if (asking) {
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("Stop syncing?") },
+            text = {
+                Text(
+                    if (followOnly) {
+                        "This playlist keeps its songs, but new ones from YouTube Music no longer show up."
+                    } else {
+                        "Both playlists keep their songs. From then on, changes in one stay out of the other."
+                    },
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        asking = false
+                        onStop()
+                    },
+                    shapes = ButtonDefaults.shapes(),
+                ) { Text("Stop syncing") }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
+            },
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private fun LazyListScope.partnerPicker(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
+    item(key = "intro") {
+        Column(Modifier.padding(horizontal = 8.dp).padding(bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Have ${state.playlist?.name ?: "this playlist"} on YouTube Music too", style = MaterialTheme.typography.displaySmallEmphasized)
+            Text(
+                "Add a song on either side and it shows up on the other. Nothing gets removed without asking you.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    when {
+        !state.enabled -> item(key = "off") {
+            PickerNotice("Playlist sync is turned off.", "Turn on", actions.onTurnOn)
+        }
+        state.connection == PlaylistSyncConnection.LOADING -> item(key = "loading") {
+            Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LoadingIndicator() }
+        }
+        state.connection == PlaylistSyncConnection.DISCONNECTED -> item(key = "disconnected") {
+            PickerNotice("Connect your YouTube Music account first.", "Connect", actions.onConnect)
+        }
+        else -> {
+            item(key = "create") { CreatePartner(state.linking, actions.onCreatePartner) }
+            if (state.partners.isNotEmpty()) {
+                item(key = "partners-header") { SegmentedListHeader("Or use one you already have") }
+                itemsIndexed(state.partners, key = { _, partner -> "partner-${partner.id}" }) { index, partner ->
+                    PartnerRow(index, state.partners.size, partner, enabled = !state.linking) { actions.onPickPartner(partner) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerNotice(text: String, action: String, onAction: () -> Unit) {
+    SegmentedListItem(index = 0, count = 1) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        ActionButton(action, onClick = onAction)
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun CreatePartner(linking: Boolean, onCreate: () -> Unit) {
+    val haptic = LocalHapticController.current
+    val height = ButtonDefaults.MediumContainerHeight
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Button(
+            onClick = {
+                haptic.successPulse()
+                onCreate()
+            },
+            enabled = !linking,
+            modifier = Modifier.heightIn(min = height),
+            shapes = ButtonDefaults.shapesFor(height),
+            contentPadding = ButtonDefaults.contentPaddingFor(height),
+        ) {
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(ButtonDefaults.iconSizeFor(height)))
+            Spacer(Modifier.size(ButtonDefaults.iconSpacingFor(height)))
+            Text("Create it there", style = ButtonDefaults.textStyleFor(height))
+        }
+        if (linking) LoadingIndicator(Modifier.semantics { contentDescription = "Connecting playlists" })
+    }
+}
+
+@Composable
+private fun PartnerRow(index: Int, count: Int, partner: YouTubeMusicPlaylist, enabled: Boolean, onClick: () -> Unit) {
+    val haptic = LocalHapticController.current
+    SegmentedListItem(
+        index = index,
+        count = count,
+        enabled = enabled,
+        onClick = {
+            haptic.successPulse()
+            onClick()
+        },
+        onClickLabel = "Sync with this playlist",
+    ) {
+        ArtworkImage(
+            model = partner.thumbnailUrl,
+            contentDescription = null,
+            modifier = Modifier.size(48.dp),
+            shape = MaterialTheme.shapes.medium,
+            fallbackIcon = { Icon(Icons.AutoMirrored.Rounded.QueueMusic, contentDescription = null) },
+        )
+        Column(Modifier.weight(1f)) {
+            Text(partner.title, style = MaterialTheme.typography.titleMediumEmphasized, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = when {
+                    partner.isLikedSongs -> "Songs come from here only"
+                    partner.trackCount == 1 -> "1 song"
+                    partner.trackCount != null -> "${partner.trackCount} songs"
+                    else -> "YouTube Music"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Icon(
+            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val HeroShape = RoundedCornerShape(topStart = 48.dp, topEnd = 48.dp, bottomEnd = 48.dp, bottomStart = 12.dp)

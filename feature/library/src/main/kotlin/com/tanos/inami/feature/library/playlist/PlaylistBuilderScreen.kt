@@ -1,5 +1,14 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.util.keyedUniquely
+import com.tanos.inami.data.PlaylistOfflineController
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.Flow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material.icons.rounded.DownloadDone
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
 import com.tanos.inami.designsystem.artwork.coverModel
 
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -81,7 +90,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -187,6 +195,10 @@ fun PlaylistBuilderScreen(
     val playCounts by remember(playlistId) { viewModel.autoPlaylistPlayCounts(playlistId) }
         .collectAsStateWithLifecycle(emptyMap())
     val screenStyle = appSettings.libraryDisplay.playlistScreenStyle
+    val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
+    val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
+    val barKey = PlaylistOfflineController.barKey(playlistId, detail.crossSyncLink?.remotePlaylistId)
+    val mixed = remember(detail.rows) { detail.rows.any { it !is PlaylistDisplayRow.Local } }
 
     CompositionLocalProvider(
         LocalAutoPlaylistPlays provides playCounts,
@@ -208,8 +220,12 @@ fun PlaylistBuilderScreen(
         },
         onNavigateUp = onNavigateUp,
         onSongClick = { songId ->
-            val playable = detail.tracks.filterNot { it.id in detail.unavailableSongIds }
-            onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
+            if (detail.rows.any { it !is PlaylistDisplayRow.Local }) {
+                viewModel.playMixed(songId)
+            } else {
+                val playable = detail.tracks.filterNot { it.id in detail.unavailableSongIds }
+                onPlaySongInPlaylist?.invoke(playable, songId) ?: onSongClick(songId)
+            }
         },
         onRecoverMissingSong = viewModel::recoverMissingSong.takeIf { LocalProviders.current.supports(ProviderCapability.DOWNLOAD) },
         // Online rows only render while streaming is on, so the swap would hide the song otherwise.
@@ -221,11 +237,22 @@ fun PlaylistBuilderScreen(
         onMoveTrack = viewModel::moveTrack,
         onCommitReorder = viewModel::commitReorder,
         onRemoveFromPlaylist = { viewModel.removeFromPlaylist(playlistId, it) },
-        onOpenCrossSync = if (shouldShowPlaylistCrossSync(detail.crossSyncLink)) {
+        onOpenCrossSync = if (playlistSyncAvailable(detail.crossSyncLink, appSettings.streamingEnabled)) {
             { onOpenCrossSync(playlistId) }
         } else {
             null
         },
+        offlineActions = PlaylistOfflineActions(
+            onKeepOffline = { viewModel.setKeepOffline(playlistId, it) },
+            onRetryFailed = { viewModel.retryFailedDownloads(playlistId) },
+            onOpenSync = { onOpenCrossSync(playlistId) },
+            barHidden = hiddenBars?.contains(barKey) != false,
+            onHideBar = { viewModel.hideDownloadBar(barKey) },
+        ).takeIf { downloadsAvailable },
+        notices = viewModel.notices,
+        streamingEnabled = appSettings.streamingEnabled,
+        onPlayAllOverride = { viewModel.playMixed() }.takeIf { mixed },
+        onShuffleAllOverride = { viewModel.playMixed(shuffled = true) }.takeIf { mixed },
         onDeletePlaylist = {
             viewModel.deletePlaylist(playlistId)
             onNavigateUp()
@@ -239,7 +266,7 @@ fun PlaylistBuilderScreen(
             onPlaySongNext = viewModel::playSongNext,
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
             onRecycleSong = viewModel::recycleSong,
-            onDownload = viewModel::downloadOnlineTrack,
+            onDownload = { tracks: List<RemoteTrack> -> viewModel.downloadTracks(playlistId, tracks) }.takeIf { downloadsAvailable },
             onGoToArtist = { song -> viewModel.openArtistFor(song, onOpenArtist) },
             onGoToAlbum = { song -> viewModel.openAlbumFor(song, onOpenAlbum) },
             onGoToOnlineArtist = onOpenOnlineArtist,
@@ -304,11 +331,15 @@ fun OnlinePlaylistScreen(
     val ytm = currentOnlinePlaylistState(playlistId, collectedYtm)
     val playbackState by viewModel.playbackState.collectAsStateWithLifecycle()
     val appSettings by viewModel.settings.collectAsStateWithLifecycle()
-    val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
-    val crossSyncLink = crossSyncLinks.firstOrNull {
-        it.remotePlaylistId.removePrefix("VL") == playlistId.removePrefix("VL")
-    }
-    val detail = remember(ytm, playlistId, title, thumbnailUrl) {
+    val copy by viewModel.onlineCopy.collectAsStateWithLifecycle()
+    val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
+    val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
+    val barKey = PlaylistOfflineController.barKey(playlistId = -1L, remotePlaylistId = playlistId)
+    val detail = remember(ytm, copy, playlistId, title, thumbnailUrl) {
+        val rows = ytm.tracks.map { track ->
+            copy.pending[track.sourceId]?.takeIf { track.sourceId !in copy.songs }?.let { PlaylistDisplayRow.Pending(it) }
+                ?: PlaylistDisplayRow.Online(track, copy.songs[track.sourceId])
+        }
         PlaylistDetailState(
             playlistId = -1L,
             loaded = true,
@@ -319,8 +350,17 @@ fun OnlinePlaylistScreen(
                 trackCount = ytm.tracks.size,
                 customArtworkUri = ytm.playlist?.thumbnailUrl ?: thumbnailUrl,
             ),
-            onlineTracks = ytm.tracks,
+            rows = rows,
+            onlineTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Online)?.track },
+            pendingTracks = rows.mapNotNull { (it as? PlaylistDisplayRow.Pending)?.item },
+            offline = playlistOfflineUi(
+                rows = rows,
+                savedRows = rows.count { it is PlaylistDisplayRow.Online && it.localSong != null },
+                link = copy.link,
+                preparing = copy.preparing,
+            )?.copy(canKeepOffline = true),
             onlineLoading = ytm.loading,
+            onlineError = ytm.error,
         )
     }
 
@@ -351,9 +391,22 @@ fun OnlinePlaylistScreen(
                 viewModel.deleteYouTubeMusicPlaylist(playlist, onNavigateUp)
             }
         },
-        onOpenCrossSync = crossSyncLink
-            ?.takeIf(::shouldShowPlaylistCrossSync)
+        onOpenCrossSync = copy.link
+            ?.takeUnless { it.autoLinked }
             ?.let { link -> { onOpenCrossSync(link.localPlaylistId) } },
+        offlineActions = PlaylistOfflineActions(
+            onKeepOffline = { on ->
+                if (on) ytm.playlist?.let(viewModel::keepOnlinePlaylistOffline)
+                else copy.playlistId?.let { viewModel.setKeepOffline(it, enabled = false) }
+            },
+            onRetryFailed = { copy.playlistId?.let(viewModel::retryFailedDownloads) },
+            onOpenSync = { copy.playlistId?.let(onOpenCrossSync) },
+            barHidden = hiddenBars?.contains(barKey) != false,
+            onHideBar = { viewModel.hideDownloadBar(barKey) },
+        ).takeIf { downloadsAvailable },
+        notices = viewModel.notices,
+        onRetryPendingTrack = viewModel::retryPendingCrossSyncTrack,
+        onRemovePendingTrack = viewModel::removePendingCrossSyncTrack,
         onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
         onRenamePlaylist = {},
         onSetCover = {},
@@ -361,7 +414,7 @@ fun OnlinePlaylistScreen(
             onPlaySongNext = {},
             onPlayOnlineNext = viewModel::playOnlineTrackNext,
             onRecycleSong = {},
-            onDownload = viewModel::downloadOnlineTrack,
+            onDownload = viewModel::downloadOnlinePlaylistTracks.takeIf { downloadsAvailable },
             onGoToArtist = {},
             onGoToAlbum = {},
             onGoToOnlineArtist = onOpenOnlineArtist,
@@ -374,7 +427,6 @@ fun OnlinePlaylistScreen(
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
-        onDownloadPlaylist = { ytm.playlist?.let(viewModel::downloadYouTubeMusicPlaylist) },
         onlinePlaylistCanDelete = ytm.isAccountLibraryPlaylist,
         onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
         onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
@@ -385,14 +437,16 @@ fun OnlinePlaylistScreen(
     }
 }
 
-internal fun shouldShowPlaylistCrossSync(link: com.tanos.inami.data.CrossSyncPlaylistLink?): Boolean =
-    link != null && !link.autoLinked
+/** Any playlist of the user can start to sync; the stand-in of an opened online playlist already is the online one. */
+internal fun playlistSyncAvailable(link: com.tanos.inami.data.CrossSyncPlaylistLink?, streamingEnabled: Boolean): Boolean =
+    if (link == null) streamingEnabled else !link.autoLinked
 
 internal data class SongSheetActions(
     val onPlaySongNext: (Song) -> Unit,
     val onPlayOnlineNext: (RemoteTrack) -> Unit,
     val onRecycleSong: (Long) -> Unit,
-    val onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    /** Saves online songs in the preferred format; null when this version can't download. */
+    val onDownload: ((List<RemoteTrack>) -> Unit)?,
     val onGoToArtist: (Song) -> Unit,
     val onGoToAlbum: (Song) -> Unit,
     val onGoToOnlineArtist: (String) -> Unit,
@@ -429,7 +483,9 @@ private fun PlaylistBuilderContent(
     onPlayAllOverride: (() -> Unit)? = null,
     onShuffleAllOverride: (() -> Unit)? = null,
     onShufflePlaylistTracks: ((tracks: List<Song>) -> Unit)? = null,
-    onDownloadPlaylist: (() -> Unit)? = null,
+    offlineActions: PlaylistOfflineActions? = null,
+    notices: Flow<String> = emptyFlow(),
+    streamingEnabled: Boolean = true,
     onlinePlaylistCanDelete: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
     onlinePlaylistLibraryUpdating: Boolean = false,
@@ -469,7 +525,6 @@ private fun PlaylistBuilderContent(
     var selectedPendingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pendingOptions by remember { mutableStateOf<PendingPlaylistTrackItem?>(null) }
     var retryItems by remember { mutableStateOf<List<PendingPlaylistTrackItem>>(emptyList()) }
-    var downloadTrack by remember { mutableStateOf<RemoteTrack?>(null) }
     var showRename by remember { mutableStateOf(false) }
     var showCoverPicker by remember { mutableStateOf(false) }
     var showShareOptions by remember { mutableStateOf(false) }
@@ -479,10 +534,17 @@ private fun PlaylistBuilderContent(
     val selectedPending = detail.pendingTracks.filter { it.pending.downloadId in selectedPendingIds }
     val selectionCount = selectedSongIds.size + selectedOnlineTrackIds.size + selectedPendingIds.size
     val selectionActive = selectionCount > 0
+    val snackbars = remember { SnackbarHostState() }
+    LaunchedEffect(notices) { notices.collect { snackbars.showSnackbar(it) } }
     val allSelectableCount = detail.tracks.size + detail.onlineTracks.size + detail.pendingTracks.size
     val allSelected = allSelectableCount > 0 && selectionCount == allSelectableCount
 
     val motion = InamiMotion.current
+    // Someone else's online playlist can't be edited, only the user's own list of it.
+    val canRemoveSongs = !isOnlineOnly || onlinePlaylistCanDelete
+    val savedTrackIds = remember(detail.rows) {
+        detail.rows.mapNotNullTo(HashSet()) { row -> (row as? PlaylistDisplayRow.Online)?.takeIf { it.localSong != null }?.track?.sourceId }
+    }
 
     LaunchedEffect(detail.playlistId, detail.tracks.size, detail.onlineTracks.size, detail.pendingTracks.size) {
         onLoadRecommendations()
@@ -507,12 +569,10 @@ private fun PlaylistBuilderContent(
     }
     BackHandler(enabled = selectionActive) { clearSelection() }
     // Selecting pauses the playlist's order, so rows never move under the user's finger mid-selection.
-    var frozenRows by remember { mutableStateOf<Pair<List<Song>, List<RemoteTrack>>?>(null) }
-    LaunchedEffect(selectionActive) {
-        frozenRows = if (selectionActive) detail.tracks to detail.onlineTracks else null
-    }
-    val shownTracks = frozenRows?.first ?: detail.tracks
-    val shownOnlineTracks = frozenRows?.second ?: detail.onlineTracks
+    var frozenRows by remember { mutableStateOf<List<PlaylistDisplayRow>?>(null) }
+    LaunchedEffect(selectionActive) { frozenRows = if (selectionActive) detail.rows else null }
+    val shownRows = frozenRows ?: detail.rows
+    val coverModel = remember(detail.playlist, detail.rows) { detail.playlist?.let { playlistCoverModel(it, detail.rows) } }
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -534,6 +594,9 @@ private fun PlaylistBuilderContent(
     val barFill = MaterialTheme.colorScheme.surfaceContainer
     Scaffold(
         modifier = modifier,
+        snackbarHost = {
+            SnackbarHost(snackbars, Modifier.padding(bottom = contentPadding.calculateBottomPadding()))
+        },
         topBar = {
             AnimatedContent(
                 targetState = selectionActive,
@@ -640,10 +703,15 @@ private fun PlaylistBuilderContent(
                 } else {
                     null
                 },
-                tracks = shownTracks,
+                rows = shownRows,
+                artworkModel = coverModel,
+                tracks = detail.tracks,
                 showCovers = showCovers,
-                onlineTracks = shownOnlineTracks,
+                onlineTracks = detail.onlineTracks,
                 pendingTracks = detail.pendingTracks,
+                offline = detail.offline,
+                offlineActions = offlineActions,
+                onlineError = detail.onlineError,
                 recommendations = recommendations,
                 onRecommendationPlay = onPlayRecommendation,
                 onRecommendationAdd = onAddRecommendation,
@@ -654,6 +722,7 @@ private fun PlaylistBuilderContent(
                 onRetryPendingTrack = { item -> retryItems = listOf(item) },
                 onRemovePendingTrack = onRemovePendingTrack,
                 onPendingOptions = { pendingOptions = it },
+                pendingPlayable = streamingEnabled,
                 selectedPendingIds = selectedPendingIds,
                 onTogglePendingSelection = { downloadId ->
                     selectedPendingIds = if (downloadId in selectedPendingIds) {
@@ -707,7 +776,6 @@ private fun PlaylistBuilderContent(
                 onRename = { showRename = true },
                 onShare = { showShareOptions = true },
                 onOpenCrossSync = onOpenCrossSync,
-                onDownloadPlaylist = onDownloadPlaylist,
                 onlinePlaylistCanDelete = onlinePlaylistCanDelete,
                 playingSongId = playingSongId,
                 isOnlineOnly = isOnlineOnly,
@@ -740,38 +808,46 @@ private fun PlaylistBuilderContent(
             SelectionActionBar(
                 selectedCount = selectionCount,
                 onClear = ::clearSelection,
-                // Only actions that apply to every selected row: downloads that never finished can only be
                 actions = buildList {
-                    val onlyPending = selectedPending.size == selectionCount
-                    if (selectedPending.isEmpty()) {
-                        add(
-                            SelectionAction("Play", Icons.Filled.PlayArrow) {
-                                onPlaySelection(
-                                    selectedSongs.filterNot { it.id in detail.unavailableSongIds },
-                                    selectedOnlineTracks,
-                                )
-                                clearSelection()
-                            },
-                        )
-                        add(
-                            SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
-                                showSelectionPlaylistPicker = true
-                            },
-                        )
-                        add(
-                            SelectionAction("Share", Icons.Filled.Share) {
-                                sharePlaylistSelection(context, selectedSongs, selectedOnlineTracks)
-                                clearSelection()
-                            },
-                        )
-                    } else if (onlyPending && selectedPending.all { it.isStopped }) {
-                        add(SelectionAction("Retry", Icons.Filled.Refresh) { retryItems = selectedPending })
-                    }
+                    // A song that downloads, or failed to, still plays online.
+                    val selectedTracks = selectedOnlineTracks + selectedPending.map { it.pending.remoteTrack }
+                    val stopped = selectedPending.filter { it.isStopped }
                     add(
-                        SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
-                            showRemoveSelectionConfirmation = true
+                        SelectionAction("Play", Icons.Filled.PlayArrow) {
+                            onPlaySelection(selectedSongs.filterNot { it.id in detail.unavailableSongIds }, selectedTracks)
+                            clearSelection()
                         },
                     )
+                    val downloadable = selectedOnlineTracks.filterNot { it.sourceId in savedTrackIds }
+                    if (songActions.onDownload != null && downloadable.isNotEmpty()) {
+                        add(
+                            SelectionAction("Download", Icons.Filled.Download) {
+                                songActions.onDownload.invoke(downloadable)
+                                clearSelection()
+                            },
+                        )
+                    }
+                    if (stopped.isNotEmpty()) {
+                        add(SelectionAction("Retry downloads", Icons.Filled.Refresh) { retryItems = stopped })
+                    }
+                    add(
+                        SelectionAction("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) {
+                            showSelectionPlaylistPicker = true
+                        },
+                    )
+                    add(
+                        SelectionAction("Share", Icons.Filled.Share) {
+                            sharePlaylistSelection(context, selectedSongs, selectedTracks)
+                            clearSelection()
+                        },
+                    )
+                    if (canRemoveSongs) {
+                        add(
+                            SelectionAction("Remove", Icons.Filled.RemoveCircleOutline) {
+                                showRemoveSelectionConfirmation = true
+                            },
+                        )
+                    }
                 },
             )
         }
@@ -844,14 +920,25 @@ private fun PlaylistBuilderContent(
             tertiary = if (item.isStopped) item.failureReason else null,
             artworkModel = track.thumbnailUrl,
             options = buildList {
-                if (item.isStopped) add(SheetOption("Retry", Icons.Filled.Refresh) { retryItems = listOf(item) })
+                if (item.isStopped) add(SheetOption("Retry download", Icons.Filled.Refresh) { retryItems = listOf(item) })
+                if (streamingEnabled) add(SheetOption("Play online", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
                 }
                 add(SheetOption("Select", Icons.Filled.CheckCircle) {
                     selectedPendingIds = selectedPendingIds + item.pending.downloadId
                 })
-                add(SheetOption("Remove", Icons.Filled.RemoveCircleOutline) { onRemovePendingTrack(item.pending) })
+                add(
+                    SheetOption(if (item.isStopped) "Dismiss error" else "Stop download", Icons.Filled.Close) {
+                        onRemovePendingTrack(item.pending)
+                    },
+                )
+                if (canRemoveSongs) {
+                    add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
+                        onRemovePendingTrack(item.pending)
+                        onRemoveSelection(emptySet(), setOf(track.sourceId))
+                    })
+                }
             },
             onDismiss = { pendingOptions = null },
         )
@@ -877,14 +964,16 @@ private fun PlaylistBuilderContent(
             artworkModel = track.thumbnailUrl,
             options = buildList {
                 add(SheetOption("Play", Icons.Filled.PlayArrow) { onOnlineTrackClick(track) })
-                add(SheetOption("Download", Icons.Filled.Download) { downloadTrack = track })
+                if (songActions.onDownload != null && track.sourceId !in savedTrackIds) {
+                    add(SheetOption("Download", Icons.Filled.Download) { songActions.onDownload.invoke(listOf(track)) })
+                }
                 add(SheetOption("Play next", Icons.AutoMirrored.Filled.QueueMusic) { songActions.onPlayOnlineNext(track) })
                 add(SheetOption("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { playlistPickerOnlineTrack = track })
                 track.artist?.takeIf { it.isNotBlank() }?.let { artist ->
                     add(SheetOption("Go to artist", Icons.Filled.Person) { songActions.onGoToOnlineArtist(artist) })
                 }
                 add(SheetOption("Show properties", Icons.Filled.Info) { songActions.onOnlineProperties(track) })
-                if (isOnlineOnly || detail.crossSyncLink == null) {
+                if (canRemoveSongs) {
                     add(SheetOption("Remove from playlist", Icons.Filled.RemoveCircleOutline) {
                         onRemoveSelection(emptySet(), setOf(track.sourceId))
                     })
@@ -939,15 +1028,22 @@ private fun PlaylistBuilderContent(
             onDismissRequest = { showRemoveSelectionConfirmation = false },
             title = { Text("Remove selected songs?") },
             text = {
-                Text("This removes the selected songs from this playlist, but does not delete them from your library.")
+                Text(
+                    if (isOnlineOnly || (detail.crossSyncLink != null && !detail.crossSyncLink.followOnly)) {
+                        "They leave this playlist here and on YouTube Music. Downloaded songs stay in your library."
+                    } else {
+                        "They leave this playlist, but stay in your library."
+                    },
+                )
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (selectedSongIds.isNotEmpty() || selectedOnlineTrackIds.isNotEmpty()) {
-                            onRemoveSelection(selectedSongIds, selectedOnlineTrackIds)
-                        }
                         selectedPending.forEach { onRemovePendingTrack(it.pending) }
+                        onRemoveSelection(
+                            selectedSongIds,
+                            selectedOnlineTrackIds + selectedPending.map { it.pending.remoteTrack.sourceId },
+                        )
                         showRemoveSelectionConfirmation = false
                         clearSelection()
                     },
@@ -956,28 +1052,6 @@ private fun PlaylistBuilderContent(
             },
             dismissButton = {
                 TextButton(onClick = { showRemoveSelectionConfirmation = false }, shapes = ButtonDefaults.shapes()) { Text("Cancel") }
-            },
-        )
-    }
-
-    downloadTrack?.let { track ->
-        AlertDialog(
-            onDismissRequest = { downloadTrack = null },
-            title = { Text("Download \"${track.title}\"") },
-            text = { Text("Pick the format for this download.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    songActions.onDownload(track, DownloadFormat.FLAC)
-                    downloadTrack = null
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("FLAC") }
-            },
-            dismissButton = {
-                TextButton(onClick = {
-                    songActions.onDownload(track, DownloadFormat.MP3)
-                    downloadTrack = null
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("MP3") }
             },
         )
     }
@@ -1061,7 +1135,7 @@ private fun PlaylistBuilderContent(
     if (showShareOptions && detail.playlist != null) {
         PlaylistShareSheet(
             name = detail.playlist.name,
-            artworkModel = playlistCoverModel(detail.playlist, detail.tracks, detail.onlineTracks),
+            artworkModel = playlistCoverModel(detail.playlist, detail.rows),
             link = shareLink,
             songs = if (detail.onlineLoading && detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) {
                 PlaylistShareSongs.Loading
@@ -1081,7 +1155,7 @@ private fun PlaylistBuilderContent(
             text = {
                 Text(
                     if (isOnlineOnly && onOpenCrossSync != null) {
-                        "Cross-sync will be detached first, then the YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                        "This deletes the playlist on YouTube Music for good. Your playlist on this phone stays, with its songs."
                     } else if (isOnlineOnly) {
                         "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
                     } else {
@@ -1119,15 +1193,13 @@ private fun PlaylistBuilderContent(
     }
 
     if (showResolveLogs) {
+        val newestLogs = remember(resolveLogs) { resolveLogs.keyedUniquely(::resolveLogStableKey).asReversed() }
         AlertDialog(
             onDismissRequest = { showResolveLogs = false },
             title = { Text("Resolve logs") },
             text = {
                 LazyColumn {
-                    items(
-                        items = resolveLogs.asReversed(),
-                        key = ::resolveLogStableKey,
-                    ) { entry ->
+                    items(newestLogs, key = { it.key }) { (_, entry) ->
                         Text(
                             text = entry.message,
                             style = MaterialTheme.typography.bodySmall,
@@ -1146,64 +1218,21 @@ private fun PlaylistBuilderContent(
     }
 }
 
-internal sealed interface PlaylistDisplayRow {
-    val key: String
-
-    data class Local(
-        val localIndex: Int,
-        val song: Song,
-    ) : PlaylistDisplayRow {
-        override val key: String = "local_${song.id}"
-    }
-
-    data class Pending(
-        val item: PendingPlaylistTrackItem,
-    ) : PlaylistDisplayRow {
-        override val key: String = "pending_${item.pending.remoteTrack.sourceId}"
-    }
-}
-
-internal fun mergePlaylistDisplayRows(
-    tracks: List<Song>,
-    pendingTracks: List<PendingPlaylistTrackItem>,
-): List<PlaylistDisplayRow> {
-    if (pendingTracks.isEmpty()) {
-        return tracks.mapIndexed { index, song -> PlaylistDisplayRow.Local(index, song) }
-    }
-    val pendingByPosition = pendingTracks
-        .sortedBy { it.pending.position }
-        .groupBy { it.pending.position.coerceAtLeast(0) }
-    val lastPosition = maxOf(
-        tracks.size + pendingTracks.size - 1,
-        pendingByPosition.keys.maxOrNull() ?: -1,
-    )
-    val rows = ArrayList<PlaylistDisplayRow>(tracks.size + pendingTracks.size)
-    var localIndex = 0
-    for (position in 0..lastPosition) {
-        val pendingAtPosition = pendingByPosition[position].orEmpty()
-        if (pendingAtPosition.isNotEmpty()) {
-            pendingAtPosition.forEach { rows += PlaylistDisplayRow.Pending(it) }
-        } else if (localIndex < tracks.size) {
-            rows += PlaylistDisplayRow.Local(localIndex, tracks[localIndex])
-            localIndex++
-        }
-    }
-    while (localIndex < tracks.size) {
-        rows += PlaylistDisplayRow.Local(localIndex, tracks[localIndex])
-        localIndex++
-    }
-    return rows
-}
-
 @Composable
 private fun PlaylistTrackList(
     playlist: Playlist,
     headerTopInset: Dp,
     onHeaderCollapse: ((Float) -> Unit)?,
+    rows: List<PlaylistDisplayRow>,
+    artworkModel: String?,
     tracks: List<Song>,
     showCovers: Boolean,
     onlineTracks: List<RemoteTrack>,
     pendingTracks: List<PendingPlaylistTrackItem> = emptyList(),
+    offline: PlaylistOfflineUi? = null,
+    offlineActions: PlaylistOfflineActions? = null,
+    onlineError: String? = null,
+    pendingPlayable: Boolean = false,
     recommendations: PlaylistRecommendationsUi = PlaylistRecommendationsUi(),
     onRecommendationPlay: (RemoteTrack) -> Unit = {},
     onRecommendationAdd: (RemoteTrack) -> Unit = {},
@@ -1232,7 +1261,6 @@ private fun PlaylistTrackList(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onOpenCrossSync: (() -> Unit)? = null,
-    onDownloadPlaylist: (() -> Unit)? = null,
     onlinePlaylistCanDelete: Boolean = false,
     playingSongId: Long?,
     isOnlineOnly: Boolean = false,
@@ -1255,12 +1283,8 @@ private fun PlaylistTrackList(
     modifier: Modifier = Modifier,
 ) {
     val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
-    val displayRows = remember(tracks, pendingTracks) {
-        mergePlaylistDisplayRows(tracks, pendingTracks)
-    }
-    val fastScrollKeys = remember(displayRows, onlineTracks) {
-        displayRows.map { it.key } + onlineTracks.map { track -> "online_${track.sourceId}" }
-    }
+    val songsLead = remember(rows, tracks.size) { rows.songsLead(tracks.size) }
+    val fastScrollKeys = remember(rows) { rows.map { it.key } }
     val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
     if (onHeaderCollapse != null) {
@@ -1299,11 +1323,14 @@ private fun PlaylistTrackList(
         item(key = "playlist_header") {
             PlaylistHeader(
                 playlist = playlist,
+                artworkModel = artworkModel,
                 tracks = tracks,
                 onlineTracks = onlineTracks,
                 onlineTrackCount = onlineTracks.size + pendingTracks.size,
                 selectionActive = selectionActive,
                 fastScrollDragging = isFastScrollbarDragging,
+                offline = offline,
+                offlineActions = offlineActions,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -1313,7 +1340,6 @@ private fun PlaylistTrackList(
                 onRename = onRename,
                 onShare = onShare,
                 onOpenCrossSync = onOpenCrossSync,
-                onDownloadPlaylist = onDownloadPlaylist,
                 onlinePlaylistCanDelete = onlinePlaylistCanDelete,
                 isOnlineOnly = isOnlineOnly,
                 onShowResolveLogs = onShowResolveLogs,
@@ -1325,11 +1351,13 @@ private fun PlaylistTrackList(
                 spotifySyncProgress = spotifySyncProgress,
             )
         }
-        if (tracks.isEmpty() && onlineTracks.isEmpty() && pendingTracks.isEmpty()) {
+        if (rows.isEmpty()) {
             if (onlineLoading) {
                 items(8, key = { "online_skeleton_$it" }) { index ->
                     OnlineTrackSkeletonRow(index = index)
                 }
+            } else if (onlineError != null) {
+                item(key = "playlist_error") { PlaylistLoadError(onlineError, onRefresh) }
             } else {
                 item {
                     Column(
@@ -1345,36 +1373,37 @@ private fun PlaylistTrackList(
                 }
             }
         }
-        itemsIndexed(displayRows, key = { _, row -> row.key }) { displayIndex, row ->
+        itemsIndexed(rows, key = { _, row -> row.key }) { index, row ->
+            val selected = row.isSelected(selectedSongIds, selectedOnlineTrackIds, selectedPendingIds)
+            val run = if (selectionActive) {
+                selectionRun(
+                    selected = selected,
+                    previousSelected = rows.getOrNull(index - 1)
+                        .isSelected(selectedSongIds, selectedOnlineTrackIds, selectedPendingIds),
+                    nextSelected = rows.getOrNull(index + 1)
+                        .isSelected(selectedSongIds, selectedOnlineTrackIds, selectedPendingIds),
+                )
+            } else {
+                SelectionRun.NONE
+            }
             when (row) {
                 is PlaylistDisplayRow.Local -> {
-                    val dragging = pendingTracks.isEmpty() && reorderState.isDragging(row.localIndex)
+                    val dragging = songsLead && reorderState.isDragging(row.localIndex)
                     PlaylistTrackRow(
-                        index = displayIndex,
+                        index = index,
                         song = row.song,
                         showCover = showCovers,
                         dragging = dragging,
                         unavailable = row.song.id in unavailableSongIds,
                         recovery = recoveries[row.song.id],
                         isCurrent = row.song.id == playingSongId,
-                        selected = row.song.id in selectedSongIds,
-                        selectionRun = if (selectionActive) {
-                            selectionRun(
-                                selected = row.song.id in selectedSongIds,
-                                previousSelected = displayRows.getOrNull(displayIndex - 1)
-                                    .isSelectedRow(selectedSongIds, selectedPendingIds),
-                                nextSelected = displayRows.getOrNull(displayIndex + 1)?.isSelectedRow(selectedSongIds, selectedPendingIds)
-                                    ?: (displayIndex == displayRows.lastIndex &&
-                                        onlineTracks.firstOrNull()?.sourceId in selectedOnlineTrackIds),
-                            )
-                        } else {
-                            SelectionRun.NONE
-                        },
+                        selected = selected,
+                        selectionRun = run,
                         onClick = {
                             if (selectionActive) onToggleSongSelection(row.song.id) else onSongClick(row.song.id)
                         },
                         onOptions = { onSongOptions(row.song) },
-                        reorderModifier = if (!selectionActive && pendingTracks.isEmpty()) {
+                        reorderModifier = if (!selectionActive && songsLead) {
                             Modifier.reorderHandle(reorderState, row.localIndex)
                         } else {
                             Modifier
@@ -1383,7 +1412,7 @@ private fun PlaylistTrackList(
                             .offset {
                                 IntOffset(
                                     0,
-                                    reorderState.offsetFor(row.localIndex).roundToInt(),
+                                    if (songsLead) reorderState.offsetFor(row.localIndex).roundToInt() else 0,
                                 )
                             }
                             .zIndex(if (dragging) 1f else 0f)
@@ -1392,63 +1421,38 @@ private fun PlaylistTrackList(
                 }
                 is PlaylistDisplayRow.Pending -> {
                     val downloadId = row.item.pending.downloadId
+                    val track = row.item.pending.remoteTrack
                     PendingTrackRow(
-                        index = displayIndex,
+                        index = index,
                         item = row.item,
                         showCover = showCovers,
-                        selected = downloadId in selectedPendingIds,
-                        selectionRun = if (selectionActive) {
-                            selectionRun(
-                                selected = downloadId in selectedPendingIds,
-                                previousSelected = displayRows.getOrNull(displayIndex - 1)
-                                    .isSelectedRow(selectedSongIds, selectedPendingIds),
-                                nextSelected = displayRows.getOrNull(displayIndex + 1)
-                                    .isSelectedRow(selectedSongIds, selectedPendingIds),
-                            )
-                        } else {
-                            SelectionRun.NONE
-                        },
+                        isCurrent = playingSongId == onlineTrackPlaybackSongId(track),
+                        selected = selected,
+                        selectionRun = run,
                         onClick = {
                             when {
                                 selectionActive -> onTogglePendingSelection(downloadId)
-                                row.item.isStopped -> onPendingOptions(row.item)
+                                pendingPlayable -> onOnlineTrackClick(track)
+                                else -> onPendingOptions(row.item)
                             }
                         },
                         onOptions = { onPendingOptions(row.item) },
                         onRetry = { onRetryPendingTrack(row.item) },
-                        onRemove = { onRemovePendingTrack(row.item.pending) },
-                        modifier = Modifier
-                            .animateItem(fadeInSpec = InamiMotion.current.effects(), placementSpec = InamiMotion.current.spatial(), fadeOutSpec = InamiMotion.current.effects())
-                            .testTag("pending_track_$downloadId"),
+                        modifier = Modifier.testTag("pending_track_$downloadId"),
                     )
                 }
-            }
-        }
-        if (onlineTracks.isNotEmpty()) {
-            itemsIndexed(onlineTracks, key = { _, track -> "online_${track.sourceId}" }) { index, track ->
-                OnlineTrackRow(
-                    index = displayRows.size + index,
-                    track = track,
+                is PlaylistDisplayRow.Online -> OnlineTrackRow(
+                    index = index,
+                    track = row.track,
+                    downloaded = row.localSong != null,
                     showCover = showCovers,
-                    isCurrent = playingSongId == onlineTrackPlaybackSongId(track),
-                    selected = track.sourceId in selectedOnlineTrackIds,
-                    selectionRun = if (selectionActive) {
-                        selectionRun(
-                            selected = track.sourceId in selectedOnlineTrackIds,
-                            previousSelected = if (index == 0) {
-                                displayRows.lastOrNull().isSelectedRow(selectedSongIds, selectedPendingIds)
-                            } else {
-                                onlineTracks[index - 1].sourceId in selectedOnlineTrackIds
-                            },
-                            nextSelected = onlineTracks.getOrNull(index + 1)?.sourceId in selectedOnlineTrackIds,
-                        )
-                    } else {
-                        SelectionRun.NONE
-                    },
+                    isCurrent = playingSongId == (row.localSong?.id ?: onlineTrackPlaybackSongId(row.track)),
+                    selected = selected,
+                    selectionRun = run,
                     onClick = {
-                        if (selectionActive) onToggleOnlineTrackSelection(track.sourceId) else onOnlineTrackClick(track)
+                        if (selectionActive) onToggleOnlineTrackSelection(row.track.sourceId) else onOnlineTrackClick(row.track)
                     },
-                    onOptions = { onOnlineOptions(track) },
+                    onOptions = { onOnlineOptions(row.track) },
                 )
             }
         }
@@ -1472,6 +1476,7 @@ private fun PlaylistTrackList(
 @Composable
 private fun PlaylistHeader(
     playlist: Playlist,
+    artworkModel: String?,
     tracks: List<Song>,
     onlineTracks: List<RemoteTrack>,
     onlineTrackCount: Int,
@@ -1486,7 +1491,8 @@ private fun PlaylistHeader(
     onRename: () -> Unit,
     onShare: () -> Unit,
     onOpenCrossSync: (() -> Unit)? = null,
-    onDownloadPlaylist: (() -> Unit)? = null,
+    offline: PlaylistOfflineUi? = null,
+    offlineActions: PlaylistOfflineActions? = null,
     onlinePlaylistCanDelete: Boolean = false,
     isOnlineOnly: Boolean = false,
     onlinePlaylistInLibrary: Boolean? = null,
@@ -1507,7 +1513,7 @@ private fun PlaylistHeader(
     }
     val ui = PlaylistHeaderUi(
         title = playlist.name,
-        artwork = playlistCoverModel(playlist, tracks, onlineTracks),
+        artwork = artworkModel,
         trackCount = totalTracks,
         durationMs = durationMs,
         liked = liked,
@@ -1530,18 +1536,30 @@ private fun PlaylistHeader(
             onToggleOnlineLibrary = onToggleOnlinePlaylistLibrary,
         )
     }
-    StyledPlaylistHeader(ui, actions)
+    Column {
+        StyledPlaylistHeader(ui, actions)
+        if (offline != null && offlineActions != null) {
+            PlaylistOfflineBar(
+                ui = offline,
+                actions = offlineActions,
+                enabled = !selectionActive,
+                modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp),
+            )
+        }
+    }
     if (showActionsSheet) {
+        val download = offline?.menuChoice?.takeIf { offlineActions != null && offline.total > 0 }
+        val onDownloadChoice: (PlaylistDownloadChoice) -> Unit = { offlineActions?.onKeepOffline?.invoke(it.startsDownloads) }
         if (isOnlineOnly) {
             OnlinePlaylistActionsSheet(
                 title = playlist.name,
                 songCount = totalTracks,
                 artworkModel = ui.artwork,
-                downloadAvailable = onDownloadPlaylist != null && onlineTracks.isNotEmpty(),
+                download = download,
                 crossSyncEnabled = onOpenCrossSync != null,
                 deleteAvailable = onlinePlaylistCanDelete,
                 onPlay = onPlay,
-                onDownload = { onDownloadPlaylist?.invoke() },
+                onDownload = onDownloadChoice,
                 onCrossSync = { onOpenCrossSync?.invoke() },
                 onShare = onShare,
                 onDelete = onDelete,
@@ -1551,6 +1569,8 @@ private fun PlaylistHeader(
             PlaylistActionsSheet(
                 // Same cover as the header, including matched online rows the stored playlist leaves out.
                 playlist = playlist.copy(trackCount = totalTracks, customArtworkUri = ui.artwork),
+                download = download,
+                onDownload = onDownloadChoice,
                 crossSyncEnabled = onOpenCrossSync != null,
                 onPlay = onPlay,
                 onRename = onRename,
@@ -1880,6 +1900,7 @@ private fun OnlineTrackSkeletonRow(
 private fun OnlineTrackRow(
     index: Int,
     track: RemoteTrack,
+    downloaded: Boolean,
     showCover: Boolean,
     isCurrent: Boolean,
     selected: Boolean,
@@ -1917,7 +1938,10 @@ private fun OnlineTrackRow(
             .background(highlightColor)
             .semantics {
                 this.selected = selected
-                if (isCurrent) stateDescription = "Currently playing"
+                when {
+                    isCurrent -> stateDescription = "Currently playing"
+                    downloaded -> stateDescription = "On this phone"
+                }
             }
             .combinedClickable(
                 role = Role.Button,
@@ -1955,6 +1979,14 @@ private fun OnlineTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        AnimatedVisibility(visible = downloaded) {
+            Icon(
+                Icons.Rounded.DownloadDone,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(start = 8.dp).size(20.dp),
+            )
+        }
         InamiTooltip("Track options") {
             IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
@@ -1964,12 +1996,40 @@ private fun OnlineTrackRow(
 }
 
 
-private fun PlaylistDisplayRow?.isSelectedRow(selectedSongIds: Set<Long>, selectedPendingIds: Set<String>): Boolean =
+private fun PlaylistDisplayRow?.isSelected(songIds: Set<Long>, trackIds: Set<String>, pendingIds: Set<String>): Boolean =
     when (this) {
-        is PlaylistDisplayRow.Local -> song.id in selectedSongIds
-        is PlaylistDisplayRow.Pending -> item.pending.downloadId in selectedPendingIds
+        is PlaylistDisplayRow.Local -> song.id in songIds
+        is PlaylistDisplayRow.Online -> track.sourceId in trackIds
+        is PlaylistDisplayRow.Pending -> item.pending.downloadId in pendingIds
         null -> false
     }
+
+@Composable
+private fun PlaylistLoadError(message: String, onRetry: (() -> Unit)?) {
+    val haptic = LocalHapticController.current
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("Couldn't load this playlist", style = MaterialTheme.typography.titleMediumEmphasized)
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        if (onRetry != null) {
+            FilledTonalButton(
+                onClick = {
+                    haptic.quickClick()
+                    onRetry()
+                },
+                shapes = ButtonDefaults.shapes(),
+            ) { Text("Try again") }
+        }
+    }
+}
 
 internal val PlaylistRowCorner = 16.dp
 
@@ -1991,6 +2051,7 @@ private fun PlaylistBuilderContentPreview() {
                 loaded = true,
                 playlist = Playlist(1, "Synthwave Mix", 0),
                 tracks = sampleSongs,
+                rows = sampleSongs.mapIndexed { index, song -> PlaylistDisplayRow.Local(index, song) },
             ),
             availablePlaylists = emptyList(),
             onAddSongToPlaylist = { _, _ -> },
@@ -2004,7 +2065,7 @@ private fun PlaylistBuilderContentPreview() {
                 onPlaySongNext = {},
                 onPlayOnlineNext = {},
                 onRecycleSong = {},
-                onDownload = { _, _ -> },
+                onDownload = {},
                 onGoToArtist = {},
                 onGoToAlbum = {},
                 onGoToOnlineArtist = {},

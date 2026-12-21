@@ -89,12 +89,12 @@ internal fun PendingTrackRow(
     index: Int,
     item: PendingPlaylistTrackItem,
     showCover: Boolean,
+    isCurrent: Boolean,
     selected: Boolean,
     selectionRun: SelectionRun,
     onClick: () -> Unit,
     onOptions: () -> Unit,
     onRetry: () -> Unit,
-    onRemove: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val track = item.pending.remoteTrack
@@ -109,19 +109,18 @@ internal fun PendingTrackRow(
         label = "pending row highlight",
     )
     val errorColor = MaterialTheme.colorScheme.error
-    val actionColor = MaterialTheme.colorScheme.primary
     val progressColor = MaterialTheme.colorScheme.primary
     val subtitle = buildAnnotatedString {
         append(track.artist ?: "YouTube Music")
         append(" · ")
         when (val state = item.downloadState) {
-            DownloadState.Queued -> withStyle(SpanStyle(color = progressColor)) { append("Waiting") }
+            DownloadState.Queued -> withStyle(SpanStyle(color = progressColor)) { append("Queued") }
             DownloadState.Paused -> append("Paused")
             is DownloadState.Running -> withStyle(SpanStyle(color = progressColor)) {
                 append("Downloading ${(state.progress.coerceIn(0f, 1f) * 100).roundToInt()}%")
             }
             is DownloadState.Completed -> withStyle(SpanStyle(color = progressColor)) { append("Adding") }
-            else -> withStyle(SpanStyle(color = errorColor, fontWeight = FontWeight.SemiBold)) { append("ERROR") }
+            else -> withStyle(SpanStyle(color = errorColor, fontWeight = FontWeight.SemiBold)) { append("Download failed") }
         }
     }
     Row(
@@ -145,43 +144,24 @@ internal fun PendingTrackRow(
             index = index,
             artwork = track.thumbnailUrl,
             showCover = showCover,
-            isCurrent = false,
-            modifier = Modifier.graphicsLayer { alpha = if (stopped) 0.55f else 1f },
+            isCurrent = isCurrent,
         )
         Column(Modifier.weight(1f)) {
             Text(
                 text = track.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = if (stopped) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                fontWeight = playlistTrackFontWeight(isCurrent),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (stopped) {
-                    Text(
-                        text = " · ",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        text = "REMOVE",
-                        style = MaterialTheme.typography.bodySmallEmphasized,
-                        color = actionColor,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .semantics { stateDescription = "Remove ${track.title} from this playlist" }
-                            .combinedClickable(role = Role.Button, onClick = onRemove),
-                    )
-                }
-            }
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         when (val state = item.downloadState) {
             is DownloadState.Running -> CircularWavyProgressIndicator(

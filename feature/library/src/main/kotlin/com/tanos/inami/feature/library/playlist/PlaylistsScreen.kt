@@ -96,6 +96,7 @@ fun PlaylistsScreen(
         onError = viewModel::reportImportError,
     )
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
+    val syncedIds = remember(crossSyncLinks) { crossSyncLinks.filterNot { it.autoLinked }.mapTo(HashSet()) { it.localPlaylistId } }
     val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshLinkedOnlinePlaylistsOnce() }
     val display by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
@@ -230,6 +231,7 @@ fun PlaylistsScreen(
                                             LocalPlaylistListRow(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
+                                                synced = playlist.id in syncedIds,
                                                 onClick = {
                                                     haptic.microDialPrecision()
                                                     open()
@@ -243,6 +245,7 @@ fun PlaylistsScreen(
                                             PlaylistCollectionTile(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
+                                                synced = playlist.id in syncedIds,
                                                 layout = layout,
                                                 index = index,
                                                 count = visibleItems.size,
@@ -325,11 +328,21 @@ fun PlaylistsScreen(
         )
     }
 
+    val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
     selectedPlaylist?.let { playlist ->
-        val linked = crossSyncLinks.any { it.localPlaylistId == playlist.id && !it.autoLinked }
+        val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
         PlaylistActionsSheet(
             playlist = playlist,
-            crossSyncEnabled = linked,
+            download = when {
+                !downloadsAvailable || playlist.isSmart || playlist.id in autoPlaylistIds -> null
+                link?.keepsOffline == true -> PlaylistDownloadChoice.STOP_KEEPING_OFFLINE
+                link != null -> PlaylistDownloadChoice.KEEP_OFFLINE
+                playlist.onlineTrackCount > 0 -> PlaylistDownloadChoice.DOWNLOAD
+                else -> null
+            },
+            onDownload = { viewModel.setKeepOffline(playlist.id, it.startsDownloads) },
+            crossSyncEnabled = !playlist.isSmart && playlist.id !in autoPlaylistIds &&
+                LocalProviders.current.supports(ProviderCapability.STREAM),
             onPlay = { viewModel.playPlaylist(playlist.id) },
             onRename = { renameTarget = playlist },
             onChangeCover = {
@@ -351,11 +364,18 @@ fun PlaylistsScreen(
             title = playlist.title,
             songCount = playlist.trackCount,
             artworkModel = playlist.thumbnailUrl,
-            downloadAvailable = playlist.trackCount != 0,
+            download = when {
+                !downloadsAvailable || playlist.trackCount == 0 -> null
+                link?.keepsOffline == true -> PlaylistDownloadChoice.STOP_KEEPING_OFFLINE
+                else -> PlaylistDownloadChoice.KEEP_OFFLINE
+            },
             crossSyncEnabled = link != null && !link.autoLinked,
             deleteAvailable = true,
             onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
-            onDownload = { viewModel.downloadYouTubeMusicPlaylist(playlist) },
+            onDownload = { choice ->
+                if (choice.startsDownloads) viewModel.keepOnlinePlaylistOffline(playlist)
+                else link?.let { viewModel.setKeepOffline(it.localPlaylistId, enabled = false) }
+            },
             onCrossSync = { link?.let { onOpenCrossSync(it.localPlaylistId) } },
             onShare = { onlineShareTarget = playlist },
             onDelete = { onlineDeleteTarget = playlist },
@@ -410,7 +430,7 @@ fun PlaylistsScreen(
             text = {
                 Text(
                     if (linked) {
-                        "Cross-sync will be detached before the playlist is permanently deleted."
+                        "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on YouTube Music."
                     } else {
                         "The playlist will be permanently deleted. Songs remain in your library."
                     },
@@ -441,7 +461,7 @@ fun PlaylistsScreen(
             text = {
                 Text(
                     if (linked) {
-                        "Cross-sync will be detached first, then the YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
+                        "This deletes the playlist on YouTube Music for good. Your playlist on this phone stays, with its songs."
                     } else {
                         "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
                     },

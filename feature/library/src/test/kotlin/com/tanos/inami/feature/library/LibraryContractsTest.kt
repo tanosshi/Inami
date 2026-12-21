@@ -34,7 +34,6 @@ import com.tanos.inami.model.SmartPlaylistRuleSet
 import com.tanos.inami.model.Song
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -88,6 +87,8 @@ class LibraryContractsTest {
             every { observePendingCrossSyncDownloads(9) } returns flowOf(emptyList())
             every { observeResolvedOnlineTracks(9) } returns flowOf(emptyList())
             every { observeUnavailableSongIds(9) } returns flowOf(setOf(2L))
+            every { observeOnlineRows(9) } returns flowOf(emptyList())
+            every { observePlaylistChanges() } returns flowOf(emptyList())
         }
         val player = mockk<PlayerController>(relaxed = true) { every { state } returns MutableStateFlow(PlaybackState()) }
         val settingsRepository = mockk<SettingsRepository> {
@@ -112,6 +113,11 @@ class LibraryContractsTest {
                 every { observeAllDownloads() } returns flowOf(emptyList())
             },
             crossSyncTrackDownloader = mockk<CrossSyncTrackDownloader>(relaxed = true),
+            crossSyncRepository = mockk<com.tanos.inami.data.CrossSyncRepository>(relaxed = true),
+            offlineController = mockk<com.tanos.inami.data.PlaylistOfflineController>(relaxed = true) {
+                every { preparing } returns MutableStateFlow(emptySet())
+            },
+            defaultDispatcher = mainDispatcherRule.dispatcher,
             resolveController = mockk<PlaylistResolveController>(relaxed = true),
             libraryRepository = mockk<com.tanos.inami.data.LibraryRepository>(relaxed = true),
             missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {
@@ -148,10 +154,7 @@ class LibraryContractsTest {
         verify { player.setShuffleEnabled(false) }
         verify { player.setQueue(match { queue -> queue.map { it.id } == listOf("1", "3") }, 0) }
         assertEquals(setOf(2L), viewModel.detail.value.unavailableSongIds)
-        coVerifyOrder {
-            repository.unlinkYouTubeMusicPlaylist(9)
-            repository.deletePlaylist(9)
-        }
+        coVerify(exactly = 1) { repository.deletePlaylist(9) }
         assertFalse(viewModel.detail.value.isReordering)
     }
 

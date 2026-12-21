@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.PlaylistChangeKind
+import com.tanos.inami.data.CrossSyncStatus
 import com.tanos.inami.common.userMessage
 
 import android.content.Context
@@ -28,21 +30,15 @@ import com.tanos.inami.data.BackupCatalog
 import com.tanos.inami.data.BackupExportSelection
 import com.tanos.inami.data.BackupImportSelection
 import com.tanos.inami.data.BackupPreview
-import com.tanos.inami.data.CrossSyncReport
 import com.tanos.inami.data.CrossSyncRepository
 import com.tanos.inami.data.CrossSyncPlaylistLink
-import com.tanos.inami.data.CrossSyncPrimary
-import com.tanos.inami.data.CrossSyncMissingTrackPolicy
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.model.AnimationSpeed
 import com.tanos.inami.model.AppFont
 import com.tanos.inami.model.AutomaticSleepTimerInactivityCheck
 import com.tanos.inami.model.AutomaticSleepTimerSchedule
-import com.tanos.inami.model.SyncProvider
-import com.tanos.inami.model.CrossSyncStrategy
 import com.tanos.inami.model.CrossSyncTrigger
-import com.tanos.inami.model.CrossSyncMethod
 import com.tanos.inami.model.FloatingLyricAnimation
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.ClassicPlayerStyle
@@ -113,6 +109,7 @@ class SettingsViewModel @Inject constructor(
     private val recommendationRepository: RecommendationRepository,
     private val autoPlaylistRepository: AutoPlaylistRepository,
     private val youtubeMusicAutoDownloader: YouTubeMusicAutoDownloader,
+    private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
 ) : ViewModel() {
     private var customAccentJob: Job? = null
     private var backupJob: Job? = null
@@ -159,15 +156,36 @@ class SettingsViewModel @Inject constructor(
     private val _backupUiState = MutableStateFlow<BackupUiState>(BackupUiState.Idle)
     val backupUiState: StateFlow<BackupUiState> = _backupUiState.asStateFlow()
     val youtubeMusicConnection: StateFlow<YouTubeMusicConnection> = youtubeMusicRepository.connection
+    val downloadFolderProblem = downloadFolder.problem
+
+    fun refreshDownloadFolder() {
+        viewModelScope.launch { downloadFolder.check() }
+    }
+
     val youtubeMusicAutoDownloadState: StateFlow<YouTubeMusicAutoDownloadState> = youtubeMusicAutoDownloader.state
-    private val _crossSyncState = MutableStateFlow<CrossSyncUiState>(CrossSyncUiState.Idle)
-    val crossSyncState: StateFlow<CrossSyncUiState> = _crossSyncState.asStateFlow()
+    val crossSyncStatus: StateFlow<CrossSyncStatus> = crossSyncRepository.status
+
+    /** Songs per playlist that sync could not settle by itself. */
+    val songsNeedingAnswer: StateFlow<Map<Long, Int>> = playlistRepository.observePlaylistChanges()
+        .map { changes ->
+            changes.filter { change ->
+                when (change.kind) {
+                    PlaylistChangeKind.UPLOADING -> false
+                    PlaylistChangeKind.REMOVING -> change.errorReason != null
+                    else -> true
+                }
+            }.groupingBy { it.playlistId }.eachCount()
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val localPlaylists: StateFlow<List<Playlist>> = combine(
         playlistRepository.observePlaylists(),
         autoPlaylistRepository.observeStatus(),
-    ) { playlists, autoStatus ->
-        val autoIds = autoStatus.values.mapNotNullTo(HashSet()) { it.playlistId }
-        playlists.filterNot { it.isSmart || it.id in autoIds }
+        playlistRepository.observeCrossSyncLinks(),
+    ) { playlists, autoStatus, links ->
+        val hiddenIds = autoStatus.values.mapNotNullTo(HashSet()) { it.playlistId }
+        // Stand-ins of opened online playlists are not the user's own.
+        links.filter { it.autoLinked }.mapTo(hiddenIds) { it.localPlaylistId }
+        playlists.filterNot { it.isSmart || it.id in hiddenIds }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val crossSyncLinks: StateFlow<List<CrossSyncPlaylistLink>> =
         playlistRepository.observeCrossSyncLinks()
@@ -779,68 +797,13 @@ class SettingsViewModel @Inject constructor(
     fun setPlaylistShowCovers(enabled: Boolean) =
         launchUpdate { settingsRepository.setPlaylistShowCovers(enabled) }
 
-    fun setCrossSyncEnabled(enabled: Boolean) = launchUpdate {
-        settingsRepository.setCrossSyncEnabled(enabled)
-        if (enabled && settings.value.crossSyncProviders.isEmpty()) {
-            settingsRepository.setCrossSyncProviders(setOf(SyncProvider.YOUTUBE_MUSIC))
-        }
-    }
-
-    fun setCrossSyncProviders(providers: Set<SyncProvider>) =
-        launchUpdate { settingsRepository.setCrossSyncProviders(providers) }
-
-    fun setCrossSyncStrategy(strategy: CrossSyncStrategy) =
-        launchUpdate { settingsRepository.setCrossSyncStrategy(strategy) }
+    fun setCrossSyncEnabled(enabled: Boolean) =
+        launchUpdate { settingsRepository.setCrossSyncEnabled(enabled) }
 
     fun setCrossSyncTrigger(trigger: CrossSyncTrigger) =
         launchUpdate { settingsRepository.setCrossSyncTrigger(trigger) }
 
-    fun setCrossSyncMethod(method: CrossSyncMethod) =
-        launchUpdate { settingsRepository.setCrossSyncMethod(method) }
-
-    fun syncNow() {
-        if (_crossSyncState.value is CrossSyncUiState.Running) return
-        viewModelScope.launch {
-            _crossSyncState.value = CrossSyncUiState.Running
-            crossSyncRepository.syncYouTubeMusic(settings.value.crossSyncStrategy, settings.value.crossSyncMethod)
-                .onSuccess { _crossSyncState.value = CrossSyncUiState.Complete(it) }
-                .onFailure { error ->
-                    _crossSyncState.value = CrossSyncUiState.Error(
-                        error.userMessage ?: "Cross-sync failed.",
-                    )
-                }
-        }
-    }
-
-    fun linkPlaylists(
-        localPlaylistId: Long,
-        remotePlaylistId: String,
-        primary: CrossSyncPrimary,
-        missingTrackPolicy: CrossSyncMissingTrackPolicy,
-    ) {
-        viewModelScope.launch {
-            runCatching {
-                playlistRepository.linkYouTubeMusicPlaylist(
-                    localPlaylistId,
-                    remotePlaylistId,
-                    primary,
-                    missingTrackPolicy,
-                )
-            }.onSuccess {
-                syncNow()
-            }.onFailure { error ->
-                _crossSyncState.value = CrossSyncUiState.Error(
-                    error.userMessage ?: "Could not link those playlists.",
-                )
-            }
-        }
-    }
-
-    fun unlinkPlaylist(localPlaylistId: Long) {
-        viewModelScope.launch {
-            playlistRepository.unlinkYouTubeMusicPlaylist(localPlaylistId)
-        }
-    }
+    fun syncNow() = crossSyncRepository.syncInBackground()
 
     fun setLyricsSource(source: LyricsSource) =
         launchUpdate { settingsRepository.setLyricsSource(source) }
@@ -1023,8 +986,8 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setDownloadTreeUri(uri: String?) =
-        launchUpdate { settingsRepository.setDownloadTreeUri(uri) }
+    fun setDownloadTreeUri(uri: String) =
+        launchUpdate { downloadFolder.choose(uri) }
 
     fun setMaxConcurrentDownloads(value: Int) =
         launchUpdate { settingsRepository.setMaxConcurrentDownloads(value) }
@@ -1159,11 +1122,4 @@ sealed interface BackupUiState {
     data object LoadingImport : BackupUiState
     data class Export(val catalog: BackupCatalog) : BackupUiState
     data class Import(val uri: String, val preview: BackupPreview) : BackupUiState
-}
-
-sealed interface CrossSyncUiState {
-    data object Idle : CrossSyncUiState
-    data object Running : CrossSyncUiState
-    data class Complete(val report: CrossSyncReport) : CrossSyncUiState
-    data class Error(val message: String) : CrossSyncUiState
 }

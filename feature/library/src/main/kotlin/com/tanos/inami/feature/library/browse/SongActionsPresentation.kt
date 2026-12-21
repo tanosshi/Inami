@@ -6,7 +6,6 @@ import com.tanos.inami.designsystem.artwork.coverModel
 
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
@@ -122,8 +121,6 @@ fun SongActionsPresentation(
     onDownload: (() -> Unit)? = null,
     /** Appends an online song to the end of the queue; null hides the action. */
     onAddToQueue: (() -> Unit)? = null,
-    /** Offers a format per download; replaces [onDownload] when set. */
-    onDownloadAs: ((DownloadFormat) -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
@@ -178,10 +175,6 @@ fun SongActionsPresentation(
         SongModalPage.Actions -> {
             val downloadActions = when {
                 !online || selectionCount != 1 -> emptyList()
-                onDownloadAs != null -> listOf(
-                    SongActionItem("Download FLAC", Icons.Filled.Download) { closeAfter { onDownloadAs(DownloadFormat.FLAC) } },
-                    SongActionItem("Download MP3", Icons.Filled.Download) { closeAfter { onDownloadAs(DownloadFormat.MP3) } },
-                )
                 onDownload != null -> listOf(SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
                 else -> emptyList()
             }

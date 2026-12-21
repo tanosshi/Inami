@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material.icons.rounded.Sync
 import com.tanos.inami.designsystem.artwork.coverModel
 
 import androidx.compose.animation.AnimatedContent
@@ -162,6 +163,7 @@ fun PlaylistsLayoutAction(visible: Boolean, viewModel: LibraryViewModel = hiltVi
 internal fun LocalPlaylistListRow(
     playlist: Playlist,
     auto: Boolean,
+    synced: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
@@ -173,11 +175,13 @@ internal fun LocalPlaylistListRow(
         badge = when {
             auto -> Icons.Rounded.AutoAwesome
             playlist.isSmart -> Icons.Rounded.AutoMode
+            synced -> Icons.Rounded.Sync
             else -> null
         },
         badgeDescription = when {
             auto -> "Auto playlist"
             playlist.isSmart -> "Smart playlist"
+            synced -> "Synced with YouTube Music"
             else -> null
         },
         artwork = artwork,

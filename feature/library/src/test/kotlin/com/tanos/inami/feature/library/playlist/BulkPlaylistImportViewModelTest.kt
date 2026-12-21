@@ -57,9 +57,9 @@ class BulkPlaylistImportViewModelTest {
                 fixture.playlists.linkYouTubeMusicPlaylist(
                     localPlaylistId = 77,
                     remotePlaylistId = "PL_public",
-                    primary = any(),
                     missingTrackPolicy = any(),
-                    autoLinked = true,
+                    autoLinked = false,
+                    followOnly = true,
                 )
             }
             coVerify {
@@ -265,6 +265,11 @@ class BulkPlaylistImportViewModelTest {
             musicRepository = mockk<MusicRepository>(relaxed = true),
             downloadRepository = downloads,
             crossSyncTrackDownloader = crossSyncDownloads,
+            crossSyncRepository = mockk<com.tanos.inami.data.CrossSyncRepository>(relaxed = true),
+            offlineController = mockk<com.tanos.inami.data.PlaylistOfflineController>(relaxed = true) {
+                every { preparing } returns MutableStateFlow(emptySet())
+            },
+            defaultDispatcher = mainDispatcherRule.dispatcher,
             resolveController = mockk<PlaylistResolveController>(relaxed = true),
             libraryRepository = mockk<com.tanos.inami.data.LibraryRepository>(relaxed = true),
             missingSongRecovery = mockk<com.tanos.inami.data.MissingSongRecovery>(relaxed = true) {

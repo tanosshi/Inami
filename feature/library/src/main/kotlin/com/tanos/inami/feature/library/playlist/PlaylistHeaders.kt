@@ -84,8 +84,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import com.tanos.inami.designsystem.component.InamiArtworkShapes
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistScreenStyle
-import com.tanos.inami.model.RemoteTrack
-import com.tanos.inami.model.Song
 
 internal val LocalPlaylistScreenStyle = staticCompositionLocalOf { PlaylistScreenStyle.CLASSIC }
 
@@ -102,12 +100,10 @@ internal fun headerCollapseFraction(listState: LazyListState): Float {
 }
 
 /** Built from the rows on screen, so the grid follows edits and online rows the library summary leaves out. */
-internal fun playlistCoverModel(playlist: Playlist, tracks: List<Song>, onlineTracks: List<RemoteTrack>): String? =
+internal fun playlistCoverModel(playlist: Playlist, rows: List<PlaylistDisplayRow>): String? =
     PlaylistCollage.model(
         customArtwork = playlist.customArtworkUri,
-        songArtwork = tracks.asSequence().map { it.artworkUri }.plus(onlineTracks.asSequence().map { it.thumbnailUrl })
-            .filterNotNull().distinct().take(PlaylistCollage.TILES).toList()
-            .ifEmpty { playlist.artworkUris },
+        songArtwork = rows.coverArtwork().ifEmpty { playlist.artworkUris },
     )
 
 @Immutable

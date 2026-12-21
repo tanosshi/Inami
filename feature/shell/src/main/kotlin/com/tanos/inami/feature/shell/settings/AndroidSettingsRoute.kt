@@ -1,5 +1,8 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.data.DownloadFolderProblem
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.provider.ProviderIds
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.feature.widget.WidgetIntents
@@ -178,6 +181,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsRoute(
+    onOpenPlaylistSync: (Long) -> Unit,
+    onConnectYouTubeMusic: () -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     searchActive: Boolean = false,
@@ -229,6 +234,11 @@ fun SettingsRoute(
     val lyricsExportState by viewModel.lyricsExportState.collectAsStateWithLifecycle()
     val lyricsIndexState by viewModel.lyricsIndexState.collectAsStateWithLifecycle()
     val youtubeMusicConnection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val downloadFolderProblem by viewModel.downloadFolderProblem.collectAsStateWithLifecycle()
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshDownloadFolder()
+        onPauseOrDispose {}
+    }
     val youtubeMusicAutoDownloadState by viewModel.youtubeMusicAutoDownloadState.collectAsStateWithLifecycle()
     val profileState by profileViewModel.profileUiState.collectAsStateWithLifecycle()
     val sleepTimerState by sleepTimerViewModel.state.collectAsStateWithLifecycle()
@@ -261,11 +271,6 @@ fun SettingsRoute(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { uri: Uri? ->
         if (uri != null) {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
-                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
             viewModel.setDownloadTreeUri(uri.toString())
         }
     }
@@ -397,6 +402,7 @@ fun SettingsRoute(
             lyricsIndexState = lyricsIndexState,
             youtubeMusicConnection = youtubeMusicConnection,
             youtubeMusicAutoDownloadState = youtubeMusicAutoDownloadState,
+            downloadFolderProblem = downloadFolderProblem,
             searchActive = searchActive,
             onSearchActiveChange = onSearchActiveChange,
             selectedCategory = selectedCategory,
@@ -412,7 +418,11 @@ fun SettingsRoute(
             dynamicColorSupported = isDynamicColorSupported,
             deviceLanguage = deviceLanguageCode(context),
             crossSyncingContent = {
-                CrossSyncingSettingsContent(modifier = Modifier.fillMaxWidth())
+                CrossSyncingSettingsContent(
+                    onOpenPlaylistSync = onOpenPlaylistSync,
+                    onConnectYouTubeMusic = onConnectYouTubeMusic,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             },
             remoteContent = {
                 AndroidRemoteSettings(modifier = Modifier.fillMaxWidth())
@@ -562,7 +572,7 @@ fun SettingsRoute(
             onMaxConcurrentDownloadsChange = viewModel::setMaxConcurrentDownloads,
             onDownloadOnWifiOnlyChange = viewModel::setDownloadOnWifiOnly,
             onResolveImportDownloadsChange = viewModel::setResolveImportDownloadsEnabled,
-            onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(null) },
+            onPickDownloadFolder = { haptic.quickClick(); downloadTreePicker.launch(downloadFolderPickerStart(settings.downloadTreeUri)) },
             onYouTubeMusicBrowserLogin = { haptic.quickClick(); showYouTubeMusicBrowser = true },
             onYouTubeMusicCookieFile = { haptic.quickClick(); youtubeMusicCookiePicker.launch(arrayOf("text/plain", "application/json", "*/*")) },
             onYouTubeMusicRefresh = { haptic.quickClick(); viewModel.refreshYouTubeMusic() },
@@ -742,12 +752,16 @@ fun SettingsRoute(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Choose a downloads folder", style = MaterialTheme.typography.headlineSmall)
-                Text("Automatic YouTube Music downloads remain off until a writable folder is selected.")
+                Text(
+                    downloadFolderProblem?.takeIf { it != DownloadFolderProblem.NOT_CHOSEN }
+                        ?.let { "${it.reason} Automatic YouTube Music downloads need it." }
+                        ?: "Automatic YouTube Music downloads remain off until a writable folder is selected.",
+                )
                 Button(
                     onClick = {
                         haptic.quickClick()
                         showDownloadFolderPrompt = false
-                        downloadTreePicker.launch(null)
+                        downloadTreePicker.launch(downloadFolderPickerStart(settings.downloadTreeUri))
                     },
                     modifier = Modifier.fillMaxWidth(),
                     shapes = ButtonDefaults.shapes(),

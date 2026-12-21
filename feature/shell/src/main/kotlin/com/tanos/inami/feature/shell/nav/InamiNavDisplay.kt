@@ -215,8 +215,15 @@ fun InamiNavDisplay(
             }
             entry<YouTubeLogin> {
                 SettingsRoute(
+                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
+                    onConnectYouTubeMusic = {},
                     contentPadding = contentPadding,
                     openYouTubeMusicLoginInitially = true,
+                    selectedCategory = SettingsCategory.YOUTUBE_MUSIC,
+                    onOpenCategory = { category, targetSettingId ->
+                        backStack.add(SettingsCategoryDetail(category, targetSettingId))
+                    },
+                    onNavigateUp = { onNavigateBack() },
                 )
             }
 
@@ -423,6 +430,7 @@ fun InamiNavDisplay(
                     key = key,
                     contentPadding = contentPadding,
                     onNavigateUp = { onNavigateBack() },
+                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
                 )
             }
             entry<TagEditor> { key ->
@@ -525,6 +533,8 @@ fun InamiNavDisplay(
                     onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
+                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
+                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
                     onOpenCategory = { category, targetSettingId ->
                         backStack.add(SettingsCategoryDetail(category, targetSettingId))
                     },
@@ -559,6 +569,8 @@ fun InamiNavDisplay(
                     onOpenLyricsAppearance = { backStack.add(LyricsAppearance) },
                     onOpenProgressStyles = { backStack.add(ProgressBarStyles) },
                     onOpenHeadGestures = { backStack.add(HeadGestures(it)) },
+                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
+                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
                 )
             }
             entry<HeadGestures> { key ->
@@ -568,7 +580,11 @@ fun InamiNavDisplay(
                 RecyclingBinScreen(onNavigateUp = { onNavigateBack() })
             }
             entry<CrossSyncing> {
-                CrossSyncingScreen(onNavigateUp = { onNavigateBack() })
+                CrossSyncingScreen(
+                    onNavigateUp = { onNavigateBack() },
+                    onOpenPlaylistSync = { backStack.add(PlaylistCrossSync(it)) },
+                    onConnectYouTubeMusic = { backStack.add(YouTubeLogin) },
+                )
             }
             entry<LyricsAppearance> {
                 LyricsAppearanceRoute()

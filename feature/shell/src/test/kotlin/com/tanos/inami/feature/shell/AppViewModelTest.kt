@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.data.PlaylistOfflineController
 import android.util.Log
 
 import androidx.lifecycle.viewModelScope
@@ -124,6 +125,7 @@ class AppViewModelTest {
                 libraryRepository = Lazy { libraryRepository },
                 crossSyncRepository = Lazy { crossSyncRepository },
                 youtubeMusicRepository = Lazy { youtubeMusicRepository },
+                offlineController = Lazy { mockk<PlaylistOfflineController>(relaxed = true) },
             ),
         )
     }

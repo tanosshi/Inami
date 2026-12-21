@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.picker
 
+import com.tanos.inami.data.findRecording
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.paging.PagingData
@@ -277,7 +278,7 @@ class SongPickerViewModel @Inject constructor(
         val videoIds = ArrayList<String>(songIds.size)
         songIds.forEachIndexed { index, songId ->
             runCatching { musicRepository.getSong(songId) }.getOrNull()?.let { song ->
-                youtubeMusicRepository.searchTrack("${song.artist} ${song.title}".trim())
+                youtubeMusicRepository.findRecording(song.title, song.artist, song.durationMs)
                     .getOrNull()
                     ?.sourceId
                     ?.takeIf { it.isNotBlank() }

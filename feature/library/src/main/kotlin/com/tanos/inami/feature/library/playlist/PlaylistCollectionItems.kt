@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.material.icons.rounded.Sync
 import com.tanos.inami.designsystem.artwork.coverModel
 
 import androidx.compose.foundation.background
@@ -35,6 +36,7 @@ import com.tanos.inami.model.songCountLabel
 internal fun PlaylistCollectionTile(
     playlist: Playlist,
     auto: Boolean,
+    synced: Boolean,
     layout: CollectionLayout,
     index: Int,
     count: Int,
@@ -52,11 +54,13 @@ internal fun PlaylistCollectionTile(
     val badge = when {
         auto -> Icons.Rounded.AutoAwesome
         playlist.isSmart -> Icons.Filled.AutoMode
+        synced -> Icons.Rounded.Sync
         else -> null
     }
     val badgeDescription = when {
         auto -> "Auto playlist"
         playlist.isSmart -> "Smart playlist"
+        synced -> "Synced with YouTube Music"
         else -> null
     }
     CollectionTile(

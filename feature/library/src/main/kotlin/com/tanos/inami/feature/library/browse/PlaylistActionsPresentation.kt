@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlayArrow
@@ -59,10 +58,13 @@ private data class PlaylistActionItem(
     val action: () -> Unit,
 )
 
+class PlaylistDownloadAction(val label: String, val icon: ImageVector, val action: () -> Unit)
+
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun PlaylistActionsPresentation(
     playlist: Playlist,
+    download: PlaylistDownloadAction?,
     crossSyncEnabled: Boolean,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
@@ -78,10 +80,11 @@ fun PlaylistActionsPresentation(
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
+        download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
         if (policy.playlistEditing) add(PlaylistActionItem("Rename playlist", Icons.Filled.Edit) { closeAfter(onRename) })
         if (policy.localFiles) add(PlaylistActionItem("Change Cover", Icons.Filled.Image) { closeAfter(onChangeCover) })
         if (crossSyncEnabled && policy.localFiles) {
-            add(PlaylistActionItem("Cross-sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
+            add(PlaylistActionItem("Playlist sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }
         if (policy.localFiles) add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
     }
@@ -133,12 +136,11 @@ fun OnlinePlaylistActionsPresentation(
     title: String,
     trackCount: Int?,
     artworkModel: Any?,
-    downloadAvailable: Boolean,
+    download: PlaylistDownloadAction?,
     crossSyncEnabled: Boolean,
     deleteAvailable: Boolean,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
-    onDownload: () -> Unit,
     onCrossSync: () -> Unit,
     onShare: () -> Unit,
     onDelete: () -> Unit,
@@ -149,11 +151,9 @@ fun OnlinePlaylistActionsPresentation(
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
-        if (downloadAvailable) {
-            add(PlaylistActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
-        }
+        download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
         if (crossSyncEnabled && policy.localFiles) {
-            add(PlaylistActionItem("Cross-sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
+            add(PlaylistActionItem("Playlist sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }
         if (policy.localFiles) add(PlaylistActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) })
     }
