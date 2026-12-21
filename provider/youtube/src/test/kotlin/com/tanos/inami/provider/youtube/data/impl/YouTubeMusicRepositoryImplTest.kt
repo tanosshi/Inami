@@ -156,6 +156,16 @@ class YouTubeMusicRepositoryImplTest {
     }
 
     @Test
+    fun `never shrinks a google image that is already large enough`() {
+        val cover = "https://yt3.googleusercontent.com/abc=s1200"
+        assertEquals(cover, YouTubeMusicParser.upscaleThumbnailUrl(cover))
+        assertEquals(
+            "https://yt3.googleusercontent.com/abc=s1200-c-k-c0x00ffffff-no-rj",
+            YouTubeMusicParser.upscaleThumbnailUrl("https://yt3.googleusercontent.com/abc=s192", size = 1200),
+        )
+    }
+
+    @Test
     fun `builds a delete playlist body`() {
         assertEquals("{\"playlistId\":\"PL123\"}", buildDeletePlaylistBody("PL123").toString())
     }

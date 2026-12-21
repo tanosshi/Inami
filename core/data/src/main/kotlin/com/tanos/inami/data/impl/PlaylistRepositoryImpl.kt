@@ -24,6 +24,7 @@ import com.tanos.inami.database.PlaylistImportLogWithItems
 import com.tanos.inami.database.PlaylistSongEntity
 import com.tanos.inami.database.CrossSyncPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncRemoteItemEntity
+import com.tanos.inami.database.SpotifyPlaylistLinkEntity
 import com.tanos.inami.database.CrossSyncPendingDownloadEntity
 import com.tanos.inami.database.SongDao
 import com.tanos.inami.database.SongEntity
@@ -34,6 +35,7 @@ import com.tanos.inami.data.internal.toSong
 import com.tanos.inami.data.internal.withLibraryStream
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.SpotifyPlaylistLink
 import com.tanos.inami.model.StreamSource
 import com.tanos.inami.model.SongSource
 import com.tanos.inami.model.uploaderArtistOrNull
@@ -95,13 +97,19 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                 val onlineMembers = combine(
                     entities.map { entity -> playlistDao.observeYouTubeMusicRemoteItems(entity.id) },
                 ) { rows -> rows.toList() }
+                val resolvedMembers = combine(
+                    playlistDao.observeResolvedItemCounts(),
+                    playlistDao.observeResolvedItemArtwork().map(::collageArtwork),
+                ) { counts, artwork -> counts to artwork }
+                    .distinctUntilChanged()
+                    .flowOn(ioDispatcher)
                 combine(
                     localMembers,
                     onlineMembers,
-                    playlistDao.observeResolvedItemCounts(),
+                    resolvedMembers,
                     playlistDao.observePendingItemCounts(),
                     settingsRepository.observeSettings().map { it.streamingEnabled }.distinctUntilChanged(),
-                ) { local, online, resolved, pending, streamingEnabled ->
+                ) { local, online, (resolved, resolvedArtwork), pending, streamingEnabled ->
                     val resolvedById = resolved.associate { it.playlistId to it.count }
                     val pendingById = pending.associate { it.playlistId to it.count }
                     entities.mapIndexed { index, entity ->
@@ -111,6 +119,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             onlineTracks = online[index],
                             onlineVisible = streamingEnabled && entity.id in showOnline,
                             resolvedCount = if (streamingEnabled) resolvedById[entity.id] ?: 0 else 0,
+                            resolvedArtwork = if (streamingEnabled) resolvedArtwork[entity.id].orEmpty() else emptyList(),
                             pendingCount = pendingById[entity.id] ?: 0,
                         )
                     }
@@ -249,6 +258,26 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun clearResolvedOnlineTracks(playlistId: Long): Unit = withContext(ioDispatcher) {
         playlistDao.deleteResolvedItems(resolvedKey(playlistId))
+    }
+
+    override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): SpotifyPlaylistLink? =
+        withContext(ioDispatcher) { playlistDao.spotifyPlaylistLink(spotifyPlaylistId)?.toModel() }
+
+    override fun observeSpotifyPlaylistLink(localPlaylistId: Long): Flow<SpotifyPlaylistLink?> =
+        playlistDao.observeSpotifyPlaylistLink(localPlaylistId).map { it?.toModel() }.distinctUntilChanged()
+
+    override suspend fun saveSpotifyPlaylistLink(link: SpotifyPlaylistLink): Unit = withContext(ioDispatcher) {
+        playlistDao.upsertSpotifyPlaylistLink(
+            SpotifyPlaylistLinkEntity(
+                spotifyPlaylistId = link.spotifyPlaylistId,
+                localPlaylistId = link.localPlaylistId,
+                owner = link.owner,
+                totalSongs = link.totalSongs,
+                matchedSongs = link.matchedSongs,
+                matchedTrackUris = link.matchedTrackUris.joinToString("\n"),
+                syncedAtSec = link.syncedAtSec,
+            ),
+        )
     }
 
     override suspend fun replaceOnlineTrackWithLocal(
@@ -643,14 +672,29 @@ internal fun playlistSummary(
     onlineVisible: Boolean = true,
     resolvedCount: Int = 0,
     pendingCount: Int = 0,
+    resolvedArtwork: List<String> = emptyList(),
 ): Playlist = entity.toPlaylist(
     trackCount = localMembers.count + pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
     onlineTrackCount = pendingCount + resolvedCount + if (onlineVisible) onlineTracks.size else 0,
-    artworkUris = (localMembers.artworkUris + onlineTracks.mapNotNull { it.thumbnailUrl })
-        .distinct().take(PLAYLIST_COLLAGE_SIZE),
+    // Hidden linked rows are not counted above, so their artwork must not stand in for the cover either.
+    artworkUris = (
+        localMembers.artworkUris +
+            (if (onlineVisible) onlineTracks.mapNotNull { it.thumbnailUrl } else emptyList()) +
+            resolvedArtwork
+        ).distinct().take(PLAYLIST_COLLAGE_SIZE),
     leadArtists = localMembers.leadArtists,
     artistCount = localMembers.artistCount,
 )
+
+internal fun collageArtwork(rows: List<PlaylistMemberArtworkRow>): Map<Long, List<String>> {
+    val artwork = HashMap<Long, LinkedHashSet<String>>()
+    rows.forEach { row ->
+        val uri = row.artworkUri ?: return@forEach
+        val uris = artwork.getOrPut(row.playlistId) { LinkedHashSet() }
+        if (uris.size < PLAYLIST_COLLAGE_SIZE) uris += uri
+    }
+    return artwork.mapValues { it.value.toList() }
+}
 
 private const val PLAYLIST_COLLAGE_SIZE = 4
 private const val PLAYLIST_LEAD_ARTISTS = 2
@@ -749,3 +793,13 @@ private fun CrossSyncRemoteItemEntity.toRemoteTrack(): RemoteTrack {
         backend = StreamSource.NEWPIPE,
     )
 }
+
+private fun SpotifyPlaylistLinkEntity.toModel() = SpotifyPlaylistLink(
+    spotifyPlaylistId = spotifyPlaylistId,
+    localPlaylistId = localPlaylistId,
+    owner = owner,
+    totalSongs = totalSongs,
+    matchedSongs = matchedSongs,
+    matchedTrackUris = matchedTrackUris.split('\n').filterTo(HashSet()) { it.isNotBlank() },
+    syncedAtSec = syncedAtSec,
+)

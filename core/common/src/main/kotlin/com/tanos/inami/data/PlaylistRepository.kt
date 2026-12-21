@@ -4,6 +4,7 @@ import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.PlaylistImportLog
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.SpotifyPlaylistLink
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 
@@ -53,6 +54,12 @@ interface PlaylistRepository {
     suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>)
 
     suspend fun clearResolvedOnlineTracks(playlistId: Long)
+
+    suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): SpotifyPlaylistLink?
+
+    fun observeSpotifyPlaylistLink(localPlaylistId: Long): Flow<SpotifyPlaylistLink?>
+
+    suspend fun saveSpotifyPlaylistLink(link: SpotifyPlaylistLink)
 
     suspend fun replaceOnlineTrackWithLocal(
         playlistId: Long,

@@ -298,6 +298,9 @@ private class FakePlaylistRepository(
     override fun observeResolvedOnlineTracks(playlistId: Long) = flowOf(emptyList<RemoteTrack>())
     override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = Unit
     override suspend fun clearResolvedOnlineTracks(playlistId: Long) = Unit
+    override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): com.tanos.inami.model.SpotifyPlaylistLink? = null
+    override fun observeSpotifyPlaylistLink(localPlaylistId: Long) = flowOf<com.tanos.inami.model.SpotifyPlaylistLink?>(null)
+    override suspend fun saveSpotifyPlaylistLink(link: com.tanos.inami.model.SpotifyPlaylistLink) = Unit
     override suspend fun replaceOnlineTrackWithLocal(
         playlistId: Long,
         remoteTrackId: String,

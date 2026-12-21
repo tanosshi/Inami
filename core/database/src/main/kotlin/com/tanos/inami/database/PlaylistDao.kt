@@ -141,6 +141,18 @@ interface PlaylistDao {
     )
     fun observeResolvedItemCounts(): Flow<List<PlaylistItemCountRow>>
 
+    /** Artwork of matched online rows in playlist order, so imported playlists get covers that follow their songs. */
+    @Query(
+        """
+        SELECT CAST(SUBSTR(remotePlaylistId, 7) AS INTEGER) AS playlistId, thumbnailUrl AS artworkUri, NULL AS artist
+        FROM cross_sync_remote_items
+        WHERE provider = 'RESOLVED' AND remotePlaylistId LIKE 'local:%'
+          AND thumbnailUrl IS NOT NULL AND thumbnailUrl != ''
+        ORDER BY remotePlaylistId, position
+        """,
+    )
+    fun observeResolvedItemArtwork(): Flow<List<PlaylistMemberArtworkRow>>
+
     @Query(
         """
         SELECT p.playlistId AS playlistId, COUNT(*) AS count
@@ -315,6 +327,15 @@ interface PlaylistDao {
 
     @Query("DELETE FROM cross_sync_remote_items WHERE provider = 'RESOLVED' AND remotePlaylistId = :key")
     suspend fun deleteResolvedItems(key: String)
+
+    @Query("SELECT * FROM spotify_playlist_links WHERE spotifyPlaylistId = :spotifyPlaylistId")
+    suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): SpotifyPlaylistLinkEntity?
+
+    @Query("SELECT * FROM spotify_playlist_links WHERE localPlaylistId = :localPlaylistId")
+    fun observeSpotifyPlaylistLink(localPlaylistId: Long): Flow<SpotifyPlaylistLinkEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertSpotifyPlaylistLink(link: SpotifyPlaylistLinkEntity)
 
     @Query(
         "SELECT COALESCE(MAX(position), -1) FROM cross_sync_remote_items " +

@@ -186,6 +186,12 @@ class RemotePlaylistRepository(private val context: RemoteBackendContext) : Play
 
     override suspend fun clearResolvedOnlineTracks(playlistId: Long) = Unit
 
+    override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String): com.tanos.inami.model.SpotifyPlaylistLink? = null
+
+    override fun observeSpotifyPlaylistLink(localPlaylistId: Long): Flow<com.tanos.inami.model.SpotifyPlaylistLink?> = flowOf(null)
+
+    override suspend fun saveSpotifyPlaylistLink(link: com.tanos.inami.model.SpotifyPlaylistLink) = Unit
+
     override suspend fun replaceOnlineTrackWithLocal(playlistId: Long, remoteTrackId: String, localSongId: Long): Boolean = false
 
     override suspend fun replacePendingCrossSyncDownload(

@@ -20,4 +20,12 @@ dependencies {
 
     testImplementation(libs.robolectric)
     testImplementation("org.json:json:20240303")
+    testImplementation(project(":core:data"))
+    testImplementation(project(":feature:library"))
+}
+
+// ./gradlew :provider:youtube:testDebugUnitTest --tests "*SpotifyPlaylistProbeTest*" -PspotifyProbe=<link or id> --rerun
+val spotifyProbe = providers.gradleProperty("spotifyProbe")
+tasks.withType<Test>().configureEach {
+    spotifyProbe.orNull?.let { systemProperty("spotifyProbe", it) }
 }

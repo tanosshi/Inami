@@ -10,6 +10,12 @@ import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.StreamResult
 import kotlinx.coroutines.flow.Flow
 
+/** A song search that did not run or did not finish; [retryAtMillis] is when the provider takes searches again. */
+class SongSearchUnavailableException(
+    val retryAtMillis: Long?,
+    cause: Throwable? = null,
+) : java.io.IOException("Song search unavailable", cause)
+
 interface StreamingRepository {
     /** False in builds without online music: songs that aren't in the library can't play at all. */
     val isAvailable: Boolean get() = true
@@ -26,6 +32,17 @@ interface StreamingRepository {
      * releases on shared distributor channels ("Release - Topic") never match their real artist there.
      */
     suspend fun searchSongs(query: String, limit: Int = 10): List<RemoteTrack> = emptyList()
+
+    /** [searchSongs] that reports a search that could not run instead of returning no results. */
+    suspend fun searchSongsResult(query: String, limit: Int = 10): Result<List<RemoteTrack>> =
+        Result.success(searchSongs(query, limit))
+
+    /**
+     * Plain YouTube uploads for [query], cleaned the way the search screen shows them ("Artist - Title (Lyrics)"
+     * becomes artist and title). Finds songs that only exist as fan uploads, never in the YouTube Music catalog.
+     */
+    suspend fun searchVideosResult(query: String, limit: Int = 10): Result<List<RemoteTrack>> =
+        Result.success(emptyList())
 
     fun searchArtists(query: String, limit: Int = 3): Flow<InamiResult<List<RemoteArtist>>>
 

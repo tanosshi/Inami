@@ -213,3 +213,27 @@ data class SmartPlaylistEntity(
     val limit: Int? = null,
     val sortJson: String? = null,
 )
+
+/** The library playlist a public Spotify playlist was matched into, so opening the link again reuses it. */
+@Entity(
+    tableName = "spotify_playlist_links",
+    indices = [Index(value = ["localPlaylistId"], unique = true)],
+    foreignKeys = [
+        ForeignKey(
+            entity = PlaylistEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["localPlaylistId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class SpotifyPlaylistLinkEntity(
+    @PrimaryKey val spotifyPlaylistId: String,
+    val localPlaylistId: Long,
+    val owner: String?,
+    val totalSongs: Int,
+    val matchedSongs: Int,
+    /** Newline-separated Spotify track URIs already matched, so a refresh only searches for new songs. */
+    val matchedTrackUris: String,
+    val syncedAtSec: Long,
+)

@@ -15,6 +15,11 @@ object YouTubeMusicParser {
     private val json = Json { ignoreUnknownKeys = true }
     private val TRACK_COUNT = Regex("(\\d[\\d,]*)\\s+(?:songs?|tracks?)", RegexOption.IGNORE_CASE)
     private val DURATION = Regex("\\d{1,2}:\\d{2}(?::\\d{2})?")
+    private val SQUARE_SIZE = Regex("([/=])s(\\d+).*$")
+    private val WIDTH_HEIGHT_SIZE = Regex("([/=])w(\\d+)-h\\d+[^&#]*$")
+    const val TRACK_THUMBNAIL_SIZE = 544
+    /** Playlist covers fill the poster header edge to edge, so they ask Google for the full-size image. */
+    const val PLAYLIST_COVER_SIZE = 1200
 
     fun parsePlaylists(root: JsonElement): List<YouTubeMusicPlaylist> {
         val result = mutableListOf<YouTubeMusicPlaylist>()
@@ -46,7 +51,7 @@ object YouTubeMusicParser {
                 title = title,
                 trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
                     ?.replace(",", "")?.toIntOrNull(),
-                thumbnailUrl = renderer.findThumbnail(),
+                thumbnailUrl = renderer.findThumbnail(PLAYLIST_COVER_SIZE),
             )
         }
         return result.distinctBy { it.id }
@@ -121,8 +126,8 @@ object YouTubeMusicParser {
             title = title,
             trackCount = TRACK_COUNT.find(subtitle)?.groupValues?.getOrNull(1)
                 ?.replace(",", "")?.toIntOrNull(),
-            thumbnailUrl = microformat?.get("thumbnail")?.findThumbnail()
-                ?: header?.get("thumbnail")?.findThumbnail(),
+            thumbnailUrl = microformat?.get("thumbnail")?.findThumbnail(PLAYLIST_COVER_SIZE)
+                ?: header?.get("thumbnail")?.findThumbnail(PLAYLIST_COVER_SIZE),
         )
     }
 
@@ -203,13 +208,19 @@ object YouTubeMusicParser {
         return null
     }
 
-    fun upscaleThumbnailUrl(url: String?): String? {
+    /** Raises a Google image URL to at least [size] px. Never lowers it: a 1200 px playlist cover stays 1200. */
+    fun upscaleThumbnailUrl(url: String?, size: Int = TRACK_THUMBNAIL_SIZE): String? {
         if (url.isNullOrBlank()) return url
         val clean = if (url.startsWith("//")) "https:$url" else url
         return when {
             "googleusercontent.com" in clean || "ggpht.com" in clean ->
-                clean.replace(Regex("([/=])s\\d+.*$")) { "${it.groupValues[1]}s544-c-k-c0x00ffffff-no-rj" }
-                    .replace(Regex("([/=])w\\d+-h\\d+[^&#]*$")) { "${it.groupValues[1]}w544-h544-l90-rj" }
+                clean.replace(SQUARE_SIZE) { match ->
+                    if (match.groupValues[2].toInt() >= size) match.value
+                    else "${match.groupValues[1]}s$size-c-k-c0x00ffffff-no-rj"
+                }.replace(WIDTH_HEIGHT_SIZE) { match ->
+                    if (match.groupValues[2].toInt() >= size) match.value
+                    else "${match.groupValues[1]}w$size-h$size-l90-rj"
+                }
             "i.ytimg.com/vi/" in clean ->
                 clean.replace(Regex("/(default|mqdefault)\\.jpg"), "/hqdefault.jpg")
             else -> clean
@@ -311,10 +322,21 @@ fun JsonElement.findPlaylistContinuationToken(): String? {
 fun JsonElement.allRunTexts(): List<String> =
     findStrings("text").map(String::trim).filter(String::isNotBlank)
 
-fun JsonElement.findThumbnail(): String? =
-    YouTubeMusicParser.upscaleThumbnailUrl(
-        findStrings("url").firstOrNull { "ytimg.com" in it || "googleusercontent.com" in it }
-    )
+/** The largest listed thumbnail, raised to at least [size] px; thumbnail lists run smallest first. */
+fun JsonElement.findThumbnail(size: Int = YouTubeMusicParser.TRACK_THUMBNAIL_SIZE): String? {
+    var best: String? = null
+    var bestWidth = -1
+    walkObjects { node ->
+        val url = node["url"].stringValue() ?: return@walkObjects
+        if ("ytimg.com" !in url && "googleusercontent.com" !in url) return@walkObjects
+        val width = node["width"].stringValue()?.toIntOrNull() ?: 0
+        if (width > bestWidth) {
+            best = url
+            bestWidth = width
+        }
+    }
+    return YouTubeMusicParser.upscaleThumbnailUrl(best, size)
+}
 
 fun JsonElement.albumTitle(): String? {
     var album: String? = null

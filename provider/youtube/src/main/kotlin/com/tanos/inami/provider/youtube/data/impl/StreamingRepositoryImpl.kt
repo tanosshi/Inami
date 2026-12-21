@@ -14,6 +14,8 @@ import com.tanos.inami.data.SoulseekRepository
 import com.tanos.inami.data.SoulseekPeerStreamHandle
 import com.tanos.inami.data.SoulseekStreamEngine
 import com.tanos.inami.data.StreamingRepository
+import com.tanos.inami.data.SongSearchUnavailableException
+import com.tanos.inami.network.health.ProviderCircuitOpenException
 import com.tanos.inami.provider.youtube.data.internal.HedgedTask
 import com.tanos.inami.provider.youtube.data.internal.AlbumCatalogLookup
 import com.tanos.inami.provider.youtube.data.internal.ItunesLookup
@@ -199,20 +201,46 @@ internal class StreamingRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun searchSongs(query: String, limit: Int): List<RemoteTrack> {
-        if (query.isBlank()) return emptyList()
+    override suspend fun searchSongs(query: String, limit: Int): List<RemoteTrack> =
+        searchSongsResult(query, limit).getOrDefault(emptyList())
+
+    override suspend fun searchSongsResult(query: String, limit: Int): Result<List<RemoteTrack>> {
+        if (query.isBlank()) return Result.success(emptyList())
         val settings = settingsRepository.observeSettings().first()
-        if (!settings.streamingEnabled || settings.networking.isOffline) return emptyList()
-        val extractor = extractorByBackend[StreamSource.NEWPIPE] ?: return emptyList()
+        if (!settings.streamingEnabled || settings.networking.isOffline) {
+            return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
+        }
+        val extractor = extractorByBackend[StreamSource.NEWPIPE] ?: return Result.success(emptyList())
         return try {
-            withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
-                .orEmpty()
-                .map { it.withNormalizedDisplay() }
+            val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.searchSongs(query, limit) }
+                ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
+            Result.success(found.map { it.withNormalizedDisplay() })
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            Log.w(TAG, "Song search failed for \"$query\"", error)
-            emptyList()
+            Log.w(TAG, "Song search failed for \"$query\": $error")
+            val retryAt = (error as? ProviderCircuitOpenException)?.cooldownUntilMillis
+            Result.failure(SongSearchUnavailableException(retryAt, error))
+        }
+    }
+
+    override suspend fun searchVideosResult(query: String, limit: Int): Result<List<RemoteTrack>> {
+        if (query.isBlank()) return Result.success(emptyList())
+        val settings = settingsRepository.observeSettings().first()
+        if (!settings.streamingEnabled || settings.networking.isOffline) {
+            return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
+        }
+        val extractor = extractorByBackend[StreamSource.NEWPIPE] ?: return Result.success(emptyList())
+        return try {
+            val found = withTimeoutOrNull(SEARCH_BACKEND_TIMEOUT_MS) { extractor.search(query, limit) }
+                ?: return Result.failure(SongSearchUnavailableException(retryAtMillis = null))
+            Result.success(SearchPipeline.cleanVideoRows(query, found))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "Video search failed for \"$query\": $error")
+            val retryAt = (error as? ProviderCircuitOpenException)?.cooldownUntilMillis
+            Result.failure(SongSearchUnavailableException(retryAt, error))
         }
     }
 

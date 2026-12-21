@@ -5,6 +5,7 @@ import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.SpotifyPlaylistSnapshot
+import com.tanos.inami.model.SpotifyPlaylistSummary
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,7 +31,7 @@ import okhttp3.Request
  * own embed pages. No Spotify account or API key is involved.
  */
 @Singleton
-internal class SpotifyPlaylistSourceImpl @Inject constructor(
+class SpotifyPlaylistSourceImpl @Inject constructor(
     private val httpClient: OkHttpClient,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : SpotifyPlaylistSource {
@@ -42,6 +43,30 @@ internal class SpotifyPlaylistSourceImpl @Inject constructor(
         withContext(ioDispatcher) {
             try {
                 Result.success(read(playlistId))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                Result.failure(error)
+            }
+        }
+
+    override suspend fun readPlaylistSummary(playlistId: String): Result<SpotifyPlaylistSummary> =
+        withContext(ioDispatcher) {
+            try {
+                require(PLAYLIST_ID.matches(playlistId)) { "That link is not a Spotify playlist link." }
+                val entity = embedEntity("playlist", playlistId)
+                val header = listing(playlistId, SPCLIENT_HEADER_QUERY)
+                Result.success(
+                    SpotifyPlaylistSummary(
+                        id = playlistId,
+                        title = entity.string("name") ?: entity.string("title") ?: "Spotify playlist",
+                        owner = entity.string("subtitle")?.takeIf(String::isNotBlank),
+                        description = header?.obj("attributes")?.string("description")?.plainDescription(),
+                        coverUrl = coverUrl(entity),
+                        totalTracks = header?.long("length")?.toInt()
+                            ?: entity.array("trackList")?.size?.takeIf { it < EMBED_TRACK_LIMIT },
+                    ),
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
@@ -150,11 +175,11 @@ internal class SpotifyPlaylistSourceImpl @Inject constructor(
         return entity
     }
 
-    private suspend fun listing(playlistId: String): JsonObject? {
+    private suspend fun listing(playlistId: String, query: String = ""): JsonObject? {
         for (attempt in 0..1) {
             val token = token(playlistId) ?: return null
             val body = try {
-                get(SPCLIENT_URL.format(playlistId), bearer = token, accept = JSON_ACCEPT)
+                get(SPCLIENT_URL.format(playlistId) + query, bearer = token, accept = JSON_ACCEPT)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (refused: SpotifyImportException) {
@@ -235,12 +260,17 @@ internal class SpotifyPlaylistSourceImpl @Inject constructor(
         else -> "Spotify answered HTTP $code. Try again in a moment."
     }
 
-    private fun coverUrl(entity: JsonObject): String? {
-        val sources = entity.obj("coverArt")?.array("sources").orEmpty()
-        sources.lastOrNull()?.asObject()?.string("url")?.let { return it }
-        return entity.obj("visualIdentity")?.array("image").orEmpty()
-            .lastOrNull()?.asObject()?.string("url")
-    }
+    /** The largest cover Spotify lists. The embed orders sources 640, 300, 60, so taking the last gave 60 px. */
+    private fun coverUrl(entity: JsonObject): String? =
+        largestImageUrl(entity.obj("coverArt")?.array("sources"))
+            ?: largestImageUrl(entity.obj("visualIdentity")?.array("image"))
+
+    private fun largestImageUrl(images: JsonArray?): String? =
+        images.orEmpty()
+            .mapNotNull { it.asObject() }
+            .filter { it.string("url") != null }
+            .maxByOrNull { maxOf(it.long("width") ?: 0L, it.long("maxWidth") ?: 0L) }
+            ?.string("url")
 
     private companion object {
         const val EMBED_TRACK_LIMIT = 100
@@ -251,6 +281,7 @@ internal class SpotifyPlaylistSourceImpl @Inject constructor(
         const val UNAVAILABLE_MESSAGE = "This Spotify playlist is not public or no longer exists."
         const val EMBED_URL = "https://open.spotify.com/embed/%s/%s"
         const val SPCLIENT_URL = "https://spclient.wg.spotify.com/playlist/v2/playlist/%s"
+        const val SPCLIENT_HEADER_QUERY = "?decorate=attributes,length&from=0&length=0"
         const val HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
         const val JSON_ACCEPT = "application/json"
         const val USER_AGENT =
@@ -284,3 +315,19 @@ private fun JsonObject.bool(key: String): Boolean? =
     (this[key] as? JsonPrimitive)?.content?.toBooleanStrictOrNull()
 
 private fun kotlinx.serialization.json.JsonElement.asObject(): JsonObject? = this as? JsonObject
+
+private val HTML_TAG = Regex("<[^>]+>")
+private val NUMERIC_ENTITY = Regex("&#(x?)([0-9A-Fa-f]+);")
+private val NAMED_ENTITIES = mapOf("&amp;" to "&", "&lt;" to "<", "&gt;" to ">", "&quot;" to "\"", "&apos;" to "'", "&nbsp;" to " ")
+
+/** Spotify descriptions carry inline anchors and HTML entities; previews need plain text. */
+internal fun String.plainDescription(): String? {
+    val decoded = NUMERIC_ENTITY.replace(replace(HTML_TAG, "")) { match ->
+        val radix = if (match.groupValues[1].isEmpty()) 10 else 16
+        match.groupValues[2].toIntOrNull(radix)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: match.value
+    }
+    return NAMED_ENTITIES.entries.fold(decoded) { text, (entity, char) -> text.replace(entity, char) }
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .takeIf { it.isNotEmpty() }
+}

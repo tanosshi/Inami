@@ -46,8 +46,9 @@ import androidx.room.TypeConverters
         EqualizerAssignmentEntity::class,
         LastFmSongLinkEntity::class,
         StreamUrlCacheEntity::class,
+        SpotifyPlaylistLinkEntity::class,
     ],
-    version = 58,
+    version = 59,
     autoMigrations = [
         AutoMigration(from = 25, to = 26),
         AutoMigration(from = 26, to = 27),
@@ -77,6 +78,7 @@ import androidx.room.TypeConverters
         AutoMigration(from = 52, to = 53, spec = DensityRecalibrationMigration::class),
         AutoMigration(from = 55, to = 56),
         AutoMigration(from = 56, to = 57),
+        AutoMigration(from = 58, to = 59),
     ],
     exportSchema = true,
 )

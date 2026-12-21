@@ -148,6 +148,9 @@ class SwitchingPlaylistRepository(private val active: StateFlow<InamiBackendServ
     override fun observeResolvedOnlineTracks(playlistId: Long) = active.follow { it.playlists.observeResolvedOnlineTracks(playlistId) }
     override suspend fun addResolvedOnlineTracks(playlistId: Long, tracks: List<RemoteTrack>) = current.addResolvedOnlineTracks(playlistId, tracks)
     override suspend fun clearResolvedOnlineTracks(playlistId: Long) = current.clearResolvedOnlineTracks(playlistId)
+    override suspend fun spotifyPlaylistLink(spotifyPlaylistId: String) = current.spotifyPlaylistLink(spotifyPlaylistId)
+    override fun observeSpotifyPlaylistLink(localPlaylistId: Long) = active.follow { it.playlists.observeSpotifyPlaylistLink(localPlaylistId) }
+    override suspend fun saveSpotifyPlaylistLink(link: com.tanos.inami.model.SpotifyPlaylistLink) = current.saveSpotifyPlaylistLink(link)
     override suspend fun replaceOnlineTrackWithLocal(playlistId: Long, remoteTrackId: String, localSongId: Long) =
         current.replaceOnlineTrackWithLocal(playlistId, remoteTrackId, localSongId)
     override suspend fun replacePendingCrossSyncDownload(playlistId: Long, remoteTrackId: String, localSongId: Long, downloadId: String) =
