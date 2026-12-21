@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.data.PlaylistRowId
 import com.tanos.inami.designsystem.artwork.PlaylistCollage
 import com.tanos.inami.data.CrossSyncPlaylistLink
 import com.tanos.inami.data.PendingCrossSyncState
@@ -111,6 +112,21 @@ internal fun planPlaylistRows(
     }
     if (firstAnchor == null) rows += leadingOwn
     return PlaylistRowPlan(rows, songs)
+}
+
+internal val PlaylistDisplayRow.rowId: PlaylistRowId
+    get() = if (this is PlaylistDisplayRow.Local) PlaylistRowId(songId = song.id) else PlaylistRowId(trackId = trackId)
+
+internal fun PlaylistDetailState.withRowMoved(from: Int, to: Int): PlaylistDetailState {
+    if (from !in rows.indices || to !in rows.indices) return this
+    val moved = rows.toMutableList().apply { add(to, removeAt(from)) }
+    var index = 0
+    val numbered = moved.map { if (it is PlaylistDisplayRow.Local) it.copy(localIndex = index++) else it }
+    return copy(
+        rows = numbered,
+        tracks = numbered.mapNotNull { (it as? PlaylistDisplayRow.Local)?.song },
+        isReordering = true,
+    )
 }
 
 /** Puts a dragged order of the shown songs back into the stored order, which also holds songs that aren't shown. */

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.model.CrossSyncTrigger
 import kotlinx.coroutines.CoroutineDispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.Dispatcher
@@ -160,6 +161,14 @@ class PlaylistViewModel @Inject constructor(
         playlistRepository.observeCrossSyncLinks()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val onlineCopies: StateFlow<Map<Long, String>> =
+        playlistRepository.observeOnlineCopies()
+            .catch { emit(emptyMap()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    private val _onlineChoice = MutableStateFlow(OnlinePlaylistChoiceUi())
+    val onlineChoice: StateFlow<OnlinePlaylistChoiceUi> = _onlineChoice.asStateFlow()
+
     private val _detail = MutableStateFlow(PlaylistDetailState())
     val detail: StateFlow<PlaylistDetailState> = _detail.asStateFlow()
 
@@ -225,6 +234,27 @@ class PlaylistViewModel @Inject constructor(
         }
     }
 
+    fun resetOnlineChoice() = _onlineChoice.update { if (it.running == null) OnlinePlaylistChoiceUi() else it }
+
+    fun decideOnlinePlaylist(
+        playlist: YouTubeMusicPlaylist,
+        decision: OnlinePlaylistDecision,
+        onDecided: (localPlaylistId: Long) -> Unit,
+    ) {
+        if (_onlineChoice.value.running != null) return
+        _onlineChoice.value = OnlinePlaylistChoiceUi(running = decision)
+        viewModelScope.launch {
+            val result = when (decision) {
+                OnlinePlaylistDecision.SYNC -> offlineController.keepSynced(playlist)
+                OnlinePlaylistDecision.COPY -> offlineController.makeLocalCopy(playlist)
+            }
+            _onlineChoice.value = OnlinePlaylistChoiceUi(
+                error = result.exceptionOrNull()?.let { it.userMessage ?: "Couldn't load this playlist from YouTube Music. Try again." },
+            )
+            result.onSuccess(onDecided)
+        }
+    }
+
     fun refreshYouTubeMusic(onComplete: () -> Unit = {}) {
         viewModelScope.launch {
             youtubeMusicRepository.refreshLibrary()
@@ -238,7 +268,7 @@ class PlaylistViewModel @Inject constructor(
                 coroutineScope {
                     launch { youtubeMusicRepository.refreshLibrary() }
                     launch { libraryRepository.rescan() }
-                    launch { if (settings.value.streamingEnabled) refreshLinkedOnlinePlaylists() }
+                    launch { if (settings.value.streamingEnabled) refreshLinkedOnlinePlaylists(asked = true) }
                 }
             } finally {
                 onComplete()
@@ -251,22 +281,25 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             if (!settings.first().streamingEnabled) return@launch
             if (!linkedOnlineRefreshStarted.compareAndSet(false, true)) return@launch
-            refreshLinkedOnlinePlaylists()
+            refreshLinkedOnlinePlaylists(asked = false)
         }
     }
 
-    private suspend fun refreshLinkedOnlinePlaylists() {
-        playlistRepository.crossSyncLinks().forEach { link ->
-            if (link.keepsOffline && !link.autoLinked) {
-                crossSyncRepository.syncInBackground(link.localPlaylistId)
-            } else {
-                syncYouTubeMusicPlaylistItems(
-                    playlistId = link.localPlaylistId,
-                    remotePlaylistId = link.remotePlaylistId,
-                    firstLoad = link.lastSyncedAtSec == null,
-                    prefetch = false,
-                )
-            }
+    private suspend fun refreshLinkedOnlinePlaylists(asked: Boolean) {
+        val links = playlistRepository.crossSyncLinks()
+        val current = settings.value
+        val syncs = current.crossSyncEnabled && (asked || current.crossSyncTrigger != CrossSyncTrigger.MANUAL)
+        if (syncs && links.any { !it.autoLinked }) {
+            if (asked) crossSyncRepository.syncYouTubeMusic() else crossSyncRepository.syncInBackground()
+        }
+        links.filter { it.autoLinked || !syncs }.forEach { link ->
+            syncYouTubeMusicPlaylistItems(
+                playlistId = link.localPlaylistId,
+                remotePlaylistId = link.remotePlaylistId,
+                firstLoad = link.lastSyncedAtSec == null,
+                preferCache = link.autoLinked,
+                prefetch = false,
+            )
         }
     }
 
@@ -447,6 +480,7 @@ class PlaylistViewModel @Inject constructor(
                         missingTrackPolicy = hidden?.missingTrackPolicy ?: CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                         autoLinked = false,
                         followOnly = true,
+                        fromYouTubeMusic = true,
                     )
                     // No playlist art: leave the cover empty so it follows the linked songs as they change.
                     playlistRepository.setPlaylistCover(localPlaylistId, playlist.thumbnailUrl)
@@ -589,7 +623,7 @@ class PlaylistViewModel @Inject constructor(
                 when {
                     link == null -> Unit
                     // The user's own playlist stays, with its songs; only the online one is gone.
-                    !link.autoLinked && !link.autoDownloadCopy ->
+                    !link.fromYouTubeMusic ->
                         playlistRepository.unlinkYouTubeMusicPlaylist(link.localPlaylistId)
                     else -> discardLocalPlaylist(link.localPlaylistId)
                 }
@@ -598,6 +632,7 @@ class PlaylistViewModel @Inject constructor(
             }.onFailure { error ->
                 _importState.value = PlaylistImportState.Error(
                     error.userMessage ?: "Could not delete this YouTube Music playlist.",
+                    title = "Couldn't delete",
                 )
             }
         }
@@ -946,6 +981,7 @@ class PlaylistViewModel @Inject constructor(
                     missingTrackPolicy = existing?.missingTrackPolicy ?: CrossSyncMissingTrackPolicy.SHOW_ONLINE,
                     autoLinked = false,
                     followOnly = true,
+                    fromYouTubeMusic = true,
                 )
             }
             if (existing?.autoLinked == true) playlistRepository.renamePlaylist(localPlaylistId, metadata.title)
@@ -1351,9 +1387,21 @@ class PlaylistViewModel @Inject constructor(
         viewModelScope.launch { playlistRepository.renamePlaylist(playlistId, name.trim()) }
     }
 
-    fun deletePlaylist(playlistId: Long) {
+    /** A synced playlist that came from YouTube Music is one playlist, so it goes there too. */
+    fun deletePlaylist(playlistId: Long, onDeleted: () -> Unit = {}) {
         viewModelScope.launch {
+            val link = playlistRepository.crossSyncLinks().firstOrNull { it.localPlaylistId == playlistId }
+            if (link != null && link.fromYouTubeMusic && link.editsOnline) {
+                youtubeMusicRepository.deletePlaylist(link.remotePlaylistId).onFailure { error ->
+                    val message = (error.userMessage ?: "Couldn't delete this playlist on YouTube Music.") +
+                        " Nothing was removed. To delete it only here, stop its sync first."
+                    _notices.tryEmit(message)
+                    _importState.value = PlaylistImportState.Error(message, title = "Couldn't delete")
+                    return@launch
+                }
+            }
             discardLocalPlaylist(playlistId)
+            onDeleted()
         }
     }
 
@@ -1633,7 +1681,7 @@ class PlaylistViewModel @Inject constructor(
                 .collect { update ->
                     updateDetailIfCurrent(playlistId) { state ->
                         // A drag owns the order until it is saved.
-                        if (state.isReordering) state.copy(playlist = update.playlist, crossSyncLink = update.crossSyncLink)
+                        if (state.isReordering && update.movesRows == state.movesRows) state.copy(playlist = update.playlist, crossSyncLink = update.crossSyncLink)
                         else update.applyTo(state)
                     }
                     pruneAddedRecommendations(update.onlineTracks)
@@ -1801,6 +1849,8 @@ class PlaylistViewModel @Inject constructor(
                 playlistId = playlistId,
                 remotePlaylistId = link.remotePlaylistId,
                 firstLoad = link.lastSyncedAtSec == null,
+                // An old copy would undo what changed since on either side.
+                preferCache = link.autoLinked,
             )
                 .onFailure {
                     linkedPlaylistRefreshes.remove(playlistId)
@@ -1867,6 +1917,10 @@ class PlaylistViewModel @Inject constructor(
 
     fun moveTrack(fromIndex: Int, toIndex: Int) {
         val state = _detail.value
+        if (state.movesRows) {
+            _detail.value = state.withRowMoved(fromIndex, toIndex)
+            return
+        }
         val list = state.tracks.toMutableList()
         if (fromIndex !in list.indices || toIndex !in list.indices) return
         list.add(toIndex, list.removeAt(fromIndex))
@@ -1881,9 +1935,13 @@ class PlaylistViewModel @Inject constructor(
     fun commitReorder() {
         val state = _detail.value
         val playlistId = state.playlistId ?: return
-        val order = mergeReorder(state.memberIds, state.tracks.map { it.id })
+        if (!state.isReordering) return
         viewModelScope.launch {
-            playlistRepository.reorder(playlistId, order)
+            if (state.movesRows) {
+                playlistRepository.reorderRows(playlistId, state.rows.map { it.rowId })
+            } else {
+                playlistRepository.reorder(playlistId, mergeReorder(state.memberIds, state.tracks.map { it.id }))
+            }
             _detail.value = _detail.value.copy(isReordering = false)
         }
     }
@@ -1985,7 +2043,10 @@ data class PlaylistDetailState(
     val unavailableSongIds: Set<Long> = emptySet(),
     val recoveries: Map<Long, MissingSongRecoveryState> = emptyMap(),
     val refreshing: Boolean = false,
-)
+) {
+    /** The order goes online, so files and online songs move alike. */
+    val movesRows: Boolean get() = crossSyncLink?.editsOnline == true
+}
 
 data class PendingPlaylistTrackItem(
     val pending: PendingPlaylistTrack,
@@ -2046,7 +2107,7 @@ sealed interface PlaylistImportState {
     data object Idle : PlaylistImportState
     data object Importing : PlaylistImportState
     data class Complete(val playlistId: Long, val playlistName: String, val log: PlaylistImportLog) : PlaylistImportState
-    data class Error(val message: String) : PlaylistImportState
+    data class Error(val message: String, val title: String = "Import failed") : PlaylistImportState
 }
 
 /** The playlist's own page lists another cover than the account's list, so the one already on screen stays. */

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -19,6 +20,8 @@ class ReorderState internal constructor(
     val listState: LazyListState,
     private val onMove: (from: Int, to: Int) -> Unit,
     private val onDrop: () -> Unit,
+    private val leadingItems: Int,
+    private val movableCount: () -> Int,
     private val haptic: InamiHapticFeedback,
 ) {
     internal var draggingIndex by mutableStateOf<Int?>(null)
@@ -39,12 +42,12 @@ class ReorderState internal constructor(
     internal fun onDrag(deltaY: Float) {
         val current = draggingIndex ?: return
         dragOffsetY += deltaY
-        val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current } ?: return
+        val itemInfo = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == current + leadingItems } ?: return
         val itemHeight = itemInfo.size.takeIf { it > 0 } ?: return
         val steps = (dragOffsetY / itemHeight).roundToInt()
         if (steps != 0) {
             val target = (current + steps)
-                .coerceIn(0, listState.layoutInfo.totalItemsCount - 1)
+                .coerceIn(0, (movableCount() - 1).coerceAtLeast(0))
             if (target != current) {
                 haptic.microDialPrecision()
                 onMove(current, target)
@@ -64,20 +67,29 @@ class ReorderState internal constructor(
     }
 }
 
+/** [leadingItems] is how many list items come before the first movable row, of which there are [movableCount]. */
 @Composable
 fun rememberReorderState(
     onMove: (from: Int, to: Int) -> Unit,
     onDrop: () -> Unit,
+    leadingItems: Int,
+    movableCount: Int,
     listState: LazyListState = rememberLazyListState(),
 ): ReorderState {
     val haptic = LocalHapticController.current
-    return remember(listState, haptic) { ReorderState(listState, onMove, onDrop, haptic) }
+    val currentCount by rememberUpdatedState(movableCount)
+    return remember(listState, haptic) {
+        ReorderState(listState, onMove, onDrop, leadingItems, { currentCount }, haptic)
+    }
 }
 
-fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier =
-    this.pointerInput(index) {
+/** The row keeps its drag while it moves, so [index] may change under the finger. */
+@Composable
+fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier {
+    val currentIndex by rememberUpdatedState(index)
+    return pointerInput(state) {
         detectDragGesturesAfterLongPress(
-            onDragStart = { state.onDragStart(index) },
+            onDragStart = { state.onDragStart(currentIndex) },
             onDrag = { change, dragAmount ->
                 change.consume()
                 state.onDrag(dragAmount.y)
@@ -86,3 +98,4 @@ fun Modifier.reorderHandle(state: ReorderState, index: Int): Modifier =
             onDragCancel = { state.onDragEnd() },
         )
     }
+}

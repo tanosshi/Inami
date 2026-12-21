@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.data.YouTubeMusicConnection
+import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.designsystem.util.keyedUniquely
 import com.tanos.inami.data.PlaylistOfflineController
 import kotlinx.coroutines.flow.emptyFlow
@@ -254,8 +256,7 @@ fun PlaylistBuilderScreen(
         onPlayAllOverride = { viewModel.playMixed() }.takeIf { mixed },
         onShuffleAllOverride = { viewModel.playMixed(shuffled = true) }.takeIf { mixed },
         onDeletePlaylist = {
-            viewModel.deletePlaylist(playlistId)
-            onNavigateUp()
+            viewModel.deletePlaylist(playlistId, onNavigateUp)
         },
         onOnlineTrackClick = viewModel::playYouTubeMusicTrack,
         onRetryPendingTrack = viewModel::retryPendingCrossSyncTrack,
@@ -311,6 +312,7 @@ fun OnlinePlaylistScreen(
     title: String,
     thumbnailUrl: String?,
     onNavigateUp: () -> Unit,
+    onOpenPlaylist: (Long) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenOnlineArtist: (String) -> Unit = {},
@@ -335,6 +337,13 @@ fun OnlinePlaylistScreen(
     val downloadsAvailable = LocalProviders.current.supports(ProviderCapability.DOWNLOAD)
     val hiddenBars by viewModel.hiddenDownloadBars.collectAsStateWithLifecycle()
     val barKey = PlaylistOfflineController.barKey(playlistId = -1L, remotePlaylistId = playlistId)
+    val onlineCopies by viewModel.onlineCopies.collectAsStateWithLifecycle()
+    val choice by viewModel.onlineChoice.collectAsStateWithLifecycle()
+    val connection by viewModel.youtubeMusicConnection.collectAsStateWithLifecycle()
+    val library = (connection as? YouTubeMusicConnection.Connected)?.library
+    LaunchedEffect(playlistId) { viewModel.resetOnlineChoice() }
+    val undecided = ytm.isAccountLibraryPlaylist && copy.link?.synced != true &&
+        onlineCopies.values.none { it.removePrefix("VL") == playlistId.removePrefix("VL") }
     val detail = remember(ytm, copy, playlistId, title, thumbnailUrl) {
         val rows = ytm.tracks.map { track ->
             copy.pending[track.sourceId]?.takeIf { track.sourceId !in copy.songs }?.let { PlaylistDisplayRow.Pending(it) }
@@ -427,6 +436,22 @@ fun OnlinePlaylistScreen(
         isOnlineOnly = true,
         onPlayAllOverride = viewModel::playYouTubeMusicAll,
         onShuffleAllOverride = viewModel::playYouTubeMusicShuffled,
+        choice = if (undecided) {
+            { enabled ->
+                OnlinePlaylistChoice(
+                    ui = choice,
+                    followOnly = library?.canOnlyFollow(playlistId) == true,
+                    syncOn = appSettings.crossSyncEnabled,
+                    onDecide = { decision ->
+                        ytm.playlist?.let { viewModel.decideOnlinePlaylist(it, decision, onOpenPlaylist) }
+                    },
+                    enabled = enabled,
+                    modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
+                )
+            }
+        } else {
+            null
+        },
         onlinePlaylistCanDelete = ytm.isAccountLibraryPlaylist,
         onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
         onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
@@ -456,6 +481,7 @@ internal data class SongSheetActions(
 
 @Composable
 private fun PlaylistBuilderContent(
+    choice: (@Composable (enabled: Boolean) -> Unit)? = null,
     detail: PlaylistDetailState,
     contentPadding: PaddingValues = PaddingValues(),
     showCovers: Boolean,
@@ -711,6 +737,9 @@ private fun PlaylistBuilderContent(
                 pendingTracks = detail.pendingTracks,
                 offline = detail.offline,
                 offlineActions = offlineActions,
+                choice = choice,
+                fromYouTubeMusic = isOnlineOnly || detail.crossSyncLink?.let { it.synced && it.fromYouTubeMusic } == true,
+                movesRows = detail.movesRows,
                 onlineError = detail.onlineError,
                 recommendations = recommendations,
                 onRecommendationPlay = onPlayRecommendation,
@@ -1156,6 +1185,8 @@ private fun PlaylistBuilderContent(
                 Text(
                     if (isOnlineOnly && onOpenCrossSync != null) {
                         "This deletes the playlist on YouTube Music for good. Your playlist on this phone stays, with its songs."
+                    } else if (detail.crossSyncLink?.let { it.fromYouTubeMusic && it.editsOnline } == true) {
+                        "This deletes the playlist here and on YouTube Music for good. Downloaded songs stay in your library."
                     } else if (isOnlineOnly) {
                         "This YouTube Music playlist will be permanently deleted. Downloaded songs stay in your library."
                     } else {
@@ -1239,6 +1270,9 @@ private fun PlaylistTrackList(
     onRecommendationsRefresh: () -> Unit = {},
     onDismissRecommendationMessage: () -> Unit = {},
     onlineLoading: Boolean,
+    choice: (@Composable (enabled: Boolean) -> Unit)? = null,
+    fromYouTubeMusic: Boolean = false,
+    movesRows: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     onPlay: () -> Unit,
     onShuffle: () -> Unit,
@@ -1282,8 +1316,13 @@ private fun PlaylistTrackList(
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val reorderState = rememberReorderState(onMove = onMove, onDrop = onDrop)
     val songsLead = remember(rows, tracks.size) { rows.songsLead(tracks.size) }
+    val reorderState = rememberReorderState(
+        onMove = onMove,
+        onDrop = onDrop,
+        leadingItems = 1,
+        movableCount = if (movesRows) rows.size else tracks.size,
+    )
     val fastScrollKeys = remember(rows) { rows.map { it.key } }
     val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
@@ -1331,6 +1370,8 @@ private fun PlaylistTrackList(
                 fastScrollDragging = isFastScrollbarDragging,
                 offline = offline,
                 offlineActions = offlineActions,
+                choice = choice,
+                fromYouTubeMusic = fromYouTubeMusic,
                 onPlay = onPlay,
                 onShuffle = onShuffle,
                 onAddMusic = onAddMusic,
@@ -1386,9 +1427,22 @@ private fun PlaylistTrackList(
             } else {
                 SelectionRun.NONE
             }
+            val moveIndex = when {
+                movesRows -> index
+                row is PlaylistDisplayRow.Local && songsLead -> row.localIndex
+                else -> null
+            }
+            val dragging = moveIndex != null && reorderState.isDragging(moveIndex)
+            val moving = if (moveIndex == null) {
+                Modifier
+            } else {
+                Modifier
+                    .offset { IntOffset(0, reorderState.offsetFor(moveIndex).roundToInt()) }
+                    .zIndex(if (dragging) 1f else 0f)
+            }
+            val handle = if (moveIndex != null && !selectionActive) Modifier.reorderHandle(reorderState, moveIndex) else Modifier
             when (row) {
                 is PlaylistDisplayRow.Local -> {
-                    val dragging = songsLead && reorderState.isDragging(row.localIndex)
                     PlaylistTrackRow(
                         index = index,
                         song = row.song,
@@ -1403,20 +1457,8 @@ private fun PlaylistTrackList(
                             if (selectionActive) onToggleSongSelection(row.song.id) else onSongClick(row.song.id)
                         },
                         onOptions = { onSongOptions(row.song) },
-                        reorderModifier = if (!selectionActive && songsLead) {
-                            Modifier.reorderHandle(reorderState, row.localIndex)
-                        } else {
-                            Modifier
-                        },
-                        modifier = Modifier
-                            .offset {
-                                IntOffset(
-                                    0,
-                                    if (songsLead) reorderState.offsetFor(row.localIndex).roundToInt() else 0,
-                                )
-                            }
-                            .zIndex(if (dragging) 1f else 0f)
-                            .testTag("playlist_track_${row.localIndex}"),
+                        reorderModifier = handle,
+                        modifier = moving.testTag("playlist_track_${row.localIndex}"),
                     )
                 }
                 is PlaylistDisplayRow.Pending -> {
@@ -1438,7 +1480,8 @@ private fun PlaylistTrackList(
                         },
                         onOptions = { onPendingOptions(row.item) },
                         onRetry = { onRetryPendingTrack(row.item) },
-                        modifier = Modifier.testTag("pending_track_$downloadId"),
+                        reorderModifier = handle,
+                        modifier = moving.testTag("pending_track_$downloadId"),
                     )
                 }
                 is PlaylistDisplayRow.Online -> OnlineTrackRow(
@@ -1453,6 +1496,8 @@ private fun PlaylistTrackList(
                         if (selectionActive) onToggleOnlineTrackSelection(row.track.sourceId) else onOnlineTrackClick(row.track)
                     },
                     onOptions = { onOnlineOptions(row.track) },
+                    reorderModifier = handle,
+                    modifier = moving,
                 )
             }
         }
@@ -1475,6 +1520,8 @@ private fun PlaylistTrackList(
 
 @Composable
 private fun PlaylistHeader(
+    choice: (@Composable (enabled: Boolean) -> Unit)?,
+    fromYouTubeMusic: Boolean,
     playlist: Playlist,
     artworkModel: String?,
     tracks: List<Song>,
@@ -1522,7 +1569,7 @@ private fun PlaylistHeader(
         onlineInLibrary = onlinePlaylistInLibrary,
         onlineLibraryUpdating = onlinePlaylistLibraryUpdating,
         owner = spotifyLink?.owner,
-        sourceName = spotifyLink?.let { "Spotify" },
+        sourceName = if (spotifyLink != null) "Spotify" else "YouTube Music".takeIf { fromYouTubeMusic },
         sourceSongCount = spotifyLink?.totalSongs,
         sourceProgress = spotifySyncProgress,
     )
@@ -1538,6 +1585,7 @@ private fun PlaylistHeader(
     }
     Column {
         StyledPlaylistHeader(ui, actions)
+        choice?.invoke(!selectionActive)
         if (offline != null && offlineActions != null) {
             PlaylistOfflineBar(
                 ui = offline,
@@ -1908,6 +1956,7 @@ private fun OnlineTrackRow(
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
     selectionRun: SelectionRun = SelectionRun.NONE,
+    reorderModifier: Modifier = Modifier,
 ) {
     val corners = animateSelectionRunCorners(
         run = if (selected && selectionRun == SelectionRun.NONE) SelectionRun.SINGLE else selectionRun,
@@ -1988,7 +2037,7 @@ private fun OnlineTrackRow(
             )
         }
         InamiTooltip("Track options") {
-            IconButton(onClick = onOptions, shapes = IconButtonDefaults.shapes()) {
+            IconButton(onClick = onOptions, modifier = reorderModifier, shapes = IconButtonDefaults.shapes()) {
                 Icon(Icons.Filled.MoreVert, contentDescription = "Track options")
             }
         }

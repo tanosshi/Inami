@@ -56,6 +56,17 @@ class PlaylistRowsTest {
     }
 
     @Test
+    fun `files and online songs move alike in a synced playlist`() {
+        val plan = plan(members = listOf(1, 2), rows = listOf(online("a", 1), online("b"), online("c", 2)))
+        val moved = PlaylistDetailState(rows = plan.rows, tracks = plan.songs).withRowMoved(2, 0)
+        assertEquals(listOf("local_2", "local_1", "online_b"), moved.rows.map { it.key })
+        assertEquals(listOf(2L, 1L), moved.tracks.map { it.id })
+        assertEquals(listOf(0, 1), moved.rows.filterIsInstance<PlaylistDisplayRow.Local>().map { it.localIndex })
+        assertTrue(moved.isReordering)
+        assertEquals(moved, moved.withRowMoved(0, 9))
+    }
+
+    @Test
     fun `songs can be dragged only while they lead the list`() {
         assertTrue(plan(listOf(1, 2), rows = listOf(online("x", linked = false))).let { it.rows.songsLead(it.songs.size) })
         assertFalse(plan(listOf(1, 2), rows = listOf(online("a", 1), online("b"))).let { it.rows.songsLead(it.songs.size) })

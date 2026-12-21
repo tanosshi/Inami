@@ -62,6 +62,7 @@ internal fun playlistListEntries(
     playlists: List<Playlist>,
     links: List<CrossSyncPlaylistLink>,
     accountPlaylists: List<YouTubeMusicPlaylist>,
+    copies: Map<Long, String> = emptyMap(),
 ): PlaylistListEntries {
     // Opened online playlists and auto-download copies are listed once, as their online playlist.
     val listedOnline = links.filter { it.autoLinked || it.autoDownloadCopy }
@@ -76,9 +77,11 @@ internal fun playlistListEntries(
             thumbnailUrl = local.coverModel,
         )
     }
-    // A synced playlist is one playlist: it shows as the user's own, which has every song of the online one.
+    // A synced playlist is one playlist: it shows as this phone's, which has every song of the online one. The same
+    // goes for an online playlist the user took as a local copy.
     val shownAsLocal = links.filter { it !in listedOnline && it.localPlaylistId in playlistById }
         .mapTo(HashSet()) { it.remotePlaylistId.removePrefix("VL") }
+    copies.forEach { (localId, remoteId) -> if (localId in playlistById) shownAsLocal += remoteId.removePrefix("VL") }
     val online = (accountPlaylists + importedOnline)
         .distinctBy { it.id.removePrefix("VL") }
         .filterNot { it.id.removePrefix("VL") in shownAsLocal }

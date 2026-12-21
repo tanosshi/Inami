@@ -109,4 +109,12 @@ class BulkPlaylistImportTest {
         assertEquals(listOf(7L), entries.local.map(Playlist::id))
         assertEquals(emptyList<YouTubeMusicPlaylist>(), entries.online)
     }
+
+    @Test
+    fun `a local copy hides its online playlist until the copy is gone`() {
+        val account = listOf(YouTubeMusicPlaylist(id = "VLremote", title = "Mine"))
+        val copy = Playlist(id = 7, name = "Mine", createdAtSec = 1)
+        assertEquals(emptyList<YouTubeMusicPlaylist>(), playlistListEntries(listOf(copy), emptyList(), account, mapOf(7L to "remote")).online)
+        assertEquals(1, playlistListEntries(emptyList(), emptyList(), account, mapOf(7L to "remote")).online.size)
+    }
 }

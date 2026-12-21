@@ -246,6 +246,10 @@ fun InamiNavDisplay(
                     title = key.title,
                     thumbnailUrl = key.thumbnailUrl,
                     onNavigateUp = { onNavigateBack() },
+                    onOpenPlaylist = { id ->
+                        backStack.remove(key)
+                        backStack.add(PlaylistDetail(id))
+                    },
                     contentPadding = contentPadding,
                     onOpenCrossSync = { id -> backStack.add(PlaylistCrossSync(id)) },
                     onOpenSongPicker = { backStack.add(OnlinePlaylistSongPicker(key.playlistId, key.title)) },

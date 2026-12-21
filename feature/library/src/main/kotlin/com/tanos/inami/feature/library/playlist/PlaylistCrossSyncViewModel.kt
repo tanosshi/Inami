@@ -105,10 +105,14 @@ class PlaylistCrossSyncViewModel @Inject constructor(
 
     fun stopSyncing() {
         val id = playlistId.value ?: return
+        val single = uiState.value.link?.fromYouTubeMusic == true
         viewModelScope.launch {
             try {
                 withContext(NonCancellable) { playlistRepository.unlinkYouTubeMusicPlaylist(id) }
-                _messages.trySend("Stopped syncing. Both playlists keep their songs.")
+                _messages.trySend(
+                    if (single) "Stopped syncing. This is a normal playlist on this phone now."
+                    else "Stopped syncing. Both playlists keep their songs.",
+                )
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {

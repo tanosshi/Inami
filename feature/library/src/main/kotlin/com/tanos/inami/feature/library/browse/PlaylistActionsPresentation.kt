@@ -146,12 +146,16 @@ fun OnlinePlaylistActionsPresentation(
     onDelete: () -> Unit,
     asDropdown: Boolean = false,
     dropdownOffset: Offset = Offset.Zero,
+    onChooseKind: (() -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val closeAfter: (() -> Unit) -> Unit = { action -> action(); onDismiss() }
     val actions = buildList {
         if (policy.playback && policy.queueEditing) add(PlaylistActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) })
         download?.let { add(PlaylistActionItem(it.label, it.icon) { closeAfter(it.action) }) }
+        if (onChooseKind != null && policy.localFiles) {
+            add(PlaylistActionItem("Sync or make a copy", Icons.Filled.Sync) { closeAfter(onChooseKind) })
+        }
         if (crossSyncEnabled && policy.localFiles) {
             add(PlaylistActionItem("Playlist sync", Icons.Filled.Sync) { closeAfter(onCrossSync) })
         }

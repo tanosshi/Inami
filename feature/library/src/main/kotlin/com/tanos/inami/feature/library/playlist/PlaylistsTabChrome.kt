@@ -78,11 +78,12 @@ internal enum class PlaylistKind(val label: String) {
     ONLINE("YouTube Music"),
 }
 
-internal fun PlaylistListItem.kind(autoPlaylistIds: Set<Long>): PlaylistKind = when (this) {
+internal fun PlaylistListItem.kind(autoPlaylistIds: Set<Long>, youtubeMusicIds: Set<Long>): PlaylistKind = when (this) {
     is PlaylistListItem.Online -> PlaylistKind.ONLINE
     is PlaylistListItem.Local -> when {
         playlist.id in autoPlaylistIds -> PlaylistKind.AUTO
         playlist.isSmart -> PlaylistKind.SMART
+        playlist.id in youtubeMusicIds -> PlaylistKind.ONLINE
         else -> PlaylistKind.YOURS
     }
 }
@@ -164,6 +165,7 @@ internal fun LocalPlaylistListRow(
     playlist: Playlist,
     auto: Boolean,
     synced: Boolean,
+    fromYouTubeMusic: Boolean,
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
@@ -171,7 +173,7 @@ internal fun LocalPlaylistListRow(
     val count = playlist.songCountLabel()
     PlaylistListRow(
         title = playlist.name,
-        subtitle = playlist.artistSummary()?.let { "$count · $it" } ?: count,
+        subtitle = if (fromYouTubeMusic) "YouTube Music · $count" else playlist.artistSummary()?.let { "$count · $it" } ?: count,
         badge = when {
             auto -> Icons.Rounded.AutoAwesome
             playlist.isSmart -> Icons.Rounded.AutoMode

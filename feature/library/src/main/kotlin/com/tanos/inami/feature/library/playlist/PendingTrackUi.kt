@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.draw.clip
 import com.tanos.inami.designsystem.component.InamiSwitch
 import androidx.compose.material3.LoadingIndicator
@@ -96,6 +97,7 @@ internal fun PendingTrackRow(
     onOptions: () -> Unit,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    reorderModifier: Modifier = Modifier,
 ) {
     val track = item.pending.remoteTrack
     val stopped = item.isStopped
@@ -163,22 +165,24 @@ internal fun PendingTrackRow(
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        when (val state = item.downloadState) {
-            is DownloadState.Running -> CircularWavyProgressIndicator(
-                progress = { state.progress.coerceIn(0f, 1f) },
-                modifier = Modifier.padding(12.dp).size(24.dp),
-            )
-            DownloadState.Queued, is DownloadState.Completed -> LoadingIndicator(
-                modifier = Modifier.padding(12.dp).size(24.dp),
-            )
-            DownloadState.Paused -> Icon(
-                Icons.Rounded.Pause,
-                contentDescription = "Download paused",
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(12.dp).size(24.dp),
-            )
-            else -> IconButton(onClick = onRetry, shapes = IconButtonDefaults.shapes()) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Retry ${track.title}")
+        Box(reorderModifier) {
+            when (val state = item.downloadState) {
+                is DownloadState.Running -> CircularWavyProgressIndicator(
+                    progress = { state.progress.coerceIn(0f, 1f) },
+                    modifier = Modifier.padding(12.dp).size(24.dp),
+                )
+                DownloadState.Queued, is DownloadState.Completed -> LoadingIndicator(
+                    modifier = Modifier.padding(12.dp).size(24.dp),
+                )
+                DownloadState.Paused -> Icon(
+                    Icons.Rounded.Pause,
+                    contentDescription = "Download paused",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(12.dp).size(24.dp),
+                )
+                else -> IconButton(onClick = onRetry, shapes = IconButtonDefaults.shapes()) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Retry ${track.title}")
+                }
             }
         }
     }

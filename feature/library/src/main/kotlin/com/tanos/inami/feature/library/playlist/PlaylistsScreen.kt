@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.data.canOnlyFollow
 import com.tanos.inami.provider.ui.LocalProviders
 import com.tanos.inami.provider.ProviderCapability
 
@@ -97,6 +98,13 @@ fun PlaylistsScreen(
     )
     val crossSyncLinks by viewModel.crossSyncLinks.collectAsStateWithLifecycle()
     val syncedIds = remember(crossSyncLinks) { crossSyncLinks.filterNot { it.autoLinked }.mapTo(HashSet()) { it.localPlaylistId } }
+    val youtubeMusicIds = remember(crossSyncLinks) {
+        crossSyncLinks.filter { it.synced && it.fromYouTubeMusic }.mapTo(HashSet()) { it.localPlaylistId }
+    }
+    val onlineCopies by viewModel.onlineCopies.collectAsStateWithLifecycle()
+    val choice by viewModel.onlineChoice.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var choiceTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     val autoPlaylistIds by viewModel.autoPlaylistIds.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { viewModel.refreshLinkedOnlinePlaylistsOnce() }
     val display by libraryViewModel.libraryDisplay.collectAsStateWithLifecycle()
@@ -130,6 +138,7 @@ fun PlaylistsScreen(
         accountPlaylists = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)
             ?.library?.playlists.orEmpty()
             .filterNot { it.title.contains("Episodes for later", ignoreCase = true) },
+        copies = onlineCopies,
     )
     val playlistItems = if (sortFilter.field == LibrarySortField.SHUFFLED) {
         remember(entries, crossSyncLinks, favoriteIds, sortFilter, autoPlaylistIds) {
@@ -157,12 +166,12 @@ fun PlaylistsScreen(
         playlistItems.isEmpty() &&
         (entries.local.isNotEmpty() || entries.online.isNotEmpty())
     var kindFilter by rememberSaveable { mutableStateOf<PlaylistKind?>(null) }
-    val availableKinds = remember(playlistItems, autoPlaylistIds) {
-        playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds) }.sortedBy(PlaylistKind::ordinal)
+    val availableKinds = remember(playlistItems, autoPlaylistIds, youtubeMusicIds) {
+        playlistItems.mapTo(HashSet()) { it.kind(autoPlaylistIds, youtubeMusicIds) }.sortedBy(PlaylistKind::ordinal)
     }
     val activeKind = kindFilter?.takeIf { it in availableKinds }
-    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds) {
-        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds) == activeKind }
+    val visibleItems = remember(playlistItems, activeKind, autoPlaylistIds, youtubeMusicIds) {
+        if (activeKind == null) playlistItems else playlistItems.filter { it.kind(autoPlaylistIds, youtubeMusicIds) == activeKind }
     }
 
     Box(modifier) {
@@ -232,6 +241,7 @@ fun PlaylistsScreen(
                                                 playlist = playlist,
                                                 auto = playlist.id in autoPlaylistIds,
                                                 synced = playlist.id in syncedIds,
+                                                fromYouTubeMusic = playlist.id in youtubeMusicIds,
                                                 onClick = {
                                                     haptic.microDialPrecision()
                                                     open()
@@ -380,6 +390,24 @@ fun PlaylistsScreen(
             onShare = { onlineShareTarget = playlist },
             onDelete = { onlineDeleteTarget = playlist },
             onDismiss = { selectedOnlinePlaylist = null },
+            onChooseKind = {
+                viewModel.resetOnlineChoice()
+                choiceTarget = playlist
+            }.takeIf {
+                link?.synced != true && (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.playlists
+                    ?.any { it.id.removePrefix("VL") == playlist.id.removePrefix("VL") } == true
+            },
+        )
+    }
+
+    choiceTarget?.let { playlist ->
+        OnlinePlaylistChoiceSheet(
+            title = playlist.title,
+            ui = choice,
+            followOnly = (youtubeMusicConnection as? YouTubeMusicConnection.Connected)?.library?.canOnlyFollow(playlist.id) == true,
+            syncOn = settings.crossSyncEnabled,
+            onDecide = { decision -> viewModel.decideOnlinePlaylist(playlist, decision) { choiceTarget = null } },
+            onDismiss = { choiceTarget = null },
         )
     }
 
@@ -423,13 +451,15 @@ fun PlaylistsScreen(
     }
 
     deleteTarget?.let { playlist ->
-        val linked = crossSyncLinks.any { it.localPlaylistId == playlist.id }
+        val link = crossSyncLinks.firstOrNull { it.localPlaylistId == playlist.id }
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete playlist?") },
             text = {
                 Text(
-                    if (linked) {
+                    if (link != null && link.fromYouTubeMusic && link.editsOnline) {
+                        "This deletes the playlist here and on YouTube Music for good. Downloaded songs stay in your library."
+                    } else if (link != null) {
                         "This deletes the playlist from this phone. Songs stay in your library, and the playlist stays on YouTube Music."
                     } else {
                         "The playlist will be permanently deleted. Songs remain in your library."
@@ -453,7 +483,7 @@ fun PlaylistsScreen(
 
     onlineDeleteTarget?.let { playlist ->
         val linked = crossSyncLinks.any {
-            it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
+            !it.fromYouTubeMusic && it.remotePlaylistId.removePrefix("VL") == playlist.id.removePrefix("VL")
         }
         AlertDialog(
             onDismissRequest = { onlineDeleteTarget = null },
@@ -532,7 +562,7 @@ fun PlaylistImportStateDialog(
         )
         is PlaylistImportState.Error -> AlertDialog(
             onDismissRequest = onDismiss,
-            title = { Text("Import failed") },
+            title = { Text(current.title) },
             text = { Text(current.message) },
             confirmButton = { TextButton(onClick = onDismiss, shapes = ButtonDefaults.shapes()) { Text("OK") } },
         )

@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.data.CrossSyncPlaylistLink
 import android.text.format.DateUtils
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -211,7 +212,7 @@ private fun LazyListScope.linkedPlaylist(state: PlaylistSyncUiState, actions: Pl
             }
         }
     }
-    item(key = "stop") { StopSyncing(followOnly = link.followOnly, onStop = actions.onStopSyncing) }
+    item(key = "stop") { StopSyncing(link, onStop = actions.onStopSyncing) }
 }
 
 private fun PlaylistChange.reason(): String = when (kind) {
@@ -235,7 +236,18 @@ private fun SyncHero(state: PlaylistSyncUiState, actions: PlaylistSyncActions) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(24.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (state.link?.fromYouTubeMusic == true) Row(verticalAlignment = Alignment.CenterVertically) {
+                HeroCover(state.playlist?.coverModel)
+                Column(Modifier.padding(start = 16.dp)) {
+                    Text("YouTube Music", style = MaterialTheme.typography.labelLargeEmphasized)
+                    Text(
+                        state.playlist?.name.orEmpty(),
+                        style = MaterialTheme.typography.titleLargeEmphasized,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 HeroCover(state.playlist?.coverModel)
                 Icon(Icons.Rounded.SyncAlt, contentDescription = null, modifier = Modifier.padding(horizontal = 16.dp).size(28.dp))
                 HeroCover(state.partner?.thumbnailUrl ?: state.playlist?.coverModel)
@@ -329,13 +341,14 @@ private fun PlaylistSyncUiState.explanation(phase: PlaylistSyncPhase): String {
         PlaylistSyncPhase.FAILED -> failure.orEmpty()
         PlaylistSyncPhase.NEEDS_ANSWER -> "Everything else is in sync. See the songs below."
         PlaylistSyncPhase.SENDING -> if (waiting == 1) "Sending 1 change." else "Sending $waiting changes."
-        PlaylistSyncPhase.NEVER_SYNCED -> "The first sync brings both playlists together."
+        PlaylistSyncPhase.NEVER_SYNCED -> if (link?.fromYouTubeMusic == true) "The first sync loads the songs." else "The first sync brings both playlists together."
         PlaylistSyncPhase.DOWNLOADING, PlaylistSyncPhase.UP_TO_DATE -> {
             val synced = link?.lastSyncedAtSec?.let {
                 DateUtils.getRelativeTimeSpanString(it * 1_000, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS)
             }
             val pair = when {
                 link?.followOnly == true -> "$here follows the playlist on YouTube Music. New songs come from there."
+                link?.fromYouTubeMusic == true -> "$here is the same here and on YouTube Music. Changes go both ways."
                 there != null -> "$here and $there on YouTube Music have the same songs."
                 else -> "$here has the same songs here and on YouTube Music."
             }
@@ -416,7 +429,7 @@ private fun ActionButton(label: String, modifier: Modifier = Modifier, onClick: 
 }
 
 @Composable
-private fun StopSyncing(followOnly: Boolean, onStop: () -> Unit) {
+private fun StopSyncing(link: CrossSyncPlaylistLink, onStop: () -> Unit) {
     val haptic = LocalHapticController.current
     var asking by rememberSaveable { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth().padding(top = 24.dp), contentAlignment = Alignment.Center) {
@@ -435,7 +448,9 @@ private fun StopSyncing(followOnly: Boolean, onStop: () -> Unit) {
             title = { Text("Stop syncing?") },
             text = {
                 Text(
-                    if (followOnly) {
+                    if (link.fromYouTubeMusic) {
+                        "This becomes a normal playlist on this phone and keeps its songs. The one on YouTube Music stays as it is."
+                    } else if (link.followOnly) {
                         "This playlist keeps its songs, but new ones from YouTube Music no longer show up."
                     } else {
                         "Both playlists keep their songs. From then on, changes in one stay out of the other."

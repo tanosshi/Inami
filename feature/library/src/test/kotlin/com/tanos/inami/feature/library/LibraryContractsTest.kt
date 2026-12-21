@@ -89,6 +89,7 @@ class LibraryContractsTest {
             every { observeUnavailableSongIds(9) } returns flowOf(setOf(2L))
             every { observeOnlineRows(9) } returns flowOf(emptyList())
             every { observePlaylistChanges() } returns flowOf(emptyList())
+            every { observeOnlineCopies() } returns flowOf(emptyMap())
         }
         val player = mockk<PlayerController>(relaxed = true) { every { state } returns MutableStateFlow(PlaybackState()) }
         val settingsRepository = mockk<SettingsRepository> {

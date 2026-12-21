@@ -60,6 +60,7 @@ class BulkPlaylistImportViewModelTest {
                     missingTrackPolicy = any(),
                     autoLinked = false,
                     followOnly = true,
+                    fromYouTubeMusic = true,
                 )
             }
             coVerify {
@@ -143,7 +144,7 @@ class BulkPlaylistImportViewModelTest {
             coVerify { fixture.playlists.addResolvedOnlineTracks(77, match { it.single().title == "Song" }) }
             coVerify { fixture.playlists.setPlaylistCover(77, "https://img.example/spotify.jpg") }
             coVerify(exactly = 0) {
-                fixture.playlists.linkYouTubeMusicPlaylist(any(), any(), any(), any(), any())
+                fixture.playlists.linkYouTubeMusicPlaylist(any(), any(), any(), any(), any(), any())
             }
         }
 
@@ -226,6 +227,7 @@ class BulkPlaylistImportViewModelTest {
         val playlists = mockk<PlaylistRepository>(relaxed = true) {
             every { observePlaylists() } returns flowOf(emptyList())
             every { observeCrossSyncLinks() } returns flowOf(emptyList())
+            every { observeOnlineCopies() } returns flowOf(emptyMap())
             coEvery { crossSyncLinks() } returns emptyList()
             coEvery { createPlaylist(any()) } returns 77
             coEvery { spotifyPlaylistLink(any()) } returns null

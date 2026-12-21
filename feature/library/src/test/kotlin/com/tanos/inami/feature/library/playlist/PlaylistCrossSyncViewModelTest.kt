@@ -112,7 +112,7 @@ class PlaylistCrossSyncViewModelTest {
 
         coVerify(exactly = 1) { youtube.createPlaylist("Local") }
         coVerifyOrder {
-            playlists.linkYouTubeMusicPlaylist(7, "made", any(), any(), any())
+            playlists.linkYouTubeMusicPlaylist(7, "made", any(), any(), any(), any())
             sync.syncInBackground(7)
         }
     }
@@ -124,7 +124,7 @@ class PlaylistCrossSyncViewModelTest {
         viewModel.syncWithNewPlaylist()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { playlists.linkYouTubeMusicPlaylist(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { playlists.linkYouTubeMusicPlaylist(any(), any(), any(), any(), any(), any()) }
         verify(exactly = 0) { sync.syncInBackground(any()) }
         assertFalse(viewModel.uiState.value.linking)
     }

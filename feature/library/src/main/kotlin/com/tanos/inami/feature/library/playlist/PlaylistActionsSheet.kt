@@ -81,6 +81,7 @@ internal fun OnlinePlaylistActionsSheet(
     onShare: () -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    onChooseKind: (() -> Unit)? = null,
 ) {
     OnlinePlaylistActionsPresentation(
         title = title,
@@ -94,6 +95,7 @@ internal fun OnlinePlaylistActionsSheet(
         onCrossSync = onCrossSync,
         onShare = onShare,
         onDelete = onDelete,
+        onChooseKind = onChooseKind,
     )
 }
 
