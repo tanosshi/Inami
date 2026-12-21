@@ -56,6 +56,8 @@ fun RemoteTrackRow(
     onDownload: (DownloadFormat) -> Unit,
     modifier: Modifier = Modifier,
     searchQuery: String = "",
+    /** Opens the full song sheet for a streamable track; null keeps the compact menu. */
+    onShowOptions: (() -> Unit)? = null,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val haptic = LocalHapticController.current
@@ -69,6 +71,7 @@ fun RemoteTrackRow(
     }
     val isSoulseek = track.backend == StreamSource.SOULSEEK
     val streamable = !isSoulseek
+    val showOptions = onShowOptions?.takeIf { streamable }
 
     Row(
         modifier = modifier
@@ -132,7 +135,7 @@ fun RemoteTrackRow(
 
         Box {
             InamiTooltip("More actions for ${track.title}") {
-                IconButton(onClick = { menuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
+                IconButton(onClick = { if (showOptions != null) showOptions() else menuExpanded = true }, shapes = IconButtonDefaults.shapes()) {
                     Icon(
                         imageVector = Icons.Filled.MoreVert,
                         contentDescription = "More actions for ${track.title}",

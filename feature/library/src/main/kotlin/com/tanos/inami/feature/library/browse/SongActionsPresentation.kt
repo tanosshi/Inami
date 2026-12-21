@@ -2,7 +2,11 @@
 
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
@@ -85,8 +89,9 @@ private data class SongActionItem(
 
 /** Queueing and sharing need the song's page; a name-only pick (Last.fm) can only be played and looked up. */
 private fun SongActionItem.availableOnline(song: Song): Boolean = when (label) {
-    "Play", "Go to artist", "Show properties" -> true
-    "Play next", "Download", "Share" -> !song.streamSourceUrl.isNullOrBlank()
+    "Play", "Go to artist", "Show properties", "Queue similar online songs" -> true
+    "Play next", "Add to queue", "Add to playlist", "Download", "Download FLAC", "Download MP3", "Share" ->
+        !song.streamSourceUrl.isNullOrBlank()
     else -> false
 }
 
@@ -115,6 +120,10 @@ fun SongActionsPresentation(
     online: Boolean = false,
     /** Saves an online song to the library; null hides the action. */
     onDownload: (() -> Unit)? = null,
+    /** Appends an online song to the end of the queue; null hides the action. */
+    onAddToQueue: (() -> Unit)? = null,
+    /** Offers a format per download; replaces [onDownload] when set. */
+    onDownloadAs: ((DownloadFormat) -> Unit)? = null,
 ) {
     val policy = com.tanos.inami.app.LocalBackendUiPolicy.current
     val remoteLibrary = com.tanos.inami.app.LocalRemoteLibrary.current
@@ -167,16 +176,24 @@ fun SongActionsPresentation(
             }
         }
         SongModalPage.Actions -> {
-            val mainActions = listOf(
+            val downloadActions = when {
+                !online || selectionCount != 1 -> emptyList()
+                onDownloadAs != null -> listOf(
+                    SongActionItem("Download FLAC", Icons.Filled.Download) { closeAfter { onDownloadAs(DownloadFormat.FLAC) } },
+                    SongActionItem("Download MP3", Icons.Filled.Download) { closeAfter { onDownloadAs(DownloadFormat.MP3) } },
+                )
+                onDownload != null -> listOf(SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) })
+                else -> emptyList()
+            }
+            val mainActions = (listOfNotNull(
                 SongActionItem("Play", Icons.Filled.PlayArrow) { closeAfter(onPlay) },
                 if (onQueueSimilar != null) {
                     SongActionItem("Queue similar online songs", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onQueueSimilar) }
                 } else {
                     SongActionItem("Play next", Icons.AutoMirrored.Filled.QueueMusic) { closeAfter(onPlayNext) }
                 },
-                if (online && onDownload != null && selectionCount == 1) {
-                    SongActionItem("Download", Icons.Filled.Download) { closeAfter(onDownload) }
-                } else null,
+                onAddToQueue?.let { SongActionItem("Add to queue", Icons.AutoMirrored.Filled.PlaylistPlay) { closeAfter(it) } },
+            ) + downloadActions + listOfNotNull(
                 SongActionItem("Add to playlist", Icons.AutoMirrored.Filled.PlaylistAdd) { page = SongModalPage.Playlists },
                 if (selectionCount == 1 && onOpenArtist != null) SongActionItem("Go to artist", Icons.Filled.Person) { closeAfter(onOpenArtist) } else null,
                 if (selectionCount == 1 && onOpenAlbum != null) SongActionItem("Go to album", Icons.Filled.Album) { closeAfter(onOpenAlbum) } else null,
@@ -192,11 +209,11 @@ fun SongActionsPresentation(
                     SongActionItem("Download on ${remoteLibrary.deviceName}", Icons.Filled.Download) { page = SongModalPage.Download }
                 } else null,
                 SongActionItem("Share", Icons.Filled.Share) { closeAfter(onShare) },
-            ).filterNotNull().filter { action ->
+            )).filter { action ->
                 if (online && !action.availableOnline(song)) return@filter false
                 when (action.label) {
                     "Play" -> policy.playback && policy.queueEditing
-                    "Play next", "Queue similar online songs" -> policy.queueEditing
+                    "Play next", "Add to queue", "Queue similar online songs" -> policy.queueEditing
                     "Add to playlist" -> policy.playlistEditing
                     "Share" -> policy.localFiles
                     "Go to artist", "Go to album" -> policy.capabilities.libraryBrowsing
@@ -315,7 +332,7 @@ internal fun PlaylistPickerDialog(
                             supportingContent = { Text("${playlist.trackCount} ${if (playlist.trackCount == 1) "song" else "songs"}") },
                             leadingContent = {
                                 ArtworkImage(
-                                    playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                                    playlist.coverModel,
                                     null,
                                     Modifier.size(44.dp),
                                     shape = MaterialTheme.shapes.small,
@@ -456,7 +473,7 @@ private fun PlaylistPickerModal(
                             supportingContent = { Text("${playlist.trackCount} songs") },
                             leadingContent = {
                                 ArtworkImage(
-                                    playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                                    playlist.coverModel,
                                     null,
                                     Modifier.size(48.dp),
                                 )

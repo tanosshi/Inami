@@ -21,6 +21,7 @@ import com.tanos.inami.data.StreamSongDownloader
 import com.tanos.inami.data.message
 import android.widget.Toast
 import com.tanos.inami.designsystem.LocalHapticController
+import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.MediaItemSpec
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.isOutsideLibrary
@@ -187,6 +188,8 @@ fun SongActionsSheet(
     onPlay: (() -> Unit)? = null,
     onOpenArtistByName: ((String) -> Unit)? = null,
     fromPlayer: Boolean = false,
+    onAddToQueue: (() -> Unit)? = null,
+    onDownloadAs: ((DownloadFormat) -> Unit)? = null,
     viewModel: SongActionsViewModel = hiltViewModel(),
 ) {
     val online = song.source == SongSource.STREAM
@@ -264,6 +267,18 @@ fun SongActionsSheet(
             }
         } else {
             null
+        },
+        onAddToQueue = onAddToQueue?.let { add ->
+            {
+                haptic.screenTransition()
+                add()
+            }
+        },
+        onDownloadAs = onDownloadAs?.let { download ->
+            { format: DownloadFormat ->
+                haptic.successPulse()
+                download(format)
+            }
         },
     )
 }

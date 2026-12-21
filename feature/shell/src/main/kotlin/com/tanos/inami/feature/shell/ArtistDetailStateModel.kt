@@ -63,6 +63,8 @@ open class ArtistDetailStateModel(
     private var queueJob: Job? = null
     private var pendingPlayShuffle: Boolean? = null
     private var loadedArtist: String? = null
+    /** The artist and page size whose search finished, so an artist with no online songs is not searched again. */
+    private var completedLoad: Pair<String, Int>? = null
     private var requestedLimit: Int = ONLINE_SONG_LIMIT
     private var artistScreensWereDisabled = false
     private val enrichments = HashMap<String, Deferred<RemoteTrack?>>()
@@ -87,6 +89,7 @@ open class ArtistDetailStateModel(
                 if (onlineSongsEnabled) {
                     loadedArtist?.let { load(it, requestedLimit) }
                 } else {
+                    completedLoad = null
                     searchJob?.cancel()
                     cancelEnrichments()
                     prefetchJob?.cancel()
@@ -133,7 +136,7 @@ open class ArtistDetailStateModel(
         val normalizedLimit = limit.coerceIn(1, MAX_ONLINE_SONG_LIMIT)
         val artistChanged = loadedArtist != name
         val limitChanged = requestedLimit != normalizedLimit
-        if (!artistChanged && !limitChanged && (state.value.isLoading || state.value.songs.isNotEmpty())) return
+        if (!artistChanged && !limitChanged && (state.value.isLoading || completedLoad == name to normalizedLimit)) return
         loadedArtist = name
         requestedLimit = normalizedLimit
         if (artistChanged) {
@@ -170,6 +173,7 @@ open class ArtistDetailStateModel(
                             maxLimit = MAX_ONLINE_SONG_LIMIT,
                         )
                         prefetchStreams(songs)
+                        completedLoad = name to normalizedLimit
                         _state.update {
                             it.copy(isLoading = false, songs = songs, hasMoreSongs = hasMore)
                         }
@@ -383,11 +387,8 @@ open class ArtistDetailStateModel(
     private suspend fun anyOnlineProviderEnabled(): Boolean =
         settingsRepository.observeSettings().first().let { !it.networking.isOffline && it.hasPlayableOnlineSource }
 
-    private fun RemoteTrack.matchesArtist(expected: String): Boolean {
-        val actual = artist.orEmpty().normalizedArtist()
-        return actual.isNotBlank() &&
-            (actual == expected || actual.contains(expected) || expected.contains(actual))
-    }
+    private fun RemoteTrack.matchesArtist(expected: String): Boolean =
+        artistCreditMatches(artist.orEmpty().normalizedArtist(), expected)
 
     private fun String.normalizedArtist(): String = lowercase()
         .replace(NonAlphanumericRun, " ")
@@ -447,3 +448,19 @@ private fun String.normalizedArtistTrackKey(): String =
     lowercase().replace(NonAlphanumericRun, " ").trim()
 
 private val NonAlphanumericRun = Regex("[^\\p{L}\\p{N}]+")
+private const val MIN_CHANNEL_PREFIX = 6
+
+/**
+ * Whether a normalized upload credit names the normalized artist. Spacing is ignored ("shinsei kamatte chan" is
+ * "shinsei kamattechan"); otherwise one must hold the other as whole words ("ado feat x", "ado topic"), so "ado"
+ * never matches "tornado".
+ */
+internal fun artistCreditMatches(actual: String, expected: String): Boolean {
+    if (actual.isBlank() || expected.isBlank()) return false
+    val compactActual = actual.replace(" ", "")
+    val compactExpected = expected.replace(" ", "")
+    if (compactActual == compactExpected) return true
+    // Channel credits run words together: "shinseikamattechanofficial". Long names only, so "ado" stays strict.
+    if (compactExpected.length >= MIN_CHANNEL_PREFIX && compactActual.startsWith(compactExpected)) return true
+    return " $actual ".contains(" $expected ") || " $expected ".contains(" $actual ")
+}

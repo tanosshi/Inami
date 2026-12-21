@@ -30,7 +30,7 @@ fun BackendViewModelScope(key: BackendKey, content: @Composable () -> Unit) {
     }
     val stores: BackendViewModelStores = viewModel()
     val store = stores.storeFor(key)
-    val owner = remember(store) { BackendViewModelStoreOwner(store, activity) }
+    val owner = remember(store) { ActivityBackedViewModelStoreOwner(store, activity) }
     CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content() }
 }
 
@@ -51,12 +51,13 @@ internal class BackendViewModelStores : ViewModel() {
     override fun onCleared() = store.clear()
 }
 
-private class BackendViewModelStoreOwner(
+/** A ViewModel store of its own that creates its ViewModels as the activity does. */
+internal class ActivityBackedViewModelStoreOwner(
     override val viewModelStore: ViewModelStore,
     private val activity: ComponentActivity,
 ) : ViewModelStoreOwner, HasDefaultViewModelProviderFactory {
     // Hilt and SavedStateHandle work as they do for the activity's own ViewModels.
     override val defaultViewModelProviderFactory: ViewModelProvider.Factory get() = activity.defaultViewModelProviderFactory
     override val defaultViewModelCreationExtras: CreationExtras
-        get() = MutableCreationExtras(activity.defaultViewModelCreationExtras).apply { set(VIEW_MODEL_STORE_OWNER_KEY, this@BackendViewModelStoreOwner) }
+        get() = MutableCreationExtras(activity.defaultViewModelCreationExtras).apply { set(VIEW_MODEL_STORE_OWNER_KEY, this@ActivityBackedViewModelStoreOwner) }
 }

@@ -76,6 +76,8 @@ fun SearchScreen(
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
+    /** Full song sheet for a streamable result; null keeps the compact row menu. */
+    trackOptionsSheet: (@Composable (RemoteTrackOptions) -> Unit)? = null,
     searchViewModel: SearchViewModel = hiltViewModel(),
     downloadsViewModel: DownloadsViewModel = hiltViewModel(),
 ) {
@@ -93,6 +95,14 @@ fun SearchScreen(
             .toSet()
     }
     var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
+    var optionsTrack by remember { mutableStateOf<RemoteTrack?>(null) }
+    val download: (RemoteTrack, DownloadFormat) -> Unit = { track, format ->
+        if (downloadState.downloadTreeUri.isNullOrBlank()) {
+            pendingDownload = PendingDownload(track, format)
+        } else {
+            downloadsViewModel.download(track, format)
+        }
+    }
 
     val downloadTreePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
@@ -173,13 +183,8 @@ fun SearchScreen(
             onPlay = searchViewModel::play,
             onPlayLocal = searchViewModel::playLocal,
             onEnqueue = searchViewModel::enqueue,
-            onDownload = { track, format ->
-                if (downloadState.downloadTreeUri.isNullOrBlank()) {
-                    pendingDownload = PendingDownload(track, format)
-                } else {
-                    downloadsViewModel.download(track, format)
-                }
-            },
+            onDownload = download,
+            onTrackOptions = trackOptionsSheet?.let { { track: RemoteTrack -> optionsTrack = track } },
             onOpenArtist = { artist ->
                 searchViewModel.submitQuery()
                 onOpenArtist(artist)
@@ -192,7 +197,30 @@ fun SearchScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
         )
     }
+    val sheet = trackOptionsSheet
+    optionsTrack?.let { track ->
+        if (sheet != null) {
+            sheet(
+                RemoteTrackOptions(
+                    track = track,
+                    onPlay = { searchViewModel.play(track) },
+                    onEnqueue = { searchViewModel.enqueue(track) },
+                    onDownload = { format -> download(track, format) },
+                    onDismiss = { optionsTrack = null },
+                ),
+            )
+        }
+    }
 }
+
+/** A search result's song sheet and the search screen's own ways to play, queue and download it. */
+class RemoteTrackOptions(
+    val track: RemoteTrack,
+    val onPlay: () -> Unit,
+    val onEnqueue: () -> Unit,
+    val onDownload: (DownloadFormat) -> Unit,
+    val onDismiss: () -> Unit,
+)
 
 private data class PendingDownload(
     val track: RemoteTrack,
@@ -220,6 +248,7 @@ private fun SearchScaffoldContent(
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
+    onTrackOptions: ((RemoteTrack) -> Unit)? = null,
     suggestions: List<String> = emptyList(),
     onSuggestion: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -284,6 +313,7 @@ private fun SearchScaffoldContent(
                 onRemoveRecentSearch = onRemoveRecentSearch,
                 onClearRecentSearches = onClearRecentSearches,
                 onProviderReady = onRefresh,
+                onTrackOptions = onTrackOptions,
             )
         }
     }

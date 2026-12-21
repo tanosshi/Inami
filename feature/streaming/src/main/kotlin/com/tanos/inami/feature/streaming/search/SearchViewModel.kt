@@ -21,6 +21,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.RecommendationRepository
 import com.tanos.inami.data.SearchHistoryRepository
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.data.SoulseekDownloadController
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.TelemetryRepository
@@ -47,6 +48,7 @@ import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -88,6 +90,7 @@ class SearchViewModel @Inject constructor(
     soulseekControllerSlot: Optional<SoulseekDownloadController>,
     private val telemetryRepository: TelemetryRepository,
     private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val spotifyPlaylistSource: SpotifyPlaylistSource,
     private val recommendationRepository: RecommendationRepository,
     private val remoteTrackLanguageFilter: RemoteTrackLanguageFilter,
     private val searchHistoryRepository: SearchHistoryRepository,
@@ -99,6 +102,9 @@ class SearchViewModel @Inject constructor(
     private val soulseekController = soulseekControllerSlot.getOrNull()
 
     private val query = MutableStateFlow("")
+
+    /** Pasted playlist links already looked up, so returning to search does not fetch them again. */
+    private val resolvedPlaylistLinks = java.util.concurrent.ConcurrentHashMap<String, SearchPlaylistLink>()
 
     val queryText: StateFlow<String> = query.asStateFlow()
     private val refreshRequests = MutableStateFlow(0)
@@ -153,14 +159,21 @@ class SearchViewModel @Inject constructor(
         }
         .distinctUntilChanged()
 
+    /** The last search that finished, so closing and reopening search on the same query never searches again. */
+    @Volatile private var settledPhase: Pair<PhaseRequest, SearchPhase>? = null
+
     private val phase: StateFlow<SearchPhase> = combine(
         debouncedOnlineQuery,
         remoteSearchProviders,
         refreshRequests,
-    ) { q, providers, _ -> q to providers }
-        .flatMapLatest { (q, providers) ->
+    ) { q, providers, refresh -> PhaseRequest(q, providers, refresh) }
+        .flatMapLatest { request ->
+            val (q, providers) = request
+            val settled = settledPhase?.takeIf { (settledRequest, _) -> settledRequest == request }?.second
             val playlistLink = q.takeIf { providers.youtubeMusicEnabled }?.let(::searchPlaylistLinkOf)
-            if (playlistLink != null) {
+            val upstream: Flow<SearchPhase> = if (settled != null) {
+                flowOf(settled)
+            } else if (playlistLink != null) {
                 playlistLinkPhase(playlistLink)
             } else if (q.length < MIN_QUERY_LENGTH) {
                 flowOf(SearchPhase.Idle)
@@ -242,6 +255,7 @@ class SearchViewModel @Inject constructor(
                     }
                 combine(trackResults.withCompletion(), artistResults, playlistResults, ::toPhase)
             }
+            upstream.onEach { current -> if (current.isSettled) settledPhase = request to current }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), SearchPhase.Idle)
 
@@ -275,7 +289,8 @@ class SearchViewModel @Inject constructor(
             keep
         }
         wanted.forEach { (key, track) ->
-            if (key in prefetchJobs) return@forEach
+            // A resolve cut off by closing search runs again; a finished or running one is kept.
+            if (prefetchJobs[key]?.isCancelled == false) return@forEach
             prefetchJobs[key] = scope.launch {
                 try {
                     val resolved = streamingRepository.prefetchToSpec(track)
@@ -748,7 +763,8 @@ class SearchViewModel @Inject constructor(
         val job = viewModelScope.launch {
             val playbackSettings = async { settingsRepository.observeSettings().first() }
             
-            if (autoPlay && queue != null && queue.size > 1) {
+            val pendingQueue = autoPlay && queue != null && queue.size > 1
+            if (pendingQueue) {
                 val start = queue.indexOfFirst { it.sourceId == track.sourceId }.coerceAtLeast(0)
                 playerController.setPendingStreamQueue(
                     items = queue.map { it.toPendingStreamSpec() },
@@ -789,7 +805,10 @@ class SearchViewModel @Inject constructor(
                         )
                         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                         if (autoPlay) {
-                            playerController.setRadioSeed(spec)
+                            // With the search queue already loaded, the player has usually resolved and started this song itself;
+                            // replacing the whole queue with the seed would restart it and drop the other results.
+                            if (pendingQueue) playerController.replaceCurrentIfStream(track.sourceId, spec)
+                            else playerController.setRadioSeed(spec)
                             playerController.play()
                             val (radioEnabled, page) = radio?.await()
                                 ?: songRadio(playbackSettings.await(), seed.playedAs(spec))
@@ -889,21 +908,32 @@ class SearchViewModel @Inject constructor(
     }
 
     private fun playlistLinkPhase(link: SearchPlaylistLink): Flow<SearchPhase> = flow {
-        if (link.source == PlaylistLinkSource.SPOTIFY) {
-            emit(SearchPhase.PlaylistLink(link))
+        val cacheKey = "${link.source}:${link.playlistId}"
+        resolvedPlaylistLinks[cacheKey]?.let { cached ->
+            emit(SearchPhase.PlaylistLink(cached))
             return@flow
         }
         emit(SearchPhase.PlaylistLink(link, loading = true))
-        val metadata = youtubeMusicRepository.playlistMetadata(link.playlistId).getOrNull()
-        emit(
-            SearchPhase.PlaylistLink(
+        val resolved = when (link.source) {
+            PlaylistLinkSource.SPOTIFY -> spotifyPlaylistSource.readPlaylistSummary(link.playlistId).getOrNull()?.let { summary ->
                 link.copy(
-                    title = metadata?.title?.takeIf(String::isNotBlank) ?: link.title,
-                    trackCount = metadata?.trackCount,
-                    thumbnailUrl = metadata?.thumbnailUrl,
-                ),
-            ),
-        )
+                    title = summary.title,
+                    trackCount = summary.totalTracks,
+                    thumbnailUrl = summary.coverUrl,
+                    owner = summary.owner,
+                    description = summary.description,
+                )
+            }
+            PlaylistLinkSource.YOUTUBE_MUSIC -> youtubeMusicRepository.playlistMetadata(link.playlistId).getOrNull()?.let { metadata ->
+                link.copy(
+                    title = metadata.title.takeIf(String::isNotBlank) ?: link.title,
+                    trackCount = metadata.trackCount,
+                    thumbnailUrl = metadata.thumbnailUrl,
+                )
+            }
+        }
+        if (resolved != null) resolvedPlaylistLinks[cacheKey] = resolved
+        emit(SearchPhase.PlaylistLink(resolved ?: link, detailsFailed = resolved == null))
     }
 
     private fun toPhase(
@@ -972,6 +1002,17 @@ class SearchViewModel @Inject constructor(
         const val SOULSEEK_STREAM_FAILURE_MESSAGE = "The peer couldn't send this file. Try another result."
         val YOUTUBE_VIDEO_ID = Regex("^[A-Za-z0-9_-]{11}$")
     }
+
+    private data class PhaseRequest(val query: String, val providers: SearchProviders, val refresh: Int)
+
+    /** A finished search; still-arriving rows, loading and errors are never replayed. */
+    private val SearchPhase.isSettled: Boolean
+        get() = when (this) {
+            is SearchPhase.Results -> !isIncremental
+            is SearchPhase.PlaylistLink -> !loading
+            SearchPhase.Empty -> true
+            else -> false
+        }
 
     private data class SearchProviders(
         val tracksEnabled: Boolean,

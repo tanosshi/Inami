@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
+import com.tanos.inami.feature.streaming.search.RemoteTrackOptions
 import com.tanos.inami.feature.streaming.search.SearchScreen
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.YouTubeMusicPlaylist
@@ -22,6 +23,7 @@ fun StreamingScreen(
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenPlaylistLink: (com.tanos.inami.feature.streaming.search.SearchPlaylistLink) -> Unit = {},
     onOpenDownloads: (() -> Unit)? = null,
+    trackOptionsSheet: (@Composable (RemoteTrackOptions) -> Unit)? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(StreamingTab.SEARCH) }
 
@@ -38,6 +40,7 @@ fun StreamingScreen(
                     onOpenArtist = onOpenArtist,
                     onOpenPlaylist = onOpenPlaylist,
                     onOpenPlaylistLink = onOpenPlaylistLink,
+                    trackOptionsSheet = trackOptionsSheet,
                 )
 
             StreamingTab.DOWNLOADS ->

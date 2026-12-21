@@ -11,6 +11,8 @@ data class SearchPlaylistLink(
     val title: String,
     val trackCount: Int? = null,
     val thumbnailUrl: String? = null,
+    val owner: String? = null,
+    val description: String? = null,
 )
 
 enum class PlaylistLinkSource {

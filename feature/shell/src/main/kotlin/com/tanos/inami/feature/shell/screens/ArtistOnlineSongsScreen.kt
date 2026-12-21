@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.screens
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import com.tanos.inami.designsystem.component.InamiEmptyState
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.material3.ContainedLoadingIndicator
@@ -86,6 +88,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.tanos.inami.feature.shell.nav.entryViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
@@ -108,7 +111,7 @@ fun ArtistOnlineSongsScreen(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     onOpenSongProperties: (RemoteTrack) -> Unit = {},
-    viewModel: ArtistDetailViewModel = hiltViewModel(),
+    viewModel: ArtistDetailViewModel = entryViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticController.current
@@ -415,7 +418,7 @@ internal fun OnlineTrackActionsSheet(
                 id = playlist.id.toString(),
                 title = playlist.name,
                 supportingText = "${playlist.trackCount} songs",
-                artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                artworkUri = playlist.coverModel,
             )
         }
         PlaylistPickerSheet(

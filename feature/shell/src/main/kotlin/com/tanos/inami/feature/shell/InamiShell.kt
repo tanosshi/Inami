@@ -276,6 +276,7 @@ private fun InamiShellContent(
         selectedSettingsTargetId = parts?.getOrNull(1)?.takeIf(String::isNotEmpty)
     }
     var showSearch by rememberSaveable { mutableStateOf(false) }
+    val searchStateHolder = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var showDownloads by rememberSaveable { mutableStateOf(false) }
     var seenDownloadIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val hasUnseenDownloads = containsUnseenDownloads(activeDownloadIds, seenDownloadIds)
@@ -769,6 +770,7 @@ private fun InamiShellContent(
                     onOpenArtist = { id -> onBack(); haptic.screenTransition(); backStack.add(ArtistDetail(id.toString())) },
                     onOpenAlbum = { id -> onBack(); haptic.screenTransition(); backStack.add(AlbumDetail(id.toString())) },
                     onOpenProperties = { id -> onBack(); haptic.screenTransition(); backStack.add(SongProperties(id)) },
+                    onOpenArtistByName = { name -> onBack(); backStack.add(ArtistDetail(artistId = "lastfm:$name", artistName = name)) },
                     fromPlayer = true,
                 )
             }
@@ -1080,39 +1082,47 @@ private fun InamiShellContent(
                 ) {
                     AnimatedScreen(visible = showSearch) {
                         BackHandler { closeSearch() }
-                        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                            Scaffold(
-                                topBar = {
-                                    TopAppBar(
-                                        title = { Text("Search") },
-                                        navigationIcon = {
-                                            InamiTooltip("Back") {
-                                                IconButton(onClick = { closeSearch() }, shapes = IconButtonDefaults.shapes()) {
-                                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        // Filter tab, open versions and scroll position survive closing search, like its results.
+                        searchStateHolder.SaveableStateProvider(SEARCH_STATE_KEY) {
+                            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                                Scaffold(
+                                    topBar = {
+                                        TopAppBar(
+                                            title = { Text("Search") },
+                                            navigationIcon = {
+                                                InamiTooltip("Back") {
+                                                    IconButton(onClick = { closeSearch() }, shapes = IconButtonDefaults.shapes()) {
+                                                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                                                    }
                                                 }
+                                            },
+                                        )
+                                    },
+                                ) { padding ->
+                                    StreamingScreen(
+                                        modifier = Modifier.fillMaxSize().padding(padding),
+                                        onOpenArtist = { artist ->
+                                            openFromSearch(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
+                                        },
+                                        onOpenPlaylist = { playlist ->
+                                            openFromSearch(
+                                                OnlinePlaylistDetail(
+                                                    playlist.id,
+                                                    playlist.title,
+                                                    playlist.thumbnailUrl,
+                                                    playlist.trackCount,
+                                                ),
+                                            )
+                                        },
+                                        onOpenPlaylistLink = { link -> openFromSearch(link.toNavKey()) },
+                                        onOpenDownloads = openDownloads,
+                                        trackOptionsSheet = { options ->
+                                            SearchTrackOptionsSheet(options) { name ->
+                                                openFromSearch(ArtistDetail(artistId = "lastfm:$name", artistName = name))
                                             }
                                         },
                                     )
-                                },
-                            ) { padding ->
-                                StreamingScreen(
-                                    modifier = Modifier.fillMaxSize().padding(padding),
-                                    onOpenArtist = { artist ->
-                                        openFromSearch(ArtistDetail(artist.sourceId, artist.name, artist.imageUrl))
-                                    },
-                                    onOpenPlaylist = { playlist ->
-                                        openFromSearch(
-                                            OnlinePlaylistDetail(
-                                                playlist.id,
-                                                playlist.title,
-                                                playlist.thumbnailUrl,
-                                                playlist.trackCount,
-                                            ),
-                                        )
-                                    },
-                                    onOpenPlaylistLink = { link -> openFromSearch(link.toNavKey()) },
-                                    onOpenDownloads = openDownloads,
-                                )
+                                }
                             }
                         }
                     }
@@ -1522,3 +1532,5 @@ private fun TopBarContent(
 
 private const val WIDGET_PLAYER_WAIT_MS = 4_000L
 private const val SETTINGS_RETURN_COVER_MS = 320L
+
+private const val SEARCH_STATE_KEY = "search"

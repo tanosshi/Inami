@@ -84,6 +84,8 @@ import com.tanos.inami.feature.shell.settings.NotificationStyleRoute
 import com.tanos.inami.feature.shell.settings.ProgressBarStyleRoute
 import com.tanos.inami.feature.shell.headgestures.HeadGesturesRoute
 import com.tanos.inami.feature.streaming.download.DownloadsScreen
+import com.tanos.inami.feature.streaming.search.RemoteTrackOptions
+import com.tanos.inami.feature.shell.SearchTrackOptionsSheet
 import androidx.compose.material3.MaterialTheme
 import com.tanos.inami.model.AnimationSpeed
 
@@ -102,6 +104,9 @@ fun InamiNavDisplay(
     val motion = InamiMotion(MaterialTheme.motionScheme, animationSpeed, LocalReducedMotion.current)
     val providers = LocalProviders.current
     val navigateBack by rememberUpdatedState(onNavigateBack)
+    val searchTrackOptionsSheet: @Composable (RemoteTrackOptions) -> Unit = { options ->
+        SearchTrackOptionsSheet(options) { name -> onOpenArtist(ArtistDetail(artistId = "lastfm:$name", artistName = name)) }
+    }
     val providerNavigator = remember(backStack) {
         object : ProviderNavigator {
             override fun open(key: NavKey) {
@@ -138,6 +143,7 @@ fun InamiNavDisplay(
         modifier = modifier,
         entryDecorators = listOf(
             rememberSaveableStateHolderNavEntryDecorator(),
+            rememberEntryViewModelStoreDecorator(),
             rememberExitTouchPassthroughDecorator(),
         ),
         transitionSpec = {
@@ -633,6 +639,7 @@ fun InamiNavDisplay(
                         )
                     },
                     onOpenPlaylistLink = { link -> backStack.add(link.toNavKey()) },
+                    trackOptionsSheet = searchTrackOptionsSheet,
                 )
             }
             entry<Help> { HelpScreen(contentPadding = contentPadding) }
@@ -660,6 +667,7 @@ fun InamiNavDisplay(
                         )
                     },
                     onOpenPlaylistLink = { link -> backStack.add(link.toNavKey()) },
+                    trackOptionsSheet = searchTrackOptionsSheet,
                 )
             }
             entry<Comments> { key ->

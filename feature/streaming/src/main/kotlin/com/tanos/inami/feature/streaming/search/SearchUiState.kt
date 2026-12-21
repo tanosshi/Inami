@@ -51,6 +51,7 @@ sealed interface SearchPhase {
     data class PlaylistLink(
         val link: SearchPlaylistLink,
         val loading: Boolean = false,
+        val detailsFailed: Boolean = false,
     ) : SearchPhase
 
     data class Results(

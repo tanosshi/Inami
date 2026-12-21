@@ -112,6 +112,8 @@ import com.tanos.inami.feature.library.tageditor.TagEditorScreen as LibraryTagEd
 import com.tanos.inami.feature.shell.LibraryHandoffViewModel
 import com.tanos.inami.feature.shell.ArtistDetailViewModel
 import com.tanos.inami.feature.shell.AlbumMissingViewModel
+import com.tanos.inami.feature.shell.nav.EntryFlowCache
+import com.tanos.inami.feature.shell.nav.entryViewModel
 import com.tanos.inami.feature.shell.artistSongPages
 import com.tanos.inami.feature.shell.nav.AlbumDetail
 import com.tanos.inami.feature.shell.nav.BulkPlaylistImport
@@ -270,6 +272,7 @@ fun GenreDetailScreen(
             onShuffle = { handoff.shuffleGenre(key.genreId) },
             contentPadding = contentPadding,
             modifier = Modifier.fillMaxSize(),
+            viewModel = entryViewModel(),
         )
     }
 }
@@ -551,8 +554,9 @@ fun AlbumDetailScreen(
     onOpenOnlineProperties: (RemoteTrack) -> Unit = {},
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
-    missingViewModel: AlbumMissingViewModel = hiltViewModel(),
+    missingViewModel: AlbumMissingViewModel = entryViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
+    flowCache: EntryFlowCache = entryViewModel(),
 ) {
     val albumId = key.albumId.toLongOrNull()
     val favoriteAlbumIds by favouritesViewModel.favoriteAlbumIds.collectAsStateWithLifecycle()
@@ -560,11 +564,13 @@ fun AlbumDetailScreen(
     var sheetSong by remember { mutableStateOf<Song?>(null) }
     var missingSheetTrack by remember { mutableStateOf<CatalogTrack?>(null) }
     val albumsState by libraryViewModel.albums.collectAsStateWithLifecycle()
-    val tracksFlow = remember(albumId, libraryViewModel) {
-        albumId?.let(libraryViewModel::observeAlbumTracks)
-            ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+    val tracksFlow = remember(albumId, libraryViewModel, flowCache) {
+        flowCache.stateOf("albumTracks:$albumId", UiState.Loading) {
+            albumId?.let(libraryViewModel::observeAlbumTracks)
+                ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+        }
     }
-    val tracksState by tracksFlow.collectAsStateWithLifecycle(initialValue = UiState.Loading)
+    val tracksState by tracksFlow.collectAsStateWithLifecycle()
     val album = albumId?.let { id -> (albumsState as? UiState.Content)?.data?.firstOrNull { it.matchesId(id) } }
     val canonicalAlbumId = album?.id ?: albumId
     val tracks = (tracksState as? UiState.Content)?.data.orEmpty()
@@ -676,7 +682,8 @@ fun ArtistDetailScreen(
     handoff: LibraryHandoffViewModel = hiltViewModel(),
     libraryViewModel: LibraryViewModel = hiltViewModel(),
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
-    artistDetailViewModel: ArtistDetailViewModel = hiltViewModel(),
+    artistDetailViewModel: ArtistDetailViewModel = entryViewModel(),
+    flowCache: EntryFlowCache = entryViewModel(),
 ) {
     var onlineOptions by remember { mutableStateOf<RemoteTrack?>(null) }
     val artistsState by libraryViewModel.artists.collectAsStateWithLifecycle()
@@ -695,11 +702,13 @@ fun ArtistDetailScreen(
             else -> key.artistId.toLongOrNull()
         }
     }
-    val tracksFlow = remember(artistId, libraryViewModel) {
-        artistId?.let(libraryViewModel::observeArtistTracks)
-            ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+    val tracksFlow = remember(artistId, libraryViewModel, flowCache) {
+        flowCache.stateOf("artistTracks:$artistId", UiState.Loading) {
+            artistId?.let(libraryViewModel::observeArtistTracks)
+                ?: kotlinx.coroutines.flow.flowOf<UiState<List<Song>>>(UiState.Empty)
+        }
     }
-    val tracksState by tracksFlow.collectAsStateWithLifecycle(initialValue = UiState.Loading)
+    val tracksState by tracksFlow.collectAsStateWithLifecycle()
     val favoriteSongIds by favouritesViewModel.favoriteIds.collectAsStateWithLifecycle()
     val onlineState by artistDetailViewModel.state.collectAsStateWithLifecycle()
     var sheetSong by remember { mutableStateOf<Song?>(null) }
@@ -709,7 +718,10 @@ fun ArtistDetailScreen(
     val grouped = (artist?.mergedIds?.size ?: 0) > 1
     val songs = remember(tracks, artistName, grouped) { com.tanos.inami.feature.shell.artistPageSongs(tracks, artistName, grouped) }
 
-    LaunchedEffect(artistName) { artistName?.let(artistDetailViewModel::load) }
+    // The name the page was opened with: a library artist matched later ("SHINSEI KAMATTE CHAN" for
+    // "Shinsei Kamattechan") must not restart the online search or rename the page.
+    val onlineName = key.artistName?.takeIf(String::isNotBlank) ?: artist?.name
+    LaunchedEffect(onlineName) { onlineName?.let(artistDetailViewModel::load) }
     val backdropUri = remember(artist?.imageUri, key.imageUrl, onlineState.imageUrl, songs, artistId) {
         artist?.imageUri?.takeIf { it.isNotBlank() }
             ?: key.imageUrl?.takeIf { it.isNotBlank() }
@@ -725,14 +737,14 @@ fun ArtistDetailScreen(
             }
     }
 
-    val pageTitle = (onlineState.displayName ?: artistName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist"
+    val pageTitle = (onlineState.displayName ?: onlineName)?.let(com.tanos.inami.model.ArtistCredit::primary) ?: "Artist"
     val pageSubtitle = artistDetailSubtitle(
         albumCount = artist?.albumCount ?: 0,
         localSongCount = songs.size,
         onlineSongCount = onlineState.songs.size,
         showOnline = onlineState.settingsLoaded && !onlineState.offlineMode,
     )
-    val artistFooter: (@Composable () -> Unit)? = (onlineState.displayName ?: artistName)?.takeIf(String::isNotBlank)?.let { name ->
+    val artistFooter: (@Composable () -> Unit)? = (onlineState.displayName ?: onlineName)?.takeIf(String::isNotBlank)?.let { name ->
         { com.tanos.inami.feature.library.lastfm.LastFmArtistCard(artist = name, onOpenArtist = onOpenArtistByName) }
     }
 
@@ -759,7 +771,7 @@ fun ArtistDetailScreen(
             onOnlineSongClick = artistDetailViewModel::play,
             onLoadMoreOnlineSongs = artistDetailViewModel::loadMoreOnlineSongs,
             onOnlineSongOptions = { onlineOptions = it },
-            onOpenOnlineSongs = { onOpenOnlineSongs(onlineState.displayName ?: artistName ?: key.artistName.orEmpty()) },
+            onOpenOnlineSongs = { onOpenOnlineSongs(onlineState.displayName ?: onlineName.orEmpty()) },
             onlineResolvingIds = onlineState.resolvingIds,
             onNavigateUp = onNavigateUp,
             footer = artistFooter,

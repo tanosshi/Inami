@@ -20,7 +20,8 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.background
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +37,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SearchOff
 import androidx.compose.material.icons.filled.Stream
@@ -46,7 +46,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,7 +59,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -107,6 +105,7 @@ fun StreamResultsList(
     onRemoveRecentSearch: (String) -> Unit = {},
     onClearRecentSearches: () -> Unit = {},
     onProviderReady: () -> Unit = {},
+    onTrackOptions: ((RemoteTrack) -> Unit)? = null,
 ) {
     val gate = LocalProviders.current.uis.firstOrNull { it.providerId == filter.providerId }
     if (gate != null && gate.SearchGate(modifier, contentPadding, onProviderReady)) return
@@ -135,6 +134,8 @@ fun StreamResultsList(
     ) { mutableStateOf(emptySet<String>()) }
     val remoteArtists = (phase as? SearchPhase.Results)?.artists.orEmpty()
     val topArtist = remember(searchQuery, remoteArtists, sourceFilteredTracks) {
+        topResultArtist(searchQuery, remoteArtists, sourceFilteredTracks)
+    }
     val focused = remember(searchQuery, groupedTracks, topArtist, filter) {
         if (filter == SearchFilter.All && topArtist == null) focusResults(searchQuery, groupedTracks) else FocusedResults(groupedTracks)
     }
@@ -152,6 +153,7 @@ fun StreamResultsList(
             onPlay = onPlay,
             onEnqueue = onEnqueue,
             onDownload = onDownload,
+            onTrackOptions = onTrackOptions,
             searchQuery = searchQuery,
             modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
         )
@@ -185,14 +187,13 @@ fun StreamResultsList(
                             onPlay = onPlay,
                             onEnqueue = onEnqueue,
                             onDownload = onDownload,
+                            onTrackOptions = onTrackOptions,
                             searchQuery = searchQuery,
                         )
                     }
                 }
             }
         }
-    }
-        topResultArtist(searchQuery, remoteArtists, sourceFilteredTracks)
     }
 
     when (phase) {
@@ -240,12 +241,18 @@ fun StreamResultsList(
                 if (libraryOnly && phase !is SearchPhase.Results) {
                     if (localResults.isEmpty()) item { InlineMessage("No library found") }
                 } else when (phase) {
-                    is SearchPhase.PlaylistLink -> item(key = "playlist-link") {
-                        PlaylistLinkCard(
-                            link = phase.link,
-                            loading = phase.loading,
-                            onClick = { onOpenPlaylistLink(phase.link) },
-                        )
+                    is SearchPhase.PlaylistLink -> {
+                        item(key = "playlist-link-label") {
+                            SectionLabel(if (phase.link.source == PlaylistLinkSource.SPOTIFY) "Spotify playlist" else "YouTube Music playlist")
+                        }
+                        item(key = "playlist-link", contentType = "playlist") {
+                            PlaylistLinkRow(
+                                link = phase.link,
+                                loading = phase.loading,
+                                detailsFailed = phase.detailsFailed,
+                                onClick = { onOpenPlaylistLink(phase.link) },
+                            )
+                        }
                     }
                     SearchPhase.Loading -> item {
                         Box(
@@ -331,11 +338,11 @@ fun StreamResultsList(
                                         modifier = Modifier.animateItem(fadeInSpec = motion.effects(), placementSpec = motion.spatial(), fadeOutSpec = motion.effects()),
                                     )
                                 }
+                                if (tailExpanded) trackGroups(focused.tail)
                             }
                         }
                         if (filter == SearchFilter.All && topArtist == null && phase.artists.isNotEmpty()) {
                             item { SectionLabel("Artists") }
-                                if (tailExpanded) trackGroups(focused.tail)
                             items(
                                 items = phase.artists.take(TRAILING_ARTIST_LIMIT),
                                 key = { artist -> "artist:${artist.sourceId}" },
@@ -413,82 +420,79 @@ fun StreamResultsList(
 }
 
 @Composable
-private fun PlaylistLinkCard(
+private fun PlaylistLinkRow(
     link: SearchPlaylistLink,
     loading: Boolean,
+    detailsFailed: Boolean,
     onClick: () -> Unit,
 ) {
     val haptic = LocalHapticController.current
-    val shape = MaterialTheme.shapes.largeIncreased
-    Surface(
+    val meta = remember(link) { playlistLinkMeta(link) }
+    ListItem(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(shape)
-            .clickable(role = Role.Button) {
+            .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec())
+            .clickable {
                 haptic.quickClick()
                 onClick()
             },
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                contentAlignment = Alignment.Center,
-            ) {
-                when {
-                    loading -> LoadingIndicator(modifier = Modifier.size(28.dp))
-                    link.thumbnailUrl != null -> ArtworkImage(
-                        model = link.thumbnailUrl,
-                        contentDescription = null,
-                        modifier = Modifier.fillMaxSize(),
-                        shape = MaterialTheme.shapes.small,
-                    )
-                    else -> Icon(
-                        imageVector = Icons.Filled.PlaylistPlay,
-                        contentDescription = null,
-                        modifier = Modifier.size(28.dp),
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
+        headlineContent = {
+            Text(link.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
+        supportingContent = when {
+            loading -> null
+            detailsFailed -> {
+                { Text("Couldn't load details. Tap to open anyway.", color = MaterialTheme.colorScheme.error) }
+            }
+            else -> {
+                {
+                    Column {
+                        if (meta.isNotEmpty()) Text(meta, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        link.description?.let { description ->
+                            Text(
+                                text = description,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = link.title,
-                    style = MaterialTheme.typography.titleMediumEmphasized,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = playlistLinkSubtitle(link),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+        },
+        leadingContent = {
+            Crossfade(
+                targetState = if (loading) null else link.thumbnailUrl.orEmpty(),
+                animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
+                modifier = Modifier.size(52.dp),
+                label = "playlist-link-art",
+            ) { artwork ->
+                Box(modifier = Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    when {
+                        artwork == null -> LoadingIndicator(modifier = Modifier.size(36.dp))
+                        artwork.isNotEmpty() -> ArtworkImage(
+                            model = artwork,
+                            contentDescription = null,
+                            modifier = Modifier.size(52.dp),
+                            shape = MaterialTheme.shapes.small,
+                        )
+                        else -> Icon(
+                            imageVector = Icons.Filled.PlaylistPlay,
+                            contentDescription = null,
+                            modifier = Modifier.size(36.dp),
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
+        },
+    )
 }
 
-private fun playlistLinkSubtitle(link: SearchPlaylistLink): String = buildString {
-    append(if (link.source == PlaylistLinkSource.SPOTIFY) "Spotify playlist" else "YouTube Music playlist")
+private fun playlistLinkMeta(link: SearchPlaylistLink): String = buildString {
+    link.owner?.let { append(it) }
     link.trackCount?.let { count ->
-        append(" · ")
+        if (isNotEmpty()) append(" · ")
         append(if (count == 1) "1 song" else "$count songs")
     }
 }
@@ -536,6 +540,7 @@ private fun SearchTrackRow(
     onPlay: (RemoteTrack) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
     onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onTrackOptions: ((RemoteTrack) -> Unit)?,
     searchQuery: String,
     modifier: Modifier = Modifier,
 ) {
@@ -549,6 +554,7 @@ private fun SearchTrackRow(
         onDownload = { format -> onDownload(track, format) },
         modifier = modifier,
         searchQuery = searchQuery,
+        onShowOptions = onTrackOptions?.let { open -> { open(track) } },
     )
 }
 
@@ -557,14 +563,14 @@ private fun ResultsExpander(
     label: String,
     expanded: Boolean,
     onToggle: () -> Unit,
-) {
     modifier: Modifier = Modifier,
     startPadding: Dp = 76.dp,
+) {
     val haptic = LocalHapticController.current
     val motion = InamiMotion.current
-    val turn by animateFloatAsState(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val turn by animateFloatAsState(
         targetValue = if (expanded) HALF_TURN else 0f,
         animationSpec = motion.spatial(),
         label = "expander-chevron",
@@ -604,9 +610,9 @@ private fun ResultsExpander(
     }
 }
 
-private const val HALF_TURN = 180f
 private val EXPANDER_CORNER = 12.dp
 private val EXPANDER_PRESSED_CORNER = 20.dp
+private const val HALF_TURN = 180f
 
 @Composable
 internal fun SectionLabel(text: String) {

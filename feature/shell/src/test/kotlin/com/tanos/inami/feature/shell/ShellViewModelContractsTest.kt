@@ -224,7 +224,7 @@ class ShellViewModelContractsTest {
         val comment = EnrichedComment("YouTube", "user", "text", "profile", "today")
         val repository = mockk<MetadataRepository>()
         every { repository.observe(any()) } returns kotlinx.coroutines.flow.emptyFlow()
-        coEvery { repository.fetchComments(1, "Artist", "Title", null) } returns listOf(comment)
+        coEvery { repository.fetchComments(1, "Artist", "Title", null, any(), any()) } returns listOf(comment)
         val viewModel = YtmCommentsViewModel(repository, mockk<SettingsRepository> {
             every { observeSettings() } returns flowOf(AppSettings())
         })
@@ -236,7 +236,7 @@ class ShellViewModelContractsTest {
         assertEquals(listOf(comment), viewModel.state.value.comments)
         viewModel.load(1, "Artist", "Title")
         advanceUntilIdle()
-        coVerify(exactly = 1) { repository.fetchComments(1, "Artist", "Title", null) }
+        coVerify(exactly = 1) { repository.fetchComments(1, "Artist", "Title", null, any(), any()) }
 
         every { repository.fetchCommentsIncremental("Artist", "Broken", null, any()) } returns
             kotlinx.coroutines.flow.flow { throw IllegalStateException("offline") }
@@ -245,14 +245,14 @@ class ShellViewModelContractsTest {
         assertEquals("Couldn't load comments", viewModel.state.value.error)
         assertTrue(viewModel.state.value.comments.isEmpty())
 
-        coEvery { repository.fetchComments(2, "Artist", "Quiet", null) } throws
+        coEvery { repository.fetchComments(2, "Artist", "Quiet", null, any(), any()) } throws
             com.tanos.inami.data.metadata.CommentsFetchException("none")
         viewModel.load(2, "Artist", "Quiet")
         advanceUntilIdle()
         assertFalse(viewModel.state.value.loading)
         assertEquals(null, viewModel.state.value.error)
 
-        coEvery { repository.fetchComments(3, "Artist", "Down", null) } throws IllegalStateException("offline")
+        coEvery { repository.fetchComments(3, "Artist", "Down", null, any(), any()) } throws IllegalStateException("offline")
         viewModel.load(3, "Artist", "Down")
         advanceUntilIdle()
         assertFalse(viewModel.state.value.loading)
@@ -265,7 +265,7 @@ class ShellViewModelContractsTest {
         val more = EnrichedComment("YouTube", "user2", "more text", "profile", "today")
         val repository = mockk<MetadataRepository>()
         every { repository.observe(any()) } returns kotlinx.coroutines.flow.emptyFlow()
-        coEvery { repository.fetchComments(1, "Artist", "Title", null) } returns listOf(first)
+        coEvery { repository.fetchComments(1, "Artist", "Title", null, any(), any()) } returns listOf(first)
         coEvery { repository.fetchMoreComments(1, "Artist", "Title", null) } returnsMany
             listOf(listOf(more), emptyList())
         val viewModel = YtmCommentsViewModel(repository, mockk<SettingsRepository> {

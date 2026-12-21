@@ -143,6 +143,7 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
@@ -241,6 +242,7 @@ class StreamingViewModelsTest {
             mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
@@ -311,6 +313,7 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
@@ -379,6 +382,7 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
@@ -440,6 +444,7 @@ class StreamingViewModelsTest {
             youtubeMusic,
             mockk(relaxed = true),
             mockk(relaxed = true),
+            mockk(relaxed = true),
             fakeSearchHistory(),
             fakePlayStats(),
             StandardTestDispatcher(testScheduler),
@@ -461,6 +466,63 @@ class StreamingViewModelsTest {
         advanceTimeBy(351)
         runCurrent()
         verify(exactly = 1) { streaming.search(any(), any()) }
+    }
+
+    @Test
+    fun `reopening search on the same query keeps its results without searching again`() = runTest {
+        val streaming = mockk<StreamingRepository>(relaxed = true) {
+            every { search(any(), any()) } returns flowOf(InamiResult.Success(listOf(track())))
+            every { searchArtists(any(), any()) } returns flowOf(InamiResult.Success(emptyList()))
+        }
+        val music = mockk<MusicRepository> {
+            stubIdleLibrary()
+            every { observeSongs(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { observeArtists(SortOrder.TITLE_ASC) } returns flowOf(emptyList())
+            every { search(any()) } returns flowOf(emptyList())
+        }
+        val player = mockk<PlayerController>(relaxed = true) {
+            every { state } returns MutableStateFlow(PlaybackState())
+        }
+        val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+            every { observeSettings() } returns MutableStateFlow(AppSettings(streamingEnabled = true))
+        }
+        val soulseek = soulseekControllerMock {
+            every { status } returns MutableStateFlow(null)
+        }
+        val youtubeMusic = mockk<YouTubeMusicRepository>(relaxed = true) {
+            coEvery { searchPlaylists(any(), any()) } returns Result.success(emptyList())
+        }
+        val viewModel = SearchViewModel(
+            streaming,
+            music,
+            player,
+            settingsRepository,
+            Optional.of(soulseek),
+            mockk(relaxed = true),
+            youtubeMusic,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            fakeSearchHistory(),
+            fakePlayStats(),
+            StandardTestDispatcher(testScheduler),
+            { mockk<com.tanos.inami.data.LastFmRepository>(relaxed = true) },
+            unmeteredNetwork(),
+        )
+        viewModel.onQueryChange("query")
+        val open = viewModel.uiState.launchIn(backgroundScope)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.phase is SearchPhase.Results)
+
+        open.cancel()
+        advanceTimeBy(10_000)
+        val reopened = viewModel.uiState.launchIn(backgroundScope)
+        advanceUntilIdle()
+
+        verify(exactly = 1) { streaming.search("query", any()) }
+        coVerify(exactly = 1) { youtubeMusic.searchPlaylists(any(), any()) }
+        assertTrue(viewModel.uiState.value.phase is SearchPhase.Results)
+        reopened.cancel()
     }
 
     @Test
@@ -501,6 +563,7 @@ class StreamingViewModelsTest {
             player,
             settings,
             Optional.of(soulseek),
+            mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
             recommendation,
@@ -561,6 +624,7 @@ class StreamingViewModelsTest {
             player,
             settings,
             Optional.of(soulseek),
+            mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
             recommendation,
@@ -641,6 +705,7 @@ class StreamingViewModelsTest {
             Optional.of(soulseek),
             mockk(relaxed = true),
             youtubeMusic,
+            mockk(relaxed = true),
             mockk(relaxed = true),
             mockk(relaxed = true),
             fakeSearchHistory(),
