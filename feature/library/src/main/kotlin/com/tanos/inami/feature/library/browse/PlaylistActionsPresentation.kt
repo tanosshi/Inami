@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -266,7 +268,7 @@ private fun PlaylistModalHeader(playlist: Playlist, onDismiss: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         ArtworkImage(
-            model = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+            model = playlist.coverModel,
             contentDescription = null,
             modifier = Modifier.size(58.dp),
             shape = MaterialTheme.shapes.medium,

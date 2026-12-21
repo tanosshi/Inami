@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,6 +73,16 @@ import kotlin.time.TimeSource
 
 private const val HapticMinIntervalMillis = 40L
 private val FastScrollEdgeWidth = 56.dp
+
+/**
+ * The edge strip takes over drags that start in it, so it only arms once the content spans this many
+ * screens. Below that it would swallow ordinary scrolls on the trailing edge and turn them into
+ * whole-row jumps between a handful of positions.
+ */
+private const val FastScrollMinScreens = 3
+
+private fun spansScreens(totalItems: Int, visibleItems: Int, canScroll: Boolean): Boolean =
+    canScroll && visibleItems > 0 && totalItems >= visibleItems * FastScrollMinScreens
 private val FastScrollThumbInset = 2.dp
 private val FastScrollThumbDragWidth = 8.dp
 private val FastScrollPreviewFingerGap = 40.dp
@@ -91,6 +102,8 @@ fun <T> InamiFastScrollbar(
     itemToLazyIndex: (Int) -> Int = { it },
     labelForItem: (item: T, index: Int, totalCount: Int) -> String,
     isEnabled: Boolean = true,
+    /** False when the list has no meaningful order (a playlist's own order), so a label bubble would only mislead. */
+    showPreviewLabel: Boolean = true,
     onDraggingChanged: (Boolean) -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(),
     modifier: Modifier = Modifier,
@@ -101,14 +114,26 @@ fun <T> InamiFastScrollbar(
         itemCount = items.size,
         itemToLazyIndex = itemToLazyIndex,
     )
+    val worthFastScrolling by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            spansScreens(
+                totalItems = info.totalItemsCount,
+                visibleItems = info.visibleItemsInfo.size,
+                canScroll = listState.canScrollBackward || listState.canScrollForward,
+            )
+        }
+    }
     FastScrollbarEngine(
         items = items,
         itemKey = itemKey,
         labelForItem = labelForItem,
         currentItemIndex = firstVisibleItemIndex,
-        canScroll = listState.canScrollBackward || listState.canScrollForward,
-        scrollToItem = { index -> listState.scrollToItem(itemToLazyIndex(index)) },
+        canScroll = worthFastScrolling,
+        // The top of the track is the top of the list, headers included, not the first item below them.
+        scrollToItem = { index -> listState.scrollToItem(if (index == 0) 0 else itemToLazyIndex(index)) },
         isEnabled = isEnabled,
+        showPreviewLabel = showPreviewLabel,
         onDraggingChanged = onDraggingChanged,
         contentPadding = contentPadding,
         modifier = modifier,
@@ -128,12 +153,22 @@ fun <T> InamiFastGridScrollbar(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val worthFastScrolling by remember(gridState) {
+        derivedStateOf {
+            val info = gridState.layoutInfo
+            spansScreens(
+                totalItems = info.totalItemsCount,
+                visibleItems = info.visibleItemsInfo.size,
+                canScroll = gridState.canScrollBackward || gridState.canScrollForward,
+            )
+        }
+    }
     FastScrollbarEngine(
         items = items,
         itemKey = itemKey,
         labelForItem = labelForItem,
         currentItemIndex = gridState.firstVisibleItemIndex.coerceIn(0, (items.size - 1).coerceAtLeast(0)),
-        canScroll = gridState.canScrollBackward || gridState.canScrollForward,
+        canScroll = worthFastScrolling,
         scrollToItem = { index -> gridState.scrollToItem(index) },
         isEnabled = isEnabled,
         onDraggingChanged = onDraggingChanged,
@@ -152,6 +187,7 @@ private fun <T> FastScrollbarEngine(
     canScroll: Boolean,
     scrollToItem: suspend (Int) -> Unit,
     isEnabled: Boolean,
+    showPreviewLabel: Boolean = true,
     onDraggingChanged: (Boolean) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier,
@@ -400,7 +436,7 @@ private fun <T> FastScrollbarEngine(
 
             val visiblePreview = preview
             AnimatedVisibility(
-                visible = visiblePreview != null && isDragging,
+                visible = showPreviewLabel && visiblePreview != null && isDragging,
                 enter = fadeIn(InamiMotion.current.fastEffects()) +
                     scaleIn(InamiMotion.current.fastSpatial(), initialScale = 0.9f) +
                     slideInHorizontally(InamiMotion.current.fastSpatial()) { width ->

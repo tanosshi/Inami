@@ -103,6 +103,8 @@ fun PlaylistsScreen(
     val context = LocalContext.current
     var selectedPlaylist by remember { mutableStateOf<Playlist?>(null) }
     var selectedOnlinePlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
+    var shareTarget by remember { mutableStateOf<Playlist?>(null) }
+    var onlineShareTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
     var renameTarget by remember { mutableStateOf<Playlist?>(null) }
     var deleteTarget by remember { mutableStateOf<Playlist?>(null) }
     var onlineDeleteTarget by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
@@ -335,11 +337,7 @@ fun PlaylistsScreen(
                 coverPicker.launch(arrayOf("image/*"))
             },
             onCrossSync = { onOpenCrossSync(playlist.id) },
-            onShare = {
-                viewModel.sharePlaylist(playlist) { text ->
-                    sharePlaylistText(context, playlist.name, text)
-                }
-            },
+            onShare = { shareTarget = playlist },
             onDelete = { deleteTarget = playlist },
             onDismiss = { selectedPlaylist = null },
         )
@@ -359,10 +357,18 @@ fun PlaylistsScreen(
             onPlay = { viewModel.playYouTubeMusicPlaylist(playlist) },
             onDownload = { viewModel.downloadYouTubeMusicPlaylist(playlist) },
             onCrossSync = { link?.let { onOpenCrossSync(it.localPlaylistId) } },
-            onShare = { shareOnlinePlaylist(context, playlist) },
+            onShare = { onlineShareTarget = playlist },
             onDelete = { onlineDeleteTarget = playlist },
             onDismiss = { selectedOnlinePlaylist = null },
         )
+    }
+
+    shareTarget?.let { playlist ->
+        LibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { shareTarget = null })
+    }
+
+    onlineShareTarget?.let { playlist ->
+        OnlineLibraryPlaylistShareSheet(playlist, viewModel, onDismiss = { onlineShareTarget = null })
     }
 
     renameTarget?.let { playlist ->
@@ -513,23 +519,6 @@ fun PlaylistImportStateDialog(
     }
 }
 
-private fun shareOnlinePlaylist(context: android.content.Context, playlist: YouTubeMusicPlaylist) {
-    val playlistId = playlist.id.removePrefix("VL")
-    sharePlaylistText(
-        context = context,
-        title = playlist.title,
-        text = "${playlist.title}\n\nhttps://music.youtube.com/playlist?list=$playlistId",
-    )
-}
-
-private fun sharePlaylistText(context: android.content.Context, title: String, text: String) {
-    val intent = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(android.content.Intent.EXTRA_SUBJECT, title)
-        putExtra(android.content.Intent.EXTRA_TEXT, text)
-    }
-    context.startActivity(android.content.Intent.createChooser(intent, "Share playlist"))
-}
 
 @Composable
 fun CreatePlaylistDialog(

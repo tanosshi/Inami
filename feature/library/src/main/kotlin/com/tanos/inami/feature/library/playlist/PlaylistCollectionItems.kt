@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,7 +41,7 @@ internal fun PlaylistCollectionTile(
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
-    val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
+    val artwork = playlist.coverModel
     val fallback: @Composable () -> Unit = {
         CollectionFallback(
             icon = if (playlist.isSmart) Icons.Filled.AutoMode else Icons.AutoMirrored.Filled.PlaylistPlay,

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import com.tanos.inami.designsystem.component.InamiSwitch
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
@@ -469,7 +471,7 @@ private fun LinkWizardSheet(
                         subtitle = { playlist ->
                             linkedTo[playlist.id]?.let { "Synced with $it" } ?: playlist.songCountLabel()
                         },
-                        artwork = { it.customArtworkUri ?: it.artworkUris.firstOrNull() },
+                        artwork = { it.coverModel },
                         selected = { it.id == localId },
                         onPick = {
                             localId = it.id

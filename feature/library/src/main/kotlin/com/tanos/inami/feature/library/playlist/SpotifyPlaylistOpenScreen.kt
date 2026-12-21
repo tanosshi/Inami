@@ -11,6 +11,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,58 +45,60 @@ fun SpotifyPlaylistOpenScreen(
         state.localPlaylistId?.let(onOpened)
     }
 
-    Column(modifier = modifier.fillMaxSize().padding(contentPadding)) {
-        InamiTopBar(title = title, onNavigateUp = onNavigateUp)
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center,
-        ) {
-            val error = state.error
-            if (error != null) {
-                Column(
-                    modifier = Modifier.padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
-                ) {
-                    Text(
-                        text = "This playlist did not open",
-                        style = MaterialTheme.typography.titleLargeEmphasized,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    Button(
-                        onClick = {
-                            haptic.quickClick()
-                            viewModel.retryOpenSpotifyPlaylist(playlistId)
-                        },
-                        shapes = ButtonDefaults.shapes(),
+    Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.fillMaxSize().padding(contentPadding)) {
+            InamiTopBar(title = title, onNavigateUp = onNavigateUp)
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                val error = state.error
+                if (error != null) {
+                    Column(
+                        modifier = Modifier.padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text("Try again")
+                        Text(
+                            text = "This playlist did not open",
+                            style = MaterialTheme.typography.titleLargeEmphasized,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        Button(
+                            onClick = {
+                                haptic.quickClick()
+                                viewModel.retryOpenSpotifyPlaylist(playlistId)
+                            },
+                            shapes = ButtonDefaults.shapes(),
+                        ) {
+                            Text("Try again")
+                        }
                     }
-                }
-            } else {
-                Column(
-                    modifier = Modifier.padding(32.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                ) {
-                    LoadingIndicator(modifier = Modifier.size(48.dp))
-                    Text(
-                        text = "Matching songs on YouTube Music…",
-                        style = MaterialTheme.typography.titleMediumEmphasized,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        text = "Spotify songs are found on YouTube Music before the playlist opens.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
+                } else {
+                    Column(
+                        modifier = Modifier.padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                    ) {
+                        LoadingIndicator(modifier = Modifier.size(48.dp))
+                        Text(
+                            text = "Reading the playlist from Spotify…",
+                            style = MaterialTheme.typography.titleMediumEmphasized,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            text = "Songs appear in the playlist as they are found on YouTube Music.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
             }
         }

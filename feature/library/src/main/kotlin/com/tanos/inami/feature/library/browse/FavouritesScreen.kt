@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -241,7 +243,7 @@ private fun FavouritesContent(
                     FavouriteEntityRow(
                         title = playlist.name,
                         subtitle = "${playlist.trackCount} songs",
-                        artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                        artwork = playlist.coverModel,
                         onClick = { onPlaylistClick(playlist.id) },
                     )
                 }

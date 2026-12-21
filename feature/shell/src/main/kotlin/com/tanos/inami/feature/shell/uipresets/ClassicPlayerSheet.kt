@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.uipresets
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -247,7 +249,7 @@ internal fun PresetPlaylistPicker(song: Song, onDismiss: () -> Unit, viewModel: 
                     id = playlist.id.toString(),
                     title = playlist.name,
                     supportingText = if (playlist.trackCount == 1) "1 song" else "${playlist.trackCount} songs",
-                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                    artworkUri = playlist.coverModel,
                 )
             }
         },

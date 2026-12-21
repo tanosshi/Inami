@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.browse
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -143,7 +145,7 @@ fun TracksScreen(
                     id = playlist.id.toString(),
                     title = playlist.name,
                     supportingText = "${playlist.trackCount} songs",
-                    artworkUri = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull(),
+                    artworkUri = playlist.coverModel,
                 )
             },
             onSelect = { item ->

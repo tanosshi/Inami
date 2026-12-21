@@ -1,8 +1,17 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.artwork.PlaylistCollage
+
+import kotlin.math.roundToInt
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import com.tanos.inami.designsystem.component.InamiTooltip
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -92,11 +101,14 @@ internal fun headerCollapseFraction(listState: LazyListState): Float {
     return ((listState.firstVisibleItemScrollOffset - header * 0.5f) / (header * 0.25f)).coerceIn(0f, 1f)
 }
 
+/** Built from the rows on screen, so the grid follows edits and online rows the library summary leaves out. */
 internal fun playlistCoverModel(playlist: Playlist, tracks: List<Song>, onlineTracks: List<RemoteTrack>): String? =
-    playlist.customArtworkUri
-        ?: playlist.artworkUris.firstOrNull()
-        ?: tracks.firstOrNull()?.artworkUri
-        ?: onlineTracks.firstOrNull()?.thumbnailUrl
+    PlaylistCollage.model(
+        customArtwork = playlist.customArtworkUri,
+        songArtwork = tracks.asSequence().map { it.artworkUri }.plus(onlineTracks.asSequence().map { it.thumbnailUrl })
+            .filterNotNull().distinct().take(PlaylistCollage.TILES).toList()
+            .ifEmpty { playlist.artworkUris },
+    )
 
 @Immutable
 internal data class PlaylistHeaderUi(
@@ -109,10 +121,22 @@ internal data class PlaylistHeaderUi(
     val fastScrollDragging: Boolean,
     val onlineInLibrary: Boolean?,
     val onlineLibraryUpdating: Boolean,
+    val owner: String? = null,
+    val sourceName: String? = null,
+    val sourceSongCount: Int? = null,
+    val sourceProgress: Float? = null,
 ) {
     val playable: Boolean get() = enabled && trackCount > 0
 
-    val countLabel: String get() = "$trackCount ${if (trackCount == 1) "song" else "songs"}"
+    /** "8 of 11 songs" when the source playlist holds songs that could not be found here. */
+    val countLabel: String
+        get() {
+            val total = sourceSongCount?.takeIf { it > trackCount }
+                ?: return "$trackCount ${if (trackCount == 1) "song" else "songs"}"
+            return "$trackCount of $total songs"
+        }
+
+    val sourceLabel: String? get() = sourceName?.let { name -> owner?.let { "$name · $it" } ?: name }
 
     val durationLabel: String?
         get() {
@@ -164,6 +188,19 @@ private fun ClassicPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderA
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(4.dp))
+                ui.sourceLabel?.let { source ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = source,
+                            style = MaterialTheme.typography.titleSmallEmphasized,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        SourceProgressIndicator(ui.sourceProgress)
+                    }
+                }
                 Text(
                     text = ui.countLabel,
                     style = MaterialTheme.typography.bodyLarge,
@@ -247,6 +284,8 @@ private fun PosterPlaylistHeader(ui: PlaylistHeaderUi, actions: PlaylistHeaderAc
         title = ui.title,
         artwork = ui.artwork,
         caption = listOfNotNull(ui.countLabel, ui.durationLabel).joinToString(" · "),
+        artist = ui.sourceLabel,
+        artistProgress = ui.sourceProgress,
         playEnabled = ui.playable,
         onPlay = actions.onPlay,
         onShuffle = actions.onShuffle,
@@ -271,6 +310,7 @@ internal fun PosterCollectionHeader(
     actionsHidden: Boolean = false,
     artist: String? = null,
     onOpenArtist: (() -> Unit)? = null,
+    artistProgress: Float? = null,
     leadingActions: @Composable RowScope.() -> Unit,
 ) {
     val page = MaterialTheme.colorScheme.background
@@ -307,7 +347,12 @@ internal fun PosterCollectionHeader(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (!artist.isNullOrBlank()) CollectionArtistLink(artist, onOpenArtist)
+                    if (!artist.isNullOrBlank()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CollectionArtistLink(artist, onOpenArtist, Modifier.weight(1f, fill = false))
+                            SourceProgressIndicator(artistProgress)
+                        }
+                    }
                     Text(
                         text = caption,
                         style = MaterialTheme.typography.bodyMedium,
@@ -329,6 +374,28 @@ internal fun PosterCollectionHeader(
             Spacer(Modifier.width(12.dp))
             PlayPill(playEnabled, onPlay)
         }
+    }
+}
+
+/** Share of a playlist's songs already searched at its source; matching a long playlist outlasts a loading indicator. */
+@Composable
+private fun SourceProgressIndicator(progress: Float?) {
+    val motion = InamiMotion.current
+    var shown by remember { mutableFloatStateOf(0f) }
+    if (progress != null) shown = progress
+    val animated by animateFloatAsState(shown, motion.effects(), label = "sourceProgress")
+    AnimatedVisibility(
+        visible = progress != null,
+        enter = fadeIn(motion.effects()) + scaleIn(motion.spatial(), initialScale = 0.6f),
+        exit = fadeOut(motion.fastEffects()) + scaleOut(motion.fastSpatial(), targetScale = 0.6f),
+    ) {
+        CircularWavyProgressIndicator(
+            progress = { animated },
+            modifier = Modifier
+                .padding(start = 8.dp)
+                .size(24.dp)
+                .semantics { contentDescription = "Finding songs, ${(animated * 100).roundToInt()}%" },
+        )
     }
 }
 

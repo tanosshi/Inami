@@ -137,17 +137,17 @@ class InamiApplication : Application(), Configuration.Provider {
         SingletonImageLoader.setSafe { context ->
             ImageLoader.Builder(context)
                 .apply {
-                    components {
-                        add(RemoteArtworkInterceptor { activeBackend.get().services.value })
-                        add(SizedThumbnailInterceptor())
-                    }
                     // Images obey the same host guard as metadata requests: only servers of sources the user installed.
                     val clientBuilder = HttpClientProvider.instrument(OkHttpClient.Builder())
                     hostGuard.getOrNull()?.let { guard ->
                         clientBuilder.addNetworkInterceptor(ChosenHostsInterceptor(chosenHosts.get(), guard.mode))
                     }
                     val client = clientBuilder.build()
+                    // One block only: each components {} call replaces the whole registry, not adds to it.
                     components {
+                        add(RemoteArtworkInterceptor { activeBackend.get().services.value })
+                        add(SizedThumbnailInterceptor())
+                        add(com.tanos.inami.designsystem.artwork.PlaylistCollageFetcher.Factory())
                         add(OkHttpNetworkFetcherFactory(callFactory = HttpClientProvider.originTaggedCallFactory(client, "image:app")))
                     }
                     if (PerfDiagnostics.enabled) eventListenerFactory(PerfImageEvents("app"))

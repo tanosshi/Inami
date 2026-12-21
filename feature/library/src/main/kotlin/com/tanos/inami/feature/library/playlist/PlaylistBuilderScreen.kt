@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import com.tanos.inami.designsystem.component.InamiTooltip
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
@@ -121,12 +123,12 @@ import com.tanos.inami.feature.library.browse.EmptyState
 import com.tanos.inami.feature.library.browse.FavouritesViewModel
 import com.tanos.inami.feature.library.browse.LoadingState
 import com.tanos.inami.feature.library.browse.InamiFastScrollbar
-import com.tanos.inami.feature.library.browse.unicodeBucket
 import com.tanos.inami.feature.library.browse.SelectionRun
 import com.tanos.inami.feature.library.browse.animateSelectionRunCorners
 import com.tanos.inami.feature.library.browse.selectionRun
 import com.tanos.inami.feature.library.model.UiState
 import com.tanos.inami.model.Playlist
+import com.tanos.inami.model.SpotifyPlaylistLink
 import com.tanos.inami.model.Song
 import com.tanos.inami.data.ResolveLogEntry
 import com.tanos.inami.data.MissingSongRecoveryState
@@ -255,6 +257,8 @@ fun PlaylistBuilderScreen(
         onResolveNotFound = detail.playlist?.importLog
             ?.takeIf { it.notFound.isNotEmpty() && resolveEnginesAvailable }
             ?.let { log -> { viewModel.startResolveNotFound(playlistId, log) } },
+        shareLink = detail.crossSyncLink?.let { youtubeMusicPlaylistLink(it.remotePlaylistId) }
+            ?: detail.spotifyLink?.let { spotifyPlaylistLink(it.spotifyPlaylistId) },
         modifier = modifier,
     )
     }
@@ -375,6 +379,7 @@ fun OnlinePlaylistScreen(
         onlinePlaylistInLibrary = ytm.isInLibrary.takeUnless { ytm.isAccountLibraryPlaylist },
         onlinePlaylistLibraryUpdating = ytm.libraryUpdating,
         onToggleOnlinePlaylistLibrary = viewModel::toggleYouTubeMusicPlaylistLibrary,
+        shareLink = youtubeMusicPlaylistLink(playlistId),
         modifier = modifier,
     )
     }
@@ -442,6 +447,7 @@ private fun PlaylistBuilderContent(
     onDismissRecommendationMessage: () -> Unit = {},
     isRefreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    shareLink: PlaylistLink? = null,
     modifier: Modifier = Modifier,
 ) {
     var missingSongOptions by remember { mutableStateOf<Song?>(null) }
@@ -518,18 +524,6 @@ private fun PlaylistBuilderContent(
             onSetCover(uri.toString())
         }
         showCoverPicker = false
-    }
-    val m3uExporter = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("audio/x-mpegurl"),
-    ) { uri ->
-        if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { stream ->
-                    stream.write(buildM3u(detail.tracks, detail.onlineTracks).toByteArray())
-                }
-            }
-        }
-        showShareOptions = false
     }
 
     val screenStyle = LocalPlaylistScreenStyle.current
@@ -689,6 +683,8 @@ private fun PlaylistBuilderContent(
                 onShowImportLog = { showImportLog = true },
                 onShowResolveLogs = { showResolveLogs = true },
                 hasResolveLogs = resolveLogs.isNotEmpty(),
+                spotifyLink = detail.spotifyLink,
+                spotifySyncProgress = detail.spotifySyncProgress,
                 onlinePlaylistInLibrary = onlinePlaylistInLibrary,
                 onlinePlaylistLibraryUpdating = onlinePlaylistLibraryUpdating,
                 onToggleOnlinePlaylistLibrary = onToggleOnlinePlaylistLibrary,
@@ -1063,31 +1059,17 @@ private fun PlaylistBuilderContent(
     }
 
     if (showShareOptions && detail.playlist != null) {
-        AlertDialog(
-            onDismissRequest = { showShareOptions = false },
-            title = { Text("Share playlist") },
-            text = { Text("Export the playlist as an M3U file or copy every song name to the clipboard.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    m3uExporter.launch("${detail.playlist.name}.m3u")
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Export M3U") }
+        PlaylistShareSheet(
+            name = detail.playlist.name,
+            artworkModel = playlistCoverModel(detail.playlist, detail.tracks, detail.onlineTracks),
+            link = shareLink,
+            songs = if (detail.onlineLoading && detail.tracks.isEmpty() && detail.onlineTracks.isEmpty()) {
+                PlaylistShareSongs.Loading
+            } else {
+                PlaylistShareSongs.Ready(detail.tracks, detail.onlineTracks)
             },
-            dismissButton = {
-                TextButton(onClick = {
-                    val names = (
-                        detail.tracks.map { "${it.artist} - ${it.title}" } +
-                            detail.onlineTracks.map { "${it.artist ?: "YouTube Music"} - ${it.title}" }
-                        ).joinToString("\n")
-                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
-                        as android.content.ClipboardManager
-                    clipboard.setPrimaryClip(
-                        android.content.ClipData.newPlainText(detail.playlist.name, names),
-                    )
-                    showShareOptions = false
-                },
-                    shapes = ButtonDefaults.shapes(),) { Text("Copy song names") }
-            },
+            onRetrySongs = { onRefresh?.invoke() },
+            onDismiss = { showShareOptions = false },
         )
     }
 
@@ -1213,11 +1195,6 @@ internal fun mergePlaylistDisplayRows(
     return rows
 }
 
-private data class PlaylistFastScrollEntry(
-    val key: String,
-    val title: String,
-)
-
 @Composable
 private fun PlaylistTrackList(
     playlist: Playlist,
@@ -1260,6 +1237,8 @@ private fun PlaylistTrackList(
     playingSongId: Long?,
     isOnlineOnly: Boolean = false,
     onShowResolveLogs: () -> Unit = {},
+    spotifyLink: SpotifyPlaylistLink? = null,
+    spotifySyncProgress: Float? = null,
     onlinePlaylistInLibrary: Boolean? = null,
     onlinePlaylistLibraryUpdating: Boolean = false,
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
@@ -1279,18 +1258,9 @@ private fun PlaylistTrackList(
     val displayRows = remember(tracks, pendingTracks) {
         mergePlaylistDisplayRows(tracks, pendingTracks)
     }
-    val fastScrollItems = remember(displayRows, onlineTracks) {
-        displayRows.map { row ->
-            when (row) {
-                is PlaylistDisplayRow.Local -> PlaylistFastScrollEntry(row.key, row.song.title)
-                is PlaylistDisplayRow.Pending -> PlaylistFastScrollEntry(
-                    row.key,
-                    row.item.pending.remoteTrack.title,
-                )
-            }
-        } + onlineTracks.map { track -> PlaylistFastScrollEntry("online_${track.sourceId}", track.title) }
+    val fastScrollKeys = remember(displayRows, onlineTracks) {
+        displayRows.map { it.key } + onlineTracks.map { track -> "online_${track.sourceId}" }
     }
-    val locale = LocalConfiguration.current.locales[0]
     val listPadding = PaddingValues(bottom = contentPadding.calculateBottomPadding() + 16.dp)
     var isFastScrollbarDragging by remember { mutableStateOf(false) }
     if (onHeaderCollapse != null) {
@@ -1310,11 +1280,13 @@ private fun PlaylistTrackList(
     ) {
     InamiFastScrollbar(
         listState = reorderState.listState,
-        items = fastScrollItems,
-        itemKey = PlaylistFastScrollEntry::key,
+        items = fastScrollKeys,
+        itemKey = { it },
         itemToLazyIndex = { it + 1 },
-        labelForItem = { item, _, _ -> unicodeBucket(item.title, locale) },
+        // Playlists keep the user's own order, so title letters would jump around; label by position instead.
+        labelForItem = { _, index, total -> "Song ${index + 1} of $total" },
         isEnabled = reorderState.draggingIndex == null,
+        showPreviewLabel = false,
         onDraggingChanged = { isFastScrollbarDragging = it },
         contentPadding = listPadding,
         modifier = Modifier.fillMaxSize(),
@@ -1349,6 +1321,8 @@ private fun PlaylistTrackList(
                 onlinePlaylistLibraryUpdating = onlinePlaylistLibraryUpdating,
                 onToggleOnlinePlaylistLibrary = onToggleOnlinePlaylistLibrary,
                 hasResolveLogs = hasResolveLogs,
+                spotifyLink = spotifyLink,
+                spotifySyncProgress = spotifySyncProgress,
             )
         }
         if (tracks.isEmpty() && onlineTracks.isEmpty() && pendingTracks.isEmpty()) {
@@ -1520,6 +1494,8 @@ private fun PlaylistHeader(
     onToggleOnlinePlaylistLibrary: () -> Unit = {},
     onShowResolveLogs: () -> Unit = {},
     hasResolveLogs: Boolean = false,
+    spotifyLink: SpotifyPlaylistLink? = null,
+    spotifySyncProgress: Float? = null,
     favouritesViewModel: FavouritesViewModel = hiltViewModel(),
 ) {
     val favoritePlaylistIds by favouritesViewModel.favoritePlaylistIds.collectAsStateWithLifecycle()
@@ -1539,6 +1515,10 @@ private fun PlaylistHeader(
         fastScrollDragging = fastScrollDragging,
         onlineInLibrary = onlinePlaylistInLibrary,
         onlineLibraryUpdating = onlinePlaylistLibraryUpdating,
+        owner = spotifyLink?.owner,
+        sourceName = spotifyLink?.let { "Spotify" },
+        sourceSongCount = spotifyLink?.totalSongs,
+        sourceProgress = spotifySyncProgress,
     )
     val actions = remember(playlist.id, onPlay, onShuffle, onAddMusic, onToggleOnlinePlaylistLibrary) {
         PlaylistHeaderActions(
@@ -1556,7 +1536,7 @@ private fun PlaylistHeader(
             OnlinePlaylistActionsSheet(
                 title = playlist.name,
                 songCount = totalTracks,
-                artworkModel = playlist.customArtworkUri ?: onlineTracks.firstOrNull()?.thumbnailUrl,
+                artworkModel = ui.artwork,
                 downloadAvailable = onDownloadPlaylist != null && onlineTracks.isNotEmpty(),
                 crossSyncEnabled = onOpenCrossSync != null,
                 deleteAvailable = onlinePlaylistCanDelete,
@@ -1569,7 +1549,8 @@ private fun PlaylistHeader(
             )
         } else {
             PlaylistActionsSheet(
-                playlist = playlist.copy(trackCount = totalTracks),
+                // Same cover as the header, including matched online rows the stored playlist leaves out.
+                playlist = playlist.copy(trackCount = totalTracks, customArtworkUri = ui.artwork),
                 crossSyncEnabled = onOpenCrossSync != null,
                 onPlay = onPlay,
                 onRename = onRename,
@@ -1699,7 +1680,7 @@ private fun Playlist.toPickerItem() = PlaylistPickerItem(
     id = id.toString(),
     title = name,
     supportingText = "$trackCount songs",
-    artworkUri = customArtworkUri ?: artworkUris.firstOrNull(),
+    artworkUri = coverModel,
 )
 
 private data class SheetOption(
@@ -1788,20 +1769,6 @@ private fun SongOptionsSheet(
                 }
             }
         }
-    }
-}
-
-private fun buildM3u(tracks: List<Song>, onlineTracks: List<RemoteTrack>): String = buildString {
-    appendLine("#EXTM3U")
-    tracks.forEach { song ->
-        appendLine("#EXTINF:${song.durationMs / 1_000},${song.artist} - ${song.title}")
-        appendLine(song.sourceUri)
-    }
-    onlineTracks.forEach { track ->
-        append("#EXTINF:${track.durationMs / 1_000},")
-        if (!track.artist.isNullOrBlank()) append(track.artist).append(" - ")
-        appendLine(track.title)
-        appendLine(track.sourceUrl)
     }
 }
 

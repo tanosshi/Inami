@@ -121,6 +121,7 @@ class LibraryContractsTest {
                 every { observeStatus() } returns flowOf(emptyMap())
             },
             recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
+            applicationScope = kotlinx.coroutines.CoroutineScope(mainDispatcherRule.dispatcher),
         )
         var created: Long? = null
         viewModel.createPlaylist("   ") { created = it }

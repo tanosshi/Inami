@@ -7,6 +7,7 @@ import com.tanos.inami.data.PlayerController
 import com.tanos.inami.data.PlaylistRepository
 import com.tanos.inami.data.PlaylistResolveController
 import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.SongSearchUnavailableException
 import com.tanos.inami.data.SpotifyPlaylistSource
 import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.data.YouTubeMusicConnection
@@ -146,16 +147,88 @@ class BulkPlaylistImportViewModelTest {
             }
         }
 
+    @Test
+    fun `spotify mosaic cover is skipped so the cover follows the songs`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            val fixture = fixture(
+                spotifyResult = Result.success(
+                    SpotifyPlaylistSnapshot(
+                        id = "4jPmFX3Cc6pL626TZZGpG2",
+                        title = "mix",
+                        owner = "tanos",
+                        description = null,
+                        coverUrl = "https://mosaic.scdn.co/640/ab67616d00001e02aaaa",
+                        totalTracks = 1,
+                        tracks = listOf(SpotifyImportTrack("spotify:track:one", "Song", "Artist", 180_000)),
+                    ),
+                ),
+                searchSongs = { listOf(remoteTrack()) },
+            )
+            advanceUntilIdle()
+
+            fixture.viewModel.startBulkPlaylistImport(
+                "https://open.spotify.com/playlist/4jPmFX3Cc6pL626TZZGpG2",
+            )
+            advanceUntilIdle()
+
+            assertEquals(BulkPlaylistImportStatus.SUCCEEDED, fixture.viewModel.bulkImportItems.value.single().status)
+            coVerify(exactly = 0) { fixture.playlists.setPlaylistCover(any(), any()) }
+        }
+
+    @Test
+    fun `spotify songs refused by a paused search are searched again after the cooldown`() =
+        runTest(mainDispatcherRule.dispatcher) {
+            var refusals = 1
+            val fixture = fixture(
+                spotifyResult = Result.success(
+                    SpotifyPlaylistSnapshot(
+                        id = "4jPmFX3Cc6pL626TZZGpG2",
+                        title = "main",
+                        owner = "tanos",
+                        description = null,
+                        coverUrl = null,
+                        totalTracks = 1,
+                        tracks = listOf(SpotifyImportTrack("spotify:track:one", "Song", "Artist", 180_000)),
+                    ),
+                ),
+                searchResult = {
+                    if (refusals-- > 0) {
+                        Result.failure(SongSearchUnavailableException(retryAtMillis = 60_000L))
+                    } else {
+                        Result.success(listOf(remoteTrack()))
+                    }
+                },
+            )
+            advanceUntilIdle()
+
+            fixture.viewModel.startBulkPlaylistImport(
+                "https://open.spotify.com/playlist/4jPmFX3Cc6pL626TZZGpG2",
+            )
+            advanceUntilIdle()
+
+            val result = fixture.viewModel.bulkImportItems.value.single()
+            assertEquals(BulkPlaylistImportStatus.SUCCEEDED, result.status)
+            assertEquals(null, result.note)
+            coVerify { fixture.playlists.addResolvedOnlineTracks(77, match { it.single().title == "Song" }) }
+            coVerify {
+                fixture.playlists.saveSpotifyPlaylistLink(
+                    match { it.matchedSongs == 1 && it.syncedAtSec > 0L },
+                )
+            }
+        }
+
     private fun fixture(
         metadataResults: List<Result<YouTubeMusicPlaylist>> = listOf(Result.success(playlist())),
         spotifyResult: Result<SpotifyPlaylistSnapshot> = Result.failure(IllegalStateException("unused")),
         searchSongs: (String) -> List<RemoteTrack> = { emptyList() },
+        searchResult: ((String) -> Result<List<RemoteTrack>>)? = null,
     ): Fixture {
         val playlists = mockk<PlaylistRepository>(relaxed = true) {
             every { observePlaylists() } returns flowOf(emptyList())
             every { observeCrossSyncLinks() } returns flowOf(emptyList())
             coEvery { crossSyncLinks() } returns emptyList()
             coEvery { createPlaylist(any()) } returns 77
+            coEvery { spotifyPlaylistLink(any()) } returns null
         }
         val youtube = mockk<YouTubeMusicRepository>(relaxed = true) {
             every { connection } returns MutableStateFlow(YouTubeMusicConnection.Disconnected)
@@ -171,7 +244,11 @@ class BulkPlaylistImportViewModelTest {
             coEvery { readPlaylist(any()) } returns spotifyResult
         }
         val streaming = mockk<StreamingRepository>(relaxed = true) {
-            coEvery { searchSongs(any(), any()) } answers { searchSongs(invocation.args[0] as String) }
+            coEvery { searchVideosResult(any(), any()) } returns Result.success(emptyList())
+            coEvery { searchSongsResult(any(), any()) } answers {
+                val query = invocation.args[0] as String
+                searchResult?.invoke(query) ?: Result.success(searchSongs(query))
+            }
         }
         val player = mockk<PlayerController>(relaxed = true) {
             every { state } returns MutableStateFlow(PlaybackState())
@@ -197,6 +274,7 @@ class BulkPlaylistImportViewModelTest {
                 every { observeStatus() } returns flowOf(emptyMap())
             },
             recommendationRepository = mockk<com.tanos.inami.data.RecommendationRepository>(relaxed = true),
+            applicationScope = kotlinx.coroutines.CoroutineScope(mainDispatcherRule.dispatcher),
         )
         return Fixture(viewModel, playlists, youtube, downloads, crossSyncDownloads)
     }

@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import com.tanos.inami.model.Playlist
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import com.tanos.inami.data.CrossSyncPlaylistLink
@@ -71,7 +73,7 @@ internal fun playlistListEntries(
             id = link.remotePlaylistId,
             title = local.name,
             trackCount = local.trackCount.takeIf { it > 0 },
-            thumbnailUrl = local.customArtworkUri ?: local.artworkUris.firstOrNull(),
+            thumbnailUrl = local.coverModel,
         )
     }
     val online = (accountPlaylists + importedOnline)

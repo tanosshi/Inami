@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.library.playlist
 
+import com.tanos.inami.designsystem.artwork.coverModel
+
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -163,7 +165,7 @@ internal fun LocalPlaylistListRow(
     onClick: () -> Unit,
     onOptions: () -> Unit,
 ) {
-    val artwork = playlist.customArtworkUri ?: playlist.artworkUris.firstOrNull()
+    val artwork = playlist.coverModel
     val count = playlist.songCountLabel()
     PlaylistListRow(
         title = playlist.name,
