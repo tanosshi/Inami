@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.ui
 
+import com.tanos.inami.provider.ProviderIds
+import com.tanos.inami.model.OnlineService
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -116,3 +118,13 @@ data class ProviderEnvironment(
 }
 
 val LocalProviders = staticCompositionLocalOf { ProviderEnvironment(installed = null, uis = emptyList()) }
+
+private val OnlineService.providerId: String
+    get() = when (this) {
+        OnlineService.YOUTUBE_MUSIC -> ProviderIds.YOUTUBE
+        OnlineService.SPOTIFY -> ProviderIds.SPOTIFY
+    }
+
+val ProviderEnvironment.accountServices: List<OnlineService> get() = OnlineService.entries.filter { has(it.providerId) }
+
+fun ProviderEnvironment.accountUi(service: OnlineService): ProviderUi? = uis.firstOrNull { it.providerId == service.providerId }

@@ -8,9 +8,10 @@ import com.tanos.inami.model.YouTubeMusicLibrary
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.flow.StateFlow
 
-interface YouTubeMusicRepository {
+interface PlaylistAccount {
     val connection: StateFlow<YouTubeMusicConnection>
 
+    /** Signs in with the cookies of a browser session and loads the account's playlists. */
     suspend fun connect(cookieText: String): Result<YouTubeMusicLibrary>
     suspend fun refreshLibrary(): Result<YouTubeMusicLibrary>
     suspend fun playlistTracks(playlistId: String, preferCache: Boolean = true): Result<List<RemoteTrack>>
@@ -19,6 +20,34 @@ interface YouTubeMusicRepository {
     suspend fun currentPlaylistTracks(playlistId: String): Result<List<RemoteTrack>> =
         playlistTracks(playlistId, preferCache = false)
     suspend fun playlistMetadata(playlistId: String): Result<YouTubeMusicPlaylist>
+    suspend fun addToPlaylist(remotePlaylistId: String, trackIds: List<String>): Result<Map<String, String>>
+
+    /** Takes the songs out of an online playlist this account can edit. Songs it no longer has count as removed. */
+    suspend fun removeFromPlaylist(remotePlaylistId: String, trackIds: Set<String>): Result<Unit>
+
+    /** Makes a new private playlist in the account and lists it in [connection] at once. */
+    suspend fun createPlaylist(title: String): Result<YouTubeMusicPlaylist> =
+        Result.failure(UnsupportedOperationException("Creating online playlists is unavailable."))
+    suspend fun renamePlaylist(remotePlaylistId: String, title: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Renaming online playlists is unavailable."))
+
+    /** Puts the songs of an online playlist in the order of [trackIds]. Songs that aren't in it stay where they are. */
+    suspend fun reorderPlaylist(remotePlaylistId: String, trackIds: List<String>): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Reordering online playlists is unavailable."))
+
+    /** Takes the playlist out of the account, which deletes it when the account made it. */
+    suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> =
+        Result.failure(UnsupportedOperationException("Deleting online playlists is unavailable."))
+    suspend fun exportSession(): String? = null
+    suspend fun disconnect()
+}
+
+interface SpotifyRepository : PlaylistAccount {
+    /** The same recording on Spotify, or null when it has none. */
+    suspend fun findRecording(title: String, artist: String, durationMs: Long): Result<RemoteTrack?>
+}
+
+interface YouTubeMusicRepository : PlaylistAccount {
     suspend fun warmPlaylistTracksCache()
 
     suspend fun listeningHistory(preferCache: Boolean = true): Result<List<RemoteTrack>> = Result.success(emptyList())
@@ -46,26 +75,7 @@ interface YouTubeMusicRepository {
         RecommendationProviderResult.Failure(RecommendationFailure.UNAVAILABLE)
     suspend fun searchPlaylists(query: String, limit: Int = 8): Result<List<YouTubeMusicPlaylist>> =
         Result.success(emptyList())
-    suspend fun addToPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Map<String, String>>
-    
-    /** Takes the songs out of an online playlist this account can edit. Songs it no longer has count as removed. */
-    suspend fun removeFromPlaylist(remotePlaylistId: String, videoIds: Set<String>): Result<Unit>
-
-    /** Makes a new private playlist in the account and lists it in [connection] at once. */
-    suspend fun createPlaylist(title: String): Result<YouTubeMusicPlaylist> =
-        Result.failure(UnsupportedOperationException("Creating YouTube Music playlists is unavailable."))
-    suspend fun renamePlaylist(remotePlaylistId: String, title: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Renaming YouTube Music playlists is unavailable."))
-
-    /** Puts the songs of an online playlist in the order of [videoIds]. Songs that aren't in it stay where they are. */
-    suspend fun reorderPlaylist(remotePlaylistId: String, videoIds: List<String>): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Reordering YouTube Music playlists is unavailable."))
-
-    suspend fun deletePlaylist(remotePlaylistId: String): Result<Unit> =
-        Result.failure(UnsupportedOperationException("Deleting YouTube Music playlists is unavailable."))
     suspend fun diagnosticReport(): String
-    suspend fun exportSession(): String? = null
-    suspend fun disconnect()
 }
 
 /**
@@ -94,5 +104,5 @@ suspend fun YouTubeMusicRepository.findRecording(title: String, artist: String, 
 fun YouTubeMusicLibrary.canOnlyFollow(remotePlaylistId: String): Boolean {
     val id = remotePlaylistId.removePrefix("VL")
     val own = playlists.firstOrNull { it.id.removePrefix("VL") == id } ?: return true
-    return own.isLikedSongs || id == "LM" || id.startsWith("RD") || id.startsWith("OLAK")
+    return !own.canEdit || own.isLikedSongs || id == "LM" || id.startsWith("RD") || id.startsWith("OLAK")
 }

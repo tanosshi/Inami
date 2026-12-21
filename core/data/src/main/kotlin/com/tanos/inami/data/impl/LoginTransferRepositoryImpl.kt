@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.model.OnlineService
+import com.tanos.inami.data.OnlineAccounts
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.common.InamiResult
@@ -8,7 +10,6 @@ import com.tanos.inami.data.LastFmRepository
 import com.tanos.inami.data.LoginImportResult
 import com.tanos.inami.data.LoginTransferRepository
 import com.tanos.inami.data.SoulseekRepository
-import com.tanos.inami.data.YouTubeMusicRepository
 import com.tanos.inami.data.internal.LastFmSessionStore
 import com.tanos.inami.data.internal.LoginBundleCipher
 import java.util.Optional
@@ -24,7 +25,7 @@ import kotlinx.serialization.json.Json
 
 @Singleton
 internal class LoginTransferRepositoryImpl @Inject constructor(
-    private val youtubeMusicRepository: YouTubeMusicRepository,
+    private val accounts: OnlineAccounts,
     private val soulseekRepository: Optional<SoulseekRepository>,
     private val lastFmRepository: LastFmRepository,
     private val lastFmSessionStore: LastFmSessionStore,
@@ -38,7 +39,8 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
         val plain = json.encodeToString(
             LoginBundle.serializer(),
             LoginBundle(
-                youtubeMusicCookies = youtubeMusicRepository.exportSession(),
+                youtubeMusicCookies = accounts.of(OnlineService.YOUTUBE_MUSIC).exportSession(),
+                spotifySession = accounts.of(OnlineService.SPOTIFY).exportSession(),
                 soulseek = soulseek?.let { (username, password) -> SoulseekSession(username, password) },
                 lastFm = lastFm?.let { LastFmSession(it.username, it.sessionKey, it.avatarUrl) },
             ),
@@ -61,15 +63,19 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
         val imported = mutableListOf<String>()
         val rejected = mutableListOf<String>()
 
-        bundle.youtubeMusicCookies?.takeIf(String::isNotBlank)?.let { cookies ->
-            val previous = youtubeMusicRepository.exportSession()
-            youtubeMusicRepository.connect(cookies)
-                .onSuccess { imported += "YouTube Music" }
+        listOf(
+            OnlineService.YOUTUBE_MUSIC to bundle.youtubeMusicCookies,
+            OnlineService.SPOTIFY to bundle.spotifySession,
+        ).forEach { (service, session) ->
+            if (session.isNullOrBlank()) return@forEach
+            val account = accounts.of(service)
+            val previous = account.exportSession()
+            account.connect(session)
+                .onSuccess { imported += service.label }
                 .onFailure { error ->
                     if (error is CancellationException) throw error
-                    rejected += "YouTube Music (${error.toUserMessage("invalid session")})"
-                    if (previous.isNullOrBlank()) youtubeMusicRepository.disconnect()
-                    else youtubeMusicRepository.connect(previous)
+                    rejected += "${service.label} (${error.toUserMessage("invalid session")})"
+                    if (previous.isNullOrBlank()) account.disconnect() else account.connect(previous)
                 }
         }
 
@@ -105,6 +111,7 @@ internal class LoginTransferRepositoryImpl @Inject constructor(
 private data class LoginBundle(
     val version: Int = 1,
     val youtubeMusicCookies: String? = null,
+    val spotifySession: String? = null,
     val soulseek: SoulseekSession? = null,
     val lastFm: LastFmSession? = null,
 )

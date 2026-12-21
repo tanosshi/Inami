@@ -28,6 +28,7 @@ object ProviderIds {
     const val SOULSEEK = "soulseek"
     const val SOUNDCLOUD = "soundcloud"
     const val YOUTUBE = "youtube"
+    const val SPOTIFY = "spotify"
     const val SCRAPERS = "scrapers"
 }
 

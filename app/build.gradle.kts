@@ -192,6 +192,7 @@ dependencies {
     implementation(project(":core:diagnostics"))
     "fullImplementation"(project(":provider:soulseek"))
     "fullImplementation"(project(":provider:soundcloud"))
+    "fullImplementation"(project(":provider:spotify"))
     "fullImplementation"(project(":provider:youtube"))
     "fullImplementation"(project(":provider:scrapers"))
     "fullImplementation"(libs.zxing.android.embedded)
