@@ -63,13 +63,18 @@ class LastFmGuard @Inject constructor(
      * on every call, so the method is answered locally until a later recheck instead of costing a round trip each time.
      */
     fun checkMethod(method: String) {
+        ensureLoaded()
         val until = proOnlyUntil[method] ?: return
         if (until > System.currentTimeMillis()) throw LastFmApiException(LASTFM_PRO_REQUIRED, method, "Pro Required")
-        proOnlyUntil.remove(method, until)
+        if (proOnlyUntil.remove(method, until)) persistProOnly()
     }
 
+    /** Kept across restarts, so each start doesn't spend one refused call per Pro method. */
     fun recordProOnly(method: String) {
-        if (method.isNotBlank()) proOnlyUntil[method] = System.currentTimeMillis() + PRO_ONLY_RECHECK_MS
+        if (method.isBlank()) return
+        ensureLoaded()
+        proOnlyUntil[method] = System.currentTimeMillis() + PRO_ONLY_RECHECK_MS
+        persistProOnly()
     }
 
     fun recordSuccess(signedByInami: Boolean) {
@@ -102,7 +107,12 @@ class LastFmGuard @Inject constructor(
 
     fun resume() = update { it.copy(breaker = it.breaker.resumed()) }
 
-    fun reset() = update { LastFmGuardState() }
+    /** A new key may have Pro, so its refused methods are asked again. */
+    fun reset() {
+        update { LastFmGuardState() }
+        proOnlyUntil.clear()
+        persistProOnly()
+    }
 
     fun settle() = update { it.copy(breaker = it.breaker.settled(System.currentTimeMillis())) }
 
@@ -122,6 +132,7 @@ class LastFmGuard @Inject constructor(
         synchronized(lock) {
             if (loaded) return
             _state.value = read()
+            readProOnly()
             loaded = true
         }
     }
@@ -140,6 +151,19 @@ class LastFmGuard @Inject constructor(
         )
     }.getOrDefault(LastFmGuardState())
 
+    private fun readProOnly() {
+        val now = System.currentTimeMillis()
+        prefs.getString(KEY_PRO_ONLY, null).orEmpty().split(',').forEach { entry ->
+            val method = entry.substringBefore('=')
+            val until = entry.substringAfter('=', "").toLongOrNull() ?: return@forEach
+            if (method.isNotBlank() && until > now) proOnlyUntil[method] = until
+        }
+    }
+
+    private fun persistProOnly() {
+        prefs.edit().putString(KEY_PRO_ONLY, proOnlyUntil.entries.joinToString(",") { "${it.key}=${it.value}" }).apply()
+    }
+
     private fun persist(state: LastFmGuardState) {
         prefs.edit()
             .putString(KEY_FAILURES, state.breaker.failures.joinToString(","))
@@ -157,6 +181,7 @@ class LastFmGuard @Inject constructor(
         const val KEY_PAUSED_UNTIL = "paused_until"
         const val KEY_LONG_PAUSE = "long_pause"
         const val KEY_PROBLEM = "key_problem"
+        const val KEY_PRO_ONLY = "pro_only_until"
         const val PRO_ONLY_RECHECK_MS = 6 * 60 * 60_000L
 
         val STRIKE_API_CODES = setOf(8, 10, 11, 13, 16, 26, 29)

@@ -83,6 +83,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.plus
@@ -2500,9 +2501,12 @@ class PlayerControllerImpl @Inject constructor(
         metadataPolishJob = scope.launch {
             val online = !offlineMode
             val improvesCovers = online && com.tanos.inami.data.metadata.StreamArtworkMatcher.enabled(artworkSettings)
-            for ((position, index) in targets.withIndex()) {
-                val item = controller?.takeIf { index in 0 until it.mediaItemCount }?.getMediaItemAt(index) ?: continue
-                val raw = item.toRemoteTrack() ?: continue
+            // Lookups run a few at a time, nearest songs first; one after another left the queue sheet renaming
+            // a row every few seconds. Rate-limited sources still queue their own requests.
+            val permits = kotlinx.coroutines.sync.Semaphore(POLISH_PARALLELISM)
+            for ((position, index) in targets.withIndex()) launch { permits.withPermit {
+                val item = controller?.takeIf { index in 0 until it.mediaItemCount }?.getMediaItemAt(index) ?: return@withPermit
+                val raw = item.toRemoteTrack() ?: return@withPermit
                 val filtered = raw.applyMinimalQuickFilter(true) ?: raw
                 val polished = if (online && autoEnrichMetadataEnabled) {
                     runCatching { streamingRepository.cleanTrackMetadata(filtered) }.getOrDefault(filtered)
@@ -2519,15 +2523,18 @@ class PlayerControllerImpl @Inject constructor(
                 }
                 val artwork = matchedArtwork ?: polished.thumbnailUrl
                 if (position < PREFETCHED_POLISHED_COVERS) artworkPrefetcher.prefetch(artwork)
-                val live = controller ?: return@launch
-                if (index !in 0 until live.mediaItemCount || index == live.currentMediaItemIndex) continue
-                val current = live.getMediaItemAt(index)
-                if (current.mediaId != item.mediaId || MediaItemMapper.isPolished(current)) continue
+                val live = controller ?: return@withPermit
+                // Earlier replacements or queue edits may have moved the song; find it again by id.
+                val at = index.takeIf { it in 0 until live.mediaItemCount && live.getMediaItemAt(it).mediaId == item.mediaId }
+                    ?: return@withPermit
+                if (at == live.currentMediaItemIndex) return@withPermit
+                val current = live.getMediaItemAt(at)
+                if (MediaItemMapper.isPolished(current)) return@withPermit
                 live.replaceMediaItem(
-                    index,
+                    at,
                     MediaItemMapper.withPolishedMetadata(current, polished.title, polished.artist, artwork),
                 )
-            }
+            } }
         }
     }
 
@@ -2670,6 +2677,7 @@ class PlayerControllerImpl @Inject constructor(
         const val STREAM_PRELOAD_STAGGER_MS = 750L
         const val UPCOMING_POLISHED_ITEMS = 30
         const val PREFETCHED_POLISHED_COVERS = 3
+        const val POLISH_PARALLELISM = 4
         const val MAX_STREAM_RECOVERIES = 2
         const val MAX_SOUNDCLOUD_RECOVERIES = 12
         const val STREAM_RECOVERY_MIN_GAP_MS = 2_000L
