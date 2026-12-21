@@ -129,9 +129,11 @@ class MetadataFetcher(
         title: String,
         sourceUrl: String? = null,
         enabledOptions: Set<MetadataEnricherOption>? = null,
+        commentTarget: Int = CommunityCommentsFetcher.COMMENTS_PER_LOAD,
+        onProgress: ((CommunityCommentsFetchResult) -> Unit)? = null,
     ): CommunityCommentsFetchResult = withContext(Dispatchers.IO) {
         val enabledOptions = allowedOrAll(enabledOptions)
-        commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions).also { result ->
+        commentsFetcher.fetch(artist, title, sourceUrl, enabledOptions, commentTarget, onProgress).also { result ->
             result.attempts.forEach { telemetry("commentsProvider", "${it.service}:${if (it.worked) "hit" else "miss"}") }
             telemetry("commentsLookup", if (result.comments.isNotEmpty()) "found" else "empty")
         }

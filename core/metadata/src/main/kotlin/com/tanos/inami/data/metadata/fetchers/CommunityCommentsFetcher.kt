@@ -18,7 +18,11 @@ import com.tanos.inami.data.metadata.sources.ShoutboxFetchResult
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import com.tanos.inami.model.MetadataEnricherOption
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.joinAll
@@ -77,49 +81,22 @@ class CommunityCommentsFetcher internal constructor(
     private val lastFm: LastFmCommentGateway?,
     private val health: SourceHealthGate = SourceHealthGate.None,
 ) {
+    /** Races every enabled provider; [onProgress] sees the accumulated result each time one finishes. */
     suspend fun fetch(
         artist: String,
         title: String,
         sourceUrl: String? = null,
         enabledOptions: Set<MetadataEnricherOption>? = null,
+        commentTarget: Int = COMMENTS_PER_LOAD,
+        onProgress: ((CommunityCommentsFetchResult) -> Unit)? = null,
     ): CommunityCommentsFetchResult {
-        if (artist.isBlank() || title.isBlank()) {
-            return CommunityCommentsFetchResult(
-                comments = emptyList(),
-                completed = false,
-                attempts = listOf(CommentServiceAttempt(COMMENTS_SERVICE, false, "artist or title was blank")),
-            )
+        var last: CommunityCommentsFetchResult? = null
+        fetchIncremental(artist, title, sourceUrl, enabledOptions, commentTarget).collect { result ->
+            last = result
+            onProgress?.invoke(result)
         }
-
-        val configured = configuredServices(artist, title, sourceUrl, enabledOptions)
-        val active = configured
-            .filter { health.status(HEALTH_AREA, it.first) != SourceHealthStatus.OFF }
-            .ifEmpty { configured }
-            .sortedBy { if (health.status(HEALTH_AREA, it.first) == SourceHealthStatus.SLOWED) 1 else 0 }
-            .mapTo(HashSet()) { it.first }
-        val youtube = if (YOUTUBE_SERVICE in active) fetchYouTube(artist, title, sourceUrl) else null
-        val soundCloud = if (SOUNDCLOUD_SERVICE in active) fetchSoundCloud(artist, title) else null
-        val lastFm = if (LAST_FM_SERVICE in active) fetchLastFm(artist, title) else null
-
-        val results = listOfNotNull(youtube, soundCloud, lastFm)
-        reportOutcomes(results)
-        val attempts = results.map { it.attempt }
-        val allComments = results.flatMap { it.comments }
-            .distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
-        rememberPending(artist, title, results)
-
-        return CommunityCommentsFetchResult(
-            comments = allComments,
-            completed = allComments.isNotEmpty(),
-            source = "Community",
-            attempts = attempts,
-            providerComments = buildMap {
-                results.forEach { result ->
-                    if (result.comments.isNotEmpty()) put(result.provider, result.comments)
-                }
-            },
-            continuations = results.continuations(),
-        )
+        val final = last ?: return CommunityCommentsFetchResult(emptyList(), completed = false, source = "Community")
+        return final.copy(completed = final.comments.isNotEmpty(), isIncremental = false)
     }
 
     fun fetchIncremental(
@@ -127,6 +104,7 @@ class CommunityCommentsFetcher internal constructor(
         title: String,
         sourceUrl: String? = null,
         enabledOptions: Set<MetadataEnricherOption>? = null,
+        commentTarget: Int = FIRST_PAGE_TARGET,
     ): Flow<CommunityCommentsFetchResult> = channelFlow {
         if (artist.isBlank() || title.isBlank()) {
             send(
@@ -139,49 +117,44 @@ class CommunityCommentsFetcher internal constructor(
             return@channelFlow
         }
 
-        val configured = configuredServices(artist, title, sourceUrl, enabledOptions)
+        val configured = configuredServices(artist, title, sourceUrl, enabledOptions, commentTarget)
         val providers = configured
             .filter { health.status(HEALTH_AREA, it.first) != SourceHealthStatus.OFF }
             .ifEmpty { configured }
-            .sortedBy { if (health.status(HEALTH_AREA, it.first) == SourceHealthStatus.SLOWED) 1 else 0 }
 
-        val accumulatedComments = mutableListOf<EnrichedComment>()
-        val accumulatedGroups = mutableMapOf<CommentProvider, List<EnrichedComment>>()
-        val accumulatedAttempts = mutableListOf<CommentServiceAttempt>()
-        val accumulatedContinuations = mutableMapOf<CommentProvider, String>()
-        val outcomes = java.util.Collections.synchronizedMap(mutableMapOf<String, SourceOutcome>())
+        pendingMore.remove(key(artist, title))
+        val finished = mutableListOf<ProviderResult>()
+        val emitLock = Mutex()
+        val outcomes = java.util.concurrent.ConcurrentHashMap<String, SourceOutcome>()
 
-        val jobs = providers.map { (service, provider) ->
+        providers.map { (service, provider) ->
             launch {
                 if (health.status(HEALTH_AREA, service) == SourceHealthStatus.SLOWED) delay(COMMENT_SLOWED_HEAD_START_MS)
-                val result = provider()
-                if (result != null) {
-                    outcomes[service] = if (result.comments.isNotEmpty()) SourceOutcome.USEFUL else SourceOutcome.EMPTY
-                    synchronized(accumulatedComments) {
-                        accumulatedComments.addAll(result.comments)
-                        if (result.comments.isNotEmpty()) {
-                            accumulatedGroups[result.provider] = result.comments
-                        }
-                        accumulatedAttempts.add(result.attempt)
-                        result.continuation?.let { accumulatedContinuations[result.provider] = it }
-                    }
-                    rememberPending(artist, title, listOfNotNull(result.takeIf { it.continuation != null }))
-                    send(
-                        CommunityCommentsFetchResult(
-                            comments = accumulatedComments.distinctBy { it.user.lowercase() to it.text.lowercase().trim() },
-                            completed = true,
-                            source = "Community",
-                            attempts = accumulatedAttempts.toList(),
-                            providerComments = accumulatedGroups.toMap(),
-                            isIncremental = true,
-                            continuations = accumulatedContinuations.toMap(),
-                        )
-                    )
+                val result = provider() ?: return@launch
+                outcomes[service] = if (result.comments.isNotEmpty()) SourceOutcome.USEFUL else SourceOutcome.EMPTY
+                rememberPending(artist, title, listOf(result))
+                // Snapshot and send under one lock so a later, larger snapshot never arrives first.
+                emitLock.withLock {
+                    finished += result
+                    send(finished.toFetchResult())
                 }
             }
-        }
-        jobs.joinAll()
+        }.joinAll()
         if (outcomes.isNotEmpty()) health.reportRace(HEALTH_AREA, outcomes.toMap())
+    }.flowOn(Dispatchers.IO)
+
+    private fun List<ProviderResult>.toFetchResult(): CommunityCommentsFetchResult {
+        val ordered = sortedBy { it.provider.ordinal }
+        val comments = ordered.flatMap { it.comments }.distinctBy { it.user.lowercase() to it.text.lowercase().trim() }
+        return CommunityCommentsFetchResult(
+            comments = comments,
+            completed = comments.isNotEmpty(),
+            source = "Community",
+            attempts = ordered.map { it.attempt },
+            providerComments = ordered.filter { it.comments.isNotEmpty() }.associate { it.provider to it.comments },
+            isIncremental = true,
+            continuations = ordered.continuations(),
+        )
     }
 
     private fun configuredServices(
@@ -189,32 +162,28 @@ class CommunityCommentsFetcher internal constructor(
         title: String,
         sourceUrl: String?,
         enabledOptions: Set<MetadataEnricherOption>?,
+        commentTarget: Int = FIRST_PAGE_TARGET,
     ): List<Pair<String, suspend () -> ProviderResult?>> = buildList {
         if (online.supports(OnlineCommentService.YOUTUBE) &&
             (enabledOptions == null || MetadataEnricherOption.COMMENTS_YOUTUBE_MUSIC in enabledOptions)
         ) {
-            add(YOUTUBE_SERVICE to { fetchYouTube(artist, title, sourceUrl) })
+            add(YOUTUBE_SERVICE to { fetchYouTube(artist, title, sourceUrl, commentTarget) })
         }
         if (online.supports(OnlineCommentService.SOUNDCLOUD) &&
             (enabledOptions == null || MetadataEnricherOption.COMMENTS_SOUNDCLOUD in enabledOptions)
         ) {
-            add(SOUNDCLOUD_SERVICE to { fetchSoundCloud(artist, title) })
+            add(SOUNDCLOUD_SERVICE to { fetchSoundCloud(artist, title, commentTarget) })
         }
         if (lastFm != null && (enabledOptions == null || MetadataEnricherOption.COMMENTS_LAST_FM in enabledOptions)) {
             add(LAST_FM_SERVICE to { fetchLastFm(artist, title) })
         }
     }
 
-    private fun reportOutcomes(results: List<ProviderResult>) {
-        val outcomes = results.associate { it.service to if (it.comments.isNotEmpty()) SourceOutcome.USEFUL else SourceOutcome.EMPTY }
-        if (outcomes.isNotEmpty()) health.reportRace(HEALTH_AREA, outcomes)
-    }
-
-    private fun fetchYouTube(artist: String, title: String, sourceUrl: String?): ProviderResult {
+    private fun fetchYouTube(artist: String, title: String, sourceUrl: String?, commentTarget: Int): ProviderResult {
         val details = mutableListOf<String>()
         val directUrl = sourceUrl?.takeIf { it.isYouTubeUrl() }
         if (directUrl != null) {
-            val direct = fetchCandidate(OnlineCommentService.YOUTUBE, directUrl, "stream URL", details, COMMENTS_PER_LOAD)
+            val direct = fetchCandidate(OnlineCommentService.YOUTUBE, directUrl, "stream URL", details, commentTarget)
             if (direct.comments.isNotEmpty()) {
                 return ProviderResult(YOUTUBE_SERVICE, direct.comments, details.successDetail(), directUrl, direct.continuation)
             }
@@ -229,7 +198,7 @@ class CommunityCommentsFetcher internal constructor(
         if (candidates.isEmpty()) details += "search returned no results"
 
         candidates.getOrNull(0)?.let { candidate ->
-            val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 1", details, COMMENTS_PER_LOAD)
+            val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 1", details, commentTarget)
             if (comments.comments.isNotEmpty()) {
                 return ProviderResult(YOUTUBE_SERVICE, comments.comments, details.successDetail(), candidate.url, comments.continuation)
             }
@@ -237,7 +206,7 @@ class CommunityCommentsFetcher internal constructor(
         candidates.getOrNull(1)?.let { candidate ->
             val score = youtubeMatchScore(artist, title, candidate)
             if (score > MINIMUM_MATCH_SCORE) {
-                val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 2", details, COMMENTS_PER_LOAD)
+                val comments = fetchCandidate(OnlineCommentService.YOUTUBE, candidate.url, "result 2", details, commentTarget)
                 if (comments.comments.isNotEmpty()) {
                     return ProviderResult(YOUTUBE_SERVICE, comments.comments, details.successDetail(), candidate.url, comments.continuation)
                 }
@@ -248,7 +217,7 @@ class CommunityCommentsFetcher internal constructor(
         return ProviderResult(YOUTUBE_SERVICE, emptyList(), details.ifEmpty { listOf("no comments") }.joinToString("; "))
     }
 
-    private fun fetchSoundCloud(artist: String, title: String): ProviderResult {
+    private fun fetchSoundCloud(artist: String, title: String, commentTarget: Int): ProviderResult {
         val details = mutableListOf<String>()
         val candidates = runCatching {
             online.search(OnlineCommentService.SOUNDCLOUD, "$artist $title", SEARCH_RESULT_LIMIT)
@@ -266,7 +235,7 @@ class CommunityCommentsFetcher internal constructor(
                     candidate.url,
                     "result ${index + 1}",
                     details,
-                    COMMENTS_PER_LOAD,
+                    commentTarget,
                 )
                 if (fetched.comments.isNotEmpty()) {
                     return ProviderResult(
@@ -365,7 +334,7 @@ class CommunityCommentsFetcher internal constructor(
         pendingMore.merge(
             key(artist, title),
             PendingSong(pages, commentKeys),
-        ) { old, new -> PendingSong(new.pages.ifEmpty { old.pages }, old.seen + new.seen) }
+        ) { old, new -> PendingSong(old.pages + new.pages, old.seen + new.seen) }
         trimPending()
     }
 
@@ -509,6 +478,9 @@ class CommunityCommentsFetcher internal constructor(
         const val MINIMUM_MATCH_SCORE = 0.70
         const val SEARCH_RESULT_LIMIT = 2
         const val COMMENTS_PER_LOAD = 50
+
+        /** Sources stop paging once they hold this many, so 1 means one request per source. */
+        const val FIRST_PAGE_TARGET = 1
         const val MAX_LOAD_MORE_HOPS = 5
         const val PENDING_SONG_LIMIT = 4
         val LOAD_ORDER = listOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD)

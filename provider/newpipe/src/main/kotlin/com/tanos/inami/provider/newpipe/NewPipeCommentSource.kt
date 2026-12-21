@@ -60,7 +60,7 @@ class NewPipeCommentSource(
             nextPage = page.nextPage.takeIf { page.hasNextPage() }
         }
         return OnlineCommentsPage(
-            comments = comments.take(maxComments),
+            comments = comments,
             commentsDisabled = info.isCommentsDisabled,
             extractionErrors = errors,
             continuation = nextPage?.toContinuation(),

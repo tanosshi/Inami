@@ -94,7 +94,10 @@ private object KeepSheetAnchored : NestedScrollConnection {
         if (available.y < 0f) available.copy(x = 0f) else Velocity.Zero
 }
 
-private enum class CommentOrder(val label: String) { NEWEST("Newest"), OLDEST("Oldest") }
+/** [RANDOM] keeps rows where they are and appends later pages below, so paging never reshuffles the list. */
+private enum class CommentOrder(val label: String) { NEWEST("Newest"), OLDEST("Oldest"), RANDOM("Random") }
+
+private fun EnrichedComment.stableKey(): String = "$provider|$user|$date|${text.hashCode()}"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -118,6 +121,13 @@ internal fun DefaultCommentsOverlay(
     var provider by rememberSaveable(song?.id) { mutableStateOf<String?>(null) }
     var momentsOnly by rememberSaveable(song?.id) { mutableStateOf(false) }
     var order by rememberSaveable { mutableStateOf(CommentOrder.NEWEST) }
+    // Row order frozen when paging switched to RANDOM; anything not in it is appended in arrival order.
+    var pinnedKeys by rememberSaveable(song?.id) { mutableStateOf<List<String>>(emptyList()) }
+    // Bumped only by the user's own filter changes, so the automatic switch to RANDOM keeps the scroll position.
+    var scrollResetKey by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(song?.id) {
+        if (order == CommentOrder.RANDOM && pinnedKeys.isEmpty()) order = CommentOrder.NEWEST
+    }
     val comments = commentsState.comments
     val providers = remember(comments) {
         comments.groupingBy { it.provider }.eachCount().entries
@@ -126,7 +136,7 @@ internal fun DefaultCommentsOverlay(
             .map { it.key to it.value }
     }
     val momentCount = remember(comments) { comments.count { it.streamPositionMs != null } }
-    val visible = remember(comments, provider, momentsOnly, order) {
+    val visible = remember(comments, provider, momentsOnly, order, pinnedKeys) {
         comments.asSequence()
             .filter { provider == null || it.provider == provider }
             .filter { !momentsOnly || it.streamPositionMs != null }
@@ -135,12 +145,17 @@ internal fun DefaultCommentsOverlay(
                 when {
                     momentsOnly -> list.sortedBy { it.streamPositionMs }
                     order == CommentOrder.OLDEST -> list.sortedBy { it.date }
+                    order == CommentOrder.RANDOM -> {
+                        val position = pinnedKeys.withIndex().associate { (index, key) -> key to index }
+                        val (pinned, appended) = list.partition { it.stableKey() in position }
+                        pinned.sortedBy { position.getValue(it.stableKey()) } + appended
+                    }
                     else -> list.sortedByDescending { it.date }
                 }
             }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(provider, momentsOnly, order) { listState.scrollToItem(0) }
+    LaunchedEffect(provider, momentsOnly, scrollResetKey) { listState.scrollToItem(0) }
 
     val nearEnd by remember {
         derivedStateOf {
@@ -151,6 +166,10 @@ internal fun DefaultCommentsOverlay(
     }
     LaunchedEffect(nearEnd, commentsState.hasMore) {
         if (nearEnd && commentsState.hasMore && !commentsState.loading && !commentsState.loadingMore) {
+            if (!momentsOnly && order != CommentOrder.RANDOM) {
+                pinnedKeys = visible.map { it.stableKey() }
+                order = CommentOrder.RANDOM
+            }
             commentsViewModel.loadMore()
         }
     }
@@ -184,7 +203,12 @@ internal fun DefaultCommentsOverlay(
                 momentsOnly = momentsOnly,
                 onMomentsChange = { haptic.toggleSwitch(); momentsOnly = it },
                 order = order,
-                onOrderChange = { haptic.quickClick(); order = it },
+                onOrderChange = {
+                    haptic.quickClick()
+                    order = it
+                    pinnedKeys = emptyList()
+                    scrollResetKey++
+                },
             )
         }
         AnimatedVisibility(visible = commentsState.loading && comments.isNotEmpty()) {
@@ -231,7 +255,7 @@ internal fun DefaultCommentsOverlay(
                 ) {
                     itemsIndexed(
                         items = visible,
-                        key = { _, comment -> "${comment.provider}|${comment.user}|${comment.date}|${comment.text.hashCode()}" },
+                        key = { _, comment -> comment.stableKey() },
                         contentType = { _, _ -> "comment" },
                     ) { index, comment ->
                         CommentRow(
@@ -332,7 +356,7 @@ private fun CommentFilters(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         FilterChip(
-            selected = !momentsOnly && order == CommentOrder.OLDEST,
+            selected = !momentsOnly && order != CommentOrder.NEWEST,
             onClick = {
                 onOrderChange(if (order == CommentOrder.NEWEST) CommentOrder.OLDEST else CommentOrder.NEWEST)
             },

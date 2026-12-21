@@ -55,6 +55,10 @@ import com.tanos.inami.database.GenreDao
 import com.tanos.inami.database.ProviderCommentsDao
 import com.tanos.inami.database.ProviderCommentsEntity
 import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.CustomMetadataProvider
+import com.tanos.inami.common.ApplicationScope
+import com.tanos.inami.data.metadata.fetchers.CommunityCommentsFetcher
+import kotlinx.coroutines.CoroutineScope
 import com.tanos.inami.model.Lyrics
 import com.tanos.inami.model.Song
 import com.tanos.inami.model.MetadataEnricherOption
@@ -105,7 +109,20 @@ internal class MetadataRepositoryImpl @Inject constructor(
     @param:LocalBackend private val lyricsRepository: LyricsRepository,
     private val lyricsIndexController: LyricsIndexController,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
+    @ApplicationScope appScope: CoroutineScope,
 ) : MetadataRepository {
+
+    private data class CommentRequestKey(
+        val songId: Long?,
+        val artist: String,
+        val title: String,
+        val sourceUrl: String?,
+        val options: Set<MetadataEnricherOption>,
+        val customProviders: List<CustomMetadataProvider>,
+        val targetLanguage: String?,
+    )
+
+    private val commentFetches = CommentFetchCoalescer<CommentRequestKey>(appScope, ioDispatcher)
 
     override fun metadataInspectorSummaries(): Flow<PagingData<MetadataInspectorSummary>> =
         Pager(
@@ -269,6 +286,8 @@ internal class MetadataRepositoryImpl @Inject constructor(
         artist: String,
         title: String,
         sourceUrl: String?,
+        forceRefresh: Boolean,
+        onPartial: (suspend (List<EnrichedComment>) -> Unit)?,
     ): List<EnrichedComment> =
         withContext(ioDispatcher) {
             val settings = settingsRepository.observeSettings().first()
@@ -300,10 +319,35 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 return@withContext translateCommentsAndPersist(songId, comments, settings, targetLanguage)
             }
 
-            val result = commentOptions.takeIf { it.isNotEmpty() }?.let {
-                fetcher.fetchSongCommentsResult(artist, title, sourceUrl, it)
+            val key = CommentRequestKey(
+                songId = songId,
+                artist = artist.trim().lowercase(),
+                title = title.trim().lowercase(),
+                sourceUrl = sourceUrl,
+                options = commentOptions,
+                customProviders = customProviders,
+                targetLanguage = targetLanguage.takeIf { settings.autoTranslateComments },
+            )
+            // Untranslated partials would flash before the translated list replaces them.
+            val partials = onPartial.takeUnless { settings.autoTranslateComments }
+            commentFetches.fetch(key, forceRefresh, partials) { publish ->
+                fetchCommentsFromNetwork(songId, artist, title, sourceUrl, commentOptions, customProviders, settings, targetLanguage, publish)
             }
-            val customComments = customProviders
+        }
+
+    private suspend fun fetchCommentsFromNetwork(
+        songId: Long?,
+        artist: String,
+        title: String,
+        sourceUrl: String?,
+        commentOptions: Set<MetadataEnricherOption>,
+        customProviders: List<CustomMetadataProvider>,
+        settings: AppSettings,
+        targetLanguage: String,
+        publish: (List<EnrichedComment>) -> Unit,
+    ): List<EnrichedComment> = coroutineScope {
+        val custom = async {
+            customProviders
                 .flatMap { provider ->
                     fetcher.testCustomProvider(
                         provider,
@@ -313,20 +357,32 @@ internal class MetadataRepositoryImpl @Inject constructor(
                 .distinctBy { comment ->
                     Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
                 }
-            if (result?.completed != true && customComments.isEmpty()) {
-                throw CommentsFetchException("The selected comment sources returned no comments")
-            }
-            val groups = if (customComments.isEmpty()) {
-                result?.providerComments.orEmpty()
-            } else {
-                result?.providerComments.orEmpty() + (CommentProvider.CUSTOM to customComments)
-            }
-            if (songId != null) persistProviderComments(songId, groups)
-            val comments = (result?.comments.orEmpty() + customComments).distinctBy { comment ->
-                Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
-            }
-            translateCommentsAndPersist(songId, comments, settings, targetLanguage)
         }
+        val result = commentOptions.takeIf { it.isNotEmpty() }?.let {
+            fetcher.fetchSongCommentsResult(
+                artist,
+                title,
+                sourceUrl,
+                it,
+                commentTarget = CommunityCommentsFetcher.FIRST_PAGE_TARGET,
+                onProgress = { progress -> publish(progress.comments) },
+            )
+        }
+        val customComments = custom.await()
+        if (result?.completed != true && customComments.isEmpty()) {
+            throw CommentsFetchException("The selected comment sources returned no comments")
+        }
+        val groups = if (customComments.isEmpty()) {
+            result?.providerComments.orEmpty()
+        } else {
+            result?.providerComments.orEmpty() + (CommentProvider.CUSTOM to customComments)
+        }
+        if (songId != null) persistProviderComments(songId, groups)
+        val comments = (result?.comments.orEmpty() + customComments).distinctBy { comment ->
+            Triple(comment.user.trim().lowercase(), comment.text.trim().lowercase(), comment.streamPositionMs)
+        }
+        translateCommentsAndPersist(songId, comments, settings, targetLanguage)
+    }
 
     override fun fetchCommentsIncremental(
         artist: String,

@@ -32,6 +32,7 @@ interface OnlineCommentSource {
 
     fun search(query: String, limit: Int): List<OnlineCommentCandidate>
 
+    /** Pages until at least [maxComments] are held; the last page is kept whole so the continuation stays aligned. */
     fun fetchComments(url: String, maxComments: Int): OnlineCommentsPage
 
     fun fetchMoreComments(url: String, continuation: String, maxComments: Int): OnlineCommentsPage

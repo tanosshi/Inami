@@ -61,7 +61,7 @@ class YtmCommentsViewModel @Inject constructor(
     }
 
     fun retry() {
-        last?.let(::start)
+        last?.let { start(it, forceRefresh = true) }
     }
 
     fun loadMore() {
@@ -99,7 +99,7 @@ class YtmCommentsViewModel @Inject constructor(
         }
     }
 
-    private fun start(request: Request) {
+    private fun start(request: Request, forceRefresh: Boolean = false) {
         _state.value = YtmCommentsUi(loading = true)
         loadMoreJob?.cancel()
         observeJob?.cancel()
@@ -120,6 +120,10 @@ class YtmCommentsViewModel @Inject constructor(
                         request.artist,
                         request.title,
                         request.sourceUrl,
+                        forceRefresh = forceRefresh,
+                        onPartial = { partial ->
+                            _state.update { it.copy(comments = mergeComments(it.comments, partial)) }
+                        },
                     )
                     _state.value = YtmCommentsUi(
                         comments = comments.map { it.withMomentFromText() },

@@ -44,6 +44,8 @@ interface MetadataRepository {
         artist: String,
         title: String,
         sourceUrl: String? = null,
+        forceRefresh: Boolean = false,
+        onPartial: (suspend (List<EnrichedComment>) -> Unit)? = null,
     ): List<EnrichedComment>
 
     suspend fun fetchMoreComments(

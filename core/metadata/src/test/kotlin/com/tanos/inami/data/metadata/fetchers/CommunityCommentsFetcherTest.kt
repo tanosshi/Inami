@@ -53,7 +53,8 @@ class CommunityCommentsFetcherTest {
         val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
 
         assertEquals("Community", result.source)
-        assertEquals(listOf("youtube-1", "soundcloud-1"), gateway.fetchedUrls)
+        assertEquals(setOf("youtube-1", "soundcloud-1"), gateway.fetchedUrls.toSet())
+        assertEquals(2, gateway.fetchedUrls.size)
         assertEquals(42_000L, result.comments.single().streamPositionMs)
     }
 
@@ -200,6 +201,46 @@ class CommunityCommentsFetcherTest {
         assertTrue(more.completed)
     }
 
+    @Test
+    fun `providers race instead of waiting on each other`() {
+        val soundCloudSearched = java.util.concurrent.CountDownLatch(1)
+        val youtubeSawSoundCloud = java.util.concurrent.atomic.AtomicBoolean(false)
+        val gateway = FakeNewPipeGateway(
+            searches = mapOf(
+                OnlineCommentService.YOUTUBE to listOf(candidate("yt", "Creep", "Radiohead")),
+                OnlineCommentService.SOUNDCLOUD to listOf(candidate("sc", "Creep", "Radiohead")),
+            ),
+            pages = mapOf("yt" to page(comment("from youtube")), "sc" to page(comment("from soundcloud"))),
+            onSearch = { service ->
+                when (service) {
+                    OnlineCommentService.SOUNDCLOUD -> soundCloudSearched.countDown()
+                    OnlineCommentService.YOUTUBE ->
+                        youtubeSawSoundCloud.set(soundCloudSearched.await(2, java.util.concurrent.TimeUnit.SECONDS))
+                }
+            },
+        )
+
+        val result = fetcher(gateway).fetchNow("Radiohead", "Creep")
+
+        assertTrue(youtubeSawSoundCloud.get())
+        assertEquals(listOf("from youtube", "from soundcloud"), result.comments.map { it.text })
+        assertEquals(setOf(CommentProvider.YOUTUBE, CommentProvider.SOUNDCLOUD), result.providerComments.keys)
+    }
+
+    @Test
+    fun `interactive fetch asks each source for its first page only`() {
+        val gateway = FakeNewPipeGateway(
+            searches = mapOf(OnlineCommentService.YOUTUBE to listOf(candidate("yt", "Creep", "Radiohead"))),
+            pages = mapOf("yt" to page(comment("first page"))),
+        )
+
+        runBlocking {
+            fetcher(gateway).fetch("Radiohead", "Creep", commentTarget = CommunityCommentsFetcher.FIRST_PAGE_TARGET)
+        }
+
+        assertEquals(setOf(CommunityCommentsFetcher.FIRST_PAGE_TARGET), gateway.fetchTargets.toSet())
+    }
+
     private fun fetcher(
         gateway: FakeNewPipeGateway,
         lastFmResult: ShoutboxFetchResult = ShoutboxFetchResult(
@@ -238,10 +279,12 @@ private class FakeNewPipeGateway(
     private val searches: Map<OnlineCommentService, List<OnlineCommentCandidate>> = emptyMap(),
     private val pages: Map<String, OnlineCommentsPage> = emptyMap(),
     private val morePages: Map<String, OnlineCommentsPage> = emptyMap(),
+    private val onSearch: (OnlineCommentService) -> Unit = {},
 ) : OnlineCommentGateway {
-    val fetchedUrls = mutableListOf<String>()
-    val searchedServices = mutableListOf<OnlineCommentService>()
-    val moreCalls = mutableListOf<Triple<String, String, Int>>()
+    val fetchedUrls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val searchedServices: MutableList<OnlineCommentService> = java.util.Collections.synchronizedList(mutableListOf())
+    val moreCalls: MutableList<Triple<String, String, Int>> = java.util.Collections.synchronizedList(mutableListOf())
+    val fetchTargets: MutableList<Int> = java.util.Collections.synchronizedList(mutableListOf())
 
     override fun supports(service: OnlineCommentService): Boolean = true
 
@@ -251,11 +294,13 @@ private class FakeNewPipeGateway(
         limit: Int,
     ): List<OnlineCommentCandidate> {
         searchedServices += service
+        onSearch(service)
         return searches[service].orEmpty().take(limit)
     }
 
     override fun fetchComments(service: OnlineCommentService, url: String, maxComments: Int): OnlineCommentsPage {
         fetchedUrls += url
+        fetchTargets += maxComments
         return pages[url] ?: OnlineCommentsPage(emptyList(), false, emptyList())
     }
 
