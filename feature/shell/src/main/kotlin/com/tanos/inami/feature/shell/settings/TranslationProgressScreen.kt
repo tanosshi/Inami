@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.shell.settings
 
+import androidx.compose.runtime.remember
+import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -55,6 +57,7 @@ fun TranslationProgressScreen(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
     val logs by viewModel.logs.collectAsStateWithLifecycle()
+    val newestLogs = remember(logs) { logs.keyedUniquely { "${it.timestampMillis}_${it.message.hashCode()}" }.asReversed() }
     var showLogs by rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
@@ -119,10 +122,7 @@ fun TranslationProgressScreen(
                         }
                     }
                     if (showLogs) {
-                        items(
-                            logs.asReversed(),
-                            key = { "${it.timestampMillis}_${it.message.hashCode()}" },
-                        ) { entry ->
+                        items(newestLogs, key = { it.key }) { (_, entry) ->
                             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp)) {
                                 Text(
                                     text = DateFormat.getTimeInstance(DateFormat.SHORT)

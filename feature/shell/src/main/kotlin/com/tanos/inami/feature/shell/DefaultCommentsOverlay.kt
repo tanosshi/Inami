@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.shell
 
+import com.tanos.inami.designsystem.util.keyedUniquely
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
@@ -97,7 +98,8 @@ private object KeepSheetAnchored : NestedScrollConnection {
 /** [RANDOM] keeps rows where they are and appends later pages below, so paging never reshuffles the list. */
 private enum class CommentOrder(val label: String) { NEWEST("Newest"), OLDEST("Oldest"), RANDOM("Random") }
 
-private fun EnrichedComment.stableKey(): String = "$provider|$user|$date|${text.hashCode()}"
+/** Not unique: one person can leave the same words on a song twice. */
+private fun EnrichedComment.contentKey(): String = "$provider|$user|$date|${text.hashCode()}"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -136,21 +138,22 @@ internal fun DefaultCommentsOverlay(
             .map { it.key to it.value }
     }
     val momentCount = remember(comments) { comments.count { it.streamPositionMs != null } }
-    val visible = remember(comments, provider, momentsOnly, order, pinnedKeys) {
-        comments.asSequence()
-            .filter { provider == null || it.provider == provider }
-            .filter { !momentsOnly || it.streamPositionMs != null }
+    val keyedComments = remember(comments) { comments.keyedUniquely { it.contentKey() } }
+    val visible = remember(keyedComments, provider, momentsOnly, order, pinnedKeys) {
+        keyedComments.asSequence()
+            .filter { provider == null || it.value.provider == provider }
+            .filter { !momentsOnly || it.value.streamPositionMs != null }
             .toList()
             .let { list ->
                 when {
-                    momentsOnly -> list.sortedBy { it.streamPositionMs }
-                    order == CommentOrder.OLDEST -> list.sortedBy { it.date }
+                    momentsOnly -> list.sortedBy { it.value.streamPositionMs }
+                    order == CommentOrder.OLDEST -> list.sortedBy { it.value.date }
                     order == CommentOrder.RANDOM -> {
                         val position = pinnedKeys.withIndex().associate { (index, key) -> key to index }
-                        val (pinned, appended) = list.partition { it.stableKey() in position }
-                        pinned.sortedBy { position.getValue(it.stableKey()) } + appended
+                        val (pinned, appended) = list.partition { it.key in position }
+                        pinned.sortedBy { position.getValue(it.key) } + appended
                     }
-                    else -> list.sortedByDescending { it.date }
+                    else -> list.sortedByDescending { it.value.date }
                 }
             }
     }
@@ -167,7 +170,7 @@ internal fun DefaultCommentsOverlay(
     LaunchedEffect(nearEnd, commentsState.hasMore) {
         if (nearEnd && commentsState.hasMore && !commentsState.loading && !commentsState.loadingMore) {
             if (!momentsOnly && order != CommentOrder.RANDOM) {
-                pinnedKeys = visible.map { it.stableKey() }
+                pinnedKeys = visible.map { it.key }
                 order = CommentOrder.RANDOM
             }
             commentsViewModel.loadMore()
@@ -255,11 +258,11 @@ internal fun DefaultCommentsOverlay(
                 ) {
                     itemsIndexed(
                         items = visible,
-                        key = { _, comment -> comment.stableKey() },
+                        key = { _, keyed -> keyed.key },
                         contentType = { _, _ -> "comment" },
-                    ) { index, comment ->
+                    ) { index, keyed ->
                         CommentRow(
-                            comment = comment,
+                            comment = keyed.value,
                             index = index,
                             count = visible.size,
                             showProfilePicture = showProfilePictures,
