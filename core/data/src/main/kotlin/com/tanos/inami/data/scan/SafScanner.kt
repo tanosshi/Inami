@@ -1,5 +1,6 @@
 package com.tanos.inami.data.scan
 
+import android.provider.DocumentsContract
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
@@ -27,6 +28,29 @@ internal class SafScanner @Inject constructor(
             }.getOrNull() ?: return@flatMap emptyList()
             if (ignoredFolders.containsDocument(root.uri)) return@flatMap emptyList()
             buildList { walk(root, ignoredFolders, this) }
+        }
+    }
+
+    /** Folders that can't be read now, such as after a lost permission. Their songs are out of reach, not gone. */
+    suspend fun unreadable(treeUris: Collection<String>): Set<String> = withContext(ioDispatcher) {
+        treeUris.filterNotTo(HashSet()) { treeUri ->
+            runCatching { DocumentFile.fromTreeUri(context, Uri.parse(treeUri))?.canRead() }.getOrNull() == true
+        }
+    }
+
+    /** Single files inside [treeUri], with the same ids a scan of the whole folder gives them. */
+    suspend fun files(
+        treeUri: String,
+        fileUris: Collection<String>,
+        ignoredTreeUris: Collection<String>,
+    ): List<RawScanItem> = withContext(ioDispatcher) {
+        val ignoredFolders = IgnoredFolderMatcher.fromTreeUris(ignoredTreeUris)
+        val tree = Uri.parse(treeUri)
+        fileUris.mapNotNull { fileUri ->
+            val uri = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getDocumentId(Uri.parse(fileUri)))
+            DocumentFile.fromSingleUri(context, uri)
+                ?.takeIf { it.isFile && !ignoredFolders.containsDocument(uri) && isScannableAudioFile(it.name, it.type, it.length()) }
+                ?.toRawItem()
         }
     }
 

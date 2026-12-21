@@ -194,7 +194,7 @@ class BackgroundActivityMonitor @Inject constructor(
             ActivityKind.LYRICS_INDEX -> appScope.launch { lyricsIndex.cancelIndexing(context) }
             ActivityKind.DOWNLOADS -> {
                 val ids = activeDownloadIds
-                appScope.launch { ids.forEach { downloadRepository.cancel(it) } }
+                appScope.launch { downloadRepository.cancel(ids) }
             }
             ActivityKind.SOULSEEK,
             ActivityKind.PLAYLIST_RESOLVE,

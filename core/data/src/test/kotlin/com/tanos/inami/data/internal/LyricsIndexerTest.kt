@@ -212,17 +212,17 @@ class LyricsIndexerTest {
     }
 
     @Test
-    fun `hasPendingWork reflects processed vs active counts`() = runTest {
+    fun `pendingCount is what is left to process`() = runTest {
         val songDao = mockk<SongDao>()
         val metadataCacheDao = mockk<MetadataCacheDao>()
 
         coEvery { songDao.activeCount() } returns 10
         coEvery { metadataCacheDao.getProcessedCount() } returns 10
         val indexer = indexer(songDao, metadataCacheDao, mockk(), mockk(relaxed = true))
-        assertFalse(indexer.hasPendingWork())
+        assertEquals(0, indexer.pendingCount())
 
         coEvery { metadataCacheDao.getProcessedCount() } returns 7
-        assertTrue(indexer.hasPendingWork())
+        assertTrue(indexer.pendingCount() > 0)
     }
 
     @Test

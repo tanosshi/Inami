@@ -184,8 +184,13 @@ interface SongDao {
         }
     }
 
-    @Query("UPDATE songs SET isDeleted = 1 WHERE id IN (:songIds)")
+    /** The file is gone. A hidden duplicate stops standing for its other copy, which would keep it playable. */
+    @Query("UPDATE songs SET isDeleted = 1, duplicateOfId = NULL WHERE id IN (:songIds)")
     suspend fun softDelete(songIds: List<Long>)
+
+    /** The file is back; songs in the recycling bin stay there. */
+    @Query("UPDATE songs SET isDeleted = 0, duplicateOfId = NULL WHERE id IN (:songIds) AND dateDeletedSec IS NULL")
+    suspend fun revive(songIds: List<Long>)
 
     @Query("UPDATE songs SET isDeleted = 1, dateDeletedSec = NULL, duplicateOfId = :keeperId WHERE id IN (:songIds)")
     suspend fun markDuplicates(songIds: List<Long>, keeperId: Long)
@@ -256,6 +261,9 @@ interface SongDao {
 
     @Query("SELECT DISTINCT songId FROM playlist_songs WHERE songId IN (:songIds)")
     suspend fun playlistedIds(songIds: List<Long>): List<Long>
+
+    @Query("UPDATE cross_sync_remote_items SET localSongId = :toId WHERE localSongId = :fromId")
+    suspend fun moveOnlineRowBacking(fromId: Long, toId: Long)
 
     @Query("UPDATE OR IGNORE playlist_songs SET songId = :toId WHERE songId = :fromId")
     suspend fun movePlaylistEntries(fromId: Long, toId: Long)

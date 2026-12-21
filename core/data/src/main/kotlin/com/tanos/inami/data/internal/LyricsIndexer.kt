@@ -55,9 +55,8 @@ class LyricsIndexer @Inject constructor(
 
     fun snapshotState(): IndexState = _state.value
 
-    /** Cheap check: is there any unprocessed song? Lets the worker skip going foreground when idle. */
-    suspend fun hasPendingWork(): Boolean =
-        metadataCacheDao.getProcessedCount() < songDao.activeCount()
+    /** Cheap check for unprocessed songs. Lets the worker skip going foreground when idle. */
+    suspend fun pendingCount(): Int = (songDao.activeCount() - metadataCacheDao.getProcessedCount()).coerceAtLeast(0)
 
     private suspend fun publishState(state: IndexState) {
         _state.value = state
@@ -133,8 +132,10 @@ class LyricsIndexer @Inject constructor(
         metadataCacheDao.clearIndexStateForSong(songId)
     }
 
+    /** A [quiet] run, which follows a few new or changed songs, reports only its result. */
     suspend fun runIndexing(
         clearFirst: Boolean,
+        quiet: Boolean = false,
         onProgress: suspend (IndexState.Indexing) -> Unit = {},
     ) {
         cancelRequested = false
@@ -204,7 +205,7 @@ class LyricsIndexer @Inject constructor(
                     totalCount = total,
                     estimatedTimeRemainingMs = remainingMs,
                 )
-                publishState(indexingState)
+                if (!quiet) publishState(indexingState)
                 onProgress(indexingState)
                 resumeFromIndex = index + 1
             }

@@ -1,5 +1,8 @@
 package com.tanos.inami.data.scan
 
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
+import android.provider.DocumentsContract
 import com.tanos.inami.model.DuplicateRules
 
 import android.net.Uri
@@ -38,9 +41,17 @@ internal class LibraryIndexer @Inject constructor(
     private val genreCurator: GenreCurator,
     private val replayGainReader: ReplayGainReader,
     private val embeddedTagReader: EmbeddedTagReader,
+    private val mediaStoreScanner: MediaStoreScanner,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) {
+    /** Scans the user started or waits for. Quiet ones, which follow a download or a change on the phone, stay out. */
     val scanState = MutableStateFlow<ScanState>(ScanState.Idle)
+
+    private val indexing = Mutex()
+
+    private fun publish(state: ScanState, quiet: Boolean) {
+        if (!quiet) scanState.value = state
+    }
 
     suspend fun findLegacyDebugCorruption(): Set<Long> = withContext(ioDispatcher) {
         val songs = songDao.getAllActive()
@@ -65,11 +76,14 @@ internal class LibraryIndexer @Inject constructor(
     suspend fun refreshOnLaunch(
         mediaStoreItems: List<RawScanItem>,
         forcedRepairIds: Set<Long> = emptySet(),
+        quiet: Boolean = false,
     ): ScanState.Done =
         withContext(ioDispatcher) {
             val existing = songDao.getAllActive()
-            val existingUris = existing.mapTo(HashSet(existing.size)) { it.mediaUri }
-            val newItems = mediaStoreItems.filter { it.sourceUri !in existingUris }
+            val known = songsByIds(mediaStoreItems.map { it.id })
+                .filter { !it.isDeleted || it.duplicateOfId != null || it.dateDeletedSec != null }
+                .mapTo(HashSet()) { it.mediaUri }
+            val newItems = mediaStoreItems.filter { it.sourceUri !in known }
             val artworkRepairs = existing.filter {
                 it.needsArtworkRepair() || (it.id in forcedRepairIds && it.artworkUri == null)
             }
@@ -77,7 +91,7 @@ internal class LibraryIndexer @Inject constructor(
 
             if (totalWork == 0) {
                 val done = ScanState.Done(added = 0, updated = 0, removed = 0)
-                scanState.value = done
+                publish(done, quiet)
                 return@withContext done
             }
 
@@ -94,10 +108,7 @@ internal class LibraryIndexer @Inject constructor(
                                 songDao.update(prior.copy(artworkUri = repairedArtwork))
                                 prior.albumId?.let { albumDao.updateArtwork(it, repairedArtwork) }
                             }
-                            scanState.value = ScanState.Scanning(
-                                scanned = completed.incrementAndGet(),
-                                total = totalWork,
-                            )
+                            publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = totalWork), quiet)
                             didRepair
                         }
                     }
@@ -105,32 +116,49 @@ internal class LibraryIndexer @Inject constructor(
             }
 
             if (newItems.isNotEmpty()) {
-                val indexed = index(newItems, removeMissing = false)
-                indexed.copy(updated = indexed.updated + repaired).also { scanState.value = it }
+                val indexed = index(newItems, quiet = quiet)
+                indexed.copy(updated = indexed.updated + repaired).also { publish(it, quiet) }
             } else {
                 ScanState.Done(added = 0, updated = repaired, removed = 0)
-                    .also { scanState.value = it }
+                    .also { publish(it, quiet) }
             }
         }
 
+    /**
+     * Brings [items] into the library. Songs that aren't among them are removed only where [removal] says the scan
+     * looked: a scan of the picked folders knows nothing about the rest of the phone, and the other way round.
+     */
     suspend fun index(
         items: List<RawScanItem>,
-        removeMissing: Boolean = true,
+        removal: ScanCoverage? = null,
+        quiet: Boolean = false,
+    ): ScanState.Done = indexing.withLock { indexLocked(items, removal, quiet) }
+
+    private suspend fun indexLocked(
+        items: List<RawScanItem>,
+        removal: ScanCoverage?,
+        quiet: Boolean,
     ): ScanState.Done = withContext(ioDispatcher) {
         val startNs = System.nanoTime()
         embeddedTagReader.clearArtworkProbes()
-        val existing = songDao.getAllActive()
-        val existingById = existing.associateBy { it.id }
+        val existing = songDao.getDuplicateCandidates()
+        val knownById = songsByIds(items.map { it.id }).associateBy { it.id }
 
+        val returned = ArrayList<Long>()
         val candidates = items.mapNotNull { raw ->
-            val prior = existingById[raw.id]
-            val isNew = prior == null
-            val isChanged = prior != null &&
-                (prior.changedBy(raw) || prior.needsArtworkRepair() || prior.hasUnresolvableArtwork())
-            if (isNew || isChanged) raw to isNew else null
+            val prior = knownById[raw.id] ?: return@mapNotNull raw to true
+            // The file of a song in the recycling bin is still there; only the user takes it out again.
+            if (prior.dateDeletedSec != null) return@mapNotNull null
+            val isBack = prior.isDeleted && prior.duplicateOfId == null
+            when {
+                prior.changedBy(raw) || prior.needsArtworkRepair() || prior.hasUnresolvableArtwork() -> raw to isBack
+                isBack -> null.also { returned += raw.id }
+                else -> null
+            }
         }
-        val added = candidates.count { it.second }
-        val updated = candidates.size - added
+        returned.chunked(STREAM_BIND_CHUNK).forEach { songDao.revive(it) }
+        val added = candidates.count { it.second } + returned.size
+        val updated = candidates.count { !it.second }
         val completed = AtomicInteger(0)
         val toUpsert = coroutineScope {
             val limiter = Semaphore(MAX_PARALLEL_TAG_READS)
@@ -138,10 +166,7 @@ internal class LibraryIndexer @Inject constructor(
                 async {
                     limiter.withPermit {
                         val item = withGains(embeddedTagReader.enrich(raw))
-                        scanState.value = ScanState.Scanning(
-                            scanned = completed.incrementAndGet(),
-                            total = candidates.size,
-                        )
+                        publish(ScanState.Scanning(scanned = completed.incrementAndGet(), total = candidates.size), quiet)
                         item
                     }
                 }
@@ -154,18 +179,21 @@ internal class LibraryIndexer @Inject constructor(
         }
 
         val scannedIds = items.mapTo(HashSet()) { it.id }
-        val removedIds = if (removeMissing) {
-            existing.filter { !it.isDeleted && it.id !in scannedIds && !FakeLibrary.isFake(it.mediaUri) && !LibraryStreams.isStream(it.mediaUri) }.map { it.id }
-        } else {
+        val removedIds = if (removal == null) {
             emptyList()
+        } else {
+            existing.filter {
+                it.id !in scannedIds && !FakeLibrary.isFake(it.mediaUri) && !LibraryStreams.isStream(it.mediaUri) &&
+                    removal.covers(it.mediaUri)
+            }.map { it.id }
         }
-        if (removedIds.isNotEmpty()) songDao.softDelete(removedIds)
+        removedIds.chunked(STREAM_BIND_CHUNK).forEach { songDao.softDelete(it) }
 
         val done = ScanState.Done(added = added, updated = updated, removed = removedIds.size)
-        scanState.value = done
+        publish(done, quiet)
         PerfDiagnostics.event("scan") {
             "ms=${PerfDiagnostics.ms(System.nanoTime() - startNs)} items=${items.size} existing=${existing.size} " +
-                "added=$added updated=$updated removed=${removedIds.size} removeMissing=$removeMissing"
+                "added=$added updated=$updated removed=${removedIds.size} coverage=$removal quiet=$quiet"
         }
         done
     }
@@ -227,6 +255,7 @@ internal class LibraryIndexer @Inject constructor(
     /** Swaps an online row for the device file of the same song, carrying its playlist entries over. */
     suspend fun replaceStream(streamId: Long, localId: Long): Unit = withContext(ioDispatcher) {
         songDao.movePlaylistEntries(fromId = streamId, toId = localId)
+        songDao.moveOnlineRowBacking(fromId = streamId, toId = localId)
         songDao.deleteByIds(listOf(streamId))
     }
 
@@ -296,9 +325,26 @@ internal class LibraryIndexer @Inject constructor(
         .orEmpty()
 
     suspend fun hideDuplicates(rules: DuplicateRules): Int = withContext(ioDispatcher) {
-        val groups = resolveDuplicates(songDao.getDuplicateCandidates(), rules)
-        songDao.replaceDuplicates(groups.associate { it.keeperId to it.duplicateIds })
-        groups.sumOf { it.duplicateIds.size }
+        indexing.withLock {
+            val songs = songDao.getDuplicateCandidates()
+            val groups = resolveDuplicates(songs, rules, fileKeys(songs))
+            songDao.replaceDuplicates(groups.associate { it.keeperId to it.duplicateIds })
+            groups.sumOf { it.duplicateIds.size }
+        }
+    }
+
+    /** A file in a picked folder is listed by MediaStore too; its place on the phone tells that both are one song. */
+    private suspend fun fileKeys(songs: List<SongEntity>): Map<Long, String> {
+        val picked = buildMap {
+            songs.filter { isPickedFolderFile(it.mediaUri) }.forEach { song ->
+                runCatching { DocumentsContract.getDocumentId(Uri.parse(song.mediaUri)) }.getOrNull()
+                    ?.let(::storageFileKey)
+                    ?.let { put(song.id, it) }
+            }
+        }
+        if (picked.isEmpty()) return emptyMap()
+        val listed = runCatching { mediaStoreScanner.fileKeys() }.getOrDefault(emptyMap())
+        return listed.filterKeys { it > 0 } + picked
     }
 
     /** Un-hides everything previously hidden as a duplicate. */
@@ -439,3 +485,17 @@ internal class LibraryIndexer @Inject constructor(
         const val UNKNOWN_ALBUM = "Unknown Album"
     }
 }
+
+internal data class ScanCoverage(
+    val mediaStore: Boolean,
+    val folders: Boolean,
+    val unreadableFolders: Set<String> = emptySet(),
+) {
+    fun covers(mediaUri: String): Boolean = when {
+        mediaUri.startsWith("content://media/") -> mediaStore
+        isPickedFolderFile(mediaUri) -> folders && unreadableFolders.none { mediaUri.startsWith("$it/document/") }
+        else -> mediaStore && folders
+    }
+}
+
+private fun isPickedFolderFile(mediaUri: String): Boolean = mediaUri.startsWith("content://") && "/tree/" in mediaUri

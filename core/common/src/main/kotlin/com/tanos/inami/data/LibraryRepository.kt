@@ -10,6 +10,11 @@ interface LibraryRepository {
 
     suspend fun addSafTree(treeUri: String)
 
+    /** Adds files Inami just saved into [treeUri] without a scan, so they are in the library when this returns. */
+    suspend fun addDownloadedFiles(treeUri: String, fileUris: Collection<String>)
+
+    suspend fun hasFile(fileUri: String): Boolean
+
     suspend fun removeSafTree(treeUri: String)
 
     fun observeSafTrees(): Flow<List<String>>

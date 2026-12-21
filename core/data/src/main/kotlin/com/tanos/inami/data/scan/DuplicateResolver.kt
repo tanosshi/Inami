@@ -9,7 +9,38 @@ import java.util.Locale
 
 data class DuplicateGroup(val keeperId: Long, val duplicateIds: List<Long>)
 
-internal fun resolveDuplicates(songs: List<SongEntity>, rules: DuplicateRules = DuplicateRules()): List<DuplicateGroup> {
+/** [fileKeys] names the file behind a song. Two rows of one file are the same song, whatever their tags say. */
+internal fun resolveDuplicates(
+    songs: List<SongEntity>,
+    rules: DuplicateRules = DuplicateRules(),
+    fileKeys: Map<Long, String> = emptyMap(),
+): List<DuplicateGroup> {
+    val twins = songs.filter { it.id in fileKeys }.groupBy { fileKeys.getValue(it.id) }.values
+        .filter { it.size > 1 }
+        .associate { rows ->
+            val keeper = twinKeeper(rows)
+            keeper.id to rows.map { it.id }.filter { it != keeper.id }
+        }
+    if (twins.isEmpty()) return resolveSameSongs(songs, rules)
+    val hidden = twins.values.flatMapTo(HashSet()) { it }
+    val groups = resolveSameSongs(songs.filterNot { it.id in hidden }, rules).map { group ->
+        val members = group.duplicateIds + group.keeperId
+        group.copy(duplicateIds = group.duplicateIds + members.flatMap { twins[it].orEmpty() })
+    }
+    val grouped = groups.flatMapTo(HashSet()) { it.duplicateIds + it.keeperId }
+    return groups + twins.filterKeys { it !in grouped }.map { (keeperId, others) -> DuplicateGroup(keeperId, others) }
+}
+
+/**
+ * One file sounds the same through every row, so the row that already stands for it stays: a change would measure its
+ * audio again and lose its metadata. At first that is the picked folder's row, which a download is linked to.
+ */
+private fun twinKeeper(rows: List<SongEntity>): SongEntity {
+    val standing = rows.mapNotNullTo(HashSet()) { it.duplicateOfId }
+    return rows.maxWith(compareBy({ it.id in standing }, { "/tree/" in it.mediaUri }, { it.id }))
+}
+
+private fun resolveSameSongs(songs: List<SongEntity>, rules: DuplicateRules): List<DuplicateGroup> {
     val groups = mutableListOf<DuplicateGroup>()
     val tolerance = rules.durationToleranceMs.toLong().coerceAtLeast(0L)
     songs

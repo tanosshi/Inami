@@ -71,6 +71,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
     private val audioPermissionChecker: AudioPermissionChecker,
     private val audioPermissionStateTracker: AudioPermissionStateTracker,
+    private val folderGrants: FolderGrants,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : LibraryRepository {
@@ -92,6 +93,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
                     removeMissing = true,
                     quickLaunch = true,
                     replaceExisting = false,
+                    quiet = true,
                 )
             }
         }
@@ -107,9 +109,26 @@ internal class LibraryRepositoryImpl @Inject constructor(
         val ignoredTrees = settingsStore.ignoredSafTrees.first()
         indexer.index(
             safScanner.scan(listOf(treeUri), ignoredTrees),
-            removeMissing = false,
         )
-        Unit
+        hideDuplicatesIfEnabled()
+    }
+
+    override suspend fun addDownloadedFiles(treeUri: String, fileUris: Collection<String>) = withContext(ioDispatcher) {
+        val trees = settingsStore.safTrees.first()
+        if (treeUri !in trees) {
+            persistTreeAccess(Uri.parse(treeUri))
+            settingsStore.edit { it.setSafTrees(trees + treeUri) }
+        }
+        indexer.index(safScanner.files(treeUri, fileUris, settingsStore.ignoredSafTrees.first()), quiet = true)
+        hideDuplicatesIfEnabled()
+    }
+
+    override suspend fun hasFile(fileUri: String): Boolean = withContext(ioDispatcher) {
+        songDao.getByUri(fileUri)?.let { !it.isDeleted || it.duplicateOfId != null } == true
+    }
+
+    private suspend fun hideDuplicatesIfEnabled() {
+        if (settingsStore.hideDuplicatesEnabled.first()) indexer.hideDuplicates(settingsStore.duplicateRules.first())
     }
 
     /**
@@ -130,14 +149,9 @@ internal class LibraryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun removeSafTree(treeUri: String) = withContext(ioDispatcher) {
-        runCatching {
-            context.contentResolver.releasePersistableUriPermission(
-                Uri.parse(treeUri),
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }
         val trees = settingsStore.safTrees.first().toMutableSet().apply { remove(treeUri) }
         settingsStore.edit { it.setSafTrees(trees) }
+        folderGrants.releaseIfUnused(treeUri)
     }
 
     override fun observeSafTrees(): Flow<List<String>> =
@@ -166,11 +180,14 @@ internal class LibraryRepositoryImpl @Inject constructor(
         if (!permissionGranted) return@withContext InamiResult.Success(Unit)
         // The first frames own the CPU and the database; a change that happened while the app was closed can wait.
         delay(LAUNCH_CHANGE_CHECK_DELAY_MS)
-        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs = songDao.activeCount() > 0)) {
+        val hasSongs = songDao.activeCount() > 0
+        val repairs = settingsStore.metadataBackfillVersion.first() < LibraryScanWorker.FULL_SCAN_REPAIR_VERSION
+        if (!mediaStoreChangeTracker.hasAudioCountChanged(databaseHasSongs = hasSongs) && !repairs) {
             return@withContext InamiResult.Success(Unit)
         }
         enqueueScan(
-            source = ScanSource.MEDIA_STORE,
+            source = ScanSource.MEDIA_STORE.takeUnless { repairs },
+            quiet = hasSongs,
             removeMissing = true,
             quickLaunch = false,
             replaceExisting = true,
@@ -261,6 +278,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
         quickLaunch: Boolean = false,
         replaceExisting: Boolean = true,
         expedited: Boolean = true,
+        quiet: Boolean = false,
     ): InamiResult<Unit> {
         return runCatching {
             val requestBuilder = OneTimeWorkRequestBuilder<LibraryScanWorker>()
@@ -270,6 +288,7 @@ internal class LibraryRepositoryImpl @Inject constructor(
                         LibraryScanWorker.KEY_SOURCE to source?.name,
                         LibraryScanWorker.KEY_REMOVE_MISSING to removeMissing,
                         LibraryScanWorker.KEY_QUICK_LAUNCH to quickLaunch,
+                        LibraryScanWorker.KEY_QUIET to quiet,
                     ),
                 )
             if (expedited && !quickLaunch) {
@@ -288,12 +307,13 @@ internal class LibraryRepositoryImpl @Inject constructor(
 
     override fun schedulePeriodicScan() {
         val request = PeriodicWorkRequestBuilder<LibraryScanWorker>(12, TimeUnit.HOURS)
+            .setInputData(workDataOf(LibraryScanWorker.KEY_QUIET to true))
             .setConstraints(Constraints.Builder().setRequiresBatteryNotLow(true).build())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         workManager.get().enqueueUniquePeriodicWork(
             LibraryScanWorker.UNIQUE_PERIODIC,
-            ExistingPeriodicWorkPolicy.KEEP,
+            ExistingPeriodicWorkPolicy.UPDATE,
             request,
         )
     }

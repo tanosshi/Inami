@@ -40,8 +40,13 @@ class LyricsIndexWorker @AssistedInject constructor(
         // Every launch enqueues this worker (KEEP). Once the library is fully processed there is
         // nothing to do — return without a foreground service / notification so idle launches are
         // a true no-op (also the publisher-safe behaviour for the dataSync FGS).
-        if (!rebuild && !lyricsIndexer.hasPendingWork()) {
+        val pending = lyricsIndexer.pendingCount()
+        if (!rebuild && pending == 0) {
             return Result.success()
+        }
+        if (!rebuild && pending <= QUIET_SONGS) {
+            lyricsIndexer.runIndexing(clearFirst = false, quiet = true)
+            return if (lyricsIndexer.snapshotState() is IndexState.Error) Result.failure() else Result.success()
         }
 
         ensureChannel()
@@ -168,6 +173,8 @@ class LyricsIndexWorker @AssistedInject constructor(
         const val OUTPUT_INDEXED_COUNT = "indexed_count"
         const val OUTPUT_TOTAL_COUNT = "total_count"
 
+        /** So few songs take a moment; a notification would only flash. */
+        private const val QUIET_SONGS = 25
         private const val CHANNEL_ID = "lyrics_index"
         private const val NOTIFICATION_ID = 0x4C79
 

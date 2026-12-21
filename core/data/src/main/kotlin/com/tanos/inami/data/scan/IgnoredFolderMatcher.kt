@@ -84,6 +84,9 @@ internal fun parseStoragePath(documentId: String): StoragePath? {
     )
 }
 
+/** One text per file on the phone, whether it is reached through a picked folder or through MediaStore. */
+internal fun storageFileKey(documentId: String): String? = parseStoragePath(documentId)?.let { "${it.volume}:${it.path}" }
+
 internal fun isSameOrDescendant(candidatePath: String, folderPath: String): Boolean {
     val candidate = candidatePath.normalizeStoragePath()
     val folder = folderPath.normalizeStoragePath()

@@ -1,5 +1,7 @@
 package com.tanos.inami.data.work
 
+import com.tanos.inami.data.internal.AudioPermissionChecker
+import com.tanos.inami.data.scan.ScanCoverage
 import android.content.Context
 import androidx.hilt.work.HiltWorker
 import androidx.work.CoroutineWorker
@@ -26,6 +28,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
     private val settingsStore: SettingsDataStore,
     private val mediaStoreChangeTracker: MediaStoreChangeTracker,
     private val audioIndex: AudioIndexController,
+    private val audioPermissionChecker: AudioPermissionChecker,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result = runCatching {
@@ -34,6 +37,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
         }
 
         val ignoredTrees = settingsStore.ignoredSafTrees.first()
+        val quiet = inputData.getBoolean(KEY_QUIET, false)
         val quickLaunch = inputData.getBoolean(KEY_QUICK_LAUNCH, false)
         if (quickLaunch) {
             val journaledIds = settingsStore.debugCorruptedSongIds.first()
@@ -46,7 +50,7 @@ internal class LibraryScanWorker @AssistedInject constructor(
                 emptyList()
             }
             val mediaStoreItems = mediaStoreScanner.scan(ignoredTrees)
-            indexer.refreshOnLaunch(mediaStoreItems + safItems, repairIds)
+            indexer.refreshOnLaunch(mediaStoreItems + safItems, repairIds, quiet = quiet)
             settingsStore.edit { it.setDebugCorruptedSongIds(emptySet()) }
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(mediaStoreItems)
@@ -55,21 +59,31 @@ internal class LibraryScanWorker @AssistedInject constructor(
             return@runCatching Result.success()
         }
 
-        indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
+        if (!quiet) indexer.scanState.value = com.tanos.inami.data.ScanState.Scanning(scanned = 0, total = 0)
+        val readsMediaStore = source != ScanSource.SAF_TREE
+        val readsFolders = source != ScanSource.MEDIA_STORE
+        val trees = if (readsFolders) settingsStore.safTrees.first() else emptySet()
         val items = buildList {
-            if (source == null || source == ScanSource.MEDIA_STORE) {
-                addAll(mediaStoreScanner.scan(ignoredTrees))
-            }
-            if (source == null || source == ScanSource.SAF_TREE) {
-                val trees = settingsStore.safTrees.first()
-                if (trees.isNotEmpty()) addAll(safScanner.scan(trees, ignoredTrees))
-            }
+            if (readsMediaStore) addAll(mediaStoreScanner.scan(ignoredTrees))
+            if (trees.isNotEmpty()) addAll(safScanner.scan(trees, ignoredTrees))
         }
-        val removeMissing = inputData.getBoolean(KEY_REMOVE_MISSING, true)
-        indexer.index(items, removeMissing = removeMissing)
+        val removal = if (inputData.getBoolean(KEY_REMOVE_MISSING, true)) {
+            ScanCoverage(
+                // Without the permission MediaStore lists almost nothing, which doesn't mean the songs are gone.
+                mediaStore = readsMediaStore && audioPermissionChecker.isGranted(),
+                folders = readsFolders,
+                unreadableFolders = safScanner.unreadable(trees),
+            )
+        } else {
+            null
+        }
+        indexer.index(items, removal, quiet)
         if (source == null || source == ScanSource.MEDIA_STORE) {
             mediaStoreChangeTracker.markCurrentAudioCountSynced()
             runMetadataBackfillIfNeeded(items)
+            if (source == null && settingsStore.metadataBackfillVersion.first() < FULL_SCAN_REPAIR_VERSION) {
+                settingsStore.edit { it.setMetadataBackfillVersion(FULL_SCAN_REPAIR_VERSION) }
+            }
         }
         hideDuplicatesIfEnabled()
         // A scan is the moment new songs appear: the audio index follows it so Smart Shuffle never ranks on nulls.
@@ -77,7 +91,9 @@ internal class LibraryScanWorker @AssistedInject constructor(
         runCatching { audioIndex.schedule() }
         Result.success()
     }.getOrElse {
-        indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
+        if (!inputData.getBoolean(KEY_QUIET, false)) {
+            indexer.scanState.value = com.tanos.inami.data.ScanState.Error(it.toScanErrorMessage())
+        }
         // Retry transient failures (e.g. cursor closed mid-scan) with WorkManager backoff.
         // Error subtypes (LinkageError etc.) are permanent — retrying can never succeed.
         if (it is Exception) Result.retry() else Result.failure()
@@ -107,7 +123,13 @@ internal class LibraryScanWorker @AssistedInject constructor(
         const val KEY_SOURCE = "scan_source"
         const val KEY_REMOVE_MISSING = "remove_missing"
         const val KEY_QUICK_LAUNCH = "quick_launch"
+
+        /** Nobody waits for this scan, so it doesn't show as an activity. */
+        const val KEY_QUIET = "quiet"
         const val CURRENT_METADATA_BACKFILL_VERSION = 2
+
+        /** Scans of one source used to drop the songs of the other; one full scan brings them back. */
+        const val FULL_SCAN_REPAIR_VERSION = 3
         const val UNIQUE_PERIODIC = "inami_library_periodic_scan"
         const val UNIQUE_ONE_SHOT = "inami_library_oneshot_scan"
     }

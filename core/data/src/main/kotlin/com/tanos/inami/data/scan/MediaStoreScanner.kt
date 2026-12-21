@@ -138,6 +138,27 @@ internal class MediaStoreScanner @Inject constructor(
         items
     }
 
+    /** Where each audio file lies, in the form [storageFileKey] gives. Empty before Android 10, which has no such columns. */
+    suspend fun fileKeys(): Map<Long, String> = withContext(ioDispatcher) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@withContext emptyMap()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.MediaColumns.VOLUME_NAME,
+            MediaStore.MediaColumns.RELATIVE_PATH,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+        )
+        buildMap {
+            context.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, null, null, null)
+                ?.use { cursor ->
+                    while (cursor.moveToNext()) {
+                        val volume = cursor.getString(1) ?: continue
+                        val name = cursor.getString(3) ?: continue
+                        storageFileKey("$volume:${cursor.getString(2).orEmpty().trimEnd('/')}/$name")?.let { put(cursor.getLong(0), it) }
+                    }
+                }
+        }
+    }
+
     private fun folderName(relativePath: String?, absolutePath: String?): String? =
         relativePath?.trimEnd('/')?.substringAfterLast('/')?.takeIf(String::isNotEmpty)
             ?: absolutePath?.substringBeforeLast('/', "")?.substringAfterLast('/')?.takeIf(String::isNotEmpty)
