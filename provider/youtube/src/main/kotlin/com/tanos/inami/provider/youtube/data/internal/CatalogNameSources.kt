@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.internal
 
+import com.tanos.inami.network.SPOTIFY_SEARCH_TRACKS_HASH
 import com.tanos.inami.common.Dispatcher
 import com.tanos.inami.common.InamiDispatcher
 import com.tanos.inami.data.metadata.CoverMatch
@@ -64,7 +65,7 @@ internal class SpotifyNameSource @Inject constructor(
             putJsonObject("extensions") {
                 putJsonObject("persistedQuery") {
                     put("version", 1)
-                    put("sha256Hash", SEARCH_TRACKS_HASH)
+                    put("sha256Hash", SPOTIFY_SEARCH_TRACKS_HASH)
                 }
             }
         }
@@ -131,7 +132,6 @@ internal class SpotifyNameSource @Inject constructor(
 
     private companion object {
         const val SEARCH_URL = "https://api-partner.spotify.com/pathfinder/v2/query"
-        const val SEARCH_TRACKS_HASH = "1d021289df50166c61630e02f002ec91182b518e56bcd681ac6b0640390c0245"
         const val SMALL_COVER = "ab67616d00001e02"
         const val LARGE_COVER = "ab67616d0000b273"
         const val EMBED_URL = "https://open.spotify.com/embed/track/4uLU6hMCjMI75M1A2tKUQC"

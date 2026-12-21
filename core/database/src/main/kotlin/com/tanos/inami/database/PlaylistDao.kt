@@ -628,7 +628,9 @@ interface PlaylistDao {
             setOnlineItemSong(row.provider, row.remotePlaylistId, row.remoteTrackId, row.localSongId)
         }
         deleteOnlineItems(
-            onlineItems(item.playlistId).filter { it.provider == "RESOLVED" && it.remoteTrackId == row.remoteTrackId },
+            onlineItems(item.playlistId).filter {
+                it.provider == "RESOLVED" && (it.remoteTrackId == row.remoteTrackId || it.remoteTrackId == item.remoteTrackId)
+            },
         )
         deleteOutgoing(item.playlistId, listOf(item.itemKey))
     }

@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.common.ListMove
 import com.tanos.inami.model.AppSettings
 import com.tanos.inami.model.LyricsSource
 import com.tanos.inami.model.YouTubeMusicLibrary
@@ -211,8 +212,8 @@ class YouTubeMusicRepositoryImplTest {
             val list = entries(now).toMutableList()
             val moves = planPlaylistMoves(list.toList(), ids(order))
             moves.forEach { move ->
-                list.remove(move.entry)
-                list.add(move.before?.let(list::indexOf) ?: list.size, move.entry)
+                list.remove(move.item)
+                list.add(move.before?.let(list::indexOf) ?: list.size, move.item)
             }
             return list.joinToString("") { it.videoId } to moves.size
         }
@@ -233,7 +234,7 @@ class YouTubeMusicRepositoryImplTest {
 
     @Test
     fun `builds move and rename bodies`() {
-        val move = PlaylistMove(PlaylistEntryId("a", "setA"), before = PlaylistEntryId("b", "setB"))
+        val move = ListMove(PlaylistEntryId("a", "setA"), before = PlaylistEntryId("b", "setB"))
         assertEquals(
             """{"playlistId":"PL9","actions":[{"action":"ACTION_MOVE_VIDEO_BEFORE","setVideoId":"setA","movedSetVideoIdSuccessor":"setB"}]}""",
             buildEditPlaylistMoveBody("PL9", listOf(move)).toString(),

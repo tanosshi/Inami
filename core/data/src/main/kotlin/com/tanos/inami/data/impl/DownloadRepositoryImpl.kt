@@ -75,6 +75,7 @@ internal data class StoredDownload(
     val artist: String,
     val album: String,
     val embedThumbnail: Boolean,
+    val durationMs: Long = 0L,
 ) {
     fun toInputData(): Data = workDataOf(
         DownloadWorker.KEY_SOURCE_URL to sourceUrl,
@@ -84,6 +85,7 @@ internal data class StoredDownload(
         DownloadWorker.KEY_ARTIST to artist,
         DownloadWorker.KEY_ALBUM to album,
         DownloadWorker.KEY_EMBED_THUMB to embedThumbnail,
+        DownloadWorker.KEY_DURATION to durationMs,
     )
 
     companion object {
@@ -95,6 +97,7 @@ internal data class StoredDownload(
             artist = request.track.artist.orEmpty(),
             album = request.track.album.orEmpty(),
             embedThumbnail = request.embedThumbnail,
+            durationMs = request.track.durationMs,
         )
     }
 }

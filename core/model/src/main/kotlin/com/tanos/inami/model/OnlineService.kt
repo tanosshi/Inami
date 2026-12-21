@@ -1,0 +1,38 @@
+package com.tanos.inami.model
+
+/** A service whose account playlists sync with playlists on this phone. Ids of playlists and songs tell which one. */
+enum class OnlineService(val label: String) {
+    YOUTUBE_MUSIC("YouTube Music"),
+    SPOTIFY("Spotify"),
+    ;
+
+    companion object {
+        fun ofPlaylist(remotePlaylistId: String): OnlineService =
+            if (remotePlaylistId.startsWith("spotify:")) SPOTIFY else YOUTUBE_MUSIC
+    }
+}
+
+val YouTubeMusicPlaylist.service: OnlineService get() = OnlineService.ofPlaylist(id)
+
+object SpotifyIds {
+    const val LIKED_SONGS = "spotify:collection:tracks"
+    private const val TRACK_URI = "spotify:track:"
+    private const val TRACK_PAGE = "https://open.spotify.com/track/"
+
+    fun trackUri(id: String): String = TRACK_URI + id
+
+    fun trackPage(uri: String): String = TRACK_PAGE + uri.removePrefix(TRACK_URI)
+
+    /** The song's `spotify:track:` address in a page link or address; null when it names no Spotify song. */
+    fun trackUriIn(value: String?): String? = when {
+        value == null -> null
+        value.startsWith(TRACK_URI) -> value
+        value.startsWith(TRACK_PAGE) -> trackUri(value.removePrefix(TRACK_PAGE).substringBefore('?'))
+        else -> null
+    }
+}
+
+/** Spotify itself can't play or download here; such a song goes through the same recording on YouTube Music. */
+val RemoteTrack.spotifyUri: String? get() = SpotifyIds.trackUriIn(sourceUrl) ?: SpotifyIds.trackUriIn(sourceId)
+
+val RemoteTrack.service: OnlineService get() = if (spotifyUri != null) OnlineService.SPOTIFY else OnlineService.YOUTUBE_MUSIC

@@ -2,8 +2,8 @@ package com.tanos.inami.provider.youtube.data.impl
 
 import android.util.Log
 import com.tanos.inami.data.impl.SpotifyPlaylistSourceImpl
-import com.tanos.inami.feature.library.playlist.SpotifyMatchAttempt
-import com.tanos.inami.feature.library.playlist.SpotifyTrackMatcher
+import com.tanos.inami.data.SpotifyMatchAttempt
+import com.tanos.inami.data.SpotifyTrackMatcher
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SpotifyImportTrack
 import com.tanos.inami.model.StreamingFallbackSettings

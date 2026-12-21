@@ -1,5 +1,9 @@
 package com.tanos.inami.data.work
 
+import com.tanos.inami.model.StreamSource
+import com.tanos.inami.model.SpotifyIds
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.data.StreamingRepository
 import com.tanos.inami.model.providerCategory
 import com.tanos.inami.model.CustomProviderCategory
 import com.tanos.inami.data.DownloadFolderProblem
@@ -99,6 +103,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private val cancellations: DownloadCancellations,
     private val telemetry: TelemetryRepository,
     private val downloadFolder: DownloadFolderAccess,
+    private val streamingRepository: dagger.Lazy<StreamingRepository>,
 ) : CoroutineWorker(appContext, params) {
     private val ytDlpEngine: YtDlpEngine? = ytDlpEngineSlot.getOrNull()
 
@@ -109,7 +114,7 @@ internal class DownloadWorker @AssistedInject constructor(
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        val sourceUrl = inputData.getString(KEY_SOURCE_URL) ?: return@withContext fail("missing source url")
+        val requestedUrl = inputData.getString(KEY_SOURCE_URL) ?: return@withContext fail("missing source url")
         val format = inputData.getString(KEY_FORMAT)?.let { runCatching { DownloadFormat.valueOf(it) }.getOrNull() }
             ?: DownloadFormat.MP3
         val title = inputData.getString(KEY_TITLE).orEmpty()
@@ -146,6 +151,20 @@ internal class DownloadWorker @AssistedInject constructor(
             0L,
             "Resolving ${format.name} audio source",
         )
+        val sourceUrl = if (SpotifyIds.trackUriIn(requestedUrl) == null) {
+            requestedUrl
+        } else {
+            val song = RemoteTrack(
+                sourceId = requestedUrl,
+                sourceUrl = requestedUrl,
+                title = title,
+                artist = artist,
+                durationMs = inputData.getLong(KEY_DURATION, 0L),
+                backend = StreamSource.NEWPIPE,
+            )
+            streamingRepository.get().playableTrack(song).getOrThrow()?.sourceUrl
+                ?: return@withContext fail("This song isn't on YouTube Music, so it can't be downloaded.")
+        }
         val downloaded = engine.download(
             sourceUrl = sourceUrl,
             outputDir = cacheDir.absolutePath,
@@ -467,6 +486,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_ARTIST = "artist"
         const val KEY_ALBUM = "album"
         const val KEY_EMBED_THUMB = "embed_thumb"
+        const val KEY_DURATION = "duration"
 
         const val KEY_PHASE = "phase"
         const val KEY_PROGRESS = "progress"

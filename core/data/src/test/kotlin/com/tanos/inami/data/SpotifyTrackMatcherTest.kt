@@ -1,4 +1,4 @@
-package com.tanos.inami.feature.library.playlist
+package com.tanos.inami.data
 
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SpotifyImportTrack
@@ -7,7 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SpotifyTrackMatchingTest {
+class SpotifyTrackMatcherTest {
     @Test
     fun `same title alone is rejected`() {
         val track = track("Song", "Artist", 0)

@@ -1,5 +1,8 @@
 package com.tanos.inami.provider.youtube.data.impl
 
+import com.tanos.inami.provider.youtube.data.internal.SpotifySongs
+import com.tanos.inami.model.spotifyUri
+import com.tanos.inami.database.SpotifySongMatchDao
 import com.tanos.inami.common.LocalBackend
 import android.util.Log
 import com.tanos.inami.common.Dispatcher
@@ -124,10 +127,17 @@ internal class StreamingRepositoryImpl @Inject constructor(
     private val urlCache: StreamUrlCache,
     private val sponsorSegments: SponsorSegmentCache,
     @param:LocalBackend private val lyricsRepository: Lazy<LyricsRepository>,
+    spotifySongMatches: SpotifySongMatchDao,
     @ApplicationScope private val applicationScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : StreamingRepository {
 
+    private val spotifySongs = SpotifySongs(
+        matches = spotifySongMatches,
+        scope = applicationScope,
+        searchSongs = ::searchSongsResult,
+        searchVideos = ::searchVideosResult,
+    )
     private val laneHealth = ResolveLaneHealth()
     private val streamGate = StreamFallbackGate(sourceHealth)
     private val quickResolves = SharedCalls<String, StreamResult>(applicationScope)
@@ -609,7 +619,19 @@ internal class StreamingRepositoryImpl @Inject constructor(
 
 
     override suspend fun resolve(track: RemoteTrack): InamiResult<StreamResult> =
-        resolveStream(track, ResolveMode.PLAY)
+        withPlayable(track) { resolveStream(it, ResolveMode.PLAY) }
+
+    override suspend fun playableTrack(track: RemoteTrack): Result<RemoteTrack?> =
+        if (track.spotifyUri == null) Result.success(track) else spotifySongs.recordingOf(track)
+
+    private suspend fun <T> withPlayable(track: RemoteTrack, resolve: suspend (RemoteTrack) -> InamiResult<T>): InamiResult<T> =
+        playableTrack(track).fold(
+            onSuccess = { playable ->
+                if (playable != null) resolve(playable)
+                else InamiResult.Error(UserFacingException("This song isn't on YouTube Music, so it can't play here."))
+            },
+            onFailure = { InamiResult.Error(it) },
+        )
 
     private suspend fun resolveStream(
         track: RemoteTrack,
@@ -1223,20 +1245,27 @@ internal class StreamingRepositoryImpl @Inject constructor(
     }
 
     private suspend fun resolveCatalogToSpec(track: RemoteTrack, forceRefresh: Boolean): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveWarmingSegments(track, ResolveMode.PLAY, forceRefresh)) {
+        resolvePlayableToSpec(track, ResolveMode.PLAY, forceRefresh).also { result ->
+            (result as? InamiResult.Success)?.data?.let(::preloadLyrics)
+        }
+
+    /** A Spotify song keeps its own id, so the playlist it plays from still finds it. */
+    private suspend fun resolvePlayableToSpec(
+        track: RemoteTrack,
+        mode: ResolveMode,
+        forceRefresh: Boolean,
+    ): InamiResult<MediaItemSpec> = withPlayable(track) { playable ->
+        when (val resolved = resolveWarmingSegments(playable, mode, forceRefresh)) {
             is InamiResult.Success -> InamiResult.Success(
-                resolved.data.toSpec(track, artistFor(track, resolved.data)).also(::preloadLyrics),
+                resolved.data.toSpec(playable, artistFor(playable, resolved.data)).copy(id = track.sourceId),
             )
             is InamiResult.Error -> resolved
             InamiResult.Loading -> InamiResult.Loading
         }
+    }
 
     override suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec> =
-        when (val resolved = resolveWarmingSegments(track, ResolveMode.PREFETCH, forceRefresh = false)) {
-            is InamiResult.Success -> InamiResult.Success(resolved.data.toSpec(track, artistFor(track, resolved.data)))
-            is InamiResult.Error -> resolved
-            InamiResult.Loading -> InamiResult.Loading
-        }
+        resolvePlayableToSpec(track, ResolveMode.PREFETCH, forceRefresh = false)
 
     private suspend fun resolveWarmingSegments(
         track: RemoteTrack,

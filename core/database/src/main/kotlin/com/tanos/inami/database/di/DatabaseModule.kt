@@ -1,5 +1,6 @@
 package com.tanos.inami.database.di
 
+import com.tanos.inami.database.SpotifySongMatchDao
 import android.content.Context
 import androidx.room.Room
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
@@ -84,6 +85,8 @@ object DatabaseModule {
     @Provides fun provideEqualizerDao(db: InamiDatabase): EqualizerDao = db.equalizerDao()
 
     @Provides fun provideStreamUrlCacheDao(db: InamiDatabase): StreamUrlCacheDao = db.streamUrlCacheDao()
+
+    @Provides fun provideSpotifySongMatchDao(db: InamiDatabase): SpotifySongMatchDao = db.spotifySongMatchDao()
 
     @Provides fun providePerfLabDao(db: InamiDatabase): PerfLabDao = db.perfLabDao()
 

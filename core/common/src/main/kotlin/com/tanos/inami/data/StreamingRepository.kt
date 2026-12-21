@@ -73,6 +73,12 @@ interface StreamingRepository {
         forceRefresh: Boolean = false,
     ): InamiResult<MediaItemSpec>
 
+    /**
+     * The song to play or download for [track]: itself, or for a Spotify song the same recording on YouTube Music.
+     * Null when there is none; a failure means it could not be looked up now.
+     */
+    suspend fun playableTrack(track: RemoteTrack): Result<RemoteTrack?> = Result.success(track)
+
     suspend fun prefetchToSpec(track: RemoteTrack): InamiResult<MediaItemSpec>
 
     suspend fun resolveToSpecForLater(track: RemoteTrack): InamiResult<MediaItemSpec> = resolveToSpec(track)

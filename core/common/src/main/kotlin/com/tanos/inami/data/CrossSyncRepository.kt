@@ -1,5 +1,6 @@
 package com.tanos.inami.data
 
+import com.tanos.inami.model.OnlineService
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.YouTubeMusicPlaylist
 import kotlinx.coroutines.flow.Flow
@@ -30,9 +31,11 @@ data class CrossSyncPlaylistLink(
     val autoDownloadCopy: Boolean = false,
     /** The online playlist can't be edited from this account, so songs only ever come from it. */
     val followOnly: Boolean = false,
-    /** The playlist came from YouTube Music and stays that playlist for as long as it syncs, downloaded or not. */
+    /** The playlist came from the online account and stays that playlist for as long as it syncs, downloaded or not. */
     val fromYouTubeMusic: Boolean = false,
 ) {
+    val service: OnlineService get() = OnlineService.ofPlaylist(remotePlaylistId)
+
     /** The user keeps it in sync. An opened online playlist, or a copy a download switch made, still has that choice. */
     val synced: Boolean get() = !autoLinked && !autoDownloadCopy
     val editsOnline: Boolean get() = synced && !followOnly

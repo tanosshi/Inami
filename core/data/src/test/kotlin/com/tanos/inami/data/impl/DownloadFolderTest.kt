@@ -90,6 +90,7 @@ class DownloadFolderTest {
                     cancellations = cancellations,
                     telemetry = mockk(relaxed = true),
                     downloadFolder = access,
+                    streamingRepository = { mockk(relaxed = true) },
                 )
         }
         val configuration = androidx.work.Configuration.Builder()
