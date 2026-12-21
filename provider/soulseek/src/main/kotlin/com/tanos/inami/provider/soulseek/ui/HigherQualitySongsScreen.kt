@@ -558,7 +558,7 @@ private fun BlockerCard(
         LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER -> Triple(
             Icons.Filled.FolderOpen,
             "Choose a download folder",
-            "Upgraded songs are saved to your download folder. Pick one under Downloads first.",
+            "Upgraded songs are saved to your download folder. Pick one Inami can write to, under Downloads.",
         )
     }
     val category = when (blocker) {

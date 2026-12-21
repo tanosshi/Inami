@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.ui.community
 
+import kotlinx.coroutines.NonCancellable
+import com.tanos.inami.data.impl.FolderGrants
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -110,6 +112,7 @@ internal class SoulseekSharingViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val settings: SoulseekShareSettings,
     private val index: SoulseekShareIndex,
+    private val folderGrants: FolderGrants,
     private val presence: SoulseekPresence,
     networkState: SoulseekNetworkState,
     connectivity: ConnectivityMonitor,
@@ -150,9 +153,7 @@ internal class SoulseekSharingViewModel @Inject constructor(
 
     fun removeFolder(folder: ShareFolderSource) {
         settings.update { config -> config.copy(folders = config.folders.filterNot { it.treeUri == folder.treeUri }) }
-        runCatching {
-            context.contentResolver.releasePersistableUriPermission(Uri.parse(folder.treeUri), Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        viewModelScope.launch(NonCancellable) { folderGrants.releaseIfUnused(folder.treeUri) }
     }
 
     fun consumeError() {

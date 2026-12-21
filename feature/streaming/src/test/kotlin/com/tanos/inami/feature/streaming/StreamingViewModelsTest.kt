@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming
 
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import java.util.Optional
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.data.DownloadRepository
@@ -81,14 +83,20 @@ class StreamingViewModelsTest {
         val settingsRepository = mockk<SettingsRepository> { every { observeSettings() } returns settings }
         val soulseek = soulseekControllerMock()
         coEvery { downloads.enqueueOnce(any()) } returns "job"
-        val viewModel = DownloadsViewModel(downloads, settingsRepository, Optional.of(soulseek))
+        val folderProblem = MutableStateFlow<DownloadFolderProblem?>(DownloadFolderProblem.NO_ACCESS)
+        val folder = mockk<DownloadFolderAccess>(relaxed = true) {
+            every { problem } returns folderProblem
+            coEvery { usableFolder(any()) } answers { firstArg<String?>().takeIf { folderProblem.value == null } }
+        }
+        val viewModel = DownloadsViewModel(downloads, settingsRepository, Optional.of(soulseek), folder)
         viewModel.uiState.launchIn(backgroundScope)
 
         viewModel.download(track(), DownloadFormat.MP3)
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.message.orEmpty().contains("no download folder"))
+        assertTrue(viewModel.uiState.value.message.orEmpty().contains("lost access"))
         coVerify(exactly = 0) { downloads.enqueueOnce(any()) }
 
+        folderProblem.value = null
         settings.value = AppSettings(downloadTreeUri = "content://downloads")
         viewModel.download(track(), DownloadFormat.FLAC, embedThumbnail = false)
         advanceUntilIdle()

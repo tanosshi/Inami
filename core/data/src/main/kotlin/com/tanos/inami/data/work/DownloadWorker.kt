@@ -1,5 +1,9 @@
 package com.tanos.inami.data.work
 
+import com.tanos.inami.model.providerCategory
+import com.tanos.inami.model.CustomProviderCategory
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -73,6 +77,15 @@ private val TRANSFER_TOTAL_REGEX = Regex("(?i)\\bof\\s+~?\\s*([0-9]+(?:\\.[0-9]+
 private val TRANSFER_SPEED_REGEX = Regex("(?i)\\bat\\s+([0-9]+(?:\\.[0-9]+)?)\\s*(KiB|MiB|GiB|KB|MB|GB)/s\\b")
 private val TRANSFER_RECEIVED_REGEX = Regex("(?i)\\b([0-9]+(?:\\.[0-9]+)?)\\s*(KiB|MiB|GiB|KB|MB|GB)\\s+at\\b")
 
+private val NOT_IN_FILE_TAGS = setOf(CustomProviderCategory.COMMENTS, CustomProviderCategory.ARTIST_COVERS)
+
+/**
+ * What a downloaded file can hold. Comments and artist pictures never go into it, and Last.fm comments alone take
+ * several seconds per song, one song at a time.
+ */
+internal fun Collection<MetadataEnricherOption>.forFileTags(): Set<MetadataEnricherOption> =
+    filterTo(LinkedHashSet()) { it.providerCategory !in NOT_IN_FILE_TAGS }
+
 @HiltWorker
 internal class DownloadWorker @AssistedInject constructor(
     @Assisted private val appContext: Context,
@@ -85,6 +98,7 @@ internal class DownloadWorker @AssistedInject constructor(
     private val metadataFetcher: MetadataFetcher,
     private val cancellations: DownloadCancellations,
     private val telemetry: TelemetryRepository,
+    private val downloadFolder: DownloadFolderAccess,
 ) : CoroutineWorker(appContext, params) {
     private val ytDlpEngine: YtDlpEngine? = ytDlpEngineSlot.getOrNull()
 
@@ -96,7 +110,6 @@ internal class DownloadWorker @AssistedInject constructor(
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sourceUrl = inputData.getString(KEY_SOURCE_URL) ?: return@withContext fail("missing source url")
-        val destTreeUri = inputData.getString(KEY_DEST_TREE) ?: return@withContext fail("missing dest tree")
         val format = inputData.getString(KEY_FORMAT)?.let { runCatching { DownloadFormat.valueOf(it) }.getOrNull() }
             ?: DownloadFormat.MP3
         val title = inputData.getString(KEY_TITLE).orEmpty()
@@ -105,6 +118,11 @@ internal class DownloadWorker @AssistedInject constructor(
         val embedThumb = inputData.getBoolean(KEY_EMBED_THUMB, true)
         val processId = id.toString()
         if (downloadId in cancellations) return@withContext cancelled()
+        // Checked before anything is loaded: a song that can't be saved must not cost data and battery.
+        if (downloadFolder.usableFolder(inputData.getString(KEY_DEST_TREE)) == null) return@withContext noFolder()
+        if (appContext.cacheDir.usableSpace < MIN_FREE_BYTES) {
+            return@withContext fail("This device is out of storage space. Free some space and retry.", DownloadFailureKind.STORAGE_FULL)
+        }
 
         Log.i(TAG, "Starting $format download $processId")
         telemetry.record("download", "start:${format.name}")
@@ -154,9 +172,7 @@ internal class DownloadWorker @AssistedInject constructor(
                 reportProgress(DownloadPhase.PROCESSING, 1f, 0L, "Processing downloaded audio")
                 val settings = settingsRepository.observeSettings().first()
                 val enriched = if (settings.enricherBehavior.allows(com.tanos.inami.model.EnrichmentContext.DOWNLOADS)) {
-                    val options = settings.metadataEnricherOptions.ifEmpty {
-                        MetadataEnricherOption.entries.toSet()
-                    }
+                    val options = settings.metadataEnricherOptions.ifEmpty { MetadataEnricherOption.entries }.forFileTags()
                     runCatching {
                         fetchMetadataWithPrimaryArtistRetry(
                             input = MetadataInput(title = title, artist = artist, album = album, sourceUrl = sourceUrl),
@@ -176,7 +192,7 @@ internal class DownloadWorker @AssistedInject constructor(
                                 input = retryInput,
                                 existing = retryExisting,
                                 options = options,
-                                customProviders = settings.customMetadataProviders.filter { it.enabled },
+                                customProviders = settings.customMetadataProviders.filter { it.enabled && it.category !in NOT_IN_FILE_TAGS },
                                 onProgress = { step ->
                                     setProgressAsync(
                                         downloadProgressData(
@@ -224,6 +240,8 @@ internal class DownloadWorker @AssistedInject constructor(
                     "Publishing completed file",
                 )
                 if (downloadId in cancellations) return@withContext cancelled()
+                // Asked again: the user may have picked another folder while the song was loading.
+                val destTreeUri = downloadFolder.usableFolder(inputData.getString(KEY_DEST_TREE)) ?: return@withContext noFolder()
                 val libraryUri = when (val publish = copyIntoTree(destTreeUri, cacheFile, format)) {
                     is PublishResult.Success -> publish.uri
                     is PublishResult.Failure -> return@withContext fail(
@@ -234,7 +252,8 @@ internal class DownloadWorker @AssistedInject constructor(
                 }
 
                 mediaScan(libraryUri)
-                runCatching { libraryRepository.addSafTree(destTreeUri) }
+                runCatching { libraryRepository.addDownloadedFiles(destTreeUri, listOf(libraryUri)) }
+                    .onFailure { Log.w(TAG, "The saved song waits for the next library scan", it) }
                 Log.i(TAG, "Completed $format download $processId at $libraryUri")
                 telemetry.record("download", "done:${format.name}")
                 Result.success(workDataOf(KEY_LIBRARY_URI to libraryUri))
@@ -419,6 +438,11 @@ internal class DownloadWorker @AssistedInject constructor(
         )
     }
 
+    private fun noFolder(): Result = fail(
+        (downloadFolder.problem.value ?: DownloadFolderProblem.NO_ACCESS).reason,
+        DownloadFailureKind.DESTINATION_PERMISSION,
+    )
+
     private fun cancelled(): Result {
         if (cancellations.isPaused(downloadId)) {
             Log.i(TAG, "Download $downloadId paused")
@@ -458,6 +482,7 @@ internal class DownloadWorker @AssistedInject constructor(
         const val KEY_FAILURE_KIND = "failure_kind"
         const val KEY_RECOVERY_ACTION = "recovery_action"
 
+        private const val MIN_FREE_BYTES = 50L * 1024 * 1024
         private const val UNKNOWN_TOTAL_BYTES = -1L
         private const val MAX_PROGRESS_LINE_LENGTH = 240
         private const val MAX_FAILURE_LENGTH = 500

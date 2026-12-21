@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.download
 
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import java.util.Optional
 import kotlin.jvm.optionals.getOrNull
 import com.tanos.inami.common.userMessage
@@ -37,6 +39,7 @@ class DownloadsViewModel @Inject constructor(
     private val downloadRepository: DownloadRepository,
     private val settingsRepository: SettingsRepository,
     private val soulseekController: Optional<SoulseekDownloadController>,
+    private val downloadFolder: DownloadFolderAccess,
 ) : ViewModel() {
 
     private val titles = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -47,8 +50,8 @@ class DownloadsViewModel @Inject constructor(
 
     private val message = MutableStateFlow<String?>(null)
     private val activityStatus = MutableStateFlow<String?>(null)
-    private val feedback = combine(message, activityStatus) { msg, status ->
-        DownloadFeedback(message = msg, activityStatus = status)
+    private val feedback = combine(message, activityStatus, downloadFolder.problem) { msg, status, folderProblem ->
+        DownloadFeedback(message = msg, activityStatus = status, folderProblem = folderProblem)
     }
 
     val uiState: StateFlow<DownloadsUiState> =
@@ -66,6 +69,7 @@ class DownloadsViewModel @Inject constructor(
                 onMeteredNetwork = metered,
                 maxConcurrentDownloads = settings.maxConcurrentDownloads,
                 downloadTreeUri = settings.downloadTreeUri,
+                folderProblem = currentFeedback.folderProblem,
                 defaultFormat = settings.defaultDownloadFormat,
                 allowLossyToFlac = settings.allowLossyToFlac,
                 animationSpeed = settings.animationSpeed,
@@ -93,12 +97,12 @@ class DownloadsViewModel @Inject constructor(
                 initialValue = emptySet(),
             )
 
-    fun download(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean = true) {
-        val formatName = format.name
+    /** Downloads in the preferred format unless a retry names the one it had. */
+    fun download(track: RemoteTrack, format: DownloadFormat? = null, embedThumbnail: Boolean = true) {
         // A Soulseek search runs before anything is queued; repeated taps meanwhile would start parallel searches.
         if (!preparing.add(track.sourceUrl)) return
-        activityStatus.value = "Preparing $formatName download for \"${track.title}\"..."
-        message.value = "Preparing $formatName download..."
+        activityStatus.value = "Preparing \"${track.title}\"..."
+        message.value = "Preparing download..."
         viewModelScope.launch {
             try {
                 startDownload(track, format, embedThumbnail)
@@ -108,17 +112,18 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    private suspend fun startDownload(track: RemoteTrack, format: DownloadFormat, embedThumbnail: Boolean) {
-        val formatName = format.name
+    private suspend fun startDownload(track: RemoteTrack, requested: DownloadFormat?, embedThumbnail: Boolean) {
         val settings = currentSettings()
+        val format = requested ?: settings.defaultDownloadFormat
+        val formatName = format.name
         val soulseek = soulseekController.getOrNull()
         if (soulseek != null && (track.backend == StreamSource.SOULSEEK || settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK)) {
             soulseek.startDownload(track, format, embedThumbnail)
             return
         }
-        val tree = settings.downloadTreeUri
-        if (tree.isNullOrBlank()) {
-            val status = "Download cannot start: no download folder is configured in Settings."
+        val tree = downloadFolder.usableFolder(settings.downloadTreeUri)
+        if (tree == null) {
+            val status = (downloadFolder.problem.value ?: DownloadFolderProblem.NO_ACCESS).message
             activityStatus.value = status
             message.value = status
             return
@@ -148,12 +153,12 @@ class DownloadsViewModel @Inject constructor(
 
     fun downloadToFolder(
         track: RemoteTrack,
-        format: DownloadFormat,
         folderUri: String,
+        format: DownloadFormat? = null,
         embedThumbnail: Boolean = true,
     ) {
         viewModelScope.launch {
-            settingsRepository.setDownloadTreeUri(folderUri)
+            downloadFolder.choose(folderUri)
             download(track, format, embedThumbnail)
         }
     }
@@ -220,7 +225,7 @@ class DownloadsViewModel @Inject constructor(
     }
 
     fun setDownloadFolder(folderUri: String) {
-        viewModelScope.launch { settingsRepository.setDownloadTreeUri(folderUri) }
+        viewModelScope.launch { downloadFolder.choose(folderUri) }
     }
 
     fun retry(id: String) {
@@ -234,18 +239,10 @@ class DownloadsViewModel @Inject constructor(
         }
     }
 
-    fun retryToFolder(id: String, folderUri: String) {
-        viewModelScope.launch {
-            settingsRepository.setDownloadTreeUri(folderUri)
-            if (downloadRepository.retry(id, folderUri)) return@launch
-            val payload = retryPayloads.value[id] ?: run {
-                message.value = "Nothing to retry. Start the song again from search."
-                return@launch
-            }
-            download(payload.track, payload.format, payload.embedThumbnail)
-        }
+    /** The folder can change outside Inami, such as in a file manager. */
+    fun refreshFolder() {
+        viewModelScope.launch { downloadFolder.check() }
     }
-
 
     fun consumeMessage() {
         message.value = null
@@ -332,6 +329,7 @@ class DownloadsViewModel @Inject constructor(
     private data class DownloadFeedback(
         val message: String?,
         val activityStatus: String?,
+        val folderProblem: DownloadFolderProblem?,
     )
 
     private companion object {

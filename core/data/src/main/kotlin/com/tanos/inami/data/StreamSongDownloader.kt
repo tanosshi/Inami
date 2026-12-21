@@ -33,6 +33,7 @@ enum class StreamDownloadResult {
 class StreamSongDownloader @Inject constructor(
     private val settingsRepository: SettingsRepository,
     private val downloadRepository: DownloadRepository,
+    private val downloadFolder: DownloadFolderAccess,
     private val soulseekController: Optional<SoulseekDownloadController>,
     private val telemetryRepository: TelemetryRepository,
 ) {
@@ -64,7 +65,8 @@ class StreamSongDownloader @Inject constructor(
             when (settings.streamLikeDownloadSource) {
                 StreamLikeDownloadSource.SOULSEEK -> downloadFromSoulseek(song, settings)
                 StreamLikeDownloadSource.YOUTUBE_MUSIC -> {
-                    val request = song.toStreamDownloadRequest(settings) ?: return StreamDownloadResult.NO_FOLDER
+                    val request = song.toStreamDownloadRequest(settings)?.takeIf { downloadFolder.usableFolder(it.destTreeUri) != null }
+                        ?: return StreamDownloadResult.NO_FOLDER
                     val downloadId = downloadRepository.enqueueOnce(request)
                     if (forLike) likeDownloads[song.id] = downloadId else likeDownloads.remove(song.id)
                     StreamDownloadResult.STARTED

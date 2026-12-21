@@ -1,5 +1,7 @@
 package com.tanos.inami.data.work
 
+import org.junit.Assert.assertTrue
+import com.tanos.inami.model.MetadataEnricherOption
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -27,6 +29,13 @@ class DownloadWorkerProgressTest {
         assertEquals(TWELVE_POINT_FIVE_MIB, transfer.bytesReceived)
         assertNull(transfer.totalBytes)
         assertEquals(512L * 1_024L, transfer.bytesPerSecond)
+    }
+
+    @Test
+    fun `a download only waits for metadata its file can hold`() {
+        val kept = MetadataEnricherOption.entries.forFileTags()
+        assertTrue(kept.containsAll(listOf(MetadataEnricherOption.LYRICS_LRCLIB, MetadataEnricherOption.TAGS_ITUNES)))
+        assertTrue(kept.none { it.name.startsWith("COMMENTS_") || it.name.startsWith("ARTIST_IMAGES_") })
     }
 
     private companion object {

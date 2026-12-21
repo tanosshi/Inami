@@ -58,7 +58,7 @@ internal class TaildriveRepositoryImpl @Inject constructor(
     private val webDav: TaildriveWebDav,
     private val savedSongs: TaildriveSavedSongs,
     private val workManager: WorkManager,
-    private val settingsRepository: SettingsRepository,
+    private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
     private val networkAccess: NetworkAccessPolicy,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : TaildriveRepository {
@@ -182,7 +182,7 @@ internal class TaildriveRepositoryImpl @Inject constructor(
 
     private suspend fun enqueue(path: TaildrivePath, folder: Boolean) {
         if (networkAccess.isOffline) throw TaildriveException(TaildriveFailure.OFFLINE_MODE)
-        val tree = settingsRepository.observeSettings().first().downloadTreeUri?.takeIf(String::isNotBlank)
+        val tree = downloadFolder.usableFolder()
             ?: throw TaildriveException(TaildriveFailure.NO_DOWNLOAD_FOLDER)
         val request = OneTimeWorkRequestBuilder<TaildriveDownloadWorker>()
             .setConstraints(NetworkWorkPolicies.downloadConstraints())

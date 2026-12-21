@@ -1,0 +1,191 @@
+package com.tanos.inami.data.impl
+
+import android.app.Application
+import android.content.Context
+import androidx.work.ListenableWorker
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerFactory
+import androidx.work.WorkerParameters
+import androidx.work.testing.SynchronousExecutor
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.tanos.inami.data.DownloadFolderException
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.model.DownloadRequest
+import com.tanos.inami.data.SettingsRepository
+import com.tanos.inami.data.work.DownloadCancellations
+import com.tanos.inami.data.work.DownloadWorker
+import com.tanos.inami.network.YtDlpEngine
+import com.tanos.inami.model.AppSettings
+import com.tanos.inami.model.DownloadFormat
+import com.tanos.inami.model.DownloadState
+import com.tanos.inami.model.RemoteTrack
+import com.tanos.inami.model.StreamSource
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import java.util.Optional
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
+class DownloadFolderTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val settings = MutableStateFlow(AppSettings(downloadTreeUri = OLD))
+    private val settingsRepository = mockk<SettingsRepository>(relaxed = true) {
+        every { observeSettings() } returns settings
+        coEvery { setDownloadTreeUri(any()) } answers { settings.update { it.copy(downloadTreeUri = firstArg()) } }
+    }
+
+    @Volatile
+    private var writable = setOf(OLD)
+    private val inspector = mockk<FolderInspector> {
+        every { problemWith(any()) } answers {
+            val uri = firstArg<String?>()
+            when {
+                uri.isNullOrBlank() -> DownloadFolderProblem.NOT_CHOSEN
+                uri in writable -> null
+                else -> DownloadFolderProblem.NO_ACCESS
+            }
+        }
+        every { keepAccess(any()) } answers { writable = writable + firstArg<String>() }
+    }
+    private val engine = mockk<YtDlpEngine>(relaxed = true)
+    private val access by lazy { DownloadFolderAccessImpl(inspector, settingsRepository, scope, Dispatchers.IO) }
+    private val cancellations by lazy { DownloadCancellations(context) }
+
+    @Before
+    fun setUp() {
+        val factory = object : WorkerFactory() {
+            override fun createWorker(appContext: Context, workerClassName: String, parameters: WorkerParameters): ListenableWorker =
+                DownloadWorker(
+                    appContext = appContext,
+                    params = parameters,
+                    ytDlpEngineSlot = Optional.of(engine),
+                    tagWriter = mockk(relaxed = true),
+                    tagCleaner = mockk(relaxed = true),
+                    libraryRepository = mockk(relaxed = true),
+                    settingsRepository = settingsRepository,
+                    metadataFetcher = mockk(relaxed = true),
+                    cancellations = cancellations,
+                    telemetry = mockk(relaxed = true),
+                    downloadFolder = access,
+                )
+        }
+        val configuration = androidx.work.Configuration.Builder()
+            .setWorkerFactory(factory)
+            .setExecutor(SynchronousExecutor())
+            .build()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context, configuration)
+    }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun repository() = DownloadRepositoryImpl(
+        context = context,
+        workManager = WorkManager.getInstance(context),
+        ytDlpEngine = Optional.of(engine),
+        settingsRepository = settingsRepository,
+        cancellations = cancellations,
+        downloadFolder = access,
+        appScope = scope,
+        ioDispatcher = Dispatchers.IO,
+    )
+
+    private fun allowNetwork() {
+        val manager = WorkManager.getInstance(context)
+        val driver = WorkManagerTestInitHelper.getTestDriver(context)!!
+        manager.getWorkInfosByTag(DownloadRepositoryImpl.ALL_DOWNLOADS_TAG).get()
+            .filter { it.state == WorkInfo.State.ENQUEUED }
+            .forEach { driver.setAllConstraintsMet(it.id) }
+    }
+
+    @Test
+    fun `nothing is queued without a usable folder`() = runBlocking {
+        writable = emptySet()
+        val repository = repository()
+        val error = runCatching { repository.enqueue(request("a")) }.exceptionOrNull()
+        assertEquals(DownloadFolderProblem.NO_ACCESS, (error as DownloadFolderException).problem)
+        assertTrue(repository.observeAllDownloads().first().isEmpty())
+    }
+
+    @Test
+    fun `a queued song ends before it loads when access is gone and restarts after a new choice`() = runBlocking {
+        val repository = repository()
+        val id = repository.enqueue(request("a"))
+        writable = emptySet()
+        allowNetwork()
+        withTimeout(TIMEOUT) { repository.observeDownload(id).first { it is DownloadState.WaitingForPermission } }
+        verify { engine wasNot io.mockk.Called }
+
+        access.choose(NEW)
+        withTimeout(TIMEOUT) { repository.observeDownload(id).first { it == DownloadState.Queued } }
+        assertEquals(NEW, settings.value.downloadTreeUri)
+    }
+
+    @Test
+    fun `stopping several marks all of them`() = runBlocking {
+        val repository = repository()
+        val ids = listOf("a", "b", "c").map { repository.enqueue(request(it)) }
+        repository.cancel(ids.take(2))
+        val states = repository.observeAllDownloads().first().associate { it.id to it.state }
+        assertEquals(listOf(DownloadState.Cancelled, DownloadState.Cancelled, DownloadState.Queued), ids.map(states::get))
+    }
+
+    @Test
+    fun `a backup never replaces a working folder with one out of reach`() = runBlocking {
+        access.restoreFromBackup(NEW)
+        assertEquals(OLD, settings.value.downloadTreeUri)
+        writable = emptySet()
+        access.restoreFromBackup(NEW)
+        assertEquals(NEW, settings.value.downloadTreeUri)
+    }
+
+    @Test
+    fun `a request for an old folder goes to the current one`() = runBlocking {
+        settings.value = AppSettings(downloadTreeUri = NEW)
+        writable = setOf(NEW)
+        assertEquals(NEW, access.usableFolder(OLD))
+        writable = emptySet()
+        assertNull(access.usableFolder(OLD))
+    }
+
+    private fun request(id: String) = DownloadRequest(
+        track = RemoteTrack(
+            sourceId = id,
+            sourceUrl = "https://example.invalid/$id",
+            title = id,
+            artist = "Artist",
+            backend = StreamSource.YT_DLP,
+        ),
+        format = DownloadFormat.MP3,
+        destTreeUri = OLD,
+    )
+
+    private companion object {
+        const val OLD = "content://tree/old"
+        const val NEW = "content://tree/new"
+        const val TIMEOUT = 10_000L
+    }
+}

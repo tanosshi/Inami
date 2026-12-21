@@ -192,6 +192,7 @@ class LibraryUpgradeControllerTest {
             metadata = Lazy { metadata },
             recyclingBin = recycling,
             soulseek = Lazy { soulseek },
+            downloadFolder = mockk { coEvery { check() } returns null },
             appScope = scope,
         )
 

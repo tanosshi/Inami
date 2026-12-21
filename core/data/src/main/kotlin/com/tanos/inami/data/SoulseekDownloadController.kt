@@ -24,6 +24,17 @@ data class SoulseekTransfer(
     val message: String? = null,
 )
 
+/** What became of a download that nobody watches on screen. */
+sealed interface TrackDownloadStart {
+    /** Runs in the download list under [downloadId]. */
+    data class Queued(val downloadId: String) : TrackDownloadStart
+
+    /** Finished: Soulseek transfers are over by the time they are reported. */
+    data class Saved(val libraryUri: String?) : TrackDownloadStart
+
+    data class Failed(val reason: String) : TrackDownloadStart
+}
+
 /**
  * Routes song downloads (Soulseek or yt-dlp) and Soulseek streams. Only the full build provides one; callers get it
  * as an `Optional` and hide downloads when it is missing.
@@ -75,6 +86,9 @@ interface SoulseekDownloadController {
         pickFirstMatch: Boolean = false,
         quiet: Boolean = false,
     ): String?
+
+    /** Downloads without toasts or a picker and says how it went. A Soulseek transfer suspends until it ends. */
+    suspend fun startQuietDownload(track: RemoteTrack, format: DownloadFormat): TrackDownloadStart
 
     suspend fun research(query: String)
 

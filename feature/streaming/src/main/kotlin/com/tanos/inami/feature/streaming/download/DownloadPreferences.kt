@@ -97,7 +97,7 @@ internal fun DownloadPreferences(
                 RowText(
                     title = "Format",
                     subtitle = if (state.defaultFormat == DownloadFormat.FLAC) {
-                        "Lossless file, larger on disk"
+                        "Larger file. Lossless only when the source is."
                     } else {
                         "Smaller file, plays everywhere"
                     },
@@ -123,8 +123,12 @@ internal fun DownloadPreferences(
             RowIcon(Icons.Rounded.Folder)
             RowText(
                 title = "Download folder",
-                subtitle = folder ?: "Not chosen yet. Downloads can't start without one.",
-                subtitleColor = if (folder == null) MaterialTheme.colorScheme.error else muted,
+                subtitle = when {
+                    folder == null -> "Not chosen yet. Downloads can't start without one."
+                    state.folderProblem != null -> "$folder. ${state.folderProblem.reason}"
+                    else -> folder
+                },
+                subtitleColor = if (folder == null || state.folderProblem != null) MaterialTheme.colorScheme.error else muted,
                 modifier = Modifier.weight(1f),
             )
             Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = muted)

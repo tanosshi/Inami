@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.soulseek.data
 
+import com.tanos.inami.data.DownloadFolderAccess
 import android.util.Log
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.LocalBackend
@@ -59,6 +60,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
     private val metadata: Lazy<MetadataRepository>,
     private val recyclingBin: RecyclingBinRepository,
     private val soulseek: Lazy<SoulseekRepository>,
+    private val downloadFolder: DownloadFolderAccess,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : LibraryUpgradeController {
     private val _state = MutableStateFlow(LibraryUpgradeState())
@@ -102,7 +104,7 @@ internal class LibraryUpgradeControllerImpl @Inject constructor(
     override suspend fun blocker(settings: AppSettings): LibraryUpgradeBlocker? = when {
         !settings.soulseekEnabled -> LibraryUpgradeBlocker.SOULSEEK_DISABLED
         soulseek.get().savedUsername().isNullOrBlank() -> LibraryUpgradeBlocker.SOULSEEK_SIGNED_OUT
-        settings.downloadTreeUri.isNullOrBlank() -> LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER
+        downloadFolder.check() != null -> LibraryUpgradeBlocker.NO_DOWNLOAD_FOLDER
         else -> null
     }
 

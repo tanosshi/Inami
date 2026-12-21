@@ -1,5 +1,6 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.DownloadFolderProblem
 import java.util.Optional
 import com.tanos.inami.data.DownloadRepository
 import com.tanos.inami.data.LibraryRepository
@@ -61,6 +62,7 @@ class MissingSongRecoveryImplTest {
         val fixture = fixture(
             this,
             AppSettings(streamLikeDownloadSource = StreamLikeDownloadSource.YOUTUBE_MUSIC, downloadTreeUri = null),
+            folderProblem = DownloadFolderProblem.NOT_CHOSEN,
         )
         coEvery { fixture.playlists.matchLinkedPlaylistEntry(any()) } returns matched(null)
 
@@ -68,7 +70,7 @@ class MissingSongRecoveryImplTest {
         runCurrent()
 
         assertEquals(
-            MissingSongRecoveryState.Failed("Pick a downloads folder in Settings > Downloads first."),
+            MissingSongRecoveryState.Failed(DownloadFolderProblem.NOT_CHOSEN.message),
             fixture.recovery.states.value[5],
         )
         fixture.recovery.dismiss(5)
@@ -121,7 +123,7 @@ class MissingSongRecoveryImplTest {
         items = listOf(PlaylistImportItem(sourceEntry = "TOKYOPILL - Breathe.", matchedSongId = songId)),
     )
 
-    private fun fixture(scope: TestScope, settings: AppSettings): Fixture {
+    private fun fixture(scope: TestScope, settings: AppSettings, folderProblem: DownloadFolderProblem? = null): Fixture {
         val playlists = mockk<PlaylistRepository>(relaxed = true)
         val downloads = mockk<SoulseekDownloadController>(relaxed = true)
         val youtube = mockk<YouTubeMusicRepository>(relaxed = true)
@@ -134,6 +136,7 @@ class MissingSongRecoveryImplTest {
             youtubeMusicRepository = youtube,
             downloadControllerSlot = Optional.of(downloads),
             downloadRepository = mockk<DownloadRepository>(relaxed = true),
+            downloadFolder = mockk(relaxed = true) { coEvery { check() } returns folderProblem },
             metadataRepository = mockk<MetadataRepository>(relaxed = true),
             appScope = scope.backgroundScope,
         )

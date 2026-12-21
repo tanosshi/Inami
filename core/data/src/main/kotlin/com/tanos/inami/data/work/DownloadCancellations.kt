@@ -29,9 +29,9 @@ internal class DownloadCancellations @Inject constructor(@ApplicationContext con
 
     fun isPaused(downloadId: String): Boolean = downloadId in pausedIds.value
 
-    fun cancel(downloadId: String) = synchronized(this) {
-        write(KEY_PAUSED_IDS, pausedIds, pausedIds.value - downloadId)
-        write(KEY_IDS, ids, ids.value + downloadId)
+    fun cancel(downloadIds: Collection<String>) = synchronized(this) {
+        write(KEY_PAUSED_IDS, pausedIds, pausedIds.value - downloadIds.toSet())
+        write(KEY_IDS, ids, ids.value + downloadIds)
     }
 
     fun consume(downloadId: String) = synchronized(this) { write(KEY_IDS, ids, ids.value - downloadId) }

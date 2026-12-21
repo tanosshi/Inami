@@ -464,6 +464,12 @@ internal interface DataModule {
 
     fun bindDownloadRepository(impl: DownloadRepositoryImpl): DownloadRepository
 
+    @Binds
+    fun bindDownloadFolderAccess(impl: com.tanos.inami.data.impl.DownloadFolderAccessImpl): com.tanos.inami.data.DownloadFolderAccess
+
+    @Multibinds
+    fun folderGrantHolders(): Set<com.tanos.inami.data.FolderGrantHolder>
+
 
 
     @Binds @Singleton
@@ -546,6 +552,9 @@ internal interface DataModule {
     @Binds @Singleton
 
     fun bindCrossSyncTrackDownloader(impl: CrossSyncTrackDownloaderImpl): CrossSyncTrackDownloader
+
+    @Binds @Singleton
+    fun bindPlaylistOfflineController(impl: com.tanos.inami.data.impl.PlaylistOfflineControllerImpl): com.tanos.inami.data.PlaylistOfflineController
 
 
 

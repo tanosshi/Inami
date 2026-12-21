@@ -1,5 +1,7 @@
 package com.tanos.inami.feature.streaming.search
 
+import com.tanos.inami.data.downloadFolderPickerStart
+import com.tanos.inami.data.DownloadFolderProblem
 import com.tanos.inami.provider.ProviderCapability
 import com.tanos.inami.provider.ui.LocalProviders
 import android.content.Intent
@@ -60,7 +62,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.tooling.preview.Preview
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.feature.streaming.download.DownloadsViewModel
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.DownloadState
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.RemoteArtist
@@ -94,13 +95,13 @@ fun SearchScreen(
             .map { it.title }
             .toSet()
     }
-    var pendingDownload by remember { mutableStateOf<PendingDownload?>(null) }
+    var pendingDownload by remember { mutableStateOf<RemoteTrack?>(null) }
     var optionsTrack by remember { mutableStateOf<RemoteTrack?>(null) }
-    val download: (RemoteTrack, DownloadFormat) -> Unit = { track, format ->
-        if (downloadState.downloadTreeUri.isNullOrBlank()) {
-            pendingDownload = PendingDownload(track, format)
+    val download: (RemoteTrack) -> Unit = { track ->
+        if (!downloadState.folderReady) {
+            pendingDownload = track
         } else {
-            downloadsViewModel.download(track, format)
+            downloadsViewModel.download(track)
         }
     }
 
@@ -117,8 +118,7 @@ fun SearchScreen(
                 )
             }
             downloadsViewModel.downloadToFolder(
-                track = pending.track,
-                format = pending.format,
+                track = pending,
                 folderUri = uri.toString(),
             )
         }
@@ -146,9 +146,9 @@ fun SearchScreen(
         AlertDialog(
             onDismissRequest = { pendingDownload = null },
             title = { Text("Choose a download folder") },
-            text = { Text("Select where songs downloaded from online search should be saved.") },
+            text = { Text(downloadState.folderProblem?.takeIf { it != DownloadFolderProblem.NOT_CHOSEN }?.let { "${it.reason} Choose where songs should be saved." } ?: "Select where songs downloaded from online search should be saved.") },
             confirmButton = {
-                TextButton(onClick = { haptic.quickClick(); downloadTreePicker.launch(null) }, shapes = ButtonDefaults.shapes()) {
+                TextButton(onClick = { haptic.quickClick(); downloadTreePicker.launch(downloadFolderPickerStart(downloadState.downloadTreeUri)) }, shapes = ButtonDefaults.shapes()) {
                     Text("Choose folder")
                 }
             },
@@ -205,7 +205,7 @@ fun SearchScreen(
                     track = track,
                     onPlay = { searchViewModel.play(track) },
                     onEnqueue = { searchViewModel.enqueue(track) },
-                    onDownload = { format -> download(track, format) },
+                    onDownload = { download(track) },
                     onDismiss = { optionsTrack = null },
                 ),
             )
@@ -218,13 +218,8 @@ class RemoteTrackOptions(
     val track: RemoteTrack,
     val onPlay: () -> Unit,
     val onEnqueue: () -> Unit,
-    val onDownload: (DownloadFormat) -> Unit,
+    val onDownload: () -> Unit,
     val onDismiss: () -> Unit,
-)
-
-private data class PendingDownload(
-    val track: RemoteTrack,
-    val format: DownloadFormat,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -244,7 +239,7 @@ private fun SearchScaffoldContent(
     onPlay: (RemoteTrack) -> Unit,
     onPlayLocal: (Song) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
-    onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onDownload: (RemoteTrack) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit,
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
@@ -341,7 +336,7 @@ private fun SearchScaffoldContentPreview() {
             onPlay = {},
             onPlayLocal = {},
             onEnqueue = {},
-            onDownload = { _, _ -> },
+            onDownload = {},
             onOpenArtist = {},
         )
     }

@@ -1,5 +1,8 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderException
+import com.tanos.inami.data.DownloadFolderAccess
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
@@ -103,6 +106,7 @@ internal class DownloadRepositoryImpl @Inject constructor(
     private val ytDlpEngine: Optional<YtDlpEngine>,
     private val settingsRepository: SettingsRepository,
     private val cancellations: DownloadCancellations,
+    private val downloadFolder: DownloadFolderAccess,
     @param:ApplicationScope private val appScope: CoroutineScope,
     @Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
 ) : DownloadRepository {
@@ -122,16 +126,48 @@ internal class DownloadRepositoryImpl @Inject constructor(
             settingsRepository.observeSettings().map { it.downloadOnWifiOnly }.distinctUntilChanged()
                 .collect { wifiOnly -> runCatching { applyNetworkRule(wifiOnly) }.onFailure(::logControlFailure) }
         }
+        appScope.launch(ioDispatcher) {
+            downloadFolder.restored.collect {
+                runCatching { restartWaitingForFolder() }.onFailure(::logControlFailure)
+            }
+        }
     }
 
     override suspend fun enqueue(request: DownloadRequest): String = withContext(ioDispatcher) {
-        controlMutex.withLock { enqueueLocked(StoredDownload.of(request)) }
+        val stored = storedForUsableFolder(request)
+        controlMutex.withLock { enqueueLocked(stored) }
     }
 
     override suspend fun enqueueOnce(request: DownloadRequest): String = withContext(ioDispatcher) {
+        val stored = storedForUsableFolder(request)
         controlMutex.withLock {
-            val stored = StoredDownload.of(request)
             activeDownloadOf(stored) ?: enqueueLocked(stored)
+        }
+    }
+
+    private suspend fun storedForUsableFolder(request: DownloadRequest): StoredDownload {
+        val folder = downloadFolder.usableFolder(request.destTreeUri)
+            ?: throw DownloadFolderException(downloadFolder.problem.value ?: DownloadFolderProblem.NO_ACCESS)
+        return StoredDownload.of(request).copy(destTreeUri = folder)
+    }
+
+    /** Songs that failed only because the folder was out of reach start again once there is one. */
+    private suspend fun restartWaitingForFolder() {
+        val folder = downloadFolder.usableFolder() ?: return
+        controlMutex.withLock {
+            val cancelled = cancellations.cancelled.value
+            val paused = cancellations.paused.value
+            allInfos().groupBy { it.inamiDownloadId() }
+                .mapNotNull { (id, works) -> works.latest()?.let { id to it } }
+                .filter { (id, latest) ->
+                    id !in clearedIds.value && latest.toDownloadState(id, cancelled, paused) is DownloadState.WaitingForPermission
+                }
+                .sortedBy { (_, latest) -> latest.generation() }
+                .forEach { (id, _) ->
+                    val stored = storedRequest(id)?.copy(destTreeUri = folder) ?: return@forEach
+                    // The song may have been asked for again meanwhile.
+                    if (activeDownloadOf(stored) == null) retryLocked(id, folder)
+                }
         }
     }
 
@@ -212,23 +248,32 @@ internal class DownloadRepositoryImpl @Inject constructor(
 
     // Never cancelled through WorkManager: that would also cancel every download queued behind it in its lane.
     override suspend fun cancel(downloadId: String) = withContext(ioDispatcher) {
-        val works = workInfos(downloadId)
-        if (works.all { it.state.isFinished }) {
-            // A paused download has no worker left; dropping the pause leaves it reading as cancelled.
-            cancellations.clearPause(downloadId)
-            return@withContext
-        }
-        cancellations.cancel(downloadId)
-        works.filter { it.state == WorkInfo.State.RUNNING }
-            .forEach { work -> ytDlpEngine.getOrNull()?.cancel(work.id.toString()) }
+        cancelWorks(mapOf(downloadId to workInfos(downloadId)))
+    }
+
+    override suspend fun cancel(downloadIds: Collection<String>) = withContext(ioDispatcher) {
+        if (downloadIds.isEmpty()) return@withContext
+        val byId = allInfos().groupBy { it.inamiDownloadId() }
+        cancelWorks(downloadIds.associateWith { byId[it].orEmpty() })
     }
 
     override suspend fun cancelAll() = withContext(ioDispatcher) {
         controlMutex.withLock {
-            val ids = allInfos().filter { !it.state.isFinished }.map { it.inamiDownloadId() }.toSet() +
-                cancellations.paused.value
-            ids.forEach { cancel(it) }
+            val byId = allInfos().groupBy { it.inamiDownloadId() }
+            val ids = byId.filterValues { works -> works.any { !it.state.isFinished } }.keys + cancellations.paused.value
+            cancelWorks(ids.associateWith { byId[it].orEmpty() })
         }
+    }
+
+    /** Every id is marked before the first worker stops, so none of the others gets its turn in between. */
+    private fun cancelWorks(works: Map<String, List<WorkInfo>>) {
+        val (finished, live) = works.entries.partition { (_, infos) -> infos.all { it.state.isFinished } }
+        // A paused download has no worker left; dropping the pause leaves it reading as cancelled.
+        finished.forEach { (id, _) -> cancellations.clearPause(id) }
+        if (live.isEmpty()) return
+        cancellations.cancel(live.map { it.key })
+        live.flatMap { it.value }.filter { it.state == WorkInfo.State.RUNNING }
+            .forEach { work -> ytDlpEngine.getOrNull()?.cancel(work.id.toString()) }
     }
 
     override suspend fun pause(downloadId: String): Boolean = withContext(ioDispatcher) {

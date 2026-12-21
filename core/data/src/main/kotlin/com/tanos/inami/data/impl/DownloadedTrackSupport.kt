@@ -33,6 +33,7 @@ internal fun singleTrackM3u(title: String, artist: String?, durationMs: Long, lo
         appendLine(location)
     }
 
+/** Part of the download for the user, so it doesn't show as a job of its own. */
 internal suspend fun MetadataRepository.enrichDownloadedTrack(
     settings: AppSettings,
     songId: Long,
@@ -42,7 +43,7 @@ internal suspend fun MetadataRepository.enrichDownloadedTrack(
         .filter { it.enabled }
         .mapTo(mutableSetOf()) { it.category }
     if (settings.metadataEnricherOptions.isEmpty() && customCategories.isEmpty()) return
-    enrich(
+    enrichQuietly(
         songId = songId,
         input = MetadataInput(
             title = track.title,
@@ -51,8 +52,6 @@ internal suspend fun MetadataRepository.enrichDownloadedTrack(
             durationMs = track.durationMs,
             sourceUrl = track.sourceUrl,
         ),
-        batchCompleted = 0,
-        batchTotal = 1,
         options = settings.metadataEnricherOptions,
         customProviderCategories = customCategories.takeIf { it.isNotEmpty() },
     )

@@ -91,6 +91,7 @@ class LastFmLibraryImporter @Inject internal constructor(
     private val streamingRepository: StreamingRepository,
     @param:LocalBackend private val playlistRepository: Provider<PlaylistRepository>,
     private val downloadRepository: Provider<DownloadRepository>,
+    private val downloadFolder: Provider<DownloadFolderAccess>,
     private val indexer: LibraryIndexer,
     private val metadataRepository: Provider<MetadataRepository>,
     @ApplicationContext private val context: Context,
@@ -187,17 +188,19 @@ class LastFmLibraryImporter @Inject internal constructor(
             var needsFolder = false
             if (config.mode == LastFmImportMode.DOWNLOAD) {
                 val settings = settingsRepository.observeSettings().first()
-                val folder = settings.downloadTreeUri?.takeIf(String::isNotBlank)
+                val folder = downloadFolder.get().usableFolder(settings.downloadTreeUri)
                 if (folder == null) {
                     needsFolder = tracks.isNotEmpty()
                 } else {
                     val already = prefs.getStringSet(KEY_DOWNLOADED, emptySet()).orEmpty()
                     val fresh = tracks.filter { it.sourceUrl !in already }
-                    fresh.forEach { track ->
+                    val started = fresh.filter { track ->
                         runCatching { downloadRepository.get().enqueue(DownloadRequest(track, settings.defaultDownloadFormat, folder)) }
-                            .onSuccess { queued++ }
+                            .isSuccess
                     }
-                    prefs.edit { putStringSet(KEY_DOWNLOADED, already + fresh.map(RemoteTrack::sourceUrl)) }
+                    queued = started.size
+                    // Only what really started counts as downloaded, so the next import tries the rest again.
+                    prefs.edit { putStringSet(KEY_DOWNLOADED, already + started.map(RemoteTrack::sourceUrl)) }
                 }
             }
             val now = System.currentTimeMillis()

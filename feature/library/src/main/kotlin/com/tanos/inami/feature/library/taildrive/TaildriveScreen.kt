@@ -1,5 +1,6 @@
 package com.tanos.inami.feature.library.taildrive
 
+import com.tanos.inami.data.downloadFolderPickerStart
 import com.tanos.inami.designsystem.component.InamiDropdownMenuItem
 import com.tanos.inami.designsystem.component.InamiDropdownMenu
 import com.tanos.inami.designsystem.component.InamiTooltip
@@ -414,7 +415,7 @@ fun TaildriveScreen(
                 TextButton(
                     onClick = {
                         askForDownloadFolder = false
-                        folderPicker.launch(null)
+                        folderPicker.launch(downloadFolderPickerStart(viewModel.currentDownloadFolder.value))
                     },
                     shapes = ButtonDefaults.shapes(),
                 ) { Text("Choose folder") }

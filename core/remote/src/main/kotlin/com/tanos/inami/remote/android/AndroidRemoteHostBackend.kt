@@ -34,6 +34,7 @@ class AndroidRemoteHostBackend @Inject constructor(
     songs: SongDao,
     tagEdits: TagEditRepository,
     downloadRepository: DownloadRepository,
+    downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
 ) : RemoteHostCommandBackend, com.tanos.inami.remote.host.RemoteHostAudioBackend {
     @Suppress("DEPRECATION")
     override val identity: RemoteDeviceInfo get() = RemoteDeviceInfo(settings.deviceId,
@@ -66,7 +67,8 @@ class AndroidRemoteHostBackend @Inject constructor(
     }
 
     /** The phone's own download queue (G02, FOCUS §50). */
-    override val downloads = RoomRemoteDownloads(songs, { appSettings.observeSettings().first() },
+    override val downloads = RoomRemoteDownloads(songs,
+        settings = { appSettings.observeSettings().first().let { it.copy(downloadTreeUri = downloadFolder.usableFolder(it.downloadTreeUri)) } },
         start = { track, current ->
             downloadRepository.enqueue(DownloadRequest(track, current.defaultDownloadFormat, requireNotNull(current.downloadTreeUri)))
         },

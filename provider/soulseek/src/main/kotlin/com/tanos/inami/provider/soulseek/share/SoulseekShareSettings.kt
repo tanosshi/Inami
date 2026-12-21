@@ -1,5 +1,6 @@
 package com.tanos.inami.provider.soulseek.share
 
+import com.tanos.inami.data.FolderGrantHolder
 import android.content.Context
 import androidx.core.content.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -42,11 +43,13 @@ data class SoulseekShareConfig(
 }
 
 @Singleton
-internal class SoulseekShareSettings @Inject constructor(@ApplicationContext context: Context) {
+internal class SoulseekShareSettings @Inject constructor(@ApplicationContext context: Context) : FolderGrantHolder {
     private val prefs = context.getSharedPreferences("soulseek_sharing", Context.MODE_PRIVATE)
     private val state = MutableStateFlow(read())
 
     val config: StateFlow<SoulseekShareConfig> = state.asStateFlow()
+
+    override suspend fun holdsFolder(treeUri: String): Boolean = state.value.folders.any { it.treeUri == treeUri }
 
     fun update(transform: (SoulseekShareConfig) -> SoulseekShareConfig) {
         state.update(transform)

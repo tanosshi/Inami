@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek.data.impl
 
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import android.content.Context
 import android.media.MediaScannerConnection
 import android.net.Uri
@@ -49,6 +51,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     private val tagCleaner: com.tanos.inami.data.DownloadedFileTagCleaner,
     @param:Dispatcher(InamiDispatcher.IO) private val ioDispatcher: CoroutineDispatcher,
     private val gate: SoulseekGate,
+    private val downloadFolder: DownloadFolderAccess,
     private val chat: SoulseekChatRepository,
     private val shareIndex: SoulseekShareIndex,
     private val presence: dagger.Lazy<SoulseekPresence>,
@@ -111,7 +114,12 @@ internal class SoulseekRepositoryImpl @Inject constructor(
         gate.require()
         chat.noteTransferAttempt(item.username)
         val sanitized = sanitizedName(item, "soulseek_download")
-        val tree = destTreeUri?.takeIf { it.isNotBlank() }
+        val wanted = destTreeUri?.takeIf { it.isNotBlank() }
+        val tree = wanted?.let { downloadFolder.usableFolder(it) }
+        if (wanted != null && tree == null) {
+            val problem = downloadFolder.problem.value ?: DownloadFolderProblem.NO_ACCESS
+            return SoulseekDownloadResult(ok = false, message = problem.message)
+        }
 
         if (tree == null) {
             val directory = context.getExternalFilesDir("SoulseekDownloads")
@@ -146,7 +154,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             return result.copy(ok = false, message = "Could not copy into download folder")
         }
         MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
-        runCatching { libraryRepository.addSafTree(tree) }
+        runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
         Log.i(TAG, "Soulseek saved $sanitized to $libraryUri")
         return result.copy(localFile = libraryUri)
     }
@@ -189,7 +197,8 @@ internal class SoulseekRepositoryImpl @Inject constructor(
     override suspend fun saveStreamedFile(item: SoulseekSearchItem, file: File, destTreeUri: String?): String? =
         withContext(ioDispatcher) {
             val name = sanitizedName(item, "soulseek_stream")
-            val tree = destTreeUri?.takeIf { it.isNotBlank() }
+            // A song that was streamed to the end is kept in app storage when the chosen folder is out of reach.
+            val tree = destTreeUri?.takeIf { it.isNotBlank() }?.let { downloadFolder.usableFolder(it) }
             val libraryUri = if (tree != null) {
                 val workDir = File(context.cacheDir, "soulseek_save")
                 // [file] is the live stream cache, so the tags are cleaned on a copy.
@@ -212,7 +221,7 @@ internal class SoulseekRepositoryImpl @Inject constructor(
             }
             if (libraryUri != null) {
                 MediaScannerConnection.scanFile(context, arrayOf(libraryUri), null, null)
-                if (tree != null) runCatching { libraryRepository.addSafTree(tree) }
+                if (tree != null) runCatching { libraryRepository.addDownloadedFiles(tree, listOf(libraryUri)) }
                 Log.i(TAG, "Soulseek stream saved $name to $libraryUri")
             }
             libraryUri

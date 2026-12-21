@@ -77,9 +77,10 @@ sealed interface TaildriveEvent {
 
 @HiltViewModel
 class TaildriveViewModel @Inject constructor(
+    private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
     private val repository: TaildriveRepository,
     private val player: PlayerController,
-    private val settingsRepository: SettingsRepository,
+    settingsRepository: SettingsRepository,
     private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
@@ -252,11 +253,15 @@ class TaildriveViewModel @Inject constructor(
         }
     }
 
+    /** Where the folder picker opens, so confirming the known folder takes one tap. */
+    val currentDownloadFolder: StateFlow<String?> = settingsRepository.observeSettings().map { it.downloadTreeUri }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     fun onDownloadFolderChosen(treeUri: String) {
         val retry = pendingAfterFolderChoice
         pendingAfterFolderChoice = null
         viewModelScope.launch {
-            settingsRepository.setDownloadTreeUri(treeUri)
+            downloadFolder.choose(treeUri)
             retry?.invoke()
         }
     }

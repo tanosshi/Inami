@@ -1,5 +1,7 @@
 package com.tanos.inami.data.impl
 
+import com.tanos.inami.data.DownloadFolderProblem
+import com.tanos.inami.data.DownloadFolderAccess
 import com.tanos.inami.common.ApplicationScope
 import com.tanos.inami.common.InamiResult
 import com.tanos.inami.common.LocalBackend
@@ -49,6 +51,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
     private val youtubeMusicRepository: YouTubeMusicRepository,
     private val downloadControllerSlot: Optional<SoulseekDownloadController>,
     private val downloadRepository: DownloadRepository,
+    private val downloadFolder: DownloadFolderAccess,
     private val metadataRepository: MetadataRepository,
     @param:ApplicationScope private val appScope: CoroutineScope,
 ) : MissingSongRecovery {
@@ -105,9 +108,7 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         if (settings.networking.isOffline) return OFFLINE_FAILURE
         val preferSoulseek = settings.streamLikeDownloadSource == StreamLikeDownloadSource.SOULSEEK &&
             settings.soulseekEnabled
-        if (!preferSoulseek && settings.downloadTreeUri.isNullOrBlank()) {
-            return "Pick a downloads folder in Settings > Downloads first."
-        }
+        downloadFolder.check()?.takeUnless { preferSoulseek && it == DownloadFolderProblem.NOT_CHOSEN }?.let { return it.message }
         val online = findOnlineTrack(song)
         val track = online ?: if (preferSoulseek) song.toSearchTrack() else return "No online match found for this song."
 
@@ -139,10 +140,11 @@ internal class MissingSongRecoveryImpl @Inject constructor(
         }
 
         setState(song.id, MissingSongRecoveryState.Adding)
+        val copies = listOf(singleTrackM3u(track.title, track.artist, track.durationMs, track.sourceUrl), song.toM3u())
+        suspend fun relinked() = copies.any { relink(song, it, downloaded = track, settings = settings) }
+        if (relinked()) return null
         libraryRepository.rescanAndAwaitSettled()
-        val downloadedM3u = singleTrackM3u(track.title, track.artist, track.durationMs, track.sourceUrl)
-        if (relink(song, downloadedM3u, downloaded = track, settings = settings)) return null
-        if (relink(song, song.toM3u(), downloaded = track, settings = settings)) return null
+        if (relinked()) return null
         return if (downloadId == null && preferSoulseek) {
             "No automatic Soulseek match. Pick a result, then try again."
         } else {

@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.ArtistCredit
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.SoulseekSearchItem
@@ -53,7 +52,7 @@ fun RemoteTrackRow(
     isDownloaded: Boolean = false,
     onPlay: () -> Unit,
     onEnqueue: () -> Unit,
-    onDownload: (DownloadFormat) -> Unit,
+    onDownload: () -> Unit,
     modifier: Modifier = Modifier,
     searchQuery: String = "",
     /** Opens the full song sheet for a streamable track; null keeps the compact menu. */
@@ -65,9 +64,9 @@ fun RemoteTrackRow(
         haptic.quickClick()
         onPlay()
     }
-    val download = { format: DownloadFormat ->
+    val download = {
         haptic.successPulse()
-        onDownload(format)
+        onDownload()
     }
     val isSoulseek = track.backend == StreamSource.SOULSEEK
     val streamable = !isSoulseek
@@ -154,14 +153,9 @@ fun RemoteTrackRow(
                         },
                     )
                     InamiDropdownMenuItem(
-                        text = "Download MP3",
+                        text = "Download",
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; download(DownloadFormat.MP3) },
-                    )
-                    InamiDropdownMenuItem(
-                        text = "Download FLAC",
-                        leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
+                        onClick = { menuExpanded = false; download() },
                     )
                 } else {
                     InamiDropdownMenuItem(
@@ -172,7 +166,7 @@ fun RemoteTrackRow(
                     InamiDropdownMenuItem(
                         text = "Download from Soulseek",
                         leadingIcon = { Icon(Icons.Filled.Download, contentDescription = null) },
-                        onClick = { menuExpanded = false; download(DownloadFormat.FLAC) },
+                        onClick = { menuExpanded = false; download() },
                     )
                 }
             }

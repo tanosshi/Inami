@@ -56,6 +56,7 @@ import javax.inject.Singleton
 
 @Singleton
 internal class SyncRepositoryImpl @Inject constructor(
+    private val downloadFolder: com.tanos.inami.data.DownloadFolderAccess,
     @ApplicationContext private val context: Context,
     private val songDao: SongDao,
     private val playlistDao: PlaylistDao,
@@ -495,7 +496,7 @@ internal class SyncRepositoryImpl @Inject constructor(
             BackupSettingsGroup.CUSTOM_PROVIDERS ->
                 settingsRepository.setCustomMetadataProviders(s.customMetadataProviders)
             BackupSettingsGroup.DOWNLOADS -> {
-                settingsRepository.setDownloadTreeUri(s.downloadTreeUri)
+                downloadFolder.restoreFromBackup(s.downloadTreeUri)
                 settingsRepository.setDefaultDownloadFormat(s.defaultDownloadFormat)
                 settingsRepository.setMaxConcurrentDownloads(s.maxConcurrentDownloads)
                 settingsRepository.setDownloadOnWifiOnly(s.downloadOnWifiOnly)

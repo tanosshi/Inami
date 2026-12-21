@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import com.tanos.inami.designsystem.InamiTheme
 import com.tanos.inami.designsystem.LocalHapticController
 import com.tanos.inami.designsystem.component.ArtworkImage
-import com.tanos.inami.model.DownloadFormat
 import com.tanos.inami.model.RemoteArtist
 import com.tanos.inami.model.RemoteTrack
 import com.tanos.inami.model.Song
@@ -90,7 +89,7 @@ fun StreamResultsList(
     onPlay: (RemoteTrack) -> Unit,
     onPlayLocal: (Song) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
-    onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onDownload: (RemoteTrack) -> Unit,
     onOpenArtist: (RemoteArtist) -> Unit = {},
     onOpenPlaylist: (YouTubeMusicPlaylist) -> Unit = {},
     onOpenPlaylistLink: (SearchPlaylistLink) -> Unit = {},
@@ -539,7 +538,7 @@ private fun SearchTrackRow(
     normalizedDownloadedTitles: Set<String>,
     onPlay: (RemoteTrack) -> Unit,
     onEnqueue: (RemoteTrack) -> Unit,
-    onDownload: (RemoteTrack, DownloadFormat) -> Unit,
+    onDownload: (RemoteTrack) -> Unit,
     onTrackOptions: ((RemoteTrack) -> Unit)?,
     searchQuery: String,
     modifier: Modifier = Modifier,
@@ -551,7 +550,7 @@ private fun SearchTrackRow(
         isDownloaded = remember(track.title, normalizedDownloadedTitles) { track.title.normalizedTrackText() in normalizedDownloadedTitles },
         onPlay = { onPlay(track) },
         onEnqueue = { onEnqueue(track) },
-        onDownload = { format -> onDownload(track, format) },
+        onDownload = { onDownload(track) },
         modifier = modifier,
         searchQuery = searchQuery,
         onShowOptions = onTrackOptions?.let { open -> { open(track) } },
@@ -803,7 +802,7 @@ private fun StreamResultsListPreview() {
             onPlay = {},
             onPlayLocal = {},
             onEnqueue = {},
-            onDownload = { _, _ -> }
+            onDownload = {}
         )
     }
 }

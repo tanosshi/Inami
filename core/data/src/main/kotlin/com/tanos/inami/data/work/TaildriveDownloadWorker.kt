@@ -21,7 +21,6 @@ import com.tanos.inami.data.taildrive.TaildriveWebDav
 import com.tanos.inami.data.taildrive.toTaildriveException
 import com.tanos.inami.model.DownloadFailureKind
 import com.tanos.inami.model.DownloadPhase
-import com.tanos.inami.model.ScanSource
 import com.tanos.inami.model.TaildrivePath
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
@@ -75,7 +74,7 @@ internal class TaildriveDownloadWorker @AssistedInject constructor(
             return fail("There are no songs in “${path.name}” to save.", DownloadFailureKind.PROCESSING)
         }
         progress.start(files)
-        var lastSong: String? = null
+        val songs = LinkedHashSet<String>()
         var skipped = 0
         for (file in files) {
             currentCoroutineContext().ensureActive()
@@ -102,12 +101,12 @@ internal class TaildriveDownloadWorker @AssistedInject constructor(
                 if (file.isSong) skipped++
             } else if (file.isSong) {
                 savedSongs.put(file.path.key, uri)
-                lastSong = uri
+                songs += uri
             }
             progress.finishFile(file)
         }
-        libraryRepository.rescan(ScanSource.SAF_TREE)
-        val saved = lastSong
+        if (songs.isNotEmpty()) libraryRepository.addDownloadedFiles(treeUri, songs)
+        val saved = songs.lastOrNull()
             ?: return fail("None of these songs could be saved; files with the same names are already there.")
         return Result.success(
             workDataOf(

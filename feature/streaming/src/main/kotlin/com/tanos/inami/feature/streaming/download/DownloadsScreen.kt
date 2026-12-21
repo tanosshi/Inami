@@ -1,6 +1,9 @@
 package com.tanos.inami.feature.streaming.download
 
-import android.content.Intent
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.tanos.inami.model.DownloadState
+import com.tanos.inami.data.downloadFolderPickerStart
+import com.tanos.inami.data.DownloadFolderProblem
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -66,7 +69,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -93,16 +95,13 @@ fun DownloadsScreen(
     viewModel: DownloadsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    var permissionRecoveryId by rememberSaveable { mutableStateOf<String?>(null) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val downloadId = permissionRecoveryId
-        permissionRecoveryId = null
-        if (uri != null) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, flags) }
-            if (downloadId != null) viewModel.retryToFolder(downloadId, uri.toString()) else viewModel.setDownloadFolder(uri.toString())
-        }
+        if (uri != null) viewModel.setDownloadFolder(uri.toString())
+    }
+    val chooseFolder = { folderPicker.launch(downloadFolderPickerStart(state.downloadTreeUri)) }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.refreshFolder()
+        onPauseOrDispose {}
     }
     DownloadsScreen(
         state = state,
@@ -111,10 +110,7 @@ fun DownloadsScreen(
             onRetry = viewModel::retry,
             onPause = viewModel::pause,
             onResume = viewModel::resume,
-            onRecoverPermission = { id ->
-                permissionRecoveryId = id
-                folderPicker.launch(null)
-            },
+            onRecoverPermission = { id -> if (state.folderReady) viewModel.retry(id) else chooseFolder() },
             onPauseAll = viewModel::pauseAll,
             onResumeAll = viewModel::resumeAll,
             onCancelAll = viewModel::cancelAll,
@@ -123,10 +119,7 @@ fun DownloadsScreen(
             onWifiOnlyChange = viewModel::setWifiOnly,
             onMaxConcurrentChange = viewModel::setMaxConcurrentDownloads,
             onFormatChange = viewModel::setDefaultFormat,
-            onChooseFolder = {
-                permissionRecoveryId = null
-                folderPicker.launch(null)
-            },
+            onChooseFolder = chooseFolder,
             onConsumeMessage = viewModel::consumeMessage,
         ),
         modifier = modifier,
@@ -210,6 +203,25 @@ fun DownloadsScreen(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 24.dp),
         ) {
+            item(key = "folder_notice", contentType = "notice") {
+                val waiting = remember(state.items) { state.items.count { it.state is DownloadState.WaitingForPermission } }
+                // Keeps its words while it leaves.
+                var shown by remember { mutableStateOf(DownloadFolderProblem.NO_ACCESS to 0) }
+                state.folderProblem?.let { problem -> if (shown != problem to waiting) shown = problem to waiting }
+                AnimatedVisibility(
+                    visible = state.loaded && state.folderProblem != null,
+                    enter = fadeIn(motion.effects()) + expandVertically(motion.spatial()),
+                    exit = fadeOut(motion.fastEffects()) + shrinkVertically(motion.spatial()),
+                ) {
+                    DownloadFolderNotice(
+                        problem = shown.first,
+                        treeUri = state.downloadTreeUri,
+                        waiting = shown.second,
+                        onChooseFolder = actions.onChooseFolder,
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+            }
             item(key = "hero", contentType = "hero") {
                 DownloadsHero(
                     workflow = workflow,

@@ -13,6 +13,7 @@ data class DownloadRecord(
 )
 
 interface DownloadRepository {
+    /** Throws [DownloadFolderException] when nothing could be saved, so no song is downloaded in vain. */
     suspend fun enqueue(request: DownloadRequest): String
 
     /**
@@ -28,6 +29,9 @@ interface DownloadRepository {
     fun observeActiveDownloadCount(): Flow<Int>
 
     suspend fun cancel(downloadId: String)
+
+    /** Stops all of them at once; one by one, the queue would start the next song before its turn to be stopped. */
+    suspend fun cancel(downloadIds: Collection<String>) = downloadIds.forEach { cancel(it) }
 
     suspend fun clearCompleted()
 

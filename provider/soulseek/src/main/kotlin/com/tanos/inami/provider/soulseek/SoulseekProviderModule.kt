@@ -1,5 +1,7 @@
 package com.tanos.inami.provider.soulseek
 
+import com.tanos.inami.provider.soulseek.share.SoulseekShareSettings
+import com.tanos.inami.data.FolderGrantHolder
 import com.tanos.inami.data.BackupContributor
 import com.tanos.inami.provider.soulseek.share.SoulseekBackupContributor
 import android.content.Context
@@ -70,6 +72,10 @@ internal interface SoulseekProviderModule {
     @Binds
     @IntoSet
     fun bindSoulseekBackup(impl: SoulseekBackupContributor): BackupContributor
+
+    @Binds
+    @IntoSet
+    fun bindSharedFolders(impl: SoulseekShareSettings): FolderGrantHolder
 
     companion object {
         @Provides
